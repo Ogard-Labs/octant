@@ -38,6 +38,8 @@ import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { workspaceSurfaceTitle } from "./workspaceTabLifecycle";
 import { PullRequestChip } from "../code/PullRequestChip";
+import { PaneActionsPlaces } from "./PaneActionsPlaces";
+import { usePaneNameFold } from "./usePaneNameFold";
 import type { ThreadProviderIdentity } from "./navigationModel";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -161,7 +163,7 @@ export interface SplitWorkspaceProps {
    * Without it the chip is a mark with nowhere to go.
    */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
-  /** Start screens alone in the window keep the title band clear. */
+  /** Start screens alone in the window keep the sheet's top row clear. */
   readonly showSinglePaneHeader?: boolean;
   readonly totalWorkspacePaneCount: number;
 }
@@ -650,6 +652,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     paneTools.model.buttons.length + paneTools.model.more.length > 0 &&
     (active || TOOL_OWNER_SURFACE_KINDS.has(surface.kind));
   const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
+  const lead = useRef<HTMLDivElement>(null);
+  const nameFolded = usePaneNameFold(
+    lead,
+    `${String(active)}|${String(showTabs)}|${String(projectName !== undefined)}`,
+  );
   const startedBy = useAgentThreadName(
     "threadId" in surface && surface.threadId !== undefined ? String(surface.threadId) : undefined,
   );
@@ -711,12 +718,13 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
               className="workspace-pane__header"
               data-header-kind={showTabs ? "tabs" : showHeader ? "title" : "tools"}
               data-mixed-projects={mixedProjects ? "true" : undefined}
+              data-name-folded={nameFolded ? "true" : undefined}
               render={<div />}
             >
               {/* The lead ends where the thread box ends at its narrowest, so
                   the tool buttons at its end stay put whatever opens beside
                   the thread (styles.css, .workspace-pane__lead). */}
-              <div className="workspace-pane__lead">
+              <div className="workspace-pane__lead" ref={lead}>
                 {showHeader || showTabs ? (
                   <span
                     className="workspace-pane__grip window-no-drag"
@@ -820,7 +828,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                     >
                       {navigation.map((entry) => (
                         <div
-                          className="workspace-content-tabs__entry content-tab"
+                          className="workspace-content-tabs__entry content-tab window-no-drag"
                           data-selected={selectedTabIds.has(String(entry.id)) ? "true" : undefined}
                           key={entry.id}
                           onContextMenu={() => setMenuTabId(String(entry.id))}
@@ -890,7 +898,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       ))}
                       {localViews.map((view) => (
                         <div
-                          className="workspace-content-tabs__entry content-tab"
+                          className="workspace-content-tabs__entry content-tab window-no-drag"
                           key={view.key}
                           role="presentation"
                         >
@@ -918,6 +926,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   </OctantTabs>
                 ) : null}
                 {props.threadHeader?.(surface)}
+                {active &&
+                (showHeader || showTabs) &&
+                TOOL_OWNER_SURFACE_KINDS.has(surface.kind) ? (
+                  <PaneActionsPlaces />
+                ) : null}
                 <span aria-hidden="true" className="workspace-pane__window-drag-space" />
                 {showTools ? (
                   <PaneDockToolGroup
@@ -999,8 +1012,8 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
 /**
  * The pane's own actions, on right-click over its header.
  *
- * They used to sit behind a "…" button parked in every pane's title band. The
- * band is scarce — it is also the window's drag handle — and the button was
+ * They used to sit behind a "…" button parked in every pane's header. The
+ * header is scarce — a top one is also the window's drag handle — and the button was
  * present on every pane at all times for actions taken rarely. Right-click is
  * where this window already puts a row's own actions, and it keeps focus,
  * split, and close reachable without a keyboard user losing them.

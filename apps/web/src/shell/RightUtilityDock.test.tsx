@@ -1,9 +1,12 @@
 import { MAX_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { FLEXIBLE_DOCK_MIN_WIDTH, RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
+import { setEnvironmentCardHost } from "./environmentCardHost";
 import { RightUtilityDock, type RightUtilityDockProps } from "./RightUtilityDock";
 
 function dockSurface(
@@ -39,12 +42,12 @@ function props(overrides: Partial<RightUtilityDockProps> = {}): RightUtilityDock
 }
 
 describe("RightUtilityDock", () => {
-  it("does not mark the whole dock no-drag, so the band's drag layer reaches over its header", () => {
+  it("does not mark the whole dock no-drag, so the window's drag layer reaches over its header", () => {
     render(<RightUtilityDock {...props()} />);
     const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
     // A no-drag ancestor overrides every drag region inside it.
     expect(dock).not.toHaveClass("window-no-drag");
-    // The band's one drag layer reaches over the dock; no drag region of its own.
+    // The window's one drag layer reaches over the dock; no drag region of its own.
     expect(dock.querySelector(".window-drag-region")).toBeNull();
   });
 
@@ -86,6 +89,23 @@ describe("RightUtilityDock", () => {
       />,
     );
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
+  });
+
+  it("shows a tool of fixed width opened alone: its surface takes the dock's own column, not the absent handle's", () => {
+    // With no handle the surface was the dock's first child, and the grid put
+    // it in the handle's column: Tests, Run and debug or Vitals opened alone
+    // drew 0px wide, and showed only once the Browser opened beside it.
+    const vitals = dockSurface("vitals");
+    render(
+      <RightUtilityDock
+        {...props({ resolution: { kind: "surface", surface: vitals }, tabs: [vitals] })}
+      />,
+    );
+    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    expect(dock.firstElementChild).toHaveClass("right-utility-dock__surface");
+    const sheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
+    const surface = /\n\.right-utility-dock__surface \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    expect(surface).toContain("grid-column: -2 / -1;");
   });
 
   it("keeps the resize handle when a flexible tool is open beside a fixed one", () => {
@@ -247,7 +267,7 @@ describe("RightUtilityDock", () => {
   });
 });
 
-describe("RightUtilityDock beside the Environment strip", () => {
+describe("RightUtilityDock beside the Environment card", () => {
   const environment = dockSurface("environment");
   const tiles: NonNullable<RightUtilityDockProps["tiles"]> = {
     narrow: false,
@@ -263,7 +283,20 @@ describe("RightUtilityDock beside the Environment strip", () => {
     onShowBeside: vi.fn(),
   };
 
-  it("offers no resize handle while only Environment is open", () => {
+  /** The shell's place for the card, standing where the stage's corner is. */
+  function withCardPlace() {
+    const place = document.createElement("div");
+    place.className = "shell-frame__environment";
+    document.body.append(place);
+    act(() => setEnvironmentCardHost(place));
+    return () => {
+      act(() => setEnvironmentCardHost(null));
+      place.remove();
+    };
+  }
+
+  it("reserves no dock width while only Environment is open: no column, no handle, the card floats elsewhere", () => {
+    const release = withCardPlace();
     render(
       <RightUtilityDock
         {...props({
@@ -274,10 +307,17 @@ describe("RightUtilityDock beside the Environment strip", () => {
         })}
       />,
     );
+    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    expect(dock).toHaveAttribute("data-dock-card-only", "true");
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
+    const card = screen.getByRole("region", { name: "Environment" });
+    expect(dock.contains(card)).toBe(false);
+    expect(card.closest(".shell-frame__environment")).not.toBeNull();
+    release();
   });
 
-  it("puts the resize handle on the tool column's edge, so a drag never moves the strip", () => {
+  it("reserves exactly the tool columns beside a tool, with the handle on the dock's own edge", () => {
+    const release = withCardPlace();
     render(
       <RightUtilityDock
         {...props({
@@ -288,8 +328,13 @@ describe("RightUtilityDock beside the Environment strip", () => {
         })}
       />,
     );
+    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    expect(dock).not.toHaveAttribute("data-dock-card-only");
     const splitter = screen.getByRole("separator", { name: "Resize utility dock" });
-    expect(splitter.parentElement).toHaveClass("dock-tool-column");
-    expect(screen.getByRole("region", { name: "Environment" }).contains(splitter)).toBe(false);
+    expect(splitter.parentElement).toBe(dock);
+    expect(dock.querySelector(".dock-tool-column")).toBeNull();
+    // The card stands over the stage, not in the dock's column.
+    expect(dock.contains(screen.getByRole("region", { name: "Environment" }))).toBe(false);
+    release();
   });
 });

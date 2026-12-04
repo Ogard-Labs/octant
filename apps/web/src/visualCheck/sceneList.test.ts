@@ -1,10 +1,14 @@
 import { expect, it } from "vitest";
 import {
   CHANNEL_TOLERANCE,
+  FULL,
   GROUND_TOLERANCE,
+  NARROW,
+  SCENE_LIST,
   updateMode,
   visualShard,
   visualShots,
+  WIDE,
 } from "./sceneList";
 
 it("compares, and never writes baselines, unless asked for exactly", () => {
@@ -39,4 +43,21 @@ it("draws every picture when the shard is missing or malformed, never none", () 
   expect(visualShard("2/2")).toEqual({ index: 2, count: 2 });
   for (const value of [undefined, "", "2", "0/2", "3/2", "1/0", "a/b"])
     expect(visualShard(value)).toBeUndefined();
+});
+
+it("draws a scene wide, and narrow too where it reflows, or at the full width alone where it asks", () => {
+  const sizesOf = (scene: string) =>
+    visualShots()
+      .filter((shot) => shot.scene === scene && shot.scheme === "dark")
+      .map((shot) => shot.size);
+  expect(sizesOf("shell-collapsed")).toEqual([WIDE]);
+  expect(sizesOf("home")).toEqual([WIDE, NARROW]);
+  expect(sizesOf("shell-open")).toEqual([FULL]);
+  // A picture's name carries its width, so no two sizes share a baseline.
+  expect(visualShots().map((shot) => shot.name)).toContain("shell-open-dark-1600");
+  for (const scene of SCENE_LIST.filter((each) => each.full === true))
+    expect(
+      scene.narrow,
+      `${scene.id} asks for the full width and for the narrow one`,
+    ).toBeUndefined();
 });

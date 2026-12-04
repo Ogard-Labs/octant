@@ -16,9 +16,12 @@
   }
 }
 
-.inbox-page > .surface__inner {
+.inbox-page .surface__inner {
   margin-inline: var(--oct-surface-gutter) auto;
-  /* The cards ask this box, not the window, how wide they may be. */
+}
+
+/* The cards ask this box, not the window, how wide they may be. */
+.inbox-page > .surface__body > .surface__inner {
   container: inbox-cards / inline-size;
 }
 

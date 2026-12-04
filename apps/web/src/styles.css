@@ -64,25 +64,28 @@
      where the surface crosses something lighter. A card and a popup drew
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
-  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-primary));
-  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-primary));
+  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
+  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-strong));
   /* Frost, the tone of a frosted pane on window Glass (a start screen's
      cards): a further step up from the float, so the pane reads as lit glass
      while it keeps well under half of its own colour. At the float's own tone
      and that share a card fell back to the colour of the pane under it. */
-  --octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));
+  --octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-strong));
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
      own control fills are darker than a lifted menu, so a pointed-at row
      showed as a dent or not at all. */
-  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-primary));
-  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-primary));
-  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-primary));
-  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-primary));
-  --octant-text-primary: #f5f5f7;
-  --octant-text-secondary: #bcbcc2;
-  --octant-text-muted: #a8a8ad;
+  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-strong));
+  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
+  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
+  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
+  --octant-float-meta: var(--octant-text-primary);
+  --octant-text-strong: #dcdcde;
+  --octant-text-primary: #b8b8ba;
+  --octant-text-secondary: #9c9c9f;
+  --octant-text-muted: #858587;
+  --octant-text-faint: #666668;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
@@ -199,9 +202,11 @@ html[data-octant-theme-mode="light"] {
   --octant-border-subtle: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-divider-strong: #6f6f6d;
-  --octant-text-primary: #141414;
-  --octant-text-secondary: #45454a;
-  --octant-text-muted: #666666;
+  --octant-text-strong: #1f1f21;
+  --octant-text-primary: #4a4a4e;
+  --octant-text-secondary: #646468;
+  --octant-text-muted: #6e6e72;
+  --octant-text-faint: #a0a0a4;
   --octant-primary-foreground: #ffffff;
   --octant-focus-ring: #1f6f96;
   --octant-focus: #1f6f96;
@@ -239,6 +244,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-hover: var(--octant-control-hover);
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
+  --octant-float-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -249,7 +255,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
   /* The theme's own ink, so a tinted preset's tray is not a bluish grey. */
-  --octant-well: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
+  --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop:
     var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
@@ -553,21 +559,6 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   border: 0;
 }
 
-/* The picture is a button so it opens the tab, but the button recipe sizes
-   itself to its content and centres it; a tall capture of a narrow pane then
-   sat as a sliver in the middle of the card. The picture is the whole card
-   width, cropped from its top. */
-.thread-activity-pip__visual--interactive {
-  display: block;
-  height: 148px;
-  padding: 0;
-  cursor: default;
-}
-
-.thread-activity-pip__visual--interactive:disabled {
-  cursor: default;
-}
-
 .thread-activity-pip__visual [role="status"] {
   position: absolute;
   right: 8px;
@@ -597,18 +588,6 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
   line-height: 1.45;
-}
-
-.thread-activity-pip__approval {
-  display: flex;
-  justify-content: center;
-  gap: var(--oct-space-1);
-  margin-top: 4px;
-}
-
-.thread-activity-pip__approval button {
-  height: 28px;
-  font-size: var(--oct-text-xs);
 }
 
 @keyframes thread-activity-pip-enter {
@@ -650,10 +629,6 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   .thread-activity-pip__empty > svg,
   .thread-activity-pip__empty > span:not(:has(+ .thread-activity-pip__approval)) {
     display: none;
-  }
-
-  .thread-activity-pip__footer {
-    min-height: 32px;
   }
 }
 
@@ -865,9 +840,7 @@ strong {
 .new-project--subtle:hover {
   color: var(--octant-text-secondary);
 }
-
-.new-project:active,
-.shell-boundary__action:active {
+.new-project:active {
   background: var(--octant-control-pressed);
 }
 
@@ -958,6 +931,18 @@ strong {
   color: var(--oct-meta);
 }
 
+/* A caption that folds its group is a control of the app, not a link in a
+   page. The link recipe underlines on hover, which drew a line under "Idle" and
+   its count and made the list read as a web page (maintainer, 2026-12-03). It
+   answers with its ink. */
+.activity-nav__fold:hover {
+  text-decoration: none;
+}
+
+.activity-nav__fold:hover > :is(span:first-child, svg) {
+  color: var(--oct-fg);
+}
+
 .activity-nav__fold-count {
   margin-inline-start: auto;
   color: var(--oct-meta);
@@ -1043,18 +1028,17 @@ strong {
   overflow: hidden;
 }
 
-/* The narrowest the thread box (the thread and its Environment section, open
-   or not) gets in this workspace, whatever stands in the tool region:
-   threadBoxMinimum. It is the thread's own minimum, or what a tool region at
-   its asked width (640px) leaves where that is more, up to the thread's
-   minimum and the section together. The tool region takes only the room past
-   it, and the thread header's tool row ends on it (see .workspace-pane__lead),
-   so opening or closing Environment or a tool, stacking one, or a second
-   column never moves the row. The shell publishes the workspace's width; in
-   the grid's own template the fallback is the same number. */
+/* The narrowest the thread box gets in this workspace, whatever stands in the
+   tool region: threadBoxMinimum. It is the thread's own minimum, or what a tool
+   region at its asked width (640px) leaves where that is less. The tool region
+   takes only the room past it, and the thread header's tool row ends on it (see
+   .workspace-pane__lead), so opening or closing a tool, stacking one, or a
+   second column never moves the row. Environment floats and adds nothing. The
+   shell publishes the workspace's width; in the grid's own template the
+   fallback is the same number. */
 .workspace-layer {
   --octant-thread-box-min: min(
-    calc(var(--octant-wide-primary-min) + var(--octant-env-strip-width, 300px)),
+    var(--octant-wide-primary-min),
     max(
       calc(var(--octant-workspace-width, 100%) - 640px),
       max(
@@ -1063,14 +1047,11 @@ strong {
       )
     )
   );
-  /* What the thread column keeps beside the dock: its minimum, whatever more
-     the thread box's minimum asks of it once the open section's width is
-     taken off, and in a split 440px for each pane side by side
-     (splitPrimaryMinimum), so the tool region gives before a pane's header
-     loses its tool buttons. */
+  /* What the thread column keeps beside the dock: its minimum, and in a split
+     440px for each pane side by side (splitPrimaryMinimum), so the tool region
+     gives before a pane's header loses its tool buttons. */
   --octant-dock-thread-keep: max(
     var(--octant-wide-primary-min),
-    calc(var(--octant-thread-box-min) - var(--octant-dock-env-width, 0px)),
     var(--octant-split-primary-min, 0px)
   );
 }
@@ -1104,9 +1085,7 @@ strong {
    minimum or moves Environment. dockWidthCeiling stops the handle at the same
    room. */
 .workspace-layer--wide-context-open[data-dock-tile-columns="2"] {
-  --octant-dock-tool-room: calc(
-    100% - var(--octant-dock-thread-keep) - var(--octant-dock-env-width, 0px)
-  );
+  --octant-dock-tool-room: calc(100% - var(--octant-dock-thread-keep));
   grid-template-columns:
     minmax(
       max(
@@ -1121,10 +1100,7 @@ strong {
         calc(100% - var(--octant-dock-thread-keep)),
         var(--octant-context-two-column-width, var(--octant-context-sidebar-width, 360px)),
         max(
-          min(
-            var(--octant-context-sidebar-width, 360px),
-            calc(50% + var(--octant-dock-env-width, 0px))
-          ),
+          min(var(--octant-context-sidebar-width, 360px), 50%),
           calc((var(--octant-dock-tool-room) - 567px) * 9999)
         )
       )
@@ -1156,7 +1132,7 @@ strong {
          one column never past half the workspace. The handle stops there too. */ min(
         var(--octant-context-sidebar-width, 360px),
         calc(100% - var(--octant-dock-thread-keep)),
-        calc(50% + var(--octant-dock-env-width, 0px))
+        50%
       )
     );
 }
@@ -1369,7 +1345,7 @@ strong {
   background: transparent;
 }
 
-/* The window controls sit in this same band. Keep the reserve a margin, not
+/* The window's clusters stand on this same row. Keep the reserve a margin, not
    padding: padding stays inside the header's box, so the header still won the
    hit test over every control and swallowed their clicks. A margin ends the
    box — and with it the trailing drag region — before the controls begin. */
@@ -1382,25 +1358,28 @@ strong {
   align-items: center;
   gap: 4px;
   margin-right: var(--octant-window-chrome-reserved-width, 148px);
-  /* Where the header's content starts. A variable, because the lead's width
-     is measured from the pane's edge and has to take it off. */
-  --pane-header-start: 4px;
+  /* Where the header's content starts: its own inset, after the window's
+     controls where those stand over this header or in the notch beside it
+     (shell.css says how far they reach, and it is nothing with the sidebar
+     open). A variable, because the lead's width is measured from the pane's edge
+     and has to take it off. */
+  --pane-header-inset: 4px;
+  --pane-header-start: calc(var(--octant-window-controls-reach, 0px) + var(--pane-header-inset));
   padding: 2px 0 2px var(--pane-header-start);
 }
 
 /* A header that shows a title (data-header-kind="title") starts its text 20px
    after the stage's left edge, on the thread column's own inset (the 40px
    gutter is 20px a side), so the mark stands over the transcript's left edge as
-   the band's actions end over its right edge: left-aligned and vertically
-   centred in the band. The edge is the
-   pane's own, so the title does not move when a thread opens or closes or the
+   the row's actions end over its right edge: left-aligned and vertically
+   centred in the header. The edge is the pane's own, so the title does not move when a thread opens or closes or the
    dock opens; only a resize or toggle of the sidebar moves the stage. The
    grip's own 4px padding and 1px border are taken off so the text, not the
    grip's fill, stands on the 20px. A header that shows content tabs keeps its
    own insets: the tabs lead it, and no title is there to line up. */
 .workspace-pane__header[data-header-kind="title"] {
   --pane-title-start: calc(var(--oct-space-5) - var(--oct-space-1) - 1px);
-  --pane-header-start: var(--pane-title-start);
+  --pane-header-inset: var(--pane-title-start);
 }
 
 /* Only the top-right pane shares its edge with window controls. Reserving
@@ -1415,50 +1394,33 @@ strong {
   margin-right: 0;
 }
 
-/* One pane and its Environment section are one box under one header. The
-   section stands beside the pane and starts under the band, so the pane's
-   header runs on over it: the tool buttons at its end stand above the section,
-   and stay where they are when the section opens or closes. With nothing after
-   the section the box ends at the window's edge, where the window's own
-   controls are, and the header stops before them as it does with no dock at
-   all. A split keeps every header inside its own pane: the section shows the
-   focused pane's thread, which need not be the pane it stands beside. */
-.shell[data-thread-environment] .workspace-root > .workspace-pane > .workspace-pane__header {
-  margin-right: calc(-1 * var(--octant-dock-env-width, 0px));
-}
-.shell[data-thread-environment="alone"]
-  .workspace-root
-  > .workspace-pane
-  > .workspace-pane__header {
-  margin-right: calc(
-    var(--octant-window-chrome-reserved-width, 148px) - var(--octant-dock-env-width, 0px)
-  );
-}
-/* The pane's column clips what it holds; in this one state its header is let
-   out sideways over the section, and nothing is let out up or down. */
-.shell[data-thread-environment]
-  :is(.primary-workspace-layer, .workspace):not(:has(.workspace-split)) {
-  overflow-x: visible;
-  overflow-y: clip;
+/* The header's lead: the title, the free run that moves the window, and the
+   pane's tool buttons where they stand in it. It is as wide as the header, which
+   already ends before the actions at the sheet's corner, so the title has the
+   room there is. */
+.workspace-pane__lead {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  align-self: stretch;
+  gap: 4px;
 }
 
-/* The header's lead: the title, the free run that moves the window, and the
-   pane's tool buttons. It ends where the thread box ends at its narrowest
-   (--octant-thread-box-min from the pane's left edge), and the buttons stand
-   8px in from that line. Nothing that opens beside the thread takes the box
+/* With the tool buttons in it, it ends where the thread box ends at its
+   narrowest (--octant-thread-box-min from the pane's left edge), and the buttons
+   stand 8px in from that line. Nothing that opens beside the thread takes the box
    under that width, so nothing moves the buttons: not Environment, not the
    first tool or the last, not a second one stacking, not a second column.
    Measured before (1800px window): x 1532 with nothing open, 960 with one
    tool, 996 with Environment beside it. A pane narrower than the line (one of
    a split, a small window) ends its lead at its own edge. The title gives way
-   before the buttons do. */
-.workspace-pane__lead {
-  display: flex;
+   before the buttons do. The line is for the buttons alone: kept while they
+   stood at the sheet's corner, less the room the window's controls reach over,
+   it cut a 140px title to 55px in a 900px window beside 524px of empty header
+   (2026-12-03). */
+.workspace-pane__lead:has(> .workspace-pane__tools) {
   flex: 0 1 calc(var(--octant-thread-box-min, 100%) - var(--pane-header-start));
-  min-width: 0;
-  align-items: center;
-  align-self: stretch;
-  gap: 4px;
 }
 
 .workspace-pane__tools {
@@ -1469,14 +1431,14 @@ strong {
 }
 
 /* A start screen has no title to show, so its header is the tool row alone,
-   laid over the band where the row has always stood. It takes no row of the
+   laid over the sheet's top row where the buttons always stand. It takes no row of the
    pane and only the buttons take the pointer. */
 .workspace-pane__header[data-header-kind="tools"] {
   position: absolute;
   top: 0;
   right: 0;
   left: 0;
-  min-height: var(--oct-title-rail-h);
+  min-height: var(--oct-pane-header-h);
   pointer-events: none;
 }
 .workspace-pane__header[data-header-kind="tools"] .workspace-pane__tools {
@@ -1498,15 +1460,15 @@ strong {
   margin-right: var(--oct-space-1);
 }
 
-/* Keep the native header on the compact 34px centerline with the window
-   controls — a taller 42px band was matching a chrome offset that no longer
+/* Keep the native header, in the sheet's top row, on one centreline with the
+   window controls — a taller 42px header was matching a chrome offset that no longer
    exists. */
 html[data-octant-native-host="true"] .workspace-pane__header {
   z-index: 6;
-  --pane-header-start: var(--oct-space-3);
+  --pane-header-inset: var(--oct-space-3);
 }
 html[data-octant-native-host="true"] .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: var(--pane-title-start);
+  --pane-header-inset: var(--pane-title-start);
 }
 
 /* Reader rails replace the pane rather than opening beside it. Their opaque
@@ -1530,51 +1492,11 @@ html[data-octant-native-host="true"]
   pointer-events: none;
 }
 
-/* Published by WindowChrome from the leading cluster's measured width. The
-   browser has no traffic-light reserve, but it still needs the Show sidebar
-   and New thread cluster kept clear of the pane tab. */
-.shell--sidebar-collapsed .workspace-pane__header {
-  --pane-header-start: var(--octant-window-chrome-leading-width, 148px);
-}
-.shell--sidebar-collapsed .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: calc(
-    var(--octant-window-chrome-leading-width, 148px) + var(--pane-title-start)
-  );
-}
-
-/* Native header padding must not cover the leading controls when navigation
-   is collapsed. Only the top-left pane shares that part of the title bar. */
-html[data-octant-native-host="true"] .shell--sidebar-collapsed .workspace-pane__header {
-  --pane-header-start: var(--octant-window-chrome-leading-width, 148px);
-}
-html[data-octant-native-host="true"]
-  .shell--sidebar-collapsed
-  .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: calc(
-    var(--octant-window-chrome-leading-width, 148px) + var(--pane-title-start)
-  );
-}
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="horizontal"]
-  > :last-child
-  .workspace-pane__header {
-  --pane-header-start: var(--oct-space-3);
-}
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="vertical"]
-  > :last-child
-  .workspace-pane__header {
-  --pane-header-start: var(--oct-space-3);
-}
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="horizontal"]
-  > :last-child
-  .workspace-pane__header[data-header-kind="title"],
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="vertical"]
-  > :last-child
-  .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: var(--pane-title-start);
+/* The window's controls, and the notch a Mac window's sheet makes for them, are
+   at the sheet's top-left only. The second pane of a split stands beside or
+   under it, so it and everything in it keep no room for them. */
+.workspace-split > :last-child {
+  --octant-window-controls-reach: 0px;
 }
 
 /* The grip is the pane's one drag handle: the environment mark, the title,
@@ -1583,14 +1505,15 @@ html[data-octant-native-host="true"]
    precedent.
 
    It shrink-wraps its title rather than filling the row. Stretched, it read as
-   a full-width tab and, being a no-drag region, left the window with no title
-   band to be moved by. Capped at 60%, the title and its two chips shared too
+   a full-width tab and, being a no-drag region, left the window with no free
+   run of the header to be moved by. Capped at 60%, the title and its two chips shared too
    little: a short thread name cut off beside an empty header. A fifth of the
-   row still stays free to move the window by. */
+   row still stays free to move the window by, and in a wide one 64px, which is
+   as much as a press needs: past that a fifth is room a long title was cut for. */
 .workspace-pane__grip {
   display: inline-flex;
   flex: 0 1 auto;
-  max-width: min(96ch, 80%);
+  max-width: min(96ch, max(80%, 100% - var(--oct-space-12) - var(--oct-space-4)));
   min-width: 0;
   min-height: 26px;
   align-items: center;
@@ -1641,6 +1564,21 @@ html[data-octant-native-host="true"]
   flex: 1 1 auto;
 }
 
+/* Open in, then the Project actions, after the title and the thread's own
+   controls. They keep their width: the free run gives way first, then the
+   Project actions fold into their menu (ProjectActionButtons), then the title
+   truncates. A place with nothing in it takes no gap. */
+.workspace-pane__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+.workspace-pane__actions > :empty,
+.workspace-pane__actions:not(:has(> :not(:empty))) {
+  display: none;
+}
+
 /* Where the thread runs: a quiet tile, never a hue. The 4px corner is the
    mark allowance — the 10px control radius turns a 20px tile into a disc. */
 .environment-mark {
@@ -1659,6 +1597,8 @@ html[data-octant-native-host="true"]
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. */
 .workspace-pane__title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
   min-width: 0;
   overflow: hidden;
@@ -1724,21 +1664,17 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* A narrow pane, as in a split, does the same: the breadcrumb cut both parts
-   to "auroradocs-… / please open w…", and neither could be read. The title
-   keeps the whole room and names the Project in its tooltip. */
 .workspace-pane__lead {
   container-name: pane-header;
   container-type: inline-size;
 }
 
-@container pane-header (max-width: 520px) {
-  /* Only where the title is shown: a pane showing content tabs has no title
-     to carry the Project in its tooltip, so its breadcrumb keeps the step. */
-  .workspace-pane__header:has(.workspace-pane__title) .workspace-pane__context,
-  .workspace-pane__header:has(.workspace-pane__title) .workspace-pane__crumb {
-    display: none;
-  }
+/* The third step of a narrow header, after the free run and the Project
+   actions: the name drops and its mark stays. The header sets the attribute
+   (usePaneNameFold) only once no action stands inline, and takes it off before
+   an action returns. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__context-name {
+  display: none;
 }
 
 /* A window showing several Projects keeps each pane's Project at every width,
@@ -1751,15 +1687,6 @@ html[data-octant-native-host="true"]
    the narrow header has no room to spare. */
 @media (max-width: 680px) {
   .workspace-pane__header[data-mixed-projects="true"] .workspace-pane__context {
-    display: inline;
-    flex-shrink: 0;
-    max-width: 10ch;
-  }
-}
-
-@container pane-header (max-width: 520px) {
-  .workspace-pane__header[data-mixed-projects="true"]:has(.workspace-pane__title)
-    .workspace-pane__context {
     display: inline;
     flex-shrink: 0;
     max-width: 10ch;
@@ -1852,18 +1779,6 @@ html[data-octant-native-host="true"]
   width: max-content;
   min-width: 196px;
   padding: var(--oct-menu-inset);
-}
-
-.workspace-tab-launcher {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-
-.workspace-tab-launcher__disclosure {
-  top: calc(100% + 4px);
-  right: auto;
-  left: 0;
 }
 
 /* A menu row reads down a single left edge: one icon column, then the labels
@@ -2019,26 +1934,6 @@ html[data-octant-native-host="true"]
   min-height: 100%;
   padding: 32px;
   background: var(--octant-workspace);
-}
-
-/* Native boundary fallback. Settings actions use OctantButton, so shadcn owns
-   their paint and interaction states. */
-.shell-boundary__action {
-  min-height: var(--oct-control-height-sm);
-  padding: 0 var(--oct-space-4);
-  color: var(--oct-fg);
-  background: transparent;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  cursor: default;
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-.shell-boundary__action:hover {
-  color: var(--oct-fg);
-  background: var(--oct-surface-warm);
-  border-color: var(--oct-fg);
 }
 
 .settings-view__section-heading {
@@ -2640,18 +2535,25 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 :root[data-octant-increased-contrast="true"] {
+  --octant-text-strong: var(--octant-text-primary-high-contrast);
   --octant-text-primary: var(--octant-text-primary-high-contrast);
   --octant-text-secondary: var(--octant-text-secondary-high-contrast);
   --octant-text-muted: var(--octant-text-muted-high-contrast);
+  --octant-text-faint: var(--octant-text-muted-high-contrast);
 }
 
 html[data-octant-increased-contrast="true"] .workspace-pane__header {
   border-color: var(--octant-border-strong);
 }
 
-html[data-octant-increased-contrast="true"] .workspace-pane[data-active="true"] {
+/* In a split the pane that has the keyboard is marked by its header row. The
+   mark used to fill the whole pane and show only where the pane's own page left
+   it; a page is clear on the sheet, so the row is all it paints, and a pane alone
+   has nothing to be told from. */
+html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[data-active="true"] {
   box-shadow: none;
-  background: var(--octant-control-hover);
+  background: linear-gradient(var(--octant-control-hover), var(--octant-control-hover)) 0 0 / 100%
+    var(--oct-pane-header-h) no-repeat;
 }
 
 html[data-octant-increased-contrast="true"] .environment-checkout {
@@ -3066,16 +2968,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   color: inherit;
 }
 
-.provider-glyph--brand {
-  background-color: currentColor;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  mask-size: contain;
-  -webkit-mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: contain;
-}
-
 .provider-glyph--monogram {
   display: inline-grid;
   place-items: center;
@@ -3204,9 +3096,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .composer-model-picker__row:hover,
 .composer-model-picker__row:focus-within {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .composer-model-picker__row:active:not(:has(:is(button, a, [role="button"]):active)) {
@@ -4318,85 +4210,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   border-bottom: 1px solid color-mix(in srgb, var(--octant-border) 80%, transparent);
 }
 
-/* ── Cross-host continuation (Post-preview B5) ─────────────────────────── */
-
-.cross-host-continuation-dialog__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.cross-host-continuation-dialog__eyebrow {
-  display: block;
-  margin-bottom: 0.25rem;
-  font-size: var(--oct-text-detail);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--octant-text-muted);
-}
-
-.cross-host-continuation-dialog__scopes {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-
-.cross-host-continuation-dialog__scopes dt {
-  font-size: var(--oct-text-detail);
-  color: var(--octant-text-muted);
-}
-
-.cross-host-continuation-dialog__host-select {
-  min-width: 12rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-}
-
-.cross-host-continuation-dialog__package,
-.cross-host-continuation-dialog__omissions,
-.cross-host-continuation-receipt {
-  margin: 1rem 0;
-}
-
-.cross-host-continuation-dialog__package ul,
-.cross-host-continuation-dialog__omissions ul {
-  display: grid;
-  gap: 0.35rem;
-  padding-left: 1rem;
-}
-
-.cross-host-continuation-dialog__meta {
-  margin-left: 0.5rem;
-  font-size: var(--oct-text-detail);
-  color: var(--octant-text-muted);
-}
-
-.cross-host-continuation-dialog__transfer-notice,
-.cross-host-continuation-dialog__loading,
-.cross-host-continuation-dialog__error {
-  margin: 0.75rem 0;
-  font-size: var(--oct-text-base);
-}
-
-.cross-host-continuation-dialog__error {
-  color: var(--octant-danger-text);
-}
-
-.cross-host-continuation-dialog__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.cross-host-continuation-receipt dl {
-  display: grid;
-  gap: 0.5rem;
-}
-
 .inbox-layer,
 .review-layer,
 .artifact-library-layer {
@@ -4670,33 +4483,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: 0;
 }
 
-/* A Needs-you row of a thread the window does not show carries its answers
-   under it: the approval card's own Allow once and Deny, then Open, starting
-   on the row's text column. The row keeps its height and its hover. */
-.activity-nav__asking {
-  display: grid;
-  min-width: 0;
-}
-
-.sidebar-request {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding-inline: var(--oct-nav-inset);
-  padding-block: 2px var(--oct-space-1);
-}
-
-.sidebar-request__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.sidebar-request__refusal {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 /* Panel tabs (Files, Browser pages, the dock's tool row) share one recipe: a
    28px tab in the control radius with a 14px leading mark, a label at the text
    size in the regular weight, and a 16px close that always keeps its slot. The open tab has the raised control
@@ -4732,9 +4518,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* The open tab is clearly filled, in the primary ink, with no tinted ring. */
+/* The open tab is clearly filled, in the strong ink, with no tinted ring. */
 .content-tab:has([role="tab"][aria-selected="true"]) {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   background: var(--oct-fill-1);
 }
 .content-tab > .content-tab__select {

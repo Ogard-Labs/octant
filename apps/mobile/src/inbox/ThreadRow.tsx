@@ -112,7 +112,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const { row } = props;
   const selected = props.selected === true;
   const inset = props.inset === true;
-  const { colors } = useTheme();
+  const { colors: themeColors } = useTheme();
+  // A selected row's fill stands off the page, and the meta ink read 4.32:1 on
+  // the light one; there the row draws its meta in the secondary ink, as a
+  // selected row does on the desktop.
+  const colors = useMemo(
+    () => (selected ? { ...themeColors, textTertiary: themeColors.textSecondary } : themeColors),
+    [selected, themeColors],
+  );
   const { transports } = useMobileSession();
   const { hostLabel, projectName, provider: providerOf, refresh, settled } = useMobileThreads();
   const transport = transports.find((entry) => entry.hostId === row.hostId);

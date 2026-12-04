@@ -94,6 +94,7 @@
 .project-dialog,
 .folder-picker,
 .thread-info__panel,
+.floating-environment,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
@@ -112,6 +113,11 @@
   --accent: var(--octant-float-hover);
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
+  /* A dark float is a step lighter than the sheet, and the quiet meta ink
+     reads 3.6:1 on it, so what a float holds takes the reading ink for meta. */
+  --octant-text-muted: var(--octant-float-meta);
+  --oct-meta: var(--octant-float-meta);
+  --muted-foreground: var(--octant-float-meta);
 }
 
 /* Level 4, floating: frosted over the page content behind it (a blur and a
@@ -134,6 +140,7 @@
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
+.floating-environment,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .palette,
@@ -172,6 +179,7 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -196,6 +204,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -225,6 +234,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -289,15 +299,21 @@ html[data-octant-increased-contrast="true"]
    to 3.91:1 over a black one in light. Nothing with text passes behind a
    card: the pending stack and the composer sit below the transcript's scroll
    frame, never over it, and the frame fades out before them. Over a ground the
-   card keeps the dense float, so the pattern never runs through its text. */
+   card keeps the dense float, so the pattern never runs through its text. Seen
+   through, the quiet inks fall under 4.5:1 over the worst desktop (4.4 on a
+   reason line in dark Strong, 3.9 on meta in light), so the card reads its
+   reason and meta in the reading ink. */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent:not(.shell--app-backdrop)
   :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
   background: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-text-primary) 7%, var(--octant-workspace)) 50%,
+    color-mix(in srgb, var(--octant-text-strong) 7%, var(--octant-workspace)) 50%,
     transparent
   );
+  --oct-fg-2: var(--octant-text-primary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
 }
 
 html[data-octant-reduced-motion="true"] .composer-card {
@@ -320,7 +336,7 @@ html[data-octant-reduced-motion="true"] .composer-card {
 /* In light the card is the page's own white, so the bubble had no edge and no
    fill and the message floated as bare text: it takes a step of ink instead. */
 html[data-octant-theme-mode="light"] .turn-user .bubble {
-  background: color-mix(in srgb, var(--octant-text-primary) 4%, var(--octant-workspace));
+  background: color-mix(in srgb, var(--octant-text-strong) 4%, var(--octant-workspace));
 }
 
 /* Level 3, a well: a place cut into the surface (a segmented switch's track,
@@ -378,6 +394,7 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -418,6 +435,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -557,13 +575,24 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    and inert, keeps its focus target and returns exactly as it was, and a
    screen reader loses nothing. A menu or popover is not modal and keeps the
    dense float; reduced transparency and increased contrast keep the opaque
-   float and need neither. */
+   float and need neither.
+   Navigator's panel is a sheet of its own, and what is softened is what it
+   holds: its fill and its outline stay, as the stage's do, where a blur on the
+   panel itself took the outline away beside the stage's. Left out of the rule,
+   its conversation stood sharp behind the modal (2026-12-03). */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]):is(
     :has(.octant-sheet__popup[data-open]),
     [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
   )
   .shell-frame
-  > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+  :is(
+    .window-controls,
+    .sidebar-rail,
+    .sidebar,
+    .window-chrome,
+    .workspace-layer,
+    .navigator-panel
+  ) {
   opacity: 0.92;
   filter: blur(5px);
 }
@@ -577,7 +606,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
     )
     .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+    :is(
+      .window-controls,
+      .sidebar-rail,
+      .sidebar,
+      .window-chrome,
+      .workspace-layer,
+      .navigator-panel
+    ) {
     opacity: 1;
     filter: none;
   }
@@ -594,7 +630,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-reduced-motion="true"]
     ):is([data-octant-native-host="true"], :has(.octant-sheet__popup))
     .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+    :is(
+      .window-controls,
+      .sidebar-rail,
+      .sidebar,
+      .window-chrome,
+      .workspace-layer,
+      .navigator-panel
+    ) {
     transition:
       opacity var(--oct-motion-fast) var(--oct-ease-motion),
       filter var(--oct-motion-fast) var(--oct-ease-motion);
@@ -800,9 +843,9 @@ html[data-octant-reduced-motion="true"]
    had chosen. */
 /* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-popover-search:focus-within {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   color: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
@@ -821,7 +864,7 @@ html[data-octant-reduced-motion="true"]
 }
 
 .octant-popover-search input::placeholder {
-  color: var(--octant-text-muted);
+  color: var(--octant-text-primary);
 }
 
 .octant-popover-group {
@@ -829,7 +872,7 @@ html[data-octant-reduced-motion="true"]
   padding: var(--oct-space-2) var(--oct-menu-row-inset) var(--oct-space-1);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .octant-popover-option {
@@ -863,9 +906,9 @@ html[data-octant-reduced-motion="true"]
 
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-popover-option:hover {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .octant-popover-option:active {
@@ -1117,16 +1160,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"] {
   order: 1;
   margin: var(--oct-space-2) 0 0;
-}
-
-.turn-header[data-outcome="completed"] .turn-header__time {
-  margin-inline-start: 0;
-}
-
-.turn-header__time {
-  margin-inline-start: auto;
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The reason is a sentence to read, in the primary ink a reply is read in:
@@ -1822,9 +1855,9 @@ html[data-octant-increased-contrast="true"] .turn-actions {
 
 /* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-number-stepper:focus-within {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 

@@ -83,6 +83,26 @@ describe("native window state", () => {
     expect((await restored.load()).bounds).toEqual({ x: 100, y: 80, width: 1100, height: 720 });
   });
 
+  it("opens a first window over most of a large display, centred, and never under its default size", async () => {
+    // On a 3840 by 2160 display at 1x the default 1440 by 900 covered a sixth
+    // of the screen, and the first thing a person did was drag it larger.
+    const large = createNativeWindowStateStore({
+      directory: "/data",
+      displays: [{ x: 0, y: 25, width: 3840, height: 2135 }],
+      files: memoryFiles().files,
+      uuid: () => uuid,
+    });
+    expect((await large.load()).bounds).toEqual({ x: 384, y: 185, width: 3072, height: 1815 });
+    // A laptop's display is already filled by the default, which stays the floor.
+    const laptop = createNativeWindowStateStore({
+      directory: "/data",
+      displays: [{ x: 0, y: 25, width: 1512, height: 944 }],
+      files: memoryFiles().files,
+      uuid: () => uuid,
+    });
+    expect((await laptop.load()).bounds).toEqual({ x: 36, y: 47, width: 1440, height: 900 });
+  });
+
   it("keeps the stable window id while clamping minimum size into the intersecting display", async () => {
     const { files } = memoryFiles(
       persisted({ bounds: { x: -20, y: 30, width: 400, height: 300 }, maximized: true }),

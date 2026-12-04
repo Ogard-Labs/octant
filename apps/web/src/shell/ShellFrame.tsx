@@ -8,19 +8,22 @@ import {
 } from "@octant/contracts/shell";
 import type { SidebarVibrancyMode, ThemeSettings, ThemeTypography } from "@octant/contracts/theme";
 import type { ResolvedSidebarMaterial } from "./hostBridge";
-import {
-  MIN_CONTEXT_SIDEBAR_WIDTH,
-  type TranscriptTextSize,
-  type TranscriptWidth,
-} from "@octant/contracts/shell";
-import { ENVIRONMENT_STRIP_WIDTH } from "./rightUtilityDockModel";
+import type { TranscriptTextSize, TranscriptWidth } from "@octant/contracts/shell";
+import { setEnvironmentCardHost } from "./environmentCardHost";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 
 export interface ShellFrameProps {
   readonly children?: ReactNode;
+  /** The open surface's actions, at the sheet's top-right corner. */
   readonly chrome: ReactNode;
+  /**
+   * The window's own controls, at its top-left corner in both sidebar states.
+   * The shell holds them rather than the sidebar or the sheet, so neither
+   * moves them.
+   */
+  readonly windowControls?: ReactNode;
   readonly contextSidebarWidth: number;
   readonly material: ResolvedSidebarMaterial;
   readonly onCommitSidebarWidth: (width: number) => void;
@@ -30,12 +33,6 @@ export interface ShellFrameProps {
    * is hidden the edge stays grabbable wherever the sidebar can be resized.
    */
   readonly onSidebarCollapsedChange?: (collapsed: boolean) => void;
-  /**
-   * The workspace's width (everything right of the sidebar), told on mount and
-   * whenever it changes. The caller decides what fits in it; it should keep
-   * only the answer, since this runs on every frame of a window resize.
-   */
-  readonly onWorkspaceWidth?: (width: number) => void;
   /** What the panes of a split keep between them beside the dock; absent for one pane. */
   readonly splitPrimaryMinimum?: number | undefined;
   readonly sidebar: ReactNode;
@@ -87,13 +84,6 @@ export interface ShellFrameProps {
    * column, stacked) otherwise.
    */
   readonly contextSidebarTwoColumnWidth?: number;
-  /**
-   * The Environment strip's width while it is open in the dock, so the grid
-   * keeps it out of what the tool columns may shrink to. Absent otherwise.
-   */
-  readonly dockEnvironmentWidth?: number;
-  /** A tool is shown beside the strip, so the dock may not shrink past one tool column too. */
-  readonly dockToolsShown?: boolean;
   readonly bottomPanelOpen?: boolean;
   readonly bottomPanelHeight?: number;
   readonly workspace: ReactNode;
@@ -225,13 +215,7 @@ function useClosingSidebarCopy(
  * with whatever opens beside it, cannot measure the workspace in CSS. Written
  * straight to the element: a window resize must not render the shell.
  */
-function useWorkspaceWidthVariable(
-  layer: RefObject<HTMLDivElement | null>,
-  present: boolean,
-  onWidth: ((width: number) => void) | undefined,
-) {
-  const report = useRef(onWidth);
-  report.current = onWidth;
+function useWorkspaceWidthVariable(layer: RefObject<HTMLDivElement | null>, present: boolean) {
   useLayoutEffect(() => {
     const node = layer.current;
     if (!present || node === null) return undefined;
@@ -239,7 +223,6 @@ function useWorkspaceWidthVariable(
       const width = node.clientWidth;
       if (width <= 0) return;
       node.style.setProperty("--octant-workspace-width", `${width}px`);
-      report.current?.(width);
     };
     publish();
     if (typeof ResizeObserver === "undefined") return undefined;
@@ -261,11 +244,7 @@ function renderedSidebarWidth(frame: HTMLElement | null): number | undefined {
 export function ShellFrame(props: ShellFrameProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const workspaceLayerRef = useRef<HTMLDivElement | null>(null);
-  useWorkspaceWidthVariable(
-    workspaceLayerRef,
-    props.standaloneSurface === undefined,
-    props.onWorkspaceWidth,
-  );
+  useWorkspaceWidthVariable(workspaceLayerRef, props.standaloneSurface === undefined);
   const { sliding, settle } = useSidebarSliding(props.sidebarCollapsed === true);
   useClosingSidebarCopy(shellRef, props.sidebarCollapsed === true, sliding);
   return (
@@ -308,15 +287,6 @@ export function ShellFrame(props: ShellFrameProps) {
             ? "true"
             : undefined
         }
-        // The Environment section is open beside the thread: alone, or with
-        // tool panes after it. A single pane's header then runs on over it.
-        data-thread-environment={
-          props.standaloneSurface !== undefined || props.dockEnvironmentWidth === undefined
-            ? undefined
-            : props.dockToolsShown === true
-              ? "tools"
-              : "alone"
-        }
         data-octant-sidebar-vibrancy={props.sidebarVibrancyMode ?? "off"}
         data-thread-provider-icons={props.showThreadProviderIcons === false ? "false" : "true"}
         data-transcript-text-size={props.transcriptTextSize ?? "medium"}
@@ -329,7 +299,6 @@ export function ShellFrame(props: ShellFrameProps) {
                     ? {}
                     : { "--octant-bottom-panel-height": `${props.bottomPanelHeight}px` }),
                   "--octant-context-sidebar-width": `${Math.round(props.contextSidebarWidth)}px`,
-                  "--octant-env-strip-width": `${ENVIRONMENT_STRIP_WIDTH}px`,
                   ...(props.splitPrimaryMinimum === undefined
                     ? {}
                     : { "--octant-split-primary-min": `${props.splitPrimaryMinimum}px` }),
@@ -337,15 +306,6 @@ export function ShellFrame(props: ShellFrameProps) {
                     ? {}
                     : {
                         "--octant-context-two-column-width": `${Math.round(props.contextSidebarTwoColumnWidth)}px`,
-                      }),
-                  ...(props.dockEnvironmentWidth === undefined
-                    ? {}
-                    : {
-                        "--octant-dock-env-width": `${props.dockEnvironmentWidth}px`,
-                        "--octant-context-sidebar-min": `${
-                          props.dockEnvironmentWidth +
-                          (props.dockToolsShown === true ? MIN_CONTEXT_SIDEBAR_WIDTH : 0)
-                        }px`,
                       }),
                   "--octant-native-hidden-inset-titlebar-height": `${NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT}px`,
                   "--octant-native-traffic-light-leading-width": `${NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH}px`,
@@ -364,11 +324,14 @@ export function ShellFrame(props: ShellFrameProps) {
             {/* First in the shell, so every control after it can subtract itself. */}
             <div
               aria-hidden="true"
-              className="shell-frame__title-band-drag window-drag-region"
-              data-window-drag-band
+              className="shell-frame__window-row-drag window-drag-region"
+              data-window-row-drag
             />
             {props.backdrop}
             {props.welcomeGround}
+            {/* Placed by the window, not by the grid, so this order is the focus
+                order: the window's controls, the rail, the list, the stage. */}
+            {props.windowControls}
             {props.sidebarCollapsed && props.sidebarRail !== true ? null : props.sidebar}
             {/*
               One element through a drag that hides or shows the sidebar: a
@@ -398,9 +361,8 @@ export function ShellFrame(props: ShellFrameProps) {
             ) : null}
             {/*
               The chrome is placed by the grid and stacked by z-index, so where
-              it sits in the document only decides tab order. After the sidebar,
-              the first Tab stop on load is the left-hand navigation rather than
-              the window controls at the right edge.
+              it sits in the document only decides tab order: after the sidebar,
+              because it stands at the sheet's far corner.
             */}
             {props.chrome}
             <div
@@ -413,6 +375,18 @@ export function ShellFrame(props: ShellFrameProps) {
             >
               {props.workspace}
             </div>
+            {/*
+              The line round the notch a hidden sidebar's sheet makes for the
+              window's controls. Always here, and drawn by the stylesheet alone:
+              a Mac window enters and leaves full screen with no render.
+            */}
+            <div aria-hidden="true" className="shell-frame__notch-line" />
+            {/*
+              Where the Environment card floats: over the stage's top-right
+              corner, under its top row, out of the grid so the thread keeps the
+              sheet's whole width. The dock draws the card and portals it here.
+            */}
+            <div className="shell-frame__environment" ref={setEnvironmentCardHost} />
             {props.navigatorPanel}
           </>
         )}

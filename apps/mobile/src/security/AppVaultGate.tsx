@@ -148,7 +148,7 @@ export function AppVaultGate(props: {
           alignSelf: "center",
         },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.7,

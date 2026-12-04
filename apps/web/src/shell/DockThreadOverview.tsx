@@ -104,8 +104,8 @@ export interface DockThreadOverviewProps {
  * it serves, how full its context is, what it changed, and what else is
  * running, what it produced, and what it handed to other agents. A card with
  * nothing true to say is not drawn, so a quiet thread
- * gets a short stack and not a form of blanks. Tools open from the title band
- * above, not from here.
+ * gets a short stack and not a form of blanks. Tools open from the buttons
+ * at the sheet's corner above, not from here.
  */
 export function DockThreadOverview(props: DockThreadOverviewProps) {
   const { facts } = props;

@@ -26,6 +26,7 @@ import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import { SidebarRail } from "../shell/SidebarRail";
+import { WindowControls } from "../shell/WindowControls";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
@@ -77,11 +78,14 @@ import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
+import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
+import { shellRenderers } from "./shellScenes";
 import { HomeCardsDashboard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
-  readonly render: () => ReactNode;
+  /** Takes the theme the scene is drawn under, for a frame that opens a theme root of its own. */
+  readonly render: (theme: ThemeSettings) => ReactNode;
   /**
    * The theme the scene is drawn under, made from the plain one every other
    * scene takes (no glass washes and no ground).
@@ -425,10 +429,12 @@ function RailScene() {
           ]}
           home={{ onOpen: noop, active: true }}
           modes={["chat", "work", "code"]}
-          nativeHost={false}
-          newThread={{ label: "New task", onSelect: noop }}
+          navigator={{
+            activity: { asks: 2, replying: false, failed: false, unread: false },
+            onToggle: noop,
+            open: false,
+          }}
           onOpenProjects={noop}
-          onOpenSearch={noop}
           onOpenSettings={noop}
           onSelectMode={noop}
           pinnedProjects={[
@@ -501,6 +507,7 @@ function RailBesideScene() {
         sidebarResizable={false}
         sidebarWidth={280}
         wideContextOpen={false}
+        windowControls={<WindowControls {...SHELL_WINDOW_CONTROLS} />}
         workspace={<main className="workspace-layer" />}
       />
     </PlanUsageProvider>
@@ -811,11 +818,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),
+  ...shellRenderers(() => <ThreadScene />),
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...SURFACE_RENDERERS,
-  // The rail with the pointer resting on Search: the compact tooltip beside
-  // the face, with its shortcut.
+  // The rail with the pointer resting on Home: the compact tooltip beside the
+  // face.
   { id: "tooltip-rail", render: () => <RailScene /> },
 ];
 

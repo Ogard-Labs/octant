@@ -116,12 +116,19 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       };
 
   return (
-    <Surface ariaLabel="Projects" className="projects-directory" landmark="nav" measure="wide">
-      <SurfaceHeader
-        title="Projects"
-        {...(actions === undefined ? {} : { actions })}
-        {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-      />
+    <Surface
+      ariaLabel="Projects"
+      className="projects-directory"
+      landmark="nav"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          title="Projects"
+          {...(actions === undefined ? {} : { actions })}
+          {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+        />
+      }
+    >
       {/* A page with nothing on it is its empty state alone: search and
           filters appear once there is something to filter. */}
       {props.projects.length === 0 ? null : (

@@ -27,7 +27,7 @@
 
 .browser-workspace--feedback > .browser-workspace__chrome {
   flex: 0 0 auto;
-  min-height: var(--oct-title-rail-h, 40px);
+  min-height: var(--oct-pane-header-h);
 }
 
 .browser-workspace--feedback > .browser-workspace__message {

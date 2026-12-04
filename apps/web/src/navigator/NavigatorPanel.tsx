@@ -209,10 +209,8 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
     configured === null
       ? undefined
       : (modelName(conversation?.modelGroups ?? [], configured) ?? String(configured.modelId));
-  const subtitle =
-    state.kind === "ready"
-      ? [model, replying ? "Replying…" : undefined].filter((part) => part !== undefined).join(" · ")
-      : describe(state);
+  const detail = state.kind === "ready" ? model : describe(state);
+  const answering = state.kind === "ready" && replying;
   const chooseModel = props.onChooseModel;
   const canChooseHere =
     chooseModel !== undefined && conversation !== undefined && conversation.modelGroups.length > 0;
@@ -226,9 +224,24 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           <span aria-hidden="true" className="navigator-panel__face">
             <Compass size={16} />
           </span>
-          <div>
+          <div className="navigator-panel__about">
             <h2>Navigator</h2>
-            {subtitle === undefined || subtitle === "" ? null : <p role="status">{subtitle}</p>}
+            {detail === undefined && !answering ? null : (
+              <p role="status">
+                {/* Two parts, because the panel's head is one row: the model gives
+                    way there and the word for a reply does not. */}
+                {detail === undefined ? null : (
+                  <span className="navigator-panel__detail" title={detail}>
+                    {detail}
+                  </span>
+                )}
+                {answering ? (
+                  <span className="navigator-panel__answering">
+                    {detail === undefined ? "Replying…" : " · Replying…"}
+                  </span>
+                ) : null}
+              </p>
+            )}
           </div>
         </div>
         <div className="navigator-panel__header-actions">

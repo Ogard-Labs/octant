@@ -10,12 +10,11 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { DockToolButtonsProps } from "./DockToolButtons";
 import type { PageIconState } from "./PageFavicon";
 import { ShellResizeHandle } from "./ShellResizeHandle";
-import { splitEnvironmentStrip } from "./dockEnvironmentStrip";
+import { splitEnvironmentCard } from "./dockEnvironmentCard";
 import {
   dockColumnIsFixed,
   dockWidthCeiling,
   flexibleDockMinimum,
-  ENVIRONMENT_STRIP_WIDTH,
   TILED_DOCK_MIN_WIDTH,
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceDescriptor,
@@ -77,9 +76,9 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   // What is drawn, not what is stored: the stylesheet clamps the stored width
   // to the room the thread leaves, and the separator announced the stored one.
   const [drawnWidth, setDrawnWidth] = useState<number>();
-  // With Environment open it is a strip of its own and the handle sizes only
-  // the tool columns beside it.
-  const split = splitEnvironmentStrip({
+  // With Environment open it is a card over the stage and takes no part of the
+  // dock: the handle sizes the tool columns, which are all the dock holds.
+  const split = splitEnvironmentCard({
     tabs: props.tabs.map((tab) => ({
       id: tab.id,
       surface: ("surface" in tab ? tab.surface : tab).id,
@@ -88,20 +87,21 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     ...(props.tiles?.layout === undefined ? {} : { layout: props.tiles.layout }),
     ...(props.tiles?.minimised === undefined ? {} : { minimised: props.tiles.minimised }),
   });
-  const stripOpen =
+  const cardOpen =
     !props.isNarrow && props.tiles !== undefined && split.environmentTabId !== undefined;
+  // Only the card is open: the dock has no column, no handle and no width, and
+  // draws nothing of its own.
+  const cardOnly = cardOpen && split.toolTabIds.length === 0;
   // Fixed tools never resize, so their column draws no handle.
   const columnFixed = dockColumnIsFixed(
     props.tabs.map((tab) => ("surface" in tab ? tab.surface : tab).id),
   );
-  const reserved = stripOpen ? ENVIRONMENT_STRIP_WIDTH : 0;
   const tileColumns = props.isNarrow
     ? 1
-    : stripOpen
+    : cardOpen
       ? (split.toolLayout?.columns.length ?? 1)
       : (props.tiles?.layout?.columns.length ?? 1);
   const ceiling = dockWidthCeiling(workspaceWidth, {
-    reservedWidth: reserved,
     tileColumns,
     viewportWidth: typeof window === "undefined" ? undefined : window.innerWidth,
     primaryMinimum: props.primaryMinimum,
@@ -128,11 +128,10 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     return () => observer.disconnect();
   }, [props.isNarrow, props.open]);
 
-  // Two columns stand side by side only where the thread's minimum and
-  // Environment leave each its floor; elsewhere no place beside is offered.
+  // Two columns stand side by side only where the thread's minimum leaves each
+  // its floor; elsewhere no place beside is offered.
   const columnsFit =
     dockWidthCeiling(workspaceWidth, {
-      reservedWidth: reserved,
       tileColumns: 2,
       viewportWidth: typeof window === "undefined" ? undefined : window.innerWidth,
       primaryMinimum: props.primaryMinimum,
@@ -143,7 +142,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const resizeHandle = (
     <ShellResizeHandle
       accessibleName="Resize utility dock"
-      className="right-utility-dock__resize"
+      className="right-utility-dock__resize window-no-drag"
       edge="leading"
       maximum={ceiling}
       // Two columns side by side stop at their own floor, where the dock's
@@ -160,7 +159,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
         : { onCancel: props.onCancelWidthPreview })}
       onCommit={props.onCommitWidth}
       onPreview={props.onPreviewWidth}
-      value={Math.min((drawnWidth ?? props.width) - reserved, ceiling)}
+      value={Math.min(drawnWidth ?? props.width, ceiling)}
     />
   );
 
@@ -200,7 +199,6 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.tests === undefined ? {} : { tests: props.tests })}
       {...(props.tiles === undefined ? {} : { tiles: props.tiles })}
       columnsFit={columnsFit}
-      {...(stripOpen && !columnFixed ? { toolResizeHandle: resizeHandle } : {})}
       {...(props.toolRow === undefined ? {} : { toolRow: props.toolRow })}
       {...dismiss}
     />
@@ -231,11 +229,11 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     <aside
       aria-label="Right Utility Dock"
       className="right-utility-dock"
-      data-dock-environment={stripOpen ? "true" : undefined}
+      data-dock-card-only={cardOnly ? "true" : undefined}
       id="right-utility-dock"
       ref={dock}
     >
-      {stripOpen || columnFixed ? null : resizeHandle}
+      {cardOnly || columnFixed ? null : resizeHandle}
       {surface}
     </aside>
   );

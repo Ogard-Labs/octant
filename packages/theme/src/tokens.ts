@@ -152,15 +152,27 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     defaultDark: "#8a8a8a",
   },
   {
+    // Five inks, one scale (quiet ink): the measured screen put 96% white on
+    // two thirds of its characters and left secondary and muted nine points
+    // apart, so every step drops and the top one is kept for what the page is
+    // about. Weight 500 belongs to this step alone.
+    id: "text-strong",
+    displayName: "Strong text",
+    category: "text",
+    contrastTarget: "workspace",
+    contrastLevel: "normal-text",
+    defaultLight: "#1f1f21",
+    defaultDark: "#dcdcde",
+  },
+  {
+    // Reading text: replies, the composer, row labels, menu options.
     id: "text-primary",
     displayName: "Primary text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    // Near-white, not grey: #f0f0f0 with thin rendering read washed out
-    // beside native apps.
-    defaultLight: "#141414",
-    defaultDark: "#f5f5f7",
+    defaultLight: "#4a4a4e",
+    defaultDark: "#b8b8ba",
   },
   {
     // Secondary copy sits on the workspace, the sidebar, and the control
@@ -170,20 +182,32 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#45454a",
-    defaultDark: "#bcbcc2",
+    defaultLight: "#646468",
+    defaultDark: "#9c9c9f",
   },
   {
-    // Muted carries the 12px meta layer (timestamps, counts, chips), so it is
-    // held to normal-text contrast, and on the control fill as well as the
-    // workspace: the earlier #8a8a8a read at 4.10:1 on the dark control.
+    // Muted carries the 12px meta layer (timestamps, counts, identifiers), so
+    // it is held to normal-text contrast on the sheet and on the sidebar's
+    // ground, the two surfaces a meta line is read on. The ground is the one
+    // the shell mixes (3% of the strong ink over the sidebar colour in light),
+    // where #737377 read 4.26:1 although it cleared the sidebar colour alone.
     id: "text-muted",
     displayName: "Muted text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#666666",
-    defaultDark: "#a8a8ad",
+    defaultLight: "#6e6e72",
+    defaultDark: "#858587",
+  },
+  {
+    // Placeholders and disabled text. Disabled text is exempt from the text
+    // contrast bar, and a placeholder is a hint the field's label also gives,
+    // so this step carries no contrast contract.
+    id: "text-faint",
+    displayName: "Faint text",
+    category: "text",
+    defaultLight: "#a0a0a4",
+    defaultDark: "#666668",
   },
   {
     // Primary actions put this ink on the accent in each mode.

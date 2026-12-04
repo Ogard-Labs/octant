@@ -70,7 +70,7 @@ function todoClient() {
  * becomes a thread: the To-dos page opens the ordinary draft, and the create
  * path that the host answers is the one that knows the new thread's id.
  */
-/** The band and the thread list both offer New chat, with the same action. */
+/** The sidebar's header and the thread list both offer New chat, with the same action. */
 async function newChatButton(): Promise<HTMLElement> {
   const [button] = await screen.findAllByRole("button", { name: "New chat" });
   if (button === undefined) throw new Error("No New chat button");

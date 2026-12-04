@@ -293,7 +293,8 @@ export interface SettingsViewProps {
   readonly nativeBoundsAvailable: boolean;
   /**
    * The native window draws its traffic lights over the top-left corner, so
-   * the rail keeps a title band for them. Elsewhere the band is empty.
+   * the Settings rail keeps a row of its own for them. Elsewhere there is no
+   * such row.
    */
   readonly reservesTitlebarInset?: boolean;
   /**
@@ -3557,29 +3558,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
                   props.onSettingsChange({ sidebarCountTiles: checked })
                 }
               />
-            </SettingRow>
-          ) : null}
-          {isAvailable("sidebar-search") ? (
-            <SettingRow
-              description="A filter icon, or a filter that is always visible."
-              focused={focusedSetting === settingId("sidebar-search")}
-              label="Thread filter"
-              scope="app"
-              settingId="sidebar-search"
-            >
-              <OctantToggleGroup<ShellSettings["sidebarSearchPresentation"]>
-                aria-label="Thread filter"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected !== undefined) {
-                    props.onSettingsChange({ sidebarSearchPresentation: selected });
-                  }
-                }}
-                value={[props.settings.sidebarSearchPresentation]}
-              >
-                <OctantToggleGroupItem value="icon">Icon</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="field">Always shown</OctantToggleGroupItem>
-              </OctantToggleGroup>
             </SettingRow>
           ) : null}
           {isAvailable("sidebar-collapsed") ? (

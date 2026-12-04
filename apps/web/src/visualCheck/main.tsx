@@ -192,7 +192,7 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
               scene.desktop === "glass" ? "visual-check visual-check--desktop" : "visual-check"
             }
           >
-            {scene.render()}
+            {scene.render(settings)}
           </div>
         </ThemeTypographyProvider>
       </IconDefaults>

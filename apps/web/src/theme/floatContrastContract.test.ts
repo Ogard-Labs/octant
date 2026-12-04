@@ -424,8 +424,11 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(meta, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     expect(score(state, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     // The keyboard's row with the pointer elsewhere: the button's own fill and
-    // no lift, which the meta ink clears on its own.
-    const keyboard = menu.child(new Map([["background", "var(--secondary)"]]));
+    // the lift a lit row takes.
+    const keyboard = menu.child(
+      new Map([["background", "var(--secondary)"]]),
+      declarations(chat, '.thread-mention__option > button[data-variant="secondary"]'),
+    );
     const keyboardMeta = keyboard.child(metaRun(chat, ".thread-mention__meta"));
     expect(score(keyboardMeta, [keyboard, menu], page())).toBeGreaterThanOrEqual(TEXT);
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
@@ -521,8 +524,10 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  * the way the coat's own floor is (DESIGN.md: Translucency): over a white
  * desktop behind a dark theme and a black one behind a light theme, with no
  * help from the native material's tint, at each level's default coat. The
- * veil is the share ThemeSettingsProvider writes: 55%, or less where coat and
- * veil together would pass 90% (dark) or 92% (light).
+ * veil is the whole one: 55%, or less where coat and veil together would pass
+ * 90% (dark) or 92% (light). ThemeSettingsProvider writes it in two parts, most
+ * of it in the window's ground and the rest on the sheet, which together are as
+ * dense as the coat and the veil scored here.
  */
 describe.each(["dark", "light"] as const)(
   "text on a card above the composer under Glass in %s",

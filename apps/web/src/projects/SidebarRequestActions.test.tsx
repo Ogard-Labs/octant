@@ -1,5 +1,7 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { PendingRequest } from "@octant/contracts/pending-requests";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -123,11 +125,26 @@ function Sidebar(props: {
 }
 
 const answers = () => screen.queryByRole("group", { name: "Answer Rotate the dev API keys" });
+const row = () => screen.getByRole("button", { name: /^Rotate the dev API keys/ });
 
-/** The row's answers once the first read has listed the approval. */
+/** Rests the pointer on the row until its hover card has opened and loaded. */
+async function openCard(): Promise<HTMLElement> {
+  await userEvent.setup().hover(row());
+  const card = await screen.findByRole("group", { name: "Thread details" });
+  await waitFor(() => expect(card).not.toBeEmptyDOMElement());
+  return card;
+}
+
+/** The card's answers once the first read has listed the approval. */
 async function answersOnceRead(): Promise<HTMLElement> {
+  await openCard();
   await screen.findByRole("button", { name: "Allow once" });
   return screen.getByRole("group", { name: "Answer Rotate the dev API keys" });
+}
+
+/** What the thread asks is read aloud with the row's name once the host has listed it. */
+async function rowSays(text: string | RegExp): Promise<void> {
+  await waitFor(() => expect(row().getAttribute("aria-label")).toMatch(text));
 }
 
 describe("answering a Needs-you row from the sidebar", () => {
@@ -139,25 +156,69 @@ describe("answering a Needs-you row from the sidebar", () => {
     vi.useRealTimers();
   });
 
-  it("offers Allow once, Deny and Open after the row and its own actions, in that keyboard order, with what it asks on the row", async () => {
-    const user = userEvent.setup();
+  it("keeps a waiting row at its two lines, says in a word what it waits for, and puts what is asked and the answers on its hover card", async () => {
+    render(<Sidebar source={source([approval])} />);
+    await rowSays("Wants to set a repository secret");
+    // The row: its title line and a second line that ends in the word. No
+    // third line and no buttons under it, so it is as tall as any other row.
+    expect(row()).toHaveTextContent("Permission");
+    expect(row()).not.toHaveTextContent("Wants to set a repository secret");
+    expect(row().querySelector(".sidebar-navigation__thread-detail")).toBeNull();
+    expect(answers()).toBeNull();
+    const card = await openCard();
+    expect(card).toHaveTextContent("Wants to set a repository secret");
+    const group = await answersOnceRead();
+    // Open thread first, then the two answers with the approving one last.
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Open thread", "Deny", "Allow once"]);
+  });
+
+  it("draws the card's answers as an outline Deny and a solid Allow once, no smaller than 72 by 28, in no accent", async () => {
     render(<Sidebar source={source([approval])} />);
     const group = await answersOnceRead();
-    const row = screen.getByRole("button", { name: /^Rotate the dev API keys/ });
-    expect(row).toHaveTextContent("Wants to set a repository secret");
-    row.focus();
-    // The row's own hover actions (pin, archive) come first, as on every row.
-    const rowActions = row
-      .closest(".sidebar-navigation__thread-row")
-      ?.querySelectorAll(".sidebar-navigation__thread-actions button");
-    expect(rowActions?.length).toBeGreaterThan(0);
-    for (const _ of rowActions ?? []) await user.tab();
-    await user.tab();
-    expect(within(group).getByRole("button", { name: "Allow once" })).toHaveFocus();
-    await user.tab();
-    expect(within(group).getByRole("button", { name: "Deny" })).toHaveFocus();
-    await user.tab();
-    expect(within(group).getByRole("button", { name: "Open" })).toHaveFocus();
+    const deny = within(group).getByRole("button", { name: "Deny" });
+    const allow = within(group).getByRole("button", { name: "Allow once" });
+    expect(deny).toHaveAttribute("data-variant", "outline");
+    expect(allow).toHaveAttribute("data-variant", "solid");
+    for (const button of [deny, allow]) {
+      expect(button).toHaveAttribute("data-size", "default");
+      expect(button.className).not.toMatch(/accent/);
+    }
+    // jsdom lays nothing out, so the width is read from the stylesheet.
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../styles/thread-row-info-card.css"),
+      "utf8",
+    );
+    expect(css).toMatch(/\.sidebar-request__actions > button \{[^}]*min-width: 72px;/);
+    expect(css).not.toMatch(/\.sidebar-request[^{]*\{[^}]*accent/);
+  });
+
+  it("offers both answers in the row's overflow menu, for the keyboard and the pointer alike", async () => {
+    const user = userEvent.setup();
+    const clients = answerClients();
+    render(<Sidebar source={source([approval], clients)} />);
+    await rowSays("Wants to set a repository secret");
+    await user.click(await screen.findByRole("button", { name: "Thread actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Allow once" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Deny" }));
+    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
+    );
+  });
+
+  it("offers the same two answers in the row's menu, for the keyboard", async () => {
+    const user = userEvent.setup();
+    const clients = answerClients();
+    render(<Sidebar source={source([approval], clients)} />);
+    await rowSays("Wants to set a repository secret");
+    await user.pointer({ keys: "[MouseRight>]", target: row() });
+    await user.click(await screen.findByRole("menuitem", { name: "Allow once" }));
+    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
+    );
   });
 
   it("allows once through the same answer command the thread's approval card sends", async () => {
@@ -193,12 +254,12 @@ describe("answering a Needs-you row from the sidebar", () => {
     );
   });
 
-  it("opens the thread from Open, as the row itself does", async () => {
+  it("opens the thread from Open thread, as the row itself does", async () => {
     const user = userEvent.setup();
     const onSelectThread = vi.fn();
     render(<Sidebar onSelectThread={onSelectThread} source={source([approval])} />);
     const group = await answersOnceRead();
-    await user.click(within(group).getByRole("button", { name: "Open" }));
+    await user.click(within(group).getByRole("button", { name: "Open thread" }));
     expect(onSelectThread).toHaveBeenCalledWith("thread-waiting");
   });
 
@@ -207,10 +268,10 @@ describe("answering a Needs-you row from the sidebar", () => {
     await answersOnceRead();
     expect(
       screen.getByRole("button", { name: /^Rotate the dev API keys/ }).getAttribute("aria-label"),
-    ).toContain("Needs attention, 2 minutes");
+    ).toContain("Needs attention, Permission, 2 minutes");
   });
 
-  it("offers only Open, with what it asks, when the thread asks to enter or leave Plan or its host does not say the approval is one tool call", async () => {
+  it("offers only Open thread, with what it asks, when the thread asks to enter or leave Plan or its host does not say the approval is one tool call", async () => {
     const enterPlan = codeRequest({
       threadId: "thread-waiting",
       threadTitle: "Rotate the dev API keys",
@@ -231,16 +292,13 @@ describe("answering a Needs-you row from the sidebar", () => {
     for (const request of [enterPlan, leavePlan, unnamed]) {
       const clients = answerClients();
       const { unmount } = render(<Sidebar source={source([request], clients)} />);
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: /^Rotate the dev API keys/ })).toHaveTextContent(
-          request.text,
-        ),
-      );
+      await rowSays(request.text);
+      expect(await openCard()).toHaveTextContent(request.text);
       expect(
         within(answers() as HTMLElement)
           .getAllByRole("button")
           .map((button) => button.textContent),
-      ).toEqual(["Open"]);
+      ).toEqual(["Open thread"]);
       expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
       expect(clients.workRequestClient.execute).not.toHaveBeenCalled();
       unmount();
@@ -257,9 +315,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       />,
     );
     const group = await answersOnceRead();
-    expect(screen.getByRole("button", { name: /^Rotate the dev API keys/ })).toHaveTextContent(
-      "Wants to set a repository secret",
-    );
+    expect(group.parentElement).toHaveTextContent("Wants to set a repository secret");
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
     expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
@@ -280,15 +336,11 @@ describe("answering a Needs-you row from the sidebar", () => {
     const { rerender } = render(<Sidebar sidebarShown={false} source={host} />);
     await waitFor(() => expect(host.reader.list).toHaveBeenCalledOnce());
     rerender(<Sidebar source={host} />);
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Rotate the dev API keys/ })).toHaveTextContent(
-        "Which key should go first?",
-      ),
-    );
+    await rowSays("Which key should go first?");
     expect(host.reader.list).toHaveBeenCalledTimes(2);
   });
 
-  it("offers Allow once on the row of a thread whose pane sits behind Board", async () => {
+  it("offers Allow once on the card of a thread whose pane sits behind Board", async () => {
     // Board covers the workspace: the waiting thread stays in a pane, so it
     // is still open, but its approval card is not on screen.
     render(
@@ -319,11 +371,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     });
     const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
     const { rerender } = render(<Sidebar source={at(0, 0)} />);
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Rotate the dev API keys/ })).toHaveTextContent(
-        "Which key should go first?",
-      ),
-    );
+    await rowSays("Which key should go first?");
     expect(reader.list).toHaveBeenCalledOnce();
     // Chat streaming elsewhere moves no waiting row, so nothing is read.
     rerender(<Sidebar source={at(0, 1)} />);
@@ -371,7 +419,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     ).toBeEnabled();
   });
 
-  it("offers nothing on the row of a thread the window already shows, and adds no read to the window's own", async () => {
+  it("offers nothing on the card of a thread the window already shows, and adds no read to the window's own", async () => {
     const shown = source([approval]);
     const { rerender } = render(
       <Sidebar
@@ -380,7 +428,8 @@ describe("answering a Needs-you row from the sidebar", () => {
         source={shown}
       />,
     );
-    await waitFor(() => expect(screen.getByTitle("Needs you")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTitle("Permission")).toBeInTheDocument());
+    await openCard();
     expect(answers()).toBeNull();
     rerender(<Sidebar openThreadIds={["thread-waiting"]} source={shown} />);
     expect(answers()).toBeNull();
@@ -389,14 +438,15 @@ describe("answering a Needs-you row from the sidebar", () => {
     expect(shown.reader.list).toHaveBeenCalledOnce();
   });
 
-  it("offers only Open without a reader, and when the thread waits on a question or on two requests", async () => {
+  it("offers only Open thread without a reader, and when the thread waits on a question or on two requests", async () => {
     const { unmount } = render(<Sidebar />);
+    await openCard();
     const group = screen.getByRole("group", { name: "Answer Rotate the dev API keys" });
     expect(
       within(group)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Open"]);
+    ).toEqual(["Open thread"]);
     unmount();
 
     const question = codeRequest({
@@ -409,16 +459,13 @@ describe("answering a Needs-you row from the sidebar", () => {
     });
     for (const requests of [[question], [approval, { ...question, kind: "approval" }]]) {
       const { unmount: next } = render(<Sidebar source={source(requests as never)} />);
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: /^Rotate the dev API keys/ })).toHaveTextContent(
-          /Which key should go first\?|Wants to set a repository secret/,
-        ),
-      );
+      await rowSays(/Which key should go first\?|Wants to set a repository secret/);
+      await openCard();
       expect(
         within(answers() as HTMLElement)
           .getAllByRole("button")
           .map((button) => button.textContent),
-      ).toEqual(["Open"]);
+      ).toEqual(["Open thread"]);
       next();
     }
   });

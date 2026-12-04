@@ -113,7 +113,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
       StyleSheet.create({
         panel: { gap: mobileSpacing.md },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: mobileTypography.title.fontSize,
           fontWeight: mobileTypography.title.fontWeight,
         },

@@ -10,34 +10,48 @@ import { ShellSidebar } from "./ShellSidebar";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
-/** The band's compose button; the list also carries a New thread row with the same name. */
+/** The compose button in the sidebar's head. */
 function bandButton(name: string): HTMLElement {
-  const band = document.querySelector<HTMLElement>(".sidebar__chrome");
-  if (band === null) throw new Error("the sidebar band is missing");
+  const band = document.querySelector<HTMLElement>(".sidebar__head");
+  if (band === null) throw new Error("the list's head is missing");
   return within(band).getByRole("button", { name });
 }
 
 describe("ShellSidebar", () => {
-  it("names Nightly quietly beside its application name below the native controls", () => {
-    const { container } = render(
+  it("names the app at the foot of the list", () => {
+    const sidebar = (railBeside: boolean) => (
       <ShellSidebar
         applicationIdentity={{ flavor: "nightly", productName: "Octant Nightly" }}
-        nativeHost
         onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
-        projectSection={null}
+        projectSection={<nav aria-label="Project threads">Project threads</nav>}
+        railBeside={railBeside}
         settings={defaultShellSettings()}
         workspace={defaultWindowWorkspace(windowId)}
-      />,
+      />
     );
-    const identity = screen.getByLabelText("Octant Nightly");
+    const { rerender } = render(sidebar(true));
+    const list = screen.getByRole("complementary", { name: "Octant sidebar" });
+    const identity = within(list).getByLabelText("Octant Nightly");
     expect(identity).toHaveTextContent("Octant");
     expect(within(identity).getByText("Nightly")).toHaveAttribute("data-variant", "secondary");
-    expect(container.querySelector(".sidebar__native-leading")).not.toContainElement(identity);
     expect(identity.querySelector("button, a, [tabindex]")).toBeNull();
+    const isLast = (element: HTMLElement) =>
+      element.closest(".sidebar__application-identity")?.nextElementSibling === null &&
+      list.querySelector(".sidebar__primary")?.lastElementChild ===
+        element.closest(".sidebar__application-identity");
+    // Outside the part that scrolls, so a long list never pushes it away.
+    expect(isLast(identity)).toBe(true);
+    expect(list.querySelector(".sidebar__content")).not.toContainElement(identity);
+
+    // With no rail beside it the list ends with the person's own row, and the name still follows.
+    rerender(sidebar(false));
+    const account = screen.getByRole("button", { name: "Account menu, Set your name" });
+    const named = screen.getByLabelText("Octant Nightly");
+    expect(isLast(named)).toBe(true);
+    expect(account.compareDocumentPosition(named)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("shows no data label beside the Nightly label when Nightly runs on its own data", () => {
@@ -48,9 +62,7 @@ describe("ShellSidebar", () => {
           productName: "Octant Nightly",
           data: "test-data",
         }}
-        nativeHost
         onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
@@ -115,36 +127,10 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("navigation", { name: "Project threads" })).toBeNull();
   });
 
-  it("keeps the native leading row unbranded while preserving window affordances", () => {
-    const { container } = render(
-      <ShellSidebar
-        nativeHost
-        onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projectSection={null}
-        settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
-      />,
-    );
-
-    expect(container.querySelector(".sidebar__brand-mark")).toBeNull();
-    expect(screen.queryByLabelText("Octant Nightly")).not.toBeInTheDocument();
-    expect(container.querySelector(".sidebar__brand")).toBeNull();
-    expect(container.querySelector("[data-traffic-light-safe-space]")).toBeInTheDocument();
-    expect(container.querySelector(".window-drag-region")).toBeNull();
-    expect(container.querySelector(".sidebar__native-leading")).toContainElement(
-      screen.getByRole("button", { name: "Hide sidebar" }),
-    );
-  });
-
-  it("places browser collapse beside sidebar search instead of reserving traffic-light space", () => {
+  it("leaves the window's own controls to the window and starts with the list's head", () => {
     const { container } = render(
       <ShellSidebar
         onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSearch={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -155,14 +141,20 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(container.querySelector(".sidebar__native-leading")).not.toBeInTheDocument();
-    expect(container.querySelector("[data-traffic-light-safe-space]")).not.toBeInTheDocument();
-    const cluster = container.querySelector(".sidebar__primary-actions");
-    const search = screen.getByRole("button", { name: "Search" });
-    const collapse = screen.getByRole("button", { name: "Hide sidebar" });
-    expect(cluster).toContainElement(search);
-    expect(cluster).toContainElement(collapse);
-    expect(search.compareDocumentPosition(collapse)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The window draws Hide sidebar, Back and Forward at one place in both
+    // sidebar states, so a copy here would draw them twice.
+    for (const name of ["Hide sidebar", "Show sidebar", "Back", "Forward"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(container.querySelector(".sidebar__primary")?.firstElementChild).toBe(
+      container.querySelector(".sidebar__content"),
+    );
+    expect(container.querySelector(".window-drag-region")).toBeNull();
+    // A release build has no second name to give, so nothing is kept for it.
+    expect(container.querySelector(".sidebar__application-identity")).toBeNull();
+    expect(container.querySelector(".sidebar__head")).toContainElement(
+      screen.getByRole("button", { name: "Search" }),
+    );
   });
 
   it("exposes Work destinations backed by exact actions, including the Board", async () => {
@@ -187,6 +179,9 @@ describe("ShellSidebar", () => {
       />,
     );
 
+    // One way to start a thread from the list: the button in its head. A row
+    // under it said the same thing with the same icon (maintainer, 2026-12-03).
+    expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
     await user.click(bandButton("New thread"));
     await user.click(screen.getByRole("button", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
@@ -458,8 +453,9 @@ describe("ShellSidebar", () => {
       // of the places their own row leads to.
       const profile = screen.getByRole("button", { name: "Account menu, Set your name" });
 
-      expect(modes.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(search.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // The head's first row finds and starts; the mode switch ends its second.
+      expect(search.compareDocumentPosition(modes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(modes.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(projects.compareDocumentPosition(profile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(container.querySelector(".sidebar__utility--filled")).toBeNull();
       expect(search).toHaveClass("shell-icon-button");
@@ -491,7 +487,9 @@ describe("ShellSidebar", () => {
 
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Workspace mode, Code" })).not.toBeInTheDocument();
-    expect(screen.getByText("Code")).toBeVisible();
+    // With one mode there is nothing to switch, so the head draws no switch and
+    // no label in its place.
+    expect(screen.queryByText("Code")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Chat" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Work" })).not.toBeInTheDocument();
   });
@@ -541,7 +539,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("puts Search and New chat in the header and the Projects/Activity switch over the list", () => {
+  it("puts Search and New chat on the head's first row and the list's view control on its second", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const { container } = render(
@@ -570,20 +568,25 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    const chrome = container.querySelector(".sidebar__chrome");
+    const chrome = container.querySelector(".sidebar__head");
     const search = screen.getByRole("button", { name: "Search" });
     const create = bandButton("New chat");
     expect(chrome).toContainElement(search);
     expect(chrome).toContainElement(create);
     expect(search).toHaveClass("shell-icon-button");
     expect(search.querySelector("svg")).toHaveAttribute("width", "16");
-    // The list leads with a New chat row beside the band's button, with the same action.
-    expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(2);
+    // The header's button is the list's one New chat control: no row repeats it.
+    expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
-    // With no Project views to filter, the arrangement choice sits behind its own glyph.
+    // With no Project views to filter, the arrangement choice sits behind its
+    // own glyph. The list hands it up into the head's second row, before the
+    // mode switch, so the list itself starts with its rows.
     const listView = screen.getByRole("button", { name: "Thread list view" });
-    expect(chrome).not.toContainElement(listView);
+    expect(container.querySelector(".sidebar__head-scope-slot")).toContainElement(listView);
+    expect(
+      listView.compareDocumentPosition(screen.getByRole("group", { name: "Workspace mode" })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("offers no Projects/Activity switch before there is a Project or thread to arrange", () => {
@@ -720,7 +723,7 @@ describe("ShellSidebar", () => {
     }
   });
 
-  it("opens the thread filter from Search, and keeps it shown when Settings asks", async () => {
+  it("always shows the thread filter at the head, whatever the stored presentation says", async () => {
     const user = userEvent.setup();
     const onQueryChange = vi.fn();
     const onOpenSearch = vi.fn();
@@ -740,22 +743,27 @@ describe("ShellSidebar", () => {
     );
     const { rerender } = render(sidebar(defaultShellSettings()));
 
-    expect(screen.queryByRole("searchbox", { name: "Filter threads" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Search" }));
+    // The field is the head's first control; no icon opens or closes it.
     const field = screen.getByRole("searchbox", { name: "Filter threads" });
-    expect(field).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close search" })).not.toBeInTheDocument();
     await user.type(field, "p");
     expect(onQueryChange).toHaveBeenLastCalledWith("p");
+    // Escape empties a filter and leaves the field where it is.
+    rerender(sidebar(defaultShellSettings(), "plan"));
+    field.focus();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("searchbox", { name: "Filter threads" })).not.toBeInTheDocument();
     expect(onQueryChange).toHaveBeenLastCalledWith("");
-    expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
-    // The command overlay stays on its own shortcut; the icon now filters in place.
+    expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveFocus();
+    // The command overlay stays on its own shortcut.
     expect(onOpenSearch).not.toHaveBeenCalled();
 
-    rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation: "field" }, "plan"));
-    expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveValue("plan");
-    expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
+    // The setting that once chose between an icon and a field is stored still
+    // and read no more.
+    for (const sidebarSearchPresentation of ["icon", "field"] as const) {
+      rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation }, "plan"));
+      expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveValue("plan");
+    }
   });
 
   it("offers the environments filter once at least two hosts are known", async () => {
@@ -1147,10 +1155,11 @@ describe("ShellSidebar", () => {
     expect(within(rail).getByRole("button", { name: "Inbox, 3" })).toHaveTextContent("3");
     await user.click(within(rail).getByRole("button", { name: "octant" }));
     expect(openProject).toHaveBeenCalledOnce();
-    // Show sidebar, Back, and Forward sit in the title band, so the rail
-    // stays one icon wide.
-    expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
-    expect(within(rail).queryByRole("button", { name: "Back" })).toBeNull();
+    // Show sidebar, Back, Forward, Search and New thread stand in the window's
+    // own row over the rail.
+    for (const name of ["Show sidebar", "Back", "Search", "New thread"]) {
+      expect(within(rail).queryByRole("button", { name })).toBeNull();
+    }
     // How the list is arranged is the list's own choice, not a place to go.
     expect(within(rail).queryByRole("button", { name: "Activity feed" })).toBeNull();
     // The menu-only destinations have left the account menu, so the collapsed
@@ -1342,7 +1351,6 @@ describe("ShellSidebar", () => {
   it("draws the What's new card above the profile row, and not on the collapsed icon rail", () => {
     const common = {
       onAddFolder: vi.fn(),
-      onCollapseSidebar: vi.fn(),
       onOpenNavigator: vi.fn(),
       onOpenSettings: vi.fn(),
       onSelectMode: vi.fn(),

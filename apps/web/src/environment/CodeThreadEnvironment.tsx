@@ -681,7 +681,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           </EnvironmentCard>
         }
         mode="code"
-        projectName={props.project?.name}
         summary={{
           identity: projection.identity,
           ...(readyObservation === undefined

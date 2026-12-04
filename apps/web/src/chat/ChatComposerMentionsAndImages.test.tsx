@@ -169,7 +169,8 @@ describe("ChatComposer thread mentions", () => {
 
     const option = await screen.findByRole("option", { name: /Release notes/ });
     // The row's marks load with the list, so the host's words show first.
-    await waitFor(() => expect(option).toHaveTextContent("Needs you"));
+    // A thread waiting on an approval reads Permission, as its sidebar row does.
+    await waitFor(() => expect(option).toHaveTextContent("Permission"));
     expect(option).toHaveTextContent("Opus 5.5");
     expect(option).toHaveTextContent("Code · octant");
     expect(option.querySelector(".project-mark, .project-icon")).not.toBeNull();

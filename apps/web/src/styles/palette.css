@@ -188,7 +188,7 @@
   border: 0;
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   cursor: default;
 }
 

@@ -36,7 +36,13 @@ export const MessageBlocks = memo(function MessageBlocks(props: MessageBlocksPro
 export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
   const body = { color: colors.textPrimary, fontSize: typography.body.fontSize };
   // A heading inside a reply is a label, not a page's title.
-  const label = { ...body, fontWeight: "600", marginTop: 10, marginBottom: 4 } as const;
+  const label = {
+    ...body,
+    color: colors.textStrong,
+    fontWeight: "600",
+    marginTop: 10,
+    marginBottom: 4,
+  } as const;
   return {
     paragraph: { ...body, lineHeight: typography.body.lineHeight, marginTop: 0, marginBottom: 10 },
     h1: { ...label, fontSize: typography.title.fontSize },

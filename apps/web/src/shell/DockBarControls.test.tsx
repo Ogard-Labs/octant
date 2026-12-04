@@ -314,8 +314,8 @@ describe("a tool in the bottom panel", () => {
 });
 
 describe("the bar's sizes", () => {
-  it("holds every pane's bar to the title band's height on the 12px and 8px insets, with 4px between controls", () => {
-    expect(rule(".dock-tile__bar")).toMatch(/height:\s*var\(--oct-title-rail-h\)/);
+  it("holds every pane's bar to the sheet's 36px header on the 12px and 8px insets, with 4px between controls", () => {
+    expect(rule(".dock-tile__bar")).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
     expect(rule(".dock-tile__bar")).toMatch(
       /padding:\s*0 var\(--oct-space-2\) 0 var\(--oct-space-3\)/,
     );

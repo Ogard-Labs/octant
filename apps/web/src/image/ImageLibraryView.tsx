@@ -22,26 +22,32 @@ export interface ImageLibraryViewProps {
  */
 export function ImageLibraryView(props: ImageLibraryViewProps) {
   return (
-    <Surface ariaLabel="Image generator" className="image-library" measure="wide">
-      <SurfaceHeader
-        {...(props.profiles.length === 0
-          ? {}
-          : {
-              actions: (
-                <ImageGenerationAction
-                  client={props.client}
-                  {...(props.onOpenSettings === undefined
-                    ? {}
-                    : { onOpenSettings: props.onOpenSettings })}
-                  profiles={props.profiles}
-                  scopeId={IMAGE_LIBRARY_SCOPE_ID}
-                  threadKind="image-library"
-                />
-              ),
-            })}
-        title="Image generator"
-        {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-      />
+    <Surface
+      ariaLabel="Image generator"
+      className="image-library"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          {...(props.profiles.length === 0
+            ? {}
+            : {
+                actions: (
+                  <ImageGenerationAction
+                    client={props.client}
+                    {...(props.onOpenSettings === undefined
+                      ? {}
+                      : { onOpenSettings: props.onOpenSettings })}
+                    profiles={props.profiles}
+                    scopeId={IMAGE_LIBRARY_SCOPE_ID}
+                    threadKind="image-library"
+                  />
+                ),
+              })}
+          title="Image generator"
+          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+        />
+      }
+    >
       {props.profiles.length === 0 ? (
         <OctantEmpty
           layout="line"

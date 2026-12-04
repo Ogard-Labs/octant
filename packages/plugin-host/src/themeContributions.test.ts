@@ -79,6 +79,15 @@ describe("themes contributed by plugins", () => {
     expect(preset?.tokens.dark?.workspace).toBe(DEFAULT_DARK_TOKENS.workspace);
   });
 
+  it("lists a theme written before the strong and faint inks, drawing them in its own primary and muted inks", () => {
+    const { "text-strong": _strong, "text-faint": _faint, ...earlier } = DEFAULT_DARK_TOKENS;
+    const [preset] = effectiveContributedThemes([
+      packageState({ effectiveState: { kind: "effective" }, component: themeComponent(earlier) }),
+    ]);
+    expect(preset?.tokens.dark?.["text-strong"]).toBe(DEFAULT_DARK_TOKENS["text-primary"]);
+    expect(preset?.tokens.dark?.["text-faint"]).toBe(DEFAULT_DARK_TOKENS["text-muted"]);
+  });
+
   it("contributes no theme while the plugin is disabled, untrusted or not installed", () => {
     for (const reason of ["plugin-disabled", "untrusted", "not-installed", "component-disabled"]) {
       expect(

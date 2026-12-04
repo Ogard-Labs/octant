@@ -40,6 +40,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { DelegatedCodeSetting } from "./DelegatedCodeSetting";
@@ -115,6 +116,13 @@ export interface ProjectOverviewProps {
   ) => Promise<ProjectChange>;
   readonly onRename: (projectId: ProjectId, name: string) => Promise<boolean>;
   /** Absent when the host cannot accept a colour change; the tile is then only a mark. */
+  /**
+   * Whether this page is the active surface. Open in and the Project actions
+   * stand in a thread's header, and a page has none, so the active Project
+   * page offers their places in its own toolbar: the Run in choice stays
+   * reachable outside a thread.
+   */
+  readonly offersPaneActions?: boolean;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => Promise<boolean>;
   readonly onProviderPolicyChange?: (
     projectId: ProjectId,
@@ -538,6 +546,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             >
               {relinkStatus}
             </p>
+            {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
             {props.onNewThread === undefined || archived || connectionStale ? null : (
               <OctantButton onClick={props.onNewThread} size="sm" type="button" variant="solid">
                 <SquarePen aria-hidden="true" size={14} />

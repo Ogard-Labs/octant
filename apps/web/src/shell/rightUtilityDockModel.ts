@@ -146,8 +146,8 @@ export const WORKBENCH_DOCK_WIDTH = 640;
  *   resized between a minimum and the dock's ceiling.
  * - **Fixed** tools are panels of rows and figures (Vitals, Plan, Agents,
  *   Delivery and the rest). They always have the compact width and no resize
- *   handle, whatever opens or closes beside them. Environment is fixed too, as
- *   its own strip.
+ *   handle, whatever opens or closes beside them. Environment is not one of them:
+ *   it floats over the stage as a card of its own.
  */
 export const FLEXIBLE_DOCK_SURFACES: ReadonlySet<string> = new Set([
   "browser",
@@ -170,7 +170,7 @@ export const FLEXIBLE_DOCK_MIN_WIDTH = 480;
 /**
  * Whether the tool column is fixed: tools are open and every one is a panel.
  * A flexible tool beside a fixed one gives the column the flexible rules.
- * Environment is its own strip and does not count.
+ * Environment is a card of its own and does not count.
  */
 export function dockColumnIsFixed(tabSurfaces: ReadonlyArray<string>): boolean {
   const tools = tabSurfaces.filter((surface) => surface !== "environment");
@@ -185,7 +185,7 @@ export function flexibleDockMinimum(ceiling: number): number {
 /**
  * The width two columns of tools ask for where the window has it: each column
  * the narrowest a flexible tool is resized to. A layout with two columns widens
- * to it only where the window holds the thread's minimum and Environment beside
+ * to it only where the window holds the thread's minimum beside
  * it (the stylesheet decides, since it knows the room); with less room than
  * this the two columns share what there is, down to `TILED_DOCK_MIN_WIDTH`.
  */
@@ -196,7 +196,7 @@ export const DOCK_COLUMN_MIN_WIDTH = 280;
 
 /**
  * What the dock keeps of its tool room for itself: its resize handle is a 7px
- * column of its own while Environment is closed, and a pixel goes to rounding.
+ * column of its own, and a pixel goes to rounding.
  * Counted in the floor below so a place beside is never offered in a room
  * whose tile area then measures under two columns and stacks them.
  */
@@ -207,26 +207,26 @@ const DOCK_EDGE_ALLOWANCE = 8;
  * stack and no place beside is offered. A tool reaches a second column only
  * when a person puts it there (a drop on a tile's side, or its menu), so the
  * floor is the columns' own. Asking for the whole 960px refused the drop on a
- * 1920px screen with the sidebar and Environment open, where 716px of tool
+ * 1920px screen with the sidebar open, where 716px of tool
  * room holds two 358px columns, and left no way to stand a tool up as a narrow
  * column beside another.
  */
 export const TILED_DOCK_MIN_WIDTH = 2 * DOCK_COLUMN_MIN_WIDTH + DOCK_EDGE_ALLOWANCE;
 
 /**
- * The Environment strip: a thin, static column at the dock's leading edge. It
- * has one width, with no handle, so nothing a tool does beside it moves it.
- * The stylesheet reads it as `--octant-dock-env-width`, set by the shell.
+ * The Environment card: it floats over the stage's top-right corner at one
+ * width, with no handle, so nothing a tool does beside it moves it. It is not
+ * part of the dock's width: the dock is exactly its tool columns.
  */
-export const ENVIRONMENT_STRIP_WIDTH = 300;
+export const ENVIRONMENT_CARD_WIDTH = 308;
 
 /**
  * One width for the tool columns whatever the dock is showing, so a click inside
  * it moves nothing. A column holding only fixed tools is the compact width, and
  * a person's dragged width never changes it. Otherwise any open tool holds the
  * workbench width at least, even while another tab is in front, and it is worked out from the
- * open tabs so a tab restored after a restart gets it too. Environment is its
- * own strip and never asks for tool width.
+ * open tabs so a tab restored after a restart gets it too. Environment is a
+ * card of its own and never asks for tool width.
  */
 export function resolveDockPresentationWidth(input: {
   readonly storedWidth: number;
@@ -258,19 +258,6 @@ export function resolveTwoColumnDockWidth(input: {
 }
 
 /**
- * The dock's whole width: the Environment strip when it is open, plus the tool
- * columns when any tool is shown. Environment alone is exactly the strip.
- */
-export function dockTotalWidth(input: {
-  readonly toolsWidth: number;
-  readonly environmentOpen: boolean;
-  readonly toolsShown: boolean;
-}): number {
-  if (!input.environmentOpen) return input.toolsWidth;
-  return ENVIRONMENT_STRIP_WIDTH + (input.toolsShown ? input.toolsWidth : 0);
-}
-
-/**
  * The most of the workspace the dock may take. Half keeps the thread readable
  * beside any tool. With only the thread's own minimum as a ceiling, a stored
  * 960px squeezed the transcript to a sliver as soon as anything opened in the
@@ -281,31 +268,24 @@ export function dockWidthCeiling(
   workspaceWidth: number | undefined,
   options: {
     readonly tileColumns?: number;
-    /** What stands beside the tool columns and is not theirs to take: the Environment strip. */
-    readonly reservedWidth?: number;
     readonly viewportWidth?: number | undefined;
     /** What the panes of a split keep between them: `splitPrimaryMinimum`. */
     readonly primaryMinimum?: number | undefined;
   } = {},
 ): number {
   if (workspaceWidth === undefined) return MAX_CONTEXT_SIDEBAR_WIDTH;
-  // What the thread's minimum and Environment leave, the same for one column
-  // and two: the primary minimum is the one the stylesheet's grid uses (560px
-  // from 1100px up, 360px below), so the handle stops where the layout would.
-  // One column also stops at half the workspace.
-  // The thread box (the thread and its Environment section) never gets
-  // narrower than `threadBoxMinimum`, whether or not the section is open.
+  // What the thread's minimum leaves, the same for one column and two: the
+  // primary minimum is the one the stylesheet's grid uses (560px from 1100px
+  // up, 360px below), so the handle stops where the layout would. One column
+  // also stops at half the workspace. Environment floats over the stage and
+  // asks for none of it.
   const left =
     workspaceWidth -
     Math.max(
-      threadBoxMinimum(workspaceWidth, options.viewportWidth),
-      (options.reservedWidth ?? 0) +
-        Math.max(
-          options.primaryMinimum ?? 0,
-          (options.viewportWidth ?? Number.POSITIVE_INFINITY) >= WIDE_VIEWPORT
-            ? WIDE_PRIMARY_MIN
-            : NARROW_PRIMARY_MIN,
-        ),
+      options.primaryMinimum ?? 0,
+      (options.viewportWidth ?? Number.POSITIVE_INFINITY) >= WIDE_VIEWPORT
+        ? WIDE_PRIMARY_MIN
+        : NARROW_PRIMARY_MIN,
     );
   const room = (options.tileColumns ?? 1) >= 2 ? left : Math.min(left, workspaceWidth / 2);
   return Math.min(MAX_CONTEXT_SIDEBAR_WIDTH, Math.max(MIN_CONTEXT_SIDEBAR_WIDTH, Math.floor(room)));
@@ -323,16 +303,13 @@ export const NARROW_PRIMARY_MIN = 360;
 const WIDE_VIEWPORT = 1100;
 
 /**
- * The narrowest the thread box (the thread and its Environment section, open
- * or not) is in a workspace of this width, whatever stands in the tool region.
- * The thread header's tool row ends on this line, 8px in, so nothing that
- * opens, closes, stacks or moves beside the thread moves the row: the tool
- * region takes only the room past it. It is the thread's own minimum, or what
- * a tool region at its asked width (640px) leaves where that is more, up to
- * the thread's minimum and the section together. The stylesheet mirrors it as
- * `--octant-thread-box-min`. Measured before (1800px window, 2026-11-16): the
- * row stood at x 1532 with nothing open, 960 with one tool and 996 once
- * Environment joined it.
+ * The narrowest the thread box is in a workspace of this width, whatever
+ * stands in the tool region. The thread header's tool row ends on this line,
+ * 8px in, so nothing that opens, closes, stacks or moves beside the thread
+ * moves the row: the tool region takes only the room past it. It is the
+ * thread's own minimum, or what a tool region at its asked width (640px)
+ * leaves where that is less. Environment floats over the stage and adds
+ * nothing to it. The stylesheet mirrors it as `--octant-thread-box-min`.
  */
 export function threadBoxMinimum(
   workspaceWidth: number,
@@ -348,10 +325,7 @@ export function threadBoxMinimum(
     NARROW_PRIMARY_MIN,
     Math.min(primaryMinimum, workspaceWidth - MIN_CONTEXT_SIDEBAR_WIDTH),
   );
-  return Math.min(
-    primaryMinimum + ENVIRONMENT_STRIP_WIDTH,
-    Math.max(workspaceWidth - WORKBENCH_DOCK_WIDTH, threadMinimum),
-  );
+  return Math.min(primaryMinimum, Math.max(workspaceWidth - WORKBENCH_DOCK_WIDTH, threadMinimum));
 }
 
 /**

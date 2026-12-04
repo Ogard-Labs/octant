@@ -61,6 +61,29 @@ export const TERMINAL_OUTPUT = [
   prompt,
 ].join("\r\n");
 
+const shortPrompt = `${cyan("octant")} ${green("❯")} `;
+
+/**
+ * A session for the narrow tool column beside a thread, no line longer than 30
+ * characters. The terminal takes its column count from a measurement as it
+ * opens, which came out one column apart between runs; a line that has to wrap
+ * then breaks in another place and moves every row under it (2026-12-03).
+ */
+export const NARROW_TERMINAL_OUTPUT = [
+  `${shortPrompt}git status --short`,
+  `${red(" M")} ThreadComposer.tsx`,
+  `${green("??")} ThreadComposer.test.tsx`,
+  `${shortPrompt}bun run test`,
+  "",
+  ` ${green("✓")} ThreadComposer ${dim("(14 tests)")}`,
+  ` ${green("✓")} ComposerInput ${dim("(22 tests)")}`,
+  "",
+  `    ${dim("Tests")}  ${bold(green("36 passed"))}`,
+  ` ${dim("Duration")}  1.42s`,
+  "",
+  shortPrompt,
+].join("\r\n");
+
 export const TERMINAL_RESULT = {
   kind: "terminal-state",
   operationId: SURFACE_IDS.operation,
@@ -82,13 +105,15 @@ async function* quietStream(_query: unknown, signal?: AbortSignal): AsyncGenerat
   });
 }
 
-export function terminalClient(): Pick<
+export function terminalClient(
+  output: string = TERMINAL_OUTPUT,
+): Pick<
   CodeClient,
   "executeOperation" | "operationContent" | "subscribeOperation" | "watchTerminal"
 > {
   return {
     executeOperation: never,
-    operationContent: async () => new TextEncoder().encode(TERMINAL_OUTPUT),
+    operationContent: async () => new TextEncoder().encode(output),
     subscribeOperation: quietStream,
     watchTerminal: quietStream,
   } as unknown as Pick<

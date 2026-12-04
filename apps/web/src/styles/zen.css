@@ -452,8 +452,8 @@ img.zen-appearance__thumb {
 .zen-surface .zen-surface__empty,
 .zen-surface [data-slot="card"][data-variant="glass"] {
   --oct-fg-2: var(--octant-text-primary);
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
   border-color: color-mix(in srgb, var(--oct-glass-stroke) 55%, transparent);
   box-shadow: var(--zen-glass-rim), var(--zen-glass-lift);
 }

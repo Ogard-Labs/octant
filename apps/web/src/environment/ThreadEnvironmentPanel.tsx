@@ -28,8 +28,6 @@ export interface ThreadEnvironmentPanelProps {
   readonly summary: ThreadEnvironmentSummaryFacts;
   /** The mode the thread is in; a person's folded sections are remembered per mode. */
   readonly mode?: "chat" | "work" | "code";
-  /** The Project's name, said by the Environment section when it is folded. */
-  readonly projectName?: string | undefined;
   readonly open: boolean;
   readonly active?: boolean;
   /**
@@ -58,11 +56,11 @@ export interface ThreadEnvironmentPanelProps {
 }
 
 /**
- * Routes the active pane's authoritative Environment into the right dock.
- * The dock tab is the only way in; the title band used to carry a second
- * Environment button, which duplicated the tab once Environment moved into
- * the dock. Without a dock host the content renders in place, which is how
- * component tests and non-shell hosts see it.
+ * Routes the active pane's authoritative Environment into the Environment
+ * card. The dock tab is the only way in; the window's chrome used to carry a
+ * second Environment button, which duplicated the tab once Environment moved
+ * into the dock. Without a dock host the content renders in place, which is
+ * how component tests and non-shell hosts see it.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
@@ -107,19 +105,15 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       className="thread-environment-dock"
       data-environment-status={props.summary.identity.status}
     >
-      {/* The strip is named Environment; its first section names where the
-          thread runs and what it works in (the computer, the folder with its
-          path, then the branch) and what that checkout has changed, as rows. */}
+      {/* The card holding this is named Environment; its first section names
+          where the thread runs and what it works in (the computer, the folder
+          with its path, then the branch) and what that checkout has changed,
+          as rows. */}
       <header className="thread-environment-dock__header">
-        <h2 className="visually-hidden">Environment</h2>
         {/* The whole summary stays one sentence for assistive technology;
             the visible parts are its layout. */}
         <span className="visually-hidden">{sentence}</span>
-        <EnvironmentCard
-          caption="Environment"
-          foldId="environment"
-          summary={props.projectName ?? "This computer"}
-        >
+        <EnvironmentCard>
           {/* The computer is the section's first row, not a section of its own:
               a label over one row, then a hairline, spent 68px on one fact. */}
           {props.computer === undefined ? null : (

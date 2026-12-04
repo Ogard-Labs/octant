@@ -137,7 +137,7 @@ export function BottomSheet(props: BottomSheetProps) {
         title: {
           flex: 1,
           textAlign: "center",
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.pageTitle.fontSize,
           fontWeight: typography.pageTitle.fontWeight,
           letterSpacing: typography.pageTitle.letterSpacing,

@@ -22,6 +22,7 @@ import { chartScaleRoleId, chartScaleStep, DEFAULT_LIGHT_TOKENS } from "@octant/
 import {
   EXPORT_INK,
   EXPORT_MUTED,
+  EXPORT_SECONDARY,
   fit,
   round,
   seriesColor,
@@ -128,6 +129,8 @@ export function drawCanvasExportSequence(
     parts.push(
       svgText(message.labelX, message.labelY, fit(label(message.label), 28), {
         anchor: "middle",
+        // A label can cross an activation's fill, where the meta ink reads 4.45:1.
+        fill: EXPORT_SECONDARY,
         size: FONT,
       }),
     );
@@ -315,7 +318,14 @@ export function drawCanvasExportMindmap(
     } else {
       parts.push(
         centred(node.x + node.width / 2, node.y + 15, label(node.label), node.width),
-        centred(node.x + node.width / 2, node.y + 31, label(node.note), node.width, EXPORT_MUTED),
+        // The note sits on the node's fill, where the meta ink read 4.45:1.
+        centred(
+          node.x + node.width / 2,
+          node.y + 31,
+          label(node.note),
+          node.width,
+          EXPORT_SECONDARY,
+        ),
       );
     }
   }

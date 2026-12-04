@@ -8,6 +8,42 @@ import { describe, expect, it, vi } from "vitest";
 import { followSystemIncreasedContrast } from "./increasedContrastAttribute";
 import { ThemeSettingsProvider, useEditorColorProjection } from "./ThemeSettingsProvider";
 
+/** A see-through layer the provider wrote on the root: its colour and how much of it there is. */
+function glassLayer(property: string): { readonly color: string; readonly percent: number } {
+  const value = document.documentElement.style.getPropertyValue(property);
+  const layer = /^color-mix\(in srgb, (#[0-9a-f]{6}) ([\d.]+)%, transparent\)$/.exec(value);
+  if (layer === null) throw new Error(`${property} is not a share of a colour: "${value}"`);
+  return { color: layer[1] ?? "", percent: Number(layer[2]) };
+}
+
+/** What one level paints, in percent: the ground, the sheet's veil over it, and the two together. */
+type Densities = readonly [ground: number, step: number, stacked: number];
+
+interface GlassDensities {
+  readonly mode: "dark" | "light";
+  readonly at: string;
+  readonly tint?: number;
+  readonly subtle: Densities;
+  readonly strong: Densities;
+}
+
+const channels = (hex: string): ReadonlyArray<number> =>
+  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+/** WCAG contrast, unrounded: a blend rounded to whole channels moves it by 0.06 here. */
+function contrast(one: ReadonlyArray<number>, other: ReadonlyArray<number>): number {
+  const [light = 0, dark = 0] = [one, other]
+    .map((color) => {
+      const [r = 0, g = 0, b = 0] = color.map((channel) => {
+        const v = channel / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    })
+    .sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
 describe("ThemeSettingsProvider", () => {
   it("projects the semantic palette and legacy surface aliases in light mode", () => {
     const result = render(
@@ -95,49 +131,119 @@ describe("ThemeSettingsProvider", () => {
         <div>Theme content</div>
       </ThemeSettingsProvider>,
     );
-    // Both dark levels (74 and 58) are under the secondary floor of 77.
+    // Both dark levels (74 and 58) are under the secondary floor of 89.
     expect(root.dataset.octantGlassThin).toBe("subtle strong");
     result.rerender(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
         <div>Theme content</div>
       </ThemeSettingsProvider>,
     );
-    // Both light defaults (88 and 76) clear the secondary floor of 72.
+    // So are both light defaults (88 and 76).
+    expect(root.dataset.octantGlassThin).toBe("subtle strong");
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light", glassTint: 90 }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // A Tint at or over the floor clears it.
     expect(root.dataset.octantGlassThin).toBeUndefined();
     result.unmount();
     expect(root.dataset.octantGlassThin).toBeUndefined();
   });
 
-  it("lays the panel's sheet veil at 55% under Glass, and never so much that coat and veil pass the muted ink's floor", () => {
-    const root = document.documentElement;
-    const veil = (level: "subtle" | "strong") =>
-      root.style.getPropertyValue(`--octant-workspace-sheet-veil-${level}`);
-    const result = render(
-      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark" }}>
-        <div>Theme content</div>
-      </ThemeSettingsProvider>,
-    );
-    // Dark: 74% and 58% coats take the full 55% (88% and 81% stacked, under 90%).
-    expect(veil("subtle")).toMatch(/ 55%, transparent\)$/);
-    expect(veil("strong")).toMatch(/ 55%, transparent\)$/);
-    result.rerender(
-      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
-        <div>Theme content</div>
-      </ThemeSettingsProvider>,
-    );
-    // Light Subtle's 88% coat leaves room for 33% under the 92% floor.
-    expect(veil("subtle")).toBe("color-mix(in srgb, #ffffff 33%, transparent)");
-    expect(veil("strong")).toMatch(/ 55%, transparent\)$/);
-    result.rerender(
-      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark", glassTint: 90 }}>
-        <div>Theme content</div>
-      </ThemeSettingsProvider>,
-    );
-    // A Tint at or over the floor already holds muted ink: no veil on top.
-    expect(veil("subtle")).toMatch(/ 0%, transparent\)$/);
-    result.unmount();
-    expect(veil("subtle")).toBe("");
-  });
+  it.each([
+    // The stacked densities are the ones the list and the stage shared while
+    // they stood in one panel, to a hundredth of a percent.
+    { mode: "dark", at: "its own levels", subtle: [86.4, 14, 88.3], strong: [78.02, 14, 81.1] },
+    { mode: "light", at: "its own levels", subtle: [90.65, 14, 91.96], strong: [87.44, 14, 89.2] },
+    // A saved Tint under the floor of 45% is painted at it, in both levels.
+    {
+      mode: "dark",
+      at: "a Tint of 8",
+      tint: 8,
+      subtle: [71.22, 14, 75.25],
+      strong: [71.22, 14, 75.25],
+    },
+    {
+      mode: "light",
+      at: "a Tint of 45",
+      tint: 45,
+      subtle: [71.22, 14, 75.25],
+      strong: [71.22, 14, 75.25],
+    },
+    // Near the ceiling less than a whole step is left: the ground is the coat
+    // alone and the sheet takes what there is, and at the ceiling nothing.
+    { mode: "dark", at: "a Tint of 89", tint: 89, subtle: [89, 9, 89.99], strong: [89, 9, 89.99] },
+    { mode: "dark", at: "a Tint of 90", tint: 90, subtle: [90, 0, 90], strong: [90, 0, 90] },
+    // The thickest Tint is still under light's ceiling of 92%.
+    { mode: "light", at: "a Tint of 90", tint: 90, subtle: [90.7, 14, 92], strong: [90.7, 14, 92] },
+  ] satisfies ReadonlyArray<GlassDensities>)(
+    "lays the window's ground nearly as dense as the sheet, and the sheet one small step over it, in $mode at $at",
+    ({ mode, tint, ...levels }: GlassDensities) => {
+      const result = render(
+        <ThemeSettingsProvider
+          settings={{
+            ...DEFAULT_THEME_SETTINGS,
+            mode,
+            ...(tint === undefined ? {} : { glassTint: tint }),
+          }}
+        >
+          <div>Theme content</div>
+        </ThemeSettingsProvider>,
+      );
+      for (const level of ["subtle", "strong"] as const) {
+        const [ground, step, stacked] = levels[level];
+        const painted = glassLayer(`--octant-workspace-ground-${level}`);
+        const veil = glassLayer(`--octant-workspace-sheet-veil-${level}`);
+        expect(painted.percent, `${level} ground`).toBe(ground);
+        expect(veil.percent, `${level} step`).toBe(step);
+        // Both are the workspace colour, so they stack as one.
+        expect(painted.color).toBe(veil.color);
+        expect(
+          100 - ((100 - painted.percent) * (100 - veil.percent)) / 100,
+          `${level} stacked`,
+        ).toBeCloseTo(stacked, 2);
+      }
+      result.unmount();
+      for (const level of ["subtle", "strong"]) {
+        const { style } = document.documentElement;
+        expect(style.getPropertyValue(`--octant-workspace-ground-${level}`)).toBe("");
+        expect(style.getPropertyValue(`--octant-workspace-sheet-veil-${level}`)).toBe("");
+      }
+    },
+  );
+
+  // Over the worst bare desktop (white behind a dark theme, black behind a light
+  // one) the quiet secondary and meta inks fell to 3.1:1 at dark Strong, so on
+  // thin glass both read in the reading ink. Dark Strong holds 4.3:1, as light
+  // Strong's meta did before the quiet steps (DESIGN.md, Translucency).
+  it.each([
+    { mode: "dark", level: "subtle", desktop: 255, list: 5.8 },
+    { mode: "dark", level: "strong", desktop: 255, list: 4.3 },
+    { mode: "light", level: "subtle", desktop: 0, list: 7.1 },
+    { mode: "light", level: "strong", desktop: 0, list: 6.6 },
+  ] as const)(
+    "keeps a thread row's age and the group captions readable on the ground over the worst desktop in $mode $level",
+    ({ mode, level, desktop, list }) => {
+      const result = render(
+        <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode }}>
+          <div>Theme content</div>
+        </ThemeSettingsProvider>,
+      );
+      const root = document.documentElement;
+      const ink = (role: string) => root.style.getPropertyValue(`--octant-text-${role}`);
+      // Every default level is thin, and there the shell's stylesheet gives
+      // secondary and meta text the reading ink (shell.css, Glass).
+      const thin = root.dataset.octantGlassThin?.split(" ").includes(level) === true;
+      expect(thin).toBe(true);
+      const ground = glassLayer(`--octant-workspace-ground-${level}`);
+      const behind = channels(ground.color).map(
+        (channel) => (channel * ground.percent + desktop * (100 - ground.percent)) / 100,
+      );
+      expect(contrast(channels(ink("primary")), behind)).toBeGreaterThanOrEqual(list);
+      result.unmount();
+    },
+  );
 
   it("keeps a start screen's frosted cards at three fifths of the window's glass coat, so Glass and Tint move them with the window", () => {
     const root = document.documentElement;

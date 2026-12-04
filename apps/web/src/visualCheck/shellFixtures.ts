@@ -1,0 +1,409 @@
+import type { ChatClient } from "@octant/client-runtime/chat-client";
+import { decodeChatThreadView } from "@octant/contracts/chat";
+import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
+import {
+  decodeProjectActions,
+  decodeProjectId,
+  type ProjectSummary,
+} from "@octant/contracts/projects";
+import {
+  decodePaneId,
+  decodeWindowId,
+  decodeWorkspaceLayoutNode,
+  type WindowWorkspace,
+} from "@octant/contracts/shell";
+import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import { createChatReadCursorStore } from "../chat/useChatController";
+import { buildInboxAttentionItems } from "../inbox/inboxModel";
+import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
+import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
+import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
+import type { OctantHostBridge } from "../shell/hostBridge";
+import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
+import type { WindowControlsProps } from "../shell/WindowControls";
+import { CODE_PROJECT, CODE_TAB, modelPickerGroups, SIDEBAR_THREADS, VISUAL_NOW } from "./fixtures";
+
+/**
+ * Fixed data for the scenes that draw the whole window: two Code Projects, a
+ * few threads with one of them open, and the desktop host's word about itself.
+ */
+
+const PANE_ID = decodePaneId("00000000-0000-4000-8000-000000000612");
+
+const noop = (): void => undefined;
+
+/**
+ * The window's own controls over an open sidebar, in a window that has been
+ * somewhere: Back leads to it, and nothing lies ahead.
+ */
+export const SHELL_WINDOW_CONTROLS: WindowControlsProps = {
+  history: { canGoBack: true, canGoForward: false, goBack: noop, goForward: noop },
+  newThreadLabel: "New thread",
+  onNewThread: noop,
+  onOpenSearch: noop,
+  onToggleSidebar: noop,
+  sidebarHidden: false,
+};
+
+/** The open thread, named as its sidebar row, its pane and the Environment name it. */
+export const SHELL_THREAD = { ...CODE_TAB, title: "Fix composer focus after send" };
+export const SHELL_THREAD_ID = String(CODE_TAB.threadId);
+
+/** Code mode with the thread alone in the primary pane, inside its Project. */
+export const SHELL_WORKSPACE: WindowWorkspace = (() => {
+  const workspace = defaultWindowWorkspace(decodeWindowId("00000000-0000-4000-8000-000000000301"));
+  return {
+    ...workspace,
+    activeMode: "code",
+    layouts: {
+      ...workspace.layouts,
+      code: decodeWorkspaceLayoutNode({
+        kind: "pane",
+        nodeId: "00000000-0000-4000-8000-000000000611",
+        paneId: String(PANE_ID),
+        surface: SHELL_THREAD,
+      }),
+    },
+    activePaneIds: { ...workspace.activePaneIds, code: PANE_ID },
+    contextByMode: {
+      ...workspace.contextByMode,
+      code: { ...workspace.contextByMode.code, projectId: CODE_PROJECT.id },
+    },
+  };
+})();
+
+const STOREFRONT = {
+  ...CODE_PROJECT,
+  id: decodeProjectId("00000000-0000-4000-8000-000000000902"),
+  name: "Storefront",
+  pinned: false,
+  rank: "1/2",
+  binding: { canonicalRoot: "/Users/example/Dev/Repos/storefront" },
+} as ProjectSummary;
+
+export const SHELL_PROJECTS: ReadonlyArray<ProjectSummary> = [CODE_PROJECT, STOREFRONT];
+
+/** Short enough for the list to show whole: the open thread, then a few others. */
+export const SHELL_THREADS = [
+  {
+    projectId: String(CODE_PROJECT.id),
+    threadId: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    activity: "attention" as const,
+    updatedAt: "2026-08-18T08:58:00.000Z",
+  },
+  ...SIDEBAR_THREADS.filter((thread) =>
+    [
+      "sidebar-working",
+      "sidebar-counted",
+      "sidebar-idle-0",
+      "sidebar-idle-1",
+      "sidebar-settled-1",
+    ].includes(thread.threadId),
+  ),
+  {
+    projectId: String(STOREFRONT.id),
+    threadId: "shell-storefront",
+    title: "Round prices on the order page",
+    updatedAt: "2026-08-17T15:00:00.000Z",
+  },
+];
+
+/** One saved action, drawn as a button of its own before the menu that says where it runs. */
+export const SHELL_PROJECT_ACTIONS = decodeProjectActions([
+  {
+    id: "00000000-0000-4000-8000-000000000a11",
+    name: "Dev",
+    command: "bun run dev",
+    directory: ".",
+  },
+]);
+
+const ENVIRONMENT_TAB = { id: "environment", surface: "environment" } as const;
+const TERMINAL_TAB = { id: "terminal", surface: "terminal" } as const;
+
+/** What stands beside the thread: Environment, the thread's shell, or the two together. */
+export const SHELL_DOCKS = {
+  both: { tabs: [ENVIRONMENT_TAB, TERMINAL_TAB], active: TERMINAL_TAB.id },
+  tool: { tabs: [TERMINAL_TAB], active: TERMINAL_TAB.id },
+  environment: { tabs: [ENVIRONMENT_TAB], active: ENVIRONMENT_TAB.id },
+} satisfies Record<string, ThreadUtilityDockState>;
+
+/**
+ * What the Nightly desktop app says about itself, and the applications it
+ * found on the Mac. Nightly, because only Nightly draws its name in the window,
+ * and the name is part of what the window's leading controls measure.
+ */
+export const SHELL_HOST_BRIDGE = {
+  applicationIdentity: { flavor: "nightly", productName: "Octant Nightly" },
+  windowChrome: "hidden-inset",
+  listOpenInApplications: async () => [
+    { id: "vscode", label: "VS Code", available: true },
+    { id: "finder", label: "Finder", available: true },
+    { id: "terminal", label: "Terminal", available: true },
+  ],
+  openCodeCheckoutInApplication: async () => undefined,
+} as unknown as OctantHostBridge;
+
+/** One row for each reason a thread waits on the person. */
+export const SHELL_INBOX_ITEMS = buildInboxAttentionItems(
+  [
+    {
+      threadId: SHELL_THREAD_ID,
+      reason: "approval-required",
+      title: SHELL_THREAD.title,
+      source: "code",
+      projectId: String(CODE_PROJECT.id),
+    },
+    {
+      threadId: "sidebar-counted",
+      reason: "question-asked",
+      title: "Move the phone app to the new SDK",
+      source: "code",
+      projectId: String(CODE_PROJECT.id),
+    },
+    {
+      threadId: "shell-storefront",
+      reason: "follow-up-due",
+      title: "Round prices on the order page",
+      source: "code",
+      projectId: String(STOREFRONT.id),
+    },
+  ],
+  new Map(SHELL_PROJECTS.map((project) => [String(project.id), project.name])),
+  "code",
+);
+
+/**
+ * An Inbox with more in it than the window holds, so its rows can be scrolled
+ * up under its header.
+ */
+export const SHELL_LONG_INBOX_ITEMS = buildInboxAttentionItems(
+  [
+    "Show the branch a thread is on",
+    "Keep the draft when a window reloads",
+    "Read the changelog from the release",
+    "Name the computer a check ran on",
+    "Cut the time the first build takes",
+    "Say why a push was refused",
+    "Sort the plan by what is blocked",
+    "Open a file at the line it names",
+    "Drop the second copy of the parser",
+    "Count a retry as one attempt",
+    "Let a long list keep its place",
+    "Round prices on the order page",
+    "Send the receipt in one message",
+    "Test the order page in Norwegian",
+    "Take the old address form away",
+    "Ask before an order is cancelled",
+  ].map((title, index) => {
+    const project = index < 11 ? CODE_PROJECT : STOREFRONT;
+    return {
+      threadId: `shell-inbox-${String(index)}`,
+      reason: index % 3 === 0 ? "approval-required" : "question-asked",
+      title,
+      source: "code",
+      projectId: String(project.id),
+    } as const;
+  }),
+  new Map(SHELL_PROJECTS.map((project) => [String(project.id), project.name])),
+  "code",
+);
+
+/**
+ * What the connected accounts have assigned. The app shows the two beside
+ * Needs you from 900px, so an Inbox drawn without them was half an empty page.
+ */
+const SHELL_ASSIGNED_GITHUB: GithubCatalogueReadResponse = {
+  kind: "assigned-work",
+  page: {
+    items: [
+      {
+        category: "pull-request",
+        owner: "octant",
+        name: "octant",
+        number: 418,
+        title: "Keep a long list in place when rows arrive",
+        author: "ada",
+        updatedAt: "2026-08-18T08:10:00.000Z",
+        url: "https://github.com/octant/octant/pull/418",
+      },
+      {
+        category: "issue",
+        owner: "octant",
+        name: "octant",
+        number: 402,
+        title: "Name the computer a check ran on",
+        author: "grace",
+        updatedAt: "2026-08-17T15:30:00.000Z",
+        url: "https://github.com/octant/octant/issues/402",
+      },
+      {
+        category: "issue",
+        owner: "octant",
+        name: "storefront",
+        number: 77,
+        title: "Round prices the same way on every page",
+        author: "linus",
+        updatedAt: "2026-08-16T11:00:00.000Z",
+        url: "https://github.com/octant/storefront/issues/77",
+      },
+    ],
+    freshness: { status: "fresh" },
+  },
+};
+
+const SHELL_ASSIGNED_LINEAR: AssignedLinearIssuesList = {
+  rows: [
+    {
+      id: "11111111-1111-4111-8111-111111111101",
+      identifier: "ENG-112",
+      title: "Send the receipt in one message",
+      state: { name: "In Progress", type: "started" },
+      assignee: "Ada",
+      url: "https://linear.app/octant/issue/ENG-112",
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111102",
+      identifier: "ENG-98",
+      title: "Take the old address form away",
+      state: { name: "Todo", type: "unstarted" },
+      assignee: "Ada",
+      url: "https://linear.app/octant/issue/ENG-98",
+    },
+  ],
+  hasNextPage: false,
+  truncated: false,
+};
+
+/** One loader each for the life of the page, so the Inbox reads its sources once. */
+export const SHELL_INBOX_SOURCES = {
+  loadAssignedGithubWork: async () => SHELL_ASSIGNED_GITHUB,
+  loadAssignedLinearIssues: async () => SHELL_ASSIGNED_LINEAR,
+};
+
+const NAVIGATOR_MODEL = {
+  providerInstanceId: "30000000-0000-4000-8000-000000000001",
+  modelId: "claude-opus-4",
+};
+
+const NAVIGATOR_IDS = {
+  thread: "00000000-0000-4000-8000-000000000621",
+  turn: "00000000-0000-4000-8000-000000000622",
+  attempt: "00000000-0000-4000-8000-000000000623",
+  question: "00000000-0000-4000-8000-000000000624",
+  reply: "00000000-0000-4000-8000-000000000625",
+};
+
+const NAVIGATOR_VIEW = decodeChatThreadView({
+  thread: {
+    id: NAVIGATOR_IDS.thread,
+    title: "Navigator",
+    lifecycle: "active",
+    ...NAVIGATOR_MODEL,
+    researchEnabled: false,
+    researchRouting: "automatic",
+    personalityInstructions: "Be brief.",
+    version: 1,
+    createdAt: VISUAL_NOW,
+    updatedAt: VISUAL_NOW,
+  },
+  turns: [
+    {
+      id: NAVIGATOR_IDS.turn,
+      threadId: NAVIGATOR_IDS.thread,
+      sequence: 1,
+      userMessageRef: {
+        contentId: NAVIGATOR_IDS.question,
+        digest: "a".repeat(64),
+        byteLength: 29,
+      },
+      attachmentIds: [],
+      attempts: [
+        {
+          id: NAVIGATOR_IDS.attempt,
+          turnId: NAVIGATOR_IDS.turn,
+          threadId: NAVIGATOR_IDS.thread,
+          ...NAVIGATOR_MODEL,
+          providerSessionId: "20000000-0000-4000-8000-000000000621",
+          contextManifestId: "30000000-0000-4000-8000-000000000621",
+          outcome: "completed",
+          responseRefs: [
+            { contentId: NAVIGATOR_IDS.reply, digest: "b".repeat(64), byteLength: 102 },
+          ],
+          citationIds: [],
+          createdAt: VISUAL_NOW,
+          updatedAt: VISUAL_NOW,
+        },
+      ],
+      createdAt: VISUAL_NOW,
+    },
+  ],
+  contents: [
+    {
+      contentId: NAVIGATOR_IDS.question,
+      role: "user",
+      body: "What is waiting on me today?",
+      digest: "a".repeat(64),
+      byteLength: 29,
+    },
+    {
+      contentId: NAVIGATOR_IDS.reply,
+      role: "assistant",
+      body: "Two threads. **Fix composer focus after send** needs an approval, and **Round prices on the order page** has a question for you.",
+      digest: "b".repeat(64),
+      byteLength: 102,
+    },
+  ],
+  lastSequence: 1,
+  attachments: [],
+  citations: [],
+  workItems: [],
+  workListVersion: 0,
+  followUpVersion: 0,
+});
+
+/** A Navigator with a model chosen, whose conversation the host has opened. */
+export const SHELL_NAVIGATOR: NavigatorAssistantController = {
+  state: {
+    kind: "ready",
+    snapshot: {
+      status: "ready",
+      settingsTarget: { section: "harness", setting: "default-model" },
+      threadId: NAVIGATOR_VIEW.thread.id,
+      transcript: [],
+      defaultProvider: NAVIGATOR_MODEL,
+      imageInput: "supported",
+      visionReviewer: null,
+    } as unknown as NavigatorAssistantSnapshot,
+  },
+  busy: false,
+  open: async () => undefined,
+  refresh: async () => undefined,
+};
+
+/** What the window lends Navigator: a Chat host that holds its one conversation. */
+export const SHELL_NAVIGATOR_CONVERSATION: NavigatorConversationClients = {
+  chatClient: {
+    bootstrap: async () => ({
+      settings: {
+        defaultProviderInstanceId: NAVIGATOR_MODEL.providerInstanceId,
+        defaultModelId: NAVIGATOR_MODEL.modelId,
+        defaultResearchEnabled: false,
+        defaultResearchRouting: "automatic",
+        defaultPersonalityInstructions: "Be brief.",
+        version: 1,
+        updatedAt: VISUAL_NOW,
+      },
+      threads: [],
+    }),
+    thread: async () => NAVIGATOR_VIEW,
+    // Nothing more happens, and the stream stays open as a host's does.
+    subscribe: async function* (_thread: unknown, _after: unknown, signal?: AbortSignal) {
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+    },
+    search: async () => [],
+  } as unknown as ChatClient,
+  readCursorStore: createChatReadCursorStore(),
+  modelGroups: modelPickerGroups(),
+};

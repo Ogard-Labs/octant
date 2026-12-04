@@ -1,3 +1,4 @@
+import { contrastRatio, hexToOklch, oklchToHex } from "@octant/theme/color";
 import { getDefaultToken } from "@octant/theme/tokens";
 
 /**
@@ -49,6 +50,8 @@ export type ThemeColors = {
   glassHighlight: string;
   /** The chosen segment's raised thumb on a glass segmented control. */
   glassThumb: string;
+  /** Titles and headings: the strong ink, a step above reading text. */
+  textStrong: string;
   textPrimary: string;
   textSecondary: string;
   textTertiary: string;
@@ -108,6 +111,33 @@ function shared(role: string, scheme: ThemeScheme): string {
   return getDefaultToken(role, scheme);
 }
 
+// The phone's text steps are the desktop's quiet ones (maintainer decision,
+// 2026-12-04): titles and headings take the strong ink (`textStrong`), text the
+// reading ink, secondary text the secondary ink and tertiary text the meta ink.
+// The meta ink keeps 4.5:1 on the desktop's sheet, but the phone sets small text
+// on cards and controls that stand further from its page, where it read 3.84:1
+// (a dark card) and 4.45:1 (a light control). There it is moved toward the
+// secondary ink only as far as 4.5:1 needs. A selected chip's fill is darker
+// still; a chip draws its count in the reading ink there.
+
+/** The meta ink, lightened (or darkened) toward the secondary ink until it reads at 4.5:1 on every fill given. */
+function metaHeldOn(scheme: ThemeScheme, fills: ReadonlyArray<string>): string {
+  const meta = hexToOklch(shared("text-muted", scheme));
+  const secondary = hexToOklch(shared("text-secondary", scheme));
+  for (let step = 0; step <= 20; step += 1) {
+    const ink = oklchToHex({ ...meta, l: meta.l + ((secondary.l - meta.l) * step) / 20 });
+    if (fills.every((fill) => contrastRatio(ink, fill) >= 4.5)) return ink;
+  }
+  return shared("text-secondary", scheme);
+}
+
+const lightMeta = metaHeldOn("light", [
+  shared("workspace", "light"),
+  shared("floating", "light"),
+  shared("control", "light"),
+]);
+const darkMeta = metaHeldOn("dark", [shared("floating", "dark"), shared("control", "dark")]);
+
 export const lightColors: ThemeColors = {
   canvas: shared("workspace", "light"),
   canvasSoft: shared("app-background", "light"),
@@ -115,8 +145,8 @@ export const lightColors: ThemeColors = {
   selection: shared("selection", "light"),
   ink: shared("text-primary", "light"),
   body: shared("text-secondary", "light"),
-  bodyStrong: shared("text-primary", "light"),
-  muted: shared("text-muted", "light"),
+  bodyStrong: shared("text-strong", "light"),
+  muted: lightMeta,
   mutedSoft: "#8F8F8D",
   hairline: shared("border", "light"),
   hairlineSoft: "#E8E8E6",
@@ -140,9 +170,10 @@ export const lightColors: ThemeColors = {
   glassStrokeStrong: shared("border-strong", "light"),
   glassHighlight: "rgba(255, 255, 255, 0.65)",
   glassThumb: "rgba(255, 255, 255, 0.65)",
+  textStrong: shared("text-strong", "light"),
   textPrimary: shared("text-primary", "light"),
   textSecondary: shared("text-secondary", "light"),
-  textTertiary: shared("text-muted", "light"),
+  textTertiary: lightMeta,
   send: shared("accent", "light"),
   sendLabel: shared("accent-foreground", "light"),
   userBubble: shared("control", "light"),
@@ -197,8 +228,8 @@ export const darkColors: ThemeColors = {
   selection: shared("selection", "dark"),
   ink: shared("text-primary", "dark"),
   body: shared("text-secondary", "dark"),
-  bodyStrong: shared("text-primary", "dark"),
-  muted: shared("text-muted", "dark"),
+  bodyStrong: shared("text-strong", "dark"),
+  muted: darkMeta,
   mutedSoft: "#707070",
   hairline: shared("border", "dark"),
   hairlineSoft: "#282828",
@@ -222,9 +253,10 @@ export const darkColors: ThemeColors = {
   glassStrokeStrong: shared("border-strong", "dark"),
   glassHighlight: "rgba(255, 255, 255, 0.07)",
   glassThumb: "rgba(255, 255, 255, 0.16)",
+  textStrong: shared("text-strong", "dark"),
   textPrimary: shared("text-primary", "dark"),
   textSecondary: shared("text-secondary", "dark"),
-  textTertiary: shared("text-muted", "dark"),
+  textTertiary: darkMeta,
   send: shared("accent", "dark"),
   sendLabel: shared("accent-foreground", "dark"),
   userBubble: shared("control", "dark"),

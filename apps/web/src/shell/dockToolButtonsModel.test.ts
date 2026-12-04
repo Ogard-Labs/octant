@@ -3,7 +3,6 @@ import {
   browserPageToShow,
   buildDockToolButtons,
   type DockToolButtonsInput,
-  ENVIRONMENT_NO_ROOM_BESIDE_TOOL,
 } from "./dockToolButtonsModel";
 
 const tool = (id: DockToolButtonsInput["surfaces"][number]["id"]) => ({
@@ -93,8 +92,8 @@ describe("moving a tool between the side and the bottom panel by menu", () => {
   });
 });
 
-describe("the title band's tool buttons", () => {
-  it("lists the dedicated tools in band order and leaves the rest to More", () => {
+describe("the tool buttons at the sheet's corner", () => {
+  it("lists the dedicated tools in the row's order and leaves the rest to More", () => {
     const model = buildDockToolButtons(input());
     expect(model.buttons.map((button) => button.id)).toEqual([
       "environment",
@@ -136,7 +135,7 @@ describe("the title band's tool buttons", () => {
     expect(buildDockToolButtons(input({ surfaces: [] }))).toEqual({ buttons: [], more: [] });
   });
 
-  it("opens and closes Environment as a section of its own, with nothing to arrange", () => {
+  it("opens and closes Environment as a card of its own, with nothing to arrange", () => {
     const closed = byId(buildDockToolButtons(input({ environmentSection: true })), "environment");
     expect(closed?.press).toEqual({ kind: "open-section" });
     expect(closed?.pressed).toBe(false);
@@ -160,35 +159,25 @@ describe("the title band's tool buttons", () => {
     expect(open?.menu).toEqual([{ value: "close", label: "Close Environment" }]);
   });
 
-  it("refuses Environment, and says why, while the section has given way to a tool in a narrow window", () => {
-    const gaveWay = byId(
+  it("never refuses Environment for want of room: it floats over the stage and takes none", () => {
+    const beside = byId(
       buildDockToolButtons(
         input({
           environmentSection: true,
-          environmentGaveWay: { open: true },
-          tabs: [{ id: "files", surface: "files" }],
+          tabs: [
+            { id: "environment", surface: "environment" },
+            { id: "files", surface: "files" },
+          ],
           shownTabIds: ["files"],
           activeTabId: "files",
         }),
       ),
       "environment",
     );
-    // Not on screen, so not pressed; still open behind the pane, so the dot.
-    expect(gaveWay).toMatchObject({
-      pressed: false,
-      open: true,
-      press: { kind: "refused" },
-      disabledReason: ENVIRONMENT_NO_ROOM_BESIDE_TOOL,
-      menu: [],
-    });
-    const closed = byId(
-      buildDockToolButtons(
-        input({ environmentSection: true, environmentGaveWay: { open: false } }),
-      ),
-      "environment",
-    );
-    expect(closed).toMatchObject({ pressed: false, open: false });
-    expect(closed?.disabledReason).toBe(ENVIRONMENT_NO_ROOM_BESIDE_TOOL);
+    expect(beside?.press).toEqual({ kind: "close", tabIds: ["environment"] });
+    expect(beside?.disabledReason).toBeUndefined();
+    const closed = byId(buildDockToolButtons(input({ environmentSection: true })), "environment");
+    expect(closed?.disabledReason).toBeUndefined();
   });
 
   it("opens an unopened tool beside the focused tile", () => {

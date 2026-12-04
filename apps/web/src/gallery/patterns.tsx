@@ -285,7 +285,7 @@ export function PatternSections() {
       </Specimen>
       <Specimen
         props={`.project-action-buttons: OctantButton size="sm" variant="ghost" + IconButton`}
-        note="the title band's button shape: the rail button's height and the control radius"
+        note="the shape of a button at the sheet's corner: the rail button's height and the control radius"
       >
         <div className="project-action-buttons">
           <OctantButton size="sm" type="button" variant="ghost">

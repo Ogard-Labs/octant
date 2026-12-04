@@ -157,22 +157,30 @@ export function AgentsCenter(props: AgentsCenterProps) {
   }, [controller, props]);
 
   return (
-    <Surface ariaLabel="Agents" className="agents-center" measure="wide">
-      <SurfaceHeader
-        title="Agents"
-        {...(props.activeWork === undefined
-          ? {}
-          : {
-              actions: (
-                <AgentsCenterViewToggle
-                  onViewChange={setView}
-                  view={view}
-                  views={props.narrow === true ? ACTIVE_WORK_VIEWS.slice(0, 2) : ACTIVE_WORK_VIEWS}
-                />
-              ),
-            })}
-        {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-      />
+    <Surface
+      ariaLabel="Agents"
+      className="agents-center"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          title="Agents"
+          {...(props.activeWork === undefined
+            ? {}
+            : {
+                actions: (
+                  <AgentsCenterViewToggle
+                    onViewChange={setView}
+                    view={view}
+                    views={
+                      props.narrow === true ? ACTIVE_WORK_VIEWS.slice(0, 2) : ACTIVE_WORK_VIEWS
+                    }
+                  />
+                ),
+              })}
+          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+        />
+      }
+    >
       {props.activeWork !== undefined && view === "active" ? (
         <ActiveWorkView {...props.activeWork} />
       ) : (

@@ -38,6 +38,8 @@ import {
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
 import { DockMiniCard } from "./DockShelf";
+import { setEnvironmentCardHost } from "./environmentCardHost";
+import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 
 const browser = surface("browser");
 const terminal = surface("terminal");
@@ -54,7 +56,7 @@ const ICON =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 describe("the right sidebar surface", () => {
-  it("puts every tool's toolbar on the dock's own rail", () => {
+  it("makes every tool's toolbar a 36px row, as the tile's bar over it is", () => {
     const rail = dockStylesheet.match(/\.right-utility-dock__tool\s+:is\(([^)]*)\)\s*\{([^}]*)\}/);
     expect(rail).not.toBeNull();
     for (const toolbar of [
@@ -65,7 +67,7 @@ describe("the right sidebar surface", () => {
     ]) {
       expect(rail?.[1]).toContain(toolbar);
     }
-    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-title-rail-h\)/);
+    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 
@@ -404,50 +406,49 @@ describe("tool tiles in the right sidebar", () => {
     expect(divider.left).toBe("calc(50% - 4px)");
   });
 
-  describe("the Environment strip", () => {
-    const strip = () => screen.getByRole("region", { name: "Environment" });
+  describe("the Environment card", () => {
+    const card = () => screen.getByRole("region", { name: "Environment" });
 
-    it("stands alone at its own width with no tool column while only Environment is open", () => {
+    it("heads Environment with its own header and names it once", () => {
       render(<TiledDock initial={opened("environment")} />);
-      expect(strip().style.width).toBe("300px");
-      expect(document.querySelector(".dock-tool-column")).toBeNull();
+      const head = card().querySelector("header");
+      expect(head).not.toBeNull();
+      expect(within(card()).getAllByRole("heading")).toHaveLength(1);
+      expect(
+        within(head as HTMLElement).getByRole("heading", { level: 2, name: "Environment" }),
+      ).toBeVisible();
+      expect(
+        within(head as HTMLElement).getByRole("button", { name: "Close Environment" }),
+      ).toBeVisible();
+      // Its content is what the section held, under that head.
+      expect(within(card()).getByText("Live environment")).toBeVisible();
     });
 
-    it("draws no header bar, close button or handle: it is a section of the thread, not a pane", () => {
-      render(<TiledDock initial={opened("environment", "files")} />);
-      expect(within(strip()).queryByRole("button")).toBeNull();
-      expect(within(strip()).queryByRole("separator")).toBeNull();
-      expect(strip().querySelector("header, .dock-head")).toBeNull();
-    });
-
-    it("leaves the strip alone, at exactly its width and with nothing in the title band, once the last tool closes", () => {
-      const { unmount } = render(<TiledDock initial={opened("environment", "vitals")} />);
-      const before = strip().style.width;
-      unmount();
+    it("draws no tool column, handle or bar while only Environment is open", () => {
       const { container } = render(<TiledDock initial={opened("environment")} />);
-      expect(strip().style.width).toBe(before);
-      expect(strip().style.width).toBe("300px");
+      expect(card()).toBeVisible();
       expect(document.querySelector(".dock-tool-column")).toBeNull();
-      // The strip's first child is content, never a bar that would draw up in the band.
-      expect(strip().firstElementChild?.className).toContain("dock-env-strip__body");
+      expect(document.querySelector(".right-utility-dock__content")).toBeNull();
+      expect(screen.queryByRole("separator")).toBeNull();
       expect(container.querySelector(".right-utility-dock__toolbar")).toBeNull();
     });
 
     it("keeps its width and place when a Browser opens beside it", () => {
       const { unmount } = render(<TiledDock initial={opened("environment")} />);
-      const before = strip().style.width;
+      const before = card().style.width;
       unmount();
       render(<TiledDock initial={opened("environment", "browser")} />);
-      expect(strip().style.width).toBe(before);
+      expect(card().style.width).toBe(before);
+      expect(before).toBe("308px");
     });
 
-    it("opens a Browser in a column beside the strip, not under it", () => {
+    it("opens a Browser in the tool columns, never inside the card", () => {
       render(<TiledDock initial={opened("environment", "browser")} />);
-      const column = document.querySelector(".dock-tool-column") as HTMLElement;
+      const column = document.querySelector(".dock-body") as HTMLElement;
       expect(column).not.toBeNull();
-      expect(strip().nextElementSibling).toBe(column);
       expect(within(column).getByText(/Live browser/)).toBeVisible();
-      expect(within(strip()).queryByText(/Live browser/)).toBeNull();
+      expect(within(card()).queryByText(/Live browser/)).toBeNull();
+      expect(column.contains(card())).toBe(false);
     });
 
     it("keeps the tool in view when Environment is brought to the front", () => {
@@ -457,16 +458,22 @@ describe("tool tiles in the right sidebar", () => {
         />,
       );
       expect(screen.getByText(/Live browser/)).toBeVisible();
-      expect(strip()).toBeVisible();
+      expect(card()).toBeVisible();
     });
 
-    it("flows minimised cards after the strip's content, not pinned to its foot", () => {
+    it("flows minimised cards after the card's content, not pinned to its foot", () => {
       const state = opened("environment", "browser");
       const browserTab = state.tabs.find((tab) => tab.surface === "browser");
       render(<TiledDock initial={minimiseUtilityTool(state, browserTab?.id ?? "")} />);
-      const card = strip().querySelector('[data-dock-card="browser"]');
-      expect(card).not.toBeNull();
-      expect(card?.closest(".dock-env-strip__body")).not.toBeNull();
+      const minimised = card().querySelector('[data-dock-card="browser"]');
+      expect(minimised).not.toBeNull();
+      const body = minimised?.closest(".floating-environment__body");
+      expect(body).not.toBeNull();
+      // Environment's own content comes first, the shelf after it.
+      const own = within(card()).getByText("Live environment");
+      expect(
+        own.compareDocumentPosition(minimised as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(document.querySelector(".dock-tool-column")).toBeNull();
     });
 
@@ -480,6 +487,68 @@ describe("tool tiles in the right sidebar", () => {
           '.right-utility-dock__content > .dock-shelf [data-dock-card="browser"]',
         ) ?? document.querySelector('.right-utility-dock__content [data-dock-card="browser"]'),
       ).not.toBeNull();
+    });
+
+    it("opens the Environment card from the tray's button and leaves the keyboard on that button", async () => {
+      const user = userEvent.setup();
+      render(<TiledDock initial={opened("files")} />);
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      await user.click(toolButton("Environment"));
+      expect(card()).toBeVisible();
+      expect(toolButton("Environment")).toHaveFocus();
+    });
+
+    it("draws the Environment card with the sheet's corners, not the float recipe's larger ones", () => {
+      expect(ruleBody(dockStylesheet, ".shell-frame__environment > .floating-environment")).toMatch(
+        /border-radius:\s*var\(--oct-radius-md\)/,
+      );
+    });
+
+    it("closes Environment from its Close button and hands the keyboard to the tray's Environment button", async () => {
+      const user = userEvent.setup();
+      render(<TiledDock initial={opened("environment", "files")} />);
+      // The card is open, and the keyboard is still on the tray's button.
+      toolButton("Environment").focus();
+      expect(card()).toBeVisible();
+      expect(toolButton("Environment")).toHaveFocus();
+      await user.click(within(card()).getByRole("button", { name: "Close Environment" }));
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      await waitFor(() => expect(toolButton("Environment")).toHaveFocus());
+      expect(screen.getByText(/Live files/)).toBeVisible();
+    });
+
+    it("closes Environment from Escape inside it, and not from Escape in the thread", async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <main>
+            <button type="button">Thread</button>
+          </main>
+          <TiledDock initial={opened("environment")} />
+        </>,
+      );
+      await user.click(screen.getByRole("button", { name: "Thread" }));
+      await user.keyboard("{Escape}");
+      expect(card()).toBeVisible();
+      within(card()).getByRole("button", { name: "Close Environment" }).focus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      await waitFor(() => expect(toolButton("Environment")).toHaveFocus());
+    });
+
+    it("keeps Environment open when the person clicks in the thread", async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <main>
+            <button type="button">Thread</button>
+          </main>
+          <TiledDock initial={opened("environment", "browser")} />
+        </>,
+      );
+      await user.click(screen.getByRole("button", { name: "Thread" }));
+      await user.click(screen.getByText(/Live browser/));
+      expect(card()).toBeVisible();
     });
   });
 
@@ -553,9 +622,39 @@ describe("tool tiles in the right sidebar", () => {
     expect(screen.queryByRole("button", { name: "Show another tool" })).toBeNull();
   });
 
-  it("leaves the dock header's empty space to the band's one drag layer", () => {
+  it("leaves the dock header's empty space to the window's one drag layer", () => {
     render(<TiledDock initial={rowState()} />);
     expect(document.querySelector(".right-utility-dock__toolbar .window-drag-region")).toBeNull();
+  });
+
+  it("moves the window by the empty run of a tile's bar in the top row, and takes a press on its name, its tabs and its controls", () => {
+    const held = () => {
+      const bars = [...document.querySelectorAll('[data-dock-tile-edge="top"] > .dock-tile__bar')];
+      for (const bar of bars) {
+        expect(bar.querySelector("button")).not.toBeNull();
+        expect(controlsTheWindowTakes(bar)).toEqual([]);
+        expect(runsTheWindowMisses(bar)).toEqual([]);
+      }
+      return bars.length;
+    };
+    const { unmount } = render(<TiledDock initial={rowState()} />);
+    expect(held()).toBe(2);
+    // A tile with no tabs is picked up by its name: the mark and the word, as
+    // tall as a control, and not the run beside them.
+    const name = screen.getByText("Files", { selector: ".dock-tile__name" });
+    const handle = name.closest(".window-no-drag");
+    expect(handle).toHaveClass("dock-tile__handle");
+    expect(handle?.querySelector("svg")).not.toBeNull();
+    expect(ruleBody(dockStylesheet, ".dock-tile__handle")).not.toMatch(/flex:\s*1|flex-grow/);
+    unmount();
+
+    // A tile that leads with its tabs is picked up by one of them, the whole
+    // chip, and the run after the last tab is the window's.
+    render(<TiledDock initial={opened("files", "browser")} />);
+    expect(held()).toBe(1);
+    const chips = [...document.querySelectorAll(".dock-tile__bar .content-tab")];
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) expect(chip).toHaveClass("window-no-drag");
   });
 
   it("keeps the drawer's tool buttons and close button out of the drag region", () => {
@@ -1657,6 +1756,29 @@ describe("tool tiles in the right sidebar", () => {
       await arrange(user, "Terminal", "Minimise to card");
       await waitFor(() =>
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show Terminal" })),
+      );
+    });
+
+    it("moves keyboard focus to a minimised tool's card in the floating Environment card the shell hosts", async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <div data-testid="card-host" ref={setEnvironmentCardHost} />
+          <TiledDock
+            initial={showUtilityTabBeside(opened("environment", "terminal", "files"), "terminal")}
+          />
+        </>,
+      );
+      await arrange(user, "Terminal", "Minimise to card");
+      const host = screen.getByTestId("card-host");
+      // The card stands in the shell's host, outside the dock's own root.
+      await waitFor(() =>
+        expect(within(host).getByRole("button", { name: "Show Terminal" })).toBeVisible(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(host).getByRole("button", { name: "Show Terminal" }),
+        ),
       );
     });
 

@@ -339,48 +339,53 @@ export function AutomationCenter(props: AutomationCenterProps) {
       ? controller.list.totals
       : undefined;
   return (
-    <Surface ariaLabel="Automations" className="automation-center" measure="wide">
-      <SurfaceHeader
-        actions={
-          <OctantMenu
-            items={[
-              {
-                value: "describe",
-                label: "Describe with Octant",
-                description: "Start with the work and schedule in your own words.",
-                icon: <Sparkles aria-hidden="true" size={14} />,
-              },
-              {
-                value: "manual",
-                label: "Create manually",
-                description: "Configure the trigger, task, environment, and approval policy.",
-                icon: <Pencil aria-hidden="true" size={14} />,
-              },
-            ]}
-            onValueChange={(value) => {
-              if (value === "describe") {
-                setDescribeRequest("");
-                return;
+    <Surface
+      ariaLabel="Automations"
+      className="automation-center"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          actions={
+            <OctantMenu
+              items={[
+                {
+                  value: "describe",
+                  label: "Describe with Octant",
+                  description: "Start with the work and schedule in your own words.",
+                  icon: <Sparkles aria-hidden="true" size={14} />,
+                },
+                {
+                  value: "manual",
+                  label: "Create manually",
+                  description: "Configure the trigger, task, environment, and approval policy.",
+                  icon: <Pencil aria-hidden="true" size={14} />,
+                },
+              ]}
+              onValueChange={(value) => {
+                if (value === "describe") {
+                  setDescribeRequest("");
+                  return;
+                }
+                controller.select(undefined);
+                setEditor({ kind: "create" });
+              }}
+              selectionMode="action"
+              trigger={
+                <>
+                  <Plus aria-hidden="true" size={12} />
+                  New automation
+                </>
               }
-              controller.select(undefined);
-              setEditor({ kind: "create" });
-            }}
-            selectionMode="action"
-            trigger={
-              <>
-                <Plus aria-hidden="true" size={12} />
-                New automation
-              </>
-            }
-            triggerClassName={octantButtonClassName({ variant: "default", size: "sm" })}
-            triggerLabel="New automation"
-            value=""
-          />
-        }
-        title="Automations"
-        {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-      />
-
+              triggerClassName={octantButtonClassName({ variant: "default", size: "sm" })}
+              triggerLabel="New automation"
+              value=""
+            />
+          }
+          title="Automations"
+          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+        />
+      }
+    >
       {controller.notice === undefined ? null : (
         <div className="automation-center__notice" role="status">
           <span>{controller.notice}</span>

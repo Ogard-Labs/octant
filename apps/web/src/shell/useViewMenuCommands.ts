@@ -6,9 +6,9 @@ import type { OctantHostBridge } from "./hostBridge";
 export interface ViewMenuActions {
   /** The sidebar chord's own action. */
   readonly toggleSidebar: () => void;
-  /** The title band's Terminal tool button, pressed for the focused pane. */
+  /** The Terminal tool button at the sheet's corner, pressed for the focused pane. */
   readonly toggleTerminal: (opener: HTMLElement) => void;
-  /** The title band's Environment tool button, pressed for the focused pane. */
+  /** The Environment tool button at the sheet's corner, pressed for the focused pane. */
   readonly toggleEnvironment: (opener: HTMLElement) => void;
 }
 

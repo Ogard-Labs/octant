@@ -455,32 +455,38 @@ export function ReviewPage(props: ReviewPageProps) {
   ];
 
   return (
-    <Surface ariaLabel="To review" className="review-page" measure="wide">
-      <SurfaceHeader
-        {...(count === 0
-          ? {}
-          : {
-              // The keys act on a selected thread, so with nothing to review
-              // the legend would name keys that do nothing.
-              actions: (
-                <p aria-label="Keyboard shortcuts" className="review-legend">
-                  {legend.map((item) => (
-                    <span className="review-legend__item" key={item.label}>
-                      {item.keys.map((key) => (
-                        <OctantKbd key={key}>{key}</OctantKbd>
-                      ))}{" "}
-                      {item.label}
-                    </span>
-                  ))}
-                </p>
-              ),
-            })}
-        onBack={props.onClose}
-        {...(count === 0
-          ? {}
-          : { detail: `${String(count)} finished ${count === 1 ? "thread" : "threads"}` })}
-        title="To review"
-      />
+    <Surface
+      ariaLabel="To review"
+      className="review-page"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          {...(count === 0
+            ? {}
+            : {
+                // The keys act on a selected thread, so with nothing to review
+                // the legend would name keys that do nothing.
+                actions: (
+                  <p aria-label="Keyboard shortcuts" className="review-legend">
+                    {legend.map((item) => (
+                      <span className="review-legend__item" key={item.label}>
+                        {item.keys.map((key) => (
+                          <OctantKbd key={key}>{key}</OctantKbd>
+                        ))}{" "}
+                        {item.label}
+                      </span>
+                    ))}
+                  </p>
+                ),
+              })}
+          onBack={props.onClose}
+          {...(count === 0
+            ? {}
+            : { detail: `${String(count)} finished ${count === 1 ? "thread" : "threads"}` })}
+          title="To review"
+        />
+      }
+    >
       <section
         aria-label="Review finished threads"
         className="review-page__body"

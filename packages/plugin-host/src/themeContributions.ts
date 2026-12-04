@@ -24,6 +24,25 @@ export function contributedThemePresetId(
   return decodeThemePresetId(`plugin:${String(packageId)}:${String(componentId)}`);
 }
 
+/**
+ * A theme written before the ink had five steps names neither the strong nor
+ * the faint one. Its titles were drawn in its primary ink and its placeholders
+ * in its muted ink, so those fill the two it leaves out and it draws as it did.
+ * Requiring them refused every theme installed before them, and a stored
+ * choice of one fell back to the default theme without a word.
+ */
+function withStrongAndFaintInks(
+  tokens: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  const strong = tokens["text-strong"] ?? tokens["text-primary"];
+  const faint = tokens["text-faint"] ?? tokens["text-muted"];
+  return {
+    ...tokens,
+    ...(strong === undefined ? {} : { "text-strong": strong }),
+    ...(faint === undefined ? {} : { "text-faint": faint }),
+  };
+}
+
 export type ContributedThemeReading =
   | { readonly status: "accepted"; readonly preset: ThemePreset }
   | {
@@ -54,8 +73,12 @@ export function readContributedTheme(input: {
     description: component.description ?? input.packageDisplayName ?? component.displayName,
     supportedModes: theme.supportedModes,
     tokens: {
-      ...(theme.tokens.light === undefined ? {} : { light: theme.tokens.light }),
-      ...(theme.tokens.dark === undefined ? {} : { dark: theme.tokens.dark }),
+      ...(theme.tokens.light === undefined
+        ? {}
+        : { light: withStrongAndFaintInks(theme.tokens.light) }),
+      ...(theme.tokens.dark === undefined
+        ? {}
+        : { dark: withStrongAndFaintInks(theme.tokens.dark) }),
     },
     ...(theme.patternPalette === undefined ? {} : { patternPalette: theme.patternPalette }),
   };

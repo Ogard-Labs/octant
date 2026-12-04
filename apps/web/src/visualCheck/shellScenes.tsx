@@ -1,0 +1,652 @@
+import { decodeMentionableThreadId } from "@octant/contracts";
+import type { SidebarCollapsedPresentation } from "@octant/contracts/shell";
+import type { ThemeSettings } from "@octant/contracts/theme";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { resolveSidebarRowLayouts } from "@octant/domain";
+import { useMemo, type ReactNode } from "react";
+import { WindowChromeContainer } from "../app/WindowChromeContainer";
+import { WindowControlsContainer } from "../app/WindowControlsContainer";
+import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import EnvironmentModule from "../dockModules/EnvironmentModule";
+import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { InboxView } from "../inbox/InboxView";
+import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
+import { ProjectActionButtons } from "../projects/ProjectActionButtons";
+import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
+import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
+import { isDockToolLaunchable } from "../shell/dockToolAvailability";
+import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
+import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
+import { RightUtilityDock } from "../shell/RightUtilityDock";
+import {
+  resolveDockPresentationWidth,
+  resolveRightUtilityDockSurface,
+  RIGHT_UTILITY_DOCK_SURFACES,
+  type RightUtilityDockSurfaceId,
+} from "../shell/rightUtilityDockModel";
+import { shownUtilityTabIds } from "../shell/rightUtilityDockSelection";
+import { ShellFrame } from "../shell/ShellFrame";
+import { ShellSidebar } from "../shell/ShellSidebar";
+import {
+  SidebarRowLayoutContext,
+  SidebarRowPropertiesContext,
+} from "../shell/sidebarRowProperties";
+import { SplitWorkspace } from "../shell/SplitWorkspace";
+import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
+import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
+import { describeUtilityTabs } from "../shell/utilityTabs";
+import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import {
+  CODE_PROJECT,
+  codeProjectClient,
+  planUsageClient,
+  RAIL_ACCOUNTS,
+  threadRoutinesClient,
+  threadUsageClient,
+  VISUAL_NOW,
+} from "./fixtures";
+import {
+  SHELL_DOCKS,
+  SHELL_HOST_BRIDGE,
+  SHELL_INBOX_ITEMS,
+  SHELL_INBOX_SOURCES,
+  SHELL_LONG_INBOX_ITEMS,
+  SHELL_NAVIGATOR,
+  SHELL_NAVIGATOR_CONVERSATION,
+  SHELL_PROJECT_ACTIONS,
+  SHELL_PROJECTS,
+  SHELL_THREAD,
+  SHELL_THREAD_ID,
+  SHELL_THREADS,
+  SHELL_WINDOW_CONTROLS,
+  SHELL_WORKSPACE,
+} from "./shellFixtures";
+import { desktopBehindGlass } from "./groundScenes";
+import {
+  NARROW_TERMINAL_OUTPUT,
+  SURFACE_IDS,
+  TERMINAL_RESULT,
+  terminalClient,
+} from "./surfaceFixtures";
+import { drawn } from "./surfaceScenes";
+
+/**
+ * The whole window, drawn once in each state its frame takes: the icon rail
+ * and the thread list, the window controls, a thread's pane with its header,
+ * and the dock. Every part is the app's own component, put together the way
+ * `App.tsx` and its containers do, and what decides a state (which rail
+ * stands, whether Environment fits beside a tool, how wide the dock is) is
+ * asked of the same functions the app asks, so a scene follows the shell as it
+ * changes. What stands in for the host is in `shellFixtures.ts`.
+ */
+
+const noop = (): void => undefined;
+
+interface ShellWindow {
+  readonly id: string;
+  /** The Icon rail setting: Always, When hidden, or Never. */
+  readonly iconRail: SidebarCollapsedPresentation;
+  readonly sidebarHidden: boolean;
+  /**
+   * The Mac desktop app, whose window buttons stand over the page. Otherwise
+   * the browser client, which has no window buttons, no name of its own in the
+   * window, and no applications on the Mac to open a checkout in.
+   */
+  readonly desktop: boolean;
+  /** What is open beside the thread. */
+  readonly dock: keyof typeof SHELL_DOCKS;
+  /** The open Project has an action of its own ("Dev") among the controls at the window's corner. */
+  readonly projectAction: boolean;
+  /** The Inbox is open over the workspace instead of the thread. */
+  readonly reader?: boolean;
+  /** That Inbox holds more than the window does, so it can be scrolled (`scrollTo` in the scene list). */
+  readonly longInbox?: boolean;
+  /** Navigator is open in its own panel beside the stage. */
+  readonly navigator?: boolean;
+  /** The Mac window has its Glass on, at the level it has by default. */
+  readonly glass?: boolean;
+}
+
+/*
+ * What each window opens beside its thread. A tool's column must be wider than
+ * the controls at the window's corner or its bar is drawn squeezed under them.
+ * Those controls are 260px, and 398px once the Project has an action of its
+ * own; with the sidebar open, Environment and a tool together leave the tool
+ * 280px at 1280 wide and 404px at 1600 (measured 2026-12-03). So the one
+ * window that opens all three is drawn at 1600 wide (`full` in the scene
+ * list), as the design draws it, for a Project with no action; each of the
+ * others opens what its width has room for (the tool where the sidebar is
+ * hidden, Environment alone otherwise) and keeps the action.
+ */
+const WINDOWS: ReadonlyArray<ShellWindow> = [
+  {
+    id: "shell-open",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "both",
+    projectAction: false,
+  },
+  {
+    id: "shell-collapsed",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "tool",
+    projectAction: true,
+  },
+  {
+    id: "shell-collapsed-plain",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: false,
+    dock: "environment",
+    projectAction: true,
+  },
+  {
+    id: "shell-hidden-no-rail",
+    iconRail: "hidden",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "tool",
+    projectAction: true,
+  },
+  {
+    id: "shell-open-no-rail",
+    iconRail: "hidden",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: true,
+  },
+  {
+    id: "shell-reader",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "both",
+    projectAction: true,
+    reader: true,
+  },
+  {
+    // At 1600 wide the stage holds the thread and Environment beside Navigator.
+    id: "shell-navigator",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    navigator: true,
+  },
+  {
+    // A page scrolled under its header, which stands over the scroller and
+    // paints nothing: the rows are cut where it ends. Under Glass with the
+    // sidebar hidden, where a fill to hide them was a dark bar under the notch.
+    id: "shell-reader-scrolled",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "both",
+    projectAction: true,
+    reader: true,
+    longInbox: true,
+    glass: true,
+  },
+];
+
+// One client each for the life of the page: a new one on every render would
+// read its fixture again.
+const CLIENTS = {
+  automations: threadRoutinesClient(),
+  planUsage: planUsageClient(),
+  project: codeProjectClient(),
+  terminal: terminalClient(NARROW_TERMINAL_OUTPUT),
+  usage: threadUsageClient(),
+};
+
+const STORED_SETTINGS = {
+  ...defaultShellSettings(),
+  userProfile: { ...defaultShellSettings().userProfile, displayName: "Ada Lovelace" },
+  sidebarPinnedProjects: [CODE_PROJECT.id],
+};
+
+const DESTINATIONS = {
+  "new-code-thread": noop,
+  inbox: noop,
+  todos: noop,
+  agents: noop,
+  automations: noop,
+  "artifact-library": noop,
+  projects: noop,
+  plugins: noop,
+  "thread-board": noop,
+  "pull-requests": noop,
+};
+
+const CHROME_ACTIONS = {
+  openThreadSearch: noop,
+  recoverZen: async () => undefined,
+  startNewThreadDraft: noop,
+  toggleDock: noop,
+};
+
+const PROJECT_NAMES = new Map(SHELL_PROJECTS.map((each) => [String(each.id), each.name] as const));
+
+/** Whether the dock could show a tool for the open Code thread. */
+const resolveTool = (surface: unknown) =>
+  resolveRightUtilityDockSurface({
+    activeMode: "code",
+    activeThreadId: SHELL_THREAD_ID,
+    connectionState: "connected",
+    presentationAvailability: "available",
+    savedSurface: surface,
+  });
+
+/** The tools a Code thread with no plan, delivery or document of its own can use. */
+const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
+  (surface) =>
+    resolveTool(surface.id).kind === "surface" &&
+    isDockToolLaunchable(surface.id, {
+      hasPlanArtifact: false,
+      hasDelivery: false,
+      hasCanvasDocument: false,
+      hasWrittenDocument: false,
+      hasAppleSimulator: false,
+      hasChildRuns: false,
+      addAgentInvoked: false,
+      hasExistingThread: true,
+    }),
+).map((surface) => ({ id: surface.id, label: surface.label }));
+
+/** The thread list as `SidebarContainer` fills it for Code. */
+function ThreadList(props: { readonly reader: boolean }) {
+  return (
+    <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
+      <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
+        <ProjectSidebarSection
+          activeProjectId={CODE_PROJECT.id}
+          // A reader page takes the selection from the thread's row.
+          {...(props.reader ? {} : { activeThreadId: SHELL_THREAD_ID })}
+          activityMode="code"
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          newThreadVerb="thread"
+          now={new Date(VISUAL_NOW)}
+          onAddProject={noop}
+          onArchive={noop}
+          onMove={noop}
+          onNewThreadInProject={noop}
+          onProjectOpen={noop}
+          onReorder={noop}
+          onRestore={noop}
+          onSelectThread={noop}
+          openThreadIds={[SHELL_THREAD_ID]}
+          projects={SHELL_PROJECTS}
+          projectViewsEnabled
+          projectViewsMode="code"
+          projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
+          rowProperties={STORED_SETTINGS.sidebarRowProperties}
+          showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
+          threads={SHELL_THREADS}
+          unfiledLabel="No Project"
+        />
+      </SidebarRowPropertiesContext.Provider>
+    </SidebarRowLayoutContext.Provider>
+  );
+}
+
+/**
+ * The thread's shell, which a browser draws as the desktop app does. The
+ * Browser is not drawn here: its page is a native view the desktop lays over
+ * the window, so its tile would be an empty frame.
+ */
+function TerminalTool() {
+  return (
+    <TerminalSlot slot={dockTerminalSlot("terminal")}>
+      <CodeTerminalPane
+        client={CLIENTS.terminal}
+        createOperationId={() => SURFACE_IDS.operation}
+        executionPolicy="full-access"
+        onAddSelectionToChat={noop}
+        onOpenAnotherTerminal={noop}
+        result={TERMINAL_RESULT}
+        scope={{ checkoutId: SURFACE_IDS.checkout, threadId: SURFACE_IDS.thread }}
+      />
+    </TerminalSlot>
+  );
+}
+
+function ShellWindowScene(props: {
+  readonly window: ShellWindow;
+  readonly theme: ThemeSettings;
+  readonly thread: ReactNode;
+}) {
+  const { desktop, iconRail, sidebarHidden } = props.window;
+  const reader = props.window.reader === true;
+  const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;
+  const navigator = props.window.navigator === true;
+  const material = props.window.glass === true ? "translucent" : "opaque";
+  const settings = { ...STORED_SETTINGS, sidebarCollapsedPresentation: iconRail };
+  const sidebarRail = sidebarHidden && iconRail !== "hidden";
+  const sidebarRailBeside = !sidebarHidden && iconRail === "always";
+  const bridge = desktop ? { hostBridge: SHELL_HOST_BRIDGE } : {};
+
+  // Environment is a card over the stage, so it never gives way to a tool.
+  const dock = environmentApart(SHELL_DOCKS[props.window.dock]);
+  const split = splitEnvironmentCard(dock);
+  const environmentOpen = split.environmentTabId !== undefined;
+  const toolsShown = split.toolTabIds.length > 0;
+  const tabs = describeUtilityTabs(dock.tabs);
+  // A reader page is about many threads, so it hides one thread's tools.
+  const dockOnScreen = !reader;
+  const dockWidth = resolveDockPresentationWidth({
+    storedWidth: settings.contextSidebarWidth,
+    widthChosen: false,
+    tabSurfaces: dock.tabs.map((tab) => tab.surface),
+  });
+  const paneTools: PaneDockTools = {
+    model: buildDockToolButtons({
+      surfaces: THREAD_TOOLS,
+      tabs: dock.tabs,
+      shownTabIds: [
+        ...new Set([
+          ...shownUtilityTabIds(dock),
+          ...dock.tabs.filter((tab) => tab.surface === "environment").map((tab) => tab.id),
+        ]),
+      ],
+      shelfDrawn: true,
+      activeTabId: dock.active,
+      dockOpen: true,
+      layout: dock.layout,
+      dockPresentedOpen: dockOnScreen,
+      bottomHeld: [],
+      bottomPresentedOpen: false,
+      capsFull: false,
+      environmentSection: true,
+    }),
+    onMenuAction: noop,
+    onPress: noop,
+  };
+  const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
+  const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
+
+  const tool = (surface: RightUtilityDockSurfaceId): ReactNode =>
+    surface === "environment" ? <EnvironmentModule /> : <TerminalTool />;
+
+  return (
+    <PlanUsageProvider client={CLIENTS.planUsage} instances={RAIL_ACCOUNTS}>
+      <PaneDockToolsContext.Provider value={paneTools}>
+        <ShellFrame
+          chrome={
+            <WindowChromeContainer
+              actions={CHROME_ACTIONS}
+              activeSurface={SHELL_THREAD.title}
+              dockAvailable
+              dockPresentedOpen={dockOnScreen}
+              isNarrow={false}
+              material={material}
+            />
+          }
+          windowControls={
+            <WindowControlsContainer
+              actions={CHROME_ACTIONS}
+              activeMode="code"
+              presentedSidebarCollapsed={sidebarHidden}
+              setSidebarCollapsed={noop}
+              windowHistory={SHELL_WINDOW_CONTROLS.history}
+              zenRecoveryNeeded={false}
+            />
+          }
+          contextSidebarWidth={dockWidth}
+          material={material}
+          {...(navigator
+            ? {
+                navigatorPanelOpen: true,
+                navigatorPanel: (
+                  <NavigatorSidePanel
+                    controller={SHELL_NAVIGATOR}
+                    conversation={SHELL_NAVIGATOR_CONVERSATION}
+                    onChooseModel={noop}
+                    onClose={noop}
+                    onOpenSettings={noop}
+                    open
+                    pageThread={{
+                      threadId: decodeMentionableThreadId(SHELL_THREAD_ID),
+                      title: SHELL_THREAD.title,
+                    }}
+                  />
+                ),
+              }
+            : {})}
+          onCommitSidebarWidth={noop}
+          onPreviewSidebarWidth={noop}
+          onSidebarCollapsedChange={noop}
+          sidebar={
+            <ShellSidebar
+              {...(desktop && SHELL_HOST_BRIDGE.applicationIdentity !== undefined
+                ? { applicationIdentity: SHELL_HOST_BRIDGE.applicationIdentity }
+                : {})}
+              {...(reader ? { activeDestination: "inbox" as const } : {})}
+              codeNavigation={{ actions: DESTINATIONS }}
+              countTiles={{
+                running: 1,
+                toReview: 2,
+                doneToday: 1,
+                onOpenDone: noop,
+                onOpenReview: noop,
+              }}
+              home={{ onOpen: noop, active: false }}
+              inboxCount={inboxItems.length}
+              navigatorAvailable
+              navigatorRail={{
+                open: navigator,
+                activity: { asks: 0, replying: false, failed: false, unread: false },
+                onToggle: noop,
+              }}
+              onAddFolder={noop}
+              onOpenArchive={noop}
+              onOpenNavigator={noop}
+              onOpenSearch={noop}
+              onOpenSettings={noop}
+              onSelectMode={noop}
+              projectSection={<ThreadList reader={reader} />}
+              {...(sidebarRail || sidebarRailBeside
+                ? {
+                    railPins: {
+                      projects: [
+                        {
+                          id: String(CODE_PROJECT.id),
+                          name: CODE_PROJECT.name,
+                          active: true,
+                          onOpen: noop,
+                        },
+                      ],
+                      onUnpin: noop,
+                    },
+                  }
+                : {})}
+              {...(sidebarRail
+                ? {
+                    rail: {
+                      projects: SHELL_PROJECTS.map((project) => ({
+                        id: String(project.id),
+                        name: project.name,
+                        active: project.id === CODE_PROJECT.id,
+                        onOpen: noop,
+                      })),
+                    },
+                  }
+                : {})}
+              railBeside={sidebarRailBeside}
+              settings={settings}
+              threadFilter={{ query: "", onQueryChange: noop }}
+              todosCount={2}
+              workspace={SHELL_WORKSPACE}
+            />
+          }
+          sidebarCollapsed={sidebarHidden}
+          sidebarRail={sidebarRail}
+          sidebarRailBeside={sidebarRailBeside}
+          sidebarResizable
+          sidebarVibrancyMode={props.theme.sidebarBackground.vibrancyMode}
+          sidebarWidth={settings.sidebarWidth}
+          // The frame opens a theme root of its own. Without these it fell back
+          // to the default theme, and a light window held a dark terminal.
+          theme={props.theme}
+          typography={props.theme.typography}
+          wideContextOpen={dockOnScreen && toolsShown}
+          workspace={
+            <>
+              <div className="primary-workspace-layer">
+                {reader ? (
+                  <div className="inbox-layer">
+                    <InboxView
+                      {...SHELL_INBOX_SOURCES}
+                      attentionItems={inboxItems}
+                      onClose={noop}
+                      onOpenThread={noop}
+                      onStartThread={noop}
+                    />
+                  </div>
+                ) : null}
+                {/* The thread stays mounted behind a reader page, as the app keeps it. */}
+                <main className="workspace" hidden={reader}>
+                  <SplitWorkspace
+                    activePaneId={SHELL_WORKSPACE.activePaneIds.code}
+                    contextLabel={CODE_PROJECT.name}
+                    contextProjectId={String(CODE_PROJECT.id)}
+                    drag={drag}
+                    layout={SHELL_WORKSPACE.layouts.code}
+                    mode="code"
+                    onActivatePane={noop}
+                    onClearFocus={noop}
+                    onClosePane={noop}
+                    onCommitResize={noop}
+                    onFocus={noop}
+                    onPreviewResize={noop}
+                    onSplitPane={noop}
+                    paneFactsByThreadId={
+                      new Map([
+                        [
+                          SHELL_THREAD_ID,
+                          { projectName: CODE_PROJECT.name, projectId: String(CODE_PROJECT.id) },
+                        ],
+                      ])
+                    }
+                    projectNamesById={PROJECT_NAMES}
+                    renderSurface={() => (
+                      <CodeThreadEnvironment
+                        {...bridge}
+                        active
+                        automationClient={CLIENTS.automations}
+                        deliveryOutcome="opened-pr"
+                        environmentOpen={dockOnScreen && environmentOpen}
+                        onExecute={async () => undefined}
+                        onOpenRoutine={noop}
+                        onOpenUsageDashboard={noop}
+                        openInApplications={settings.openInApplications}
+                        project={CODE_PROJECT}
+                        projectClient={CLIENTS.project}
+                        tab={SHELL_THREAD}
+                        usageDashboardClient={CLIENTS.usage}
+                      >
+                        {props.thread}
+                      </CodeThreadEnvironment>
+                    )}
+                    showSinglePaneHeader
+                    totalWorkspacePaneCount={3}
+                    waitingThreadIds={new Set([SHELL_THREAD_ID])}
+                  />
+                </main>
+              </div>
+              <FocusedDockToolContext.Provider value={focusedDockTool}>
+                <RightUtilityDock
+                  {...(dock.active === undefined ? {} : { activeTabId: dock.active })}
+                  isNarrow={false}
+                  onClose={noop}
+                  onCloseTab={noop}
+                  onCommitWidth={noop}
+                  onOpenTab={noop}
+                  onPreviewWidth={noop}
+                  onSelectSurface={noop}
+                  open={dockOnScreen}
+                  renderTab={(tab) => tool(tab.surface.id)}
+                  resolution={resolveTool(dock.tabs.find((tab) => tab.id === dock.active)?.surface)}
+                  shelf={{ entries: [], onHide: noop, onShow: noop, renderCard: () => null }}
+                  tabs={tabs}
+                  tiles={{
+                    narrow: false,
+                    onHideTile: noop,
+                    onMinimise: noop,
+                    onMove: noop,
+                    onPlace: noop,
+                    onResizeColumn: noop,
+                    onResizeColumns: noop,
+                    onShowAlone: noop,
+                    onShowBelow: noop,
+                    onShowBeside: noop,
+                    resolveSurface: resolveTool,
+                  }}
+                  width={dockWidth}
+                />
+              </FocusedDockToolContext.Provider>
+            </>
+          }
+        />
+        {props.window.projectAction ? (
+          <ProjectActionButtons
+            actions={SHELL_PROJECT_ACTIONS}
+            defaultFolderLabel="Active checkout"
+            mainFolder="/Users/example/Dev/Repos/octant"
+            onRun={noop}
+            onSetup={noop}
+          />
+        ) : null}
+      </PaneDockToolsContext.Provider>
+    </PlanUsageProvider>
+  );
+}
+
+export interface ShellRenderer {
+  readonly id: string;
+  readonly render: (theme: ThemeSettings) => ReactNode;
+  readonly theme?: (plain: ThemeSettings) => ThemeSettings;
+  readonly desktop?: "opaque" | "glass";
+  readonly settled: () => Promise<void>;
+}
+
+/** The plain theme with the Glass a Mac window has by default. */
+function glassTheme(plain: ThemeSettings): ThemeSettings {
+  return {
+    ...plain,
+    reducedTransparency: false,
+    sidebarBackground: { ...plain.sidebarBackground, vibrancyMode: "subtle" },
+  };
+}
+
+/** The whole-window scenes, each with the thread it is given in its pane. */
+export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRenderer> {
+  return WINDOWS.map((window) => ({
+    id: window.id,
+    render: (theme) => <ShellWindowScene theme={theme} thread={thread()} window={window} />,
+    ...(window.glass === true ? { theme: glassTheme } : {}),
+    ...(window.desktop
+      ? { desktop: window.glass === true ? ("glass" as const) : ("opaque" as const) }
+      : {}),
+    // What loads after the first frames, each part on its own: the Mac's
+    // applications, the checkout's branch in Environment, and the shell's replay.
+    settled: async () => {
+      if (window.glass === true) await desktopBehindGlass();
+      if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
+      if (window.navigator === true)
+        await drawn(".navigator-panel__conversation [role='textbox']")();
+      if (window.reader === true) return;
+      const { tabs } = SHELL_DOCKS[window.dock];
+      if (tabs.some((tab) => tab.surface === "environment"))
+        await drawn(".floating-environment .thread-environment-dock")();
+      if (tabs.some((tab) => tab.surface === "terminal"))
+        await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
+    },
+  }));
+}

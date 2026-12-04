@@ -140,12 +140,12 @@ export function ScreenHeader(props: {
     () =>
       StyleSheet.create({
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.pageTitle.fontSize,
           fontWeight: typography.pageTitle.fontWeight,
         },
         place: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.4,

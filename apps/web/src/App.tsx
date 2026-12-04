@@ -125,6 +125,7 @@ import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
 import { PaneDockToolsContext, type PaneDockTools } from "./shell/PaneDockTools";
 import { WindowChromeContainer } from "./app/WindowChromeContainer";
+import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
 import {
   decodeChatAttachmentId,
@@ -503,8 +504,6 @@ import {
   resolveDockPresentationWidth,
   resolveTwoColumnDockWidth,
   splitPrimaryMinimum,
-  dockTotalWidth,
-  ENVIRONMENT_STRIP_WIDTH,
   resolveRightUtilityDockSurface,
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceId,
@@ -550,11 +549,9 @@ import {
 } from "./shell/rightUtilityDockSelection";
 import {
   environmentApart,
-  environmentGivenWay,
-  splitEnvironmentStrip,
+  splitEnvironmentCard,
   withEnvironmentOpen,
-  workspaceHoldsEnvironmentBesideTools,
-} from "./shell/dockEnvironmentStrip";
+} from "./shell/dockEnvironmentCard";
 import { describeUtilityTabs } from "./shell/utilityTabs";
 import { sidebarRowMode, threadDragSurface } from "./shell/threadDragSurface";
 import { deliverComposerThreadDrop } from "./chat/composerThreadDrop";
@@ -1107,13 +1104,6 @@ function LaunchedShell(
   useEffect(() => markInteractionAfterPaint("shell-committed"), []);
   const viewportIsNarrow = useNarrowViewport();
   const isNarrow = props.isNarrow ?? viewportIsNarrow;
-  // Whether the workspace holds the Environment section beside a tool column.
-  // Only the answer is kept, so a window resize renders the shell when it
-  // crosses that width and not on every frame.
-  const [workspaceHoldsEnvironment, setWorkspaceHoldsEnvironment] = useState(true);
-  const noteWorkspaceWidth = useCallback((width: number) => {
-    setWorkspaceHoldsEnvironment(workspaceHoldsEnvironmentBesideTools(width));
-  }, []);
   const nativeHost = props.nativeHost ?? props.hostBridge;
   const controller = useShellController({
     ...(props.shellClient === undefined ? {} : { client: props.shellClient }),
@@ -1598,10 +1588,19 @@ function LaunchedShell(
   // Presentation-only: whether the person hid the navigation sidebar. Kept in
   // local storage so a reload does not surprise them with it back.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed(globalThis));
-  // Toggling unmounts the button that was activated, so a keyboard user would
-  // otherwise be dropped on the document body. Remember which control replaces
-  // it and focus that one once the new layout has rendered.
-  const sidebarToggleFocusRef = useRef<"Hide sidebar" | "Show sidebar" | undefined>(undefined);
+  // Hiding or showing the sidebar can unmount what had focus (a row of the list,
+  // or Search and New thread among the window's controls, which stand there only
+  // while the list is hidden), and a keyboard user would be dropped on the
+  // document body. The window's one sidebar control takes the focus once the new
+  // layout has rendered; pressed itself, it already has it. With `unlessKept` it
+  // takes the focus only if that element is no longer in the page.
+  const sidebarToggleFocusRef = useRef<
+    | {
+        readonly label: "Hide sidebar" | "Show sidebar";
+        readonly unlessKept?: Element;
+      }
+    | undefined
+  >(undefined);
   // At phone width the sidebar is a drawer over the page. It opened on every
   // load and covered the whole screen with no way out but its own small hide
   // button, so there it starts closed, closes on Escape, a tap outside, or
@@ -1622,10 +1621,14 @@ function LaunchedShell(
     !sidebarIsDrawer && !isNarrow && !sidebarCollapsed && railPresentation === "always";
   const setSidebarCollapsedPersistent = useCallback(
     (collapsed: boolean, options?: { readonly keepFocus?: boolean }) => {
-      // A keyboard shortcut leaves focus where it was (often the composer);
-      // only a clicked control that unmounts needs its replacement focused.
+      const label = collapsed ? "Show sidebar" : "Hide sidebar";
+      const focused = document.activeElement;
       if (options?.keepFocus !== true) {
-        sidebarToggleFocusRef.current = collapsed ? "Show sidebar" : "Hide sidebar";
+        sidebarToggleFocusRef.current = { label };
+      } else if (focused !== null && focused !== document.body) {
+        // A keyboard shortcut leaves focus where it was (often the composer),
+        // which it cannot do for a control that leaves with the old layout.
+        sidebarToggleFocusRef.current = { label, unlessKept: focused };
       }
       if (sidebarIsDrawer) {
         setSidebarDrawerOpen(!collapsed);
@@ -1652,10 +1655,11 @@ function LaunchedShell(
     [presentedSidebarCollapsed, requestSidebarList, setSidebarCollapsedPersistent],
   );
   useLayoutEffect(() => {
-    const label = sidebarToggleFocusRef.current;
-    if (label === undefined) return;
+    const next = sidebarToggleFocusRef.current;
+    if (next === undefined) return;
     sidebarToggleFocusRef.current = undefined;
-    document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.focus();
+    if (next.unlessKept?.isConnected === true) return;
+    document.querySelector<HTMLElement>(`button[aria-label="${next.label}"]`)?.focus();
   }, [presentedSidebarCollapsed]);
   useEffect(() => {
     if (!sidebarIsDrawer || !sidebarDrawerOpen) return;
@@ -1671,9 +1675,12 @@ function LaunchedShell(
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
+      // The window's own controls stand over the page rather than in the
+      // drawer: closed by the press on Hide sidebar, the drawer was opened
+      // again by the same click on what had become Show sidebar.
       if (
         target.closest(
-          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+          ".shell-frame > .sidebar, .window-controls, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
         ) !== null
       ) {
         return;
@@ -4431,13 +4438,9 @@ function LaunchedShell(
             new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface)),
           )
         : retained;
-      // Beside the tool columns Environment is a section of its own, never a
-      // tile; the drawer has no section and shows it as any tool.
-      if (isNarrow) return held;
-      // Where the window cannot hold the section and a tool column together,
-      // the section gives way while a tool pane is shown.
-      const apart = environmentApart(held);
-      return workspaceHoldsEnvironment ? apart : environmentGivenWay(apart);
+      // Over the stage Environment is a card of its own, never a tile; the
+      // drawer has no card and shows it as any tool.
+      return isNarrow ? held : environmentApart(held);
     };
     const displayedDockState = displayDockState(dockState);
     const dockSurface = displayedDockState.tabs.find(
@@ -4446,9 +4449,9 @@ function LaunchedShell(
     const dockResolution = resolveDockSurface(dockSurface);
     // The modal dock has room for one tool, so a stored layout is not drawn
     // there and only the focused tool is on screen.
-    // Beside the tool columns the Environment section is on screen whenever its
-    // tab is open, though it is never a tile: left out of the shown tabs, the
-    // section was drawn with nothing in it.
+    // Over the stage the Environment card is on screen whenever its tab is
+    // open, though it is never a tile: left out of the shown tabs, the card
+    // was drawn with nothing in it.
     const dockShownTabIds = isNarrow
       ? shownUtilityTabIds(withoutTileLayout(displayedDockState))
       : [
@@ -4479,7 +4482,7 @@ function LaunchedShell(
           !bottomPanelOpen ||
           !bottomPanelSurfaceIds.has(surface.id)),
     );
-    // The tools with a button in the title band: every tool this thread can use
+    // The tools with a button at the sheet's corner: every tool this thread can use
     // or already has open, including one the bottom panel holds.
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
@@ -4528,7 +4531,6 @@ function LaunchedShell(
     fallbackBottomPanelState,
     isNarrow,
     projectPullRequestReviewOpen,
-    workspaceHoldsEnvironment,
   ]);
   const {
     activeBottomSurface,
@@ -5777,9 +5779,9 @@ function LaunchedShell(
   function minimiseDockTool(tabId: string) {
     changeDockTiles((state) => {
       const next = minimiseUtilityTool(state, tabId);
-      // The card stands in the Environment section, so a tool minimised while
-      // the section is closed opens it: at the foot of an empty dock the card
-      // read as the tool having gone.
+      // The minimised tool's card stands in the Environment card, so a tool
+      // minimised while Environment is closed opens it: at the foot of an empty
+      // dock the card read as the tool having gone.
       return next === state || isNarrow ? next : withEnvironmentOpen(next);
     });
   }
@@ -6053,7 +6055,7 @@ function LaunchedShell(
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
   /**
-   * A tool's button in the title band: opens the tool beside the focused tile,
+   * A tool's button at the sheet's corner: opens the tool beside the focused tile,
    * or closes it when it is shown. What a press does is decided by the same
    * model that draws the button, so the two cannot disagree. Focus stays on the
    * button: nothing here asks the dock to take it.
@@ -7269,7 +7271,7 @@ function LaunchedShell(
   // `bottomPanelOpen`, so which tools the dock may still launch does not
   // change while a reader is up.
   const bottomPanelPresentedOpen = bottomPanelOpen && !readerOpen;
-  // The row of tool buttons in the title band. A tile resize rebuilds the dock
+  // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
   const dockShelfDrawn = !isNarrow && activeMode !== "chat" && dockThreadId !== undefined;
@@ -7314,15 +7316,6 @@ function LaunchedShell(
           bottomActive: activeBottomSurface?.id,
           capsFull: dockCapsFull,
           environmentSection: !isNarrow,
-          ...(!isNarrow &&
-          !workspaceHoldsEnvironment &&
-          splitEnvironmentStrip(displayedDockState).toolTabIds.length > 0
-            ? {
-                environmentGaveWay: {
-                  open: dockState.tabs.some((tab) => tab.surface === "environment"),
-                },
-              }
-            : {}),
         })
       : NO_DOCK_TOOL_BUTTONS,
   );
@@ -8070,14 +8063,18 @@ function LaunchedShell(
     }));
   }
 
-  // Environment is a strip beside the tool columns, so the stored and the
-  // presented widths are the tool columns'; the strip adds its own.
-  const dockSplit = splitEnvironmentStrip(displayedDockState);
+  // Environment is a card over the stage, so the stored and the presented
+  // widths are the tool columns' and the dock is exactly them.
+  const dockSplit = splitEnvironmentCard(displayedDockState);
   const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
+  // The dock takes a column of the stage only for its tools: with nothing but
+  // Environment open, the card floats and the thread keeps the whole sheet.
+  const dockColumnOpen =
+    dockPresentedOpen && !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0);
   const dockToolColumns = dockEnvironmentOpen
     ? (dockSplit.toolLayout?.columns.length ?? 1)
     : dockTileColumns;
-  const dockToolsWidth = resolveDockPresentationWidth({
+  const dockPresentationWidth = resolveDockPresentationWidth({
     storedWidth: contextSidebarWidth,
     widthChosen: dockWidthChosen || previewContextWidth !== undefined,
     tabSurfaces: dockTabs.map((tab) => tab.surface.id),
@@ -8086,13 +8083,9 @@ function LaunchedShell(
   // chooses between the two widths, since it knows the room.
   const dockTwoColumnWidth =
     dockToolColumns >= 2
-      ? dockTotalWidth({
-          toolsWidth: resolveTwoColumnDockWidth({
-            storedWidth: contextSidebarWidth,
-            widthChosen: dockWidthChosen || previewContextWidth !== undefined,
-          }),
-          environmentOpen: dockEnvironmentOpen,
-          toolsShown: true,
+      ? resolveTwoColumnDockWidth({
+          storedWidth: contextSidebarWidth,
+          widthChosen: dockWidthChosen || previewContextWidth !== undefined,
         })
       : undefined;
   // The panes of a split keep 440px each beside the dock; the tool columns
@@ -8100,11 +8093,6 @@ function LaunchedShell(
   const dockSplitPrimaryMinimum = isNarrow
     ? undefined
     : splitPrimaryMinimum(controller.presentedLayout);
-  const dockPresentationWidth = dockTotalWidth({
-    toolsWidth: dockToolsWidth,
-    environmentOpen: dockEnvironmentOpen,
-    toolsShown: dockSplit.toolTabIds.length > 0,
-  });
 
   /** The pages back and forward can return to, by the destination that opens them. */
   function windowPageOpeners(): Partial<Record<WindowPage, () => void>> {
@@ -10304,19 +10292,21 @@ function LaunchedShell(
           {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
           chrome={
             <WindowChromeContainer
-              windowHistory={windowHistory}
               actions={actions}
-              activeMode={activeMode}
               activeSurface={activeSurface}
               dockAvailable={dockAvailable}
               dockPresentedOpen={dockPresentedOpen}
-              {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-              hostReservesTitlebarInset={hostReservesTitlebarInset}
               isNarrow={isNarrow}
               material={material}
+            />
+          }
+          windowControls={
+            <WindowControlsContainer
+              actions={actions}
+              activeMode={activeMode}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
-              sidebarRail={sidebarRail}
+              windowHistory={windowHistory}
               zenRecoveryNeeded={zen.recoveryNeeded}
             />
           }
@@ -10377,7 +10367,6 @@ function LaunchedShell(
               >
                 <SidebarContainer
                   zenEnabled={zen.enabled}
-                  windowHistory={windowHistory}
                   actions={actions}
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
@@ -10410,7 +10399,6 @@ function LaunchedShell(
                   federatedHostStates={federatedHostStates}
                   githubIssuesReadAvailable={githubIssuesReadAvailable}
                   {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                  hostReservesTitlebarInset={hostReservesTitlebarInset}
                   hosts={hosts}
                   imageLibraryAvailable={imageGenerationClient !== undefined}
                   inboxCount={inboxCount}
@@ -10427,7 +10415,6 @@ function LaunchedShell(
                   projects={projectController.projects}
                   resolvedSidebarBackground={resolvedSidebarBackground}
                   setEnvironmentSelection={setEnvironmentSelection}
-                  setSidebarCollapsed={setSidebarCollapsedPersistent}
                   setSidebarFilterQuery={setSidebarFilterQuery}
                   settings={presentedShellSettings ?? controller.settings}
                   shellBackdropCoversSidebar={shellBackdropCoversSidebar}
@@ -10453,18 +10440,11 @@ function LaunchedShell(
           }
           sidebarResizable={!isNarrow}
           sidebarWidth={sidebarWidth}
-          onWorkspaceWidth={noteWorkspaceWidth}
           splitPrimaryMinimum={dockSplitPrimaryMinimum}
-          wideContextOpen={!isNarrow && dockPresentedOpen}
-          dockTileColumns={dockPresentedOpen ? dockToolColumns : 1}
-          {...(dockPresentedOpen && dockTwoColumnWidth !== undefined
+          wideContextOpen={!isNarrow && dockColumnOpen}
+          dockTileColumns={dockColumnOpen ? dockToolColumns : 1}
+          {...(dockColumnOpen && dockTwoColumnWidth !== undefined
             ? { contextSidebarTwoColumnWidth: dockTwoColumnWidth }
-            : {})}
-          {...(dockPresentedOpen && dockEnvironmentOpen
-            ? {
-                dockEnvironmentWidth: ENVIRONMENT_STRIP_WIDTH,
-                dockToolsShown: dockSplit.toolTabIds.length > 0,
-              }
             : {})}
           workspace={
             <ThreadNativeSetupProvider services={threadNativeSetupServices}>

@@ -69,7 +69,7 @@ other thread in a separate window placed beside this one.
 | "threads from several Projects in one window's panes" (S1)                      | FR-1                           |
 | "per-pane capability, per-thread checks on the server" (S1)                     | FR-2, FR-3, D-1, D-2           |
 | "terminal/browser/approvals/file access" (S1)                                   | FR-2, FR-6, FR-7, section 4    |
-| "the dock and title band showing which Project a pane belongs to" (S1)          | FR-5, FR-6                     |
+| The dock and each pane's header showing which Project a pane belongs to (S1)    | FR-5, FR-6                     |
 | "what breaks or must be refused (mode and host mixing, Chat/Work/Code)"         | FR-4, section 4 refusals       |
 | "keep installation, trust and enablement rules intact" (S1, S6)                 | FR-11, CON-2                   |
 | "authority server-enforced, never in React only" (S1, S8)                       | FR-3, CON-1                    |
@@ -559,8 +559,8 @@ Written 2026-11-14 against `85efed61b`.
   Project: a pane with a context names that Project, a pane without one names
   the lead. It never borrows the lead's name, which a Work or Chat pane of
   another Project did before. Its accessible name becomes "Workspace pane:
-  Project, title". In such a window the Project chip stays visible below the
-  520px pane and 680px window breakpoints, capped at 10ch, and does not
+  Project, title". In such a window the Project chip folds to its mark with
+  the rest of the header (once no action is inline), capped at 10ch only at 680px and under, and does not
   shrink; the title gives way and keeps its full text in the tooltip. A window
   of one Project renders exactly as before.
 - **Approvals and Needs you.** Needs you rows already name their Project from

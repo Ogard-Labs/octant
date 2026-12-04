@@ -15,6 +15,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   Archive,
+  Ban,
   BellRing,
   ChevronRight,
   CircleCheck,
@@ -29,6 +30,7 @@ import {
   Undo2,
 } from "../ui/icons";
 import { resolveSnoozePresets } from "@octant/domain";
+import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import {
   threadRowActivity,
   threadRowStatusInput,
@@ -59,7 +61,12 @@ import { readFoldedCoordinators, writeFoldedCoordinators } from "../shell/activi
 import { useMinuteClock } from "./minuteClock";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
-import { NO_THREAD_ROW_STATE, sidebarThreadStatusIcon, threadRowState } from "./threadRowState";
+import {
+  NO_THREAD_ROW_STATE,
+  sidebarThreadStatusIcon,
+  threadRowState,
+  threadRowTime,
+} from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
 import { ThreadRenameField } from "./ThreadRenameField";
 import {
@@ -140,13 +147,16 @@ export function threadRowAgeFact(
   },
   showsLastUpdated: boolean,
   now: number = Date.now(),
-): { readonly label: string; readonly title?: string } | undefined {
+): { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined {
+  // A snoozed thread's time counts forward to when it wakes, so it says so:
+  // beside a state's word it must not read as time since the thread moved.
   if (thread.wakeLabel !== undefined) {
     return {
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
         : { title: `Wakes ${new Date(thread.snooze.until).toLocaleString()}` }),
+      wakes: true,
     };
   }
   if (!showsLastUpdated) return undefined;
@@ -263,7 +273,20 @@ export function ThreadRowActionsGutter(props: {
     props.actions.onSnoozeThread === undefined || props.thread.snooze !== undefined
       ? []
       : resolveSnoozePresets(new Date());
+  // A waiting thread's answers lead the menu, as they do its right-click menu.
+  const waiting = useContext(ThreadRowAskContext);
+  const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
   const overflowItems: ReadonlyArray<OctantMenuItem> = [
+    ...(answers === undefined
+      ? []
+      : [
+          {
+            icon: <Check aria-hidden="true" size={14} />,
+            label: "Allow once",
+            value: "allow-once",
+          },
+          { icon: <Ban aria-hidden="true" size={14} />, label: "Deny", value: "deny" },
+        ]),
     ...(props.actions.onPinThread === undefined
       ? []
       : [
@@ -391,6 +414,9 @@ export function ThreadRowActionsGutter(props: {
         <OctantMenu
           items={overflowItems}
           onValueChange={(value) => {
+            if (answers !== undefined && (value === "allow-once" || value === "deny")) {
+              void answerThreadRowAsk(answers, value === "allow-once");
+            }
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
             if (value === "archive") props.actions.onArchiveThread?.(threadId);
             if (value === "complete") props.actions.onCompleteThread?.(threadId);
@@ -723,6 +749,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         now,
       })
     : NO_THREAD_ROW_STATE;
+  const rowTime = threadRowTime(rowState.state, rowAge, showsTimeAndStatus);
   const row = (
     <OctantButton
       aria-current={props.activeThreadId === rowId ? "page" : undefined}
@@ -746,6 +773,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       data-open={
         props.openThreadIds?.some((candidate) => candidate === rowId) === true ? "true" : undefined
       }
+      data-idle={activity === "idle" && rowState.state === undefined ? "true" : undefined}
       data-follow-up={
         props.thread.followUp === undefined ? undefined : props.thread.followUp ? "true" : "false"
       }
@@ -779,7 +807,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       <SidebarThreadRowContent
         {...(rowLayout === undefined ? {} : { layout: rowLayout })}
         {...(showsEnvironment ? { environment } : {})}
-        {...(rowAge === undefined || rowState.state !== undefined ? {} : { age: rowAge })}
+        {...(rowTime === undefined ? {} : { age: rowTime })}
         {...(rowCheckout === undefined ? {} : { checkout: rowCheckout })}
         {...(props.thread.coordinator === true ? { coordinator: true } : {})}
         {...(props.thread.coordinatorTitle === undefined
@@ -793,7 +821,6 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
         threadId={props.thread.threadId}
-        unread={rowState.unread}
         title={props.thread.title}
       />
     </OctantButton>

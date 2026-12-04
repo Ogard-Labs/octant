@@ -200,6 +200,7 @@ import ServerGlyph from "lucide-react/icons/server";
 import SettingsGlyph from "lucide-react/icons/settings";
 import Settings2Glyph from "lucide-react/icons/settings-2";
 import Share2Glyph from "lucide-react/icons/share-2";
+import ShieldGlyph from "lucide-react/icons/shield";
 import ShieldAlertGlyph from "lucide-react/icons/shield-alert";
 import ShieldCheckGlyph from "lucide-react/icons/shield-check";
 import ShieldQuestionMarkGlyph from "lucide-react/icons/shield-question-mark";
@@ -480,6 +481,7 @@ export const Server = /* @__PURE__ */ makeIcon("server", ServerGlyph);
 export const Settings = /* @__PURE__ */ makeIcon("settings", SettingsGlyph);
 export const Settings2 = /* @__PURE__ */ makeIcon("settings2", Settings2Glyph);
 export const Share2 = /* @__PURE__ */ makeIcon("share2", Share2Glyph);
+export const Shield = /* @__PURE__ */ makeIcon("shield", ShieldGlyph);
 export const ShieldAlert = /* @__PURE__ */ makeIcon("shield-alert", ShieldAlertGlyph);
 export const ShieldCheck = /* @__PURE__ */ makeIcon("shield-check", ShieldCheckGlyph);
 export const ShieldQuestionMark = /* @__PURE__ */ makeIcon(

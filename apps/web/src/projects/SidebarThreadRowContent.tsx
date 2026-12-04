@@ -90,12 +90,18 @@ export function middleTruncate(label: string, limit: number = BRANCH_CHARACTERS)
   return `${characters.slice(0, head).join("")}…${characters.slice(characters.length - (keep - head)).join("")}`;
 }
 
-/** What a row says of its thread's state: a mark and a short age, with the words in its tooltip. */
+/**
+ * What a row says of its thread's state: a word with its mark at the end of
+ * the second line, with the longer words in its tooltip. The age at the end of
+ * the first line is the row's own `age`; this one is what the state counts.
+ */
 export interface SidebarThreadRowState {
   readonly status: SidebarThreadStatus;
-  /** The state in words, such as "Working 14m" or "Needs you", for the tooltip. */
+  /** The state in words, such as "Working 14m" or "Permission", for the tooltip. */
   readonly text: string;
-  /** The short age drawn beside the mark, such as "14m"; absent when there is none to say. */
+  /** The word the row draws, such as "Working", "Permission" or "Ready". */
+  readonly word: string;
+  /** What the state counts, such as "14m"; absent when there is none to say. */
   readonly age?: string | undefined;
   readonly icon?: IconComponent | undefined;
 }
@@ -217,21 +223,13 @@ export function SidebarThreadRowContent(props: {
   readonly runningSubagentCount?: number;
   readonly checkout?: ThreadCheckoutChip;
   /** The short age, or the time a snoozed thread returns. */
-  readonly age?: { readonly label: string; readonly title?: string };
-  /** The thread's state; its mark and age replace the plain age at the end of the title line. */
+  readonly age?: { readonly label: string; readonly title?: string; readonly wakes?: true };
+  /** The thread's state, which ends the row's second line in its word and mark. */
   readonly state?: SidebarThreadRowState;
   /** What a running turn is doing, in plain words, on the row's last line. */
   readonly activity?: string;
-  /**
-   * Plain-words description of a pending inline approval/input prompt shown
-   * alongside Allow once / Deny buttons. Always rendered even when `live-step`
-   * is hidden so approval actions are never shown blind.
-   */
-  readonly approvalPrompt?: string;
   /** The server a server Project's running turn is on, named beside its activity. */
   readonly host?: string;
-  /** New activity: a dot with its own name beside the age. */
-  readonly unread?: boolean;
   /** A coordinator's workers that its row stands for, counted beside the title. */
   readonly workerCounts?: ReactNode;
 }) {
@@ -242,50 +240,66 @@ export function SidebarThreadRowContent(props: {
   const pullRequestMark =
     props.pullRequest === undefined ? undefined : pullRequestStateMark(props.pullRequest.state);
   const StateIcon = props.state?.icon;
-
-  const renderStateNode = (display: SidebarRowTimeDisplay): ReactNode =>
-    props.state === undefined ? null : (
-      <span
-        className="sidebar-navigation__thread-state"
-        data-activity={props.state.status}
-        data-display={display}
-        title={props.state.text}
-      >
-        {props.state.status === "working" ? (
-          <OctantSpinner size={12} />
-        ) : StateIcon === undefined ? null : (
-          <StateIcon aria-hidden="true" size={12} />
-        )}
-        {display === "with-label" ? (
-          <span>{props.state.text}</span>
-        ) : props.state.age === undefined ? null : (
-          <span>{props.state.age}</span>
-        )}
-      </span>
+  const stateGlyph =
+    props.state?.status === "working" ? (
+      <OctantSpinner size={12} />
+    ) : StateIcon === undefined ? null : (
+      <StateIcon aria-hidden="true" size={12} />
     );
 
-  const stateNode = renderStateNode("compact");
+  // A layout's time-and-status field can name the state itself, with its mark.
+  // Otherwise the state is a word at the end of the second line, and the field
+  // draws the time alone. Ready counts nothing of its own, so the field names it
+  // with the row's age ("Ready 12m"), as Working names its run ("Working 4m");
+  // without it the field dropped the time a finished turn had shown. A snoozed
+  // row's time counts to when it wakes, which "Ready 3h" would misread as three
+  // hours since the turn, so that time keeps its own place and "Wakes" tooltip.
+  const renderLabelledState = (): ReactNode => {
+    if (props.state === undefined) return null;
+    const ready = props.state.status === "unread";
+    const wakes = ready && props.age?.wakes === true;
+    const labelled =
+      ready && props.age !== undefined && !wakes
+        ? `${props.state.text} ${props.age.label}`
+        : props.state.text;
+    return (
+      <>
+        <span
+          className="sidebar-navigation__thread-state"
+          data-activity={props.state.status}
+          title={labelled}
+        >
+          {stateGlyph}
+          <span>{labelled}</span>
+        </span>
+        {wakes ? whenNode : null}
+      </>
+    );
+  };
 
   const whenNode =
-    props.age === undefined && props.unread !== true ? null : (
+    props.age === undefined ? null : (
       <span className="sidebar-navigation__thread-when">
-        {props.unread === true ? (
-          <span
-            aria-label="New activity"
-            className="sidebar-navigation__thread-unread-dot"
-            role="img"
-            title="New activity"
-          />
-        ) : null}
-        {props.age === undefined ? null : (
-          <span className="sidebar-navigation__thread-age" title={props.age.title}>
-            {props.age.label}
-          </span>
-        )}
+        <span className="sidebar-navigation__thread-age" title={props.age.title}>
+          {props.age.label}
+        </span>
       </span>
     );
 
-  const trailing = stateNode ?? whenNode;
+  // The word never opens or keeps a line of its own: it ends the second line,
+  // where the provider's mark otherwise stands, so a thread that starts or
+  // stops being in a state does not change its row's height.
+  const statusWordNode =
+    props.state === undefined ? null : (
+      <span
+        className="sidebar-navigation__thread-word"
+        data-activity={props.state.status}
+        title={props.state.text}
+      >
+        {stateGlyph}
+        {props.state.word}
+      </span>
+    );
 
   // A coordinator and a coordinator's worker wear their role's mark in place
   // of the provider's, so the role reads at a glance in every view.
@@ -483,6 +497,13 @@ export function SidebarThreadRowContent(props: {
     const layout = props.layout;
     const showsTimeAndStatus = sidebarRowLayoutHasField(layout, "time-and-status");
     const showsEnvironment = sidebarRowLayoutHasField(layout, "environment");
+    // Where the layout asks for the state's label beside the time, that field
+    // already names the state, so the row adds no second word.
+    const labelsState = [...layout.lines.top, ...layout.lines.middle, ...layout.lines.bottom].some(
+      (item) =>
+        item.kind === "field" && item.field === "time-and-status" && item.display === "with-label",
+    );
+    const wordNode = labelsState ? null : statusWordNode;
     const detailWithoutDuplicateHost =
       startedBy !== undefined ||
       props.coordinatorName !== undefined ||
@@ -494,7 +515,7 @@ export function SidebarThreadRowContent(props: {
         case "title":
           return true;
         case "time-and-status":
-          return trailing !== null;
+          return whenNode !== null || (labelsState && props.state !== undefined);
         case "project-icon":
         case "project-name":
           return props.projectName !== undefined;
@@ -536,7 +557,9 @@ export function SidebarThreadRowContent(props: {
           );
         case "time-and-status":
           return (
-            <Fragment key={key}>{renderStateNode(item.display ?? "compact") ?? whenNode}</Fragment>
+            <Fragment key={key}>
+              {(item.display === "with-label" ? renderLabelledState() : null) ?? whenNode}
+            </Fragment>
           );
         case "project-icon":
           return props.projectName === undefined ? null : (
@@ -670,17 +693,21 @@ export function SidebarThreadRowContent(props: {
       middlePopulatedFields.length === 1 &&
       middlePopulatedFields[0]?.field === "provider" &&
       prunedTop.some((item) => item.kind === "field" && item.field === "title");
+    // The state's word ends the second line only where that line is drawn
+    // without it, and the first otherwise. It never opens or keeps a line, so
+    // a thread that starts or stops being in a state does not change its row's
+    // height.
+    const wordOn: SidebarRowLineKey | undefined =
+      wordNode === null
+        ? undefined
+        : prunedMiddle.length > 0 && !foldProviderOntoTop
+          ? "middle"
+          : "top";
 
-    // Guardrail: when Time and status is hidden, active statuses (Working,
-    // Needs you, Input, Limited, Waiting, Woke), snooze wake times, and unread
-    // dots still stay pinned at the end of the top line so urgent or rested
-    // work is never silently invisible.
-    const pinnedStatusOnTop = !showsTimeAndStatus && trailing !== null;
-    // Guardrail: when a Needs-you row offers inline approval actions, always
-    // show what is being approved even if `live-step` is omitted from the layout.
-    const showsLiveStep = sidebarRowLayoutHasField(layout, "live-step");
-    const pinnedApprovalPrompt =
-      !showsLiveStep && props.approvalPrompt !== undefined ? props.approvalPrompt : undefined;
+    // Guardrail: when Time and status is hidden, a snooze's wake time still
+    // stays pinned at the end of the top line, and the state's word still ends
+    // a line, so rested or urgent work is never silently invisible.
+    const pinnedStatusOnTop = !showsTimeAndStatus && whenNode !== null;
 
     const resolvedLines: ReadonlyArray<{
       readonly key: SidebarRowLineKey;
@@ -705,8 +732,11 @@ export function SidebarThreadRowContent(props: {
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
-          const hasFoldedProvider = key === "top" && foldProviderOntoTop && provider !== null;
-          const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider;
+          // The state's word stands in for the provider's folded mark.
+          const hasFoldedProvider =
+            key === "top" && foldProviderOntoTop && provider !== null && wordOn !== "top";
+          const hasWord = key === wordOn;
+          const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasWord;
           if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {
             return null;
           }
@@ -727,22 +757,13 @@ export function SidebarThreadRowContent(props: {
             >
               {items.map((item, index) => renderSlotItem(item, `${key}-${String(index)}`))}
               {hasPinnedStatus ? (
-                <span className="sidebar-navigation__thread-pinned-status">{trailing}</span>
+                <span className="sidebar-navigation__thread-pinned-status">{whenNode}</span>
               ) : null}
               {hasFoldedProvider ? provider : null}
+              {hasWord ? wordNode : null}
             </span>
           );
         })}
-        {pinnedApprovalPrompt === undefined ? null : (
-          <span
-            className="sidebar-navigation__thread-detail sidebar-navigation__thread-line"
-            data-line="bottom"
-          >
-            <span className="sidebar-navigation__thread-activity" title={pinnedApprovalPrompt}>
-              {pinnedApprovalPrompt}
-            </span>
-          </span>
-        )}
       </span>
     );
   }
@@ -762,8 +783,8 @@ export function SidebarThreadRowContent(props: {
       <span className="sidebar-navigation__thread-main">
         <span className="oct-nav-name sidebar-navigation__thread-title">{props.title}</span>
         {props.workerCounts}
-        {trailing}
-        {hasQuietLine ? null : provider}
+        {whenNode}
+        {hasQuietLine ? null : (statusWordNode ?? provider)}
       </span>
       {hasQuietLine ? (
         <span className="sidebar-navigation__thread-context">
@@ -806,7 +827,7 @@ export function SidebarThreadRowContent(props: {
           {issuesNode}
           {terminalsNode}
           {subagentsNode}
-          {provider}
+          {statusWordNode ?? provider}
         </span>
       ) : null}
       {hasDetail ? <span className="sidebar-navigation__thread-detail">{detailNode}</span> : null}

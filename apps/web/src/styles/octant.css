@@ -24,10 +24,10 @@
   --oct-bg: light-dark(#ffffff, #1a1a1a);
   --oct-surface: light-dark(#fdfdfc, #232323);
   --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#141414, #f5f5f7);
+  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
   --oct-fg-2: color-mix(in oklab, var(--oct-fg) 90%, transparent);
-  --oct-muted: light-dark(#45454a, #bcbcc2);
-  --oct-meta: light-dark(#666666, #a8a8ad);
+  --oct-muted: light-dark(#646468, #9c9c9f);
+  --oct-meta: light-dark(#6e6e72, #858587);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
@@ -247,7 +247,7 @@
      float's own ink, drawn closer and shorter, so the box sits on the page
      rather than hovering over the transcript. */
   --oct-shadow-rest: 0 2px 12px -6px rgb(0 0 0 / 30%);
-  --oct-border-faint: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
+  --oct-border-faint: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   /* An object resting inside a 12px well: a board card in its column. One
      step under the well keeps the gap between the two corners even. */
   --oct-radius-inset: 8px;
@@ -286,17 +286,28 @@
      carry no vertical padding, so changing these actually resizes them. */
   --oct-control-height: 44px;
   --oct-control-height-sm: 34px;
-  /* The shell frame's grid. The title rail is the height of the thread tab
-     band; the window controls, the right dock head, and the bottom panel
-     toolbar take the same height so their hairlines meet and a 30px tab and
-     a 28px icon control share one centreline. The sidebar's header row is
-     its part of that rail; below it the sidebar runs 30px rows down to a
-     40px account row, and every leading icon in it sits on one 12px inset. */
-  --oct-title-rail-h: 44px;
-  /* The icon rail is 52px, a little wider than the band is tall, so its 36px
-     faces have 8px either side. */
-  --oct-rail-w: 52px;
+  /* The window's rows. The stage is a sheet whose top edge stands 2px inside
+     the window, and every header on it (a pane's, a tile's bar, a tool's own
+     row, the bottom panel's) is one 32px row, so a top header's 28px controls
+     centre on y 18, where macOS draws a window's buttons. At 36px behind the
+     4px inset of the sheet's other edges they centred on y 22 and stood 4px
+     under those buttons (measured on a packaged build, 2026-12-03). The window
+     row is the two together, 34px: where the rail, the list and every pane
+     body start, and the height of the layer that drags the window. It is
+     written as their sum because one number for all three could not be a
+     header's height and a pane's start at once. */
+  --oct-sheet-top: 2px;
+  --oct-pane-header-h: 32px;
+  --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
+  /* A header that is not on the sheet: Settings, the design studio, the list's
+     own head, and the one row of a window 680px wide or narrower. */
+  --oct-toolbar-h: 44px;
+  /* The icon rail is 44px, so its 32px faces have 6px either side. A face is
+     a step larger than the 28px control the window's own buttons and a
+     header's actions use, which keep that name. */
+  --oct-rail-w: 44px;
   --oct-rail-tab-h: 30px;
+  --oct-rail-face-h: 32px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */
@@ -335,6 +346,11 @@
   --oct-icon-xs: 12px;
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
+  /* The icon rail's alone: a glyph that stands by itself in a 32px face, with
+     no label beside it, is larger than the 16px one that has one. At 18px in a
+     28px face the rail read as small and thin beside the list (maintainer
+     request, 2026-12-03). */
+  --oct-icon-rail: 20px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first
@@ -520,8 +536,8 @@
 }
 
 :root[data-octant-theme-mode="light"] {
-  --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-primary) 7%, transparent);
-  --oct-shadow-rest: 0 2px 12px -6px color-mix(in srgb, var(--octant-text-primary) 7%, transparent);
+  --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
+  --oct-shadow-rest: 0 2px 12px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
 }
 
 /* An explicit choice on <html> overrides the OS. Because every colour is
@@ -657,7 +673,7 @@ html[data-octant-input="pointer"] :focus-visible {
 html[data-octant-input="pointer"] [data-slot="input"]:focus-visible,
 html[data-octant-input="pointer"] [data-slot="textarea"]:focus-visible,
 html[data-octant-input="pointer"] [data-slot="combobox-input-group"]:focus-within {
-  border-color: color-mix(in srgb, var(--octant-text-primary) 30%, transparent);
+  border-color: color-mix(in srgb, var(--octant-text-strong) 30%, transparent);
 }
 
 /* ─── window manners ────────────────────────────────────────────────────
@@ -1267,7 +1283,7 @@ html {
 }
 
 /* The thread's column: what a conversation surface lays its pieces in, and the
-   one width the title band reads its text edge from (styles.css). Declared on
+   one width a thread's reading plate is measured from (surface.css). Declared on
    the shell as well, so a measure the shell sets (Text › Transcript
    width) is the one it resolves; the percentage is the container's, at the use. */
 :root,
@@ -1449,7 +1465,7 @@ input.switch::after {
   transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 input.switch:checked {
-  background: var(--octant-text-primary);
+  background: var(--octant-text-strong);
   border-color: transparent;
 }
 input.switch:checked::after {
@@ -1491,8 +1507,8 @@ input.switch:checked::after {
   background: var(--octant-control-hover);
 }
 .octant-switch[data-slot="switch"][data-checked] {
-  background: var(--octant-text-primary);
-  border-color: var(--octant-text-primary);
+  background: var(--octant-text-strong);
+  border-color: var(--octant-text-strong);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
@@ -2669,7 +2685,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-base);
 }
 .palette-input::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-fg-faint);
 }
 .palette-input:focus {
   outline: none;
@@ -2790,9 +2806,8 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   padding: 12px 0 32px;
   overflow: auto;
   overscroll-behavior: contain;
-  /* Text scrolling under the frame's top edge, which is the sheet's hairline
-     below the title band, or into the composer at its foot, fades out over
-     the frame's own padding instead of ending in half a line cut flat by the
+  /* Text scrolling under the thread's header, which draws no line, or into the
+     composer at its foot, fades out over the frame's own padding instead of ending in half a line cut flat by the
      edge. At rest the first line sits below the fade. */
   mask-image: linear-gradient(
     to bottom,
@@ -3445,7 +3460,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .board-col {
   /* One definition of the well's paint, read by the head too so the sticky
      head never shows as a patch of another colour. */
-  --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, var(--octant-workspace));
+  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, var(--octant-workspace));
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -3462,7 +3477,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent
   .board-col {
-  --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, transparent);
+  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, transparent);
 }
 /* A see-through wash laid twice reads darker, so under Glass the head shows
    the lane's own wash instead of a band of its own over it. */
@@ -4948,7 +4963,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 .composer-input::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-fg-faint);
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
@@ -4961,7 +4976,7 @@ octant-composer-input.composer-input {
 }
 octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
-  color: var(--oct-meta);
+  color: var(--oct-fg-faint);
   content: attr(placeholder);
   pointer-events: none;
 }
@@ -5050,11 +5065,11 @@ octant-composer-input.composer-input[disabled] {
   box-shadow: none;
 }
 .composer-field__attach :is(button, [role="button"])[data-variant="secondary"] {
-  background: color-mix(in oklab, var(--octant-text-primary) 6%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 6%, transparent);
 }
 .composer-field__attach
   :is(button, [role="button"])[data-variant="secondary"]:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--octant-text-primary) 11%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 11%, transparent);
 }
 .composer-field__attach
   :is(button, [role="button"])[data-variant="secondary"]:active:not(:disabled) {
@@ -5062,25 +5077,25 @@ octant-composer-input.composer-input[disabled] {
 }
 
 .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--octant-text-primary) 8%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
 }
 .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]:active:not(:disabled) {
   background: var(--oct-fill-1);
 }
 
 .composer-field__actions button[data-variant="default"] {
-  background: var(--octant-text-primary);
+  background: var(--octant-text-strong);
   color: var(--octant-workspace);
   transition:
     transform var(--oct-motion-fast) var(--oct-ease-standard),
     opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 .composer-field__actions button[data-variant="default"]:hover:not(:disabled) {
-  background: var(--octant-text-primary);
+  background: var(--octant-text-strong);
   transform: scale(1.06);
 }
 .composer-field__actions button[data-variant="default"]:disabled {
-  background: color-mix(in oklab, var(--octant-text-primary) 8%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
   color: var(--octant-text-secondary);
   opacity: 1;
 }
@@ -5275,7 +5290,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 }
 /* The select trigger wears the pane title's own recipe — meta ink at rest,
    fg ink over the soft fill when pointed at — so the frame's controls and the
-   title band above them read as one system. The model picker is a button
+   pane's header above them read as one system. The model picker is a button
    recipe and keeps the recipe's own hover; a product class may not repaint
    it (ui:check counts that as a repaint). */
 /* Full access keeps its words beside its icon, in the warning ink (danger

@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import {
   NATIVE_SURFACE_RESIZE_GUARD_PX,
+  NATIVE_SURFACE_CARD_GAP_PX,
+  rectClearOfEnvironmentCard,
   rectClearOfResizeGuard,
+  setNativeSurfaceEnvironmentCard,
   setNativeSurfaceResizeGuard,
   signalNativeSurfaceLayoutChange,
   useNativeBrowserSurface,
@@ -34,6 +37,9 @@ function Surface(props: { readonly bridge: OctantHostBridge; readonly overlaySel
 
 describe("a native browser surface", () => {
   afterEach(() => {
+    // The card is module state: a test that fails before closing it must not
+    // leave the next test's page giving way to it.
+    setNativeSurfaceEnvironmentCard(undefined);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -110,6 +116,26 @@ describe("a native browser surface", () => {
       expect.objectContaining({ bounds: { x: 160, y: 200, width: 300, height: 400 } }),
     );
     expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+  });
+
+  it("takes the page out of the window while the Environment card covers it, and brings it back when the card closes", async () => {
+    const { bridge } = setup();
+    render(<Surface bridge={bridge} />);
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    // The page stands at (100, 200) to (400, 600); the card covers all of it,
+    // with no room beside it or below it.
+    const card = document.createElement("div");
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 90, y: 150, width: 320, height: 490 }),
+    );
+    act(() => setNativeSurfaceEnvironmentCard(card));
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    act(() => setNativeSurfaceEnvironmentCard(undefined));
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
   });
 
   it("attaches again only after a slow detach has finished when an overlay comes and goes", async () => {
@@ -376,5 +402,48 @@ describe("keeping a native page clear of a held divider", () => {
   it("leaves a page that is already clear, or a drag that is over, as it was", () => {
     expect(rectClearOfResizeGuard(rect, { axis: "x", at: 20 })).toEqual(rect);
     expect(rectClearOfResizeGuard(rect, undefined)).toBe(rect);
+  });
+});
+
+describe("giving way to the floating Environment card", () => {
+  const rect = { left: 100, top: 40, right: 700, bottom: 600 };
+
+  it("ends the page before the card's left edge where the card stands over its corner", () => {
+    const card = { left: 380, top: 48, right: 690, bottom: 300 };
+    expect(rectClearOfEnvironmentCard(rect, card)).toEqual({
+      ...rect,
+      right: 380 - NATIVE_SURFACE_CARD_GAP_PX,
+    });
+    expect(NATIVE_SURFACE_CARD_GAP_PX).toBe(8);
+  });
+
+  it("leaves a page the card does not touch, or no card, as it was", () => {
+    expect(
+      rectClearOfEnvironmentCard(rect, { left: 380, top: 48, right: 690, bottom: 300 }),
+    ).not.toBe(rect);
+    expect(rectClearOfEnvironmentCard(rect, { left: 720, top: 48, right: 1000, bottom: 300 })).toBe(
+      rect,
+    );
+    expect(rectClearOfEnvironmentCard(rect, { left: 380, top: 620, right: 690, bottom: 700 })).toBe(
+      rect,
+    );
+    expect(rectClearOfEnvironmentCard(rect, undefined)).toBe(rect);
+  });
+
+  it("leaves no page where the card covers it with no room beside or below it", () => {
+    expect(
+      rectClearOfEnvironmentCard(
+        { left: 720, top: 110, right: 1000, bottom: 400 },
+        { left: 682, top: 52, right: 990, bottom: 650 },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("starts the page below the card when the card covers the page's whole width", () => {
+    const card = { left: 90, top: 48, right: 710, bottom: 300 };
+    expect(rectClearOfEnvironmentCard(rect, card)).toEqual({
+      ...rect,
+      top: 300 + NATIVE_SURFACE_CARD_GAP_PX,
+    });
   });
 });

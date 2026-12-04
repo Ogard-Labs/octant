@@ -14,7 +14,10 @@ import {
   settingsScreenExampleBlock,
 } from "@octant/domain";
 import { CANVAS_EXPORT_BODY_MAX_BYTES } from "@octant/contracts/canvas-export";
+import { contrastRatio } from "@octant/theme/color";
+import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
+import { drawCanvasExportMindmap } from "./canvasExportDiagrams";
 import {
   renderArtifactDocument,
   renderArtifactHtml,
@@ -919,6 +922,35 @@ describe("rendering a canvas as a document", () => {
     expect(html.body).toContain(
       "<ul><li>Release readiness<ul><li>Test coverage — green on head</li><li>Documentation<ul><li>User guide</li></ul></li></ul></li></ul>",
     );
+  });
+
+  it("draws a mind map's root note in an ink that reads on the node's fill", () => {
+    const mindmap = decodeCanvasBlock({
+      blockId: "release-mindmap",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "mindmap",
+      nodes: [
+        { nodeId: "release", label: "Release readiness", note: "green on head" },
+        { nodeId: "tests", label: "Test coverage", parentId: "release" },
+      ],
+    });
+    if (mindmap.kind !== "mindmap") throw new Error("fixture");
+
+    const { markup } = drawCanvasExportMindmap(mindmap, (value) => value);
+    const note = /<text[^>]*fill="(#[0-9a-f]{6})"[^>]*>green on head<\/text>/i.exec(markup);
+    const fill = DEFAULT_LIGHT_TOKENS["control"];
+
+    expect(note?.[1]).toBeDefined();
+    expect(fill).toBeDefined();
+    expect(contrastRatio(note?.[1] ?? "", fill ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("sets an exported document's text in the reading ink and its headings in the strong ink", () => {
+    const html = renderArtifactHtml(definition([]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+
+    expect(html.body).toContain(`color:${DEFAULT_LIGHT_TOKENS["text-primary"]};font:14px`);
+    expect(html.body).toContain(`h1,h2,h3{color:${DEFAULT_LIGHT_TOKENS["text-strong"]}}`);
   });
 
   it("writes a mockup as an outline of its component tree, per variant, with its callouts", () => {

@@ -93,7 +93,7 @@ export function PairingPanel(props: PairingPanelProps) {
       StyleSheet.create({
         panel: { gap: mobileSpacing.md },
         headline: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: mobileTypography.large.fontSize,
           fontWeight: "500",
           letterSpacing: -0.3,
@@ -105,7 +105,7 @@ export function PairingPanel(props: PairingPanelProps) {
           marginBottom: mobileSpacing.sm,
         },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: mobileTypography.title.fontSize,
           fontWeight: mobileTypography.title.fontWeight,
         },

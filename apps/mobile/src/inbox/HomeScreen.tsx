@@ -107,7 +107,7 @@ export function HomeScreen(props: HomeScreenProps) {
           backgroundColor: colors.surfaceElevatedSolid,
         },
         firstRunTitle: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.title.fontSize,
           fontWeight: typography.title.fontWeight,
           letterSpacing: typography.title.letterSpacing,

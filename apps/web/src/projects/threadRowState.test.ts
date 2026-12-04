@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CircleAlert, CircleHelp, CirclePause } from "../ui/icons";
+import { CircleAlert, CircleCheck, CircleHelp, Shield } from "../ui/icons";
 import { threadRowState } from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
@@ -23,33 +23,50 @@ describe("a sidebar row stopped on a usage limit", () => {
   it("says nothing of the limit once the reset has passed", () => {
     expect(
       threadRowState({ ...row, limited: { resetsAt: "2026-07-19T10:59:00.000Z" as never } }),
-    ).toEqual({ unread: false });
+    ).toEqual({});
   });
 
-  it("says Input with its own mark when the thread waits on an answer, and Needs you for an approval", () => {
+  it("says Input with its own mark when the thread waits on an answer, and Permission with a shield for an approval", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
-    expect(input.state).toMatchObject({ status: "attention", text: "Input", icon: CircleHelp });
+    expect(input.state).toMatchObject({
+      status: "attention",
+      text: "Input",
+      word: "Input",
+      icon: CircleHelp,
+    });
     expect(
-      threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state?.text,
-    ).toBe("Needs you");
+      threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
+    ).toMatchObject({ text: "Permission", word: "Permission", icon: Shield });
   });
 
-  it("says Needs you first when the thread also waits on the person", () => {
-    expect(threadRowState({ ...row, activity: "attention", limited: {} }).state?.text).toBe(
-      "Needs you",
+  it("says Permission first when the thread also waits on the person, and when the host named no kind", () => {
+    expect(threadRowState({ ...row, activity: "attention", limited: {} }).state?.word).toBe(
+      "Permission",
     );
+  });
+
+  it("says Ready, with a check mark, for a finished turn nobody has looked at", () => {
+    const reading = threadRowState({ ...row, activity: "unread", unread: true });
+    expect(reading.state).toMatchObject({
+      status: "unread",
+      text: "Ready",
+      word: "Ready",
+      icon: CircleCheck,
+    });
+    expect(reading.state?.age).toBeUndefined();
+    expect(reading.label).toBe("Ready for review");
   });
 });
 
 describe("a sidebar row's short age beside its status mark", () => {
-  it("reads a Needs-you row's age from when the thread last moved and keeps the word for its name", () => {
+  it("reads a waiting-on-you row's age from when the thread last moved", () => {
     const { state } = threadRowState({
       ...row,
       activity: "attention",
       updatedAt: "2026-07-19T10:55:00.000Z",
     });
-    expect(state).toMatchObject({ status: "attention", text: "Needs you", age: "5m" });
-    expect(state?.icon).toBe(CirclePause);
+    expect(state).toMatchObject({ status: "attention", text: "Permission", age: "5m" });
+    expect(state?.icon).toBe(Shield);
   });
 
   it("gives a running row the time its turn has run, and none in its first minute", () => {
@@ -80,7 +97,7 @@ describe("a sidebar row's accessible name", () => {
     expect(
       threadRowState({ ...row, activity: "attention", updatedAt: "2026-07-19T09:00:00.000Z" })
         .label,
-    ).toBe("Needs attention, 2 hours");
+    ).toBe("Needs attention, Permission, 2 hours");
     expect(
       threadRowState({ ...row, activity: "working", startedAt: "2026-07-18T11:00:00.000Z" }).label,
     ).toBe("Working, 1 day");
@@ -95,6 +112,6 @@ describe("a sidebar row's accessible name", () => {
         updatedAt: "2026-07-19T10:59:00.000Z",
         limited: {},
       }).label,
-    ).toBe("Needs attention, 1 minute, Limited, New activity");
+    ).toBe("Needs attention, Permission, 1 minute, Limited, Ready for review");
   });
 });

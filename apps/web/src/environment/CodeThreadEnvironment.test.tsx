@@ -522,7 +522,8 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
     const header = screen.getByRole("region", { name: "Environment details" });
-    expect(header.querySelector(".environment-card__caption")).toHaveTextContent("Environment");
+    // The card that holds the panel names Environment; the panel does not.
+    expect(within(header).queryByText("Environment")).toBeNull();
     expect(within(header).getByText("~/Dev/Repos/octant/.worktrees/issue-204")).toBeVisible();
     const branch = within(header).getByText("feature/issue-204").closest(".environment-row");
     expect(branch).toHaveTextContent("feature/issue-204Worktree");

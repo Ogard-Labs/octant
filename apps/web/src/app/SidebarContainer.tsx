@@ -1,4 +1,3 @@
-import type { WindowHistory } from "../shell/windowHistory";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -182,7 +181,6 @@ export interface SidebarContainerProps {
   readonly federatedHostStates: NonNullable<ShellSidebarProps["environments"]>["hostStates"];
   readonly githubIssuesReadAvailable: boolean;
   readonly hostBridge?: OctantHostBridge;
-  readonly hostReservesTitlebarInset: boolean;
   readonly hosts: Parameters<typeof projectViewEnvironmentOptionsFromHosts>[0];
   readonly imageLibraryAvailable: boolean;
   readonly inboxCount: number;
@@ -197,8 +195,6 @@ export interface SidebarContainerProps {
   readonly projects: ProjectController["projects"];
   readonly resolvedSidebarBackground: ShellSidebarProps["resolvedSidebarBackground"];
   readonly setEnvironmentSelection: (selection: EnvironmentSelection) => void;
-  readonly setSidebarCollapsed: (collapsed: boolean) => void;
-  readonly windowHistory: WindowHistory;
   readonly setSidebarFilterQuery: (query: string) => void;
   readonly settings: ShellSidebarProps["settings"];
   readonly shellBackdropCoversSidebar: boolean;
@@ -257,7 +253,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     federatedHostStates,
     githubIssuesReadAvailable,
     hostBridge,
-    hostReservesTitlebarInset,
     hosts,
     imageLibraryAvailable,
     inboxCount,
@@ -272,7 +267,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     projects,
     resolvedSidebarBackground,
     setEnvironmentSelection,
-    setSidebarCollapsed,
     setSidebarFilterQuery,
     settings,
     shellBackdropCoversSidebar,
@@ -728,12 +722,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         home={{ onOpen: openHome, active: homeActive }}
         onAddFolder={() => openProjectCreate()}
         onOpenArchive={openArchive}
-        nativeHost={hostReservesTitlebarInset}
         navigatorAvailable={navigatorAvailable}
         navigatorRail={navigatorRail}
         onOpenSearch={openThreadSearch}
-        onCollapseSidebar={() => setSidebarCollapsed(true)}
-        history={props.windowHistory}
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}

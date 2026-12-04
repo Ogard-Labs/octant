@@ -43,27 +43,29 @@
   background: var(--oct-meta);
 }
 
+/* The surface names its column, the dock's last. Left to the grid's own
+   placement it took the first, which is the resize handle's: a tool of fixed
+   width (Tests, Run and debug, Vitals) has no handle, so opened alone it was
+   drawn in a column 0px wide and nothing showed until a tool that can be
+   resized, the Browser, opened beside it (2026-12-03). */
 .right-utility-dock__surface {
   display: grid;
   min-width: 0;
   min-height: 0;
+  grid-column: -2 / -1;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: visible;
   background: var(--oct-bg);
 }
 
-/* Environment is a strip of its own beside the tool columns: no handle, one
-   width (set inline from ENVIRONMENT_STRIP_WIDTH). It is not a pane: it is the
-   thread's own surface continued to the right, on the thread's fill, with the
-   thread's one hairline on its leading edge, from under the title band to the
-   window's bottom. The band above it carries the tool buttons. */
-.right-utility-dock[data-dock-environment="true"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.right-utility-dock__surface--strip {
-  display: flex;
-  grid-template-rows: none;
+/* Environment floats over the stage's top-right corner (the shell's own place
+   for it, `.shell-frame__environment`), so with only Environment open the dock
+   has no column at all, and beside a tool it is exactly the tool columns. The
+   card is a float: its fill, corner and shadow come from the float recipe in
+   components.css. One head names it and closes it; the body scrolls under the
+   head, and holds Environment's panel and then the minimised tools' cards. */
+.right-utility-dock[data-dock-card-only="true"] {
+  display: none;
 }
 
 /* No head over the panes: their bars are the top row. */
@@ -71,42 +73,61 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
-.dock-env-strip {
+.floating-environment {
   display: flex;
-  min-width: 0;
   min-height: 0;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
-  margin-top: var(--oct-title-rail-h);
-  background: var(--octant-pane-fill, var(--oct-bg));
-  border-left: 1px solid var(--octant-pane-line, var(--oct-border));
+  overflow: hidden;
+  pointer-events: auto;
 }
 
-.dock-env-strip__body {
-  padding-top: var(--oct-space-2);
+/* The float recipe in components.css loads last and sets the large corner; the
+   card takes the sheet's, so its rule stands one class above it. */
+.shell-frame__environment > .floating-environment {
+  border-radius: var(--oct-radius-md);
+}
+
+.floating-environment__head {
+  display: flex;
+  height: var(--oct-pane-header-h);
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
+}
+
+.floating-environment__title {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.floating-environment__body {
   min-height: 0;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   overflow: hidden auto;
 }
 
-/* The list takes its own height and the section scrolls as one. As tall as
-   the section, it pushed the minimised cards under the fold: a minimised
-   Browser was there, 944px down a 952px strip, and read as missing. */
-.dock-env-strip .thread-environment-dock-host,
-.dock-env-strip .thread-environment-dock {
+/* The list takes its own height and the card scrolls as one. As tall as the
+   card, it pushed the minimised cards under the fold: a minimised Browser was
+   there, 944px down a 952px column, and read as missing. */
+.floating-environment .thread-environment-dock-host,
+.floating-environment .thread-environment-dock {
   height: auto;
   overflow: visible;
 }
 
-.dock-env-strip .thread-environment-dock__body {
+.floating-environment .thread-environment-dock__body {
   padding-bottom: 0;
 }
 
 /* Minimised tools flow with the list: after the last section, set off by the
-   same hairline, one card per row at the section's width. The head has no box;
+   same hairline, one card per row at the card's width. The head has no box;
    only the picture is rounded, at a fixed ratio so nothing jumps when it
    arrives. */
-.dock-env-strip .dock-shelf {
+.floating-environment .dock-shelf {
   display: grid;
   max-height: none;
   grid-template-columns: minmax(0, 1fr);
@@ -116,7 +137,7 @@
   border-top: 1px solid var(--octant-pane-line, var(--oct-border));
 }
 
-.dock-env-strip .dock-mini-card {
+.floating-environment .dock-mini-card {
   padding: 0;
   background: transparent;
   border-radius: 0;
@@ -126,7 +147,7 @@
    child's `height: 100%` does not resolve against: seen in the desktop app, a
    page with no picture drew its icon and name at the preview's top edge
    instead of its middle. */
-.dock-env-strip .dock-mini-card__preview {
+.floating-environment .dock-mini-card__preview {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: auto;
@@ -134,39 +155,18 @@
   border-radius: var(--oct-radius-md);
 }
 
-/* The tool columns take what the strip leaves. The handle straddles the seam
-   between the strip and the tools, and draws the hairline there. */
-.dock-tool-column {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 0;
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.dock-tool-column > .right-utility-dock__resize {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  bottom: 0;
-  left: -3px;
-  width: 7px;
-}
-
 /* The bar is the system's .dock-head; the two-ended layout is ours, because
    the surface tabs sit where .dock-head expects a static label, and so is
-   the height: the title rail the thread tab band beside it also takes, with
-   compact tabs 4px down, so the two hairlines close on one line. */
+   the height: the sheet's header, as the thread's beside it. */
 .right-utility-dock__toolbar {
   position: relative;
   min-width: 0;
-  min-height: var(--oct-title-rail-h);
+  min-height: var(--oct-pane-header-h);
   justify-content: space-between;
   /* The same 8px at both ends, whatever the dock's width. This bar once
-     reserved the room of the title band's trailing controls, which stand over
-     it; the tool row now lives in the band and a wide dock's bar is an empty
-     spacer, and a narrow dock is a dialog that stands away from the band. The
+     reserved the room of the window's trailing controls, which stand over it;
+     a wide dock's bar is an empty spacer under them, and a narrow dock is a
+     dialog that stands away from them. The
      reserve (349px of the 300px dock, then the clamp that followed it) left a
      content box of nothing, so the bar can no longer pad wider than itself. */
   padding: 4px var(--oct-space-2) var(--oct-rail-pad-end) var(--oct-space-2);
@@ -190,10 +190,10 @@
   gap: 2px;
 }
 
-/* The native host keeps the same title-rail bar as the band beside it. An
-   earlier 58px bar with a 24px top inset dropped the dock tabs a full row
-   below the title band; the right padding already reserves the space the
-   window controls need, so no vertical offset is required. */
+/* The native host keeps the same header as the thread beside it. An earlier
+   58px bar with a 24px top inset dropped the dock tabs a full row below it; the
+   right padding already reserves the space the window controls need, so no
+   vertical offset is required. */
 .right-utility-dock__actions {
   display: flex;
   flex: 0 0 auto;
@@ -307,7 +307,7 @@
 }
 
 /* The overview is one scrolling column of cards; the tools open from the
-   title band above it. */
+   buttons at the sheet's corner above it. */
 .dock-start {
   display: grid;
   align-content: start;
@@ -480,9 +480,9 @@
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .dock-card__action:hover,
 .dock-card__action:focus-visible {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .dock-card__action:active:not(:has(:is(button, a, [role="button"]):active)) {
@@ -624,7 +624,7 @@
   flex-direction: column;
 }
 
-/* The strip names the tool, so a tool's own head is the dock head's rail:
+/* The strip names the tool, so a tool's own head is the sheet's header row:
    one height, one ground, one hairline. Measured before this rule, seven
    heads stood 34–59px tall on three tints, and two hairline bars a few
    pixels apart read as two rails. */
@@ -636,7 +636,7 @@
     .side-chat__header
   ) {
   display: flex;
-  min-height: var(--oct-title-rail-h);
+  min-height: var(--oct-pane-header-h);
   align-items: center;
   gap: var(--oct-space-2);
   padding: 4px var(--oct-space-3) var(--oct-rail-pad-end);
@@ -780,14 +780,14 @@
 }
 
 .right-utility-dock__tool .browser-workspace {
-  grid-template-rows: minmax(var(--oct-title-rail-h), auto) minmax(0, 1fr);
+  grid-template-rows: minmax(var(--oct-pane-header-h), auto) minmax(0, 1fr);
 }
 
 .right-utility-dock__tool .browser-workspace--message {
-  grid-template-rows: minmax(var(--oct-title-rail-h), auto) auto minmax(0, 1fr);
+  grid-template-rows: minmax(var(--oct-pane-header-h), auto) auto minmax(0, 1fr);
 }
 
-/* The notice is body copy about what the tool cannot do; a title rail holds
+/* The notice is body copy about what the tool cannot do; a header row holds
    the title alone, so the notice reads under it at the body's inset. */
 .right-utility-dock__tool .side-chat__notice {
   margin: 0;
@@ -837,7 +837,7 @@
 .right-utility-dock__tool .side-chat .chat-workspace__thread-actions > .shell-icon-button {
   position: absolute;
   z-index: 1;
-  top: calc((var(--oct-title-rail-h) - var(--oct-rail-button-h)) / 2);
+  top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
   right: var(--oct-space-2);
 }
 
@@ -878,10 +878,9 @@
   min-height: 0;
   grid-column: 1 / -1;
   grid-row: 2;
-  /* One rail height everywhere: the title band, the dock head, and this
-     toolbar all take the title rail so their hairlines and tabs sit on one
-     level. */
-  grid-template-rows: var(--oct-title-rail-h) minmax(0, 1fr);
+  /* One height for every header on the sheet: this toolbar's as the thread's
+     and a tile's. */
+  grid-template-rows: var(--oct-pane-header-h) minmax(0, 1fr);
   overflow: hidden;
   color: var(--oct-fg);
   background: var(--octant-workspace);
@@ -917,13 +916,13 @@
   background: var(--oct-meta);
 }
 
-/* The same bar a dock pane has: the title band's height, 24px controls 4px
+/* The same bar a dock pane has: the sheet's header, 24px controls 4px
    apart, the last one 8px from the edge, everything centred on the row. It was
    44px with 28px tabs a pixel low between 24px and 28px controls. */
 .bottom-utility-panel__toolbar {
   display: flex;
   min-width: 0;
-  height: var(--oct-title-rail-h);
+  height: var(--oct-pane-header-h);
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1);
@@ -1034,8 +1033,8 @@
     border-left: 1px solid var(--octant-pane-line);
   }
 }
-/* A tile on the dock's top edge starts on the framed panel's outline, which
-   draws that edge: a second line there can land a pixel off it and read as a
+/* A tile on the dock's top edge starts on the sheet's outline, which draws
+   that edge: a second line there can land a pixel off it and read as a
    2px edge. */
 @media (min-width: 681px) {
   .dock-tile[data-dock-tile-edge="top"]::after {
@@ -1089,18 +1088,16 @@
 }
 
 /* One bar per pane: the tool's own header, the same for a tool alone and for
-   one among tiles. As tall as the title band and the thread's header (44px),
-   so the top pane's bar and the thread's header are one line across the
-   window; on its own surface (a step off the pane, the sidebar's fill) with
-   the hairline inside it; the name or the tabs lead from the 12px inset, and
-   the last control ends 8px from the edge, on the title band's end inset.
-   Measured before: a tool alone had a 36px tab row inset 8px, a 32px control
-   row or no bar at all, and a tiled one a 32px bar inset 12px, so opening a
-   second tool moved every tab and control in the first; then every bar was
-   36px under a 44px band that held nothing over the panes but two toggles. */
+   one among tiles. As tall as the thread's header (32px), so the top pane's bar
+   and the thread's header are one line across the sheet; on its own surface (a
+   step off the pane) with the hairline inside it; the name or the tabs lead
+   from the 12px inset, and the last control ends 8px from the edge. Measured
+   before: a tool alone had a 36px tab row inset 8px, a 32px control row or no
+   bar at all, and a tiled one a 32px bar inset 12px, so opening a second tool
+   moved every tab and control in the first. */
 .dock-tile__bar {
   display: flex;
-  height: var(--oct-title-rail-h);
+  height: var(--oct-pane-header-h);
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
@@ -1117,22 +1114,16 @@
   color: var(--oct-fg);
 }
 
-/* Docked, the tiles start at the window's top: a top pane's bar stands in the
-   title band. The band is the frame's ground, so that bar takes no fill and no
-   rule of its own and the pane's fill starts under it, as the thread's does
-   under its header. The drawer keeps its own head over its one pane. */
-[data-dock-lead="tiles"] .dock-tile[data-dock-tile-edge="top"] {
-  background-repeat: no-repeat;
-  background-position: 0 var(--oct-title-rail-h);
-}
-
+/* Docked, the tiles start at the sheet's top edge: a top pane's bar is the
+   sheet's top row, beside the thread's header, which draws no fill and no rule
+   either. The drawer keeps its own head over its one pane. */
 [data-dock-lead="tiles"] .dock-tile[data-dock-tile-edge="top"] > .dock-tile__bar {
   background: transparent;
   box-shadow: none;
 }
 
-/* The window's own toggles stand over the end of the band: the last column's
-   top bar ends before them, by the width the chrome measures and one step
+/* The window's own toggles stand over the end of the sheet's top row: the last
+   column's top bar ends before them, by the width the chrome measures and one step
    more. Measured flush, the pane's Close stood 4px from the window's toggles,
    the gap between two of the toggles themselves, and read as one of them. */
 [data-dock-lead="tiles"] .dock-tile[data-dock-tile-corner="trailing"] > .dock-tile__bar {
@@ -1165,7 +1156,18 @@
   display: none;
 }
 
-.dock-tile__title > svg {
+/* The tool's mark and name, which the pane is picked up by: as tall as a control
+   and no wider than its words, so the run beside it stays the window's in the
+   sheet's top row. */
+.dock-tile__handle {
+  display: flex;
+  min-width: 0;
+  min-height: var(--oct-rail-button-h);
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.dock-tile__handle > svg {
   width: var(--oct-icon-md);
   height: var(--oct-icon-md);
   flex: none;
@@ -1462,8 +1464,8 @@
   pointer-events: none;
 }
 
-/* A tile's menu is open: the control is pressed into the bar, as the band's
-   toggles are, and not the pointed-at wash. */
+/* A tile's menu is open: the control is pressed into the bar, as the
+   toggles at the sheet's corner are, and not the pointed-at wash. */
 .dock-tile__control[aria-expanded="true"] {
   background: var(--octant-control);
 }
@@ -1908,7 +1910,7 @@
 .octant-dialog__title,
 .octant-confirmation__title {
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
   line-height: 1.35;

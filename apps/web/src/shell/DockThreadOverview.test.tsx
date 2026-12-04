@@ -120,7 +120,7 @@ describe("the thread dock overview", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows the overview with no tool buttons of its own, leaving the tools to the title band", () => {
+  it("shows the overview with no tool buttons of its own, leaving the tools to the buttons at the sheet's corner", () => {
     render(
       <RightUtilityDockSurface
         onCloseTab={vi.fn()}

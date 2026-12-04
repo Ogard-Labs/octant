@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
+import { WIDE_BOXES } from "./topRowDrag.test-support";
 
 const shellStyles = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
@@ -30,19 +30,20 @@ describe("native titlebar hit-test boundary", () => {
     expect(cssRule(shellStyles, ".shell-frame > .window-chrome")).toContain(
       "pointer-events: none;",
     );
-    expect(cssRule(shellStyles, ".window-chrome__leading")).toContain("pointer-events: auto;");
+    expect(cssRule(shellStyles, ".shell-frame > .window-controls")).toContain(
+      "pointer-events: none;",
+    );
+    expect(cssRule(shellStyles, ".window-controls button")).toContain("pointer-events: auto;");
     expect(cssRule(shellStyles, ".window-chrome__trailing")).toContain("pointer-events: auto;");
     expect(shellStyles).not.toContain("window-chrome__environment-action");
-    expect(cssRule(shellStyles, ".window-chrome__open-in-action")).toContain(
-      "pointer-events: auto;",
-    );
+    expect(shellStyles).not.toContain("window-chrome__open-in-action");
     expect(cssRule(shellStyles, ".window-chrome__drag-space")).toContain("pointer-events: none;");
   });
 
   it("keeps window chrome above the pane header so stacking cannot cover controls", () => {
     // One rank serves both hosts: the workspace column spans this row under
     // every host, so a native-only rank left the browser chrome losing the
-    // band to whatever the column painted there.
+    // row to whatever the column painted there.
     const chrome = cssRule(shellStyles, ".shell-frame > .window-chrome");
     const header = cssRule(
       workspaceStyles,
@@ -51,63 +52,105 @@ describe("native titlebar hit-test boundary", () => {
     const chromeLayer = Number(/z-index:\s*(\d+)/.exec(chrome)?.[1] ?? "0");
     const headerLayer = Number(/z-index:\s*(\d+)/.exec(header)?.[1] ?? "0");
     expect(chromeLayer).toBeGreaterThan(headerLayer);
-    // The compact row lines up with AppKit's default hiddenInset lights, so
-    // the chrome takes no downward shift of its own.
-    expect(chrome).toContain("top: 0;");
+    // The clusters stand on the sheet's top row: the inset down, one header
+    // tall, so their centre is the window buttons' line.
+    expect(chrome).toContain("top: var(--octant-panel-gap-top, 0px);");
+    expect(chrome).toContain("height: var(--oct-pane-header-h);");
   });
 
-  it("uses one traffic-light reserve so collapsed recovery lines up with Hide sidebar", () => {
-    const leading = cssRule(shellStyles, ".window-chrome__traffic-light-space");
-    const sidebar = cssRule(shellStyles, ".sidebar__traffic-light-space");
-    expect(leading).toContain(
-      `flex: 0 0 var(--octant-native-traffic-light-leading-width, ${NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH}px);`,
-    );
-    expect(sidebar).toContain(
-      `flex: 0 0 var(--octant-native-traffic-light-leading-width, ${NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH}px);`,
-    );
+  it("keeps the window buttons' room once, in front of the one cluster beside them", () => {
+    // It was kept once by the open sidebar and once by the hidden one's
+    // cluster, and Hide sidebar stood 2px from Show sidebar beside a rail and
+    // 14px from it without one.
+    const readers = [
+      ...`${shellStyles}\n${workspaceStyles}`.matchAll(
+        /([^{}]+)\{[^{}]*--octant-native-traffic-light-leading-width[^{}]*\}/gs,
+      ),
+    ].map((match) => match[1]?.trim().replace(/\s+/g, " "));
+    expect(readers).toEqual([
+      'html[data-octant-native-host="true"] .shell-frame > .window-controls',
+    ]);
   });
 
-  it("covers the whole title band with one drag layer instead of partial strips", () => {
+  it("drags the window by one layer over the whole window row, which ends where the pane bodies start", () => {
     const layer = cssRule(
       shellStyles,
-      'html[data-octant-native-host="true"] .shell-frame__title-band-drag',
+      'html[data-octant-native-host="true"] .shell-frame__window-row-drag',
     );
     expect(layer).toContain("position: fixed;");
     expect(layer).toContain("top: 0;");
     expect(layer).toContain("right: 0;");
     expect(layer).toContain("left: 0;");
-    expect(layer).toContain("height: var(--oct-title-rail-h);");
+    // 34px, the top inset and one header: a taller layer would lie over the first
+    // pixels of every pane body, and a shorter one would leave a dead strip.
+    expect(layer).toContain("height: var(--oct-window-row-h);");
     expect(shellStyles).not.toContain("native-drag-strip");
     expect(workspaceStyles).not.toContain("native-drag-strip");
   });
 
-  it("leaves no wide container over the band marked no-drag, so every empty pixel drags", () => {
-    const files = [
-      "src/shell/ShellSidebar.tsx",
-      "src/shell/SidebarRail.tsx",
-      "src/shell/RightUtilityDock.tsx",
-      "src/shell/RightUtilityDockSurface.tsx",
-      "src/shell/WindowChrome.tsx",
-    ];
-    const wide = [
-      "sidebar__content",
-      "sidebar__projects-pane",
-      "sidebar-rail__column",
-      "sidebar__primary",
-      "sidebar__native-leading",
-      "right-utility-dock",
-    ];
-    for (const file of files) {
+  /** What the top row's headers are made of, and what stands in them. */
+  const HEADER_FILES = [
+    "src/shell/ShellSidebar.tsx",
+    "src/shell/SidebarRail.tsx",
+    "src/shell/WindowChrome.tsx",
+    "src/shell/WindowControls.tsx",
+    "src/shell/SplitWorkspace.tsx",
+    "src/shell/PaneDockTools.tsx",
+    "src/shell/DockToolButtons.tsx",
+    "src/shell/RightUtilityDock.tsx",
+    "src/shell/RightUtilityDockSurface.tsx",
+    "src/shell/DockTiles.tsx",
+    "src/shell/DockBarRow.tsx",
+    "src/shell/DockToolStrip.tsx",
+    "src/shell/DockUtilityLauncher.tsx",
+    "src/shell/PanelTabs.tsx",
+    "src/shell/StartQuickTools.tsx",
+    "src/environment/OpenInMenu.tsx",
+    "src/projects/ProjectActionButtons.tsx",
+    "src/code/CoordinatorWorkersPanel.tsx",
+    "src/navigator/NavigatorPanel.tsx",
+    "src/navigator/NavigatorSidePanel.tsx",
+    "src/ui/base/OctantTabs.tsx",
+  ];
+
+  it("drags the window by the empty run of a top-row header and never by a control", () => {
+    // What a header's markup holds is read here, for every component that draws
+    // in the top row; the pane's and the tile's are also rendered and held to
+    // it control by control, in their own suites.
+    for (const file of HEADER_FILES) {
       const source = readFileSync(resolve(process.cwd(), file), "utf8");
-      // Nothing after the band's drag layer may be a drag region over the band.
+      // Nothing after the window's one drag layer may be a drag region over it.
       expect(source, `${file} adds a drag region`).not.toContain("window-drag-region");
-      for (const line of source.split("\n").filter((row) => row.includes("window-no-drag"))) {
-        for (const name of wide) {
-          expect(line, `${name} in ${file} is no-drag`).not.toContain(name);
+      for (const [, classes = ""] of source.matchAll(/class(?:Name)?=\{?[`"]([^`"]*)[`"]/g)) {
+        const names = classes.split(/\s+/);
+        if (!names.includes("window-no-drag")) continue;
+        for (const wide of WIDE_BOXES) {
+          expect(names, `${wide} in ${file} is no-drag`).not.toContain(wide);
         }
       }
     }
-    // The chrome root is not no-drag either; only its clusters and controls are.
-    expect(shellStyles).not.toMatch(/\.window-chrome\s*\{[^}]*app-region/u);
+    // The tab list is as wide as its strip, so the shared list leaves the class
+    // to its tabs: with it on the list, the run after the last content tab was
+    // a dead stretch of the window's top row.
+    const list = /function OctantTabsList\([\s\S]*?\n\}/.exec(
+      readFileSync(resolve(process.cwd(), "src/ui/base/OctantTabs.tsx"), "utf8"),
+    )?.[0];
+    expect(list).toBeDefined();
+    expect(list).not.toContain("window-no-drag");
+    expect(shellStyles).not.toMatch(/\.window-(?:chrome|controls)\s*\{[^}]*app-region/u);
+  });
+
+  it("takes a press on every edge that resizes a column, up to the top of the sheet", () => {
+    // Each runs the sheet's full height, through the top row. The dock's two
+    // had no class of their own, so the top 36px of either moved the window.
+    for (const [file, name] of [
+      ["src/shell/ShellFrame.tsx", "shell-frame__sidebar-resize"],
+      ["src/shell/SplitWorkspace.tsx", "workspace-split__resize"],
+      ["src/shell/RightUtilityDock.tsx", "right-utility-dock__resize"],
+      ["src/shell/DockTiles.tsx", "dock-tiles__divider"],
+    ] as const) {
+      const source = readFileSync(resolve(process.cwd(), file), "utf8");
+      expect(source, name).toContain(`className="${name} window-no-drag"`);
+    }
   });
 });

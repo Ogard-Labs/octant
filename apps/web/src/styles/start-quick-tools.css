@@ -37,7 +37,7 @@
 .start-quick-tools__head {
   display: flex;
   align-items: center;
-  min-height: var(--oct-title-rail-h);
+  min-height: var(--oct-pane-header-h);
   padding: 0 var(--oct-space-2);
 }
 
@@ -56,7 +56,7 @@
 
 /* The Project browser is a floating dock in Zen; here it sits in the dock's
    body. Zen's floating fill made
-   it an opaque slab from the title band down, the one solid column in a
+   it an opaque slab from the head above it down, the one solid column in a
    window of glass. */
 .start-quick-tools__body .zen-research {
   position: static;

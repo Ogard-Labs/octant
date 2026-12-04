@@ -72,13 +72,17 @@ const SERIES_DASHES: ReadonlyArray<string | undefined> = [
   "1 4",
   "12 4",
 ];
-export const EXPORT_INK = token("text-primary", "#141414");
-export const EXPORT_MUTED = token("text-muted", "#666666");
+// An export takes the app's quiet inks (maintainer decision, 2026-12-04): text
+// in the reading ink, small labels in the meta ink. A note on a node's fill takes
+// the secondary ink, because the meta ink read 4.45:1 on a mind map's node.
+export const EXPORT_INK = token("text-primary", "#4a4a4e");
+export const EXPORT_MUTED = token("text-muted", "#6e6e72");
+export const EXPORT_SECONDARY = token("text-secondary", "#646468");
 const AXIS = token("border-strong", "#bdbdbb");
 const GRID = token("border", "#e0e0de");
 /** A reference line's tone and the bars it flags, as the light scheme's text roles. */
 const TONE_INK: Readonly<Record<CanvasStatusTone, string>> = {
-  neutral: token("text-secondary", "#45454a"),
+  neutral: EXPORT_SECONDARY,
   info: token("accent-text", "#8a6218"),
   success: token("success-text", "#0f6144"),
   warning: token("warning-text", "#8a5a00"),

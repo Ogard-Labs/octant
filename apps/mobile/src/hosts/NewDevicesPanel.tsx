@@ -116,7 +116,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       StyleSheet.create({
         panel: { gap: mobileSpacing.sm, marginTop: mobileSpacing.lg },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: mobileTypography.title.fontSize,
           fontWeight: mobileTypography.title.fontWeight,
         },

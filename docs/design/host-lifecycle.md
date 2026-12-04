@@ -64,6 +64,14 @@ It starts the prototype host, a second process of its own executable with no
 network route and no resolver, where running Canvas prototypes are drawn
 (see [Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes)).
 
+**The window's size.** The desktop app remembers each window's size and place and
+restores them, moved back onto a display when the saved place is off every one.
+A window with nothing saved, and a window whose size is reset, opens centred on
+the first display over 80% of its work area's width and 85% of its height, never
+under 1440 by 900 where the display holds that. _Why a share._ At 1440 by 900 alone the first window covered a sixth of
+a 3840 by 2160 display at 1x, and the first thing a person did was drag it larger
+(maintainer, 2026-12-03).
+
 ## Desktop-owned process lifetime
 
 One desktop-owned launch keeps a fixed inventory of the server child, native

@@ -1,6 +1,6 @@
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
 import type { NavigatorAssistantSnapshot, UtcTimestamp } from "@octant/contracts";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
@@ -157,6 +157,10 @@ describe("Navigator's head", () => {
     chat.running = true;
     rerender(ui());
     await waitFor(() => expect(head).toHaveTextContent("Model A · Replying…"));
+    // In the panel's one row a long model gives way and is read whole on
+    // pointing; the word for the reply is never what is cut.
+    expect(within(head as HTMLElement).getByText("Model A")).toHaveAttribute("title", "Model A");
+    expect(within(head as HTMLElement).getByText("Model A")).not.toHaveTextContent("Replying");
 
     chat.running = false;
     rerender(ui());
