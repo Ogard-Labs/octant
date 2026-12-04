@@ -23,9 +23,13 @@ import { useContinuationInputPolicy } from "../continuity/useContinuationInputPo
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
-import { ActiveThreadSecrets, ThreadSecrets } from "../credentials/threadSecretSurfaces";
+import {
+  ActiveThreadSecrets,
+  ThreadSecretResults,
+  ThreadSecrets,
+} from "../credentials/threadSecretSurfaces";
 import { CommandCredentialRequests } from "../credentials/CommandCredentialRequests";
-import { CredentialRequests } from "../credentials/CredentialRequests";
+import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
@@ -2405,7 +2409,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   <>
                     {pendingMessage}
                     {firstUserMessage === undefined ? launchProgress : null}
-                    <CredentialRequests
+                    <CredentialRequestResults
                       key={String(props.threadId)}
                       threadId={String(props.threadId)}
                       serverUrl={props.serverUrl}
@@ -2420,7 +2424,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         readOnly={readOnly}
                       />
                     ) : null}
-                    <ThreadSecrets
+                    <ThreadSecretResults
                       key={`secrets-${String(props.threadId)}`}
                       threadId={String(props.threadId)}
                       serverUrl={props.serverUrl}
@@ -3261,6 +3265,19 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               selections={[]}
               threadId={String(props.threadId)}
               turnActive={busy}
+            />
+            <ThreadSecrets
+              key={`secrets-${String(props.threadId)}`}
+              threadId={String(props.threadId)}
+              serverUrl={props.serverUrl}
+              windowCapability={props.windowCapability}
+              paired={props.pairedThreadSecrets}
+            />
+            <CredentialRequests
+              key={`credentials-${String(props.threadId)}`}
+              threadId={String(props.threadId)}
+              serverUrl={props.serverUrl}
+              windowCapability={props.windowCapability}
             />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}

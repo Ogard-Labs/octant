@@ -50,15 +50,28 @@ const input = (label = "Deploy token") => screen.getByLabelText(label, { selecto
 const save = () => screen.getByRole("button", { name: "Save securely" });
 
 describe("the secret card", () => {
-  it("shows the title, the reason, one masked input beside the primary action, and Decline", () => {
+  it("asks as a sign-in: the title, the reason and one masked input, then Decline and Save securely last at its foot", () => {
     setup();
-    expect(screen.getByText("Deploy token")).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Deploy token" });
+    expect(form).toHaveTextContent(/^Sign-in/);
     expect(screen.getByText("Publish the preview build.")).toBeInTheDocument();
     expect(input()).toHaveAttribute("type", "password");
     expect(save()).toBeDisabled();
+    // The answer no longer sits in the field's row, beside what is typed.
     const row = input().closest(".thread-secret-card__row");
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByRole("button", { name: "Save securely" })).toBe(save());
+    expect(
+      within(row as HTMLElement).queryByRole("button", { name: "Save securely" }),
+    ).not.toBeInTheDocument();
+    // The way out with an edge first, the answer that saves last in the ink.
+    const answers = Array.from(form.querySelectorAll("[data-ask-answer]"));
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Decline", "outline"],
+      ["Save securely", "solid"],
+    ]);
+    expect(input().compareDocumentPosition(save())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole("button", { name: "Decline" })).toBeEnabled();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
@@ -268,13 +281,13 @@ describe("the secret card", () => {
 });
 
 describe("a secret card with several fields", () => {
-  it("stacks labelled inputs, shows a plain one as typed, and moves the primary action down", async () => {
+  it("stacks labelled inputs, shows a plain one as typed, and saves only once all are filled", async () => {
     const { user, send } = setup(fields);
+    expect(screen.getByRole("form", { name: "Service sign-in" })).toBeInTheDocument();
     expect(input("Email")).toHaveAttribute("type", "text");
     expect(input("Email")).toHaveAttribute("placeholder", "you@example.com");
     expect(input("Password")).toHaveAttribute("type", "password");
     expect(screen.queryByRole("button", { name: "Show Email" })).not.toBeInTheDocument();
-    expect(save().closest(".thread-secret-card__footer")).not.toBeNull();
     await user.type(input("Email"), "person@example.com");
     expect(save()).toBeDisabled();
     await user.type(input("Password"), "s3cret-Value{Enter}");
