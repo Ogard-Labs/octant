@@ -1334,7 +1334,8 @@ line and never wider than that composer. The menu reads, from the top
   turned on there; turning an inherited Strict off is always allowed. The
   switch writes on or off for the thread.
 - Then plain rows: **Use Project's Strict preference**, which returns the
-  thread to the inherited value; **Use Strict protections instead of the legacy
+  thread to the inherited value, shown while the thread sets its own (and
+  while the host has not yet said where the value comes from); **Use Strict protections instead of the legacy
   sandbox** with a legacy choice; **Configure protections…** where the window
   offers the panel; and, for a thread started under a profile, the caption
   "Started under" the profile.

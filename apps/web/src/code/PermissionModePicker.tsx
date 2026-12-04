@@ -494,7 +494,11 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                   />
                 </OctantMenuGroup>
               ) : null}
-              {props.onStrictChange !== undefined ? (
+              {/* Offered while the thread sets its own value; once the host
+                  says the value comes from the Project, Settings or the
+                  default, there is nothing of the thread's to give back. */}
+              {props.onStrictChange !== undefined &&
+              (snapshot?.strictSource === undefined || snapshot.strictSource === "thread") ? (
                 <OctantMenuItem
                   disabled={props.disabled === true}
                   onClick={() => props.onStrictChange?.("inherit")}

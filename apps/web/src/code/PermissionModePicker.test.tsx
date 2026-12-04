@@ -160,6 +160,36 @@ describe("the mode menu", () => {
       await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
     ).toHaveAccessibleDescription("From this Project");
   });
+
+  it("offers the Project's Strict preference only while the thread sets its own", async () => {
+    const picker = (source: "thread" | "project") => (
+      <TaskAccessContext value={hostSaying(true, source)}>
+        <PermissionModePicker
+          autoSupported
+          onChange={() => undefined}
+          onStrictChange={() => undefined}
+          strict
+          value="ask-first"
+        />
+      </TaskAccessContext>
+    );
+    const { unmount } = render(picker("project"));
+    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
+    ).toHaveAccessibleDescription("From this Project");
+    expect(screen.queryByRole("menuitem", { name: "Use Project’s Strict preference" })).toBeNull();
+    unmount();
+
+    render(picker("thread"));
+    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
+    ).toHaveAccessibleDescription("Set for this thread");
+    expect(
+      screen.getByRole("menuitem", { name: "Use Project’s Strict preference" }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("the approval control", () => {
