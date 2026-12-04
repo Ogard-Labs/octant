@@ -30,6 +30,8 @@ export interface RuntimeAgentServer {
   readonly octantKey?: Buffer | undefined;
   /** It was registered to sign in with Octant's key: the person's agent never signs for it. */
   readonly octantOnly?: boolean;
+  /** Per-host `IdentityAgent` socket resolved from `~/.ssh/config`, if distinct from the default agent. */
+  readonly upstreamAgentSocket?: string | undefined;
 }
 
 export interface RuntimeServerAgentOptions {
@@ -195,11 +197,19 @@ async function bind(
   return frame(Buffer.from([AGENT_SUCCESS]));
 }
 
-/** The person's agent's keys, then the keys Octant keeps for the Project's servers. */
+/** The person's agent's keys (including per-host IdentityAgent sockets), then the keys Octant keeps for the Project's servers. */
 async function identities(options: RuntimeServerAgentOptions): Promise<Buffer> {
   const keys: Array<{ readonly blob: Buffer; readonly comment: Buffer }> = [];
-  const upstream = options.personAgentSocket();
-  if (upstream !== undefined) {
+  const servers = await options.servers();
+  const upstreams = new Set<string>();
+  const defaultUpstream = options.personAgentSocket();
+  if (defaultUpstream !== undefined) upstreams.add(defaultUpstream);
+  for (const server of servers) {
+    if (server.octantOnly !== true && server.upstreamAgentSocket !== undefined) {
+      upstreams.add(server.upstreamAgentSocket);
+    }
+  }
+  for (const upstream of upstreams) {
     const reply = await ask(upstream, frame(Buffer.from([AGENT_REQUEST_IDENTITIES])));
     if (reply !== undefined && reply[0] === AGENT_IDENTITIES_ANSWER) {
       const reader = sshReader(reply.subarray(1));
@@ -208,11 +218,13 @@ async function identities(options: RuntimeServerAgentOptions): Promise<Buffer> {
         const blob = reader.string();
         const comment = reader.string();
         if (blob === undefined || comment === undefined) break;
-        keys.push({ blob, comment });
+        if (!keys.some((existing) => existing.blob.equals(blob))) {
+          keys.push({ blob, comment });
+        }
       }
     }
   }
-  for (const server of await options.servers()) {
+  for (const server of servers) {
     if (server.octantKey === undefined || server.octantKey.length === 0) continue;
     if (keys.some((key) => key.blob.equals(server.octantKey ?? Buffer.alloc(0)))) continue;
     keys.push({ blob: server.octantKey, comment: Buffer.from("octant", "latin1") });
@@ -277,7 +289,7 @@ async function signLogin(
       : frame(Buffer.concat([Buffer.from([14]), sshString(signature)]));
   }
   if (server.octantOnly === true) return failure();
-  const upstream = options.personAgentSocket();
+  const upstream = server.upstreamAgentSocket ?? options.personAgentSocket();
   if (upstream === undefined) return failure();
   const reply = await ask(upstream, frame(message));
   return reply === undefined ? failure() : frame(reply);

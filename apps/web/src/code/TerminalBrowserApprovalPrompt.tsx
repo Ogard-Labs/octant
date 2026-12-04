@@ -107,13 +107,15 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
       );
       if (!settled) {
         setEnded(
-          pending.signIn !== undefined
-            ? `The agent's sign-in request for ${pending.origin} had already ended.`
-            : pending.upload !== undefined
-              ? `The agent's upload to ${pending.origin} had already ended, so nothing was sent.`
-              : pending.download !== undefined
-                ? `The agent's download from ${pending.origin} had already ended, so nothing was saved.`
-                : `The terminal's request to open ${pending.origin} had already ended, so nothing was let through.`,
+          pending.secretInput !== undefined
+            ? `The agent's request to fill “${pending.secretInput.label}” on ${pending.origin} had already ended, so nothing was typed.`
+            : pending.signIn !== undefined
+              ? `The agent's sign-in request for ${pending.origin} had already ended.`
+              : pending.upload !== undefined
+                ? `The agent's upload to ${pending.origin} had already ended, so nothing was sent.`
+                : pending.download !== undefined
+                  ? `The agent's download from ${pending.origin} had already ended, so nothing was saved.`
+                  : `The terminal's request to open ${pending.origin} had already ended, so nothing was let through.`,
         );
       } else if (decision === "approved" && remember !== undefined) {
         announceShellSettingsWritten();
@@ -131,7 +133,8 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
   if (
     pending.signIn !== undefined ||
     pending.script !== undefined ||
-    pending.pageTool !== undefined
+    pending.pageTool !== undefined ||
+    pending.secretInput !== undefined
   ) {
     return (
       <OctantApprovalCard
@@ -152,11 +155,13 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
               size="sm"
               type="button"
             >
-              {pending.pageTool !== undefined
-                ? "Call once"
-                : pending.script === undefined
-                  ? "Continue"
-                  : "Run once"}
+              {pending.secretInput !== undefined
+                ? "Fill secret"
+                : pending.pageTool !== undefined
+                  ? "Call once"
+                  : pending.script === undefined
+                    ? "Continue"
+                    : "Run once"}
             </OctantButton>
           </>
         }
@@ -174,11 +179,13 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         error={message}
         icon={Globe}
         label={
-          pending.pageTool !== undefined
-            ? "Browser page tool"
-            : pending.script === undefined
-              ? "Browser sign-in"
-              : "Browser script permission"
+          pending.secretInput !== undefined
+            ? "Browser secret"
+            : pending.pageTool !== undefined
+              ? "Browser page tool"
+              : pending.script === undefined
+                ? "Browser sign-in"
+                : "Browser script permission"
         }
         summary={browserApprovalSummary(pending)}
       />

@@ -30,6 +30,7 @@ import {
   decodeShieldProjectServersSetPayload,
   decodeShieldServerRemovedPayload,
   decodeShieldServerSetPayload,
+  decodeShieldSshDiscoveryChangedPayload,
   MAX_SHIELD_REMOTE_COMMAND_LENGTH,
   MAX_SHIELD_SERVERS,
   SHIELD_REMOTE_COMMAND_EVENT_NAMES,
@@ -59,7 +60,9 @@ import {
   parseSshInvocation,
   registeredServerFor,
   shieldServerContext,
+  type ShieldServerLocalSshContext,
 } from "@octant/domain/shield-server-policy";
+import type { LocalSshDiscoverySnapshot } from "./sshHostDiscovery";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { redactSecretShaped } from "@octant/domain/secret-shaped-text-policy";
@@ -136,6 +139,7 @@ export class ShieldServerStore {
   readonly #servers = new Map<string, ShieldServer>();
   readonly #projectServers = new Map<string, ReadonlyArray<ShieldServer>>();
   readonly #versions = new Map<string, number>();
+  #localSshDiscovery = false;
   /** The servers a confirmed install made Octant computers, by server id. */
   readonly #members = new Map<string, MemberComputer>();
   /** Requests whose last step has not been read yet, by install or update id. */
@@ -155,6 +159,7 @@ export class ShieldServerStore {
     this.#members.clear();
     this.#installRequests.clear();
     this.#updateRequests.clear();
+    this.#localSshDiscovery = false;
     let after = 0;
     for (;;) {
       const batch = this.#options.journal.replayAggregateType({
@@ -188,6 +193,28 @@ export class ShieldServerStore {
 
   servers(): ReadonlyArray<ShieldServer> {
     return [...this.#servers.values()];
+  }
+
+  /** Whether unregistered `~/.ssh/config` aliases and local SSH readiness are shared with agents outside Strict. */
+  localSshDiscovery(): boolean {
+    return this.#localSshDiscovery;
+  }
+
+  /** Turns sharing local `~/.ssh/config` aliases and SSH readiness with agents on or off, journal first. */
+  setLocalSshDiscovery(input: {
+    readonly enabled: boolean;
+    readonly principal: ShieldServerPrincipal;
+  }): ShieldServersChange {
+    const person = this.#person(input.principal);
+    if (person === undefined) return refused("needs-local-window");
+    const payload = { enabled: input.enabled, principal: person.principal };
+    if (
+      !this.#appendRegistry(SHIELD_SERVERS_EVENT_NAMES.sshDiscoveryChanged, payload, person.actor)
+    ) {
+      return refused("unavailable");
+    }
+    this.#apply(SHIELD_SERVERS_EVENT_NAMES.sshDiscoveryChanged, payload);
+    return { kind: "changed" };
   }
 
   /** The servers a thread in this Project reaches: its own list, else the account list. */
@@ -620,11 +647,20 @@ export class ShieldServerStore {
 
   /**
    * What a thread's agent reads about the registered servers, with each
-   * runbook's notes framed as context that grants nothing. Read when a turn
-   * starts, so an edited runbook reaches the next turn.
+   * runbook's notes framed as context that grants nothing. When the person
+   * enabled local SSH discovery and the thread is not Strict, unregistered
+   * `~/.ssh/config` aliases and local SSH readiness are also included.
    */
-  context(projectId?: string): string | undefined {
+  context(
+    projectId?: string,
+    options?: {
+      readonly strict?: boolean;
+      readonly discovery?: LocalSshDiscoverySnapshot;
+    },
+  ): string | undefined {
     const servers = this.serversFor(projectId);
+    const shareUnregistered = this.#localSshDiscovery && options?.strict !== true;
+    if (servers.length === 0 && !shareUnregistered) return undefined;
     const runbooks = new Map<string, string>();
     for (const server of servers) {
       if (server.runbookPath === undefined) continue;
@@ -634,9 +670,18 @@ export class ShieldServerStore {
       );
       if (text !== undefined) runbooks.set(String(server.serverId), text);
     }
+    const localSsh: ShieldServerLocalSshContext | undefined =
+      !shareUnregistered || options?.discovery === undefined
+        ? undefined
+        : {
+            sshAgent: options.discovery.sshAgent,
+            localKeys: options.discovery.localKeys,
+            discoveredHosts: options.discovery.hosts,
+          };
     return shieldServerContext(
       servers.map((server) => ({ ...server, serverId: String(server.serverId) })),
       runbooks,
+      localSsh,
     );
   }
 
@@ -700,6 +745,10 @@ export class ShieldServerStore {
       this.#projectServers.delete(
         String(decodeShieldProjectServersClearedPayload(payload).projectId),
       );
+      return;
+    }
+    if (eventName === SHIELD_SERVERS_EVENT_NAMES.sshDiscoveryChanged) {
+      this.#localSshDiscovery = decodeShieldSshDiscoveryChangedPayload(payload).enabled;
       return;
     }
     this.#applyMember(eventName, payload);

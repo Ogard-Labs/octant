@@ -73,7 +73,7 @@ the page, the workspace, or the person is reached.
 | Refused           | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                            | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                                                |
 | Refused           | `scroll`, `resize`                                                                                                             | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                                               |
 | Refused           | `tab-switch`, `tab-close`                                                                                                      | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                                                  |
-| Refused           | `upload`, `download-save`, `sign-in`, `run-script`, `page-tool-call`                                                           | Files leave the workspace or enter it, the person acts on the page, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                                                                      |
+| Refused           | `upload`, `download-save`, `sign-in`, `type-secret`, `run-script`, `page-tool-call`                                            | Files leave the workspace or enter it, the person acts on the page, a thread secret is filled into a field, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                              |
 | Refused           | `flow-save`, `flow-run`                                                                                                        | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                                               |
 | Refused           | `record-start` (host-issued for `record: true`)                                                                                | A recording is an artifact the thread keeps, and Plan only reads, so a `steps` with `record: true` answers `recording-refused` and runs nothing; a recorded `flow-run` is refused as a replay.                                                                                                                                  |
 | Admitted: cleanup | `record-stop` (host-issued)                                                                                                    | It ends a recording a call started before Plan began. It reaches the runtime in every posture, so the screencast never runs on to its own bound, and in Plan it keeps nothing: the answer says `recordingNotKept: plan-mode-read-only`.                                                                                         |
@@ -385,6 +385,20 @@ the page, the workspace, or the person is reached.
 
 ## Actions
 
+- `type-secret` fills a verified editable input (including password and login
+  fields, on both desktop and headless pages) with a one-use secret handle
+  returned by `octant_request_secret` (`delivery: "handle"`), without returning
+  the value, a screenshot, or page text to the model (maintainer decision,
+  2026-12-04). Available in attended Work and Code turns outside Plan; Chat,
+  Plan, routines, child runs, and terminal grants refuse it, and `steps` batches
+  refuse it. The host validates the handle and the target input before asking or
+  redeeming; below Full access and under Strict each `type-secret` asks the
+  person once naming the site origin and secret label (never remembered); at
+  Full access outside Strict no second typing prompt is required beyond the
+  person's secret-card answer and any profile site approval. The value is
+  redeemed once immediately before dispatch, never journaled or returned, and
+  released on completion. Notice: as with any website form, the page's own
+  scripts receive what is typed into its DOM.
 - `hover` moves the pointer over an element, for menus that open on hover.
 - `select` chooses one option of a list by its value or its label. A list with
   no such option refuses at once instead of waiting.

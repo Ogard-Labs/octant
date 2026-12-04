@@ -249,12 +249,26 @@ registered server when it is one, the command (credential-shaped text
 redacted, cut to 2 KB), and how it ended with its exit code; output is not kept
 there. A command whose record cannot be journaled returns no output. Its
 output reaches the model as every harness command's does, through the
-Watcher. Each harness shell gets the person's SSH agent socket as
-`SSH_AUTH_SOCK` when the host process has one that is a live socket, and
-nothing that names a key. Work and Code turns on every runtime carry the
-thread's servers and their runbooks (the first 8 KB of each, read when the
-turn starts) as a notes block that says it grants nothing; a provider
-runtime's turn gets the same block a harness turn does.
+Watcher. Each harness shell and server connection resolves the person's SSH
+agent socket across `SSH_AUTH_SOCK`, the SSH config's `IdentityAgent` (per
+registered alias via `ssh -G` as well as global `Host *`), and the platform's
+1Password SSH agent socket (`~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock`
+on macOS, `~/.1password/agent.sock` on Linux) when `SSH_AUTH_SOCK` is absent or
+points to an empty launchd agent (maintainer decision, 2026-12-04); it never
+reads or names private key files. Settings › Permissions › Servers lists
+concrete non-wildcard host aliases discovered from `~/.ssh/config` (and
+detected SSH authentication channels: 1Password SSH agent, SSH agent, or local
+public keys) so the person can whitelist hosts into the server registry first
+with one click, and carries a journaled toggle
+(`shield-servers.ssh-discovery-changed@1`, default off) controlling whether
+unregistered `~/.ssh/config` aliases and local SSH readiness are also shared
+with agents outside Strict. Work and Code turns on every runtime carry the
+thread's whitelisted servers and their runbooks (the first 8 KB of each, read
+when the turn starts) — plus, when the local-SSH-discovery toggle is on outside
+Strict, the remaining concrete `~/.ssh/config` aliases and detected SSH auth
+channels — as a notes block that frames proactive SSH verification and says it
+grants nothing; a provider runtime's turn gets the same block a harness turn
+does.
 
 **Confined commands.** Below Full access, on macOS and Linux, a harness
 command that is one plain `ssh`, `scp`, or `rsync` call to registered

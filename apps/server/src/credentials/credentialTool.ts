@@ -1,6 +1,7 @@
 import {
   OCTANT_CREDENTIAL_TOOL,
   OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
+  OCTANT_REQUEST_SECRET_TOOL,
 } from "@octant/contracts/credential-request";
 import { createCredentialCodeTool } from "@octant/plugin-host/code-tools";
 import type {
@@ -35,9 +36,9 @@ const CREDENTIAL_TOOL_HELP = [
 ].join("\n");
 
 const THREAD_SECRET_HELP = [
-  "- request-secret: opens Octant's private card, where the person enters a secret, picks a 1Password item or one Octant remembers, and chooses how long it lasts. You never see it. delivery handle returns a one-use handle an Octant tool redeems; delivery file returns the variable OCTANT_SECRET_<NAME> and, where this thread's commands run outside a sandbox, a file's path. Asking again for one that is still active opens no card. A decline is final: say what is blocked.",
+  "- octant_request_secret: opens Octant's private card directly, where the person enters a login, token, PIN, or sudo password, picks a 1Password item or one Octant remembers, and chooses how long it lasts. You never see it. delivery file (default) returns the variable OCTANT_SECRET_<NAME> and, where this thread's commands run outside a sandbox, a file's path; delivery handle returns a one-use handle for octant_browser type-secret or octant_computer type-secret. Asking again for one that is still active opens no card. A decline is final: say what is blocked.",
   "- run-with-secret with command and secrets: runs one command with those secrets as variables, under this thread's usual approvals, and returns its exit status and newest output with the values hidden. Name variables in the command, never a value.",
-  "- A password manager's value (op read, op run and the like): ask for it with request-secret and run the command with run-with-secret. Do not run the password manager's command line yourself: its approval appears only on this computer's screen, while the person can copy the value on the device they hold and paste it into the card.",
+  "- A password manager's value (op read, op run and the like): ask for it with octant_request_secret and run the command with run-with-secret. Do not run the password manager's command line yourself: its approval appears only on this computer's screen, while the person can copy the value on the device they hold and paste it into the card.",
 ].join("\n");
 
 /** A caller with no registered operation or saved command of its own. */
@@ -72,16 +73,19 @@ export function createCredentialTool<
   return withToolFamilyHelp(
     {
       ...base,
-      // One fixed definition, whatever this turn has to use: a provider that
+      // Two fixed definitions, whatever this turn has to use: a provider that
       // keeps a session's tools takes a changed definition for a new one, and
       // entering Plan or saving a first command would break off the session.
-      definitions: [OCTANT_CREDENTIAL_TOOL],
+      definitions: [OCTANT_REQUEST_SECRET_TOOL, OCTANT_CREDENTIAL_TOOL],
       execute: async (call) => {
+        if (call.name === OCTANT_REQUEST_SECRET_TOOL.name) {
+          const input = parsed(call.inputJson);
+          if (input === undefined) return { result: { status: "invalid" }, isError: true };
+          return secrets.requestSecret(input, call.signal);
+        }
         if (call.name !== OCTANT_CREDENTIAL_TOOL.name) return base.execute(call);
         const input = parsed(call.inputJson);
         switch (input === undefined ? undefined : input["operation"]) {
-          case "request-secret":
-            return secrets.requestSecret(input, call.signal);
           case "run-with-secret":
             return secrets.runWithSecret(input, call.signal);
           case "list":

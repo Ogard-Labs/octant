@@ -10,7 +10,10 @@ import {
 } from "@octant/contracts";
 import type { CredentialRequestReference } from "@octant/contracts/credential-request";
 import type { CredentialRequestResolution } from "@octant/contracts/credential-request";
-import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
+import {
+  OCTANT_CREDENTIAL_TOOL,
+  OCTANT_REQUEST_SECRET_TOOL,
+} from "@octant/contracts/credential-request";
 import type {
   SecretStoreBrowseResult,
   SecretStoreBrowseStep,
@@ -231,7 +234,8 @@ export function codeThreadSecrets(
       String(now.bindingRevisionId) === String(thread.bindingRevisionId) &&
       String(now.providerInstanceId) === String(thread.providerInstanceId) &&
       now.modelId === thread.modelId &&
-      isToolAllowedByAllowlist(now.toolConstraints ?? [], OCTANT_CREDENTIAL_TOOL.name)
+      (isToolAllowedByAllowlist(now.toolConstraints ?? [], OCTANT_REQUEST_SECRET_TOOL.name) ||
+        isToolAllowedByAllowlist(now.toolConstraints ?? [], OCTANT_CREDENTIAL_TOOL.name))
       ? now
       : undefined;
   };

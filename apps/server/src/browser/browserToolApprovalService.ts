@@ -176,6 +176,8 @@ export class BrowserToolApprovalService {
     readonly script?: { readonly source: string };
     /** One call of a tool the page declares; see the contract. */
     readonly pageTool?: { readonly name: string; readonly arguments: string };
+    /** One thread secret typed into a page field via `type-secret`; never remembered. */
+    readonly secretInput?: { readonly label: string };
     readonly signal?: AbortSignal;
   }): Promise<BrowserToolApprovalOutcome> {
     if (input.signal?.aborted) return Promise.resolve("cancelled");
@@ -236,6 +238,9 @@ export class BrowserToolApprovalService {
           }),
       ...(input.script === undefined ? {} : { script: input.script }),
       ...(input.pageTool === undefined ? {} : { pageTool: input.pageTool }),
+      ...(input.secretInput === undefined
+        ? {}
+        : { secretInput: { label: input.secretInput.label.trim().slice(0, 80) } }),
       requestedAt: new Date(this.#options.now()).toISOString(),
     });
     const wait = () => this.#wait(input, approvalId, view);
@@ -345,7 +350,8 @@ export class BrowserToolApprovalService {
       pending.view.download === undefined &&
       pending.view.signIn === undefined &&
       pending.view.script === undefined &&
-      pending.view.pageTool === undefined
+      pending.view.pageTool === undefined &&
+      pending.view.secretInput === undefined
     ) {
       // "Allow all sites in this profile" remembers the profile under the
       // any-site entry; a Private page has no profile, so there it remembers
@@ -378,7 +384,10 @@ export class BrowserToolApprovalService {
     // signed-in profile or script approval. A device the host's own person
     // paired acts as the person and sees and answers profile site approvals
     // and sign-in cards for every thread it can open.
-    const signedIn = pending.view.profile !== undefined || pending.view.script !== undefined;
+    const signedIn =
+      pending.view.profile !== undefined ||
+      pending.view.script !== undefined ||
+      pending.view.secretInput !== undefined;
     if (signedIn && this.#isRestrictedDevice(windowId)) return false;
     if (pending.windowId === windowId) return true;
     const isHostScope = this.#options.isHostScope;
@@ -386,6 +395,7 @@ export class BrowserToolApprovalService {
       (isHostScope?.(pending.windowId) ?? false) ||
       pending.view.signIn !== undefined ||
       pending.view.profile !== undefined ||
+      pending.view.secretInput !== undefined ||
       (signedIn && this.#isRestrictedDevice(pending.windowId));
     if (!waitsForPerson || isHostScope?.(windowId) === true || this.#isRestrictedDevice(windowId)) {
       return false;

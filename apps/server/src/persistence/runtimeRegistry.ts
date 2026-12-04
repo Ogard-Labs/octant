@@ -396,6 +396,7 @@ import {
   ShieldProjectServersSetPayload,
   ShieldServerRemovedPayload,
   ShieldServerSetPayload,
+  ShieldSshDiscoveryChangedPayload,
 } from "@octant/contracts/shield-servers";
 import {
   SERVER_ATTACHMENT_CLEANUP_EVENT_NAMES,
@@ -865,6 +866,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       1,
       ShieldProjectServersClearedPayload,
     )
+    .register(SHIELD_SERVERS_EVENT_NAMES.sshDiscoveryChanged, 1, ShieldSshDiscoveryChangedPayload)
     .register(SHIELD_SERVERS_EVENT_NAMES.memberInstallRequested, 1, MemberInstallRequestedPayload)
     .register(
       SHIELD_SERVERS_EVENT_NAMES.memberInstallStepRecorded,

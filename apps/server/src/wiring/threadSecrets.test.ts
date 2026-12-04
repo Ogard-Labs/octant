@@ -155,6 +155,8 @@ describe("thread secrets in a Code or Work turn", () => {
     expect(offer.code()).toBeUndefined();
     state.code = codeThread({ toolConstraints: ["octant_credential"] });
     expect(offer.code()).toBeDefined();
+    state.code = codeThread({ toolConstraints: ["octant_request_secret"] });
+    expect(offer.code()).toBeDefined();
   });
 
   it.each([

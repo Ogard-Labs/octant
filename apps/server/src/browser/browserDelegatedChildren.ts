@@ -239,6 +239,8 @@ export class BrowserDelegatedChildren {
         )
           return refusal("transfer-needs-separate-permission");
         if (operation.operation === "sign-in") return refusal("browser-needs-login");
+        if (operation.operation === "type-secret")
+          return refusal("browser-operation-needs-a-local-person");
         if (operation.operation === "run-script")
           return refusal("browser-operation-needs-a-local-person");
         let entry = this.#active.get(ownerKey);

@@ -42,6 +42,10 @@ import {
   type BrowserRuntimePort,
   type PersistentBrowserOwnerPort,
   type BrowserRuntimeAction,
+  type BrowserSecretTargetCheckRequest,
+  type BrowserSecretTargetCheckResult,
+  type BrowserSecretTypeRequest,
+  type BrowserSecretTypeResult,
   type BrowserTargetInspection,
 } from "./browserRuntimePort";
 
@@ -457,6 +461,116 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
       },
       signal,
     );
+  }
+
+  async inspectSecretTarget(
+    contextId: BrowserContextId,
+    request: BrowserSecretTargetCheckRequest,
+    signal: AbortSignal,
+  ): Promise<BrowserSecretTargetCheckResult> {
+    const answer = await this.#request<unknown>(
+      "/v1/contexts/inspect-secret-target",
+      {
+        contextId,
+        request: {
+          target: request.target,
+          ...(request.expected === undefined ? {} : { expected: request.expected }),
+          ...(request.expectedOrigin === undefined
+            ? {}
+            : { expectedOrigin: request.expectedOrigin }),
+        },
+      },
+      signal,
+    );
+    if (typeof answer !== "object" || answer === null || !("status" in answer)) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Octant desktop Browser broker returned an invalid response.",
+      };
+    }
+    const row = answer as {
+      readonly status?: unknown;
+      readonly reason?: unknown;
+      readonly message?: unknown;
+    };
+    if (row.status === "ready") return { status: "ready" };
+    const reason =
+      row.reason === "not-editable" ||
+      row.reason === "not-found" ||
+      row.reason === "stale-target" ||
+      row.reason === "unapproved-page" ||
+      row.reason === "unavailable"
+        ? row.reason
+        : "unavailable";
+    return {
+      status: "refused",
+      reason,
+      message:
+        typeof row.message === "string" && row.message.length > 0
+          ? row.message
+          : "The target element could not be verified.",
+    };
+  }
+
+  async typeSecret(
+    contextId: BrowserContextId,
+    request: BrowserSecretTypeRequest,
+    signal: AbortSignal,
+  ): Promise<BrowserSecretTypeResult> {
+    const answer = await this.#request<unknown>(
+      "/v1/contexts/type-secret",
+      {
+        contextId,
+        request: {
+          target: request.target,
+          value: request.value,
+          ...(request.clear === undefined ? {} : { clear: request.clear }),
+          ...(request.expected === undefined ? {} : { expected: request.expected }),
+          ...(request.expectedOrigin === undefined
+            ? {}
+            : { expectedOrigin: request.expectedOrigin }),
+        },
+      },
+      signal,
+    );
+    if (typeof answer !== "object" || answer === null || !("status" in answer)) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Octant desktop Browser broker returned an invalid response.",
+      };
+    }
+    const row = answer as {
+      readonly status?: unknown;
+      readonly url?: unknown;
+      readonly title?: unknown;
+      readonly reason?: unknown;
+      readonly message?: unknown;
+    };
+    if (row.status === "typed") {
+      return {
+        status: "typed",
+        ...(typeof row.url === "string" ? { url: row.url } : {}),
+        ...(typeof row.title === "string" ? { title: row.title } : {}),
+      };
+    }
+    const reason =
+      row.reason === "not-editable" ||
+      row.reason === "not-found" ||
+      row.reason === "stale-target" ||
+      row.reason === "unapproved-page" ||
+      row.reason === "unavailable"
+        ? row.reason
+        : "unavailable";
+    return {
+      status: "refused",
+      reason,
+      message:
+        typeof row.message === "string" && row.message.length > 0
+          ? row.message
+          : "Could not type the secret into that field.",
+    };
   }
 
   async claimDownload(

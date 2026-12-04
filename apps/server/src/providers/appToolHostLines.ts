@@ -78,6 +78,8 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When the person asks you to remember something about themself or how they work, save their exact words with octant_remember_person.",
   octant_report_finished:
     "When this thread's task is finished, use octant_report_finished to give Octant a summary and checks to verify; this does not mark the thread Done.",
+  octant_request_secret:
+    "For a login, token, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
   octant_routines:
     "Use octant_routines to list, inspect, pause, resume, update, delete, run now, or report results for Project routines.",
   octant_send_to_user:
@@ -117,7 +119,7 @@ const COORDINATOR_THREADS_LINE =
  * Guidance only: nothing refuses or rewrites such a command.
  */
 const THREAD_SECRETS_CREDENTIAL_LINE =
-  "Use octant_credential for a credential the person holds; for a password manager's value (op read, op run), ask with request-secret and run with run-with-secret, not the manager's command line, whose approval shows only on this computer.";
+  "Use octant_credential run-with-secret with secrets from octant_request_secret (including password manager values like op read/op run), or run registered operations and saved commands.";
 
 const READ_ONLY_PROJECTS_LINE = "List and read Octant Projects with octant_projects.";
 const READ_ONLY_ENVIRONMENT_LINE =
@@ -142,7 +144,7 @@ function offersOperation(tool: OfferedAppTool, operation: string): boolean {
 function lineFor(tool: OfferedAppTool): string | undefined {
   if (tool.name === "octant_threads" && offersOperation(tool, "start"))
     return COORDINATOR_THREADS_LINE;
-  if (tool.name === "octant_credential" && offersOperation(tool, "request-secret"))
+  if (tool.name === "octant_credential" && offersOperation(tool, "run-with-secret"))
     return THREAD_SECRETS_CREDENTIAL_LINE;
   const operations = operationEnum(tool);
   if (operations !== undefined) {

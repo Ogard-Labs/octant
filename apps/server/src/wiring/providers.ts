@@ -147,7 +147,7 @@ import {
   type ProviderServerAccessPort,
 } from "../network/providerRuntimeNetwork";
 import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
-import { personSshAgentSocket } from "../shield/shieldServerStore";
+import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { resolveRuntimeProject } from "./runtimeNetwork";
 import { ClaudeResumeIdentityJournal } from "../providers/claudeResumeIdentityJournal";
@@ -941,7 +941,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       open: (root) => {
         const projectId = resolveRuntimeProject(persistence, root);
         return openRuntimeServerAccess(() => serverRegistry.serversFor?.(projectId) ?? [], {
-          personAgentSocket: () => personSshAgentSocket(process.env.SSH_AUTH_SOCK),
+          personAgentSocket: () => resolvePersonSshAgent().socket,
           keys: serverSshKeys,
         });
       },

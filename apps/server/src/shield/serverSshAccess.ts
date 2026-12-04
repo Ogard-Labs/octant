@@ -7,6 +7,8 @@ import type { ShieldServer } from "@octant/contracts/shield-servers";
 import { registeredServerFor, remoteHostsNamedBy } from "@octant/domain/shield-server-policy";
 import { openKeyAgent } from "./sshKeyAgent";
 import type { ServerSshKeys } from "./sshKeyBrokerClient";
+import { expandSshConfigAgentPath } from "./sshHostDiscovery";
+import { personSshAgentSocket } from "./shieldServerStore";
 
 /**
  * How a confined command reaches the person's registered servers without the
@@ -70,6 +72,8 @@ export interface ResolvedServer {
   readonly knownHostsFiles: ReadonlyArray<string>;
   /** The person's config reaches it through a jump host or a proxy program. */
   readonly proxied: boolean;
+  /** Per-host `IdentityAgent` resolved by `ssh -G`, when it names a live socket. */
+  readonly identityAgent?: string;
 }
 
 export interface ServerSshAccessOptions {
@@ -156,28 +160,43 @@ export async function openServerSshAccess(
   };
   const unixRelays = options.relays === "unix-socket";
   try {
-    const octantKeys = options.keys !== undefined && servers.some(usesOctantKey);
-    const socketDirectory =
-      unixRelays || octantKeys || options.personAgentSocket() !== undefined
-        ? await openSocketDirectory(options, closers)
-        : undefined;
-    const agentSocket =
-      socketDirectory === undefined
-        ? undefined
-        : await openAgentProxy(options, socketDirectory, closers);
+    let socketDirectory: string | undefined;
+    const ensureSocketDirectory = async (): Promise<string> => {
+      if (socketDirectory !== undefined) return socketDirectory;
+      socketDirectory = await openSocketDirectory(options, closers);
+      return socketDirectory;
+    };
+    const defaultUpstream = options.personAgentSocket();
+    const proxyByUpstream = new Map<string, string>();
     const relayPorts: number[] = [];
     const relaySockets: ServerRelaySocket[] = [];
     const keySockets: string[] = [];
     const entries: string[] = [];
     const knownHosts: string[] = [];
+    let agentSocket: string | undefined;
+    const ensureAgentProxy = async (upstreamPath: string): Promise<string> => {
+      const existing = proxyByUpstream.get(upstreamPath);
+      if (existing !== undefined) return existing;
+      const dir = await ensureSocketDirectory();
+      const name = proxyByUpstream.size === 0 ? "agent" : `agent-${String(proxyByUpstream.size)}`;
+      const proxyPath = await openAgentProxyFor(upstreamPath, dir, name, closers);
+      proxyByUpstream.set(upstreamPath, proxyPath);
+      if (agentSocket === undefined) agentSocket = proxyPath;
+      else keySockets.push(proxyPath);
+      return proxyPath;
+    };
+    if (defaultUpstream !== undefined) {
+      await ensureAgentProxy(defaultUpstream);
+    }
     for (const server of servers) {
       const resolved = await resolve(server.alias).catch(() => undefined);
       // A jump host or proxy program would run outside the relay; the
       // command gets no path to that server, and ssh says it cannot resolve it.
       if (resolved === undefined || resolved.proxied) continue;
       let port: number;
-      if (unixRelays && socketDirectory !== undefined) {
-        const socketPath = join(socketDirectory, `relay-${String(relaySockets.length)}`);
+      if (unixRelays) {
+        const dir = await ensureSocketDirectory();
+        const socketPath = join(dir, `relay-${String(relaySockets.length)}`);
         if (!socketPathFits(socketPath)) throw new Error("The relay socket path is too long.");
         closers.push(
           (await openRelay(resolved.hostname, resolved.port, { path: socketPath })).close,
@@ -201,20 +220,28 @@ export async function openServerSshAccess(
       }
       // The person chose Octant's key for this server, so its login never
       // falls back to their agent: without a key here it offers none.
-      let identityAgent = usesOctantKey(server) ? undefined : agentSocket;
-      if (usesOctantKey(server) && options.keys !== undefined && socketDirectory !== undefined) {
-        const keySocket = join(socketDirectory, `key-${String(keySockets.length)}`);
-        if (!socketPathFits(keySocket)) throw new Error("The key socket path is too long.");
-        const keyAgent = await openKeyAgent(
-          keySocket,
-          String(server.serverId),
-          `octant ${server.alias}`,
-          options.keys,
-        );
-        if (keyAgent !== undefined) {
-          closers.push(keyAgent.close);
-          keySockets.push(keySocket);
-          identityAgent = keySocket;
+      let identityAgent: string | undefined;
+      if (usesOctantKey(server)) {
+        if (options.keys !== undefined) {
+          const dir = await ensureSocketDirectory();
+          const keySocket = join(dir, `key-${String(keySockets.length)}`);
+          if (!socketPathFits(keySocket)) throw new Error("The key socket path is too long.");
+          const keyAgent = await openKeyAgent(
+            keySocket,
+            String(server.serverId),
+            `octant ${server.alias}`,
+            options.keys,
+          );
+          if (keyAgent !== undefined) {
+            closers.push(keyAgent.close);
+            keySockets.push(keySocket);
+            identityAgent = keySocket;
+          }
+        }
+      } else {
+        const upstream = resolved.identityAgent ?? defaultUpstream;
+        if (upstream !== undefined) {
+          identityAgent = await ensureAgentProxy(upstream);
         }
       }
       entries.push(sshConfigEntry(server, "127.0.0.1", port, sshDirectory, identityAgent));
@@ -361,6 +388,9 @@ export async function resolveWithPersonConfig(
     const value = settings.get(key);
     return value !== undefined && value !== "none";
   });
+  const identityAgent = personSshAgentSocket(
+    expandSshConfigAgentPath(settings.get("identityagent"), home),
+  );
   return {
     hostname,
     port,
@@ -368,6 +398,7 @@ export async function resolveWithPersonConfig(
       settings.get("hostkeyalias") ?? (port === 22 ? hostname : `[${hostname}]:${String(port)}`),
     knownHostsFiles: files,
     proxied,
+    ...(identityAgent === undefined ? {} : { identityAgent }),
   };
 }
 
@@ -459,14 +490,13 @@ function socketPathFits(path: string): boolean {
  * reach it. Every other request (adding, removing, or locking keys, or any
  * extension) is answered with a failure here.
  */
-async function openAgentProxy(
-  options: ServerSshAccessOptions,
+async function openAgentProxyFor(
+  upstreamPath: string,
   socketDirectory: string,
+  name: string,
   closers: Array<() => Promise<void>>,
-): Promise<string | undefined> {
-  const upstreamPath = options.personAgentSocket();
-  if (upstreamPath === undefined) return undefined;
-  const socketPath = join(socketDirectory, "agent");
+): Promise<string> {
+  const socketPath = join(socketDirectory, name);
   if (!socketPathFits(socketPath)) throw new Error("The agent socket path is too long.");
   const sockets = new Set<Socket>();
   const server = createServer((client) => relayAgent(client, upstreamPath, sockets));

@@ -155,6 +155,7 @@ import { wireWorkRequestState } from "./wiring/workRequestState";
 import { wireCode } from "./wiring/code";
 import { threadHasWork } from "./code/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
+import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
 import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
@@ -856,6 +857,8 @@ export function startOctantServer(
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => threadSecrets.close()));
     installThreadSecrets(threadSecrets);
+    const unregisterBrowserSecretConsumer = threadSecrets.registerConsumer(BROWSER_SECRET_CONSUMER);
+    yield* Effect.addFinalizer(() => Effect.sync(() => unregisterBrowserSecretConsumer()));
     const {
       threadKeepsSandbox,
       isHarnessProvider,
@@ -1268,6 +1271,8 @@ export function startOctantServer(
       threadQueueSlot,
       readStartFromOriginDefault: () =>
         persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
+      threadSecrets,
+      threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
       windowAuthorityStore,
@@ -2760,11 +2765,15 @@ export function startOctantServer(
           routineRun: routineRun !== undefined,
           hasHandleConsumer: () =>
             threadSecretFacts.service.hasConsumer() &&
-            threadDesktopDestination(thread) === undefined &&
-            isToolAllowedByAllowlist(
+            (isToolAllowedByAllowlist(
               readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-              "octant_computer",
-            ),
+              "octant_browser",
+            ) ||
+              (threadDesktopDestination(thread) === undefined &&
+                isToolAllowedByAllowlist(
+                  readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
+                  "octant_computer",
+                ))),
         }),
         registered: registeredCredentialOperations({
           service: credentialRequests,

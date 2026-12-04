@@ -22,7 +22,7 @@ import { ServerConnection, type ServerAddress } from "../serverProjects/serverCo
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
-import { personSshAgentSocket } from "../shield/shieldServerStore";
+import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
@@ -188,7 +188,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     suspendedRefusal?: (server: ServerAddress) => string | undefined;
   } = {};
   const serverConnection = new ServerConnection({
-    agentSocket: () => personSshAgentSocket(process.env.SSH_AUTH_SOCK),
+    agentSocket: () => resolvePersonSshAgent().socket,
     pinnedHostKeys: (server) => cloudMachineServers.pinnedHostKeys?.(server),
     refuses: (server) => cloudMachineServers.suspendedRefusal?.(server),
   });

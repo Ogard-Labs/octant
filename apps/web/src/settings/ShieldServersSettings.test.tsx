@@ -486,4 +486,70 @@ describe("ShieldServersSettings", () => {
 
     expect(screen.getByText(/managed on the computer running Octant/)).toBeVisible();
   });
+
+  it("shows 1Password SSH readiness, lets the person add discovered SSH config servers, and toggles local SSH discovery", async () => {
+    const initial = view({
+      servers: [WEB],
+      localSshDiscovery: false,
+      sshAuth: { agent: "onepassword", localKeys: true },
+      discoveredHosts: [
+        { alias: "staging", user: "ops", hostName: "staging.example.com" },
+        { alias: "bastion", hostName: "10.0.0.9" },
+      ],
+    });
+    const { command, user } = setup({
+      initial,
+      answer: (sent) => {
+        if (sent.kind === "set-local-ssh-discovery") {
+          return {
+            kind: "shield-servers-updated",
+            view: { ...initial, localSshDiscovery: sent.enabled },
+          };
+        }
+        return {
+          kind: "shield-servers-updated",
+          view: {
+            ...initial,
+            servers: [...initial.servers, DB],
+            discoveredHosts: [{ alias: "bastion", hostName: "10.0.0.9" }],
+          },
+        };
+      },
+    });
+
+    expect(
+      await screen.findByText(/1Password SSH agent and local SSH keys are ready/),
+    ).toBeVisible();
+
+    const discovered = screen.getByRole("list", { name: "Servers from your SSH config" });
+    await user.click(within(discovered).getByRole("button", { name: "Add staging as Read-only" }));
+    await waitFor(() =>
+      expect(command).toHaveBeenCalledWith({
+        kind: "register-server",
+        server: {
+          alias: "staging",
+          user: "ops",
+          profile: "read-only",
+          deployCommands: [],
+        },
+      }),
+    );
+
+    // Discovered server without a user pre-fills the Add a server form.
+    await user.click(within(discovered).getByRole("button", { name: "Customize bastion" }));
+    const form = await screen.findByRole("form", { name: "Add a server" });
+    expect(within(form).getByLabelText("Host alias")).toHaveValue("bastion");
+
+    // Local SSH discovery switch sends set-local-ssh-discovery.
+    const toggle = screen.getByRole("switch", { name: "Share local SSH config with agents" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(command).toHaveBeenCalledWith({
+        kind: "set-local-ssh-discovery",
+        enabled: true,
+      }),
+    );
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+  });
 });

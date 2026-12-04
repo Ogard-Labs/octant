@@ -119,6 +119,15 @@ export const BrowserToolApproval = Schema.Struct({
       arguments: Schema.String.check(Schema.isMaxLength(4096)),
     }),
   ),
+  /**
+   * One thread secret typed into a page field via `octant_browser` `type-secret`:
+   * names only the secret's label, never its value. Never remembered.
+   */
+  secretInput: Schema.optional(
+    Schema.Struct({
+      label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+    }),
+  ),
   requestedAt: UtcTimestamp,
 }).annotate(personDecides);
 export type BrowserToolApproval = typeof BrowserToolApproval.Type;
