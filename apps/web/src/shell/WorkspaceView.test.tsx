@@ -170,6 +170,9 @@ describe("WorkspaceView welcome", () => {
 
   it("uses the shared Code composer when the only Code Project is archived", async () => {
     render(<WorkspaceView {...propsFor(welcome)} projects={[codeProject("archived")]} />);
+    // The composer loads lazily; on a cold run its import alone took longer
+    // than the default one second to find the heading in.
+    await act(() => vi.dynamicImportSettled());
 
     expect(
       await screen.findByRole("heading", { name: "What are we building today?" }),

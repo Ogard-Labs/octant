@@ -91,6 +91,13 @@ export const ThreadSearchScope = Schema.Literals(THREAD_SEARCH_SCOPES);
 export type ThreadSearchScope = typeof ThreadSearchScope.Type;
 
 /**
+ * How many Projects one search may be narrowed to with the repeatable
+ * `project` key. A saved Project view rarely holds more; a client whose scope
+ * does exceed it searches every Project and narrows the answer itself.
+ */
+export const MAX_THREAD_SEARCH_PROJECTS = 32;
+
+/**
  * Where in the thread the text matched. A title or Canvas hit names no turn
  * (a Canvas hit names its Canvas); every other field names the turn that
  * holds it.

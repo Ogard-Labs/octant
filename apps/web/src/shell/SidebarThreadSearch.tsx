@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useActionShortcut } from "../keybindings/useActionShortcut";
+import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
+import { isApplePlatform } from "../platform";
+import { OctantKbd } from "../ui/base/OctantKbd";
+import { OctantListboxInput, useOctantListbox } from "../ui/base/OctantListbox";
+import { Search, X } from "../ui/icons";
+import { IconButton } from "./IconButton";
+import type {
+  buildSidebarSearchResults,
+  SidebarSearchResults,
+  SidebarSearchRow,
+} from "./threadSearchViewModel";
+import type { TranscriptSearchStatus } from "./useTranscriptSearch";
+
+/** The sidebar's thread search: its text, its results, and where a result goes. */
+export interface SidebarThreadSearchModel {
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  /** Absent until the code that builds the results has loaded. */
+  readonly results?: SidebarSearchResults;
+  /** Whether the host's message search is still answering, answered, or could not. */
+  readonly contentStatus: TranscriptSearchStatus;
+  /** `mode:threadId` of the thread the workspace shows, which reads as open. */
+  readonly openThreadKey?: string;
+  readonly onOpen: (row: SidebarSearchRow) => void;
+  /** Hands the text to the full search, which searches every mode. */
+  readonly onShowAll: (query: string) => void;
+  /** Each new number focuses the field and selects its text. */
+  readonly focusRequest?: number;
+  /** A listed thread's live state; a thread without one shows its age. */
+  readonly stateOf?: (row: SidebarSearchRow) => SidebarThreadRowState | undefined;
+  /** The clock a row's age reads; absent reads the time of drawing. */
+  readonly now?: number;
+}
+
+/**
+ * Which result the keyboard is on. It is held by the row's key, not its place,
+ * because the host's answer lands after the title matches and moves rows: held
+ * by place, the keyboard would jump to whichever thread took that place.
+ * Changing the text clears it, so Enter opens the first result of what was
+ * just typed.
+ */
+export interface SidebarSearchCursor {
+  readonly activeKey: string | undefined;
+  readonly setActiveKey: (key: string | undefined) => void;
+}
+
+export function useSidebarSearchCursor(query: string): SidebarSearchCursor {
+  const [held, setHeld] = useState<{ readonly query: string; readonly key?: string }>({ query });
+  const setActiveKey = useCallback(
+    (key: string | undefined) => setHeld(key === undefined ? { query } : { query, key }),
+    [query],
+  );
+  return { activeKey: held.query === query ? held.key : undefined, setActiveKey };
+}
+
+/**
+ * The code that builds the sidebar's results, loaded on the first search and
+ * not with the window, which keeps the window's first load within the budget
+ * in scripts/initial-renderer-budget.json. Absent until it has loaded.
+ */
+export function useSidebarSearchBuilder(
+  searching: boolean,
+): typeof buildSidebarSearchResults | undefined {
+  const [build, setBuild] = useState<typeof buildSidebarSearchResults | undefined>(undefined);
+  const loaded = build !== undefined;
+  useEffect(() => {
+    if (!searching || loaded) return;
+    let current = true;
+    void import("./threadSearchViewModel")
+      .then((module) => {
+        if (current) setBuild(() => module.buildSidebarSearchResults);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [loaded, searching]);
+  return build;
+}
+
+export const RESULTS_ID = "sidebar-search-results";
+export const SHOW_ALL_KEY = "show-all";
+
+export function optionId(key: string): string {
+  return `sidebar-search-option-${key.replaceAll(":", "-")}`;
+}
+
+/** Every result the keyboard can land on, in the order they are drawn. */
+export function optionKeys(results: SidebarSearchResults): ReadonlyArray<string> {
+  return [
+    ...results.live.map((row) => row.key),
+    ...results.archived.map((row) => row.key),
+    ...(results.truncated ? [SHOW_ALL_KEY] : []),
+  ];
+}
+
+function rowFor(results: SidebarSearchResults, key: string): SidebarSearchRow | undefined {
+  return (
+    results.live.find((row) => row.key === key) ?? results.archived.find((row) => row.key === key)
+  );
+}
+
+export function SidebarSearchField(props: {
+  readonly search: SidebarThreadSearchModel;
+  readonly cursor: SidebarSearchCursor;
+}) {
+  const { search, cursor } = props;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const shortcut = useActionShortcut("thread-search");
+  const searching = search.query.trim() !== "";
+  const keys = searching && search.results !== undefined ? optionKeys(search.results) : [];
+  const activeIndex = cursor.activeKey === undefined ? -1 : keys.indexOf(cursor.activeKey);
+  const activeKey = activeIndex < 0 ? undefined : keys[activeIndex];
+
+  // A request made before this field was drawn is not a request to it: the
+  // sidebar redraws on a mode change and must not take the keyboard then.
+  const handledFocusRequest = useRef(search.focusRequest);
+  useEffect(() => {
+    if (search.focusRequest === handledFocusRequest.current) return;
+    handledFocusRequest.current = search.focusRequest;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [search.focusRequest]);
+
+  const activate = (key: string | undefined): void => {
+    if (key === SHOW_ALL_KEY) {
+      search.onShowAll(search.query);
+      return;
+    }
+    const row =
+      key === undefined || search.results === undefined ? undefined : rowFor(search.results, key);
+    if (row !== undefined) search.onOpen(row);
+  };
+  const listbox = useOctantListbox({
+    count: keys.length,
+    activeIndex,
+    onActiveIndexChange: (index) => cursor.setActiveKey(keys[index]),
+    loop: false,
+    // Home and End move the caret until there are results to move through.
+    allowHomeEnd: keys.length > 0,
+  });
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (search.query !== "") search.onQueryChange("");
+      else event.currentTarget.blur();
+      return;
+    }
+    if (event.key === "Enter") {
+      if (!searching) return;
+      event.preventDefault();
+      if (activeKey !== undefined) activate(activeKey);
+      else if (keys.length > 0) activate(keys[0]);
+      else search.onShowAll(search.query);
+      return;
+    }
+    listbox.handleKeyDown(event);
+  };
+
+  return (
+    <div className="sidebar-search" role="search">
+      <Search aria-hidden="true" className="sidebar-search__icon" size={14} />
+      <OctantListboxInput
+        activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
+        aria-label="Search threads"
+        autoComplete="off"
+        className="sidebar-search__field"
+        controlsId={RESULTS_ID}
+        expanded={searching}
+        onChange={(event) => search.onQueryChange(event.currentTarget.value)}
+        onKeyDown={onKeyDown}
+        // Off the Mac the key hint reads "Ctrl+Shift+K", which ran into "Search
+        // threads" at the sidebar's default width; the field's name stays whole.
+        placeholder={isApplePlatform() ? "Search threads" : "Search"}
+        ref={inputRef}
+        spellCheck={false}
+        value={search.query}
+      />
+      {search.query === "" ? (
+        shortcut === undefined ? null : (
+          <OctantKbd className="sidebar-search__hint" decorative form="bare">
+            {shortcut}
+          </OctantKbd>
+        )
+      ) : (
+        <IconButton
+          className="sidebar-search__clear"
+          icon={X}
+          label="Clear search"
+          onClick={() => {
+            search.onQueryChange("");
+            inputRef.current?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -1422,6 +1422,22 @@ describe("remote route policy", () => {
     expect(status(inspect("/api/replica-sync/status?x=1"))).not.toBe("allow");
   });
 
+  it("lets a paired device narrow a search by Project under the overview grant", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const decision = routePolicy.inspect(
+      request(
+        "/api/search?q=release&scope=code&project=86000000-0000-4000-8000-000000000002&project=86000000-0000-4000-8000-000000000009",
+        { method: "GET", headers: { origin, "sec-fetch-site": "same-origin" } },
+      ),
+    );
+    expect(decision).toMatchObject({ kind: "allow", surface: "authenticated-product" });
+    expect(
+      classifyProductAction(
+        new Request(`${origin}/api/search?q=release&project=86000000-0000-4000-8000-000000000002`),
+      ),
+    ).toBe("project.overview.read");
+  });
+
   it("forwards a Files save from a paired device, with its file headers, and catalogues no write for any other device", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
     const save = request("/api/code/files/content", {

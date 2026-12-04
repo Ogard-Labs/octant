@@ -1,4 +1,8 @@
-import type { ThreadSearchRead } from "@octant/client-runtime/thread-search-client";
+import { MAX_THREAD_SEARCH_PROJECTS } from "@octant/contracts/thread-transcript-search";
+import type {
+  ThreadSearchClient,
+  ThreadSearchRead,
+} from "@octant/client-runtime/thread-search-client";
 import { useEffect, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import type { ThreadSearchContentHit } from "./threadSearchViewModel";
@@ -12,13 +16,21 @@ export interface TranscriptSearchAnswer {
 
 export interface TranscriptSearchOptions {
   /**
-   * The current mode's host message search. A new function means a new mode,
-   * so the previous mode's hits stop painting until it answers.
+   * The host's message search. A new function means a new mode or scope, so
+   * the previous one's hits stop painting until it answers. The signal is
+   * aborted once a newer query or search replaces this one.
    */
-  readonly search: (query: string) => Promise<TranscriptSearchAnswer>;
+  readonly search: (query: string, signal: AbortSignal) => Promise<TranscriptSearchAnswer>;
   readonly query: string;
-  /** False while the Search overlay is closed, so nothing is requested. */
+  /** False while the search is not shown, so nothing is requested. */
   readonly enabled: boolean;
+  /** How long typing must pause before the host is asked. Defaults to 120ms. */
+  readonly delayMs?: number;
+  /**
+   * Shorter text is not sent to the host and answers `idle`. Defaults to one
+   * character.
+   */
+  readonly minLength?: number;
 }
 
 export interface TranscriptSearchListing extends TranscriptSearchAnswer {
@@ -40,9 +52,10 @@ interface Answered extends TranscriptSearchAnswer {
  * applied host and Project listing authority.
  */
 export function useTranscriptSearch(options: TranscriptSearchOptions): TranscriptSearchListing {
-  const { search, enabled } = options;
+  const { search } = options;
   const query = options.query.trim();
-  const debouncedQuery = useDebouncedValue(query, 120);
+  const enabled = options.enabled && query.length >= (options.minLength ?? 1);
+  const debouncedQuery = useDebouncedValue(query, options.delayMs ?? 120);
   // What the stored hits answer. Until it names the current debounced query
   // and search, prior results must not paint for the new text or mode,
   // including the render after debounce catches up but before the effect runs.
@@ -54,9 +67,12 @@ export function useTranscriptSearch(options: TranscriptSearchOptions): Transcrip
       return;
     }
     let current = true;
+    // A request the person has typed past still runs on the host unless it
+    // is abandoned; the answer would be dropped here anyway.
+    const abandon = new AbortController();
     void (async () => {
       try {
-        const result = await search(debouncedQuery);
+        const result = await search(debouncedQuery, abandon.signal);
         if (!current) return;
         setAnswered({ ...result, query: debouncedQuery, search, status: "ready" });
       } catch {
@@ -72,6 +88,7 @@ export function useTranscriptSearch(options: TranscriptSearchOptions): Transcrip
     })();
     return () => {
       current = false;
+      abandon.abort();
     };
   }, [search, enabled, debouncedQuery]);
 
@@ -83,6 +100,64 @@ export function useTranscriptSearch(options: TranscriptSearchOptions): Transcrip
     answered.search === search;
   if (!fresh) return { hits: [], truncated: false, status: "loading" };
   return { hits: answered.hits, truncated: answered.truncated, status: answered.status };
+}
+
+/**
+ * The host's search in the modes the sidebar shows, narrowed to its Project
+ * scope: absent searches every Project, an empty scope holds nothing to
+ * search. The host narrows before its hit cap; a scope larger than it accepts
+ * is searched whole and narrowed here, after the cap.
+ *
+ * Chat and Work share one list, so that list's search asks for both and keeps
+ * the host's order across them: titles, then messages, then tool text, each
+ * newest thread first.
+ */
+export async function searchThreadsInScope(
+  client: ThreadSearchClient,
+  request: {
+    readonly query: string;
+    readonly modes: ReadonlyArray<"chat" | "work" | "code">;
+    readonly projectIds?: ReadonlyArray<string>;
+    readonly signal: AbortSignal;
+  },
+): Promise<TranscriptSearchAnswer> {
+  const { projectIds } = request;
+  if (projectIds !== undefined && projectIds.length === 0) return { hits: [], truncated: false };
+  const narrowOnHost = projectIds !== undefined && projectIds.length <= MAX_THREAD_SEARCH_PROJECTS;
+  const answers = await Promise.all(
+    request.modes.map(async (mode) =>
+      threadSearchAnswer(
+        await client.search(request.query, mode, {
+          ...(narrowOnHost ? { projectIds } : {}),
+          signal: request.signal,
+        }),
+      ),
+    ),
+  );
+  const merged =
+    answers.length === 1
+      ? (answers[0]?.hits ?? [])
+      : answers
+          .flatMap((answer) => answer.hits)
+          .map((hit, order) => ({ hit, order }))
+          .sort(
+            (left, right) =>
+              hitBand(left.hit) - hitBand(right.hit) ||
+              (right.hit.updatedAt ?? "").localeCompare(left.hit.updatedAt ?? "") ||
+              left.order - right.order,
+          )
+          .map(({ hit }) => hit);
+  const inScope =
+    projectIds === undefined || narrowOnHost
+      ? merged
+      : merged.filter((hit) => hit.projectId !== undefined && projectIds.includes(hit.projectId));
+  return { hits: inScope, truncated: answers.some((answer) => answer.truncated) };
+}
+
+/** The host's bands, in its order: a title, the conversation, then tool text. */
+function hitBand(hit: ThreadSearchContentHit): number {
+  if (hit.field === "title") return 0;
+  return hit.field === "tool" ? 2 : 1;
 }
 
 /**

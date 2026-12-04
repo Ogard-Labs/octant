@@ -1838,7 +1838,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     kind: "exact" as const,
     path: "/api/search",
     methods: ["GET"] as const,
-    // `?q=&scope=`; the route refuses every other query key itself.
+    // `?q=&scope=&project=`; the route refuses every other query key itself.
     allowQuery: true,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },

@@ -1,7 +1,9 @@
 import {
+  decodeProjectId,
   decodeThreadSearch,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_THREAD_SEARCH_PROJECTS,
   THREAD_SEARCH_SCOPES,
   type ThreadSearch,
   type ThreadSearchScope,
@@ -50,10 +52,13 @@ export interface ThreadSearchRouteDependencies {
 }
 
 /**
- * `GET /api/search?q=&scope=`: one search over Chat, Work and Code. Each mode
- * names the threads it lists for this caller, and only those are searched,
- * before the hit cap, so neither a hit nor `truncated` reveals a thread the
- * caller could not open.
+ * `GET /api/search?q=&scope=&project=`: one search over Chat, Work and Code.
+ * Each mode names the threads it lists for this caller, and only those are
+ * searched, before the hit cap, so neither a hit nor `truncated` reveals a
+ * thread the caller could not open. Each repeated `project` narrows that list
+ * to the threads filed in one of the named Projects, also before the cap, so
+ * a Project the caller does not list answers exactly as one that does not
+ * exist.
  */
 export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -96,13 +101,20 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
   };
 }
 
+interface SearchRequest {
+  readonly query: string;
+  readonly scope: ThreadSearchScope;
+  /** Absent searches every Project, and threads filed in none. */
+  readonly projectIds?: ReadonlySet<string>;
+}
+
 type ParsedSearch =
-  | { readonly status: "parsed"; readonly query: string; readonly scope: ThreadSearchScope }
+  | ({ readonly status: "parsed" } & SearchRequest)
   | { readonly status: "refused"; readonly message: string };
 
 function parseSearchRequest(url: URL): ParsedSearch {
   for (const key of url.searchParams.keys()) {
-    if (key !== "q" && key !== "scope") {
+    if (key !== "q" && key !== "scope" && key !== "project") {
       return { status: "refused", message: "Search request is invalid." };
     }
   }
@@ -116,13 +128,26 @@ function parseSearchRequest(url: URL): ParsedSearch {
   const scope = url.searchParams.get("scope") ?? "all";
   const known = THREAD_SEARCH_SCOPES.find((candidate) => candidate === scope);
   if (known === undefined) return { status: "refused", message: "Search scope is unknown." };
-  return { status: "parsed", query, scope: known };
+  const projects = url.searchParams.getAll("project");
+  if (projects.length === 0) return { status: "parsed", query, scope: known };
+  if (projects.length > MAX_THREAD_SEARCH_PROJECTS) {
+    return { status: "refused", message: "Search names too many Projects." };
+  }
+  const projectIds = new Set<string>();
+  for (const project of projects) {
+    try {
+      projectIds.add(String(decodeProjectId(project)));
+    } catch {
+      return { status: "refused", message: "Search request is invalid." };
+    }
+  }
+  return { status: "parsed", query, scope: known, projectIds };
 }
 
 async function searchAcrossModes(
   sources: ThreadSearchSources,
   windowId: WindowId,
-  request: { readonly query: string; readonly scope: ThreadSearchScope },
+  request: SearchRequest,
 ): Promise<unknown> {
   const modes: ReadonlyArray<ThreadSearchMode> =
     request.scope === "all" ? ["chat", "work", "code"] : [request.scope];
@@ -139,6 +164,12 @@ async function searchAcrossModes(
     }
     for (const thread of threads) {
       if (thread.lifecycle !== "active" && thread.lifecycle !== "archived" && mode !== "code") {
+        continue;
+      }
+      if (
+        request.projectIds !== undefined &&
+        (thread.projectId === undefined || !request.projectIds.has(thread.projectId))
+      ) {
         continue;
       }
       listed.set(`${mode}:${thread.id}`, { ...thread, mode });

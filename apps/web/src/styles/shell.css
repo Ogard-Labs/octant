@@ -1547,9 +1547,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: contents;
 }
 
-/* The thread filter is the head's field, always shown. The input keeps the
-   field recipe at the head's 28px control height; only its leading room for
-   the glyph is set here. */
+/* The thread search is the head's field, always shown. The input keeps the
+   field recipe at the head's 28px control height; only its room for the glyph
+   at its start and for the key hint or the clear button at its end is set
+   here. */
 .sidebar-search {
   position: relative;
   display: flex;
@@ -1571,6 +1572,38 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-width: 0;
   height: var(--oct-rail-button-h);
   padding-inline-start: calc(var(--oct-space-3) + 20px);
+  padding-inline-end: var(--oct-space-8);
+}
+
+/* The key that finds a thread, inside the field's end while it is empty. */
+.sidebar-search__hint {
+  position: absolute;
+  inset-inline-end: var(--oct-space-2);
+  pointer-events: none;
+}
+
+/* Clear stands where the hint stood once there is text: 24px, inside the
+   field's 28px, so the field never changes size as it fills. The head's own
+   28px icon-button size is set on the same class, so this rule names the
+   field too. */
+.sidebar-search .sidebar-search__clear {
+  position: absolute;
+  inset-inline-end: 2px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
+
+/* While the field holds text its results stand where the count tiles and the
+   list stood. The list stays drawn underneath, hidden, so each Project's fold
+   and the view it reports to the search are kept. */
+.sidebar__browse {
+  display: contents;
+}
+
+.sidebar__browse[hidden] {
+  display: none;
 }
 
 /* Project views and the Projects/Activity switch share one row. */

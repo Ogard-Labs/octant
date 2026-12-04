@@ -225,15 +225,22 @@ are not matched, and its rows are swept by a thread purge.
 
 ## Search across modes
 
-`GET /api/search?q=&scope=` searches Chat, Work, and Code at once; `scope` is
-`all` (the default), `chat`, `work`, or `code`. Any other query key, a repeated
-key, an unknown scope, another method, or a window identity in the query is
-refused, and a paired device reaches it under the overview read grant. The
+`GET /api/search?q=&scope=&project=` searches Chat, Work, and Code at once;
+`scope` is `all` (the default), `chat`, `work`, or `code`. `project` may repeat,
+up to 32 Project ids, and narrows the search to threads filed in those
+Projects; absent, every Project and the threads filed in none are searched.
+Any other query key, a repeated `q` or `scope`, an unknown scope, a value that
+is not a Project id, more than 32 Projects, another method, or a window
+identity in the query is refused, and a paired device reaches it under the
+overview read grant. The
 query shares the message-search bounds (at most 200 characters, trimmed, empty
 answers no hits), and an answer holds at most 50 hits with `truncated`.
 
 Each mode names the threads it lists for the caller, by the same rules as its
-message search above; only those are searched, before the cap. A mode that
+message search above; only those are searched, before the cap. The Project
+narrowing applies to those listed threads, also before the cap, so a thread
+outside the Projects never takes a place one inside them could hold, and a
+Project the caller lists no thread in answers as one that does not exist. A mode that
 cannot list (not running, or not ready) is named in `unavailable` and the
 others are still searched. Each hit carries its mode, the thread, its title,
 `active` or `archived`, its Project when it has one, when the thread last

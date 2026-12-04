@@ -46,7 +46,14 @@ import { describeChord } from "@octant/domain";
 import { isApplePlatform } from "../platform";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import type { SidebarNavigationDescriptorId } from "../shell/navigationModel";
+import { threadRowActivity, type SidebarNavigationDescriptorId } from "../shell/navigationModel";
+import { threadRowState } from "../projects/threadRowState";
+import {
+  useSidebarSearchBuilder,
+  type SidebarThreadSearchModel,
+} from "../shell/SidebarThreadSearch";
+import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
+import { useTranscriptSearch } from "../shell/useTranscriptSearch";
 import { openExternalUrl } from "../shell/openExternalUrl";
 import {
   loadPluginSidebarDestinationAction,
@@ -113,6 +120,7 @@ export interface SidebarContainerProps {
     | "openPullRequests"
     | "openReview"
     | "openSelectedProject"
+    | "openSearchResult"
     | "openSettings"
     | "openSidebarList"
     | "openSkillsSettings"
@@ -131,6 +139,7 @@ export interface SidebarContainerProps {
     | "retryProjects"
     | "runWorkRestCommand"
     | "searchEveryThread"
+    | "searchThreads"
     | "selectChatThread"
     | "selectCodeThread"
     | "selectMode"
@@ -200,6 +209,8 @@ export interface SidebarContainerProps {
   readonly shellBackdropCoversSidebar: boolean;
   readonly sidebarBackgroundFetcher: ShellSidebarProps["backgroundFetcher"];
   readonly sidebarFilterQuery: string;
+  /** Each new number puts the keyboard in the sidebar's search field. */
+  readonly threadSearchFocusRequest: number;
   readonly sidebarListRequest?: {
     readonly view: "activity" | "completed";
     readonly sequence: number;
@@ -272,6 +283,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     shellBackdropCoversSidebar,
     sidebarBackgroundFetcher,
     sidebarFilterQuery,
+    threadSearchFocusRequest,
     sidebarListRequest,
     sidebarRail,
     sidebarRailBeside,
@@ -606,6 +618,130 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   );
   const workThreadRowActions = rowActions.work;
 
+  // The search at the sidebar's head looks where the list looks: the list's
+  // mode (Chat and Work together, or Code) and the Projects its view shows.
+  // Titles among the listed threads match at once; the host's message search
+  // follows after a pause, and an unfinished one is abandoned as the text
+  // changes. A thread the window does not list is never found.
+  const [searchScope, setSearchScope] = useState<ReadonlyArray<string> | undefined>(undefined);
+  const searchListed = useMemo(() => {
+    const chatThreadIds = new Set((workSideChatThreads ?? []).map((thread) => thread.threadId));
+    const source = workSide ? workSideThreads : codeSidebarThreads;
+    return source.flatMap((thread) => {
+      if (
+        searchScope !== undefined &&
+        (thread.projectId === undefined || !searchScope.includes(thread.projectId))
+      ) {
+        return [];
+      }
+      const mode: ThreadSearchThread["mode"] = !workSide
+        ? "code"
+        : chatThreadIds.has(thread.threadId)
+          ? "chat"
+          : "work";
+      const listed: ThreadSearchThread = {
+        mode,
+        threadId: thread.threadId,
+        title: thread.title,
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+        lifecycle: "active",
+        ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
+      };
+      return [{ listed, item: thread }];
+    });
+  }, [codeSidebarThreads, searchScope, workSide, workSideChatThreads, workSideThreads]);
+  const { searchThreads } = actions;
+  const searchInScope = useCallback(
+    (query: string, signal: AbortSignal) =>
+      searchThreads({
+        query,
+        modes: workSide ? ["chat", "work"] : ["code"],
+        ...(searchScope === undefined ? {} : { projectIds: searchScope }),
+        signal,
+      }),
+    [searchScope, searchThreads, workSide],
+  );
+  const contentSearch = useTranscriptSearch({
+    search: searchInScope,
+    query: sidebarFilterQuery,
+    enabled: true,
+    delayMs: 150,
+    // One letter is in nearly every message; titles still narrow at once.
+    minLength: 2,
+  });
+  const searchProjects = useMemo(
+    () => allProjects.map((project) => ({ id: String(project.id), name: project.name })),
+    [allProjects],
+  );
+  const buildSearchResults = useSidebarSearchBuilder(sidebarFilterQuery.trim() !== "");
+  const searchResults = useMemo(
+    () =>
+      buildSearchResults?.({
+        query: sidebarFilterQuery,
+        threads: searchListed.map((entry) => entry.listed),
+        projects: searchProjects,
+        contentHits: contentSearch.hits,
+        contentTruncated: contentSearch.truncated,
+        unfiledLabel: "No Project",
+      }),
+    [
+      buildSearchResults,
+      contentSearch.hits,
+      contentSearch.truncated,
+      searchListed,
+      searchProjects,
+      sidebarFilterQuery,
+    ],
+  );
+  const searchStates = useMemo(
+    () =>
+      new Map<string, (typeof searchListed)[number]["item"]>(
+        searchListed.map(({ listed, item }) => [`${listed.mode}:${listed.threadId}`, item]),
+      ),
+    [searchListed],
+  );
+  const openThreadKey =
+    activeSidebarDestination !== undefined
+      ? undefined
+      : activeMode === "code"
+        ? activeCodeThreadId === undefined
+          ? undefined
+          : `code:${String(activeCodeThreadId)}`
+        : activeMode === "work"
+          ? activeWorkThreadId === undefined
+            ? undefined
+            : `work:${activeWorkThreadId}`
+          : activeChatThreadId === undefined
+            ? undefined
+            : `chat:${String(activeChatThreadId)}`;
+  const threadSearch: SidebarThreadSearchModel = {
+    query: sidebarFilterQuery,
+    onQueryChange: setSidebarFilterQuery,
+    ...(searchResults === undefined ? {} : { results: searchResults }),
+    contentStatus: contentSearch.status,
+    ...(openThreadKey === undefined ? {} : { openThreadKey }),
+    onOpen: (row) => actions.openSearchResult(row.opens, row.findText),
+    onShowAll: searchEveryThread,
+    focusRequest: threadSearchFocusRequest,
+    stateOf: (row) => {
+      const item = searchStates.get(row.key);
+      return item === undefined
+        ? undefined
+        : threadRowState({
+            activity: threadRowActivity(item),
+            unread: item.unread === true,
+            woke: item.woke === true,
+            followUp: item.followUp === true,
+            startedAt: item.turnStartedAt,
+            waitingSince: item.waitingSince,
+            awaitingKind: item.awaitingKind,
+            limited: item.limited,
+            shelf: item.shelf,
+            updatedAt: item.updatedAt,
+          }).state;
+    },
+  };
+
   // Settings' key belongs to the Mac app's own menu; a browser has none, so it
   // is named only where it works.
   const settingsShortcut =
@@ -786,11 +922,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
               },
             }
           : {})}
-        threadFilter={{
-          query: sidebarFilterQuery,
-          onQueryChange: setSidebarFilterQuery,
-          onSearchEverywhere: searchEveryThread,
-        }}
+        threadSearch={threadSearch}
         settings={settings}
         workspace={workspace}
         backgroundCoveredByWorkspace={shellBackdropCoversSidebar}
@@ -825,7 +957,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     }
                     projectViewEnvironmentOptions={projectViewEnvironmentOptions}
                     activityMode={activeMode === "code" ? "code" : "work"}
-                    {...(sidebarFilterQuery === "" ? {} : { searchQuery: sidebarFilterQuery })}
+                    onSearchScopeChange={setSearchScope}
                     {...(sidebarListRequest === undefined
                       ? {}
                       : { listRequest: sidebarListRequest })}

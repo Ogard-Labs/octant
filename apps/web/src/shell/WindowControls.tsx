@@ -36,6 +36,7 @@ export interface WindowControlsProps {
  */
 export function WindowControls(props: WindowControlsProps) {
   const newThreadShortcut = useActionShortcut("new-thread");
+  const searchShortcut = useActionShortcut("thread-search");
   const cluster = useMeasuredClusterWidth("--octant-window-chrome-leading-width");
   return (
     <div aria-label="Window controls" className="window-controls" ref={cluster} role="group">
@@ -48,12 +49,15 @@ export function WindowControls(props: WindowControlsProps) {
       <WindowHistoryButtons className="window-chrome__button" history={props.history} />
       {props.sidebarHidden ? (
         <>
-          <IconButton
-            className="window-chrome__button"
-            icon={Search}
-            label="Search"
-            onClick={props.onOpenSearch}
-          />
+          <OctantTooltip label="Search threads" shortcut={searchShortcut}>
+            <IconButton
+              className="window-chrome__button"
+              icon={Search}
+              label="Search"
+              onClick={props.onOpenSearch}
+              title=""
+            />
+          </OctantTooltip>
           <OctantTooltip label={props.newThreadLabel} shortcut={newThreadShortcut}>
             <IconButton
               className="window-chrome__button"

@@ -202,8 +202,8 @@ replaces one pane.
 **New thread** is one control in the open sidebar: the compose button in its head,
 whose tooltip names the `new-thread` key. The list holds no row for it: a row under
 the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
-(`command-palette`, Mod+K by default, named in the sidebar Search button's
-tooltip) lists, besides threads, the pages the rail and sidebar open (Home,
+(`command-palette`, Mod+K by default; thread search keeps its own key,
+`thread-search`, Mod+Shift+K) lists, besides threads, the pages the rail and sidebar open (Home,
 Inbox, Agents, Artifacts, Projects, and in Work and Code Board and Automations),
 every Settings page that needs no native capability, New thread, Show or hide
 the sidebar, and the dock tools the thread can open. The palette also lists
@@ -413,8 +413,8 @@ The Project tree places each active thread under its listed Project or under
 **No Project**, never both. No Project is a collapsible folder row following
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
-Sidebar search reveals matches inside collapsed groups and restores their
-collapse state when cleared. Status and the Activity feed are alternative views
+Sidebar search draws its results in the list's place and leaves every
+group's collapse as it was. Status and the Activity feed are alternative views
 of the same threads; neither is shown as a duplicate list beneath the Project
 tree. **Status** is each mode's default until a person picks another
 arrangement, and each mode keeps its own pick (a pick made before Status
@@ -1225,6 +1225,12 @@ matches, and steps with Enter and Shift+Enter or the arrows. Escape or the close
 button dismisses it. The shortcut does nothing while focus is in the code editor
 or a terminal, which have their own find, and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
+
+A thread opened from a sidebar search result opens with Find already holding
+the words the host marked in that result, and its current match is the first
+at or after the result's turn. The keyboard stays where it was, in the
+sidebar's field, so the next result is one press away; ⌘/Ctrl+F moves it into
+the find bar. A result that names no turn (a title or a Canvas) opens no Find.
 
 Opening Find keeps the transcript virtualized. On the first nonempty query,
 a cancellable pass indexes rendered text in batches of at most 32 additional
@@ -2169,7 +2175,7 @@ the terminal's start in the journal records `program: "provider"`.
 Not built yet: the other ACP agents (offered once a CLI's interactive mode is
 confirmed), an added ACP agent, and the other providers with a command-line
 program.
-A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), dock (`Mod+Shift+J`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field. **Minimised tools.** A thread's Browser and Terminal can be minimised into small
+A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), dock (`Mod+Shift+J`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`. **Minimised tools.** A thread's Browser and Terminal can be minimised into small
 live cards on a shelf at the foot of the dock, so a page or a shell can be
 watched, and seen to answer, while another tool or only the dock's overview is
 in front. A floating preview of the Browser, drawn over the thread, covered the
@@ -3878,18 +3884,65 @@ row's end; a browser has no such key and names none), Usage, Providers and
 Customize sidebar, then the destinations that wait in it, then Navigator,
 Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
-row’s leading edge. Search is an in-place filter for the current mode's visible
-threads: the Filter threads field is the first control of the list's head and is
-always shown, and Escape empties it. The setting that once chose between an icon
-and a field (`sidebarSearchPresentation`) stays in the stored settings and is no
-longer read, and Navigator cannot offer to change it, because removing it would change what a stored settings event
-decodes to; its Settings row is gone. Enter in the field
-hands its text to the command-style overlay; the overlay also stays in the
-command palette. The overlay searches every mode at once by default, with an
-All, Chat, Work, and Code filter under its field, through the host's search
-across modes (`GET /api/search`), which matches thread titles, messages, and
-tool output, attachment names, and Canvas text among the threads each mode's
-sidebar and Archived group list.
+row’s leading edge.
+
+**Thread search in the sidebar.** The Search threads field is the first
+control of the list's head and is always shown. `thread-search` (Mod+Shift+K
+by default) focuses it and selects its text; while the sidebar is hidden, in
+Zen, or behind a page that stands in for the shell (Settings, Usage), the key
+opens the full search instead. The empty field names that key at its end. Off
+the Mac the key reads Ctrl+Shift+K, too wide beside "Search threads" at the
+sidebar's default width, so the placeholder there is "Search"; the field's
+name stays Search threads (maintainer decision, 2026-12-04). Once
+it holds text, a 24px Clear button stands there instead, and the results take
+the place of the count tiles and the list. The list stays drawn underneath,
+hidden, so each Project's fold and the list's scroll are where the person left
+them when the field is cleared.
+
+The search looks where the list looks: the list's mode (Chat and Work
+together, or Code) and the Projects its view shows. Under All Projects it
+searches every Project and the threads filed in none. Titles and Project names
+among the listed threads match at once. After a 150ms pause, and from two
+characters, the host's search across modes (`GET /api/search`) adds the
+threads that matched inside, narrowed to the view's Projects with the
+repeatable `project` key before the host's cap
+([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
+Typing on abandons the request in flight. Each thread is one row, and the
+whole row is one target: its title with its state (or its age when it has
+none), its Project's mark and name, up to two matched lines with the matched
+words marked and their source named (`Tool output`, `Canvas`, `Imported`),
+and "+N more matches" for the rest of the host's answer. A line above the rows
+counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
+off). Archived threads follow under their own heading, and a cut-off answer
+ends with More matches, which opens the full search with the text. While the
+host answers the line says "Searching messages…". A failed search says
+"Message search is unavailable." rather than showing nothing as if nothing
+matched.
+
+The open thread keeps the open row's fill and the row the keyboard is on gets
+an inset edge, so the two never read as one; the keyboard row is held by its
+thread, so a late answer that reorders the rows does not move it. Arrows, Home
+and End move without opening. Enter opens the keyboard row, or the first
+result, or, when nothing matched, hands the text to the full search. The first
+Escape clears the field and the second leaves it. A result opens its thread at
+the matched turn with the thread's Find open on the matched words
+([Find in a thread](#find-in-a-thread-and-a-new-thread-from-a-selection)), and
+the field keeps its text, so the next result is one press away. Rationale: the
+filter it replaces only narrowed titles, so a thread found by what it said
+took the full search's dialog, which covered the thread it was about to open.
+
+The setting that once chose between an icon and a field
+(`sidebarSearchPresentation`) stays in the stored settings and is no longer
+read, and Navigator cannot offer to change it, because removing it would
+change what a stored settings event decodes to; its Settings row is gone.
+
+**The full search.** A dialog, opened by the window's Search button while the
+sidebar is hidden (its tooltip names `thread-search`), by Enter or More
+matches in the sidebar's search, and from the command palette. It searches
+every mode at once by default, with an All, Chat, Work, and Code filter under
+its field, through the same host search, which matches thread titles,
+messages, and tool output, attachment names, and Canvas text among the threads
+each mode's sidebar and Archived group list.
 Every word must appear, and a quoted phrase must appear as written. Titles the
 current mode listed match at once; the host's hits follow, each naming its
 mode when the filter is All, `Tool output` when a tool's text matched, and
@@ -5364,6 +5417,14 @@ menu item. It answers in a text field, because the composer is where a question
 usually occurs to a person and the chord types nothing there. It is listed after
 every earlier action, so a chord already saved on one of them stays with it.
 
+Thread search's default is `Mod+Shift+K`, beside the command palette's `Mod+K`:
+one key finds a command, the other a thread (maintainer, 2026-12-04, who kept
+the palette on `Mod+K` rather than move it). No other default and no desktop
+menu item holds it. It answers in a text field, where it types nothing, but not
+in the code editor, which keeps Delete Line on it. It is listed last, so a chord
+already saved on another action stays with that action, and a key hint is drawn
+only for a chord its action actually holds.
+
 ### Command palette and agent-page strip
 
 The command palette groups results and shows a shortcut badge when a row maps to a user-bindable chord.
@@ -5517,15 +5578,15 @@ preparation instead of delaying first paint; host readiness, bridge projection,
 and window-authority registration remain required before renderer navigation.
 
 The renderer defers code and styles used only by workspaces such as Browser
-and Canvas until they open. Shared shell controls keep their styles in the
-initial load. The command palette uses the Settings page labels from the shell.
+and Canvas until they open, and the sidebar's search results until the first
+search. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
 Settings loads the full registry of controls and search terms when it opens.
 
 The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
-entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 664,354 B
-(649 KiB), and the initial JavaScript and CSS at most 1,157,156 B after gzip
+entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 664,479 B
+(649 KiB), and the initial JavaScript and CSS at most 1,158,343 B after gzip
 level 6. A change that grows any measure past its budget fails. A change that
 shrinks one lowers the recorded budget. Raising a budget is a maintainer
 decision; the editable composer prompt that holds inline `@model` chips raised
@@ -5539,7 +5600,7 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
 
 The window build marks every `Schema` call pure and treats every workspace

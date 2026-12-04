@@ -1588,6 +1588,47 @@ describe("App", () => {
     },
   );
 
+  it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
+    const field = within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole(
+      "combobox",
+      { name: "Search threads" },
+    );
+    const searchKey = async () => {
+      await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
+    };
+
+    await searchKey();
+    expect(field).toHaveFocus();
+    expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
+
+    // The palette keeps Mod+K.
+    field.blur();
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    await user.keyboard("{Control>}\\{/Control}");
+    expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+    await searchKey();
+    expect(await screen.findByRole("dialog", { name: "Search threads" })).toBeVisible();
+  });
+
   it("moves focus to the sidebar control when the control that had it leaves with the sidebar's chord, and otherwise leaves it", async () => {
     const user = userEvent.setup();
     render(
@@ -1621,9 +1662,9 @@ describe("App", () => {
       expect(within(cluster).getByRole("button", { name: "Hide sidebar" }), leaving).toHaveFocus();
     }
 
-    // Hidden, the list itself leaves, and its head's filter field with it.
+    // Hidden, the list itself leaves, and its head's search field with it.
     within(screen.getByRole("complementary", { name: "Octant sidebar" }))
-      .getByRole("searchbox", { name: "Filter threads" })
+      .getByRole("combobox", { name: "Search threads" })
       .focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
@@ -7136,7 +7177,7 @@ describe("App", () => {
     );
     // The head finds with a field, always shown, and starts with an icon button
     // that opts out of the window's drag like every other control.
-    expect(within(sidebar).getByRole("searchbox", { name: "Filter threads" })).toBeVisible();
+    expect(within(sidebar).getByRole("combobox", { name: "Search threads" })).toBeVisible();
     const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
     expect(newThread).toHaveClass("window-no-drag");
     expect(newThread).toHaveClass("shell-icon-button");
@@ -7222,13 +7263,18 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // The head's filter field is always shown; Enter hands its text to the
-    // one centered, mode-scoped thread finder.
-    await user.type(screen.getByRole("searchbox", { name: "Filter threads" }), "{Enter}");
-    const search = await screen.findByRole("combobox", { name: "Search threads" });
-    expect(search).toBeVisible();
+    // The head's search field is always shown; Enter on text that matches
+    // nothing in the list hands it to the full search, which searches every mode.
+    await user.type(
+      within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole("combobox", {
+        name: "Search threads",
+      }),
+      "zqxv{Enter}",
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Search threads" });
+    const search = within(dialog).getByRole("combobox", { name: "Search threads" });
+    expect(search).toHaveValue("zqxv");
     await waitFor(() => expect(search).toHaveFocus());
-    expect(screen.getByRole("dialog", { name: "Search threads" })).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
   }, 15_000);

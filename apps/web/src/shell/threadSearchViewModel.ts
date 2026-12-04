@@ -1,4 +1,4 @@
-import type { SidebarActivityMode } from "./activityViewModel";
+import { matchesSidebarSearch, type SidebarActivityMode } from "./activityViewModel";
 
 export type ThreadSearchLifecycle = "active" | "archived" | "deleting" | "deleted";
 
@@ -281,4 +281,209 @@ function compareThreads(left: ThreadSearchThread, right: ThreadSearchThread): nu
 
 function normalize(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
+
+/** One line the host found inside a thread, with the words it matched. */
+export interface SidebarSearchLine {
+  readonly text: string;
+  readonly matchRanges: ReadonlyArray<ThreadSearchMatchRange>;
+  /** Where the line comes from when it is not the conversation itself. */
+  readonly source?: "Tool output" | "Canvas" | "Imported";
+}
+
+/** One thread in the sidebar's search results. */
+export interface SidebarSearchRow {
+  /** `mode:threadId`, which names the row to the keyboard and to the open thread. */
+  readonly key: string;
+  readonly mode: SidebarActivityMode;
+  readonly threadId: string;
+  readonly title: string;
+  readonly projectId?: string;
+  readonly folderLabel: string;
+  readonly archived: boolean;
+  readonly updatedAt?: string;
+  /** At most two lines, in the host's order. */
+  readonly lines: ReadonlyArray<SidebarSearchLine>;
+  /** Further matches the host's answer holds for this thread. */
+  readonly moreMatches: number;
+  /** What opening the row lands on: its first line's turn, or the thread alone. */
+  readonly opens: ThreadSearchHit;
+  /** The words Find marks once the thread opens at that turn. */
+  readonly findText?: string;
+}
+
+export interface SidebarSearchResults {
+  readonly live: ReadonlyArray<SidebarSearchRow>;
+  /** Archived threads, listed after the live ones under their own heading. */
+  readonly archived: ReadonlyArray<SidebarSearchRow>;
+  readonly threadCount: number;
+  /** Title matches and the host's hits; a cut-off answer holds more. */
+  readonly matchCount: number;
+  readonly truncated: boolean;
+}
+
+export interface BuildSidebarSearchResultsInput {
+  readonly query: string;
+  /**
+   * The threads the sidebar already lists in its mode and Project scope. A
+   * title or Project name that holds the text matches at once, before the
+   * host answers.
+   */
+  readonly threads: ReadonlyArray<ThreadSearchThread>;
+  readonly projects: ReadonlyArray<ThreadSearchProject>;
+  /** The host's hits in its own order; absent until it answers. */
+  readonly contentHits?: ReadonlyArray<ThreadSearchContentHit>;
+  readonly contentTruncated?: boolean;
+  readonly unfiledLabel?: ThreadSearchUnfiledLabel;
+}
+
+/** A row's lines stop at two: a third would push the next thread off a short list. */
+const SIDEBAR_SEARCH_LINES = 2;
+
+/**
+ * The sidebar's search results: one row a thread. The host answers one hit a
+ * turn, so a thread that matched in ten turns would otherwise fill the list
+ * with itself; its first two lines show and the rest are counted.
+ *
+ * Title and Project-name matches among the threads already listed come first,
+ * newest first, as they did when the field only filtered. The host's hits
+ * follow in its order (titles, then messages, then tool text), each joining
+ * its thread's row, so a listed thread that also matched inside gains lines
+ * rather than a second row.
+ */
+export function buildSidebarSearchResults(
+  input: BuildSidebarSearchResultsInput,
+): SidebarSearchResults {
+  const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
+  const unfiledLabel = input.unfiledLabel ?? "No Project";
+  const folderLabelOf = (projectId: string | undefined) =>
+    projectId === undefined ? unfiledLabel : (projectNames.get(projectId) ?? unfiledLabel);
+  const rows = new Map<string, MutableSidebarSearchRow>();
+  let matchCount = 0;
+
+  const listed = input.threads
+    .filter((thread) => thread.lifecycle === "active" || thread.lifecycle === "archived")
+    .filter((thread) =>
+      matchesSidebarSearch(input.query, thread.title, folderLabelOf(thread.projectId)),
+    )
+    .sort(compareThreads);
+  for (const thread of listed) {
+    const opens = toTitleHit(thread, projectNames, unfiledLabel);
+    rows.set(rowKey(thread.mode, thread.threadId), {
+      opens,
+      ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
+      titleMatched: true,
+      lines: [],
+      moreMatches: 0,
+    });
+    matchCount += 1;
+  }
+
+  for (const hit of input.contentHits ?? []) {
+    if (hit.lifecycle !== "active" && hit.lifecycle !== "archived") continue;
+    const mode = hit.mode ?? "chat";
+    const key = rowKey(mode, hit.threadId);
+    const content = toContentHit(mode, hit, projectNames, unfiledLabel);
+    let row = rows.get(key);
+    if (row === undefined) {
+      row = {
+        opens: hit.field === "title" ? withoutAnchor(content) : content,
+        ...(hit.updatedAt === undefined ? {} : { updatedAt: hit.updatedAt }),
+        titleMatched: false,
+        lines: [],
+        moreMatches: 0,
+      };
+      rows.set(key, row);
+    }
+    if (hit.field === "title") {
+      // The listed title already counted this thread's name.
+      if (!row.titleMatched) matchCount += 1;
+      row.titleMatched = true;
+      continue;
+    }
+    matchCount += 1;
+    if (row.lines.length >= SIDEBAR_SEARCH_LINES) {
+      row.moreMatches += 1;
+      continue;
+    }
+    if (row.lines.length === 0) {
+      row.opens = content;
+      const findText = firstMarkedRun(hit);
+      if (findText !== undefined && hit.field !== "canvas" && hit.turnId !== undefined) {
+        row.findText = findText;
+      }
+    }
+    const source = lineSource(hit);
+    row.lines.push({
+      text: hit.snippet,
+      matchRanges: hit.matchRanges ?? [],
+      ...(source === undefined ? {} : { source }),
+    });
+  }
+
+  const all = [...rows.entries()].map(([key, row]): SidebarSearchRow => {
+    const opens = row.opens;
+    return {
+      key,
+      mode: opens.mode,
+      threadId: opens.threadId,
+      title: opens.title,
+      ...(opens.projectId === undefined ? {} : { projectId: opens.projectId }),
+      folderLabel: opens.folderLabel,
+      archived: opens.archived,
+      ...(row.updatedAt === undefined ? {} : { updatedAt: row.updatedAt }),
+      lines: row.lines,
+      moreMatches: row.moreMatches,
+      opens,
+      ...(row.findText === undefined ? {} : { findText: row.findText }),
+    };
+  });
+  const live = all.filter((row) => !row.archived);
+  const archived = all.filter((row) => row.archived);
+  const liveShown = live.slice(0, THREAD_SEARCH_GROUP_LIMIT);
+  const archivedShown = archived.slice(0, THREAD_SEARCH_GROUP_LIMIT);
+  return {
+    live: liveShown,
+    archived: archivedShown,
+    threadCount: liveShown.length + archivedShown.length,
+    matchCount,
+    truncated:
+      input.contentTruncated === true ||
+      liveShown.length < live.length ||
+      archivedShown.length < archived.length,
+  };
+}
+
+interface MutableSidebarSearchRow {
+  opens: ThreadSearchHit;
+  readonly updatedAt?: string;
+  titleMatched: boolean;
+  readonly lines: SidebarSearchLine[];
+  moreMatches: number;
+  findText?: string;
+}
+
+function rowKey(mode: SidebarActivityMode, threadId: string): string {
+  return `${mode}:${threadId}`;
+}
+
+/** A title hit opens its thread; it names no turn to land on. */
+function withoutAnchor(hit: ThreadSearchHit): ThreadSearchHit {
+  const { turnId: _turnId, snippet: _snippet, matchRanges: _ranges, ...thread } = hit;
+  return thread;
+}
+
+function lineSource(hit: ThreadSearchContentHit): SidebarSearchLine["source"] {
+  if (hit.imported === true) return "Imported";
+  if (hit.field === "tool") return "Tool output";
+  if (hit.field === "canvas") return "Canvas";
+  return undefined;
+}
+
+/** The first words the host marked, which Find then looks for in the thread. */
+function firstMarkedRun(hit: ThreadSearchContentHit): string | undefined {
+  const range = hit.matchRanges?.[0];
+  if (range === undefined) return undefined;
+  const text = hit.snippet.slice(range.start, range.end).trim();
+  return text === "" ? undefined : text;
 }

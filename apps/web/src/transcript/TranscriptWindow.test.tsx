@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TranscriptWindow } from "./TranscriptWindow";
 import { TurnActivityRows } from "./TurnActivityRows";
 import { ReplyDetailContext } from "./replyDetail";
+import { TranscriptFindSeedContext } from "./transcriptFindSeed";
 
 // Indexing a 1,000-row history takes about 3 s on a loaded laptop and went past
 // 5 s on merge-queue runners, failing tests that only check Find completes.
@@ -436,6 +437,59 @@ describe("TranscriptWindow", () => {
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     expect(screen.getByText("111 of 111")).toBeInTheDocument();
+  });
+
+  it("opens a result at its turn with the matched words found", async () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    render(
+      <TranscriptFindSeedContext value="Row 5">
+        <TranscriptWindow
+          itemKey={(item: Row) => item.id}
+          items={rows(100)}
+          listLabel="Transcript"
+          renderItem={(item) => <button type="button">{item.label}</button>}
+          restoreKey="thread-a"
+          revealKey="row-50"
+        />
+      </TranscriptFindSeedContext>,
+    );
+
+    const input = await screen.findByRole("textbox", { name: "Find in thread" });
+    expect(input).toHaveValue("Row 5");
+    // Row 5 and rows 50 to 59 match; the current match is the first one in the
+    // revealed turn, not the first in the thread, so the reader stays there.
+    expect(
+      await screen.findByText("2 of 11", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+    ).toBeInTheDocument();
+    // The person is still typing in the search that opened the thread.
+    expect(field).toHaveFocus();
+    field.remove();
+  });
+
+  it("opens Find again when the same result is opened after Find was closed", async () => {
+    const opened = (revealKey: string | undefined) => (
+      <TranscriptFindSeedContext value={revealKey === undefined ? undefined : "Row 5"}>
+        <TranscriptWindow
+          itemKey={(item: Row) => item.id}
+          items={rows(100)}
+          listLabel="Transcript"
+          renderItem={(item) => <button type="button">{item.label}</button>}
+          restoreKey="thread-a"
+          {...(revealKey === undefined ? {} : { revealKey })}
+        />
+      </TranscriptFindSeedContext>
+    );
+    const { rerender } = render(opened("row-50"));
+    await screen.findByRole("textbox", { name: "Find in thread" });
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    // The owner spends the jump once the turn is shown.
+    rerender(opened(undefined));
+    expect(screen.queryByRole("textbox", { name: "Find in thread" })).not.toBeInTheDocument();
+
+    rerender(opened("row-50"));
+    expect(await screen.findByRole("textbox", { name: "Find in thread" })).toHaveValue("Row 5");
   });
 
   it("says when nothing matches and keeps rows windowed on close", async () => {
