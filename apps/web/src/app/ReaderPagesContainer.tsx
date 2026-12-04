@@ -27,6 +27,10 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
+import type { ContinueCards } from "../code/useContinueCards";
+import type { HomePageProps, HomeThreadStart } from "../home/HomePage";
+import type { HomeLinearIssueRow } from "../home/useStartListRows";
+import type { HomeStartModel } from "../shell/HomeStart";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
@@ -58,6 +62,8 @@ export interface ReaderPagesContainerProps {
     | "openCodeThread"
     | "openDesignStudio"
     | "openDraftInActiveProject"
+    | "openDraftThread"
+    | "openInbox"
     | "openLinkedProjectPullRequestThread"
     | "openProjectPullRequestChat"
     | "openProject"
@@ -67,6 +73,7 @@ export interface ReaderPagesContainerProps {
     | "openSubagentRequest"
     | "openThreadBoard"
     | "openWorkThread"
+    | "resetNewTaskDraft"
     | "selectChatThread"
     | "startNewThreadDraft"
     | "selectCodeThread"
@@ -87,10 +94,15 @@ export interface ReaderPagesContainerProps {
     | "setCodeAgentDefaultBranchPush"
     | "setCodeIssueUpdates"
     | "setCodePullRequestsOpen"
+    | "setDraftError"
+    | "setDraftPendingMessage"
+    | "setDraftProjectSelection"
     | "setGithubIssuesOpen"
     | "setImageLibraryOpen"
     | "setInboxOpen"
     | "setLinearIssuesOpen"
+    | "setPendingCreateFrom"
+    | "setPendingDraftPrompt"
     | "setPendingIssue"
     | "setProjectsListOpen"
     | "setRailPlaceholder"
@@ -131,6 +143,24 @@ export interface ReaderPagesContainerProps {
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */
   readonly githubViewerLogin?: string;
   readonly githubIssuesReadAvailable: boolean;
+  /** Whether the person has the bundled GitHub plugin switched on; Home lists from it only then. */
+  readonly githubPluginEffective: boolean;
+  /** Home's page is open: what waits and what works, in Work and Code. */
+  readonly homeOpen: boolean;
+  /** Home's cards for the active mode, and the person's choices over them. */
+  readonly homeStart?: HomeStartModel;
+  /** The threads Code's Home lists to continue, read above the page so it does not restart the read. */
+  readonly continueCards: ContinueCards;
+  /** The Linear issues assigned to the person, read for Home without marking the Inbox's rows seen. */
+  readonly loadHomeAssignedLinearIssues: () => Promise<{
+    readonly rows: ReadonlyArray<HomeLinearIssueRow>;
+  }>;
+  /** Open Linear issues nobody is assigned, for Home. */
+  readonly loadOpenLinearIssues: () => Promise<{
+    readonly rows: ReadonlyArray<HomeLinearIssueRow>;
+  }>;
+  /** Whether the person has the bundled Linear plugin switched on. */
+  readonly linearPluginEffective: boolean;
   readonly hostBridge?: OctantHostBridge;
   readonly imageLibraryOpen: boolean;
   readonly imageProfiles: WorkspaceRailLayersProps["imageProfiles"];
@@ -212,7 +242,14 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     githubClient,
     githubIssuesOpen,
     githubIssuesReadAvailable,
+    githubPluginEffective,
     githubViewerLogin,
+    homeOpen,
+    homeStart,
+    continueCards,
+    loadHomeAssignedLinearIssues,
+    loadOpenLinearIssues,
+    linearPluginEffective,
     imageLibraryOpen,
     imageProfiles,
     inboxAttentionItems,
@@ -510,6 +547,98 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   // The pull-request destination reads a pull request beside its list. It is
   // the dock review's loader and commands on a query the page itself holds, so
   // nothing here widens what a pull request lets the person do.
+  const homeProjectNames = useMemo(
+    () => new Map(codeBoardProjects.map((project) => [String(project.id), project.name])),
+    [codeBoardProjects],
+  );
+  const homeCodeProjects = useMemo(
+    () =>
+      allProjects.filter(
+        (project): project is Extract<typeof project, { readonly type: "code" }> =>
+          project.type === "code" &&
+          project.lifecycle === "active" &&
+          availabilityByProject.get(project.id)?.status !== "unavailable",
+      ),
+    [allProjects, availabilityByProject],
+  );
+  const homePage = useMemo((): HomePageProps | undefined => {
+    if (!homeOpen || activeMode === "chat") return undefined;
+    // A row hands its work to a clean New thread draft, as Start a fix does:
+    // the issue to attach, or the words with their Create from and Project.
+    // Nothing is sent; the person reads it over and sends it.
+    const startThread = (start: HomeThreadStart) => {
+      // A pull request's review carries no Create from: one left from an
+      // earlier pick sent the review off with an unrelated issue attached.
+      actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
+      actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
+      if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
+      const projectId = start.kind === "prompt" ? start.projectId : undefined;
+      if (projectId === undefined) {
+        actions.openDraftInActiveProject("code");
+        return;
+      }
+      actions.closeWorkspaceReaders();
+      actions.setDraftError(undefined);
+      actions.setDraftPendingMessage(undefined);
+      actions.resetNewTaskDraft("code");
+      actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+      void actions.openDraftThread("code", projectId);
+    };
+    return {
+      mode: activeMode,
+      model: homeStart ?? EMPTY_HOME,
+      cacheScope: ["home", activeMode, serverUrl].join("|"),
+      rows:
+        activeMode === "code"
+          ? {
+              ...(githubPluginEffective ? { githubClient } : {}),
+              ...(linearPluginEffective
+                ? {
+                    loadAssignedLinearIssues: loadHomeAssignedLinearIssues,
+                    loadOpenLinearIssues,
+                  }
+                : {}),
+              continueCards,
+              projectNames: homeProjectNames,
+              codeProjects: homeCodeProjects,
+              onOpenThread: (target) => {
+                const thread = codeThreads?.find(
+                  (candidate) => String(candidate.id) === String(target.threadId),
+                );
+                void actions.openCodeThread(
+                  target.threadId,
+                  thread?.title ?? "Code thread",
+                  undefined,
+                  target.projectId,
+                );
+              },
+              onOpenInbox: actions.openInbox,
+              onOpenIssues: () => {
+                actions.closeWorkspaceReaders();
+                actions.setGithubIssuesOpen(true);
+              },
+            }
+          : {},
+      onStartThread: startThread,
+      onClose: actions.closeWorkspaceReaders,
+    };
+  }, [
+    actions,
+    activeMode,
+    codeThreads,
+    continueCards,
+    githubClient,
+    githubPluginEffective,
+    homeCodeProjects,
+    homeOpen,
+    homeProjectNames,
+    homeStart,
+    linearPluginEffective,
+    loadHomeAssignedLinearIssues,
+    loadOpenLinearIssues,
+    serverUrl,
+  ]);
+
   const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
     const query = {
       projectId: row.projectId,
@@ -585,6 +714,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ) : null}
       <WorkspaceRailLayers
         {...(railPlaceholder === undefined ? {} : { railPlaceholder })}
+        {...(homePage === undefined ? {} : { homePage })}
         onDismissRailPlaceholder={() => actions.setRailPlaceholder(undefined)}
         inboxOpen={inboxOpen}
         {...(todosPage === undefined ? {} : { todosPage })}
@@ -897,3 +1027,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
  * One array, so a read is not redone per render.
  */
 const DECISION_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+
+/** Home with no cards to show, for a window whose card model has not been built. */
+const EMPTY_HOME: HomeStartModel = {
+  cards: [],
+  cardCustomization: { order: [], visibility: [] },
+  onCardCustomizationChange: () => {},
+};

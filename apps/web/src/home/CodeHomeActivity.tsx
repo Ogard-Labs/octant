@@ -70,6 +70,13 @@ export interface CodeHomeActivityProps {
   readonly onOpenExternal?: ((url: string) => void) | undefined;
   /** Overrides the locale's week start; absent reads the client's own. */
   readonly weekStartsOn?: number;
+  /**
+   * The timeframe and Refresh stand in Home's own header, so the panel's bar
+   * keeps only its title and Customize activity.
+   */
+  readonly timeframeInPageHeader?: boolean;
+  /** Counts the page's Refreshes; each one re-reads every card, keeping its answer up. */
+  readonly refreshCount?: number;
 }
 
 interface ActivityCardMeta {
@@ -286,7 +293,9 @@ export function CodeHomeActivity(props: CodeHomeActivityProps) {
   const timeZone = useMemo(() => clientTimeZone(), []);
   const localeWeekStart = useMemo(() => localeWeekStartsOn(), []);
   const weekStartsOn = props.weekStartsOn ?? localeWeekStart;
-  const [epoch, setEpoch] = useState(0);
+  const [ownEpoch, setEpoch] = useState(0);
+  // The panel's own Refresh and the page's both count as one explicit refresh.
+  const epoch = ownEpoch + (props.refreshCount ?? 0);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   // One clock snapshot per mount, choices change and explicit refresh: every
   // card resolves against the same "now" so their windows cannot disagree.
@@ -352,17 +361,21 @@ export function CodeHomeActivity(props: CodeHomeActivityProps) {
         <h2 className="home-list__title code-home-activity__title" id={titleId}>
           Activity
         </h2>
-        <ActivityRangeField
-          label="Activity timeframe"
-          onChange={(range) => writeActivity({ ...activity, sharedRange: range })}
-          resolve={resolve}
-          value={activity.sharedRange}
-        />
-        <IconButton
-          icon={RefreshCw}
-          label="Refresh activity"
-          onClick={() => setEpoch((current) => current + 1)}
-        />
+        {props.timeframeInPageHeader === true ? null : (
+          <>
+            <ActivityRangeField
+              label="Activity timeframe"
+              onChange={(range) => writeActivity({ ...activity, sharedRange: range })}
+              resolve={resolve}
+              value={activity.sharedRange}
+            />
+            <IconButton
+              icon={RefreshCw}
+              label="Refresh activity"
+              onClick={() => setEpoch((current) => current + 1)}
+            />
+          </>
+        )}
         <IconButton
           icon={Ellipsis}
           label="Customize activity"
@@ -401,6 +414,41 @@ export function CodeHomeActivity(props: CodeHomeActivityProps) {
         ) : null}
       </OctantDialogPresence>
     </section>
+  );
+}
+
+/**
+ * The activity timeframe on its own, for Home's header: the same field and the
+ * same stored choice the panel's bar holds when it stands alone.
+ */
+export function ActivityTimeframeField(props: {
+  readonly customization: HomeCardCustomization;
+  readonly onCustomizationChange: (next: HomeCardCustomization) => void;
+  /** Overrides the locale's week start; absent reads the client's own. */
+  readonly weekStartsOn?: number;
+}) {
+  const activity = props.customization.activity ?? DEFAULT_HOME_ACTIVITY;
+  const timeZone = useMemo(() => clientTimeZone(), []);
+  const localeWeekStart = useMemo(() => localeWeekStartsOn(), []);
+  const weekStartsOn = props.weekStartsOn ?? localeWeekStart;
+  const resolve = useMemo(
+    () =>
+      (range: ActivityRangeChoice): ActivityRangeResult =>
+        resolveActivityRange({ range, nowMs: Date.now(), timeZone, weekStartsOn }),
+    [timeZone, weekStartsOn],
+  );
+  return (
+    <ActivityRangeField
+      label="Activity timeframe"
+      onChange={(range) =>
+        props.onCustomizationChange({
+          ...props.customization,
+          activity: { ...activity, sharedRange: range },
+        })
+      }
+      resolve={resolve}
+      value={activity.sharedRange}
+    />
   );
 }
 

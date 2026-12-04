@@ -36,7 +36,6 @@ export function createHandoversCard(source: HandoversCardSource): HomeGridCardDe
     icon: GitBranchPlus,
     defaultOn: true,
     available: source.client !== undefined,
-    hideWhenEmpty: true,
     emptyLabel: "No handovers.",
     useContent: () => useHandoversContent(source),
   };

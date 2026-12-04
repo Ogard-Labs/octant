@@ -210,8 +210,8 @@ const CODE_SUGGESTION_LABELS = [
  * its heading and the shared composer frame the same way the shell does, with
  * a plain text message field and no host behind it. With `commands`, a "/" is
  * typed and the command menu is open over the page. With `cards`, Home's cards
- * stand under the suggestions, for the scenes that show their frost over a
- * ground.
+ * stand under the suggestions, for the scenes that show how a card reads over
+ * a ground.
  */
 function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolean }) {
   const groups = modelPickerGroups();

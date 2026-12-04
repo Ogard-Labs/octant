@@ -36,6 +36,7 @@ import {
   createNewTaskDrafts,
   discardNewTaskDraftForPane,
   NewTaskDraftsContext,
+  type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
 import type { ComposerStashTodo } from "./composer/composerStashDraft";
 import { StreamRepliesContext } from "./transcript/streamReplies";
@@ -1365,9 +1366,15 @@ function LaunchedShell(
   // moving between modes keeps the page; its list follows the active mode's
   // To review count.
   const [reviewOpen, setReviewOpen] = useState(false);
+  // Home is a page of Work and Code, opened over the workspace like the pages
+  // above, so New thread's unsent text waits under it. Chat's Home stays its
+  // welcome, so the page is never open there.
+  const [homeRequested, setHomeOpen] = useState(false);
   const [projectsListOpen, setProjectsListOpen] = useState(false);
   const [githubIssuesOpen, setGithubIssuesOpen] = useState(false);
   const [pendingIssue, setPendingIssue] = useState<RepositoryIssueRow>();
+  // A Linear issue a row on Home handed to New thread with its words.
+  const [pendingCreateFrom, setPendingCreateFrom] = useState<NewTaskCreateFromSelection>();
   // A Canvas plan task handed to a new thread: the draft opens with it written
   // in, and the person sends it like any new thread.
   const [pendingDraftPrompt, setPendingDraftPrompt] = useState<string>();
@@ -1806,6 +1813,12 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
+  const homeOpen = homeRequested && activeMode !== "chat";
+  // However the window reached Chat (its mode switch, Back, a Chat thread), the
+  // page closes rather than waiting to reappear on the way back to Work.
+  useEffect(() => {
+    if (activeMode === "chat") setHomeOpen(false);
+  }, [activeMode]);
   useNewThreadShortcut(() => startNewThreadDraft(activeMode));
   // Opening a Chat or Work thread from anywhere also counts as using that kind.
   useEffect(() => {
@@ -3392,6 +3405,7 @@ function LaunchedShell(
     automationCenterOpen && (activeMode === "code" || activeMode === "work");
   const agentsCenterVisible = agentsCenterOpen;
   const workspaceHidden =
+    homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
     codeBoardOpen ||
@@ -6839,6 +6853,7 @@ function LaunchedShell(
           )?.surface.id ?? "",
         ),
     searchOpen,
+    homeOpen,
     projectsListOpen,
     selectedProjectTabId ?? "",
     inboxOpen,
@@ -7134,6 +7149,7 @@ function LaunchedShell(
       setPendingDraftBranch,
       setPendingDraftPrompt,
       setPendingIssue,
+      setPendingCreateFrom,
       setPendingUsageFilter,
       setPreviewBottomPanelHeight,
       setPreviewContextWidth,
@@ -7308,6 +7324,7 @@ function LaunchedShell(
   // is up the dock steps aside so the page gets the pane. With the dock kept
   // open the Board's four columns squeezed to about 90px each.
   const readerOpen =
+    homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
     inboxOpen ||
@@ -7326,6 +7343,7 @@ function LaunchedShell(
   // Names the open reader, so a failed reader boundary clears when the sidebar
   // switches readers: that switch never renders with none open.
   const readerKey = [
+    homeOpen,
     projectsListOpen,
     railPlaceholder !== undefined,
     inboxOpen,
@@ -7479,13 +7497,16 @@ function LaunchedShell(
           },
     [actions, dockReferences, dockStatesByThread, dockToolButtons, isNarrow],
   );
+  // Work's and Code's Home is its page; Chat's is still its welcome.
   const homeActive =
-    !readerOpen &&
-    controller.workspace !== undefined &&
-    findWorkspacePane(
-      controller.workspace.layouts[activeMode],
-      controller.workspace.activePaneIds[activeMode],
-    )?.surface.kind === "welcome";
+    homeOpen ||
+    (activeMode === "chat" &&
+      !readerOpen &&
+      controller.workspace !== undefined &&
+      findWorkspacePane(
+        controller.workspace.layouts[activeMode],
+        controller.workspace.activePaneIds[activeMode],
+      )?.surface.kind === "welcome");
   const projectsDestinationActive =
     projectsListOpen || (selectedProjectTabId !== undefined && !readerOpen);
   const activeSidebarDestination: SidebarNavigationDescriptorId | undefined =
@@ -7553,13 +7574,15 @@ function LaunchedShell(
     }
     if (frontDraft !== start.draft || activeMode !== start.mode) setTodoStart(undefined);
   }, [frontPlace, todoStart]);
-  // Review and the archive are reader pages too, opened from elsewhere than the
-  // sidebar; without their own place, Back skipped straight past them.
-  const historyPage: WindowPage | undefined = reviewOpen
-    ? "review"
-    : archiveOpen
-      ? "archive"
-      : activeSidebarDestination;
+  // Home, Review and the archive are reader pages too, opened from elsewhere
+  // than the sidebar; without their own place, Back skipped straight past them.
+  const historyPage: WindowPage | undefined = homeOpen
+    ? "home"
+    : reviewOpen
+      ? "review"
+      : archiveOpen
+        ? "archive"
+        : activeSidebarDestination;
   const currentWindowPlace = useMemo<WindowPlace | undefined>(
     () =>
       historyPage !== undefined
@@ -7612,6 +7635,10 @@ function LaunchedShell(
     if (place.kind === "page") {
       const open = windowPageOpeners()[place.destination];
       if (open === undefined) return false;
+      // Not every opener closes the page in front (the Board's and the issue
+      // lists' do not), and a step back from Home to one of them left Home
+      // drawn over it.
+      closeWorkspaceReaders();
       open();
       return true;
     }
@@ -7811,6 +7838,7 @@ function LaunchedShell(
   const visibleComputerUseSessions =
     controller.settingsOpen ||
     zen.active ||
+    homeOpen ||
     railPlaceholder !== undefined ||
     codeBoardOpen ||
     codePullRequestsOpen ||
@@ -8182,6 +8210,7 @@ function LaunchedShell(
   /** The pages back and forward can return to, by the destination that opens them. */
   function windowPageOpeners(): Partial<Record<WindowPage, () => void>> {
     return {
+      home: openHome,
       review: openReview,
       archive: openArchive,
       inbox: openInbox,
@@ -8205,6 +8234,7 @@ function LaunchedShell(
    * invisibly behind it.
    */
   function closeWorkspaceReaders() {
+    setHomeOpen(false);
     setProjectsListOpen(false);
     setRailPlaceholder(undefined);
     setAutomationCenterOpen(false);
@@ -8558,12 +8588,17 @@ function LaunchedShell(
     }
   }
 
-  // Home puts the active pane back on its mode's start screen — Code Home in
-  // Code — after a reader, a thread, or Settings took it. Nothing else led
-  // back once a person left it. A New task draft shares the start screen's
-  // composer scope, so its unsent text comes back with it.
+  // Home in Work and Code is its own page over the workspace: what waits and
+  // what works, with no composer. New thread is a different screen, and its
+  // unsent text waits under the page for Back. Chat's Home is still its
+  // welcome, which Home puts back on the active pane after a reader, a thread
+  // or Settings took it.
   function openHome() {
     closeWorkspaceReaders();
+    if (activeMode !== "chat") {
+      setHomeOpen(true);
+      return;
+    }
     const workspace = controller.workspace;
     if (workspace === undefined) return;
     const paneId = workspace.activePaneIds[activeMode];
@@ -10538,7 +10573,11 @@ function LaunchedShell(
                 <div className="primary-workspace-layer">
                   {readerOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
-                      <Suspense fallback={<SurfaceLoading label="Opening page" />}>
+                      <Suspense
+                        fallback={
+                          <SurfaceLoading label={homeOpen ? "Opening Home" : "Opening page"} />
+                        }
+                      >
                         <ReaderPagesContainer
                           actions={actions}
                           activeMode={activeMode}
@@ -10569,6 +10608,13 @@ function LaunchedShell(
                           githubClient={githubClient}
                           githubIssuesOpen={githubIssuesOpen}
                           githubIssuesReadAvailable={githubIssuesReadAvailable}
+                          githubPluginEffective={githubPluginEffective}
+                          homeOpen={homeOpen}
+                          {...(homeStart === undefined ? {} : { homeStart })}
+                          continueCards={continueCards}
+                          loadHomeAssignedLinearIssues={loadAssignedLinearIssues}
+                          loadOpenLinearIssues={loadOpenLinearIssues}
+                          linearPluginEffective={linearPluginEffective}
                           {...(githubPullRequestCapability.login === undefined
                             ? {}
                             : { githubViewerLogin: githubPullRequestCapability.login })}
@@ -10635,7 +10681,6 @@ function LaunchedShell(
                       chatController={chatController}
                       chatReadCursorStore={chatReadCursorStore}
                       clients={launchedClients}
-                      codeBoardProjects={codeBoardProjects}
                       {...(workSettings.settings?.defaultStrict === true
                         ? { workDefaultStrict: true }
                         : {})}
@@ -10647,7 +10692,6 @@ function LaunchedShell(
                       composerCompaction={composerCompaction}
                       contextController={contextController}
                       contextSubject={contextSubject}
-                      continueCards={continueCards}
                       canOpenCrossContextInNewWindow={controller.canOpenCrossContextInNewWindow}
                       contentTabs={controller.contentTabs}
                       crossContextOffer={controller.crossContextOffer}
@@ -10683,7 +10727,6 @@ function LaunchedShell(
                       environmentNames={environmentNames}
                       githubClient={githubClient}
                       hidden={workspaceHidden}
-                      {...(homeStart === undefined ? {} : { homeStart })}
                       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                       hosts={hosts}
                       {...(imageGenerationProfiles === undefined
@@ -10694,8 +10737,6 @@ function LaunchedShell(
                         ? {}
                         : { lastSelectedHealthyHostId })}
                       linearClient={linearClient}
-                      loadAssignedLinearIssues={loadAssignedLinearIssues}
-                      loadOpenLinearIssues={loadOpenLinearIssues}
                       machineChanges={machineChanges}
                       navigation={navigationModel}
                       threadsNeedingYou={threadsNeedingYouCount}
@@ -10738,6 +10779,7 @@ function LaunchedShell(
                             },
                           })}
                       {...(pendingIssue === undefined ? {} : { pendingIssue })}
+                      {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
                       presentedLayout={controller.presentedLayout}
                       activeProject={projectController.activeProject}
                       allProjects={projectController.allProjects}

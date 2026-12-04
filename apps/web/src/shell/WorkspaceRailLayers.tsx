@@ -41,6 +41,12 @@ import type { ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import { HomeLoading } from "../home/HomeLoading";
+import type { HomePageProps } from "../home/HomePage";
+
+const HomePage = lazy(() =>
+  import("../home/HomePage").then((module) => ({ default: module.HomePage })),
+);
 
 const ArchiveView = lazy(() =>
   import("./ArchiveView").then((module) => ({ default: module.ArchiveView })),
@@ -94,6 +100,8 @@ const WorkThreadBoard = lazy(() =>
 
 export interface WorkspaceRailLayersProps {
   readonly railPlaceholder?: { readonly title: string; readonly message: string };
+  /** Home, present while its page is open. */
+  readonly homePage?: HomePageProps;
   readonly onDismissRailPlaceholder: () => void;
   readonly codeBoardOpen: boolean;
   /** Off when the Board plugin is switched off: neither board layer renders. */
@@ -224,6 +232,15 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
             state="neutral"
             title={props.railPlaceholder.title}
           />
+        </div>
+      )}
+      {props.homePage === undefined ? null : (
+        <div className="inbox-layer">
+          {/* Home's own outline while its page loads, not a generic one: the
+              title, date and list sections stand where the page puts them. */}
+          <Suspense fallback={<HomeLoading />}>
+            <HomePage key={props.homePage.mode} {...props.homePage} />
+          </Suspense>
         </div>
       )}
       {props.inboxOpen ? (

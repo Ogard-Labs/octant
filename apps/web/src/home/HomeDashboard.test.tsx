@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("the start-screen card area", () => {
-  it("waits for the frame after the composer paints before it reads or shows anything", () => {
+  it("draws the card area and reads its cards on the first frame, waiting for no paint", () => {
     const pending: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       pending.push(callback);
@@ -78,23 +78,15 @@ describe("the start-screen card area", () => {
     const read = vi.fn((): HomeCardContent => ({ status: "ready", count: 1, body: <p>rows</p> }));
 
     render(
-      <>
-        <textarea aria-label="Message" />
-        <HomeDashboard
-          cards={[card("one", { useContent: read })]}
-          customization={{ order: [], visibility: [] }}
-          onCustomizationChange={vi.fn()}
-        />
-      </>,
+      <HomeDashboard
+        cards={[card("one", { useContent: read })]}
+        customization={{ order: [], visibility: [] }}
+        onCustomizationChange={vi.fn()}
+      />,
     );
 
-    expect(screen.getByRole("textbox", { name: "Message" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
-    expect(read).not.toHaveBeenCalled();
-
-    act(() => pending.forEach((callback) => callback(0)));
-
     expect(screen.getByRole("region", { name: "Home cards" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "one" })).toBeInTheDocument();
     expect(read).toHaveBeenCalled();
   });
 
@@ -119,22 +111,6 @@ describe("the start-screen card area", () => {
     expect(within(one).getByText("one is quiet.")).toBeInTheDocument();
     expect(within(one).queryByText("no")).toBeNull();
     expect(one.querySelector(".home-card__count")).toBeNull();
-  });
-
-  it("drops a card that hides when empty instead of showing its line", async () => {
-    render(
-      <Harness
-        cards={[
-          card("one"),
-          card("quiet", {
-            hideWhenEmpty: true,
-            useContent: () => ({ status: "ready", count: 0, body: null }),
-          }),
-        ]}
-      />,
-    );
-    await screen.findByRole("region", { name: "one" });
-    expect(screen.queryByRole("region", { name: "quiet" })).toBeNull();
   });
 
   it("keeps the place of a card that is still loading with one quiet line", async () => {
@@ -311,9 +287,7 @@ describe("the start-screen list", () => {
 
   it("says one quiet line with a next step when every section is empty", async () => {
     render(<Harness cards={[listCard("mine", () => ({ status: "ready", rows: [] }))]} />);
-    expect(
-      await screen.findByText("Nothing waiting on you. Start a thread above."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 

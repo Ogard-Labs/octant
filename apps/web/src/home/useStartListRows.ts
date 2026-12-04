@@ -1,5 +1,6 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
+  CodeBoardCard,
   CodeThreadId,
   GithubAssignedWorkItem,
   LinearIssueRow,
@@ -7,17 +8,10 @@ import type {
 } from "@octant/contracts";
 import { useEffect, useMemo, useState } from "react";
 import type { ContinueCards } from "../code/useContinueCards";
+import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import type { HomeListRead } from "./homeCards";
-import { threadListId, type HomeListRow } from "./homeListModel";
-import {
-  assignedGithubListRow,
-  assignedLinearListRow,
-  continueBadge,
-  continueListRow,
-  openIssueListRow,
-  openLinearListRow,
-  type HomeLinearIssueRow,
-} from "./homeListRows";
+import type { HomeListRow, HomeListSectionId, HomeListTone } from "./homeListModel";
+import { pullRequestListId, threadListId } from "./homeListRows";
 import {
   DEFAULT_ISSUE_SORT,
   readIssuesAcrossRepositories,
@@ -30,7 +24,176 @@ import {
  * of threads, can add to the list: what is assigned to the person and the
  * threads worth picking back up. They are not cards in the registry, so
  * Customize does not list them, and they read when the screen mounts.
+ *
+ * Their row builders live here rather than with the cards' in homeListRows:
+ * the cards are built with the window, so what they import is start-up code,
+ * and these load only with Home's page.
  */
+
+/** What an assigned GitHub item is, as a row under the section it belongs to. */
+export function assignedGithubListRow(
+  item: GithubAssignedWorkItem,
+  now: number,
+  onOpen: () => void,
+): HomeListRow {
+  const section: HomeListSectionId =
+    item.category === "pull-request" ? "your-pull-requests" : "needs-you";
+  const reference = [item.name, `#${String(item.number)}`];
+  const age = compactRelativeTimeLabel(item.updatedAt, now);
+  if (item.category === "issue") {
+    return {
+      id: `issue:${item.owner.toLowerCase()}/${item.name.toLowerCase()}#${String(item.number)}`,
+      section,
+      glyph: "issue",
+      tone: "neutral",
+      label: "Assigned issue",
+      title: item.title,
+      meta: [...reference, age],
+      at: item.updatedAt,
+      onOpen,
+    };
+  }
+  return {
+    id: pullRequestListId(item.owner, item.name, item.number),
+    section,
+    glyph: "pull-request",
+    tone: "neutral",
+    label: item.category === "review-request" ? "Review requested" : "Open",
+    title: item.title,
+    meta: [...reference, ...(item.category === "review-request" ? [item.author] : []), age],
+    at: item.updatedAt,
+    onOpen,
+  };
+}
+
+export type HomeLinearIssueRow = LinearIssueRow & {
+  readonly accountRef?: string;
+  readonly workspaceLabel?: string;
+  readonly isLegacyAccount?: boolean;
+};
+
+export function assignedLinearListRow(row: HomeLinearIssueRow, onOpen: (() => void) | undefined) {
+  return {
+    id:
+      row.accountRef === undefined
+        ? `linear:${String(row.id)}`
+        : `linear:${row.accountRef}:${String(row.id)}`,
+    section: "needs-you",
+    glyph: "issue",
+    tone: "neutral",
+    label: "Assigned issue",
+    title: row.title,
+    meta: [
+      ...(row.workspaceLabel === undefined ? [] : [row.workspaceLabel]),
+      row.identifier,
+      row.state.name,
+    ],
+    ...(onOpen === undefined ? {} : { onOpen }),
+  } satisfies HomeListRow;
+}
+
+export interface ContinueBadge {
+  readonly label: string;
+  readonly tone: "running" | "done" | "open" | "waiting" | "quiet";
+  readonly detail?: string;
+}
+
+/**
+ * The badge names the thread's own state: running beats the board status.
+ * The pull request is a fact beside the branch, not the badge, so a merged
+ * thread and a merged pull request read as two things. Changed lines ride
+ * along when the checkout has any.
+ */
+export function continueBadge(card: CodeBoardCard): ContinueBadge {
+  const detail =
+    card.changedFiles.kind === "observed" &&
+    (card.changedFiles.insertions > 0 || card.changedFiles.deletions > 0)
+      ? `+${String(card.changedFiles.insertions)} −${String(card.changedFiles.deletions)}`
+      : undefined;
+  const withDetail = (badge: Omit<ContinueBadge, "detail">): ContinueBadge =>
+    detail === undefined ? badge : { ...badge, detail };
+  if (card.executing) return withDetail({ label: "Running", tone: "running" });
+  switch (card.status) {
+    case "done":
+      return withDetail({ label: "Done", tone: "done" });
+    case "waiting":
+      return withDetail({ label: "Waiting", tone: "waiting" });
+    case "in-progress":
+      return withDetail({ label: "In progress", tone: "open" });
+    case "ready":
+      return withDetail({ label: "Ready", tone: "quiet" });
+  }
+}
+
+const CONTINUE_TONES = {
+  running: "running",
+  done: "positive",
+  waiting: "warning",
+  open: "neutral",
+  quiet: "neutral",
+} as const satisfies Readonly<Record<string, HomeListTone>>;
+
+/** A thread worth picking back up, with where it stands at the title's edge. */
+export function continueListRow(input: {
+  readonly card: CodeBoardCard;
+  readonly badge: ContinueBadge;
+  readonly projectName: string | undefined;
+  readonly now: number;
+  readonly onOpen: (() => void) | undefined;
+}): HomeListRow {
+  const { card } = input;
+  const branch =
+    card.worktree.kind === "available" && card.worktree.head.kind === "branch"
+      ? card.worktree.head.name
+      : "";
+  const at = card.lastMeaningfulActivityAt;
+  return {
+    id: threadListId(String(card.threadId)),
+    section: "continue",
+    glyph: "thread",
+    tone: CONTINUE_TONES[input.badge.tone],
+    label: input.badge.label,
+    title: card.title,
+    meta: [
+      input.projectName ?? "",
+      branch,
+      at === null ? "" : compactRelativeTimeLabel(at, input.now),
+    ],
+    ...(at === null ? {} : { at }),
+    trailing: input.badge.label,
+    ...(input.onOpen === undefined ? {} : { onOpen: input.onOpen }),
+  };
+}
+
+/** An open issue nobody has taken; picking it starts a thread from it. */
+export function openIssueListRow(
+  row: RepositoryIssueRow,
+  now: number,
+  onOpen: () => void,
+): HomeListRow {
+  return {
+    id: `issue:${row.owner.toLowerCase()}/${row.name.toLowerCase()}#${String(row.number)}`,
+    section: "open-issues",
+    glyph: "issue",
+    tone: "neutral",
+    label: "Open issue",
+    title: row.title,
+    meta: [row.name, `#${String(row.number)}`, compactRelativeTimeLabel(row.updatedAt, now)],
+    at: row.updatedAt,
+    onOpen,
+  };
+}
+
+export function openLinearListRow(
+  row: HomeLinearIssueRow,
+  onOpen: (() => void) | undefined,
+): HomeListRow {
+  return {
+    ...assignedLinearListRow(row, onOpen),
+    section: "open-issues",
+    label: "Open issue",
+  };
+}
 
 type AssignedRead =
   | { readonly kind: "loading" }

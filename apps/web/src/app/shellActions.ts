@@ -38,6 +38,7 @@ import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { ThreadRestRow } from "./threadRestRowActions";
+import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
@@ -359,6 +360,8 @@ export type ShellActions = {
   readonly setPendingDraftBranch: Dispatch<SetStateAction<string | undefined>>;
   readonly setPendingDraftPrompt: Dispatch<SetStateAction<string | undefined>>;
   readonly setPendingIssue: Dispatch<SetStateAction<RepositoryIssueRow | undefined>>;
+  /** A Create from that Home handed to New thread with its words: a Linear issue. */
+  readonly setPendingCreateFrom: Dispatch<SetStateAction<NewTaskCreateFromSelection | undefined>>;
   readonly setPendingUsageFilter: Dispatch<SetStateAction<UsageQueryFilter | undefined>>;
   readonly setPreviewBottomPanelHeight: Dispatch<SetStateAction<number | undefined>>;
   readonly setPreviewContextWidth: Dispatch<SetStateAction<number | undefined>>;

@@ -39,7 +39,7 @@ export interface CiFailuresCardSource {
 /**
  * Failing checks on the person's open pull requests and the current branches
  * of Code Projects. Hidden unless the same read the Pull requests card uses
- * is allowed, and hidden when it has nothing to show.
+ * is allowed; with nothing failing it keeps its place with one quiet line.
  */
 export function createCiFailuresCard(source: CiFailuresCardSource): HomeGridCardDefinition {
   return {
@@ -48,7 +48,6 @@ export function createCiFailuresCard(source: CiFailuresCardSource): HomeGridCard
     icon: CircleX,
     defaultOn: true,
     available: source.available,
-    hideWhenEmpty: true,
     emptyLabel: "Nothing is failing.",
     useContent: () => useCiFailuresContent(source),
   };

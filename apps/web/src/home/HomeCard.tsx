@@ -9,16 +9,14 @@ import type { HomeGridCardDefinition } from "./homeCards";
  * sections use. A glass card with an icon and a heavier title inside it once
  * stood under those sections and read as a different kind of thing. The card's
  * data hook runs here, so a card that is off is never mounted and reads
- * nothing. A card that hides when empty leaves the grid instead of showing its
- * line.
+ * nothing. An empty card keeps its place with its one line, even one that
+ * would hide when empty elsewhere: on Home a card that left once its read
+ * came back empty moved every card after it (DESIGN.md principle 7).
  */
 export function HomeCard(props: { readonly definition: HomeGridCardDefinition }) {
   const { definition } = props;
   const content = definition.useContent();
   const titleId = useId();
-  if (content.status === "ready" && content.count === 0 && definition.hideWhenEmpty === true) {
-    return null;
-  }
   return (
     <section
       aria-labelledby={titleId}

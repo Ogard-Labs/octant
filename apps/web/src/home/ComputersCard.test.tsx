@@ -1,5 +1,5 @@
 import { decodeHostResourceSnapshot } from "@octant/contracts/host-resources";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HomeCard } from "./HomeCard";
@@ -344,7 +344,7 @@ describe("the Computers card", () => {
     expect(signals[0]?.aborted).toBe(true);
   });
 
-  it("leaves the grid when the only computer is this one and no agent is running", async () => {
+  it("keeps its place with one quiet line when the only computer is this one and no agent is running", async () => {
     const readResources = vi.fn(
       async (): Promise<HostResourceRead> => ({
         status: "ready",
@@ -357,15 +357,17 @@ describe("the Computers card", () => {
         readResources,
       }),
     );
-    expect(screen.queryByRole("region", { name: "Computers" })).not.toBeInTheDocument();
-    expect(screen.queryByText("This computer")).not.toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Computers" });
+    expect(
+      within(card).getByText("Only this computer, and no agent is running on it."),
+    ).toBeVisible();
     await act(async () => {
       await Promise.resolve();
     });
     expect(readResources).not.toHaveBeenCalled();
   });
 
-  it("stays off the grid while the launch-host agent count is still landing", async () => {
+  it("draws no gauges while the launch-host agent count is still landing", async () => {
     const readResources = vi.fn(
       async (): Promise<HostResourceRead> => ({
         status: "ready",
@@ -378,7 +380,8 @@ describe("the Computers card", () => {
         readResources,
       }),
     );
-    expect(screen.queryByRole("region", { name: "Computers" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Computers" })).toBeVisible();
+    expect(screen.queryByText("This computer")).not.toBeInTheDocument();
     await act(async () => {
       await Promise.resolve();
     });
@@ -406,7 +409,7 @@ describe("the Computers card", () => {
     expect(screen.getByText("This computer")).toBeVisible();
   });
 
-  it("still lists Computers in Customize while the card is hidden", async () => {
+  it("still lists Computers in Customize while the card is turned off", async () => {
     const user = userEvent.setup();
     render(
       <HomeDashboard
@@ -417,7 +420,7 @@ describe("the Computers card", () => {
             }),
           ),
         ]}
-        customization={{ order: [], visibility: [] }}
+        customization={{ order: [], visibility: [{ id: "computers", visible: false }] }}
         onCustomizationChange={vi.fn()}
       />,
     );

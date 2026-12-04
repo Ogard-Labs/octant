@@ -97,9 +97,7 @@ describe("the Running services card", () => {
   it("draws no section while no server is running", async () => {
     const { client } = fakeClient(() => listed([]));
     renderCard(createRunningServicesCard(source(client)));
-    expect(
-      await screen.findByText("Nothing waiting on you. Start a thread above."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "In progress" })).toBeNull();
   });
 
@@ -419,9 +417,7 @@ describe("the Running services card", () => {
 
     await user.click(await screen.findByRole("button", { name: "Stop vite on port 5171" }));
 
-    expect(
-      await screen.findByText("Nothing waiting on you. Start a thread above."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
     const stop = commands.find((command) => command.kind === "stop-running-service");
     expect(stop).toBeDefined();
     expect(stop).not.toHaveProperty("confirmation");

@@ -80,9 +80,7 @@ export interface HomeCardIdentity {
 
 /** A card the grid draws: a frame around its own rows or one quiet line. */
 export interface HomeGridCardDefinition extends HomeCardIdentity {
-  /** Drop the whole card while it has nothing to say, instead of one quiet line. */
-  readonly hideWhenEmpty?: boolean;
-  /** The one quiet line an empty card shows. */
+  /** The one quiet line an empty card shows; the card keeps its place with it. */
   readonly emptyLabel: string;
   /**
    * The card's data, called as a hook by the frame, and only while the card is

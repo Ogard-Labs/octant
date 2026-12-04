@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { homeListMetaLine } from "./homeListModel";
-import { assignedGithubListRow, assignedLinearListRow, pullRequestListRow } from "./homeListRows";
+import { pullRequestListRow } from "./homeListRows";
+import { assignedGithubListRow, assignedLinearListRow } from "./useStartListRows";
 import type { PullRequestCardRow } from "./pullRequests";
 
 const NOW = Date.parse("2026-11-14T12:00:00Z");

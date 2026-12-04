@@ -76,58 +76,24 @@ describe("window glass", () => {
     expect(shell.match(/--octant-veil-surface: var\(--octant-window-surface\);/g)).toHaveLength(1);
   });
 
-  it("frosts a start screen's cards under Glass at the level's share of the coat, with no blur, and leaves the ordinary card everywhere else", () => {
+  it("draws Home's cards flat on the sheet under Glass, with nothing left that frosts a card", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
-    // The theme provider writes each level's share; the fallbacks are the
-    // dark defaults (three fifths of a 74% and a 58% coat).
-    expect(shell).toMatch(
-      /\.shell\.shell--material-translucent \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-subtle, 44%\)/,
-    );
-    expect(shell).toMatch(
-      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-strong, 35%\)/,
-    );
-    // Over Ridges, the bold scene, a card keeps two fifths more: its bands
-    // keep their strength behind the column and crossed a card at the plain
-    // share. One multiplier on the shell, so both levels and the Tint still
-    // move the card.
-    expect(shell).toMatch(/\.shell\.shell--material-translucent \{[^}]*--octant-frost-thicken: 1;/);
-    expect(shell).toContain(
-      "calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken))",
-    );
-    expect(shell).toContain(
-      "calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken))",
-    );
-    expect(shell).toMatch(
-      /\.shell\.shell--material-translucent:has\( \.app-backdrop\[data-octant-app-backdrop="pixels"\]\[data-scene="ridges"\] \) \{ --octant-frost-thicken: 1\.4; \}/,
-    );
-    // The tone is a step lighter than the float in dark, and the float's own
-    // white in light, where nothing is lighter.
-    const root = read("styles.css");
-    expect(root).toContain(
-      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-strong));",
-    );
-    expect(root).toContain("--octant-frost-tone: var(--octant-floating);");
-    // Only under Glass, and never for reduced transparency or increased
-    // contrast, the app's setting or the system's: those keep the card colour.
-    const frosted =
-      /@media \(prefers-reduced-transparency: no-preference\) \{ html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell\.shell--material-translucent \.home-dashboard \[data-slot="card"\] \{([^}]*)\}/.exec(
-        shell,
-      )?.[1] ?? "";
-    expect(frosted).toContain("background: var(--octant-frost);");
-    expect(frosted).toContain("outline-color: var(--oct-glass-stroke);");
-    expect(frosted).toContain("box-shadow: var(--octant-float-rim);");
-    // The packaged window draws no backdrop filter, so the fill is the frost.
-    expect(frosted).not.toContain("backdrop-filter");
-    // New thread's suggestions are the plain chips of every start screen,
-    // flat on the sheet: no rule frosts them.
     const surface = read("styles/surface.css").replace(/\s+/g, " ");
+    const root = read("styles.css");
+    // Home's blocks are flat lists on the sheet (maintainer decision,
+    // 2026-12-03): no rule dresses a card on Home, and no frost is defined for
+    // any other rule to ask for.
+    for (const css of [shell, surface, root]) {
+      expect(css).not.toContain('.home-dashboard [data-slot="card"]');
+      expect(css).not.toContain("--octant-frost");
+    }
+    expect(read("home/home.css")).not.toContain("--octant-frost");
+    expect(read("home/home-list.css")).not.toContain("--octant-frost");
+    // New thread's suggestions are the plain chips of every start screen,
+    // flat on the sheet.
     expect(shell).not.toContain("code-home__suggestions");
     expect(surface).toContain(".start-suggestions {");
-    for (const [, body] of surface.matchAll(/\.start-suggestions[^{]*\{([^}]*)\}/g)) {
-      expect(body).not.toContain("--octant-frost");
-    }
-    // Every card under the composer is the ordinary one in the markup, so the
-    // rule above is the only thing that dresses them.
+    // Every card on Home is the ordinary one in the markup.
     for (const component of ["HomeList.tsx", "HomeCard.tsx", "CodeHomeActivity.tsx"]) {
       expect(read(`home/${component}`)).not.toContain('variant="glass"');
     }
@@ -185,15 +151,13 @@ describe("window glass", () => {
       )?.[1] ?? "",
     ];
     // Whatever a Glass level sets on the shell, both take back. Not the inks of
-    // a thin level, which are roles and not surfaces, nor the share a bold
-    // picture thickens the frost by, which is nothing without the frost.
+    // a thin level, which are roles and not surfaces.
     const kept = [
       "--octant-text-secondary",
       "--octant-text-muted",
       "--oct-fg-2",
       "--oct-muted",
       "--oct-meta",
-      "--octant-frost-thicken",
     ];
     const glass = [
       ...flatten(shell).matchAll(
@@ -210,15 +174,13 @@ describe("window glass", () => {
       // Clearing these drops the veil and the glass line, so the sheet is its
       // opaque colour and the line is the Glass-off share mixed into it; a bar
       // takes its own step again, and a pane's veil is the sheet rather than
-      // the coat, which is the ground's colour here. Clearing the frost hands a
-      // start screen's cards the card colour back.
+      // the coat, which is the ground's colour here.
       for (const token of [
         "sheet-veil",
         "pane-line-ink",
         "pane-line-under",
         "bar-keep",
         "veil-surface",
-        "frost",
       ]) {
         expect(rule).toContain(`--octant-${token}: initial;`);
       }

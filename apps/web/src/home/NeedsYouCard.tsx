@@ -3,7 +3,7 @@ import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-reque
 import { BellRing } from "../ui/icons";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import type { HomeListCardDefinition, HomeListRead } from "./homeCards";
-import { threadListId } from "./homeListModel";
+import { threadListId } from "./homeListRows";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import {
   canAnswerWaitingAsk,

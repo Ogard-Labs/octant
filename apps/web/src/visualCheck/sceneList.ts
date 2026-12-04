@@ -173,6 +173,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // The start screen's card grid: CI failures as list rows with their action.
   { id: "home-cards", narrow: true },
+  // Home's own page: the header with its date and actions, the list, the grid
+  // and Code's Activity panel.
+  { id: "home-page", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

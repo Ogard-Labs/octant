@@ -3,11 +3,10 @@ import {
   buildHomeList,
   HOME_LIST_ROW_LIMIT,
   homeListRowLimit,
-  pullRequestListId,
-  threadListId,
   type HomeListRow,
   type HomeListSectionId,
 } from "./homeListModel";
+import { pullRequestListId, threadListId } from "./homeListRows";
 
 function row(
   id: string,

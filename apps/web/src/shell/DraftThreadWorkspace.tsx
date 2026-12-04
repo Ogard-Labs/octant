@@ -275,11 +275,17 @@ export interface DraftThreadWorkspaceProps {
   readonly todoSource?: ComposerStashTodoSource;
   readonly codeHome?: {
     /**
-     * An issue the Issues surface handed over: it fills the prompt and the
+     * An issue the Issues page or Home handed over: it fills the prompt and the
      * create-from context once, then the owner clears it.
      */
     readonly pendingIssue?: RepositoryIssueRow;
     readonly onPendingIssueConsumed?: () => void;
+    /**
+     * A Create from Home handed over with the words to start from (a Linear
+     * issue): taken once, like the issue, then the owner clears it.
+     */
+    readonly pendingCreateFrom?: NewTaskCreateFromSelection;
+    readonly onPendingCreateFromConsumed?: () => void;
   };
 }
 
@@ -396,6 +402,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     adoptIssue(pendingIssue);
     onPendingIssueConsumed?.();
   }, [pendingIssue]);
+  const pendingCreateFrom = props.codeHome?.pendingCreateFrom;
+  const onPendingCreateFromConsumed = props.codeHome?.onPendingCreateFromConsumed;
+  useEffect(() => {
+    if (pendingCreateFrom === undefined) return;
+    setCreateFromSelection(pendingCreateFrom);
+    onPendingCreateFromConsumed?.();
+  }, [pendingCreateFrom]);
   const issuesCreateAvailable = useGithubIssuesCreateAvailable(
     props.githubClient,
     props.githubPluginEnabled !== false,

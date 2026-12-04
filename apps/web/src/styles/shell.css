@@ -183,18 +183,6 @@ html[data-octant-theme-mode="light"] .shell {
   --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
-  /* A frosted pane on the glass: the frost tone at a share of the level's own
-     coat, which the theme provider writes per level (three fifths; this
-     fallback is the default dark Subtle value), so Glass and Tint move it with
-     the window. The share is multiplied once here, so a ground that needs a
-     thicker pane says so with one number and both levels still follow. */
-  --octant-frost-thicken: 1;
-  --octant-frost: color-mix(
-    in srgb,
-    var(--octant-frost-tone)
-      calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken)),
-    transparent
-  );
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"] {
@@ -211,12 +199,6 @@ html[data-octant-theme-mode="light"] .shell {
     color-mix(in srgb, var(--octant-workspace) 14%, transparent)
   );
   --octant-veil-surface: var(--octant-workspace-translucent-strong);
-  --octant-frost: color-mix(
-    in srgb,
-    var(--octant-frost-tone)
-      calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken)),
-    transparent
-  );
 }
 
 /* A destination page is read on a veil of its own where a picture runs behind
@@ -235,20 +217,6 @@ html[data-octant-theme-mode="light"] .shell {
   }
 }
 
-/* Ridges is the bold scene: its bands keep their strength behind the start
-   screen's column, where every other ground is dimmed, and at the plain share
-   they crossed a card's rows as sharp lines. Over it a pane keeps two fifths
-   more (49% at Strong and 62% at Subtle in dark), which leaves the bands as
-   soft shapes behind the glass. Drawn at 35%, 50%, 60% and 70%: 50% was the
-   least that kept the lines out of the text (maintainer request, 2026-11-30:
-   what looks best). A photo, Burst, Drift and the field of characters stay at
-   the plain share. */
-.shell.shell--material-translucent:has(
-  .app-backdrop[data-octant-app-backdrop="pixels"][data-scene="ridges"]
-) {
-  --octant-frost-thicken: 1.4;
-}
-
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
    4% ink wash let the field of characters read through the text on it, and the
    packaged window has no blur to calm it, full screen included. The card keeps
@@ -265,29 +233,6 @@ html[data-octant-desktop-window="true"]:not(
   );
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
-}
-
-/* Under Glass a start screen's cards (a list section's, a grid card's and an
-   Activity tile; Code's suggestion cards take the same fill in their own
-   rule) are frosted panes: the frost fill, the glass stroke for an edge and
-   the float's lit top line, with no blur, which the packaged window does not
-   draw. The window's glow shows through them, and Glass, Tint and
-   Reduce transparency move them with it. The dense float a grid card wore
-   (96%) was a grey slab that hid the glow, and the card step above (ink 4%,
-   or the card colour at 94% over a ground) left a card the colour of its pane
-   (maintainer request, 2026-11-30). The ground is already dimmed behind this
-   column and faded at the stage's foot, which is what lets the fill be this
-   thin. Reduced transparency, increased contrast and a window with Glass off
-   keep the ordinary card. */
-@media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell.shell--material-translucent
-    .home-dashboard
-    [data-slot="card"] {
-    background: var(--octant-frost);
-    outline-color: var(--oct-glass-stroke);
-    box-shadow: var(--octant-float-rim);
-  }
 }
 
 /* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
@@ -344,8 +289,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-card: inherit;
   --card: inherit;
   --octant-outline-rest: initial;
-  /* No frost: what asks for it falls back to the card colour. */
-  --octant-frost: initial;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -366,7 +309,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-card: inherit;
     --card: inherit;
     --octant-outline-rest: initial;
-    --octant-frost: initial;
   }
 }
 

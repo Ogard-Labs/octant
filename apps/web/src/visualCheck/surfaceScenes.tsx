@@ -7,6 +7,12 @@ import {
   type ThreadFinishedReceipt,
 } from "@octant/contracts";
 import type { CodeRelativePath } from "@octant/contracts/code";
+import { BellRing } from "../ui/icons";
+import {
+  decodeActivityView,
+  type ActivityQuery,
+  type ActivityView,
+} from "@octant/contracts/code-home-activity";
 import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
 import type { ReactNode } from "react";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
@@ -20,7 +26,8 @@ import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
 import { createCiFailuresCard } from "../home/CiFailuresCard";
 import { HomeDashboard } from "../home/HomeDashboard";
-import type { HomeListContributor } from "../home/homeCards";
+import { HomePage } from "../home/HomePage";
+import type { HomeListCardDefinition, HomeListContributor } from "../home/homeCards";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -444,6 +451,75 @@ export function HomeCardsDashboard() {
   );
 }
 
+const NEEDS_YOU_CARD: HomeListCardDefinition = {
+  id: "needs-you",
+  title: "Needs you",
+  icon: BellRing,
+  defaultOn: true,
+  available: true,
+  useListRows: () => ({
+    status: "ready",
+    rows: [
+      {
+        id: "ask-release",
+        section: "needs-you",
+        glyph: "ask",
+        tone: "warning",
+        label: "Waiting",
+        title: "Publish the release for the activity panel?",
+        meta: ["Code", "Octant", "Terminal command"],
+        trailing: "Waiting",
+        onOpen: noop,
+      },
+    ],
+  }),
+};
+
+/** Each Activity tile's answer: a count for the range, no rows to page. */
+async function homeActivityRead(query: ActivityQuery): Promise<ActivityView> {
+  const counts = {
+    "prs-merged": 12,
+    "issues-closed": 3,
+    "releases-published": 1,
+    runs: 9,
+  } as const;
+  const card = query.kind === "read" ? query.card : "runs";
+  return decodeActivityView({
+    status: "ready",
+    source: card === "runs" ? "octant" : "github",
+    checkedAt: VISUAL_NOW,
+    count: counts[card],
+    ...(card === "runs" ? { finished: { successful: 9, failed: 2, canceled: 1 } } : {}),
+    records: [],
+  });
+}
+
+/**
+ * Home's own page in Code: the header with the date, the timeframe, Refresh
+ * and Customize at its end; then the list, CI failures in the grid and the
+ * Activity panel. Nothing is stored, so the list answers fresh.
+ */
+function HomePageScene() {
+  return (
+    <div className="visual-check__pane">
+      <HomePage
+        cacheScope="home|code|visual"
+        cacheStorage={{ getItem: () => null, setItem: noop }}
+        mode="code"
+        model={{
+          cards: [NEEDS_YOU_CARD, CI_FAILURES_CARD],
+          cardCustomization: { order: [], visibility: [] },
+          onCardCustomizationChange: noop,
+          codeActivity: { read: homeActivityRead, openThread: noop },
+        }}
+        onClose={noop}
+        onStartThread={noop}
+        rows={{}}
+      />
+    </div>
+  );
+}
+
 function HomeCardsScene() {
   return (
     <div className="thread-column">
@@ -551,6 +627,11 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "home-cards",
     render: () => <HomeCardsScene />,
+    settled: drawn(".ci-failures-card__row"),
+  },
+  {
+    id: "home-page",
+    render: () => <HomePageScene />,
     settled: drawn(".ci-failures-card__row"),
   },
   {

@@ -208,7 +208,6 @@ import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchai
 import type { WorkPromotionController } from "../work/useWorkPromotionController";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
 import type { DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
-import type { HomeStartModel } from "./HomeStart";
 import { NewThreadLoading } from "./NewThreadLoading";
 import type { NewThreadFootProps } from "./NewThreadFoot";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -823,33 +822,8 @@ export interface WorkspaceViewProps {
   readonly githubPluginEnabled?: boolean;
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
   readonly linearPluginEnabled?: boolean;
-  /**
-   * What Code's start once listed under its composer: the threads to continue,
-   * the Linear loaders, names for rows, and the openers the rows hand off to.
-   * New thread lists none of it now; only the handed-over issue reaches the
-   * draft.
-   */
-  readonly codeHome?: {
-    readonly loadAssignedLinearIssues?: () => Promise<{
-      readonly rows: ReadonlyArray<import("@octant/contracts").LinearIssueRow>;
-    }>;
-    /** Open Linear issues nobody is assigned. */
-    readonly loadOpenLinearIssues?: () => Promise<{
-      readonly rows: ReadonlyArray<import("@octant/contracts").LinearIssueRow>;
-    }>;
-    /** The threads to continue, read above the draft so a new task does not restart the read. */
-    readonly continueCards?: import("../code/useContinueCards").ContinueCards;
-    readonly projectNames?: ReadonlyMap<string, string>;
-    readonly providerLabels?: ReadonlyMap<string, string>;
-    readonly onOpenThread?: (target: {
-      readonly threadId: CodeThreadId;
-      readonly projectId: ProjectId;
-    }) => void;
-    readonly onOpenInbox?: () => void;
-    readonly onOpenIssues?: () => void;
-  } & NonNullable<DraftThreadWorkspaceProps["codeHome"]>;
-  /** Home's cards. New thread draws none of them. */
-  readonly homeStart?: HomeStartModel;
+  /** What Home or the Issues page handed to New thread, for the draft to take once. */
+  readonly codeHome?: DraftThreadWorkspaceProps["codeHome"];
   /** The counts and the way Home that New thread's foot line shows. */
   readonly newThreadFoot?: NewThreadFootProps;
   readonly draftCodeExecute?: (

@@ -11,12 +11,10 @@ import {
 } from "@octant/contracts/shell";
 import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
 import { decodeCodeBoardView } from "@octant/contracts";
-import { decodeActivityView } from "@octant/contracts/code-home-activity";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNewTaskDrafts, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
-import { Activity } from "../ui/icons";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
@@ -537,39 +535,7 @@ describe("WorkspaceView New thread", () => {
     mode: "code",
     title: "Welcome to Code",
   } as WorkspaceTab;
-  const activityRead = () =>
-    vi.fn(async () =>
-      decodeActivityView({
-        status: "ready",
-        source: "github",
-        count: 3,
-        checkedAt: "2026-11-04T09:00:00.000Z",
-        snapshotId: "20000000-0000-4000-8000-000000000001",
-        records: [],
-      }),
-    );
-
-  const homeStart = (
-    read: ReturnType<typeof activityRead>,
-  ): NonNullable<WorkspaceViewProps["homeStart"]> => ({
-    cards: [
-      {
-        id: "stub-card",
-        title: "Stub card",
-        icon: Activity,
-        defaultOn: true,
-        available: true,
-        emptyLabel: "quiet",
-        useContent: () => ({ status: "ready", count: 0, body: null }),
-      },
-    ],
-    cardCustomization: { order: [], visibility: [] },
-    onCardCustomizationChange: vi.fn(),
-    codeActivity: { read, openThread: vi.fn() },
-  });
-
-  it("draws no list, card or activity panel on Code Home's start, a New thread or the Work start, though the window holds Home's model", async () => {
-    const read = activityRead();
+  it("draws no list, card or activity panel on Code's start, a New thread or the Work start", async () => {
     const tabs = [
       codeWelcome,
       {
@@ -586,14 +552,13 @@ describe("WorkspaceView New thread", () => {
       },
     ] as ReadonlyArray<WorkspaceTab>;
     for (const tab of tabs) {
-      const { unmount } = render(<WorkspaceView {...propsFor(tab)} homeStart={homeStart(read)} />);
+      const { unmount } = render(<WorkspaceView {...propsFor(tab)} />);
       await screen.findByRole("textbox", { name: "First message" });
       await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
       expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
       expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
       unmount();
     }
-    expect(read).not.toHaveBeenCalled();
   });
 
   it("keeps the suggestions' row when a person starts typing and when recent threads arrive", async () => {

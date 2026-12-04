@@ -1605,6 +1605,41 @@ describe("DraftThreadWorkspace", () => {
     );
   });
 
+  it("starts from a Linear issue Home handed over, taking it once", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const onPendingCreateFromConsumed = vi.fn();
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        codeHome={{
+          pendingCreateFrom: {
+            kind: "linear",
+            request: { id: "11111111-1111-4111-8111-111111111111" },
+            label: "ENG-12",
+          },
+          onPendingCreateFromConsumed,
+        }}
+        linearClient={makeLinearClient()}
+        linearPluginEnabled={true}
+        onCreateThread={onCreateThread}
+      />,
+    );
+    expect(await screen.findByText("ENG-12")).toBeVisible();
+    expect(onPendingCreateFromConsumed).toHaveBeenCalledTimes(1);
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Start from Linear");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateThread).toHaveBeenCalledWith(
+      "Start from Linear",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { id: "11111111-1111-4111-8111-111111111111" },
+    );
+  });
+
   it("starts a Work thread from a terminal session picked from Create from", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();

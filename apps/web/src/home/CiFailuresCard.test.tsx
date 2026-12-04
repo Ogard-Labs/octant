@@ -1,5 +1,5 @@
 import { decodeCodeProjectPullRequestView, decodeProjectId } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeDashboard } from "./HomeDashboard";
@@ -202,7 +202,7 @@ describe("the CI failures card", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("hides when nothing is failing instead of showing an empty line", async () => {
+  it("keeps its place with one quiet line when nothing is failing", async () => {
     render(
       <HomeDashboard
         cards={[createCiFailuresCard(source({ load: vi.fn(async () => emptyView()) }))]}
@@ -210,9 +210,8 @@ describe("the CI failures card", () => {
         onCustomizationChange={vi.fn()}
       />,
     );
-    await screen.findByRole("region", { name: "Home cards" });
-    await waitFor(() => expect(screen.queryByRole("region", { name: "CI failures" })).toBeNull());
-    expect(screen.queryByText("Nothing is failing.")).toBeNull();
-    expect(screen.queryByText("No failing checks")).toBeNull();
+    const card = await screen.findByRole("region", { name: "CI failures" });
+    expect(await within(card).findByText("Nothing is failing.")).toBeVisible();
+    expect(screen.getByRole("region", { name: "CI failures" })).toBe(card);
   });
 });

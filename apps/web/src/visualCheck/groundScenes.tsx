@@ -288,9 +288,9 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
     modelPicker: true,
   },
-  // A start screen's cards under Glass: the frosted fill at each level's coat,
-  // over the field of characters, over a photo at the thinnest coat, and with
-  // no ground.
+  // Home's cards under Glass: the ordinary card colour and hairline, flat on
+  // the sheet, over the field of characters, over a photo at the thinnest
+  // coat, and with no ground.
   {
     id: "cards-ground-characters-strong",
     background: { kind: "characters", ...welcome },

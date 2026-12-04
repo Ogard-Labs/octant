@@ -141,9 +141,7 @@ describe("the Pull requests card", () => {
 
   it("says nothing is waiting once a refresh found nothing for you", async () => {
     renderCard({ load: vi.fn(async () => view({ rows: [] })) });
-    expect(
-      await screen.findByText("Nothing waiting on you. Start a thread above."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
   });
 
   it("says it could not read pull requests when the read fails, not that nothing is waiting", async () => {

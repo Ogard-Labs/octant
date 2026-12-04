@@ -5642,6 +5642,60 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
   });
 
+  it.each([
+    ["Work", workHomeShellBootstrap],
+    ["Code", codeHomeShellBootstrap],
+  ] as const)(
+    "opens Home from the rail and New thread from the compose button as two different screens in %s",
+    async (_mode, bootstrapFor) => {
+      const user = userEvent.setup();
+      render(
+        <App
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects({ ...projectBootstrap(), availability: [] })}
+          projectWindowCapability={projectWindowCapability}
+          shellClient={client(bootstrapFor())}
+        />,
+      );
+      await screen.findByRole("textbox", { name: "First message" });
+      const home = () => screen.getByRole("button", { name: "Home" });
+
+      await user.click(home());
+      const page = await screen.findByRole("region", { name: "Home" });
+      expect(within(page).getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+      expect(home()).toHaveAttribute("aria-current", "page");
+      // Home lists what waits and what works; it holds no composer.
+      expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+      await user.click(composeButton("New thread"));
+      expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+      expect(home()).not.toHaveAttribute("aria-current");
+    },
+  );
+
+  it("opens Home on Mod+Shift+H and New thread on Mod+N", async () => {
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+
+    fireEvent.keyDown(window, { key: "H", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+  });
+
   it("opens Home from New thread's foot line, as the rail's Home does", async () => {
     const user = userEvent.setup();
     render(
@@ -5654,23 +5708,137 @@ describe("App", () => {
       />,
     );
     const home = () => screen.getByRole("button", { name: "Home" });
-    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
 
-    await user.click(composeButton("New thread"));
-    await waitFor(() => expect(home()).not.toHaveAttribute("aria-current"));
+    await user.click(await findComposeButton("New thread"));
     // New thread holds no list of Home's: what waits and what works is one line at its foot.
     expect(screen.queryByRole("region", { name: "Continue" })).toBeNull();
 
     await user.click(await screen.findByRole("button", { name: "Open Home" }));
-    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(home()).toHaveAttribute("aria-current", "page");
   });
+
+  it("closes Home when the window moves to Chat, whose Home stays its welcome", async () => {
+    const user = userEvent.setup();
+    writePreferredWorkKind("chat", window.localStorage);
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    const home = () => screen.getByRole("button", { name: "Home" });
+    const modes = () => within(screen.getByRole("group", { name: "Workspace mode" }));
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(home());
+    await screen.findByRole("region", { name: "Home" });
+
+    await user.click(modes().getByRole("button", { name: "Work" }));
+
+    expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    expect(home()).toHaveAttribute("aria-current", "page");
+  });
+
+  it("keeps Home open while the window moves between Work and Code", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(workHomeShellBootstrap())}
+      />,
+    );
+    const home = () => screen.getByRole("button", { name: "Home" });
+    const modes = () => within(screen.getByRole("group", { name: "Workspace mode" }));
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(home());
+    await screen.findByRole("region", { name: "Home" });
+
+    await user.click(modes().getByRole("button", { name: "Code" }));
+    await waitFor(() =>
+      expect(modes().getByRole("button", { name: "Code" })).toHaveAttribute("aria-current", "page"),
+    );
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+
+    await user.click(modes().getByRole("button", { name: "Work" }));
+    await waitFor(() =>
+      expect(modes().getByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page"),
+    );
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(home()).toHaveAttribute("aria-current", "page");
+  });
+
+  it("starts New thread from an issue assigned to the person on Home, with the issue written in", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/api/github/catalogue/reads")) {
+          const request = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
+          if (request.kind === "assigned-work") {
+            return new Response(
+              JSON.stringify({
+                kind: "assigned-work",
+                page: {
+                  items: [
+                    {
+                      category: "issue",
+                      owner: "octant",
+                      name: "octant",
+                      number: 42,
+                      title: "Fix the flaky login test",
+                      author: "ada",
+                      updatedAt: "2026-12-04T08:00:00.000Z",
+                      url: "https://github.com/octant/octant/issues/42",
+                    },
+                  ],
+                  freshness: { status: "fresh" },
+                },
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+        }
+        const canvasResponse = canvasFetchPassthrough(url);
+        if (canvasResponse !== undefined) return canvasResponse;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    await user.click(
+      await screen.findByRole("button", { name: /Fix the flaky login test/ }, { timeout: 8_000 }),
+    );
+
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Work on octant/octant#42: Fix the flaky login test",
+    );
+  }, 15_000);
 
   it.each([
     ["Chat", chatShellBootstrap, "New chat"],
     ["Work", workHomeShellBootstrap, "New thread"],
     ["Code", codeHomeShellBootstrap, "New thread"],
   ] as const)(
-    "keeps the %s question and composer in the same column when New task opens from home",
+    "keeps the %s question and composer in the same column when New thread opens over the mode's start",
     async (_mode, bootstrapFor, compose) => {
       const user = userEvent.setup();
       render(
@@ -5692,45 +5860,18 @@ describe("App", () => {
           .map((child) => child.className.split(" ")[0]);
       };
       await screen.findByRole("textbox", { name: "First message" });
-      const onHome = columnHead();
-      expect(onHome).toEqual(["welcome__heading", "composer-stack"]);
+      const onStart = columnHead();
+      expect(onStart).toEqual(["welcome__heading", "composer-stack"]);
 
       await user.click(await findComposeButton(compose));
       await waitFor(() =>
         expect(screen.getByRole("region", { name: /Workspace pane: New / })).toBeVisible(),
       );
-      expect(columnHead()).toEqual(onHome);
+      expect(columnHead()).toEqual(onStart);
     },
   );
 
-  it("lands Code on Code Home again after a New task draft is left empty", async () => {
-    const user = userEvent.setup();
-    render(
-      <App
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects({ ...projectBootstrap(), availability: [] })}
-        projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeHomeShellBootstrap())}
-      />,
-    );
-    const modes = () => within(screen.getByRole("group", { name: "Workspace mode" }));
-
-    // A Code draft is Code Home's page with a draft in its composer, so the
-    // rail's Home mark is what tells the two apart.
-    const home = () => screen.getByRole("button", { name: "Home" });
-    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
-    await user.click(composeButton("New thread"));
-    await waitFor(() => expect(home()).not.toHaveAttribute("aria-current"));
-
-    await user.click(modes().getByRole("button", { name: "Work" }));
-    await user.click(modes().getByRole("button", { name: "Code" }));
-
-    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
-    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-  });
-
-  it("brings Code Home back from a New task draft and the Inbox, keeping the unsent text", async () => {
+  it("keeps New thread's unsent text under Home and brings it back with Back", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -5742,30 +5883,22 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("textbox", { name: "First message" });
-    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    await user.click(composeButton("New thread"));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current"),
+    await user.click(await findComposeButton("New thread"));
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Half a thought",
     );
-    await user.type(screen.getByRole("textbox", { name: "First message" }), "Half a thought");
 
     await user.click(screen.getByRole("button", { name: "Home" }));
+    const page = await screen.findByRole("region", { name: "Home" });
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page"),
-    );
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Half a thought");
-
-    await user.click(screen.getByRole("button", { name: /^Inbox/ }));
-    await waitFor(() =>
-      expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull(),
-    );
-    await user.click(screen.getByRole("button", { name: "Home" }));
+    await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Half a thought",
     );
+    expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
   it("keeps the draft composer's chosen Project after a visit to Settings", async () => {
@@ -5895,7 +6028,7 @@ describe("App", () => {
       await waitFor(() =>
         expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
       );
-      // A draft of its own, not Code Home's composer emptied in place.
+      // A draft of its own, not the start's composer emptied in place, and not Home.
       expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     },
   );

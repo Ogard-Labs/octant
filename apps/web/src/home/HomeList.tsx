@@ -110,6 +110,8 @@ export interface HomeListProps {
   readonly sectionOrder?: ReadonlyArray<HomeListSectionId> | undefined;
   /** Injectable for tests; defaults to the browser's local storage. */
   readonly storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
+  /** Told the time each time every source has answered, so a page can say when it was updated. */
+  readonly onSettled?: ((at: number) => void) | undefined;
 }
 
 /**
@@ -133,9 +135,9 @@ export function homeListSectionOrder(
 }
 
 /**
- * The one list under a start screen's composer: Needs you, In progress, Your
- * pull requests and Continue, in that order. Its sections are laid out from the
- * first frame: the last answer for this host and Project when there is one,
+ * Home's one list: Needs you, In progress, Your pull requests and Continue, in
+ * that order. Its sections are laid out from the first frame: the last answer
+ * for this host and Project when there is one,
  * otherwise skeleton rows in the places the sections will take. It draws the
  * fresh rows only once every source has answered (or the patience runs out) and
  * replaces the placeholder in place, so a section that loads late never moves
@@ -150,6 +152,7 @@ export function HomeList(props: HomeListProps) {
           contributors={props.contributors}
           key={props.cacheScope ?? "__none__"}
           menu={props.menu}
+          onSettled={props.onSettled}
           reads={reads}
           sectionOrder={props.sectionOrder}
           storage={props.storage}
@@ -221,8 +224,13 @@ function HomeListBody(props: {
   readonly cacheScope: string | undefined;
   readonly sectionOrder: ReadonlyArray<HomeListSectionId> | undefined;
   readonly storage: Pick<Storage, "getItem" | "setItem"> | undefined;
+  readonly onSettled: ((at: number) => void) | undefined;
 }) {
   const { cacheScope } = props;
+  // Read through a ref: a page that passes a new callback each render must not
+  // count as the list answering again.
+  const onSettled = useRef(props.onSettled);
+  onSettled.current = props.onSettled;
   const storage = props.storage ?? homeListCacheStorage();
   // Read once, on the first render: the stored answer is what the first frame paints.
   const [stored] = useState(() =>
@@ -255,6 +263,13 @@ function HomeListBody(props: {
         ),
     };
   }, [reads]);
+
+  // Told once each time the list comes to answer in full, not on every render
+  // after: a page that listens sets state, and its own render would otherwise
+  // count as another answer and set it again.
+  useEffect(() => {
+    if (settled) onSettled.current?.(Date.now());
+  }, [settled]);
 
   // A settled list is the new stored answer; a partial one never is.
   const root = useRef<HTMLDivElement>(null);
@@ -352,9 +367,7 @@ function HomeListBody(props: {
     return (
       <div className="home-list" data-state="empty">
         <p className="home-list__empty">
-          <span>
-            {caveat === undefined ? "Nothing waiting on you. Start a thread above." : caveat.text}
-          </span>
+          <span>{caveat === undefined ? "Nothing waiting on you." : caveat.text}</span>
           {caveat?.action === undefined ? null : (
             <OctantButton
               className="window-no-drag"

@@ -174,6 +174,17 @@ function readStored(storage: CacheStorage | undefined): StoredCache | undefined 
   }
 }
 
+/**
+ * When the list for one host and Project was last stored, which is when it last
+ * answered in full; absent when it never has here.
+ */
+export function readHomeListSavedAt(
+  storage: CacheStorage | undefined,
+  scope: string,
+): number | undefined {
+  return readStored(storage)?.scopes[scope]?.savedAt;
+}
+
 /** The sections last stored for one host and Project, in reading order; absent when none. */
 export function readHomeListCache(
   storage: CacheStorage | undefined,

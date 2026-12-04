@@ -132,16 +132,6 @@ export function buildHomeList(input: {
   return sections;
 }
 
-/** The id one pull request has wherever a contributor meets it. */
-export function pullRequestListId(owner: string, name: string, number: number): string {
-  return `pull-request:${owner.toLowerCase()}/${name.toLowerCase()}#${String(number)}`;
-}
-
-/** The id one thread has, whichever mode or contributor names it. */
-export function threadListId(threadId: string): string {
-  return `thread:${threadId}`;
-}
-
 /** The facts line: present facts joined by a middle dot. */
 export function homeListMetaLine(meta: ReadonlyArray<string>): string {
   return meta.filter((fact) => fact !== "").join(" · ");
