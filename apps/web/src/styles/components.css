@@ -463,7 +463,9 @@ html[data-octant-increased-contrast="true"]
 /* The composer's notices are opaque floats under reduced transparency too, so
    they keep the strong edge there: without the frost or the see-through fill,
    the faint outline alone no longer parts them from the page. A card that asks
-   takes the strong border with the other floats above. */
+   is drawn as the floats above are: the strong border under increased
+   contrast, and under reduced transparency the pop shadow's ring alone, on
+   the opaque float fill. */
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   :is(.callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--octant-border-strong);

@@ -5346,9 +5346,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 }
 /* The composer's surface: a calm rounded rectangle at the large radius, one
    row tall or grown (ThreadComposer sets data-shape from the prompt's height,
-   for the grown layout below, not for the corner). It is the one resting
-   object that casts a shadow, so it carries the soft resting shadow and a
-   faint hairline. A full pill at one row read as a search field, and its
+   for the grown layout below, not for the corner). It lies flat with the
+   standard hairline, on a start screen as at a thread's foot: the cards that
+   ask are what floats. A full pill at one row read as a search field, and its
    corner jumped from round to 16px the moment the prompt wrapped. */
 .thread-composer__surface {
   min-width: 0;
