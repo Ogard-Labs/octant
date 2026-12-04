@@ -23,6 +23,7 @@ import { TranscriptOutputLimitNote } from "./outputLimitNote";
 import { useTranscriptFindIndex } from "./useTranscriptFindIndex";
 import { TranscriptFindBar } from "./TranscriptFindBar";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
+import { TranscriptFindSeedContext } from "./transcriptFindSeed";
 import { ArrowDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { scrollMemory, type TranscriptScrollMemory } from "./transcriptScrollMemory";
@@ -165,6 +166,12 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const manuallyOpenDisclosuresRef = useRef(new WeakSet<HTMLDetailsElement>());
   const findInputRef = useRef<HTMLInputElement>(null);
   const revealAfterQueryRef = useRef(false);
+  const findSeed = useContext(TranscriptFindSeedContext);
+  // The revealed row and seed last opened Find, so a render that repeats them
+  // does not reopen a bar the person closed.
+  const appliedFindSeedRef = useRef<string | undefined>(undefined);
+  // The row a seeded Find starts from once its index is ready.
+  const seedFromRowRef = useRef<number | undefined>(undefined);
   // Rows kept mounted for focus or an open disclosure, held by item key: an
   // index would name a different row once older history is prepended above it.
   const [stickyKeys, setStickyKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -700,6 +707,30 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   useLayoutEffect(() => {
     setFindActive(false);
   }, [restoreKey]);
+
+  // A search hit that opens this thread at a turn also asks Find for the words
+  // it matched. Find opens on them once the turn's row is loaded, without
+  // taking focus from the search the person is still in, and without moving
+  // the reader: the current match is the first one from that row on.
+  const seedRowIndex = props.revealKey === undefined ? -1 : (keyIndex.get(props.revealKey) ?? -1);
+  useLayoutEffect(() => {
+    if (findSeed === undefined || findSeed.trim() === "" || props.revealKey === undefined) return;
+    if (seedRowIndex < 0) return;
+    const request = `${props.revealKey}\u0000${findSeed}`;
+    if (appliedFindSeedRef.current === request) return;
+    appliedFindSeedRef.current = request;
+    seedFromRowRef.current = seedRowIndex;
+    setFindQuery(findSeed);
+    setFindIndex(0);
+    setFindActive(true);
+  }, [findSeed, props.revealKey, seedRowIndex]);
+  useLayoutEffect(() => {
+    const from = seedFromRowRef.current;
+    if (from === undefined || !findActive || find.pending) return;
+    seedFromRowRef.current = undefined;
+    const first = find.matches.rows.find((entry) => entry.row >= from);
+    if (first !== undefined) setFindIndex(first.first);
+  }, [find.matches, find.pending, findActive]);
 
   useLayoutEffect(() => {
     const scroll = scrollElementRef.current;

@@ -12,6 +12,7 @@ const COMMAND_KEYBINDING_ACTIONS: Readonly<Partial<Record<string, OctantKeybindi
   "thread:new:work": "new-thread",
   "thread:new:code": "new-thread",
   "thread:next-waiting": "next-waiting-thread",
+  "thread:search": "thread-search",
   "workspace:zen-mode": "zen-mode",
   "workspace:navigator": "open-navigator",
   "workspace:toggle-sidebar": "toggle-sidebar",

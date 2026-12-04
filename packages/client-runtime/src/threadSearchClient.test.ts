@@ -39,6 +39,22 @@ describe("search across modes client", () => {
     );
   });
 
+  it("narrows the search to the Projects it names and passes the cancel signal on", async () => {
+    const fetch = vi.fn(async () => Response.json(answer));
+    const client = createThreadSearchClient({ baseUrl: "http://127.0.0.1:4100", fetch });
+    const controller = new AbortController();
+
+    await client.search("release", "work", {
+      projectIds: ["87000000-0000-4000-8000-000000000003", "87000000-0000-4000-8000-000000000004"],
+      signal: controller.signal,
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:4100/api/search?q=release&scope=work&project=87000000-0000-4000-8000-000000000003&project=87000000-0000-4000-8000-000000000004",
+      { method: "GET", headers: {}, signal: controller.signal },
+    );
+  });
+
   it("tells a refusal apart from a host that could not answer or answered something else", async () => {
     const read = (response: Response | Error) =>
       createThreadSearchClient({

@@ -413,7 +413,7 @@ import {
   threadSearchContentListingForStatus,
   threadSearchListingForStatus,
 } from "./shell/shellModeRouting";
-import type { ThreadSearchThread } from "./shell/threadSearchViewModel";
+import type { ThreadSearchHit, ThreadSearchThread } from "./shell/threadSearchViewModel";
 import { useWorkPromotionController } from "./work/useWorkPromotionController";
 import type { FirstRunHandoffProject } from "./onboarding/firstRunHandoffModel";
 import {
@@ -486,7 +486,12 @@ import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContex
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
 import { useArchivedChatThreadSearch } from "./chat/useArchivedChatThreadSearch";
-import { threadSearchAnswer, useTranscriptSearch } from "./shell/useTranscriptSearch";
+import { useThreadSearchShortcut } from "./shell/useThreadSearchShortcut";
+import {
+  searchThreadsInScope,
+  threadSearchAnswer,
+  useTranscriptSearch,
+} from "./shell/useTranscriptSearch";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import type { ThreadSearchScope } from "./shell/threadSearchViewModel";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
@@ -1448,11 +1453,11 @@ function LaunchedShell(
   // The Thread Search query lives here as well as in the overlay, because the
   // archived half of the Chat listing is fetched from the host per query.
   const [searchQuery, setSearchQuery] = useState("");
-  // The sidebar's in-place filter is its own query: the command overlay
-  // searches every thread, while this one only narrows the rows in view.
   const [preferredWorkKind, setPreferredWorkKind] = useState<WorkKind | undefined>(() =>
     readPreferredWorkKind(globalThis.localStorage),
   );
+  // The sidebar's search is its own query: the dialog searches every mode,
+  // while the sidebar searches the list's mode and Project scope in place.
   const [sidebarFilterQuery, setSidebarFilterQuery] = useState("");
   const [sidebarListRequest, setSidebarListRequest] = useState<{
     readonly view: "activity" | "completed";
@@ -1482,6 +1487,61 @@ function LaunchedShell(
     setSearchQuery("");
     setSearchOpen(false);
   }, []);
+  // Opens a search hit, from the dialog or from the sidebar's results. The hit
+  // keeps its source thread's Project so a cross-Project open dispatches the
+  // Project switch, exactly like the sidebar's own open handlers, instead of a
+  // plain open-tab the server-authoritative workspace policy rejects. With
+  // `findText`, the thread's own Find opens on those words once the turn is in
+  // view, so the person lands on the match rather than the top of a long reply.
+  const openSearchHit = (hit: ThreadSearchHit, findText?: string): void => {
+    const hitProjectId = hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
+    const find = findText === undefined ? {} : { findText };
+    // A Canvas hit opens the Canvas, in its thread's mode and Project (none
+    // for a Chat Canvas owned by a thread outside a Project), through the same
+    // open every Canvas card uses.
+    if (hit.field === "canvas" && hit.canvasId !== undefined) {
+      setRevealTurn(undefined);
+      void controller.openCanvas({
+        mode: hit.mode,
+        title: hit.canvasTitle ?? hit.title,
+        canvasId: decodeCanvasId(hit.canvasId),
+        projectId: hitProjectId ?? null,
+      });
+      return;
+    }
+    if (hit.mode === "chat") {
+      const threadId = decodeChatThreadId(hit.threadId);
+      setRevealTurn(
+        hit.turnId === undefined
+          ? undefined
+          : { mode: "chat", threadId, turnId: decodeChatTurnId(hit.turnId), ...find },
+      );
+      void controller.openChatThread(threadId, hit.title, hitProjectId);
+      return;
+    }
+    if (hit.mode === "work") {
+      const threadId = decodeWorkThreadId(hit.threadId);
+      setRevealTurn(
+        hit.turnId === undefined
+          ? undefined
+          : { mode: "work", threadId, turnId: decodeWorkTurnId(hit.turnId), ...find },
+      );
+      void controller.openWorkThread(threadId, hit.title, undefined, hitProjectId);
+      return;
+    }
+    const threadId = decodeCodeThreadId(hit.threadId);
+    setRevealTurn(
+      hit.turnId === undefined
+        ? undefined
+        : {
+            mode: "code",
+            threadId,
+            operationId: decodeCodeOperationId(hit.turnId),
+            ...find,
+          },
+    );
+    void controller.openCodeThread(threadId, hit.title, undefined, hitProjectId);
+  };
   // The Usage destination opens filtered when a thread hands over its own
   // filter, so the compact panel and the full surface cannot disagree about
   // which subject they describe.
@@ -2261,6 +2321,19 @@ function LaunchedShell(
   // window has no room around a sheet, so Settings covers it there, as the
   // Usage page does at every width.
   const settingsAsSheet = controller.settingsOpen && (settingsSheetAtOpen ?? !isNarrow);
+  // The search key goes to the sidebar's field while the sidebar shows it, and
+  // opens the full search where it does not: a hidden sidebar, Zen, or a page
+  // standing in for the shell.
+  const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
+  useThreadSearchShortcut(() => {
+    const sidebarShowsSearch =
+      !presentedSidebarCollapsed &&
+      !zen.active &&
+      !(controller.settingsOpen && !settingsAsSheet) &&
+      !usageOpen;
+    if (sidebarShowsSearch) setThreadSearchFocusRequest((request) => request + 1);
+    else openThreadSearch();
+  });
   useEffect(() => {
     if (zen.active && controller.settingsOpen && !settingsAsSheet) {
       zen.exitZen();
@@ -2280,8 +2353,8 @@ function LaunchedShell(
   // lists for this window.
   const [searchScope, setSearchScope] = useState<ThreadSearchScope>("all");
   const searchAcrossModes = useCallback(
-    async (query: string) =>
-      threadSearchAnswer(await threadSearchClient.search(query, searchScope)),
+    async (query: string, signal: AbortSignal) =>
+      threadSearchAnswer(await threadSearchClient.search(query, searchScope, { signal })),
     [searchScope, threadSearchClient],
   );
   const transcriptSearch = useTranscriptSearch({
@@ -2289,6 +2362,11 @@ function LaunchedShell(
     query: searchQuery,
     enabled: searchOpen,
   });
+  const searchSidebarThreads = useCallback(
+    (request: Parameters<typeof searchThreadsInScope>[1]) =>
+      searchThreadsInScope(threadSearchClient, request),
+    [threadSearchClient],
+  );
   const workSettings = useWorkSettings(workThreadClient, machineChanges.workNavigation);
   const chatController = useChatController({
     client: chatClient,
@@ -6968,6 +7046,7 @@ function LaunchedShell(
       openSurface: controller.openSurface,
       openThreadBoard,
       openThreadSearch,
+      openSearchResult: openSearchHit,
       openThreadBrowser: controller.openThreadBrowser,
       openWorkThread: controller.openWorkThread,
       openWrittenDocument,
@@ -6995,6 +7074,7 @@ function LaunchedShell(
       revealBrowserActivity: controller.revealBrowserActivity,
       runWorkRestCommand,
       searchEveryThread,
+      searchThreads: searchSidebarThreads,
       selectChatThread,
       selectCodeThread,
       selectDockTab,
@@ -10367,6 +10447,7 @@ function LaunchedShell(
               >
                 <SidebarContainer
                   zenEnabled={zen.enabled}
+                  threadSearchFocusRequest={threadSearchFocusRequest}
                   actions={actions}
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
@@ -10846,52 +10927,7 @@ function LaunchedShell(
             }}
             onOpenSearchHit={(hit) => {
               closeThreadSearch();
-              // The hit keeps its source thread's Project so a cross-Project
-              // open dispatches the Project switch, exactly like the sidebar's
-              // own open handlers, instead of a plain open-tab the
-              // server-authoritative workspace policy rejects.
-              const hitProjectId =
-                hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
-              // A Canvas hit opens the Canvas, in its thread's mode and Project
-              // (none for a Chat Canvas owned by a thread outside a Project),
-              // through the same open every Canvas card uses.
-              if (hit.field === "canvas" && hit.canvasId !== undefined) {
-                setRevealTurn(undefined);
-                void controller.openCanvas({
-                  mode: hit.mode,
-                  title: hit.canvasTitle ?? hit.title,
-                  canvasId: decodeCanvasId(hit.canvasId),
-                  projectId: hitProjectId ?? null,
-                });
-                return;
-              }
-              if (hit.mode === "chat") {
-                const threadId = decodeChatThreadId(hit.threadId);
-                setRevealTurn(
-                  hit.turnId === undefined
-                    ? undefined
-                    : { mode: "chat", threadId, turnId: decodeChatTurnId(hit.turnId) },
-                );
-                void controller.openChatThread(threadId, hit.title, hitProjectId);
-                return;
-              }
-              if (hit.mode === "work") {
-                const threadId = decodeWorkThreadId(hit.threadId);
-                setRevealTurn(
-                  hit.turnId === undefined
-                    ? undefined
-                    : { mode: "work", threadId, turnId: decodeWorkTurnId(hit.turnId) },
-                );
-                void controller.openWorkThread(threadId, hit.title, undefined, hitProjectId);
-                return;
-              }
-              const threadId = decodeCodeThreadId(hit.threadId);
-              setRevealTurn(
-                hit.turnId === undefined
-                  ? undefined
-                  : { mode: "code", threadId, operationId: decodeCodeOperationId(hit.turnId) },
-              );
-              void controller.openCodeThread(threadId, hit.title, undefined, hitProjectId);
+              openSearchHit(hit);
             }}
             zenActive={zen.active}
             {...(activeCodeThreadView === undefined ? {} : { activeCodeThreadView })}

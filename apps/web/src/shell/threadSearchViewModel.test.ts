@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSidebarSearchResults,
   buildThreadSearchResults,
   flattenThreadSearchHits,
   type ThreadSearchContentHit,
@@ -233,4 +234,105 @@ describe("buildThreadSearchResults", () => {
       ]);
     },
   );
+});
+
+describe("buildSidebarSearchResults", () => {
+  const hit = (
+    threadId: string,
+    turnId: string,
+    snippet: string,
+    overrides: Partial<ThreadSearchContentHit> = {},
+  ): ThreadSearchContentHit => ({
+    mode: "work",
+    threadId,
+    title: `Thread ${threadId}`,
+    projectId: "p1",
+    lifecycle: "active",
+    turnId,
+    field: "reply",
+    snippet,
+    matchRanges: [{ start: snippet.indexOf("backup"), end: snippet.indexOf("backup") + 6 }],
+    ...overrides,
+  });
+
+  it("lists one row a thread with at most two matching lines and counts the rest", () => {
+    const results = buildSidebarSearchResults({
+      query: "backup",
+      threads: [
+        thread({ mode: "work", threadId: "t1", title: "Plan the backup", projectId: "p2" }),
+        thread({ mode: "work", threadId: "t9", title: "Unrelated" }),
+      ],
+      projects,
+      contentHits: [
+        hit("t2", "u1", "Restore from the nightly backup first"),
+        hit("t3", "u2", "A full backup takes 40 minutes"),
+        hit("t2", "u3", "The backup job runs after the build", { field: "tool" }),
+        hit("t3", "u4", "Keep one weekly backup off the machine"),
+        hit("t3", "u5", "backup again"),
+        hit("t1", "u6", "the backup in CI"),
+        hit("t4", "u7", "old backup", { lifecycle: "archived" }),
+      ],
+      contentTruncated: false,
+    });
+
+    expect(
+      results.live.map((row) => ({
+        threadId: row.threadId,
+        lines: row.lines.map((line) => [line.text, line.source]),
+        more: row.moreMatches,
+      })),
+    ).toEqual([
+      // A title the list already holds leads, and gains the line the host found in it.
+      { threadId: "t1", lines: [["the backup in CI", undefined]], more: 0 },
+      {
+        threadId: "t2",
+        lines: [
+          ["Restore from the nightly backup first", undefined],
+          ["The backup job runs after the build", "Tool output"],
+        ],
+        more: 0,
+      },
+      {
+        threadId: "t3",
+        lines: [
+          ["A full backup takes 40 minutes", undefined],
+          ["Keep one weekly backup off the machine", undefined],
+        ],
+        more: 1,
+      },
+    ]);
+    expect(results.archived.map((row) => row.threadId)).toEqual(["t4"]);
+    expect(results).toMatchObject({ threadCount: 4, matchCount: 8, truncated: false });
+    // Opening a row lands on its first line's turn and finds the marked words there.
+    expect(results.live[1]?.opens).toMatchObject({ threadId: "t2", turnId: "u1", field: "reply" });
+    expect(results.live[1]?.findText).toBe("backup");
+  });
+
+  it("opens a thread matched by title alone without a line or a Find", () => {
+    const results = buildSidebarSearchResults({
+      query: "octant",
+      threads: [thread({ mode: "code", threadId: "t1", title: "Tidy notes", projectId: "p1" })],
+      projects,
+      contentHits: [
+        {
+          mode: "code",
+          threadId: "t2",
+          title: "Octant release",
+          lifecycle: "active",
+          field: "title",
+          snippet: "Octant release",
+          matchRanges: [{ start: 0, end: 6 }],
+        },
+      ],
+      contentTruncated: true,
+    });
+
+    // The first matched on its Project's name, the second on its title.
+    expect(results.live.map((row) => [row.threadId, row.lines.length, row.findText])).toEqual([
+      ["t1", 0, undefined],
+      ["t2", 0, undefined],
+    ]);
+    expect(results.live[1]?.opens).not.toHaveProperty("turnId");
+    expect(results).toMatchObject({ threadCount: 2, matchCount: 2, truncated: true });
+  });
 });

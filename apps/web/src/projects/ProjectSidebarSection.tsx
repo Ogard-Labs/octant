@@ -133,7 +133,6 @@ import {
   buildSidebarActivityView,
   readFoldedStatusGroups,
   writeFoldedStatusGroups,
-  matchesSidebarSearch,
   buildSidebarStatusView,
   readThreadArrangement,
   writeThreadArrangement,
@@ -296,8 +295,7 @@ function CodeProjectViewGlyph(props: {
  * this explains that explicitly rather than leaving "no matching threads" to
  * read as data loss.
  */
-const FILTERED_THREADS_EMPTY_MESSAGE =
-  "No threads match. Nothing was deleted. Clear the search or filters.";
+const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
 
 /** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
 const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
@@ -415,8 +413,12 @@ export interface ProjectSidebarSectionProps {
   readonly projectViewEnvironmentOptions?: ReadonlyArray<ProjectViewEnvironment>;
   readonly now?: Date;
   readonly activityMode?: SidebarActivityMode;
-  /** In-place filter of the current mode's visible thread rows. */
-  readonly searchQuery?: string;
+  /**
+   * Reports which Projects the active view shows, so the sidebar's search
+   * looks where the list does: absent while every Project and the threads
+   * filed in none are shown.
+   */
+  readonly onSearchScopeChange?: (projectIds: ReadonlyArray<string> | undefined) => void;
   /**
    * Asks the list to show a view from outside it: a sidebar tile opening the
    * Activity feed, or the Settled group. A new sequence repeats the ask.
@@ -481,10 +483,8 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   };
   const canCustomizeRows =
     props.onRowLayoutsChange !== undefined || props.onRowPropertiesChange !== undefined;
-  const searchQuery = props.searchQuery ?? "";
-  const searching = searchQuery.trim() !== "";
   // Snoozed and put-away threads leave the Project groups for their own
-  // shelves at the foot of the list; search and view filters never reach
+  // shelves at the foot of the list; view filters never reach
   // them, so a rested thread is exactly where the person put it.
   const everyListedThread = props.threadGroups?.all ?? props.threads;
   const listedThreads = everyListedThread?.filter((thread) => thread.shelf === undefined);
@@ -494,16 +494,12 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   const unfiledLabel = props.unfiledLabel ?? "No Project";
   const [unfiledCollapsed, setUnfiledCollapsed] = useState(false);
   const unfiledThreadsId = useId();
-  const unfiledExpanded = searching || !unfiledCollapsed;
+  const unfiledExpanded = !unfiledCollapsed;
   const onSelectThread = props.onSelectThread;
   const projectNames = useMemo(
     () => new Map(props.projects.map((project) => [String(project.id), project.name])),
     [props.projects],
   );
-  const folderLabelFor = (thread: ChatThreadNavigationItem): string =>
-    thread.projectId === undefined
-      ? unfiledLabel
-      : (projectNames.get(thread.projectId) ?? unfiledLabel);
   /** Resolves the Project name shown in a thread row's hover info card. */
   const projectNameForThread = (thread: ChatThreadNavigationItem): string =>
     thread.projectId === undefined
@@ -517,7 +513,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           projectViewState.activeViewId,
           allProjectsPreferences,
         );
-  // Search, environment, status and activity-window filters all hide threads
+  // Environment, status and activity-window filters all hide threads
   // without deleting them. A status filter can match nothing legitimately —
   // ticking "Snooze ended" when no snooze has ended empties the list — and an
   // activity window can do the same, so each has to count here or that reader
@@ -527,11 +523,10 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   // behind the empty message. An activity window on that same view must not
   // take their place either.
   const filteringThreads =
-    searching ||
-    (currentFilters !== undefined &&
-      (currentFilters.environmentIds.length > 0 ||
-        (currentFilters.statuses?.length ?? 0) > 0 ||
-        currentFilters.activity !== "all"));
+    currentFilters !== undefined &&
+    (currentFilters.environmentIds.length > 0 ||
+      (currentFilters.statuses?.length ?? 0) > 0 ||
+      currentFilters.activity !== "all");
   const threadsReady = props.threadStatus === undefined || props.threadStatus === "ready";
   // A saved view can filter and order on what threads are doing, so the rows it
   // reads carry their status facts alongside their timestamps. Rows keep every
@@ -575,6 +570,22 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   // in the default folder) belongs to no view but All Projects, which keeps it
   // under No Project rather than hiding it because no Project names it.
   const allProjectsView = projectViewState?.activeViewId === ALL_CODE_PROJECTS_VIEW_ID;
+  // The sidebar's search looks where the list looks. Reported by value, so a
+  // render that rebuilt the same Projects asks for no new search.
+  const searchScopeKey =
+    projectViewState === undefined || allProjectsView
+      ? undefined
+      : visibleProjects.map((project) => String(project.id)).join(",");
+  const onSearchScopeChange = props.onSearchScopeChange;
+  useEffect(() => {
+    onSearchScopeChange?.(
+      searchScopeKey === undefined
+        ? undefined
+        : searchScopeKey === ""
+          ? []
+          : searchScopeKey.split(","),
+    );
+  }, [onSearchScopeChange, searchScopeKey]);
   const viewScopedThreads =
     currentFilters === undefined || timeFilteredThreads === undefined
       ? timeFilteredThreads
@@ -583,12 +594,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
             ? allProjectsView
             : visibleProjectIds.has(String(thread.projectId)),
         );
-  const threads =
-    viewScopedThreads === undefined || !searching
-      ? viewScopedThreads
-      : viewScopedThreads.filter((thread) =>
-          matchesSidebarSearch(searchQuery, thread.title, folderLabelFor(thread)),
-        );
+  const threads = viewScopedThreads;
   const onNewThread = props.onNewThreadInProject ?? props.onNewChatInProject;
   const newThreadVerb = props.newThreadVerb ?? "chat";
   const nestThreads = threads !== undefined && props.onSelectThread !== undefined;
@@ -614,7 +620,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   }, [followUpParents, unfiled]);
   const projectHasVisibleThreads = (project: ProjectSummary): boolean =>
     (threadsByProject?.byProjectId.get(String(project.id))?.length ?? 0) > 0;
-  const hideEmptyProjects = searching || currentFilters?.showEmptyProjects === false;
+  const hideEmptyProjects = currentFilters?.showEmptyProjects === false;
   const projectRows = hideEmptyProjects
     ? visibleProjects.filter(projectHasVisibleThreads)
     : visibleProjects;
@@ -796,7 +802,6 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
         projectNameForThread={projectNameForThread}
         projects={projects}
-        revealThreads={searching}
         sort={projectSort}
         {...(threadsByProject === undefined
           ? {}
@@ -1107,7 +1112,6 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                       mode={activityMode}
                       lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                       onSelectThread={props.onSelectThread!}
-                      searching={searching}
                     />
                   </SidebarRowPropertiesContext.Provider>
                 </SidebarRowLayoutContext.Provider>
@@ -1232,7 +1236,6 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                       lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                       mode={activityMode}
                       onSelectThread={onSelectThread}
-                      searching={searching}
                     />
                   </SidebarRowPropertiesContext.Provider>
                 </SidebarRowLayoutContext.Provider>
@@ -1304,7 +1307,6 @@ function ProjectGroup(props: {
   readonly onToggleProject: (projectId: ProjectId) => void;
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
   readonly projects: ReadonlyArray<ProjectSummary>;
-  readonly revealThreads?: boolean;
   readonly sort?: ProjectSort;
   readonly threadsByProjectId?: ReadonlyMap<string, ReadonlyArray<ChatThreadNavigationItem>>;
 }) {
@@ -1413,7 +1415,7 @@ function ProjectGroup(props: {
         const nextProject = props.projects[index + 1];
         const showNested =
           props.onSelectThread !== undefined && props.threadsByProjectId !== undefined;
-        const expanded = props.revealThreads === true || !props.collapsedProjects.has(project.id);
+        const expanded = !props.collapsedProjects.has(project.id);
         return (
           <div className="project-block" key={project.id}>
             <div
@@ -1737,8 +1739,6 @@ function ActivityThreadList(props: {
   readonly emptyLabel?: string;
   readonly groups: ReturnType<typeof buildSidebarActivityView>["groups"];
   readonly onSelectThread: (threadId: string) => void;
-  /** A search is narrowing the feed, so every row left is a result. */
-  readonly searching?: boolean;
   /** Status groups say how many threads each holds; the feed's days do not. */
   readonly counted?: boolean;
   /** Whose folded Status groups this window remembers. */
@@ -1756,10 +1756,7 @@ function ActivityThreadList(props: {
   // so it starts open then.
   const [earlierToggled, setEarlierToggled] = useState<boolean | null>(null);
   const earlierOpen = earlierToggled ?? props.groups[0]?.id === EARLIER_ACTIVITY_GROUP_ID;
-  // A fold must never hide a search result. Folded, a query that matched only
-  // an older thread left an "Earlier" heading with a count and nothing under
-  // it: neither the match nor the line that says nothing matched.
-  const earlierShown = earlierOpen || props.searching === true;
+  const earlierShown = earlierOpen;
   const earlierThreadsId = useId();
   // Every Status group folds. "Idle" alone held sixteen threads under "Ready for
   // review 1" and left no way to put them aside; the window remembers each
@@ -1799,9 +1796,7 @@ function ActivityThreadList(props: {
       {props.groups.map((group) => {
         const statusFold = props.counted === true;
         const folds = statusFold || group.id === EARLIER_ACTIVITY_GROUP_ID;
-        const shown = statusFold
-          ? props.searching === true || !foldedStatusGroups.has(group.id)
-          : earlierShown;
+        const shown = statusFold ? !foldedStatusGroups.has(group.id) : earlierShown;
         const threadsId = statusFold ? `${groupThreadsId}-${group.id}` : earlierThreadsId;
         const threads =
           !folds || shown

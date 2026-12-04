@@ -172,6 +172,34 @@ describe("resolveKeybindings", () => {
     expect(matchPageKeybinding(resolved, "review", keyEvent("j"), true)).toBe("review-next");
   });
 
+  it("focuses thread search on Mod+Shift+K and leaves the command palette on Mod+K", () => {
+    const resolved = resolveKeybindings();
+
+    expect(matchKeybinding(resolved, keyEvent("K", { meta: true, shift: true }), true)).toBe(
+      "thread-search",
+    );
+    expect(matchKeybinding(resolved, keyEvent("K", { ctrl: true, shift: true }), false)).toBe(
+      "thread-search",
+    );
+    expect(matchKeybinding(resolved, keyEvent("k", { meta: true }), true)).toBe("command-palette");
+    expect(OCTANT_KEYBINDING_ACTIONS.at(-1)?.id).toBe("thread-search");
+  });
+
+  it("keeps a chord a person saved on another action before thread search existed", () => {
+    for (const saved of [
+      { "new-todo": "Mod+Shift+K" },
+      { "command-palette": "Mod+Shift+K" },
+    ] as const) {
+      const resolved = resolveKeybindings(saved);
+      const [actionId] = Object.keys(saved);
+
+      expect(shadowedActions(resolved)).toEqual(["thread-search"]);
+      expect(matchKeybinding(resolved, keyEvent("K", { meta: true, shift: true }), true)).toBe(
+        actionId,
+      );
+    }
+  });
+
   it("keeps a chord saved before Dictate existed on the action it was saved for", () => {
     const resolved = resolveKeybindings({ "code-file-search": "Mod+Shift+M" });
 

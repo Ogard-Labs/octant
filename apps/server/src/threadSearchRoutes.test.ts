@@ -16,6 +16,8 @@ const codeThread = "86000000-0000-4000-8000-000000000005";
 const hiddenThread = "86000000-0000-4000-8000-000000000006";
 const chatTurn = "86000000-0000-4000-8000-000000000007";
 const operation = "86000000-0000-4000-8000-000000000008";
+const otherProjectId = "86000000-0000-4000-8000-000000000009";
+const absentProjectId = "86000000-0000-4000-8000-00000000000a";
 const now = "2026-11-14T10:00:00.000Z";
 
 describe("search across modes", () => {
@@ -149,6 +151,97 @@ describe("search across modes", () => {
 
     const all = await route(request("/api/search?q=release"));
     expect(await all?.json()).toMatchObject({ scope: "all", unavailable: ["work", "code"] });
+  });
+
+  it("searches only the Projects it is asked for, before the cap", async () => {
+    const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
+    const route = fixture({
+      search,
+      chat: () => [
+        { id: chatThread, title: "Loose", lifecycle: "active", updatedAt: now },
+        { id: hiddenThread, title: "Other", lifecycle: "active", projectId: otherProjectId, updatedAt: now },
+      ],
+      work: () => [{ id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now }],
+      code: async () => [
+        { id: codeThread, title: "CI", lifecycle: "active", projectId: otherProjectId, updatedAt: now },
+      ],
+    });
+
+    const response = await route(request(`/api/search?q=release&project=${projectId}`));
+
+    expect(response?.status).toBe(200);
+    // The projection caps its answer over the threads it is handed, so a thread
+    // outside the Project never takes a place a thread inside it could hold.
+    expect(search).toHaveBeenCalledWith(
+      "release",
+      [{ mode: "work", threadId: workThread, updatedAt: now }],
+      50,
+    );
+
+    search.mockClear();
+    await route(request(`/api/search?q=release&project=${projectId}&project=${otherProjectId}`));
+    expect(search.mock.calls[0]?.[1]).toEqual([
+      { mode: "chat", threadId: hiddenThread, updatedAt: now },
+      { mode: "work", threadId: workThread, updatedAt: now },
+      { mode: "code", threadId: codeThread, updatedAt: now },
+    ]);
+  });
+
+  it("answers nothing for a Project the caller does not list, as for one that does not exist", async () => {
+    const search = vi.fn(
+      (_query: string, visible: ReadonlyArray<ThreadSearchVisibleThread>): ThreadSearchRows => ({
+        matches: visible.map((thread) => ({
+          mode: thread.mode,
+          threadId: thread.threadId,
+          anchorId: "",
+          field: "title" as const,
+          snippet: "release",
+          matchRanges: [],
+        })),
+        truncated: visible.length > 0,
+      }),
+    );
+    // The window lists no thread in this Project, though the host holds one.
+    const route = fixture({
+      search,
+      work: () => [{ id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now }],
+    });
+
+    const unlisted = await route(
+      request(`/api/search?q=release&scope=work&project=${otherProjectId}`),
+    );
+    const missing = await route(
+      request(`/api/search?q=release&scope=work&project=${absentProjectId}`),
+    );
+
+    const unlistedAnswer: unknown = await unlisted?.json();
+    expect(unlistedAnswer).toEqual({
+      query: "release",
+      scope: "work",
+      hits: [],
+      truncated: false,
+      unavailable: [],
+    });
+    expect(await missing?.json()).toEqual(unlistedAnswer);
+  });
+
+  it("refuses a search key it does not know, and more than 32 Projects", async () => {
+    const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
+    const route = fixture({ search });
+    const status = async (path: string) => (await route(request(path)))?.status;
+    const projects = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, index) =>
+          `project=86000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      ).join("&");
+
+    expect(await status(`/api/search?q=a&projects=${projectId}`)).toBe(400);
+    expect(await status("/api/search?q=a&project=release")).toBe(400);
+    expect(await status("/api/search?q=a&project=")).toBe(400);
+    expect(await status(`/api/search?q=a&${projects(33)}`)).toBe(400);
+    expect(search).not.toHaveBeenCalled();
+    expect(await status(`/api/search?q=a&${projects(32)}`)).toBe(200);
   });
 
   it("answers an empty search with no hits and without reading any mode", async () => {

@@ -461,6 +461,52 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
   });
 
+  it("tells the search which Projects the saved view shows, and nothing to narrow under All Projects", () => {
+    window.localStorage.setItem(
+      "octant.work.project-views.v1",
+      JSON.stringify({
+        activeViewId: "view-writing",
+        views: [
+          {
+            id: "view-writing",
+            name: "Writing",
+            projectIds: [String(chatProjectB.id)],
+            icon: "folder",
+            color: "neutral",
+          },
+        ],
+      }),
+    );
+    const onSearchScopeChange = vi.fn();
+    const props = {
+      archivedProjects: [],
+      availabilityByProject: new Map(),
+      onArchive: vi.fn(),
+      onMove: vi.fn(),
+      onProjectOpen: vi.fn(),
+      onReorder: vi.fn(),
+      onRestore: vi.fn(),
+      onSearchScopeChange,
+      projectViewsEnabled: true,
+      projectViewsMode: "work",
+      projects: [chatProjectA, chatProjectB],
+    } as const;
+    const { rerender, unmount } = render(<ProjectSidebarSection {...props} />);
+    expect(onSearchScopeChange).toHaveBeenLastCalledWith([String(chatProjectB.id)]);
+
+    // The same Projects again ask for no new search.
+    rerender(<ProjectSidebarSection {...props} projects={[...props.projects]} />);
+    expect(onSearchScopeChange).toHaveBeenCalledTimes(1);
+    unmount();
+
+    window.localStorage.setItem(
+      "octant.work.project-views.v1",
+      JSON.stringify({ activeViewId: "all", views: [] }),
+    );
+    render(<ProjectSidebarSection {...props} />);
+    expect(onSearchScopeChange).toHaveBeenLastCalledWith(undefined);
+  });
+
   it("expands and focuses the requested Project thread list", async () => {
     const user = userEvent.setup();
     const props = {
@@ -868,7 +914,7 @@ describe("ProjectSidebarSection threads filed in no Project", () => {
     chooseProjectTree();
   });
 
-  it("groups each thread once and lets No Project collapse and reveal search matches", async () => {
+  it("groups each thread once and lets No Project collapse", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     chooseProjectTree();
@@ -893,10 +939,6 @@ describe("ProjectSidebarSection threads filed in no Project", () => {
     const group = screen.getByRole("region", { name: "No Project" });
     expect(within(group).queryByRole("button", { name: /Project thread/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Collapse No Project" }));
-    expect(screen.queryByRole("button", { name: /Loose thread/ })).toBeNull();
-    rerender(<ProjectSidebarSection {...props} searchQuery="Loose" />);
-    expect(screen.getByRole("button", { name: /Loose thread/ })).toBeVisible();
-    rerender(<ProjectSidebarSection {...props} />);
     expect(screen.queryByRole("button", { name: /Loose thread/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Expand No Project" }));
     expect(screen.getByRole("button", { name: /Loose thread/ })).toBeVisible();
@@ -2568,7 +2610,7 @@ describe("ProjectSidebarSection code project views", () => {
     );
 
     expect(
-      screen.getByText("No threads match. Nothing was deleted. Clear the search or filters."),
+      screen.getByText("No threads match. Nothing was deleted. Clear the filters."),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: /Old/i })).not.toBeInTheDocument();
   });
@@ -2740,83 +2782,6 @@ describe("ProjectSidebarSection search", () => {
     ],
   } as const;
 
-  it("narrows nested Project threads and hides Projects that then have no matches", () => {
-    render(<ProjectSidebarSection {...sharedProps} searchQuery="notes" />);
-
-    expect(screen.getByRole("button", { name: /Notes/i })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Collapse Research" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Loose chat/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Collapse No Project" })).not.toBeInTheDocument();
-  });
-
-  it("keeps a Project's threads when the query matches the Project name", () => {
-    render(<ProjectSidebarSection {...sharedProps} searchQuery="research" />);
-
-    expect(screen.getByRole("button", { name: /Notes/i })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Collapse Research" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Collapse No Project" })).not.toBeInTheDocument();
-  });
-
-  it("keeps No Project attribution when the query matches that folder word", () => {
-    render(<ProjectSidebarSection {...sharedProps} searchQuery="no project" />);
-
-    expect(screen.getByRole("button", { name: "Collapse No Project" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Loose chat/i })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Notes/i })).not.toBeInTheDocument();
-  });
-
-  it("keeps Recents attribution when the query matches that folder word", () => {
-    render(
-      <ProjectSidebarSection
-        {...sharedProps}
-        unfiledLabel="Recents"
-        searchQuery="recents"
-        threads={[
-          {
-            threadId: "thread-rootless",
-            title: "hei",
-            updatedAt: "2026-08-13T18:00:00.000Z",
-          },
-        ]}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Collapse Recents" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /hei/i })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Collapse No Project" })).not.toBeInTheDocument();
-  });
-
-  it("shows matches inside a collapsed Project and restores the collapse when search clears", async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(<ProjectSidebarSection {...sharedProps} />);
-
-    await user.click(screen.getByRole("button", { name: "Collapse Test" }));
-    expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-
-    rerender(<ProjectSidebarSection {...sharedProps} searchQuery="Planning" />);
-    expect(screen.getByRole("button", { name: /Planning/i })).toBeVisible();
-
-    rerender(<ProjectSidebarSection {...sharedProps} />);
-    expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Expand Test" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Notes/i })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Collapse No Project" })).toBeVisible();
-  });
-
-  it("explains that filters hid every thread rather than implying deletion", () => {
-    render(<ProjectSidebarSection {...sharedProps} searchQuery="no such thread" />);
-
-    const empty = screen.getByRole("status");
-    expect(empty).toHaveTextContent(/nothing was deleted/i);
-    expect(empty).toHaveTextContent(/clear the search or filters/i);
-    expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Collapse No Project" })).not.toBeInTheDocument();
-  });
-
   it("explains that an environment-only filter hid every thread rather than implying deletion", () => {
     window.localStorage.clear();
     chooseProjectTree();
@@ -2864,7 +2829,7 @@ describe("ProjectSidebarSection search", () => {
 
     const empty = screen.getByRole("status");
     expect(empty).toHaveTextContent(/nothing was deleted/i);
-    expect(empty).toHaveTextContent(/clear the search or filters/i);
+    expect(empty).toHaveTextContent(/clear the filters/i);
     expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
   });
 
@@ -2912,7 +2877,7 @@ describe("ProjectSidebarSection search", () => {
 
     const empty = screen.getByRole("status");
     expect(empty).toHaveTextContent(/nothing was deleted/i);
-    expect(empty).toHaveTextContent(/clear the search or filters/i);
+    expect(empty).toHaveTextContent(/clear the filters/i);
     expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
   });
 
@@ -3004,61 +2969,6 @@ describe("ProjectSidebarSection search", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
     await expectArrangement(user, "Activity feed", true);
-  });
-
-  it("hides activity-view groups with no matches and restores them when search clears", async () => {
-    const user = userEvent.setup();
-    window.localStorage.clear();
-    chooseProjectTree();
-
-    try {
-      const { rerender } = render(<ProjectSidebarSection {...sharedProps} />);
-      await chooseArrangement(user, "Activity feed");
-
-      expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
-      expect(screen.getByRole("heading", { name: "Yesterday" })).toBeVisible();
-      expect(screen.getByRole("heading", { name: "Wednesday" })).toBeVisible();
-
-      rerender(<ProjectSidebarSection {...sharedProps} searchQuery="aurora" />);
-      expect(screen.getByRole("status")).toHaveTextContent(/nothing was deleted/i);
-      expect(screen.queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Yesterday" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Wednesday" })).not.toBeInTheDocument();
-
-      rerender(<ProjectSidebarSection {...sharedProps} searchQuery="notes" />);
-      expect(screen.getByRole("heading", { name: "Yesterday" })).toBeVisible();
-      expect(screen.getByRole("button", { name: /Notes/i })).toHaveTextContent("Research");
-      expect(screen.queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Wednesday" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Loose chat/i })).not.toBeInTheDocument();
-
-      rerender(<ProjectSidebarSection {...sharedProps} />);
-      expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
-      expect(screen.getByRole("heading", { name: "Yesterday" })).toBeVisible();
-      expect(screen.getByRole("heading", { name: "Wednesday" })).toBeVisible();
-      expect(screen.getByRole("button", { name: /Planning/i })).toBeVisible();
-    } finally {
-      window.localStorage.clear();
-    }
-  });
-
-  it("keeps activity-view Project attribution when the query matches the folder word", async () => {
-    const user = userEvent.setup();
-    window.localStorage.clear();
-    chooseProjectTree();
-
-    try {
-      render(<ProjectSidebarSection {...sharedProps} searchQuery="test" />);
-      await chooseArrangement(user, "Activity feed");
-
-      const today = screen.getByRole("region", { name: "Today" });
-      expect(within(today).getByRole("button", { name: /Planning/i })).toHaveTextContent("Test");
-      expect(screen.queryByRole("button", { name: /Notes/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Loose chat/i })).not.toBeInTheDocument();
-    } finally {
-      window.localStorage.clear();
-    }
   });
 });
 
@@ -3481,30 +3391,6 @@ describe("ProjectSidebarSection row property visibility", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: /Old spike/ })).toBeVisible();
-  });
-
-  it("never hides a search result behind the Earlier fold", async () => {
-    const user = userEvent.setup();
-    const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
-    const props = sidebarProps();
-    render(
-      <ProjectSidebarSection
-        {...props}
-        searchQuery="spike"
-        threads={[
-          codeThread,
-          { ...codeThread, threadId: "thread-old", title: "Old spike", updatedAt: monthAgo },
-        ]}
-      />,
-    );
-    await chooseArrangement(user, "Activity feed");
-
-    // Folded, the only match sat under a heading that showed a count and no row.
-    expect(screen.getByRole("button", { name: /Old spike/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^Earlier/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
   });
 
   it("offers the same pin and archive row actions as Project rows", async () => {

@@ -1547,9 +1547,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: contents;
 }
 
-/* The thread filter is the head's field, always shown. The input keeps the
-   field recipe at the head's 28px control height; only its leading room for
-   the glyph is set here. */
+/* The thread search is the head's field, always shown. The input keeps the
+   field recipe at the head's 28px control height; only its room for the glyph
+   at its start and for the key hint or the clear button at its end is set
+   here. */
 .sidebar-search {
   position: relative;
   display: flex;
@@ -1571,6 +1572,190 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-width: 0;
   height: var(--oct-rail-button-h);
   padding-inline-start: calc(var(--oct-space-3) + 20px);
+  padding-inline-end: var(--oct-space-8);
+}
+
+/* The key that finds a thread, inside the field's end while it is empty. */
+.sidebar-search__hint {
+  position: absolute;
+  inset-inline-end: var(--oct-space-2);
+  pointer-events: none;
+}
+
+/* Clear stands where the hint stood once there is text: 24px, inside the
+   field's 28px, so the field never changes size as it fills. The head's own
+   28px icon-button size is set on the same class, so this rule names the
+   field too. */
+.sidebar-search .sidebar-search__clear {
+  position: absolute;
+  inset-inline-end: 2px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
+
+/* While the field holds text its results stand where the count tiles and the
+   list stood. The list stays drawn underneath, hidden, so each Project's fold
+   and the view it reports to the search are kept. */
+.sidebar__browse {
+  display: contents;
+}
+
+.sidebar__browse[hidden] {
+  display: none;
+}
+
+.sidebar-search-results {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sidebar-search-results__count,
+.sidebar-search-results__note,
+.sidebar-search-results__foot,
+.sidebar-search-results__heading {
+  margin: 0;
+  padding-inline: var(--oct-nav-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: 24px;
+}
+
+.sidebar-search-results__heading {
+  margin-top: var(--oct-space-2);
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-search-results__list,
+.sidebar-search-results__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+/* One row a thread, the whole row one target. Its metrics are the thread
+   row's: the same inset, radius and type, a 20px title line and 18px quiet
+   lines. */
+.sidebar-search-result,
+.sidebar-search-results__show-all {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding-block: var(--oct-space-1);
+  padding-inline: var(--oct-nav-inset);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-muted);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-detail);
+  line-height: 18px;
+  cursor: default;
+}
+
+.sidebar-search-result:hover,
+.sidebar-search-results__show-all:hover {
+  background: var(--oct-wash-hover);
+}
+
+/* The open thread has the open row's fill, as in the list; the row the
+   keyboard is on has an edge. One row can be both, and neither reads as the
+   other. */
+.sidebar-search-result[data-open="true"] {
+  background: var(--oct-wash-selected);
+}
+
+.sidebar-search-result[data-active="true"],
+.sidebar-search-results__show-all[data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--oct-fg-2);
+}
+
+.sidebar-search-result__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  line-height: 20px;
+}
+
+.sidebar-search-result__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-search-result[data-open="true"] .sidebar-search-result__title {
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-search-result__age,
+.sidebar-search-result__state {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The state in the row's own colours: the word carries it, so the colour is
+   never the only signal. */
+.sidebar-search-result__state {
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-search-result__state[data-status="working"] {
+  color: var(--octant-accent-text);
+}
+
+.sidebar-search-result__state[data-status="attention"],
+.sidebar-search-result__state[data-status="limited"] {
+  color: var(--oct-warn-fg);
+}
+
+.sidebar-search-result__state[data-status="unread"] {
+  color: var(--oct-success-fg);
+}
+
+.sidebar-search-result__place {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.sidebar-search-result__folder,
+.sidebar-search-result__line,
+.sidebar-search-result__more {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-search-result__line,
+.sidebar-search-result__more {
+  color: var(--oct-meta);
+}
+
+.sidebar-search-result__source {
+  margin-inline-end: var(--oct-space-1);
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* The matched words in the strong ink on a soft fill, as the full search
+   marks them. */
+.sidebar-search-result__mark {
+  color: var(--oct-fg);
+  background: color-mix(in srgb, var(--oct-selection) 70%, transparent);
+  border-radius: 2px;
+  font-weight: var(--oct-weight-medium);
 }
 
 /* Project views and the Projects/Activity switch share one row. */

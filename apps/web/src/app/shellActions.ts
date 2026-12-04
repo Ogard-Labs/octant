@@ -16,6 +16,8 @@ import type {
   WorkThread,
   WorkThreadCommand,
 } from "@octant/contracts";
+import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
+import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { HostId } from "@octant/contracts/host";
@@ -248,6 +250,8 @@ export type ShellActions = {
   readonly openSurface: ShellController["openSurface"];
   readonly openThreadBoard: () => void;
   readonly openThreadSearch: () => void;
+  /** Opens a search result at its turn and, with `findText`, finds those words there. */
+  readonly openSearchResult: (hit: ThreadSearchHit, findText?: string) => void;
   readonly openThreadBrowser: ShellController["openThreadBrowser"];
   readonly openWorkThread: ShellController["openWorkThread"];
   /** Opens one of the dock thread's outputs in the tool that shows it. */
@@ -285,6 +289,10 @@ export type ShellActions = {
     command: (expectedVersion: WorkThread["version"]) => WorkThreadCommand,
   ) => Promise<void>;
   readonly searchEveryThread: (query: string) => void;
+  /** The host's search in the sidebar's modes, narrowed to its Project scope. */
+  readonly searchThreads: (
+    request: Parameters<typeof searchThreadsInScope>[1],
+  ) => Promise<TranscriptSearchAnswer>;
   readonly selectChatThread: (threadId: string) => void;
   readonly selectCodeThread: (threadId: string) => void;
   readonly selectDockTab: (tabId: string) => void;

@@ -28,6 +28,9 @@ import {
 import { shownUtilityTabIds } from "../shell/rightUtilityDockSelection";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
+import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
+import { buildSidebarSearchResults, type ThreadSearchThread } from "../shell/threadSearchViewModel";
+import { threadRowState } from "../projects/threadRowState";
 import {
   SidebarRowLayoutContext,
   SidebarRowPropertiesContext,
@@ -56,6 +59,8 @@ import {
   SHELL_NAVIGATOR_CONVERSATION,
   SHELL_PROJECT_ACTIONS,
   SHELL_PROJECTS,
+  SHELL_SEARCH_HITS,
+  SHELL_SEARCH_QUERY,
   SHELL_THREAD,
   SHELL_THREAD_ID,
   SHELL_THREADS,
@@ -106,6 +111,8 @@ interface ShellWindow {
   readonly navigator?: boolean;
   /** The Mac window has its Glass on, at the level it has by default. */
   readonly glass?: boolean;
+  /** The sidebar's search holds text, and its results stand in for the list. */
+  readonly search?: boolean;
 }
 
 /*
@@ -180,6 +187,20 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     navigator: true,
   },
   {
+    // The sidebar's search with results: the open thread with two lines and
+    // one more, a working thread, a Canvas in the other Project, and an
+    // archived thread under its heading. The scene list rests the pointer on
+    // the second row, so the row the keyboard is on stands apart from the open
+    // one.
+    id: "shell-search",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: true,
+    search: true,
+  },
+  {
     // A page scrolled under its header, which stands over the scroller and
     // paints nothing: the rows are cut where it ends. Under Glass with the
     // sidebar hidden, where a fill to hide them was a dark bar under the notch.
@@ -230,6 +251,51 @@ const CHROME_ACTIONS = {
   startNewThreadDraft: noop,
   toggleDock: noop,
 };
+
+const SEARCH_NOW = Date.parse(VISUAL_NOW);
+const SEARCH_THREADS: ReadonlyArray<ThreadSearchThread> = SHELL_THREADS.map((thread) => ({
+  mode: "code",
+  threadId: thread.threadId,
+  title: thread.title,
+  projectId: thread.projectId,
+  lifecycle: "active",
+  updatedAt: thread.updatedAt,
+}));
+const SEARCH_PROJECTS = SHELL_PROJECTS.map((project) => ({
+  id: String(project.id),
+  name: project.name,
+}));
+
+/** The sidebar's search as `SidebarContainer` fills it, holding `query`. */
+function shellSearch(query: string): SidebarThreadSearchModel {
+  return {
+    query,
+    onQueryChange: noop,
+    results: buildSidebarSearchResults({
+      query,
+      threads: SEARCH_THREADS,
+      projects: SEARCH_PROJECTS,
+      contentHits: query === "" ? [] : SHELL_SEARCH_HITS,
+      unfiledLabel: "No Project",
+    }),
+    contentStatus: query === "" ? "idle" : "ready",
+    openThreadKey: `code:${SHELL_THREAD_ID}`,
+    onOpen: noop,
+    onShowAll: noop,
+    now: SEARCH_NOW,
+    stateOf: (row) => {
+      const thread = SHELL_THREADS.find((each) => each.threadId === row.threadId);
+      if (thread === undefined) return undefined;
+      return threadRowState({
+        activity: "activity" in thread ? thread.activity : "idle",
+        unread: false,
+        woke: false,
+        updatedAt: thread.updatedAt,
+        now: SEARCH_NOW,
+      }).state;
+    },
+  };
+}
 
 const PROJECT_NAMES = new Map(SHELL_PROJECTS.map((each) => [String(each.id), each.name] as const));
 
@@ -480,7 +546,7 @@ function ShellWindowScene(props: {
                 : {})}
               railBeside={sidebarRailBeside}
               settings={settings}
-              threadFilter={{ query: "", onQueryChange: noop }}
+              threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}
               workspace={SHELL_WORKSPACE}
             />

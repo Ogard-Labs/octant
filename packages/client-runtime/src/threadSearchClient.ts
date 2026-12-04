@@ -17,18 +17,35 @@ export type ThreadSearchRead =
   | { readonly status: "refused" }
   | { readonly status: "unavailable" };
 
+export interface ThreadSearchOptions {
+  /**
+   * Narrows the search to threads filed in these Projects, before the host's
+   * hit cap. Absent searches every Project and threads filed in none.
+   */
+  readonly projectIds?: ReadonlyArray<string>;
+  /** Cancels the request; a cancelled read answers `unavailable`. */
+  readonly signal?: AbortSignal;
+}
+
 export interface ThreadSearchClient {
-  /** `signal` cancels the request; a cancelled read answers `unavailable`. */
-  search(query: string, scope: ThreadSearchScope, signal?: AbortSignal): Promise<ThreadSearchRead>;
+  search(
+    query: string,
+    scope: ThreadSearchScope,
+    options?: ThreadSearchOptions,
+  ): Promise<ThreadSearchRead>;
 }
 
 export function createThreadSearchClient(options: ThreadSearchClientOptions): ThreadSearchClient {
   const fetch = bindFetchPort(options.fetch);
   return {
-    async search(query, scope, signal) {
+    async search(query, scope, searchOptions = {}) {
       const url = new URL("/api/search", options.baseUrl);
       url.searchParams.set("q", query);
       url.searchParams.set("scope", scope);
+      for (const projectId of searchOptions.projectIds ?? []) {
+        url.searchParams.append("project", projectId);
+      }
+      const signal = searchOptions.signal;
       const headers: Record<string, string> = {};
       if (options.windowCapability !== undefined && options.windowCapability.length > 0) {
         headers["x-octant-window-capability"] = options.windowCapability;

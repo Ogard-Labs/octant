@@ -194,6 +194,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
   {
+    id: "shell-search",
+    hover: ".sidebar-search-results__list > .sidebar-search-result:nth-child(2)",
+    waitFor: ".rail-usage-ring",
+  },
+  {
     id: "shell-reader-scrolled",
     scrollTo: ".inbox-layer .surface-list > li:nth-child(10)",
     waitFor: READER_READY,

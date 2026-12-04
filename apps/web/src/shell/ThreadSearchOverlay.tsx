@@ -1,5 +1,5 @@
 import "../styles/thread-search.css";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import {
   Archive,
   FolderPlus,
@@ -20,12 +20,12 @@ import {
 } from "../ui/base/OctantListbox";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import type { SidebarActivityMode } from "./activityViewModel";
+import { highlightedSnippet } from "./highlightedSnippet";
 import {
   buildThreadSearchResults,
   flattenThreadSearchHits,
   type ThreadSearchContentHit,
   type ThreadSearchHit,
-  type ThreadSearchMatchRange,
   type ThreadSearchProject,
   type ThreadSearchScope,
   type ThreadSearchUnfiledLabel,
@@ -291,7 +291,11 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
                     <span className="thread-search__result-title">{hit.title}</span>
                     {hit.snippet === undefined ? null : (
                       <span className="thread-search__result-snippet">
-                        {renderHighlightedSnippet(hit.snippet, hit.matchRanges)}
+                        {highlightedSnippet(
+                          hit.snippet,
+                          hit.matchRanges,
+                          "thread-search__result-mark",
+                        )}
                       </span>
                     )}
                   </span>
@@ -363,27 +367,4 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
       </p>
     </OctantDialog>
   );
-}
-
-function renderHighlightedSnippet(
-  snippet: string,
-  ranges: ReadonlyArray<ThreadSearchMatchRange> | undefined,
-): ReactNode {
-  if (ranges === undefined || ranges.length === 0) return snippet;
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (const [index, range] of ranges.entries()) {
-    if (range.start < cursor || range.end > snippet.length || range.end <= range.start) continue;
-    if (range.start > cursor) {
-      parts.push(snippet.slice(cursor, range.start));
-    }
-    parts.push(
-      <mark className="thread-search__result-mark" key={`mark-${index}`}>
-        {snippet.slice(range.start, range.end)}
-      </mark>,
-    );
-    cursor = range.end;
-  }
-  if (cursor < snippet.length) parts.push(snippet.slice(cursor));
-  return parts.length === 0 ? snippet : parts;
 }

@@ -34,6 +34,7 @@ export type OctantKeybindingActionId =
   | "review-send-back"
   | "review-snooze"
   | "review-mark-seen"
+  | "thread-search"
   | OctantTerminalActionId;
 
 /** The actions a terminal itself answers, so its handler can cover every one. */
@@ -255,6 +256,16 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     // types nothing in a text field, where it also answers. Listed after every
     // earlier action, so a chord a person already saved on one stays with it.
     defaultChord: "Mod+Shift+A",
+  },
+  {
+    id: "thread-search",
+    label: "Search threads",
+    area: "Shell",
+    // K beside the palette's Mod+K: one key for finding a command, the other
+    // for finding a thread. Held by no other default and no desktop menu item;
+    // the code editor keeps its own Delete Line on it. Listed last, so a chord
+    // a person already saved on an earlier action stays with that action.
+    defaultChord: "Mod+Shift+K",
   },
 ];
 

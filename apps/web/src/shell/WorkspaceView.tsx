@@ -11,6 +11,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import { WorkspaceViewStateContext, useWorkspaceViewStore } from "./workspaceViewState";
+import { TranscriptFindSeedContext } from "../transcript/transcriptFindSeed";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import { workspaceContentStorageKey } from "./workspaceContentPersistence";
 import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
@@ -304,15 +305,20 @@ const PreviewWorkspaceTab = lazy(() =>
 );
 type CodeWorkspaceProps = import("../code/CodeWorkspace").CodeWorkspaceProps;
 
-/** A search hit's turn: the pane showing that thread brings it into view once. */
-export type RevealedThreadTurn =
+/**
+ * A search hit's turn: the pane showing that thread brings it into view once.
+ * `findText`, when present, opens that thread's Find on the matched words as
+ * the turn arrives; it is spent with the jump.
+ */
+export type RevealedThreadTurn = (
   | { readonly mode: "chat"; readonly threadId: ChatThreadId; readonly turnId: ChatTurnId }
   | { readonly mode: "work"; readonly threadId: WorkThreadId; readonly turnId: WorkTurnId }
   | {
       readonly mode: "code";
       readonly threadId: CodeThreadId;
       readonly operationId: CodeOperationId;
-    };
+    }
+) & { readonly findText?: string };
 
 export interface WorkspaceViewProps {
   readonly onOpenCodeWorkerBeside?: (
@@ -1066,142 +1072,146 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     };
   }, [props.mode, props.workspace.contextByMode, props.hosts, props.hostBridge]);
   return (
-    <WorkspaceViewStateContext.Provider value={keptViews}>
-      <ContinuityScreenContext.Provider value={continuityScreen}>
-        <TabActivationProvider
-          {...(props.tabActivation === undefined ? {} : { registry: props.tabActivation })}
-        >
-          <EnvironmentFoldScope windowKey={String(props.workspace.windowId)}>
-            <main
-              className="workspace"
-              hidden={props.hidden}
-              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
-                ? { "data-octant-start-only": "true" }
-                : {})}
-            >
-              {inlineNotice ? null : contextNotice}
-              <SplitWorkspace
-                key={JSON.stringify(props.workspace.contextByMode[props.mode])}
-                {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
-                {...(props.onActivateContentTab === undefined
-                  ? {}
-                  : { onActivateContentTab: props.onActivateContentTab })}
-                {...(props.onKeepContentTab === undefined
-                  ? {}
-                  : { onKeepContentTab: props.onKeepContentTab })}
-                {...(props.onArrangeSideBySide === undefined
-                  ? {}
-                  : { onArrangeSideBySide: props.onArrangeSideBySide })}
-                {...(props.onCloseContentTab === undefined
-                  ? {}
-                  : { onCloseContentTab: props.onCloseContentTab })}
-                {...(contextProject === undefined
-                  ? {}
-                  : {
-                      contextLabel: contextProject.name,
-                      contextProjectId: String(contextProject.id),
-                    })}
-                projectNamesById={projectNamesById}
-                {...(props.environmentNames === undefined
-                  ? {}
-                  : { environmentNames: props.environmentNames })}
-                paneFactsByThreadId={paneFactsByThreadId}
-                drag={props.drag}
-                layout={props.layout}
-                mode={props.mode}
-                onActivatePane={props.onActivatePane}
-                onClearFocus={props.onClearFocus}
-                onClosePane={(paneId) => void closePane(paneId)}
-                onCommitResize={props.onCommitResize}
-                onFocus={props.onFocus}
-                {...(props.onSelectPullRequest === undefined
-                  ? {}
-                  : { onSelectPullRequest: props.onSelectPullRequest })}
-                onPreviewResize={props.onPreviewResize}
-                onSplitPane={props.onSplitPane}
-                {...(props.threadMenuItems === undefined
-                  ? {}
-                  : { threadMenuItems: props.threadMenuItems })}
-                {...(props.threadHeader === undefined ? {} : { threadHeader: props.threadHeader })}
-                activePaneId={props.workspace.activePaneIds[props.mode]}
-                {...(props.focusedPaneId === undefined
-                  ? {}
-                  : { focusedPaneId: props.focusedPaneId })}
-                renderSurface={(surface, paneId) => (
-                  <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
-                    <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
-                      <PaneSubagents props={props} surface={surface}>
-                        <ComposerSubagentsContext value={subagentsTrayFor(surface, props)}>
-                          <ComposerNoticeProvider
-                            value={paneId === activePaneId && inlineNotice ? contextNotice : null}
-                          >
-                            <ComposerContextMeterGate
-                              enabled={
-                                paneId === props.workspace.activePaneIds[props.mode] &&
-                                offersThreadComposer(surface)
-                              }
+    <TranscriptFindSeedContext value={props.revealTurn?.findText}>
+      <WorkspaceViewStateContext.Provider value={keptViews}>
+        <ContinuityScreenContext.Provider value={continuityScreen}>
+          <TabActivationProvider
+            {...(props.tabActivation === undefined ? {} : { registry: props.tabActivation })}
+          >
+            <EnvironmentFoldScope windowKey={String(props.workspace.windowId)}>
+              <main
+                className="workspace"
+                hidden={props.hidden}
+                {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+                  ? { "data-octant-start-only": "true" }
+                  : {})}
+              >
+                {inlineNotice ? null : contextNotice}
+                <SplitWorkspace
+                  key={JSON.stringify(props.workspace.contextByMode[props.mode])}
+                  {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
+                  {...(props.onActivateContentTab === undefined
+                    ? {}
+                    : { onActivateContentTab: props.onActivateContentTab })}
+                  {...(props.onKeepContentTab === undefined
+                    ? {}
+                    : { onKeepContentTab: props.onKeepContentTab })}
+                  {...(props.onArrangeSideBySide === undefined
+                    ? {}
+                    : { onArrangeSideBySide: props.onArrangeSideBySide })}
+                  {...(props.onCloseContentTab === undefined
+                    ? {}
+                    : { onCloseContentTab: props.onCloseContentTab })}
+                  {...(contextProject === undefined
+                    ? {}
+                    : {
+                        contextLabel: contextProject.name,
+                        contextProjectId: String(contextProject.id),
+                      })}
+                  projectNamesById={projectNamesById}
+                  {...(props.environmentNames === undefined
+                    ? {}
+                    : { environmentNames: props.environmentNames })}
+                  paneFactsByThreadId={paneFactsByThreadId}
+                  drag={props.drag}
+                  layout={props.layout}
+                  mode={props.mode}
+                  onActivatePane={props.onActivatePane}
+                  onClearFocus={props.onClearFocus}
+                  onClosePane={(paneId) => void closePane(paneId)}
+                  onCommitResize={props.onCommitResize}
+                  onFocus={props.onFocus}
+                  {...(props.onSelectPullRequest === undefined
+                    ? {}
+                    : { onSelectPullRequest: props.onSelectPullRequest })}
+                  onPreviewResize={props.onPreviewResize}
+                  onSplitPane={props.onSplitPane}
+                  {...(props.threadMenuItems === undefined
+                    ? {}
+                    : { threadMenuItems: props.threadMenuItems })}
+                  {...(props.threadHeader === undefined
+                    ? {}
+                    : { threadHeader: props.threadHeader })}
+                  activePaneId={props.workspace.activePaneIds[props.mode]}
+                  {...(props.focusedPaneId === undefined
+                    ? {}
+                    : { focusedPaneId: props.focusedPaneId })}
+                  renderSurface={(surface, paneId) => (
+                    <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
+                      <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
+                        <PaneSubagents props={props} surface={surface}>
+                          <ComposerSubagentsContext value={subagentsTrayFor(surface, props)}>
+                            <ComposerNoticeProvider
+                              value={paneId === activePaneId && inlineNotice ? contextNotice : null}
                             >
-                              <SurfaceLinkActionsProvider
-                                {...(props.hostBridge === undefined
-                                  ? {}
-                                  : { hostBridge: props.hostBridge })}
-                                {...(props.onOpenLink === undefined
-                                  ? {}
-                                  : { onOpenLink: props.onOpenLink })}
-                                paneId={paneId}
-                                surface={surface}
+                              <ComposerContextMeterGate
+                                enabled={
+                                  paneId === props.workspace.activePaneIds[props.mode] &&
+                                  offersThreadComposer(surface)
+                                }
                               >
-                                <TaskAccessContext value={taskAccessFor(surface, props)}>
-                                  <OutsideContentProvider
-                                    thread={outsideContentFor(surface, props.contextClient)}
-                                  >
-                                    {onWelcomeGround(
-                                      surface,
-                                      props.welcomeGround === true,
-                                      renderTab(
+                                <SurfaceLinkActionsProvider
+                                  {...(props.hostBridge === undefined
+                                    ? {}
+                                    : { hostBridge: props.hostBridge })}
+                                  {...(props.onOpenLink === undefined
+                                    ? {}
+                                    : { onOpenLink: props.onOpenLink })}
+                                  paneId={paneId}
+                                  surface={surface}
+                                >
+                                  <TaskAccessContext value={taskAccessFor(surface, props)}>
+                                    <OutsideContentProvider
+                                      thread={outsideContentFor(surface, props.contextClient)}
+                                    >
+                                      {onWelcomeGround(
                                         surface,
-                                        props,
-                                        paneId,
-                                        canvasContext,
-                                        newTaskDrafts,
-                                      ),
-                                    )}
-                                  </OutsideContentProvider>
-                                </TaskAccessContext>
-                              </SurfaceLinkActionsProvider>
-                            </ComposerContextMeterGate>
-                          </ComposerNoticeProvider>
-                        </ComposerSubagentsContext>
-                      </PaneSubagents>
-                    </PaneSideTasks>
-                  </FollowUpSuggestionContext>
-                )}
-                {...(props.liveThreadTitles === undefined
-                  ? {}
-                  : { liveThreadTitles: props.liveThreadTitles })}
-                {...(props.providerByThreadId === undefined
-                  ? {}
-                  : { providerByThreadId: props.providerByThreadId })}
-                {...(props.runningThreadIds === undefined
-                  ? {}
-                  : { runningThreadIds: props.runningThreadIds })}
-                {...(props.waitingThreadIds === undefined
-                  ? {}
-                  : { waitingThreadIds: props.waitingThreadIds })}
-                {...(props.showProviderIcons === undefined
-                  ? {}
-                  : { showProviderIcons: props.showProviderIcons })}
-                totalWorkspacePaneCount={Object.values(props.workspace.layouts).reduce(
-                  (count, layout) => count + countPanes(layout),
-                  0,
-                )}
-                showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
-              />
-            </main>
-          </EnvironmentFoldScope>
-        </TabActivationProvider>
-      </ContinuityScreenContext.Provider>
-    </WorkspaceViewStateContext.Provider>
+                                        props.welcomeGround === true,
+                                        renderTab(
+                                          surface,
+                                          props,
+                                          paneId,
+                                          canvasContext,
+                                          newTaskDrafts,
+                                        ),
+                                      )}
+                                    </OutsideContentProvider>
+                                  </TaskAccessContext>
+                                </SurfaceLinkActionsProvider>
+                              </ComposerContextMeterGate>
+                            </ComposerNoticeProvider>
+                          </ComposerSubagentsContext>
+                        </PaneSubagents>
+                      </PaneSideTasks>
+                    </FollowUpSuggestionContext>
+                  )}
+                  {...(props.liveThreadTitles === undefined
+                    ? {}
+                    : { liveThreadTitles: props.liveThreadTitles })}
+                  {...(props.providerByThreadId === undefined
+                    ? {}
+                    : { providerByThreadId: props.providerByThreadId })}
+                  {...(props.runningThreadIds === undefined
+                    ? {}
+                    : { runningThreadIds: props.runningThreadIds })}
+                  {...(props.waitingThreadIds === undefined
+                    ? {}
+                    : { waitingThreadIds: props.waitingThreadIds })}
+                  {...(props.showProviderIcons === undefined
+                    ? {}
+                    : { showProviderIcons: props.showProviderIcons })}
+                  totalWorkspacePaneCount={Object.values(props.workspace.layouts).reduce(
+                    (count, layout) => count + countPanes(layout),
+                    0,
+                  )}
+                  showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
+                />
+              </main>
+            </EnvironmentFoldScope>
+          </TabActivationProvider>
+        </ContinuityScreenContext.Provider>
+      </WorkspaceViewStateContext.Provider>
+    </TranscriptFindSeedContext>
   );
 }
 

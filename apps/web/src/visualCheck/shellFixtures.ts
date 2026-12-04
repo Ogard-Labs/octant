@@ -19,6 +19,7 @@ import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
 import type { WindowControlsProps } from "../shell/WindowControls";
 import { CODE_PROJECT, CODE_TAB, modelPickerGroups, SIDEBAR_THREADS, VISUAL_NOW } from "./fixtures";
@@ -105,6 +106,92 @@ export const SHELL_THREADS = [
     projectId: String(STOREFRONT.id),
     threadId: "shell-storefront",
     title: "Round prices on the order page",
+    updatedAt: "2026-08-17T15:00:00.000Z",
+  },
+];
+
+/** What a person types into the sidebar's search in the search scene. */
+export const SHELL_SEARCH_QUERY = "focus";
+
+/** A line the host answered, with the query's run marked in it. */
+function searchLine(snippet: string): Pick<ThreadSearchContentHit, "snippet" | "matchRanges"> {
+  const start = snippet.toLowerCase().indexOf(SHELL_SEARCH_QUERY);
+  return {
+    snippet,
+    matchRanges: start < 0 ? [] : [{ start, end: start + SHELL_SEARCH_QUERY.length }],
+  };
+}
+
+/**
+ * The host's answer for "focus": the open thread matched in three turns (two
+ * lines and one more), a listed thread in a reply, a Canvas in the other
+ * Project, and an archived thread by its title.
+ */
+export const SHELL_SEARCH_HITS: ReadonlyArray<ThreadSearchContentHit> = [
+  {
+    mode: "code",
+    threadId: "shell-archived-focus",
+    title: "Focus rings in Settings",
+    projectId: String(CODE_PROJECT.id),
+    lifecycle: "archived",
+    field: "title",
+    ...searchLine("Focus rings in Settings"),
+    updatedAt: "2026-08-02T10:00:00.000Z",
+  },
+  {
+    mode: "code",
+    threadId: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    projectId: String(CODE_PROJECT.id),
+    lifecycle: "active",
+    turnId: "shell-search-turn-1",
+    field: "reply",
+    ...searchLine("The composer loses focus when the list mounts again after send."),
+    updatedAt: "2026-08-18T08:58:00.000Z",
+  },
+  {
+    mode: "code",
+    threadId: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    projectId: String(CODE_PROJECT.id),
+    lifecycle: "active",
+    turnId: "shell-search-turn-2",
+    field: "prompt",
+    ...searchLine("Keep focus in the composer after a reply lands"),
+    updatedAt: "2026-08-18T08:58:00.000Z",
+  },
+  {
+    mode: "code",
+    threadId: "sidebar-working",
+    title: "Fix the export of wide tables",
+    projectId: String(CODE_PROJECT.id),
+    lifecycle: "active",
+    turnId: "shell-search-turn-3",
+    field: "reply",
+    ...searchLine("The header row keeps focus while the table scrolls sideways."),
+    updatedAt: "2026-08-18T08:55:00.000Z",
+  },
+  {
+    mode: "code",
+    threadId: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    projectId: String(CODE_PROJECT.id),
+    lifecycle: "active",
+    turnId: "shell-search-turn-4",
+    field: "tool",
+    ...searchLine("src/composer/restoreFocus.ts"),
+    updatedAt: "2026-08-18T08:58:00.000Z",
+  },
+  {
+    mode: "code",
+    threadId: "shell-storefront",
+    title: "Round prices on the order page",
+    projectId: String(STOREFRONT.id),
+    lifecycle: "active",
+    field: "canvas",
+    canvasId: "shell-search-canvas",
+    canvasTitle: "Checkout",
+    ...searchLine("Tab order and focus rings on the checkout form"),
     updatedAt: "2026-08-17T15:00:00.000Z",
   },
 ];

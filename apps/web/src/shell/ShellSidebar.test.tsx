@@ -2,11 +2,19 @@ import { decodeWindowId, type ShellSettings } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { useState } from "react";
 import { ShellSidebar } from "./ShellSidebar";
+import {
+  buildSidebarSearchResults,
+  type SidebarSearchRow,
+  type ThreadSearchContentHit,
+  type ThreadSearchThread,
+} from "./threadSearchViewModel";
+import { useTranscriptSearch, type TranscriptSearchAnswer } from "./useTranscriptSearch";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
@@ -723,47 +731,155 @@ describe("ShellSidebar", () => {
     }
   });
 
-  it("always shows the thread filter at the head, whatever the stored presentation says", async () => {
-    const user = userEvent.setup();
-    const onQueryChange = vi.fn();
-    const onOpenSearch = vi.fn();
-    const sidebar = (settings: ShellSettings, query = "") => (
-      <ShellSidebar
-        chatNavigation={{ actions: { "new-chat": vi.fn() } }}
-        onAddFolder={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSearch={onOpenSearch}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projectSection={<nav aria-label="Projects">Project navigation</nav>}
-        settings={settings}
-        threadFilter={{ query, onQueryChange }}
-        workspace={defaultWindowWorkspace(windowId)}
-      />
+  it("always shows the thread search at the head, whatever the stored presentation says", () => {
+    const sidebar = (settings: ShellSettings) => (
+      <SearchingSidebar search={vi.fn(async () => NO_HITS)} settings={settings} />
     );
     const { rerender } = render(sidebar(defaultShellSettings()));
-
     // The field is the head's first control; no icon opens or closes it.
-    const field = screen.getByRole("searchbox", { name: "Filter threads" });
+    expect(screen.getByRole("combobox", { name: "Search threads" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Close search" })).not.toBeInTheDocument();
-    await user.type(field, "p");
-    expect(onQueryChange).toHaveBeenLastCalledWith("p");
-    // Escape empties a filter and leaves the field where it is.
-    rerender(sidebar(defaultShellSettings(), "plan"));
-    field.focus();
-    await user.keyboard("{Escape}");
-    expect(onQueryChange).toHaveBeenLastCalledWith("");
-    expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveFocus();
-    // The command overlay stays on its own shortcut.
-    expect(onOpenSearch).not.toHaveBeenCalled();
-
     // The setting that once chose between an icon and a field is stored still
     // and read no more.
     for (const sidebarSearchPresentation of ["icon", "field"] as const) {
-      rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation }, "plan"));
-      expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveValue("plan");
+      rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation }));
+      expect(screen.getByRole("combobox", { name: "Search threads" })).toBeVisible();
     }
+  });
+
+  describe("thread search", () => {
+    it("narrows by title at once and adds message matches after a pause", async () => {
+      const user = userEvent.setup();
+      const search = vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }));
+      render(<SearchingSidebar search={search} />);
+
+      await user.type(screen.getByRole("combobox", { name: "Search threads" }), "plan");
+      // The title match needs no answer from the host, and the list it stands
+      // in for is kept but not shown.
+      expect(screen.getByRole("option", { name: /Release plan/ })).toBeVisible();
+      expect(screen.getByText("Project navigation")).not.toBeVisible();
+      expect(search).not.toHaveBeenCalled();
+
+      const budget = await screen.findByRole("option", { name: /Budget review/ });
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(within(budget).getByText("plan", { selector: "mark" })).toBeVisible();
+      expect(budget).toHaveTextContent("Release");
+      expect(screen.getByText("2 threads · 2 matches")).toBeVisible();
+    });
+
+    it("abandons a search the person typed past", async () => {
+      const user = userEvent.setup();
+      const signals: AbortSignal[] = [];
+      const search = vi.fn(
+        (_query: string, signal: AbortSignal) =>
+          new Promise<TranscriptSearchAnswer>(() => {
+            signals.push(signal);
+          }),
+      );
+      render(<SearchingSidebar search={search} />);
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+
+      await user.type(field, "pl");
+      await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+      await user.type(field, "a");
+      await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+
+      expect(signals[0]?.aborted).toBe(true);
+      expect(signals[1]?.aborted).toBe(false);
+      expect(screen.getByText("Searching messages…")).toBeVisible();
+    });
+
+    it("tells the open thread from the row the keyboard is on", async () => {
+      const user = userEvent.setup();
+      render(
+        <SearchingSidebar
+          openThreadKey={`work:${BUDGET_HIT.threadId}`}
+          search={vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }))}
+        />,
+      );
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+      await user.type(field, "plan");
+      const budget = await screen.findByRole("option", { name: /Budget review/ });
+      const release = screen.getByRole("option", { name: /Release plan/ });
+
+      // Arrows move without opening, and the open thread keeps its own mark.
+      await user.keyboard("{ArrowDown}");
+      expect(release).toHaveAttribute("aria-selected", "true");
+      expect(release).not.toHaveAttribute("data-open");
+      expect(field).toHaveAttribute("aria-activedescendant", release.id);
+      expect(budget).toHaveAttribute("data-open", "true");
+      expect(budget).toHaveAttribute("aria-selected", "false");
+
+      await user.keyboard("{End}");
+      expect(budget).toHaveAttribute("aria-selected", "true");
+      expect(field).toHaveAttribute("aria-activedescendant", budget.id);
+    });
+
+    it("opens the first result on Enter and the full search when nothing matched", async () => {
+      const user = userEvent.setup();
+      const onOpen = vi.fn();
+      const onShowAll = vi.fn();
+      render(
+        <SearchingSidebar
+          onOpen={onOpen}
+          onShowAll={onShowAll}
+          search={vi.fn(async () => NO_HITS)}
+        />,
+      );
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+
+      await user.type(field, "plan{Enter}");
+      expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Release plan" }));
+
+      await user.clear(field);
+      await user.type(field, "zebra{Enter}");
+      expect(screen.queryByRole("option")).not.toBeInTheDocument();
+      expect(onShowAll).toHaveBeenCalledWith("zebra");
+      expect(await screen.findByText("No threads match")).toBeVisible();
+    });
+
+    it("clears on the first Escape and leaves the field on the second", async () => {
+      const user = userEvent.setup();
+      render(<SearchingSidebar search={vi.fn(async () => NO_HITS)} />);
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+
+      await user.type(field, "plan");
+      await user.keyboard("{Escape}");
+      expect(field).toHaveValue("");
+      expect(field).toHaveFocus();
+      expect(screen.getByText("Project navigation")).toBeVisible();
+
+      await user.keyboard("{Escape}");
+      expect(field).not.toHaveFocus();
+    });
+
+    it("says so when message search is unavailable", async () => {
+      const user = userEvent.setup();
+      render(
+        <SearchingSidebar
+          search={vi.fn(async () => {
+            throw new Error("Search is unavailable.");
+          })}
+        />,
+      );
+
+      await user.type(screen.getByRole("combobox", { name: "Search threads" }), "plan");
+
+      expect(await screen.findByText("Message search is unavailable.")).toBeVisible();
+      expect(screen.getByRole("option", { name: /Release plan/ })).toBeVisible();
+    });
+
+    it("takes the keyboard on each focus request, not on the first draw", () => {
+      const sidebar = (focusRequest: number) => (
+        <SearchingSidebar focusRequest={focusRequest} search={vi.fn(async () => NO_HITS)} />
+      );
+      const { rerender } = render(sidebar(3));
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+      expect(field).not.toHaveFocus();
+
+      rerender(sidebar(4));
+      expect(field).toHaveFocus();
+    });
   });
 
   it("offers the environments filter once at least two hosts are known", async () => {
@@ -1373,3 +1489,79 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("region", { name: "What's new" })).toBeNull();
   });
 });
+
+const RELEASE_PROJECT_ID = "00000000-0000-4000-8000-000000000911";
+const NO_HITS: TranscriptSearchAnswer = { hits: [], truncated: false };
+const LISTED: ReadonlyArray<ThreadSearchThread> = [
+  {
+    mode: "work",
+    threadId: "00000000-0000-4000-8000-000000000912",
+    title: "Release plan",
+    projectId: RELEASE_PROJECT_ID,
+    lifecycle: "active",
+    updatedAt: "2026-12-03T10:00:00.000Z",
+  },
+];
+const BUDGET_HIT: ThreadSearchContentHit = {
+  mode: "work",
+  threadId: "00000000-0000-4000-8000-000000000913",
+  title: "Budget review",
+  projectId: RELEASE_PROJECT_ID,
+  lifecycle: "active",
+  turnId: "00000000-0000-4000-8000-000000000914",
+  field: "reply",
+  snippet: "The plan leaves room for one more hire.",
+  matchRanges: [{ start: 4, end: 8 }],
+  updatedAt: "2026-12-02T10:00:00.000Z",
+};
+
+/**
+ * The sidebar with its search wired as the shell wires it: titles among the
+ * listed threads at once, the host's message search after a pause.
+ */
+function SearchingSidebar(props: {
+  readonly search: (query: string, signal: AbortSignal) => Promise<TranscriptSearchAnswer>;
+  readonly settings?: ShellSettings;
+  readonly openThreadKey?: string;
+  readonly focusRequest?: number;
+  readonly onOpen?: (row: SidebarSearchRow) => void;
+  readonly onShowAll?: (query: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const content = useTranscriptSearch({
+    search: props.search,
+    query,
+    enabled: true,
+    delayMs: 20,
+    minLength: 2,
+  });
+  const results = buildSidebarSearchResults({
+    query,
+    threads: LISTED,
+    projects: [{ id: RELEASE_PROJECT_ID, name: "Release" }],
+    contentHits: content.hits,
+    contentTruncated: content.truncated,
+  });
+  return (
+    <ShellSidebar
+      chatNavigation={{ actions: { "new-chat": vi.fn() } }}
+      onAddFolder={vi.fn()}
+      onOpenNavigator={vi.fn()}
+      onOpenSettings={vi.fn()}
+      onSelectMode={vi.fn()}
+      projectSection={<nav aria-label="Projects">Project navigation</nav>}
+      settings={props.settings ?? defaultShellSettings()}
+      threadSearch={{
+        query,
+        onQueryChange: setQuery,
+        results,
+        contentStatus: content.status,
+        ...(props.openThreadKey === undefined ? {} : { openThreadKey: props.openThreadKey }),
+        onOpen: props.onOpen ?? vi.fn(),
+        onShowAll: props.onShowAll ?? vi.fn(),
+        ...(props.focusRequest === undefined ? {} : { focusRequest: props.focusRequest }),
+      }}
+      workspace={defaultWindowWorkspace(windowId)}
+    />
+  );
+}
