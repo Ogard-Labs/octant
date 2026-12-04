@@ -710,14 +710,17 @@ describe("BrowserWorkspace", () => {
     await within(second.pane.container).findByText("Page on port 4102");
     const secondPage = second.reported();
 
+    const firstPage = first.reported();
+
     // The headless page holds the one site it was opened for; typing another
-    // site in the first tab changes only that tab.
+    // site in the first tab changes only that tab's page.
     navigateIn(first.pane, "http://127.0.0.1:4103/");
     await within(first.pane.container).findByText("Page on port 4103");
 
-    expect(
-      vi.mocked(host.browser.stop).mock.calls.map(([input]) => String(input.contextId)),
-    ).toEqual([first.reported(0)]);
+    expect(host.browser.stop).not.toHaveBeenCalled();
+    expect(host.pages.size).toBe(2);
+    expect(first.reported()).toBe(firstPage);
+    expect(host.pages.get(String(firstPage))?.url).toBe("http://127.0.0.1:4103/");
     expect(second.reported()).toBe(secondPage);
     expect(host.pages.get(String(secondPage))?.url).toBe("http://127.0.0.1:4102/");
     const view = within(second.pane.container);
@@ -736,9 +739,6 @@ describe("BrowserWorkspace", () => {
     // same page. The tab reports the page as soon as the host has opened it.
     const host = standInHost();
     let finishLoading: () => void = () => undefined;
-    const first = renderTab(host.browser, "90000000-0000-4000-8000-000000000041");
-    await openIn(first.pane, "http://127.0.0.1:4101/");
-    await within(first.pane.container).findByText("Page on port 4101");
     const loads = vi.mocked(host.browser.act).getMockImplementation()!;
     vi.mocked(host.browser.act).mockImplementation(
       (request) =>
@@ -746,18 +746,81 @@ describe("BrowserWorkspace", () => {
           finishLoading = () => void loads(request).then(resolve);
         }) as any,
     );
+    const first = renderTab(host.browser, "90000000-0000-4000-8000-000000000041");
 
-    navigateIn(first.pane, "http://127.0.0.1:4103/");
-    await waitFor(() => expect(host.pages.size).toBe(2));
-    const opened = [...host.pages.keys()].at(-1);
+    await openIn(first.pane, "http://127.0.0.1:4101/");
+    await waitFor(() => expect(host.pages.size).toBe(1));
+    const opened = [...host.pages.keys()][0];
 
     // Still loading: the dock already knows the page is this tab's.
     await waitFor(() => expect(first.reported()).toBe(opened));
     expect(host.shared).toBe(opened);
-    expect(first.onContextCreated).toHaveBeenCalledTimes(2);
     await act(async () => finishLoading());
-    await within(first.pane.container).findByText("Page on port 4103");
+    await within(first.pane.container).findByText("Page on port 4101");
+    expect(first.onContextCreated).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { name: "the headless Browser's page", policy: { allowedOrigins: ["https://example.com"] } },
+    {
+      name: "a Project profile page",
+      policy: {
+        allowedOrigins: ["https://example.com"],
+        profile: { kind: "project", projectId: authority.projectId },
+      },
+    },
+    {
+      name: "a Personal profile page",
+      policy: { allowedOrigins: ["https://example.com"], profile: { kind: "personal" } },
+    },
+    {
+      name: "a local server's page",
+      policy: { allowedOrigins: ["https://localhost:3000"], acceptsLocalCertificate: true },
+    },
+  ])(
+    "typing a new site on a page that holds one site navigates that page in place and admits only the typed site ($name)",
+    async (row) => {
+      const browser = client();
+      const page = { ...context, policy: { ...context.policy, ...row.policy } };
+      vi.mocked(browser.inspect).mockResolvedValue({
+        status: "running",
+        threadId,
+        context: page,
+        evidence: [],
+      } as any);
+      render(
+        <BrowserWorkspace
+          client={browser}
+          startFresh
+          tab={{
+            kind: "browser",
+            id: "90000000-0000-4000-8000-000000000051" as any,
+            mode: "code",
+            title: "Browser",
+            threadId: threadId as any,
+            contextId: page.contextId as any,
+          }}
+        />,
+      );
+      await screen.findByRole("button", { name: "More Browser actions" });
+
+      enterAddress("https://typed.example/news");
+      fireEvent.submit(screen.getByRole("textbox", { name: "Browser URL" }));
+
+      // The host adds the typed site to this page; the pane asks for nothing else.
+      await waitFor(() =>
+        expect(browser.act).toHaveBeenCalledWith(
+          expect.objectContaining({
+            contextId: page.contextId,
+            kind: "navigate",
+            target: "https://typed.example/news",
+          }),
+        ),
+      );
+      expect(browser.stop).not.toHaveBeenCalled();
+      expect(browser.create).not.toHaveBeenCalled();
+    },
+  );
 
   it("refreshes when an agent creates or changes the thread-owned Browser context", async () => {
     const browser = client();
@@ -3334,8 +3397,8 @@ describe("BrowserWorkspace", () => {
 /**
  * A stand-in that answers as the host does: an ordinary Open returns the
  * thread's shared page when it has one; an Open that asks for a page of its own
- * gets the shared page only when the thread has none. A page moves only to a
- * site it admits, and a stopped page is no longer the shared one.
+ * gets the shared page only when the thread has none. A typed address's site
+ * joins that page's own sites, and a stopped page is no longer the shared one.
  */
 function standInHost() {
   type Page = { readonly context: typeof context; url?: string; title?: string };
@@ -3381,17 +3444,17 @@ function standInHost() {
     const page = pages.get(contextId);
     if (page === undefined) throw new Error(`no page ${contextId}`);
     if (request.kind !== "navigate" || request.target === undefined) return snapshotOf(contextId);
+    // Every navigate here is the person's typing: the host adds its site to
+    // this page's own sites.
     const target = new URL(request.target);
     const admits = page.context.policy.allowedOrigins;
     if (!admits.includes("*") && !admits.includes(target.origin)) {
-      return snapshotOf(contextId, {
-        category: "policy-denied",
-        reason: "origin-not-approved",
-        message: "The requested site is outside this page's approved origins.",
-      });
+      const policy = { ...page.context.policy, allowedOrigins: [...admits, target.origin] };
+      pages.set(contextId, { ...page, context: { ...page.context, policy } });
     }
-    page.url = target.href;
-    page.title = `Page on port ${target.port}`;
+    const moved = pages.get(contextId) ?? page;
+    moved.url = target.href;
+    moved.title = `Page on port ${target.port}`;
     return snapshotOf(contextId);
   });
   vi.mocked(browser.stop).mockImplementation(async (input) => {

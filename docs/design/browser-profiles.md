@@ -341,7 +341,11 @@ thread made.
   Private page needs no site approval. An unanswered approval waits in Needs
   you instead of expiring (maintainer request, 2026-11-12): no Browser ask has
   an expiry, and each ends with an answer, its turn, its thread's archive, its
-  window, or the host.
+  window, or the host. A site the person types into a profile
+  page themselves joins that page's approved origins without an approval, and
+  the agent may then use it there with the page's sign-in (maintainer decision,
+  2026-12-04; [Browser for agents](browser-agent-tool.md)); the page keeps its
+  profile and store.
 - **Remembered per profile.** "Always allow" on that approval remembers the pair
   (origin, profile) in the shell settings
   (`rememberedBrowserProfileSites`), journaled like today's remembered origins:
@@ -1063,7 +1067,7 @@ own. None of it is ever part of an agent's tool result.
   opens only in the desktop app's native Browser, never headless. Octant never
   opens another browser's profile in place. The Work and Code agent adapters
   accept a stored profile request and the task's journaled default profile;
-  neither grants access by itself. An agent reads or acts on an origin in a profile page only after a site approval naming the profile;
+  neither grants access by itself. An agent reads or acts on an origin in a profile page only after a site approval naming the profile, or after the person typed that site into that page themselves (maintainer decision, 2026-12-04);
   a paired device uses profile pages and answers their site approvals as a local window does (maintainer decision, 2026-11-12; built for a device the host's own person paired; a hub-introduced or restricted device is still refused on profile pages). A managed child, named routine
   or selected terminal session may use an existing sign-in only through an
   explicit grant from the person, "this routine or child may use this profile on

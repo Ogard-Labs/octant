@@ -2883,6 +2883,37 @@ describe("BrowserSurfaceHost", () => {
       expect(host.state(contextId)).toMatchObject({ control: "idle" });
     });
 
+    it("loads a typed site the page did not admit in the same page, and lets the agent act there but not where a redirect led", async () => {
+      const { created, host, hop } = await opened();
+      // An agent's navigate to the same site is still refused.
+      await expect(
+        host.act(contextId, { kind: "navigate", target: "https://typed.example/" }),
+      ).rejects.toThrow("Navigation target origin is not in the allowlist.");
+      expect(created.webContents.loadURL).not.toHaveBeenCalled();
+
+      vi.mocked(created.webContents.loadURL).mockImplementationOnce(async (url) => {
+        namedStart(created, url);
+        expect(hop("https://moved.example.net/")).toBe(true);
+        vi.mocked(created.webContents.getURL).mockReturnValue("https://moved.example.net/");
+      });
+      await host.act(contextId, {
+        kind: "navigate",
+        target: "https://typed.example/news",
+        startedBy: "person",
+      });
+      expect(created.webContents.loadURL).toHaveBeenCalledWith("https://typed.example/news");
+      // The redirect's site is the person's view only.
+      await expect(host.act(contextId, { kind: "snapshot" })).rejects.toThrow(
+        "Octant Browser will not act on a page outside this context's allowed origins.",
+      );
+
+      // The typed site is now the page's own: the agent may go there and act.
+      vi.mocked(created.webContents.getURL).mockReturnValue("https://typed.example/other");
+      await expect(
+        host.act(contextId, { kind: "navigate", target: "https://typed.example/other" }),
+      ).resolves.toMatchObject({ url: "https://typed.example/other" });
+    });
+
     it("answers as any navigation does when the address stays on its approved site", async () => {
       const { created, host, alert } = await opened();
       vi.mocked(created.webContents.getURL).mockReturnValue("https://short.example/");

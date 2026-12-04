@@ -354,8 +354,9 @@ export type BrowserRuntimeAction = Pick<BrowserActionRequest, "kind"> &
      * Set only on a `navigate` a person started from the address bar of a
      * window of this computer. The desktop Browser follows its redirects as
      * the person's own browsing and answers with nothing of a page that ends
-     * outside the context's approved origins; the headless Browser ignores it
-     * and refuses the redirect as it does for anyone.
+     * outside the context's approved origins; the headless Browser refuses the
+     * redirect as it does for anyone. Both add the typed site itself to the
+     * page's allowed sites, as the server did to its record before marking it.
      */
     readonly startedBy?: "person";
     /**

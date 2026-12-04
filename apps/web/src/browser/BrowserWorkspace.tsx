@@ -1358,19 +1358,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     }
     const target = validTargetUrl(url);
     if (target === undefined) return;
-    const targetOrigin = new URL(target).origin;
-    const allowed = snapshot?.context?.policy.allowedOrigins.some(
-      (origin) =>
-        // A Private page admits every site.
-        origin === ANY_BROWSER_ORIGIN ||
-        new URL(normalizeBrowserUrl(origin)).origin === targetOrigin,
-    );
-    if (allowed) {
-      await act("navigate");
-      return;
-    }
-    await stop(false);
-    await start();
+    // The address loads in this page, whatever sites it holds: the host adds a
+    // typed site the page does not admit to this page alone (maintainer
+    // decision, 2026-12-04). Closing the page and opening another here made
+    // the host announce a new page, and the dock opened a second tab on it.
+    await act("navigate", { target });
   }
 
   /**

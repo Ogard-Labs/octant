@@ -304,6 +304,52 @@ export function originAllowed(target: string, allowedOrigins: ReadonlyArray<stri
   });
 }
 
+type TypedSitePolicy = Pick<BrowserContextPolicy, "allowedOrigins" | "acceptsLocalCertificate">;
+
+export type TypedSiteAdmission<P extends TypedSitePolicy = BrowserContextPolicy> =
+  /** The page already admits the address, or it is not an http or https one. */
+  | { readonly kind: "unchanged" }
+  | { readonly kind: "admitted"; readonly origin: string; readonly policy: P }
+  /**
+   * A page that accepts a local server's own certificate. The headless Browser
+   * relaxes certificate checks for the whole page, so it may hold only this
+   * computer's HTTPS sites.
+   */
+  | { readonly kind: "refused"; readonly reason: "local-certificate-page" };
+
+/**
+ * What an address the person typed does to the page's own allowed sites
+ * (maintainer decision, 2026-12-04). Typing a site the page does not admit adds
+ * exactly that origin, beside the sites the page had, so the address loads in
+ * the page the person is looking at; before, the page was closed and a new one
+ * opened, and a second Browser tab could open on it. The agent may then act on
+ * that site on that page, with the page's sign-in. Only the address typed is
+ * added: a site a redirect reaches is never added here.
+ */
+export function admitTypedSite<P extends TypedSitePolicy>(
+  policy: P,
+  target: string,
+): TypedSiteAdmission<P> {
+  const site = httpOrigin(target);
+  if (site === undefined || originAllowed(target, policy.allowedOrigins)) {
+    return { kind: "unchanged" };
+  }
+  const origin = new URL(target).origin;
+  if (
+    policy.acceptsLocalCertificate === true &&
+    !(site.protocol === "https:" && LOOPBACK_HOSTS.has(site.host))
+  ) {
+    return { kind: "refused", reason: "local-certificate-page" };
+  }
+  return {
+    kind: "admitted",
+    origin,
+    policy: { ...policy, allowedOrigins: [...policy.allowedOrigins, origin] },
+  };
+}
+
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
 /**
  * Whether the agent may read and act inside a frame at `frameUrl`. On a
  * Private page a frame is part of the page the approval covered, whatever its

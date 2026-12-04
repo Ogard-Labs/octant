@@ -80,6 +80,7 @@ import {
   browserContextExpiresAt,
   decideBrowserWaitLimit,
   isContextExpired,
+  admitTypedSite,
   evaluateBrowserAction,
   evaluateBrowserProfileUse,
   storedBrowserProfile,
@@ -1988,7 +1989,35 @@ export class BrowserAutomationService {
         "failed",
       );
     }
-    const decision = evaluateBrowserAction(resolved.request, owned.record, granted);
+    // An address the person typed loads in this page: its site joins this
+    // page's own allowed sites, and no other page's (maintainer decision,
+    // 2026-12-04). Only a person navigation reaches here, after the page's
+    // window, thread and authority were checked above; a redirect's final site
+    // is the runtime's to report and is never added.
+    let typedSitePolicy: BrowserContextPolicy | undefined;
+    if (personNavigation && input.request.target !== undefined) {
+      const admission = admitTypedSite(owned.record.policy, input.request.target);
+      if (admission.kind === "refused") {
+        return this.#failure(
+          owned,
+          {
+            category: "policy-denied",
+            message:
+              "This page accepts a local server's own certificate, so it opens only this computer's HTTPS sites. Open the address in a new Browser tab.",
+          },
+          "failed",
+        );
+      }
+      if (admission.kind === "admitted") typedSitePolicy = admission.policy;
+    }
+    const decision = evaluateBrowserAction(
+      resolved.request,
+      typedSitePolicy === undefined ? owned.record : { ...owned.record, policy: typedSitePolicy },
+      granted,
+    );
+    // Kept only for an action that is allowed to run.
+    if (decision.kind === "allowed" && typedSitePolicy !== undefined)
+      owned.record = { ...owned.record, policy: typedSitePolicy };
     if (decision.kind === "denied") {
       return this.#failure(
         owned,

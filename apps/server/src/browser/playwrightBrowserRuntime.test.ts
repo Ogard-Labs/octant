@@ -392,6 +392,41 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(observed.url).toBe("https://example.com/start");
   });
 
+  it("lets a typed site through on the page it was typed into only, and never where a redirect led", async () => {
+    const { routeHandlers, runtime } = harness();
+    await runtime.createContext(firstId, policy, new AbortController().signal);
+    await runtime.createContext(secondId, policy, new AbortController().signal);
+    const reach = async (handler: (route: any) => Promise<void>, url: string) => {
+      const abort = vi.fn(async () => undefined);
+      const continueRequest = vi.fn(async () => undefined);
+      await handler({
+        abort,
+        continue: continueRequest,
+        request: () => ({ isNavigationRequest: () => true, url: () => url }),
+      });
+      return continueRequest.mock.calls.length > 0;
+    };
+
+    // The agent's navigate adds nothing.
+    await expect(
+      runtime.act(
+        firstId,
+        action("navigate", "https://typed.example/"),
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("outside the browser context allowlist");
+    expect(await reach(routeHandlers[0]!, "https://typed.example/")).toBe(false);
+
+    await runtime.act(
+      firstId,
+      { ...action("navigate", "https://typed.example/news"), startedBy: "person" },
+      new AbortController().signal,
+    );
+    expect(await reach(routeHandlers[0]!, "https://typed.example/news")).toBe(true);
+    expect(await reach(routeHandlers[1]!, "https://typed.example/news")).toBe(false);
+    expect(await reach(routeHandlers[0]!, "https://final.example/landing")).toBe(false);
+  });
+
   it("operates the interactive web preview through bounded viewport input", async () => {
     const { pages, runtime } = harness();
     await runtime.createContext(firstId, policy, new AbortController().signal);

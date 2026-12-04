@@ -4213,6 +4213,153 @@ describe("BrowserAutomationService", () => {
     await service.close();
   });
 
+  it("admits a typed site on the page it was typed into and on no other page, and never admits a redirect's final site as typed", async () => {
+    // The typed address leads on to another site, as a short address does.
+    const { runtime, service } = harness({ observed: { url: "https://final.example/landing" } });
+    const typedInto = (
+      await service.create({ windowId, threadId: threadOne, action: action(), policy })
+    ).context;
+    const other = (
+      await service.create({
+        windowId,
+        threadId: threadOne,
+        action: action(),
+        policy,
+        dedicated: true,
+      })
+    ).context;
+    if (typedInto === undefined || other === undefined) throw new Error("Missing context");
+    expect(String(other.contextId)).not.toBe(String(typedInto.contextId));
+
+    const moved = await service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({
+        contextId: typedInto.contextId,
+        target: "https://typed.example/news?id=7",
+      }),
+      startedBy: "person",
+    });
+
+    expect(moved.failure).toBeUndefined();
+    expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
+      kind: "navigate",
+      target: "https://typed.example/news?id=7",
+      startedBy: "person",
+    });
+    // Exactly the typed origin joins the page's own sites, beside those it had.
+    expect(moved.context?.policy.allowedOrigins).toEqual([
+      "https://example.com",
+      "https://typed.example",
+    ]);
+    const otherNow = service.inspect(windowId, threadOne, other.contextId);
+    expect(otherNow.context?.policy.allowedOrigins).toEqual(["https://example.com"]);
+    // The agent may now act on the typed site on that page alone.
+    const read = await service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId: typedInto.contextId, target: "https://typed.example/other" }),
+      capturedBy: "agent",
+    });
+    expect(read.failure).toBeUndefined();
+    const elsewhere = await service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId: other.contextId, target: "https://typed.example/other" }),
+      capturedBy: "agent",
+    });
+    expect(elsewhere.failure).toMatchObject({ reason: "origin-not-approved" });
+    await service.close();
+  });
+
+  it("adds no site for the agent's own navigate, a caller the route does not mark as the person, or a flow run", async () => {
+    const f = harness();
+    const created = await f.service.create({
+      windowId,
+      threadId: threadOne,
+      action: action(),
+      policy,
+    });
+    const contextId = created.context?.contextId;
+    if (contextId === undefined) throw new Error("Missing context");
+    const elsewhere = request({ contextId, target: "https://typed.example/" });
+
+    const byAgent = await f.service.act({
+      windowId,
+      threadId: threadOne,
+      request: elsewhere,
+      capturedBy: "agent",
+      startedBy: "person",
+    });
+    expect(byAgent.failure).toMatchObject({ reason: "origin-not-approved" });
+    // A restricted or hub-introduced device: the route names no person.
+    const unmarked = await f.service.act({ windowId, threadId: threadOne, request: elsewhere });
+    expect(unmarked.failure).toMatchObject({ reason: "origin-not-approved" });
+    const custody = f.service.claimFlowRun({
+      windowId,
+      threadId: threadOne,
+      mode: "work",
+      current: () => true,
+    });
+    if (custody === undefined) throw Error("custody refused");
+    const byFlow = await f.service.act({
+      windowId,
+      threadId: threadOne,
+      request: elsewhere,
+      startedBy: "person",
+      flowRun: custody,
+    });
+    expect(byFlow.failure).toMatchObject({ reason: "origin-not-approved" });
+    expect(f.runtime.act).not.toHaveBeenCalled();
+    expect(
+      f.service.inspect(windowId, threadOne, contextId).context?.policy.allowedOrigins,
+    ).toEqual(["https://example.com"]);
+    await f.service.close();
+  });
+
+  it("keeps a local server's certificate page to this computer's HTTPS sites when the person types another site", async () => {
+    const { runtime, service } = harness();
+    const created = await service.create({
+      windowId,
+      threadId: threadOne,
+      action: action(),
+      policy: {
+        ...policy,
+        allowedOrigins: ["https://localhost:3000"],
+        acceptsLocalCertificate: true,
+      },
+    });
+    const contextId = created.context?.contextId;
+    if (contextId === undefined) throw new Error("Missing context");
+
+    const local = await service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId, target: "https://127.0.0.1:4443/" }),
+      startedBy: "person",
+    });
+    expect(local.failure).toBeUndefined();
+    expect(local.context?.policy.allowedOrigins).toEqual([
+      "https://localhost:3000",
+      "https://127.0.0.1:4443",
+    ]);
+    const remote = await service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId, target: "https://typed.example/" }),
+      startedBy: "person",
+    });
+    expect(remote.failure).toEqual({
+      category: "policy-denied",
+      message:
+        "This page accepts a local server's own certificate, so it opens only this computer's HTTPS sites. Open the address in a new Browser tab.",
+    });
+    expect(vi.mocked(runtime.act).mock.calls.map(([, input]) => input.target)).toEqual([
+      "https://127.0.0.1:4443/",
+    ]);
+    await service.close();
+  });
+
   it("names the refused origin when a navigation redirects outside the allowlist", async () => {
     const { runtime, service } = harness();
     vi.mocked(runtime.act).mockRejectedValueOnce(

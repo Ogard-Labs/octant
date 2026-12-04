@@ -3615,6 +3615,7 @@ The agent's Browser tool reads a page as an outline with element refs and acts b
 - No password saving.
 - The bounded script operation runs in Work and Code at Full access (maintainer request, 2026-11-12); below it a local Code or Work task asks for one exact-source permission, never remembered. Plan and credential fields refuse.
 - An address the person types, at a window or a Full device, is their own browsing: its redirects are followed, an off-origin site shows only to the person, and the agent gains nothing. A restricted or hub-introduced device's navigation keeps the approved-origin rule (maintainer decision, 2026-11-26). The headless Browser holds the typed site (maintainer decision, 2026-11-17).
+- A site the person types that the page does not admit joins that page's own sites, checked on the server, so the address loads in the same page; the agent may then act there, with a Project or Personal page's sign-in and no site approval. A redirect's final site is never added, and a local server's certificate page adds only this computer's HTTPS sites (maintainer decision, 2026-12-04).
 - Both Browsers refuse a page-started navigation onto this computer or its network before checking the allowlist or grants.
 - Audits read the open page without changing it, and their results stay on this computer.
 - A Project's threads each reach only their own page context, checked on the server.

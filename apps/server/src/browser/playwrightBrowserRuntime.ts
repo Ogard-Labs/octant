@@ -25,6 +25,7 @@ import {
   waitSatisfied,
   MAX_BROWSER_SNAPSHOT_NODES,
   MAX_BROWSER_SNAPSHOT_REFS,
+  admitTypedSite,
   originAllowed,
   parseBrowserKeyChord,
   readBrowserPage,
@@ -346,7 +347,9 @@ interface OwnedBrowserTab {
 
 interface OwnedRuntimeContext {
   readonly context: PlaywrightContextPort;
-  readonly allowedOrigins: ReadonlyArray<string>;
+  /** Grows only by a site the person typed; see the navigate action. */
+  allowedOrigins: ReadonlyArray<string>;
+  readonly acceptsLocalCertificate: boolean;
   readonly protectCredentials: boolean;
   readonly maxTabs: number;
   /** The tab in front, the one every action but a tab action acts on. */
@@ -538,6 +541,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const owned: OwnedRuntimeContext = {
       context,
       allowedOrigins: policy.allowedOrigins,
+      acceptsLocalCertificate: policy.acceptsLocalCertificate === true,
       protectCredentials: policy.credentialFieldProtection,
       maxTabs: policy.maxConcurrentTabs,
       page: undefined,
@@ -562,7 +566,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       // authority.
       await context.route("**/*", async (route) => {
         const request = route.request();
-        if (!originAllowed(request.url(), policy.allowedOrigins)) {
+        if (!originAllowed(request.url(), owned.allowedOrigins)) {
           // Only a refused top-level navigation explains a failed action to the
           // user; blocked subresources are the allowlist working as intended.
           if (request.isNavigationRequest()) owned.blockedNavigationUrl = request.url();
@@ -576,7 +580,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         // exact-origin continuation.
         if (
           request.isNavigationRequest() &&
-          refusesPageNavigation(request.url(), policy.allowedOrigins)
+          refusesPageNavigation(request.url(), owned.allowedOrigins)
         ) {
           let unguarded = true;
           try {
@@ -606,7 +610,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       // intercepts by replacing the document's WebSocket constructor, and that
       // init script never runs in a worker scope.
       await context.routeWebSocket("**/*", async (route) => {
-        if (!originAllowed(httpUrlForWebSocket(route.url()), policy.allowedOrigins)) {
+        if (!originAllowed(httpUrlForWebSocket(route.url()), owned.allowedOrigins)) {
           await route.close({
             code: 1008,
             reason: "This origin is outside the context allowlist.",
@@ -1247,6 +1251,20 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     let pageToolCall: BrowserPageToolsResult | undefined;
     switch (request.kind) {
       case "navigate": {
+        // A site the person typed joins this page's allowed sites, as the
+        // server added it to its own record before marking the navigation as
+        // the person's (maintainer decision, 2026-12-04). A site a redirect
+        // reaches is not added, so the guards below still refuse it.
+        if (owned !== undefined && request.startedBy === "person" && request.target !== undefined) {
+          const admission = admitTypedSite(
+            {
+              allowedOrigins: owned.allowedOrigins,
+              acceptsLocalCertificate: owned.acceptsLocalCertificate,
+            },
+            request.target,
+          );
+          if (admission.kind === "admitted") owned.allowedOrigins = admission.policy.allowedOrigins;
+        }
         const tab = owned?.tabs.find((candidate) => candidate.page === page);
         await tab?.navigation.guardReady;
         const named: NonNullable<HeadlessTabNavigation["namedLoad"]> = {

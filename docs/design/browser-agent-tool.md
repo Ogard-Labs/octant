@@ -250,7 +250,7 @@ the page, the workspace, or the person is reached.
     title, text, hash, picture, or dialog of the page, and says only that the
     person took the page outside its approved origins; a dialog that load
     raised is not kept for a later answer either. Typing that site's address
-    still opens it as an approved page, as it always did.
+    adds it to the page's own sites, as the next rule says.
   - The preview's read of a page outside the approved origins answers with
     nothing, whether the person reached it by a typed address or a click. That
     read fills the observation an agent's results are built from, and it
@@ -299,6 +299,25 @@ the page, the workspace, or the person is reached.
     redirect the same way adds no reach for the agent. Approving the final
     site as if it had been typed was rejected: it would hand the agent a site
     the person never named.
+- A site the person types that the page does not admit joins that page's own
+  approved origins, and the address loads in the page they are looking at
+  (maintainer decision, 2026-12-04). The server adds exactly the typed http or
+  https origin, beside the sites the page had, to that page alone, and only for
+  a navigation it marks as the person's (above), after the page's window,
+  thread, and authority are checked; each Browser adds the same origin when it
+  sees the mark. The agent may then read and act on that site on that page,
+  with the page's sign-in on a Project or Personal page and no site approval.
+  - A redirect's final site is never added. An agent's, a flow's, a terminal
+    grant's, or a restricted or hub-introduced device's navigation adds
+    nothing.
+  - A page that accepts a local server's own certificate adds only this
+    computer's HTTPS sites: the headless Browser relaxes certificate checks for
+    its whole page, so another site there would be loaded unchecked. Another
+    site is refused on it with words that say to
+    open it in a new Browser tab.
+  - Before, the pane closed a page that did not admit the typed site and opened
+    a new one; the host announced that page, and the dock opened a second
+    Browser tab on it, so both tabs followed it (reported 2026-12-03).
 - A Private page needs no site approval at any level and may navigate across
   origins (maintainer decision, 2026-11-17; before, only at Full access), so
   this refusal is left to profile pages, which keep their site approval at
@@ -312,7 +331,7 @@ the page, the workspace, or the person is reached.
     local server opened with its own self-signed certificate keeps its one
     origin, because that acceptance is bounded to it, and the agent's
     navigation elsewhere is refused on it rather than closing it. On the
-    headless Browser the person's own page holds the site they typed, because
+    headless Browser the person's own page holds the sites they typed, because
     that Browser cannot keep a typed address's redirect off this computer's
     network. A page the agent opened admits every site there too, and the
     redirects of a load the host named for it — its `navigate`, its `tab-open`
