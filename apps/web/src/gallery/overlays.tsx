@@ -28,6 +28,8 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import {
   OctantMenuCheckboxItem,
+  OctantMenuChoiceItem,
+  OctantMenuChoiceList,
   OctantMenuGroup,
   OctantMenuGroupLabel,
   OctantMenuItem,
@@ -36,6 +38,7 @@ import {
   OctantMenuPositioner,
   OctantMenuRoot,
   OctantMenuSeparator,
+  OctantMenuSwitchItem,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -129,6 +132,47 @@ function OpenMenu() {
               </span>
               <span className="truncate">Remove</span>
             </OctantMenuItem>
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
+  );
+}
+
+/** A short list of choices, each with its description beside its name, and a switch under them. */
+function OpenChoiceMenu() {
+  return (
+    <OctantMenuRoot modal={false} onOpenChange={noop} open>
+      <OctantMenuTrigger className="gallery-menu-trigger">Review menu</OctantMenuTrigger>
+      <OctantMenuPortal>
+        <OctantMenuPositioner>
+          <OctantMenuPopup className="w-max">
+            <OctantMenuChoiceList onValueChange={noop} value="draft">
+              <OctantMenuGroupLabel>Review</OctantMenuGroupLabel>
+              <OctantMenuChoiceItem
+                description="Every change waits for a reviewer"
+                label="Strict review"
+                value="strict"
+              />
+              <OctantMenuChoiceItem
+                description="Reviewed before merge"
+                label="Draft"
+                value="draft"
+              />
+              <OctantMenuChoiceItem
+                description="Needs a reviewer first (disabled)"
+                disabled
+                label="Merge"
+                value="merge"
+              />
+            </OctantMenuChoiceList>
+            <OctantMenuSeparator />
+            <OctantMenuSwitchItem
+              checked
+              description="From this Project"
+              label="Notify reviewers"
+              onCheckedChange={noop}
+            />
           </OctantMenuPopup>
         </OctantMenuPositioner>
       </OctantMenuPortal>
@@ -262,6 +306,15 @@ export function OverlaySections() {
         >
           <OpenStage tall>
             <OpenMenu />
+          </OpenStage>
+        </Specimen>
+        <Specimen
+          adapters={["OctantMenuChoiceList", "OctantMenuChoiceItem", "OctantMenuSwitchItem"]}
+          props={`open; a caption over a choice list (name and description on one line, the check on the chosen one, a disabled choice), separator, a switch row with a line under it`}
+          note="the popup takes w-max so it is as wide as its longest line, as the mode menu is"
+        >
+          <OpenStage>
+            <OpenChoiceMenu />
           </OpenStage>
         </Specimen>
         <Specimen

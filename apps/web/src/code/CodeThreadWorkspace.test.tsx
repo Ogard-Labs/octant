@@ -3435,7 +3435,7 @@ describe("CodeThreadWorkspace", () => {
     );
     const mode = screen.getByRole("button", { name: /^Mode:/ });
     expect(mode).toHaveAccessibleName("Mode: Full access");
-    expect(mode).toHaveAccessibleDescription("No sandbox, no prompts. Still recorded.");
+    expect(mode).toHaveAccessibleDescription("No sandbox or prompts, still recorded");
   });
 
   it("keeps sent messages free of access captions", () => {

@@ -807,7 +807,13 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "mode-picker",
     render: () => (
       <Stage>
-        <PermissionModePicker autoSupported onChange={noop} value="ask-first" />
+        <PermissionModePicker
+          autoSupported
+          onChange={noop}
+          onStrictChange={noop}
+          strict={false}
+          value="ask-first"
+        />
       </Stage>
     ),
   },

@@ -32,3 +32,22 @@ export const menuGroupLabel =
 
 /** One hairline, as wide as the rows: it stands in from the popup's edge by the same inset as they do. */
 export const menuSeparator = "my-1 h-px bg-border";
+
+/*
+ * A list of choices read at a glance: each row is the choice's name, then its
+ * description on the same line, then the check on the chosen one. The list
+ * lays its rows on three shared columns (the widest name, the descriptions,
+ * the check), so every description starts on one edge whatever the names'
+ * lengths. A caption inside the list spans the columns.
+ */
+export const menuChoiceList =
+  "grid grid-cols-[auto_1fr_auto] gap-x-(--oct-menu-row-gap) *:col-span-full";
+
+/*
+ * Added to `menuRow` for a row of `menuChoiceList`. The description is a menu
+ * detail beside the name, not under it, so the row keeps the one-line height
+ * a detail would otherwise grow it to; a description too long for the menu
+ * wraps under itself. Name and description stand on one baseline.
+ */
+export const menuChoiceRow =
+  "grid grid-cols-subgrid content-center items-baseline has-[.oct-menu-detail]:min-h-(--oct-menu-row-h)";
