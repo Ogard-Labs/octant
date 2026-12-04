@@ -3187,6 +3187,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               threadId={decodeBrowserThreadId(String(thread.id))}
             />
           )}
+          <ThreadVideoClips
+            className="thread-column"
+            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+            threadKind="code-thread"
+          />
           {/* A server's sign-in is a notice beside the stack, not a card in it:
               nothing waits on the answer, and dismissing it asks the host
               nothing. */}
@@ -3317,11 +3322,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
-          <ThreadVideoClips
-            className="thread-column"
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="code-thread"
-          />
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
