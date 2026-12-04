@@ -88,7 +88,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         },
         question: { alignItems: "center", gap: 6 },
         headline: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.large.fontSize,
           fontWeight: "600",
           letterSpacing: -0.3,

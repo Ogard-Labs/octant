@@ -945,11 +945,12 @@ describe("rendering a canvas as a document", () => {
     expect(contrastRatio(note?.[1] ?? "", fill ?? "")).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("sets an exported document's body in the strong ink", () => {
+  it("sets an exported document's text in the reading ink and its headings in the strong ink", () => {
     const html = renderArtifactHtml(definition([]));
     if (html.kind !== "rendered") throw new Error("expected a rendered document");
 
-    expect(html.body).toContain(`color:${DEFAULT_LIGHT_TOKENS["text-strong"]};font:14px`);
+    expect(html.body).toContain(`color:${DEFAULT_LIGHT_TOKENS["text-primary"]};font:14px`);
+    expect(html.body).toContain(`h1,h2,h3{color:${DEFAULT_LIGHT_TOKENS["text-strong"]}}`);
   });
 
   it("writes a mockup as an outline of its component tree, per variant, with its callouts", () => {

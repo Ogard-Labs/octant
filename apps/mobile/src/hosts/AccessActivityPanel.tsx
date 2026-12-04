@@ -105,7 +105,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
     () =>
       StyleSheet.create({
         panel: { gap: mobileSpacing.sm, marginTop: mobileSpacing.lg },
-        title: { ...mobileTypography.title, color: colors.textPrimary },
+        title: { ...mobileTypography.title, color: colors.textStrong },
         help: { ...mobileTypography.caption, color: colors.textSecondary },
         box: {
           gap: mobileSpacing.xs,

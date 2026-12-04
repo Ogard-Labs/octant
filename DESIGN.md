@@ -174,10 +174,15 @@ and meta keeps 4.5:1 on the sheet and on the sidebar's ground, while faint
 carries none. Increased contrast keeps its own high-contrast inks (strong takes
 the primary one, faint the muted one). Every built-in preset carries all five,
 a tinted one derived from its own hue at the same lightness. The phone, exported
-files and the terminal UI, which the decision did not look at, take each ink a
-step up (their primary text the strong ink, their secondary the reading ink,
-their meta the secondary ink), so they read as they did and keep 4.5:1 on their
-own lighter cards. A plugin theme or a stored override of the reading ink made
+files and the terminal UI take the same steps (maintainer decision, 2026-12-04):
+titles and headings in strong, text in the reading ink, then secondary and meta.
+Where their small text sits on a fill that stands off the page, it keeps 4.5:1 as
+a lit row does: the phone moves its meta ink toward secondary only as far as its
+cards and controls need and draws a selected row's meta in the secondary ink, an
+export sets small text that can sit on a fill (a mind map's note, a sequence
+message's label) in the secondary ink, and the terminal UI keeps its dimmed hints
+in the secondary ink, which the terminal's dim takes a step down. The phone keeps
+its own type weights; the steps change only its inks. A plugin theme or a stored override of the reading ink made
 before the strong step colours titles too, as it did.
 
 _Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float

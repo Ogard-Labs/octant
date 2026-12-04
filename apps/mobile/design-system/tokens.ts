@@ -1,3 +1,4 @@
+import { contrastRatio, hexToOklch, oklchToHex } from "@octant/theme/color";
 import { getDefaultToken } from "@octant/theme/tokens";
 
 /**
@@ -49,6 +50,8 @@ export type ThemeColors = {
   glassHighlight: string;
   /** The chosen segment's raised thumb on a glass segmented control. */
   glassThumb: string;
+  /** Titles and headings: the strong ink, a step above reading text. */
+  textStrong: string;
   textPrimary: string;
   textSecondary: string;
   textTertiary: string;
@@ -108,22 +111,42 @@ function shared(role: string, scheme: ThemeScheme): string {
   return getDefaultToken(role, scheme);
 }
 
-// The phone's three text steps (primary, secondary, tertiary) take the theme's
-// strong, reading and secondary inks. The desktop's ink moved to five quieter
-// steps (2026-12-04); taken step for step, the phone's tertiary text fell to
-// 4.27:1 on its dark cards. These are the nearest to the inks the phone was
-// set in, so it reads as it did. The tertiary step holds 4.5:1 on the page and on
-// the cards, not on a selected chip's fill; a chip draws its count a step up there.
+// The phone's text steps are the desktop's quiet ones (maintainer decision,
+// 2026-12-04): titles and headings take the strong ink (`textStrong`), text the
+// reading ink, secondary text the secondary ink and tertiary text the meta ink.
+// The meta ink keeps 4.5:1 on the desktop's sheet, but the phone sets small text
+// on cards and controls that stand further from its page, where it read 3.84:1
+// (a dark card) and 4.45:1 (a light control). There it is moved toward the
+// secondary ink only as far as 4.5:1 needs. A selected chip's fill is darker
+// still; a chip draws its count in the reading ink there.
+
+/** The meta ink, lightened (or darkened) toward the secondary ink until it reads at 4.5:1 on every fill given. */
+function metaHeldOn(scheme: ThemeScheme, fills: ReadonlyArray<string>): string {
+  const meta = hexToOklch(shared("text-muted", scheme));
+  const secondary = hexToOklch(shared("text-secondary", scheme));
+  for (let step = 0; step <= 20; step += 1) {
+    const ink = oklchToHex({ ...meta, l: meta.l + ((secondary.l - meta.l) * step) / 20 });
+    if (fills.every((fill) => contrastRatio(ink, fill) >= 4.5)) return ink;
+  }
+  return shared("text-secondary", scheme);
+}
+
+const lightMeta = metaHeldOn("light", [
+  shared("workspace", "light"),
+  shared("floating", "light"),
+  shared("control", "light"),
+]);
+const darkMeta = metaHeldOn("dark", [shared("floating", "dark"), shared("control", "dark")]);
 
 export const lightColors: ThemeColors = {
   canvas: shared("workspace", "light"),
   canvasSoft: shared("app-background", "light"),
   sidebar: "#F5F5F4",
   selection: shared("selection", "light"),
-  ink: shared("text-strong", "light"),
-  body: shared("text-primary", "light"),
+  ink: shared("text-primary", "light"),
+  body: shared("text-secondary", "light"),
   bodyStrong: shared("text-strong", "light"),
-  muted: shared("text-secondary", "light"),
+  muted: lightMeta,
   mutedSoft: "#8F8F8D",
   hairline: shared("border", "light"),
   hairlineSoft: "#E8E8E6",
@@ -147,14 +170,15 @@ export const lightColors: ThemeColors = {
   glassStrokeStrong: shared("border-strong", "light"),
   glassHighlight: "rgba(255, 255, 255, 0.65)",
   glassThumb: "rgba(255, 255, 255, 0.65)",
-  textPrimary: shared("text-strong", "light"),
-  textSecondary: shared("text-primary", "light"),
-  textTertiary: shared("text-secondary", "light"),
+  textStrong: shared("text-strong", "light"),
+  textPrimary: shared("text-primary", "light"),
+  textSecondary: shared("text-secondary", "light"),
+  textTertiary: lightMeta,
   send: shared("accent", "light"),
   sendLabel: shared("accent-foreground", "light"),
   userBubble: shared("control", "light"),
-  userBubbleText: shared("text-strong", "light"),
-  onBubbleMuted: shared("text-primary", "light"),
+  userBubbleText: shared("text-primary", "light"),
+  onBubbleMuted: shared("text-secondary", "light"),
   onBubbleFill: "rgba(20, 20, 20, 0.06)",
   onBubbleStroke: "rgba(20, 20, 20, 0.10)",
   assistantBubble: "rgba(255, 255, 255, 0.68)",
@@ -169,7 +193,7 @@ export const lightColors: ThemeColors = {
   paletteGreen: shared("palette-green", "light"),
   paletteTeal: shared("palette-teal", "light"),
   accent: shared("accent", "light"),
-  accentMuted: shared("text-primary", "light"),
+  accentMuted: shared("text-secondary", "light"),
   danger: shared("danger-text", "light"),
   success: shared("success-text", "light"),
   warning: shared("warning-text", "light"),
@@ -202,10 +226,10 @@ export const darkColors: ThemeColors = {
   canvasSoft: "#0A0A0A",
   sidebar: "#121212",
   selection: shared("selection", "dark"),
-  ink: shared("text-strong", "dark"),
-  body: shared("text-primary", "dark"),
+  ink: shared("text-primary", "dark"),
+  body: shared("text-secondary", "dark"),
   bodyStrong: shared("text-strong", "dark"),
-  muted: shared("text-secondary", "dark"),
+  muted: darkMeta,
   mutedSoft: "#707070",
   hairline: shared("border", "dark"),
   hairlineSoft: "#282828",
@@ -229,14 +253,15 @@ export const darkColors: ThemeColors = {
   glassStrokeStrong: shared("border-strong", "dark"),
   glassHighlight: "rgba(255, 255, 255, 0.07)",
   glassThumb: "rgba(255, 255, 255, 0.16)",
-  textPrimary: shared("text-strong", "dark"),
-  textSecondary: shared("text-primary", "dark"),
-  textTertiary: shared("text-secondary", "dark"),
+  textStrong: shared("text-strong", "dark"),
+  textPrimary: shared("text-primary", "dark"),
+  textSecondary: shared("text-secondary", "dark"),
+  textTertiary: darkMeta,
   send: shared("accent", "dark"),
   sendLabel: shared("accent-foreground", "dark"),
   userBubble: shared("control", "dark"),
-  userBubbleText: shared("text-strong", "dark"),
-  onBubbleMuted: shared("text-primary", "dark"),
+  userBubbleText: shared("text-primary", "dark"),
+  onBubbleMuted: shared("text-secondary", "dark"),
   onBubbleFill: "rgba(245, 245, 247, 0.07)",
   onBubbleStroke: "rgba(245, 245, 247, 0.12)",
   assistantBubble: "rgba(35, 35, 35, 0.70)",
@@ -251,7 +276,7 @@ export const darkColors: ThemeColors = {
   paletteGreen: shared("palette-green", "dark"),
   paletteTeal: shared("palette-teal", "dark"),
   accent: shared("accent", "dark"),
-  accentMuted: shared("text-primary", "dark"),
+  accentMuted: shared("text-secondary", "dark"),
   danger: shared("danger-text", "dark"),
   success: shared("success-text", "dark"),
   warning: shared("warning-text", "dark"),

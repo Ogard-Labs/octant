@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { contrastRatio } from "@octant/theme/color";
 import { getDefaultToken } from "@octant/theme/tokens";
 import { resolveThemeScheme } from "./resolveThemeScheme";
 import { colorsForScheme, darkColors, lightColors } from "./tokens";
@@ -21,11 +22,29 @@ describe("mobile theme resolution", () => {
     expect(darkColors.selection).toBe(getDefaultToken("selection", "dark"));
     expect(lightColors.sidebar).not.toBe(lightColors.canvas);
     expect(darkColors.sidebar).not.toBe(darkColors.canvas);
-    // The phone's text steps sit one step up the shared scale, so it reads as
-    // it did before the desktop's ink went quieter.
-    expect(darkColors.textPrimary).toBe(getDefaultToken("text-strong", "dark"));
-    expect(lightColors.textSecondary).toBe(getDefaultToken("text-primary", "light"));
-    expect(darkColors.textTertiary).toBe(getDefaultToken("text-secondary", "dark"));
+    // The phone's text steps are the desktop's: strong titles, then the reading
+    // and secondary inks.
+    expect(darkColors.textStrong).toBe(getDefaultToken("text-strong", "dark"));
+    expect(darkColors.textPrimary).toBe(getDefaultToken("text-primary", "dark"));
+    expect(lightColors.textSecondary).toBe(getDefaultToken("text-secondary", "light"));
+  });
+
+  it("keeps tertiary text at 4.5:1 on the page, a card and a control, a step below secondary text", () => {
+    for (const colors of [lightColors, darkColors]) {
+      for (const fill of [
+        colors.canvas,
+        colors.surfaceSolid,
+        colors.surfaceElevatedSolid,
+        colors.control,
+      ])
+        expect(
+          contrastRatio(colors.textTertiary, fill),
+          `${colors.textTertiary} on ${fill}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      expect(colors.textTertiary).not.toBe(colors.textSecondary);
+      // A selected row draws its meta in the secondary ink, which holds there.
+      expect(contrastRatio(colors.textSecondary, colors.selection)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("projects shared semantic status colors from the product theme", () => {

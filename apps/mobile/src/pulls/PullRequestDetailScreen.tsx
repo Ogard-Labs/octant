@@ -927,7 +927,7 @@ export function PullRequestDetailScreen(props: {
           fontVariant: ["tabular-nums"],
         },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.title.fontSize,
           fontWeight: typography.title.fontWeight,
           letterSpacing: typography.title.letterSpacing,

@@ -46,9 +46,10 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
           fontVariant: ["tabular-nums"],
         },
         // The selected fill stands one step further from the page than the control
-        // (darker in light, lighter in dark), and the tertiary ink read 3.9:1 (light)
-        // to 4.1:1 (dark) on it.
-        countSelected: { color: colors.textSecondary },
+        // (darker in light, lighter in dark): the meta ink reads under 4.5:1 on it, and
+        // so does the secondary ink (3.9:1 light, 4.1:1 dark), so the count takes the
+        // reading ink there.
+        countSelected: { color: colors.textPrimary },
       }),
     [colors],
   );

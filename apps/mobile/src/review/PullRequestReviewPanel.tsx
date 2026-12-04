@@ -243,7 +243,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         },
         title: {
           ...mobileTypography.title,
-          color: colors.textPrimary,
+          color: colors.textStrong,
         },
         section: {
           ...mobileTypography.body,

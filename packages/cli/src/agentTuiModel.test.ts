@@ -114,12 +114,12 @@ describe("agent terminal UI model", () => {
     expect(paletteFor(undefined, "dark").text).toMatch(/^#/);
   });
 
-  it("keeps the footer and hint ink readable by drawing each role one step above the app's quieter text inks", () => {
+  it("sets text in the app's quiet inks and keeps the dimmed hint ink readable", () => {
     for (const mode of ["dark", "light"] as const) {
       const tokens = resolveThemePresetTokens("octant", mode);
       const palette = paletteFor("octant", mode);
-      expect(palette.text).toBe(tokens["text-strong"]);
-      expect(palette.textSecondary).toBe(tokens["text-primary"]);
+      expect(palette.text).toBe(tokens["text-primary"]);
+      expect(palette.textSecondary).toBe(tokens["text-secondary"]);
       expect(palette.muted).toBe(tokens["text-secondary"]);
     }
     // The footer draws muted dimmed on the app background, so undimmed it needs headroom.

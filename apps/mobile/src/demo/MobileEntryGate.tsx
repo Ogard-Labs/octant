@@ -192,7 +192,7 @@ function MobileEntryWelcome(props: {
           paddingBottom: wide ? 0 : Math.max(space.xl, insets.bottom + space.md),
         },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.hero.fontSize,
           fontWeight: "700",
           letterSpacing: -0.9,

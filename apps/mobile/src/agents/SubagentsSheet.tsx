@@ -202,7 +202,7 @@ export function SubagentsSheet(props: {
             {MOBILE_COPY.subagentsTitle}
           </Text>
         </Pressable>
-        <Text selectable style={[typography.title, { color: colors.textPrimary }]}>
+        <Text selectable style={[typography.title, { color: colors.textStrong }]}>
           {subagent.task.trim().length === 0 ? subagentTitle(subagent) : subagent.task.trim()}
         </Text>
         <Text style={[styles.meta, { color: colors.textSecondary, marginTop: space.xs }]}>

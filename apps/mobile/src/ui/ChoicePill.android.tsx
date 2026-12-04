@@ -45,7 +45,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         },
         title: {
           maxWidth: 300,
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.large.fontSize,
           fontWeight: "600",
           textDecorationLine: "underline",

@@ -108,7 +108,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
       StyleSheet.create({
         panel: { gap: mobileSpacing.md },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: mobileTypography.title.fontSize,
           fontWeight: mobileTypography.title.fontWeight,
         },
