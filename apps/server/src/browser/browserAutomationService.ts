@@ -1486,8 +1486,7 @@ export class BrowserAutomationService {
         message: "Browser context is not owned by this thread.",
       };
     }
-    const runtimeTypeSecret = this.#runtime.typeSecret;
-    if (runtimeTypeSecret === undefined) {
+    if (this.#runtime.typeSecret === undefined) {
       return {
         status: "refused",
         reason: "unavailable",
@@ -1611,7 +1610,14 @@ export class BrowserAutomationService {
           input.signal === undefined
             ? owned.abort.signal
             : AbortSignal.any([owned.abort.signal, input.signal]);
-        const result = await runtimeTypeSecret(
+        if (this.#runtime.typeSecret === undefined) {
+          return {
+            status: "refused" as const,
+            reason: "unavailable" as const,
+            message: "Typing a thread secret is unavailable in this Browser runtime.",
+          };
+        }
+        const result = await this.#runtime.typeSecret(
           owned.record.contextId,
           {
             target,

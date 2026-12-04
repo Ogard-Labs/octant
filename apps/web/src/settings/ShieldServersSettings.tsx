@@ -888,9 +888,10 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
         <SettingRow
           atDefault={view.localSshDiscovery !== true}
           defaultValue="Off"
-          description="When on outside Strict, agents also see unregistered aliases from ~/.ssh/config and whether local SSH keys or 1Password are ready, so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
+          description="Share unregistered SSH config aliases and local SSH readiness with agents outside Strict."
           focused={props.focusedSetting === "shield-servers-ssh-discovery"}
           label="Share local SSH config with agents"
+          more="Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
           scope="host"
           settingId="shield-servers-ssh-discovery"
         >

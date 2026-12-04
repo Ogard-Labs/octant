@@ -4765,4 +4765,64 @@ describe("Browser session recording", () => {
     expect(f.service.hasOpenPage(threadOne)).toBe(false);
     await f.service.close();
   });
+
+  it("preserves the runtime receiver when typing a thread secret into a class-backed runtime", async () => {
+    class StatefulSecretRuntime {
+      readonly #typed: Array<{ readonly target: string; readonly value: string }> = [];
+      readonly available = async () => true;
+      readonly createContext = async () => undefined;
+      readonly inspectTarget = async () => ({ sensitive: true });
+      readonly act = async () => ({ url: "https://example.com/login", title: "Sign in" });
+      readonly closeContext = async () => undefined;
+      readonly closeAll = async () => undefined;
+      async typeSecret(
+        _contextId: unknown,
+        request: { readonly target: string; readonly value: string },
+      ) {
+        this.#typed.push({ target: request.target, value: request.value });
+        return {
+          status: "typed" as const,
+          url: "https://example.com/login",
+          title: "Sign in",
+        };
+      }
+      typed() {
+        return this.#typed;
+      }
+    }
+
+    const runtime = new StatefulSecretRuntime();
+    const service = new BrowserAutomationService({
+      runtime: runtime as never,
+      authority: {
+        canAccessWindow: () => true,
+        resolve: () => authorityOne,
+      },
+      uuid: () => contextOne,
+      now: () => Date.parse("2026-09-09T10:00:00.000Z"),
+      clock: () => "2026-09-09T10:00:00.000Z",
+    });
+    const created = await service.create({
+      windowId,
+      threadId: threadOne,
+      action: action(),
+      policy,
+    });
+    expect(created.context?.state).toBe("active");
+
+    const result = await service.typeSecret({
+      windowId,
+      threadId: threadOne,
+      contextId: contextOne,
+      selector: "#password",
+      value: "top-secret",
+    });
+    expect(result).toEqual({
+      status: "typed",
+      url: "https://example.com/login",
+      title: "Sign in",
+    });
+    expect(runtime.typed()).toEqual([{ target: "#password", value: "top-secret" }]);
+    await service.close();
+  });
 });
