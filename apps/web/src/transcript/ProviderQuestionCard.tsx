@@ -1,7 +1,7 @@
 import type { QuestionnaireDraftIdentity } from "./questionnaireDrafts";
 import type { Questionnaire } from "@octant/contracts";
 import { QuestionnaireCard } from "./QuestionnaireCard";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { Eye, EyeOff } from "../ui/icons";
 import {
@@ -72,6 +72,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
   const customInputRef = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
   const place = useAskPlace(root);
+  const questionId = useId();
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -139,9 +140,11 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       <div className="ask-card__body">
         <AskCardQuestion
           question={props.prompt}
+          questionId={questionId}
           {...(count > 1 ? { reason: `Question ${String(index)} of ${String(count)}` } : {})}
         />
         <OctantRadioGroup
+          aria-labelledby={questionId}
           className="questionnaire__choices"
           onValueChange={setSelected}
           value={selected ?? ""}

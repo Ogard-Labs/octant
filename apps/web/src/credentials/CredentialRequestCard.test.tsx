@@ -149,7 +149,7 @@ describe("a thread's credential requests", () => {
         </AskStack>
       </>,
     );
-    const stack = screen.getByLabelText("Waiting on you");
+    const stack = screen.getByRole("group", { name: "Waiting on you" });
     const conversation = screen.getByRole("region", { name: "Conversation" });
     expect(await within(stack).findByRole("form", { name: "Linear API token" })).toBeVisible();
     expect(within(stack).queryByRole("status")).not.toBeInTheDocument();

@@ -62,6 +62,9 @@ describe("a provider question's card", () => {
     );
     const card = screen.getByRole("region", { name: "Provider question" });
     expect(card).toHaveTextContent(/^QuestionMay I pair\?Question 1 of 2/);
+    // The choices are named by the question, so a person who tabs into them
+    // hears what they choose between.
+    expect(within(card).getByRole("radiogroup", { name: "May I pair?" })).toBeInTheDocument();
     expect(
       within(card)
         .getAllByRole("button")

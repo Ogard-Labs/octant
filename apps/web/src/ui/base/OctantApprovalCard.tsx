@@ -133,7 +133,13 @@ export function AskCardHead(props: { readonly kind: AskKind; readonly place: Ask
       <Icon aria-hidden="true" className="ask-card__glyph" size={14} />
       <span className="ask-card__kind">{kind.label}</span>
       {place === undefined || place.total < 2 ? null : (
-        <span className="ask-card__place">{`${String(place.index)} of ${String(place.total)}`}</span>
+        // Read straight after the kind, the bare count said "Question 1 of 2",
+        // the words a question set uses for its own progress; it is spoken as
+        // a count of what waits, in the words the phone's stack uses.
+        <span className="ask-card__place">
+          <span aria-hidden="true">{`${String(place.index)} of ${String(place.total)}`}</span>
+          <span className="visually-hidden">{`, ${String(place.index)} of ${String(place.total)} waiting on you`}</span>
+        </span>
       )}
     </div>
   );
@@ -327,10 +333,14 @@ export function AskStack(props: {
   }, [current]);
   return (
     <AskStackContext.Provider value={current}>
+      {/* A group, not a region: a split view shows a stack per pane, and
+          landmarks that share one name cannot be told apart. A name on a div
+          with no role is one assistive technology does not have to read. */}
       <div
         aria-label={props.label ?? "Waiting on you"}
         className={cn("ask-stack", props.className)}
         ref={root}
+        role="group"
       >
         {props.children}
       </div>

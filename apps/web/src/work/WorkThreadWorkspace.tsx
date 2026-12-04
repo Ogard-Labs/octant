@@ -3124,25 +3124,32 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     }
     // A window that may read the ask but not answer it shows the card with no
     // answers, so it still says what the thread waits on and where it stands.
+    // It is a status, so a person who is not looking at the stack still hears
+    // that the thread has started waiting, as the read-only row it replaced
+    // was heard.
     const detail = request.detail;
-    return detail.kind === "approval" ? (
-      <OctantApprovalCard
-        kind="permission"
-        label="Approval required"
-        summary={`Approval required — ${detail.action}: ${detail.description}`}
-      />
-    ) : (
-      <OctantApprovalCard
-        kind={
-          detail.secret === true
-            ? "sign-in"
-            : detail.options.length === 0 && detail.questionnaire === undefined
-              ? "input"
-              : "question"
-        }
-        label="Input required"
-        summary={`Input required — ${detail.prompt}`}
-      />
+    return (
+      <div role="status">
+        {detail.kind === "approval" ? (
+          <OctantApprovalCard
+            kind="permission"
+            label="Approval required"
+            summary={`Approval required — ${detail.action}: ${detail.description}`}
+          />
+        ) : (
+          <OctantApprovalCard
+            kind={
+              detail.secret === true
+                ? "sign-in"
+                : detail.options.length === 0 && detail.questionnaire === undefined
+                  ? "input"
+                  : "question"
+            }
+            label="Input required"
+            summary={`Input required — ${detail.prompt}`}
+          />
+        )}
+      </div>
     );
   }
 

@@ -1524,6 +1524,22 @@ input.switch:checked::after {
   box-shadow: none;
   translate: 18px 0;
 }
+/* Forced colours paint both fills Canvas and drop the knob's ring, which left
+   an empty outline that looked the same on and off: the mode menu's Strict
+   row lost the check that used to show its state. The knob takes the system
+   ink, and the on track the system highlight, as a checked box does. */
+@media (forced-colors: active) {
+  .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
+    background: CanvasText;
+  }
+  .octant-switch[data-slot="switch"][data-checked] {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .octant-switch[data-slot="switch"][data-checked] > [data-slot="switch-thumb"] {
+    background: HighlightText;
+  }
+}
 
 /* ─── table ───────────────────────────────────────────────────────────
    Wrap every table in .table-scroll. Body sets overflow-x: hidden, so an

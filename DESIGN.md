@@ -1932,7 +1932,9 @@ is costly to render mounts only while open.
   accent: colour is for status dots.
 - **States.** Unchecked under keyboard focus takes the control hover fill;
   checked takes the ink edge; disabled names its reason. Glass: the track
-  is ink 15% and the off thumb ink 62%.
+  is ink 15% and the off thumb ink 62%. Forced colours draw the thumb in
+  `CanvasText`, and on, the track in `Highlight` with a `HighlightText`
+  thumb: the forced fills otherwise left the same empty outline on and off.
 - **Accessibility.** `role="switch"`; Space toggles. A switch that sends
   something off this computer carries that fact as its section's description,
   above it.
@@ -2584,9 +2586,13 @@ stack, because a notice asks nothing either.
   **Sign-in** (a key) or **Proposal** (sparkles). When several cards wait, each
   says its place at the head's trailing edge, "1 of 3", in the meta ink with
   tabular figures, in the order the cards stand on the page; a card waiting
-  alone says nothing of its place. The head names the kind before the card
-  says the question, so a person who sees only the stack knows what each card
-  waits on.
+  alone says nothing of its place. A screen reader hears the place as ", 1 of
+  3 waiting on you", never as the bare count: read straight after the kind,
+  "Question 1 of 3" is what a question set says of its own progress. The
+  stack is a group named **Waiting on you**, not a landmark, since a split
+  shows one per pane. The head names the kind before the card says the
+  question, so a person who sees only the stack knows what each card waits
+  on.
 - **Question.** 12px by 16px inside and 12px between parts. The question in
   the strong ink at 500; why it is asked in the meta ink at the detail size,
   at the question's end while both fit and on its own line under it when not.

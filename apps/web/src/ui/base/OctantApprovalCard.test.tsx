@@ -88,6 +88,11 @@ describe("the card every ask is drawn on", () => {
       within(screen.getByRole("group", { name })).queryByText(/^\d+ of \d+$/)?.textContent;
     await waitFor(() => expect(place("Asked by a tool")).toBe("1 of 2"));
     expect(place("Asked last")).toBe("2 of 2");
+    // Spoken as a count of what waits, never as "Question 1 of 2", the words a
+    // question set uses for its own progress.
+    expect(
+      within(screen.getByRole("group", { name: "Asked last" })).getByText(/waiting on you$/),
+    ).toHaveTextContent(", 2 of 2 waiting on you");
     // A card that mounts after the others but stands above them takes its
     // place by where it stands, not by when it came.
     screen.getByRole("button", { name: "Ask again" }).click();
@@ -115,8 +120,16 @@ describe("the card every ask is drawn on", () => {
     expect(message).toHaveFocus();
   });
 
-  it("draws nothing in the stack while nothing asks", () => {
-    const { container } = render(<AskStack>{null}</AskStack>);
+  it("draws nothing in the stack while nothing asks, and names the stack once something does", () => {
+    const { container, rerender } = render(<AskStack>{null}</AskStack>);
     expect(container.querySelector(".ask-stack")).toBeEmptyDOMElement();
+    rerender(
+      <AskStack>
+        <Card label="Only one" />
+      </AskStack>,
+    );
+    expect(screen.getByRole("group", { name: "Waiting on you" })).toContainElement(
+      screen.getByRole("group", { name: "Only one" }),
+    );
   });
 });

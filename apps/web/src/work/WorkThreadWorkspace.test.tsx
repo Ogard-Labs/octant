@@ -2212,6 +2212,48 @@ describe("WorkThreadWorkspace", () => {
     );
   });
 
+  it("tells a window that may only read that the thread has started waiting", async () => {
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    };
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            status: "pending",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save notes.md in the Project root.",
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(),
+    };
+    render(
+      <WorkThreadWorkspace
+        readOnly
+        requestClient={requestClient as never}
+        threadClient={threadClient as never}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={{ transcript: vi.fn(async () => ({ threadId, turns: [] })) } as never}
+      />,
+    );
+    const summary = await screen.findByText(
+      "Approval required — write-file: Save notes.md in the Project root.",
+    );
+    const waiting = summary.closest<HTMLElement>('[role="status"]');
+    expect(waiting).not.toBeNull();
+    expect(within(waiting ?? document.body).queryByRole("button")).toBeNull();
+  });
+
   it("renders the durable transcript and pending request projection", async () => {
     const user = userEvent.setup();
     const threadClient = {
