@@ -202,8 +202,8 @@ replaces one pane.
 **New thread** is one control in the open sidebar: the compose button in its head,
 whose tooltip names the `new-thread` key. The list holds no row for it: a row under
 the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
-(`command-palette`, Mod+K by default, named in the sidebar Search button's
-tooltip) lists, besides threads, the pages the rail and sidebar open (Home,
+(`command-palette`, Mod+K by default; thread search keeps its own key,
+`thread-search`, Mod+Shift+K) lists, besides threads, the pages the rail and sidebar open (Home,
 Inbox, Agents, Artifacts, Projects, and in Work and Code Board and Automations),
 every Settings page that needs no native capability, New thread, Show or hide
 the sidebar, and the dock tools the thread can open. The palette also lists
@@ -413,8 +413,8 @@ The Project tree places each active thread under its listed Project or under
 **No Project**, never both. No Project is a collapsible folder row following
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
-Sidebar search reveals matches inside collapsed groups and restores their
-collapse state when cleared. Status and the Activity feed are alternative views
+Sidebar search draws its results in the list's place and leaves every
+group's collapse as it was. Status and the Activity feed are alternative views
 of the same threads; neither is shown as a duplicate list beneath the Project
 tree. **Status** is each mode's default until a person picks another
 arrangement, and each mode keeps its own pick (a pick made before Status
@@ -1225,6 +1225,12 @@ matches, and steps with Enter and Shift+Enter or the arrows. Escape or the close
 button dismisses it. The shortcut does nothing while focus is in the code editor
 or a terminal, which have their own find, and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
+
+A thread opened from a sidebar search result opens with Find already holding
+the words the host marked in that result, and its current match is the first
+at or after the result's turn. The keyboard stays where it was, in the
+sidebar's field, so the next result is one press away; ⌘/Ctrl+F moves it into
+the find bar. A result that names no turn (a title or a Canvas) opens no Find.
 
 Opening Find keeps the transcript virtualized. On the first nonempty query,
 a cancellable pass indexes rendered text in batches of at most 32 additional
@@ -2169,7 +2175,7 @@ the terminal's start in the journal records `program: "provider"`.
 Not built yet: the other ACP agents (offered once a CLI's interactive mode is
 confirmed), an added ACP agent, and the other providers with a command-line
 program.
-A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), dock (`Mod+Shift+J`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field. **Minimised tools.** A thread's Browser and Terminal can be minimised into small
+A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), dock (`Mod+Shift+J`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`. **Minimised tools.** A thread's Browser and Terminal can be minimised into small
 live cards on a shelf at the foot of the dock, so a page or a shell can be
 watched, and seen to answer, while another tool or only the dock's overview is
 in front. A floating preview of the Browser, drawn over the thread, covered the
@@ -3878,18 +3884,62 @@ row's end; a browser has no such key and names none), Usage, Providers and
 Customize sidebar, then the destinations that wait in it, then Navigator,
 Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
-row’s leading edge. Search is an in-place filter for the current mode's visible
-threads: the Filter threads field is the first control of the list's head and is
-always shown, and Escape empties it. The setting that once chose between an icon
-and a field (`sidebarSearchPresentation`) stays in the stored settings and is no
-longer read, and Navigator cannot offer to change it, because removing it would change what a stored settings event
-decodes to; its Settings row is gone. Enter in the field
-hands its text to the command-style overlay; the overlay also stays in the
-command palette. The overlay searches every mode at once by default, with an
-All, Chat, Work, and Code filter under its field, through the host's search
-across modes (`GET /api/search`), which matches thread titles, messages, and
-tool output, attachment names, and Canvas text among the threads each mode's
-sidebar and Archived group list.
+row’s leading edge.
+
+**Thread search in the sidebar.** The Search threads field is the first
+control of the list's head and is always shown. `thread-search` (Mod+Shift+K
+by default) focuses it and selects its text; while the sidebar is hidden, in
+Zen, or behind a page that stands in for the shell (Settings, Usage), the key
+opens the full search instead. The empty field names that key at its end. Once
+it holds text, a 24px Clear button stands there instead, and the results take
+the place of the count tiles and the list. The list stays drawn underneath,
+hidden, so each Project's fold and the list's scroll are where the person left
+them when the field is cleared.
+
+The search looks where the list looks: the list's mode (Chat and Work
+together, or Code) and the Projects its view shows. Under All Projects it
+searches every Project and the threads filed in none. Titles and Project names
+among the listed threads match at once. After a 150ms pause, and from two
+characters, the host's search across modes (`GET /api/search`) adds the
+threads that matched inside, narrowed to the view's Projects with the
+repeatable `project` key before the host's cap
+([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
+Typing on abandons the request in flight. Each thread is one row, and the
+whole row is one target: its title with its state (or its age when it has
+none), its Project's mark and name, up to two matched lines with the matched
+words marked and their source named (`Tool output`, `Canvas`, `Imported`),
+and "+N more matches" for the rest of the host's answer. A line above the rows
+counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
+off). Archived threads follow under their own heading, and a cut-off answer
+ends with More matches, which opens the full search with the text. While the
+host answers the line says "Searching messages…". A failed search says
+"Message search is unavailable." rather than showing nothing as if nothing
+matched.
+
+The open thread keeps the open row's fill and the row the keyboard is on gets
+an inset edge, so the two never read as one; the keyboard row is held by its
+thread, so a late answer that reorders the rows does not move it. Arrows, Home
+and End move without opening. Enter opens the keyboard row, or the first
+result, or, when nothing matched, hands the text to the full search. The first
+Escape clears the field and the second leaves it. A result opens its thread at
+the matched turn with the thread's Find open on the matched words
+([Find in a thread](#find-in-a-thread-and-a-new-thread-from-a-selection)), and
+the field keeps its text, so the next result is one press away. Rationale: the
+filter it replaces only narrowed titles, so a thread found by what it said
+took the full search's dialog, which covered the thread it was about to open.
+
+The setting that once chose between an icon and a field
+(`sidebarSearchPresentation`) stays in the stored settings and is no longer
+read, and Navigator cannot offer to change it, because removing it would
+change what a stored settings event decodes to; its Settings row is gone.
+
+**The full search.** A dialog, opened by the window's Search button while the
+sidebar is hidden (its tooltip names `thread-search`), by Enter or More
+matches in the sidebar's search, and from the command palette. It searches
+every mode at once by default, with an All, Chat, Work, and Code filter under
+its field, through the same host search, which matches thread titles,
+messages, and tool output, attachment names, and Canvas text among the threads
+each mode's sidebar and Archived group list.
 Every word must appear, and a quoted phrase must appear as written. Titles the
 current mode listed match at once; the host's hits follow, each naming its
 mode when the filter is All, `Tool output` when a tool's text matched, and
@@ -5363,6 +5413,14 @@ Navigator's default is `Mod+Shift+A`, held by no other default and no desktop
 menu item. It answers in a text field, because the composer is where a question
 usually occurs to a person and the chord types nothing there. It is listed after
 every earlier action, so a chord already saved on one of them stays with it.
+
+Thread search's default is `Mod+Shift+K`, beside the command palette's `Mod+K`:
+one key finds a command, the other a thread (maintainer, 2026-12-04, who kept
+the palette on `Mod+K` rather than move it). No other default and no desktop
+menu item holds it. It answers in a text field, where it types nothing, but not
+in the code editor, which keeps Delete Line on it. It is listed last, so a chord
+already saved on another action stays with that action, and a key hint is drawn
+only for a chord its action actually holds.
 
 ### Command palette and agent-page strip
 

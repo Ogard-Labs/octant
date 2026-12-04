@@ -59,7 +59,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
-| [Workspace](#workspace)                                                               | 23        | 19      | 4            | 0                   |
+| [Workspace](#workspace)                                                               | 24        | 20      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **330**   | **233** | **94**       | **3**               |
+| **All areas**                                                                         | **331**   | **234** | **94**       | **3**               |
 
 ## Principles and hard lines
 
@@ -3040,6 +3040,15 @@ Find keeps viewport virtualization: it indexes rendered text in cancellable batc
 
 Status: Built. Since: 2026-11-10. Detail: [Find in a thread](workspace.md#find-in-a-thread-and-a-new-thread-from-a-selection).
 
+### Inline thread search
+
+The sidebar's field searches threads in place, in the list's mode and Project view, instead of filtering titles (maintainer request, 2026-12-04).
+
+- Titles among the listed threads match at once; the host's search across modes adds message, tool and Canvas matches after a pause, narrowed to the view's Projects before its cap. One row per thread, at most two matched lines.
+- A result opens its thread at the matched turn with Find on the matched words. Mod+Shift+K focuses the field, or opens the full search while the sidebar is hidden.
+
+Status: Built. Since: 2026-12-04. Detail: [Workspace: Thread search in the sidebar](workspace.md#navigation-and-projects).
+
 ### Message search in every mode
 
 Each mode has one host read that matches message text in its threads, on the desktop and the phone (maintainer request, 2026-11-14).
@@ -3055,6 +3064,7 @@ Status: Built. Since: 2026-11-14. Detail: [Workspace: Navigation and Projects](w
 Thread Search looks in Chat, Work and Code at once through one host read, matching titles, prompts, replies and what tools did (maintainer request, 2026-11-14).
 
 - Only the threads each mode lists for the caller are searched, before the hit cap, so neither a hit nor `truncated` reveals a thread the caller could not open. A paired device reaches it under the overview read grant.
+- A repeatable `project` key, up to 32 Projects, narrows those listed threads before the cap; a Project the caller lists no thread in answers as one that does not exist.
 - The index is rebuilt from the journal. The phone falls back to [Message search in every mode](#message-search-in-every-mode) on a host without this read.
 
 Status: Built. Since: 2026-11-14. Detail: [Host reads and commands: Search across modes](host-reads-and-commands.md#search-across-modes).
@@ -3285,6 +3295,7 @@ A remapped shortcut never runs alongside, or instead of, undo, redo, the clipboa
 - Settings › Keybindings refuses a global action on those chords; a saved override on one is reported and the default applies.
 - Zen's default chord is Mod+Shift+E (maintainer decision, 2026-11-24).
 - Navigator's default chord is Mod+Shift+A, and it answers in a text field (maintainer decision, 2026-11-30).
+- Thread search's default chord is Mod+Shift+K, listed last; the command palette keeps Mod+K (maintainer decision, 2026-12-04). It answers in a text field but not in the code editor, which deletes a line with it.
 
 Status: Built. Since: 2026-11-24. Detail: [Workspace: Reserved keybindings](workspace.md#reserved-keybindings).
 

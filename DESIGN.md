@@ -2842,7 +2842,9 @@ sidebar hidden beside the rail, on a Mac window with its window buttons' room an
 on a host without them; hidden with no rail; open with no rail; a destination
 page (the Inbox, with what its accounts have assigned beside what needs the person), and
 that page again scrolled under Glass with the sidebar hidden, where a pinned header's
-fill was a bar; and Navigator's panel open beside the stage. macOS draws the window
+fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
+search holding text, its results in the list's place with the open thread's row
+and, under the resting pointer, the row the keyboard is on. macOS draws the window
 buttons, so their room is empty in a picture. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level

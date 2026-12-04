@@ -1950,9 +1950,9 @@ function LaunchedShell(
       return "elsewhere";
     }
     // A session announced while the person has the Browser minimised leaves
-    // it minimised: its card, or the dock toggle's dot, is the sign. What the
-    // person asked for, such as the page handed over to sign in, restores it.
-    // The narrow window's modal dock draws neither, so there it just opens.
+    // it minimised: its card at the dock's foot is the sign. What the person
+    // asked for, such as the page handed over to sign in, restores it. The
+    // narrow window's modal dock draws no card, so there it just opens.
     if (offeredBrowserStaysMinimised(displayedDockState, { offered, shelfDrawn: !isNarrow })) {
       return "stays-minimised";
     }

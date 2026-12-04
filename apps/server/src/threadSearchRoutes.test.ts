@@ -154,16 +154,35 @@ describe("search across modes", () => {
   });
 
   it("searches only the Projects it is asked for, before the cap", async () => {
-    const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
+    const search = vi.fn(
+      (_query: string, _visible: ReadonlyArray<ThreadSearchVisibleThread>): ThreadSearchRows => ({
+        matches: [],
+        truncated: false,
+      }),
+    );
     const route = fixture({
       search,
       chat: () => [
         { id: chatThread, title: "Loose", lifecycle: "active", updatedAt: now },
-        { id: hiddenThread, title: "Other", lifecycle: "active", projectId: otherProjectId, updatedAt: now },
+        {
+          id: hiddenThread,
+          title: "Other",
+          lifecycle: "active",
+          projectId: otherProjectId,
+          updatedAt: now,
+        },
       ],
-      work: () => [{ id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now }],
+      work: () => [
+        { id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now },
+      ],
       code: async () => [
-        { id: codeThread, title: "CI", lifecycle: "active", projectId: otherProjectId, updatedAt: now },
+        {
+          id: codeThread,
+          title: "CI",
+          lifecycle: "active",
+          projectId: otherProjectId,
+          updatedAt: now,
+        },
       ],
     });
 
@@ -204,7 +223,9 @@ describe("search across modes", () => {
     // The window lists no thread in this Project, though the host holds one.
     const route = fixture({
       search,
-      work: () => [{ id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now }],
+      work: () => [
+        { id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now },
+      ],
     });
 
     const unlisted = await route(
@@ -232,8 +253,7 @@ describe("search across modes", () => {
     const projects = (count: number) =>
       Array.from(
         { length: count },
-        (_, index) =>
-          `project=86000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+        (_, index) => `project=86000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
       ).join("&");
 
     expect(await status(`/api/search?q=a&projects=${projectId}`)).toBe(400);
