@@ -435,7 +435,7 @@ narrow drawer scrolls as one column, so there the foot sticks and paints the
 drawer's opaque ground). Both headings have one form: the label, a trailing
 chevron and the count at the right edge. A running thread is listed only there, with its spinner
 and live time; one waiting on an approval or an answer is not working and stays
-at the top under Needs you, with its pause mark and how long it has waited. A pinned thread and a
+at the top under Needs you, with its Permission or Input word and how long it has waited. A pinned thread and a
 coordinator keep their place among the pins, and in the Activity feed a thread
 waiting on an approval or an answer sits under Priority whatever its read
 state. Settled rows are the compact
@@ -729,13 +729,16 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs attention),
-`limited` (Limited), `woke` (Snooze ended), `unread` (New activity), and
-`waiting` (Waiting). A row draws each as a mark and a short age, never as the
-word: a spinner for Working, a pause mark for Needs you (a wait on the person
-is a pause, not a failure, so the alert mark is kept for Limited), and the age
-since the turn started, since the thread last moved, or until a limit resets
-(maintainer decision, 2026-11-28). The words stay in the tooltip and the row's
-accessible name.
+`limited` (Limited), `woke` (Snooze ended), `unread` (Ready for review), and
+`waiting` (Waiting). A row draws each as a word and its mark at the end of its
+second line, in the state's colour (maintainer decision, 2026-12-04): Working
+with a spinner, Permission or Input for Needs you (a shield, or a question
+mark; a wait on the person is not a failure, so the alert mark is kept for
+Limited), Limited, Ready with a check mark for Ready for review, Waiting and
+Snooze ended. The first line ends in a time: the age since the turn started,
+since the thread last moved, or until a limit resets, and for Ready the plain
+age. The longer words stay in the tooltip and the row's accessible name, which
+says Ready for review and, for a wait on the person, Permission or Input.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
@@ -744,11 +747,12 @@ wake-up, or a working subagent (managed run, provider-started child observed
 since host start, or started side-task child thread). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
-and the row draws a fading-clock mark and "6m" (its tooltip "Waiting 6m"), as
-Working gives its elapsed time. It ranks last because a watch or wake-up stays
-on after it wakes the thread: ranked higher, every turn it started would hide
-behind "Waiting" and drop out of a view saved for New activity, so the row
-shows the new-activity dot until the person reads it. `@octant/contracts`
+and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
+of its first line (its tooltip "Waiting 6m"), as Working gives its elapsed
+time. It ranks last because a watch or wake-up stays on after it wakes the
+thread: ranked higher, every turn it started would hide behind "Waiting" and
+drop out of a view saved for Ready for review, so the row says Ready until the
+person reads it. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
 labels, roll-up, and comparison, and its label record is typed over the
@@ -759,11 +763,11 @@ cannot rank the same facts differently.
 - **Limited** says a provider usage limit holds the thread's latest turn
   (maintainer decision, 2026-11-26). The row draws the alert mark in the
   warning tone with the time until the reset ("2h", its tooltip "Limited 2h")
-  while the provider named a reset still ahead, and the mark alone, named
+  while the provider named a reset still ahead, and the word alone, named
   "Limited", when it named none or the stop is a billing one, which no clock
   clears. It ranks below Needs you, because a
-  question or an approval is more urgent, and above Snooze ended and New
-  activity. The thread stays in the active list; the Status arrangement gives
+  question or an approval is more urgent, and above Snooze ended and Ready for
+  review. The thread stays in the active list; the Status arrangement gives
   it no heading of its own. The host decides which stop is current by the
   same rule as
   [the strip above the composer](thread-view.md#usage-limit-strip) (the latest
@@ -3675,7 +3679,8 @@ line), Time and status, Project icon and Project name (Activity & Status only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
-keeping any active status mark pinned at the end of the top line. Every view
+keeping a snooze's wake time pinned at the end of the top line; a thread's state
+word still ends its row. Every view
 starts with the default three-line arrangement and last-updated age shown (a
 store saved before slot layouts shipped projects its earlier `sidebarRowProperties`
 and provider-icon choices into the slot layout automatically).
@@ -3685,21 +3690,23 @@ and carries the full date and time as its tooltip and accessible label. It is
 13px meta ink (at the default interface size), right-aligned in a slot of fixed width, so a title never moves
 as an age changes, and it ends at the same edge on every row, left of the
 provider mark. The end of a row is one fixed order, never changed by hover,
-focus or an open menu: the title, then the slot (the age, or the thread's state
-mark and its short age in its place, or the row's hover actions, which fade in
-over the age inside a slot sized for them), with the provider mark at the end of
-the line beneath. The provider mark and the title's truncation never move when
+focus or an open menu: the title, then the slot (the age, or the row's hover
+actions, which fade in over the age inside a slot sized for them), with the
+provider mark at the end of the line beneath, or the thread's state word and
+mark in its place. The provider mark and the title's truncation never move when
 the pointer arrives. The Project tree and the Activity feed draw the same row:
 up to three lines, title first (maintainer decision, 2026-11-28; see [the
 sidebar in DESIGN.md](../../DESIGN.md#lists-and-rows)). The title line carries
 the thread's name, the strongest text in the row, and ends with how the thread
-stands: its status mark and a short age (a spinner and "9m" while a turn runs,
-a pause mark and "5m" while it waits on the person, the alert mark and "2h"
-while a usage limit holds it), or, with no state to report, how long ago it
-moved. The state's words ("Working 9m", "Needs you", "Limited 2h") stay in the
-mark's tooltip, and the row's accessible name says the state with its age in
-words ("Working, 9 minutes", "Needs attention, 5 minutes", "Limited, resets in
-2 hours"). A quiet second line in the meta
+stands: a short age in the meta ink (how long a turn has run, "9m"; how long
+it has waited on the person, "5m"; the time until a usage limit resets, "2h")
+or, with no state to report, how long ago it moved. The state itself is the
+word and mark that end the second line (Working, Permission, Input, Limited,
+Ready, Waiting, Snooze ended; maintainer decision, 2026-12-04), whose tooltip
+carries the longer words ("Working 9m", "Limited 2h"), and the row's accessible
+name says the state with its age in words ("Working, 9 minutes", "Needs
+attention, Permission, 5 minutes", "Limited, resets in 2 hours", "Ready for
+review"). A quiet second line in the meta
 ink names where the thread lives and what it carries, in a fixed order: the
 Project's 12px mark and name, the branch in the mono face, the counted marks,
 and the provider's mark at its end. A third line appears only for who started
@@ -3814,9 +3821,9 @@ Project without one.
 The colour is identity, never status: it never stands in for a warning, a
 selection, or an activity mark. One fixed trailing
 status position shows a working spinner, an attention symbol, a clock when a
-snooze ends, or a neutral unread dot, in that priority order. Its accessible
+snooze ends, or a Ready check mark, in that priority order. Its accessible
 label and hover details retain overlapping states; a row never renders a
-second activity dot or a separate "Woke" label. A list longer than eight rows folds behind one quiet "Show
+second activity mark or a separate "Woke" label. A list longer than eight rows folds behind one quiet "Show
 more (n)" row that becomes "Show less"; the active thread stays visible while
 folded. Under checkout headings each checkout folds its own list, so a worktree's
 threads are never hidden behind the primary checkout's Show more. Project View and

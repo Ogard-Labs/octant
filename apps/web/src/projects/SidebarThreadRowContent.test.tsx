@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CirclePause } from "../ui/icons";
+import { CircleCheck, CircleHelp, Shield } from "../ui/icons";
+import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { ProjectIconContext } from "./ProjectIcon";
 import { iconSourceFor } from "./projectIcon.test-support";
 import {
@@ -8,6 +9,26 @@ import {
   SidebarThreadRowContent,
   sidebarThreadRowLabel,
 } from "./SidebarThreadRowContent";
+
+const working: SidebarThreadRowState = { status: "working", text: "Working 14m", word: "Working" };
+const permission: SidebarThreadRowState = {
+  status: "attention",
+  text: "Permission",
+  word: "Permission",
+  icon: Shield,
+};
+const input: SidebarThreadRowState = {
+  status: "attention",
+  text: "Input",
+  word: "Input",
+  icon: CircleHelp,
+};
+const ready: SidebarThreadRowState = {
+  status: "unread",
+  text: "Ready",
+  word: "Ready",
+  icon: CircleCheck,
+};
 
 const pullRequest = {
   identity: { number: 1205 },
@@ -94,43 +115,59 @@ describe("SidebarThreadRowContent", () => {
     expect(quiet).not.toHaveTextContent("3h");
   });
 
-  it("shows a running or waiting thread's state as its mark and age, and keeps the word for its tooltip", () => {
-    const { container, rerender } = render(
-      <SidebarThreadRowContent
-        age={{ label: "3h" }}
-        projectName="octant"
-        state={{ status: "working", text: "Working 14m", age: "14m" }}
-        title="Fix the editor return key"
-      />,
-    );
-    const state = () => container.querySelector(".sidebar-navigation__thread-state");
-    expect(state()?.parentElement).toHaveClass("sidebar-navigation__thread-main");
-    expect(state()).toHaveTextContent(/^14m$/);
-    expect(state()).toHaveAttribute("title", "Working 14m");
-    expect(state()).toHaveAttribute("data-activity", "working");
-    expect(state()?.querySelector(".octant-spinner, [data-slot='spinner']")).not.toBeNull();
-    expect(container).not.toHaveTextContent("3h");
+  it.each([
+    {
+      name: "Working",
+      state: working,
+      activity: "working",
+      glyph: ".octant-spinner, [data-slot='spinner']",
+    },
+    { name: "Permission", state: permission, activity: "attention", glyph: "svg" },
+    { name: "Input", state: input, activity: "attention", glyph: "svg" },
+    { name: "Ready", state: ready, activity: "unread", glyph: "svg" },
+    {
+      name: "Snooze ended",
+      state: { status: "woke", text: "Snooze ended", word: "Snooze ended", icon: CircleCheck },
+      activity: "woke",
+      glyph: "svg",
+    },
+    {
+      name: "Limited",
+      state: { status: "limited", text: "Limited 2h", word: "Limited", icon: Shield },
+      activity: "limited",
+      glyph: "svg",
+    },
+  ] as const)(
+    "puts $name and its glyph at the end of the second line, in the state's colour, and only the time and the title on the first",
+    ({ name, state, activity, glyph }) => {
+      const { container } = render(
+        <SidebarThreadRowContent
+          age={{ label: "14m" }}
+          projectName="octant"
+          state={state}
+          title="Fix the editor return key"
+        />,
+      );
+      const main = container.querySelector(".sidebar-navigation__thread-main");
+      expect(main).toHaveTextContent(/^Fix the editor return key14m$/);
+      expect(main?.querySelector("svg, .octant-spinner, [data-slot='spinner']")).toBeNull();
+      const word = container.querySelector(".sidebar-navigation__thread-context")?.lastElementChild;
+      expect(word).toHaveClass("sidebar-navigation__thread-word");
+      expect(word).toHaveTextContent(new RegExp(`^${name}$`));
+      expect(word).toHaveAttribute("data-activity", activity);
+      expect(word).toHaveAttribute("title", state.text);
+      expect(word?.querySelector(glyph)).not.toBeNull();
+    },
+  );
 
-    rerender(
-      <SidebarThreadRowContent
-        projectName="octant"
-        state={{ status: "attention", text: "Needs you", age: "5m", icon: CirclePause }}
-        title="Fix the editor return key"
-      />,
+  it("draws no word for a row with no state", () => {
+    const { container } = render(
+      <SidebarThreadRowContent age={{ label: "3h" }} projectName="octant" title="Fix it" />,
     );
-    expect(state()).toHaveTextContent(/^5m$/);
-    expect(state()).toHaveAttribute("title", "Needs you");
-    expect(state()?.querySelector("svg")).not.toBeNull();
-
-    rerender(
-      <SidebarThreadRowContent
-        projectName="octant"
-        state={{ status: "woke", text: "Snooze ended", icon: CirclePause }}
-        title="Fix the editor return key"
-      />,
+    expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
+    expect(container.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent(
+      /^Fix it3h$/,
     );
-    expect(state()).toHaveTextContent(/^$/);
-    expect(state()).toHaveAttribute("title", "Snooze ended");
   });
 
   it("opens no second line for a row that names no place and carries no marks", () => {
@@ -181,7 +218,7 @@ describe("SidebarThreadRowContent", () => {
         activity="Running bench.ts"
         host="studio-linux"
         projectName="octant"
-        state={{ status: "working", text: "Working 9m", age: "9m" }}
+        state={{ ...working, text: "Working 9m" }}
         title="Journal replay benchmark"
       />,
     );
@@ -195,7 +232,7 @@ describe("SidebarThreadRowContent", () => {
       <SidebarThreadRowContent
         activity="Editing composerThreadDraft.ts"
         projectName="octant"
-        state={{ status: "working", text: "Working 4m", age: "4m" }}
+        state={{ ...working, text: "Working 4m" }}
         title="Composer draft restore"
       />,
     );
@@ -233,10 +270,14 @@ describe("SidebarThreadRowContent", () => {
     );
   });
 
-  it("marks new activity with a named dot beside the time", () => {
-    render(<SidebarThreadRowContent age={{ label: "5m" }} title="Fix it" unread />);
-    expect(screen.getByRole("img", { name: "New activity" })).toBeInTheDocument();
-    expect(screen.getByText("5m")).toBeInTheDocument();
+  it("ends a one-line row with its state's word after the time", () => {
+    const { container } = render(
+      <SidebarThreadRowContent age={{ label: "5m" }} state={ready} title="Fix it" />,
+    );
+    expect(container.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent(
+      /^Fix it5mReady$/,
+    );
+    expect(container.querySelector(".sidebar-navigation__thread-unread-dot")).toBeNull();
   });
 });
 
@@ -376,7 +417,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
         }}
         runningSubagentCount={2}
         runningTerminalCount={1}
-        state={{ status: "working", text: "Working 4m", age: "4m" }}
+        state={working}
         title="Add dynamic sidebar thread row layout"
       />,
     );
@@ -386,11 +427,13 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(screen.getByRole("img", { name: "Studio Mac" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "1 running terminal" })).toHaveTextContent("1");
     expect(screen.getByRole("img", { name: "2 running agents" })).toHaveTextContent("2");
-    expect(
-      container.querySelector(
-        ".sidebar-navigation__thread-main .sidebar-navigation__thread-pinned-status",
-      ),
-    ).toHaveTextContent("4m");
+    // The layout draws no time, so none is drawn; the state's word still ends
+    // the second line.
+    expect(container.querySelector(".sidebar-navigation__thread-pinned-status")).toBeNull();
+    expect(screen.getByText("Working").closest("[data-line]")).toHaveAttribute(
+      "data-line",
+      "middle",
+    );
     expect(
       container.querySelector('.sidebar-navigation__thread-detail[data-empty="true"]'),
     ).toBeInTheDocument();
@@ -428,12 +471,14 @@ describe("SidebarThreadRowContent custom layouts", () => {
           rowHeight: "fit",
         }}
         pullRequest={pullRequest}
-        state={{ status: "working", text: "Working 4m", age: "4m" }}
+        state={{ ...working, text: "Working 4m" }}
         title="Ship checks badge"
       />,
     );
 
+    // The field names the state itself, so the row adds no second word.
     expect(screen.getByText("Working 4m")).toBeInTheDocument();
+    expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
     expect(screen.getByRole("img", { name: "pull request #412 open" })).toHaveTextContent("#412");
     expect(
       container.querySelector('.sidebar-navigation__thread-pr-checks[data-checks="failing"]'),
@@ -459,7 +504,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr.textContent).toBe("");
   });
 
-  it("keeps the waiting word, snooze wake times, and unread dots visible when live-step and time-and-status are hidden", () => {
+  it("keeps the state's word and a snooze's wake time visible when live-step and time-and-status are hidden", () => {
     const compactNoTimeLayout = {
       lines: {
         top: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
@@ -471,9 +516,8 @@ describe("SidebarThreadRowContent custom layouts", () => {
 
     const { container, rerender } = render(
       <SidebarThreadRowContent
-        awaits="Permission"
         layout={compactNoTimeLayout}
-        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        state={permission}
         title="Release cleanup"
       />,
     );
@@ -490,22 +534,22 @@ describe("SidebarThreadRowContent custom layouts", () => {
       <SidebarThreadRowContent
         age={{ label: "in 2h", title: "Wakes later" }}
         layout={compactNoTimeLayout}
+        state={ready}
         title="Snoozed review"
-        unread
       />,
     );
 
     expect(screen.getByText("in 2h")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "New activity" })).toBeInTheDocument();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
   });
 
   it("ends a waiting thread's second line with what it waits for, in place of the provider's mark, and adds no line", () => {
     const { container } = render(
       <SidebarThreadRowContent
-        awaits="Permission"
+        age={{ label: "2m" }}
         projectName="Octant"
         provider={{ displayName: "Codex", driverKind: "codex" }}
-        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        state={permission}
         title="Release cleanup"
       />,
     );
@@ -517,24 +561,36 @@ describe("SidebarThreadRowContent custom layouts", () => {
 
   it("keeps a one-line row one line when its thread starts waiting, with the word where the provider's mark was", () => {
     const quiet = {
-      state: { status: "attention" as const, text: "Needs you", age: "2m" },
       provider: { displayName: "Codex", driverKind: "codex" },
       title: "Release cleanup",
     };
     const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
-    const linesBefore = container.querySelectorAll(
-      ".sidebar-navigation__thread-main, .sidebar-navigation__thread-context",
-    ).length;
-    expect(linesBefore).toBe(1);
-
-    rerender(<SidebarThreadRowContent {...quiet} awaits="Input" />);
-    expect(
+    const lines = () =>
       container.querySelectorAll(
         ".sidebar-navigation__thread-main, .sidebar-navigation__thread-context",
-      ),
-    ).toHaveLength(linesBefore);
+      );
+    expect(lines()).toHaveLength(1);
+
+    rerender(<SidebarThreadRowContent {...quiet} state={input} />);
+    expect(lines()).toHaveLength(1);
     expect(container.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent("Input");
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+  });
+
+  it("keeps a row's lines when its thread goes from idle to Working to Ready", () => {
+    const quiet = {
+      projectName: "Octant",
+      provider: { displayName: "Codex", driverKind: "codex" },
+      title: "Release cleanup",
+    };
+    const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
+    const lines = () => container.querySelector(".sidebar-navigation__thread-copy")?.children;
+    expect(lines()).toHaveLength(2);
+    for (const state of [working, ready]) {
+      rerender(<SidebarThreadRowContent {...quiet} state={state} />);
+      expect(lines()).toHaveLength(2);
+      expect(lines()?.[1]).toHaveClass("sidebar-navigation__thread-context");
+    }
   });
 
   it("keeps a custom layout's line count when its thread starts waiting, even when its middle line holds nothing for this thread", () => {
@@ -546,15 +602,11 @@ describe("SidebarThreadRowContent custom layouts", () => {
       },
       rowHeight: "fit" as const,
     };
-    const quiet = {
-      layout,
-      state: { status: "attention" as const, text: "Needs you", age: "2m" },
-      title: "Release cleanup",
-    };
+    const quiet = { layout, title: "Release cleanup" };
     const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
     expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
 
-    rerender(<SidebarThreadRowContent {...quiet} awaits="Permission" />);
+    rerender(<SidebarThreadRowContent {...quiet} state={permission} />);
     expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
     expect(screen.getByText("Permission").closest("[data-line]")).toHaveAttribute(
       "data-line",
@@ -565,18 +617,17 @@ describe("SidebarThreadRowContent custom layouts", () => {
     rerender(
       <SidebarThreadRowContent
         {...quiet}
-        awaits="Permission"
         provider={{ displayName: "Codex", driverKind: "codex" }}
+        state={permission}
       />,
     );
     expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
   });
 
-  it("puts the waiting word on the second line of a custom layout whose second line holds something for the thread", () => {
+  it("puts the state's word on the second line of a custom layout whose second line holds something for the thread", () => {
     render(
       <SidebarThreadRowContent
-        awaits="Input"
         layout={{
           lines: {
             top: [{ kind: "field", field: "title", display: "one-line" }],
@@ -586,7 +637,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
           rowHeight: "fit",
         }}
         projectName="Octant"
-        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        state={input}
         title="Release cleanup"
       />,
     );

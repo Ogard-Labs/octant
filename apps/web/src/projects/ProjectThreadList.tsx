@@ -30,7 +30,7 @@ import {
   Undo2,
 } from "../ui/icons";
 import { resolveSnoozePresets } from "@octant/domain";
-import { answerThreadRowAsk, ThreadRowAskContext, threadRowAwaitsWord } from "./threadRowAsk";
+import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import {
   threadRowActivity,
   threadRowStatusInput,
@@ -61,7 +61,12 @@ import { readFoldedCoordinators, writeFoldedCoordinators } from "../shell/activi
 import { useMinuteClock } from "./minuteClock";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
-import { NO_THREAD_ROW_STATE, sidebarThreadStatusIcon, threadRowState } from "./threadRowState";
+import {
+  NO_THREAD_ROW_STATE,
+  sidebarThreadStatusIcon,
+  threadRowState,
+  threadRowTime,
+} from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
 import { ThreadRenameField } from "./ThreadRenameField";
 import {
@@ -741,6 +746,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         now,
       })
     : NO_THREAD_ROW_STATE;
+  const rowTime = threadRowTime(rowState.state, rowAge, showsTimeAndStatus);
   const row = (
     <OctantButton
       aria-current={props.activeThreadId === rowId ? "page" : undefined}
@@ -764,9 +770,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       data-open={
         props.openThreadIds?.some((candidate) => candidate === rowId) === true ? "true" : undefined
       }
-      data-idle={
-        activity === "idle" && rowState.state === undefined && !rowState.unread ? "true" : undefined
-      }
+      data-idle={activity === "idle" && rowState.state === undefined ? "true" : undefined}
       data-follow-up={
         props.thread.followUp === undefined ? undefined : props.thread.followUp ? "true" : "false"
       }
@@ -800,7 +804,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       <SidebarThreadRowContent
         {...(rowLayout === undefined ? {} : { layout: rowLayout })}
         {...(showsEnvironment ? { environment } : {})}
-        {...(rowAge === undefined || rowState.state !== undefined ? {} : { age: rowAge })}
+        {...(rowTime === undefined ? {} : { age: rowTime })}
         {...(rowCheckout === undefined ? {} : { checkout: rowCheckout })}
         {...(props.thread.coordinator === true ? { coordinator: true } : {})}
         {...(props.thread.coordinatorTitle === undefined
@@ -812,12 +816,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
-        {...(rowState.state?.status === "attention"
-          ? { awaits: threadRowAwaitsWord(props.thread.awaitingKind) }
-          : {})}
         {...workingLine}
         threadId={props.thread.threadId}
-        unread={rowState.unread}
         title={props.thread.title}
       />
     </OctantButton>

@@ -13,20 +13,24 @@ import {
 } from "../shell/navigationModel";
 import {
   CircleAlert,
+  CircleCheck,
   CircleHelp,
   CirclePause,
   Clock,
   ClockFading,
   LoaderCircle,
+  Shield,
 } from "../ui/icons";
 import type { IconComponent } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
+import { threadRowAwaitsWord } from "./threadRowAsk";
 import { threadRowShortAge } from "./threadRowShortAge";
 
 /**
- * The mark one status wears beside its short age. `unread` and `idle` have none: the stylesheet
- * draws unread as a dot and idle as nothing at all, so an icon here would be a
- * second, louder reading of the same state.
+ * The mark a Project heading's roll-up wears for one status. `unread` and
+ * `idle` have none there; a thread's own row draws its marks from
+ * `threadRowState`, which gives Ready a check mark and a wait on the person a
+ * shield or a question mark.
  */
 export function sidebarThreadStatusIcon(status: SidebarThreadStatus): IconComponent | undefined {
   switch (status) {
@@ -49,7 +53,6 @@ export function sidebarThreadStatusIcon(status: SidebarThreadStatus): IconCompon
 
 export interface ThreadRowStateReading {
   readonly state?: SidebarThreadRowState;
-  readonly unread: boolean;
   /** Every state the thread is in, for the row's one accessible name. */
   readonly label?: string;
 }
@@ -84,19 +87,34 @@ function spokenAge(age: string): string {
   return `${count} ${unit}${count === "1" ? "" : "s"}`;
 }
 
+/**
+ * The time that ends a row's title line: what the state counts (how long it
+ * has run, waited or has left), or the row's plain age when it has no state or
+ * is only ready to read. A snooze that ended has none. Hiding the time hides
+ * the state's too, so only the plain age, which is a snooze's wake time then,
+ * is left.
+ */
+export function threadRowTime(
+  state: SidebarThreadRowState | undefined,
+  age: { readonly label: string; readonly title?: string } | undefined,
+  showsTime: boolean,
+): { readonly label: string; readonly title?: string } | undefined {
+  if (state === undefined || state.status === "unread") return age;
+  return state.age === undefined || !showsTime ? undefined : { label: state.age };
+}
+
 /** A row that hides its status says nothing of it. */
-export const NO_THREAD_ROW_STATE: ThreadRowStateReading = { unread: false };
+export const NO_THREAD_ROW_STATE: ThreadRowStateReading = {};
 
 /**
- * What a row says of its thread's state: a mark and a short age, with the
- * state in words for its tooltip and accessible name. The age is how long a
- * turn has run ("Working 14m" draws a spinner and "14m"), how long the thread
- * has waited on the person (the time it last moved), or how long a usage limit
- * still holds it, counting down to the reset. A snooze that ended has no age
- * and draws its mark alone. A thread with none of those states has none to
- * say, and its row ends with how long ago it moved; new activity alone is a
- * dot beside that time. One state is shown, the strongest, as in the status
- * policy.
+ * What a row says of its thread's state: a word with its mark, which end the
+ * row's second line, and a short age for the end of its first, with the state
+ * in words for its tooltip and accessible name. The age is how long a turn has
+ * run, how long the thread has waited on the person (the time it last moved),
+ * or how long a usage limit still holds it, counting down to the reset. A
+ * snooze that ended has none. A finished turn nobody has looked at reads Ready
+ * and keeps the row's plain age, as does a thread with no state at all, which
+ * has no word. One state is shown, the strongest, as in the status policy.
  */
 export function threadRowState(props: {
   readonly activity: ThreadRowActivity;
@@ -121,11 +139,18 @@ export function threadRowState(props: {
   const now = props.now ?? Date.now();
   const facts = sidebarThreadStatusInput({ ...props, now });
   const status = resolveSidebarThreadStatus(facts);
-  if (status === undefined) return { unread: false };
+  if (status === undefined) return {};
   const statuses = sidebarThreadStatuses(facts).map((each) => SIDEBAR_THREAD_STATUS_LABEL[each]);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
-  if (status === "unread") return { unread: true, label: [...statuses, ...followUp].join(", ") };
-  const word = SIDEBAR_THREAD_STATUS_LABEL[status];
+  const named = SIDEBAR_THREAD_STATUS_LABEL[status];
+  // The word the row ends its second line with: what the thread waits for, or
+  // the status's own name; a finished turn nobody has looked at reads Ready.
+  const word =
+    status === "attention"
+      ? threadRowAwaitsWord(props.awaitingKind)
+      : status === "unread"
+        ? "Ready"
+        : named;
   const age =
     status === "working"
       ? shortAgeSince(props.startedAt, now)
@@ -137,44 +162,37 @@ export function threadRowState(props: {
             ? limitedAge(props.limited?.resetsAt, now)
             : undefined;
   const text =
-    status === "working" || status === "waiting"
-      ? age === undefined
-        ? word
-        : `${word} ${age}`
-      : status === "attention"
-        ? "Needs you"
-        : status === "limited"
-          ? age === undefined
-            ? word
-            : `${word} ${age}`
-          : "Snooze ended";
-  // The row draws the age beside a mark, so its accessible name says it in
-  // words after the status it belongs to: "Working, 5 minutes".
+    (status === "working" || status === "waiting" || status === "limited") && age !== undefined
+      ? `${word} ${age}`
+      : word;
+  // The row draws the age at the end of its title line, so its accessible name
+  // says it in words after the status it belongs to: "Working, 5 minutes". It
+  // also names the word the row shows, which "Needs attention" alone does not.
   const spoken = age === undefined ? undefined : spokenAge(age);
   const label = [
-    ...statuses.map((each) =>
-      each !== word || spoken === undefined
-        ? each
-        : status === "limited"
-          ? `${each}, resets in ${spoken}`
-          : `${each}, ${spoken}`,
-    ),
+    ...statuses.map((each) => {
+      if (each !== named) return each;
+      const said = status === "attention" ? `${each}, ${word}` : each;
+      if (spoken === undefined) return said;
+      return status === "limited" ? `${said}, resets in ${spoken}` : `${said}, ${spoken}`;
+    }),
     ...followUp,
   ].join(", ");
-  if (status === "attention" && props.awaitingKind === "user-input")
-    return {
-      state: { status, text: "Input", ...(age === undefined ? {} : { age }), icon: CircleHelp },
-      unread: false,
-      label,
-    };
   return {
     state: {
       status,
       text,
+      word,
       ...(age === undefined ? {} : { age }),
-      icon: sidebarThreadStatusIcon(status),
+      icon:
+        status === "attention"
+          ? props.awaitingKind === "user-input"
+            ? CircleHelp
+            : Shield
+          : status === "unread"
+            ? CircleCheck
+            : sidebarThreadStatusIcon(status),
     },
-    unread: false,
     label,
   };
 }

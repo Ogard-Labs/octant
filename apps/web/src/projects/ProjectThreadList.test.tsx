@@ -250,35 +250,36 @@ describe("ProjectThreadRows", () => {
       unread: true,
       woke: true,
       word: "Working",
-      label: "Controller foundation, Working, Snooze ended, New activity, Thinking",
+      label: "Controller foundation, Working, Snooze ended, Ready for review, Thinking",
     },
     {
       activity: "attention",
       unread: true,
       woke: false,
-      word: "Needs you",
-      label: "Controller foundation, Needs attention, New activity",
+      word: "Permission",
+      label: "Controller foundation, Needs attention, Permission, Ready for review",
     },
     {
       activity: "unread",
       unread: true,
       woke: true,
       word: "Snooze ended",
-      label: "Controller foundation, Snooze ended, New activity",
+      label: "Controller foundation, Snooze ended, Ready for review",
     },
   ] as const)(
-    "draws the strongest of overlapping states as one mark, names it in its tooltip, and names them all: $label",
+    "draws the strongest of overlapping states as one word, names it in its tooltip, and names them all: $label",
     (state) => {
       render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, ...state }]} />);
       const row = screen.getByRole("button", { name: /Controller foundation/ });
       expect(row).toHaveAccessibleName(state.label);
-      const words = row.querySelectorAll(".sidebar-navigation__thread-state");
+      const words = row.querySelectorAll(".sidebar-navigation__thread-word");
       expect(words).toHaveLength(1);
-      expect(words[0]).toHaveAttribute("title", state.word);
+      expect(words[0]).toHaveAttribute("title", expect.stringContaining(state.word));
+      expect(words[0]).toHaveTextContent(state.word);
     },
   );
 
-  it("gives a running turn's elapsed time beside its spinner, with the word in the tooltip", () => {
+  it("gives a running turn's elapsed time at the end of its title and its word and spinner on the second line", () => {
     const fourteenMinutesAgo = new Date(Date.now() - 14 * 60_000).toISOString();
     render(
       <ProjectThreadRows
@@ -287,7 +288,8 @@ describe("ProjectThreadRows", () => {
       />,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
-    expect(within(row).getByTitle("Working 14m")).toHaveTextContent(/^14m$/);
+    expect(within(row).getByTitle("Working 14m")).toHaveTextContent(/^Working$/);
+    expect(row.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent(/14m/);
   });
 
   it("marks a thread with nothing to report as idle, so its title reads a step down from a running or waiting one", () => {
@@ -372,8 +374,8 @@ describe("ProjectThreadRows", () => {
       />,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
-    expect(row.querySelector(".sidebar-navigation__thread-unread-dot")).not.toBeNull();
-    expect(row).toHaveAccessibleName("Controller foundation, New activity, Waiting");
+    expect(within(row).getByTitle("Ready")).toHaveTextContent("Ready");
+    expect(row).toHaveAccessibleName("Controller foundation, Ready for review, Waiting");
 
     rerender(
       <ProjectThreadRows
@@ -381,25 +383,28 @@ describe("ProjectThreadRows", () => {
         threads={[{ ...thread, activity: "idle", waitingSince: sixMinutesAgo }]}
       />,
     );
-    expect(within(row).getByTitle("Waiting 6m")).toHaveTextContent(/^6m$/);
+    expect(within(row).getByTitle("Waiting 6m")).toHaveTextContent(/^Waiting$/);
+    expect(row.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent(/6m/);
     expect(row).toHaveAccessibleName("Controller foundation, Waiting, 6 minutes");
   });
 
-  it("marks an unread thread with a named dot beside its time and clears it when read", () => {
+  it("says Ready for an unread thread, beside its time, and clears it when read", () => {
     const { rerender } = render(
       <ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, unread: true }]} />,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
-    expect(row.querySelector(".sidebar-navigation__thread-unread-dot")).toHaveAttribute(
-      "title",
-      "New activity",
+    expect(row.querySelector(".sidebar-navigation__thread-word")).toHaveAttribute(
+      "data-activity",
+      "unread",
     );
-    expect(row).toHaveAccessibleName("Controller foundation, New activity");
+    expect(within(row).getByTitle("Ready")).toHaveTextContent("Ready");
+    expect(row.querySelector(".sidebar-navigation__thread-unread-dot")).toBeNull();
+    expect(row).toHaveAccessibleName("Controller foundation, Ready for review");
 
     rerender(
       <ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, unread: false }]} />,
     );
-    expect(row.querySelector(".sidebar-navigation__thread-unread-dot")).toBeNull();
+    expect(row.querySelector(".sidebar-navigation__thread-word")).toBeNull();
   });
 
   it("marks every thread the window has open, not only the focused one", () => {
@@ -500,7 +505,7 @@ describe("ProjectThreadRows", () => {
       />,
     );
 
-    expect(screen.getByTitle("Needs you")).toBeVisible();
+    expect(screen.getByTitle("Permission")).toBeVisible();
     expect(screen.queryByText("active")).toBeNull();
   });
 
@@ -2326,7 +2331,7 @@ describe("coordinators in a Project's thread list", () => {
       <ProjectThreadList
         groupCoordinators
         onSelectThread={vi.fn()}
-        threads={[coordinator, { ...working, coordinatorTitle: "Backlog" }]}
+        threads={[coordinator, { ...working, activity: "idle", coordinatorTitle: "Backlog" }]}
       />,
     );
     const mark = screen.getByRole("img", { name: "Worker of Backlog" });

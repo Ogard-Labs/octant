@@ -1097,10 +1097,10 @@ describe("ProjectOverview threads and recent activity", () => {
     expect(screen.queryByRole("button", { name: /Loose chat/ })).not.toBeInTheDocument();
     // The strongest state is drawn as one mark named in its tooltip, and the
     // row's one name keeps all of them.
-    expect(within(list).getByTitle("Needs you")).toBeVisible();
+    expect(within(list).getByTitle("Permission")).toBeVisible();
     expect(
       within(list).getByRole("button", {
-        name: /Launch checklist.*Needs attention, \d+ \w+, New activity, Follow-up/,
+        name: /Launch checklist.*Needs attention, Permission, \d+ \w+, Ready for review, Follow-up/,
       }),
     ).toBeVisible();
 

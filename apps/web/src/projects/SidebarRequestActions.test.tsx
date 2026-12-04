@@ -268,7 +268,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await answersOnceRead();
     expect(
       screen.getByRole("button", { name: /^Rotate the dev API keys/ }).getAttribute("aria-label"),
-    ).toContain("Needs attention, 2 minutes");
+    ).toContain("Needs attention, Permission, 2 minutes");
   });
 
   it("offers only Open thread, with what it asks, when the thread asks to enter or leave Plan or its host does not say the approval is one tool call", async () => {
@@ -428,7 +428,7 @@ describe("answering a Needs-you row from the sidebar", () => {
         source={shown}
       />,
     );
-    await waitFor(() => expect(screen.getByTitle("Needs you")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTitle("Permission")).toBeInTheDocument());
     await openCard();
     expect(answers()).toBeNull();
     rerender(<Sidebar openThreadIds={["thread-waiting"]} source={shown} />);

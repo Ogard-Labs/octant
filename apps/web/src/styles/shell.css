@@ -1679,7 +1679,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-state[data-display="with-label"] {
+  .sidebar-navigation__thread-state {
   inline-size: auto;
   min-inline-size: 50px;
 }
@@ -2050,18 +2050,25 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   gap: var(--oct-space-2);
 }
 
-/* The state's mark and short age: the only place a row spends colour besides
-   the Project's mark. The mark's shape and the words in its tooltip and the
-   row's name carry the state, so the colour is never the only signal. At rest
-   it is a fact about the row, in the muted ink an age takes, on the line of
-   the title it ends. */
-.sidebar-navigation__thread-state {
+/* The state in a word and its mark ends the second line where the provider's
+   mark otherwise stands, in the state's colour: the only place a row spends
+   colour besides the Project's mark. The word and the row's name carry the
+   state, so the colour is never the only signal. Waiting and a snooze that
+   ended stay in the muted ink of a time. A state word is the one 500 weight
+   that is not on the strong ink. A custom layout's labelled time-and-status
+   field draws the same way, in its own slot. */
+.sidebar-navigation__thread-state,
+.sidebar-navigation__thread-word {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
   margin-inline-start: auto;
   color: var(--oct-meta);
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-navigation__thread-state {
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   line-height: var(--thread-line-title);
@@ -2076,39 +2083,28 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--thread-line-context);
 }
 
-.sidebar-navigation__thread-state[data-activity="working"] {
+.sidebar-navigation__thread-state[data-activity="working"],
+.sidebar-navigation__thread-word[data-activity="working"] {
   color: var(--octant-accent-text);
 }
 
 .sidebar-navigation__thread-state[data-activity="attention"],
-.sidebar-navigation__thread-state[data-activity="limited"] {
+.sidebar-navigation__thread-state[data-activity="limited"],
+.sidebar-navigation__thread-word[data-activity="attention"],
+.sidebar-navigation__thread-word[data-activity="limited"] {
   color: var(--oct-warn-fg);
+}
+
+.sidebar-navigation__thread-state[data-activity="unread"],
+.sidebar-navigation__thread-word[data-activity="unread"] {
+  color: var(--oct-success-fg);
 }
 
 .sidebar-navigation__thread-when {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--oct-space-1);
   margin-inline-start: auto;
-}
-
-/* New activity is a small dot beside the time, in the ink, with its own name. */
-.sidebar-navigation__thread-unread-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fg-2);
-}
-
-/* What a waiting thread waits for, in a word, ends its second line where the
-   provider's mark otherwise stands, in the waiting mark's own ink. */
-.sidebar-navigation__thread-awaits {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--oct-warn-fg);
-  font-weight: var(--oct-weight-medium);
 }
 
 /* Provider identity sits small at the end of the row's last line. It is stable
@@ -4415,7 +4411,7 @@ form > .work-composer-adapter__attachments {
 /* The age holds a slot of one width, right-aligned, so a title never gives or
    takes room as "now" becomes "3d" and every row's age ends at the same edge.
    Three characters at the meta size (13px at the default), which is the
-   longest it reads ("52w"). The unread dot beside it is reserved with it. */
+   longest it reads ("52w"). */
 .sidebar-navigation__thread-age {
   flex: none;
   inline-size: 28px;
@@ -4424,11 +4420,6 @@ form > .work-composer-adapter__attachments {
   font-variant-numeric: tabular-nums;
   line-height: var(--thread-line-title);
   text-align: end;
-}
-
-.sidebar-navigation__thread-when:has(.sidebar-navigation__thread-age) {
-  inline-size: 38px;
-  justify-content: flex-end;
 }
 
 .whats-new__dialog {

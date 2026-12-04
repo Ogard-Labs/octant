@@ -56,7 +56,7 @@ export const SIDEBAR_THREAD_STATUS_LABEL: Readonly<Record<SidebarThreadStatus, s
   limited: "Limited",
   waiting: "Waiting",
   woke: "Snooze ended",
-  unread: "New activity",
+  unread: "Ready for review",
 };
 
 /**

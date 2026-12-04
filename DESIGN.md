@@ -665,7 +665,8 @@ BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smoothed
 (`-webkit-font-smoothing: antialiased`, `-moz-osx-font-smoothing: grayscale`)
 at the plain weights: reading text, names and labels are 400, a heading 600 and
 weight 500 belongs to the strong ink alone (a thread's title in its pane's header,
-the selected row's title; maintainer decision, 2026-12-04); the large title keeps 700, and the body's own weight, which a person can
+the selected row's title; maintainer decision, 2026-12-04), with one exception: a
+sidebar row's state word, in its state's colour (maintainer decision, 2026-12-04); the large title keeps 700, and the body's own weight, which a person can
 set, is drawn as set. No rule lifts a weight under smoothing. _Why:_ smoothing
 thins a stroke, and from 2026-11-15 each weight was lifted with it (to 450, 520
 and 620), because smoothed plain weights read weak at the 13px default of the
@@ -1387,15 +1388,11 @@ The sizes of its lines are drawn pixels at the 14px default interface size
 - **Title line** (14px, 400; the selected row's title is 500 in the strong
   ink, and a thread with nothing to report, not running, waiting or ready for
   review, reads in the secondary ink, the rest in the text ink): one line with an ellipsis, the
-  strongest text in the row. It ends with how the thread stands: the status
-  mark and a short age when the thread is running (the spinner and 9m, in the
-  accent), waiting on the person (a pause mark and 5m since it last moved, in
-  the warning tone) or held by a usage limit (the alert mark and the time to
-  its reset), otherwise how long ago it moved (3h, 2d) in the muted ink, with
-  new activity as a named dot beside the time. The state or age is 13px with
-  tabular digits and stands on the title's line; at rest it is the muted ink.
-  The state's words (Working 9m,
-  Needs you) are the mark's tooltip and part of the row's name, never drawn.
+  strongest text in the row. It ends with a time in the muted ink at weight 400,
+  never a mark: how long a turn has run (9m), how long the thread has waited
+  on the person (5m since it last moved) or been held by a wait, how long until
+  a usage limit resets, otherwise how long ago it moved (3h, 2d). The time is
+  13px with tabular digits and stands on the title's line.
 - **Quiet line** (13px, muted ink), when there is something for it: the
   Project's 12px mark (its own icon, or two initials on a rounded square in a
   hue derived from the Project, the one colour a row spends besides its state)
@@ -1413,16 +1410,23 @@ The sizes of its lines are drawn pixels at the 14px default interface size
   shows Status) what the turn is doing in plain words (Running bun bench.ts, Editing
   composerThreadDraft.ts), followed for a server Project by the server's glyph
   and name in a hairline. The activity truncates first.
-- **A thread that waits on the person** has no line of its own for it. Its
-  second line ends in one word for what it waits for, "Permission" or "Input",
-  in the waiting mark's ink and the medium weight, where the provider's mark
-  otherwise stands; a row with no second line takes the word at the end of its
-  first line in place of the mark, and nothing opens or keeps a line for it. In
-  a custom layout the word goes on the middle line only when that line holds
-  something for the thread, and otherwise on the top line, standing in for a
-  folded provider mark. What is asked and its answers are on the row's hover
-  card, so a waiting row keeps its height and nothing moves when a thread
-  starts or stops waiting ([Workspace](docs/design/workspace.md#sidebar)).
+- **A thread in a state** has no line of its own for it (maintainer decision,
+  2026-12-04, from a drawn proposal). Its second line ends in the state's 12px
+  mark and one word, in the state's colour and the medium weight, where the
+  provider's mark otherwise stands: Permission (a shield) or Input (a question
+  mark) for a thread that waits on the person, and Limited and a usage limit's
+  alert mark, in the warning tone; Working and the spinner in the accent;
+  Ready (a check mark) for a finished turn nobody has looked at, in the
+  passing colour; Waiting (a fading clock) and Snooze ended (a clock) in the
+  muted ink. A thread with no state has no word. A row with no second line
+  takes the word at the end of its first line after the time, and nothing
+  opens or keeps a line for it. In a custom layout the word goes on the middle
+  line only when that line holds something for the thread, and otherwise on
+  the top line, standing in for a folded provider mark; where the layout draws
+  Time and status with its label, that field names the state and the row adds
+  no second word. What is asked and its answers are on the row's hover card,
+  so a row keeps its height and nothing moves when a thread changes state
+  ([Workspace](docs/design/workspace.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A row draws from the scale: the

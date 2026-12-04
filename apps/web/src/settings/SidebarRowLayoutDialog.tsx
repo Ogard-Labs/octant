@@ -39,9 +39,9 @@ import { useEffect, useId, useState, type DragEvent, type RefObject } from "reac
 import {
   Activity,
   Bot,
+  CircleCheck,
   CircleDot,
   CircleHelp,
-  CirclePause,
   Clock,
   Clock3,
   Cpu,
@@ -51,6 +51,7 @@ import {
   GripVertical,
   Laptop,
   Plus,
+  Shield,
   Square,
   Terminal,
   Type,
@@ -143,7 +144,6 @@ export interface SidebarRowPreviewThread {
   readonly provider?: { readonly displayName: string; readonly driverKind: string };
   readonly age?: { readonly label: string; readonly title?: string };
   readonly state?: SidebarThreadRowState;
-  readonly unread?: boolean;
   readonly activity?: string;
   readonly host?: string;
 }
@@ -183,7 +183,8 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     runningTerminalCount: 1,
     runningSubagentCount: 2,
     provider: { displayName: "Claude", driverKind: "claude-code" },
-    state: { status: "working", text: "Working 4m", age: "4m" },
+    age: { label: "4m" },
+    state: { status: "working", text: "Working 4m", word: "Working" },
     activity: "Running bun run test",
   },
   {
@@ -194,7 +195,8 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     environment: { label: "build-linux", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
     provider: { displayName: "Codex", driverKind: "codex-cli" },
-    state: { status: "attention", text: "Input", age: "2m", icon: CircleHelp },
+    age: { label: "2m" },
+    state: { status: "attention", text: "Input", word: "Input", icon: CircleHelp },
   },
   {
     id: "unread",
@@ -205,7 +207,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
     provider: { displayName: "Claude", driverKind: "claude-code" },
     age: { label: "12m", title: "12 minutes ago" },
-    unread: true,
+    state: { status: "unread", text: "Ready", word: "Ready", icon: CircleCheck },
   },
   {
     id: "approval",
@@ -215,7 +217,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     pullRequest: samplePullRequest(18660, "draft", "pending"),
     runningTerminalCount: 1,
     provider: { displayName: "Codex", driverKind: "codex-cli" },
-    state: { status: "attention", text: "Needs you", age: "5m", icon: CirclePause },
+    age: { label: "5m" },
+    state: {
+      status: "attention",
+      text: "Permission",
+      word: "Permission",
+      icon: Shield,
+    },
   },
   {
     id: "woke",
@@ -224,7 +232,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     environment: { label: "Studio Mac", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
     provider: { displayName: "Claude", driverKind: "claude-code" },
-    state: { status: "woke", text: "Snooze ended", icon: Clock },
+    state: { status: "woke", text: "Snooze ended", word: "Snooze ended", icon: Clock },
   },
 ];
 
@@ -275,7 +283,6 @@ export function SidebarRowPreviewList(props: {
             {...(sample.provider === undefined ? {} : { provider: sample.provider })}
             {...(showsTimeAndStatus && sample.age !== undefined ? { age: sample.age } : {})}
             {...(sample.state === undefined ? {} : { state: sample.state })}
-            {...(sample.unread === true ? { unread: true } : {})}
             {...(sample.activity === undefined ? {} : { activity: sample.activity })}
             {...(sample.host === undefined ? {} : { host: sample.host })}
           />

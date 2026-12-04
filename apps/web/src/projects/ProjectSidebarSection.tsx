@@ -1,10 +1,15 @@
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
-import { NO_THREAD_ROW_STATE, sidebarThreadStatusIcon, threadRowState } from "./threadRowState";
+import {
+  NO_THREAD_ROW_STATE,
+  sidebarThreadStatusIcon,
+  threadRowState,
+  threadRowTime,
+} from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
 import type { SidebarRowPreviewThread } from "../settings/SidebarRowLayoutDialog";
-import { ThreadRowAskContext, threadRowAwaitsWord } from "./threadRowAsk";
+import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
@@ -830,6 +835,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         updatedAt: thread.updatedAt,
         now,
       });
+      const time = threadRowTime(rowState.state, age, true);
       const working = rowState.state?.status === "working";
       return {
         id,
@@ -854,9 +860,8 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           ? {}
           : { runningSubagentCount: thread.runningSubagentCount }),
         ...(thread.provider === undefined ? {} : { provider: thread.provider }),
-        ...(age === undefined ? {} : { age }),
+        ...(time === undefined ? {} : { age: time }),
         ...(rowState.state === undefined ? {} : { state: rowState.state }),
-        ...(rowState.unread ? { unread: true } : {}),
         ...(working
           ? {
               activity: thread.liveStep === undefined ? "Thinking" : liveStepWords(thread.liveStep),
@@ -1986,10 +1991,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const ask = answersHere ? pendingRequests?.forThread(props.thread.threadId) : undefined;
   // What is asked is read aloud with the row's name; it is drawn on the card.
   const spokenLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
-  const awaits =
-    rowState.state?.status === "attention"
-      ? threadRowAwaitsWord(props.thread.awaitingKind)
-      : undefined;
+  const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
     props.onSelectThread(props.thread.navigationId);
@@ -2016,9 +2018,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       className="sidebar-navigation__thread activity-nav__thread justify-start"
       data-attention={props.thread.attention}
       data-idle={
-        props.thread.activity === "idle" && rowState.state === undefined && !rowState.unread
-          ? "true"
-          : undefined
+        props.thread.activity === "idle" && rowState.state === undefined ? "true" : undefined
       }
       data-thread-id={props.thread.threadId}
       onClick={() => {
@@ -2060,7 +2060,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       <SidebarThreadRowContent
         {...(rowLayout === undefined ? {} : { layout: rowLayout })}
         {...(showsEnvironment ? { environment } : {})}
-        {...(age === undefined || rowState.state !== undefined ? {} : { age })}
+        {...(time === undefined ? {} : { age: time })}
         {...(checkout === undefined ? {} : { checkout })}
         {...(props.thread.coordinator === true ? { coordinator: true } : {})}
         {...(props.thread.coordinatorTitle === undefined
@@ -2080,9 +2080,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
-        {...(awaits === undefined ? {} : { awaits })}
         threadId={props.thread.threadId}
-        unread={rowState.unread}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined
           ? {
               workerCounts: (
