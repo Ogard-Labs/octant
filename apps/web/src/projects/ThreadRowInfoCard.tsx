@@ -38,7 +38,7 @@ import {
 function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string> {
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
-  if (thread.unread === true) states.push("Unread");
+  if (thread.unread === true) states.push("Ready for review");
   if (thread.pinned === true) states.push("Pinned");
   if (thread.woke === true) states.push("Snooze ended");
   else if (thread.shelf === "snoozed") states.push("Snoozed");

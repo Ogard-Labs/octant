@@ -1023,7 +1023,8 @@ describe("ProjectThreadRows", () => {
     expect(card).toHaveTextContent("Controller foundation");
     expect(card).toHaveTextContent("Core Project");
     expect(card).toHaveTextContent("Pinned");
-    expect(card).toHaveTextContent("Unread");
+    // The card names the state in the row's own word for it.
+    expect(card).toHaveTextContent("Ready for review");
     expect(card.querySelector(".thread-row-info-card__header")).toHaveTextContent(
       "Controller foundation",
     );
