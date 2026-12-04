@@ -3143,6 +3143,7 @@ The dock is contextual: it follows the active pane's thread and Project, and nev
 - A start screen has no dock, bottom panel or tool row, and a request made there is dropped (maintainer request, 2026-11-18).
 - Environment is the thread's own surface continued to the right, never a tile; other tools open in columns beside it. A Context section shows only what the host or provider reported (maintainer request, 2026-11-16).
 - A tool layout is window-local presentation and changes nothing an agent may do. Every pane has one bar; arranging is by dragging the bar or its Arrange menu, and the title band's tool row is the window's one row (maintainer requests, 2026-11-16).
+- Each Browser tab keeps the page it opened or was given, and only the thread's shared page, the one the agent's Browser tool uses, is shown in at most one tab. A tab names its page to the dock as soon as the host opens it, so the host's announcement of that page opens no second tab (maintainer decision, 2026-12-04). Detail: [Workspace: Right dock and bottom panel](workspace.md#right-dock-and-bottom-panel).
 - Minimised Browser and Terminal cards read only what the tool could show; a card never starts a process, writes to the journal or sends input (maintainer request, 2026-11-16). A closed dock shows no sign.
 - The Tasks tool shows the newest task list from the thread's own view (maintainer decision, 2026-11-24).
 - A saved layout never starts a new shell, and Git History stays read-only at every level, Plan included.

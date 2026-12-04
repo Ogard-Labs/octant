@@ -429,6 +429,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     useRef<BrowserActionRequest["expectedObservationRevision"]>(undefined);
   const remoteActionTail = useRef<Promise<void>>(Promise.resolve());
   const actionScopeGeneration = useRef(0);
+  // The page this pane last reported as its own. The dock hands it back as the
+  // tab's page while the open that made it is still navigating; that is the
+  // same page, not a change of scope, so the navigation's answer is kept.
+  const reportedContextId = useRef<string | undefined>(undefined);
+  const scopeContext = useRef(props.tab.contextId);
+  if (
+    props.tab.contextId !== scopeContext.current &&
+    (props.tab.contextId === undefined || String(props.tab.contextId) !== reportedContextId.current)
+  )
+    scopeContext.current = props.tab.contextId;
+  const scopeContextId = scopeContext.current;
   useEffect(() => {
     actionScopeGeneration.current += 1;
     startInFlight.current = false;
@@ -437,7 +448,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     return () => {
       actionScopeGeneration.current += 1;
     };
-  }, [props.client, props.tab.threadId, props.tab.mode, props.tab.contextId]);
+  }, [props.client, props.tab.threadId, props.tab.mode, scopeContextId]);
   const sameActionScope = (generation: number): boolean =>
     actionScopeGeneration.current === generation;
   const activeContext = snapshot?.context?.state === "active";
@@ -964,6 +975,23 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       if (props.startFresh === true) setOwnPage(undefined);
       setScope(resolved);
       update(next);
+      // The tab names its page before the page loads. The host announces a
+      // page a tab opens as it announces an agent's session, and the dock
+      // opens the thread's shared Browser tab for any page no tab holds; told
+      // only after the load, the dock had already opened a second tab on this
+      // page, and both tabs then followed it.
+      if (props.startFresh === true && next.context !== undefined) {
+        setOwnedContextId(next.context.contextId);
+        reportedContextId.current = String(next.context.contextId);
+        props.onContextCreated?.(next.context.contextId);
+      }
+      if (switchingProfile.current && next.context !== undefined) {
+        // The tab now shows the replacement; polling the stopped context would
+        // swap the old page back in.
+        setReplacementContextId(next.context.contextId);
+        reportedContextId.current = String(next.context.contextId);
+        props.onContextCreated?.(next.context.contextId);
+      }
       if (next.context !== undefined) {
         if (next.context.state === "active") {
           const navigated = await props.client.act({
@@ -977,16 +1005,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           if (!sameActionScope(generation)) return;
           update(navigated);
         }
-      }
-      if (props.startFresh === true && next.context !== undefined) {
-        setOwnedContextId(next.context.contextId);
-        props.onContextCreated?.(next.context.contextId);
-      }
-      if (switchingProfile.current && next.context !== undefined) {
-        // The tab now shows the replacement; polling the stopped context would
-        // swap the old page back in.
-        setReplacementContextId(next.context.contextId);
-        props.onContextCreated?.(next.context.contextId);
       }
     } catch (error) {
       if (!sameActionScope(generation)) return;
