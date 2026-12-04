@@ -644,24 +644,37 @@
 
 /* New thread's foot line: what needs the person, what is working, and Home.
    One height whatever it says, at the column's foot, so a count that comes or
-   goes moves nothing above it. */
+   goes moves nothing above it. Home holds the middle column and the counts
+   grow leftward from it: centred as one run of text, Home moved about 100px
+   right when the window's first counts arrived, and again whenever a thread
+   started or stopped working. */
 .new-thread-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   height: var(--oct-composer-cell);
   margin: auto 0 0;
-  overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-composer-cell);
-  text-align: center;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.new-thread-foot__counts {
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+}
+
+/* The link is the line's one cell tall, its recipe's border inside it: at
+   its own height the line's 28px of text and that 1px border made it 30px in
+   the 28px line, which then clipped the bottom off its focus edge. The line
+   clips nothing now; only the counts shorten. The link's inline room keeps
+   its inset edge off the letters and stands for the space after the last
+   count's dot, which the line's end drops. */
 .new-thread-foot__home {
-  height: auto;
-  padding: 0;
+  height: var(--oct-composer-cell);
+  padding: 0 var(--oct-space-1);
   font: inherit;
-  vertical-align: baseline;
 }
 
 /* While the composer loads, New thread is drawn in its own outline: a bar for

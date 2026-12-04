@@ -546,6 +546,21 @@ describe("the shell's edges and gaps", () => {
     expect(foot).toMatch(/margin:\s*auto 0 0/);
     expect(foot).toMatch(/white-space:\s*nowrap/);
   });
+
+  it("keeps Home in one place on New thread's foot line whatever the counts say", () => {
+    // Centred as one run, Home moved about 100px right when the first counts
+    // arrived and again whenever a thread started or stopped working. It holds
+    // the middle column, and the counts grow leftward from it.
+    expect(rule(surface, ".new-thread-foot")).toMatch(
+      /grid-template-columns:\s*minmax\(0, 1fr\) auto minmax\(0, 1fr\)/,
+    );
+    expect(rule(surface, ".new-thread-foot__counts")).toMatch(/text-align:\s*end/);
+    // The link fits the line's 28px: at its own height, with the recipe's 1px
+    // border, it stood 30px tall, and the line, which clipped, cut the bottom
+    // off its focus edge.
+    expect(rule(surface, ".new-thread-foot__home")).toMatch(/height:\s*var\(--oct-composer-cell\)/);
+    expect(rule(surface, ".new-thread-foot")).not.toMatch(/overflow:/);
+  });
   it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {
     // The card's body takes 8px and each row 8px more; a row at 12px put its
     // glyph and text 4px right of the label above it.

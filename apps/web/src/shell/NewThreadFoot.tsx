@@ -13,8 +13,9 @@ export interface NewThreadFootProps {
 /**
  * One line at the foot of New thread: how many threads need the person, how
  * many are working, and the way to Home, where those threads are listed. A
- * part whose count is none is left out, and the line keeps its one height
- * whatever it says, so nothing above it moves when a count comes or goes.
+ * part whose count is none is left out. The line keeps its one height
+ * whatever it says, so nothing above it moves when a count comes or goes, and
+ * Home keeps its one place in it, with the counts growing leftward from it.
  * The counts repeat the rail's own numbers; nothing is read for them here.
  */
 export function NewThreadFoot(props: NewThreadFootProps) {
@@ -26,12 +27,14 @@ export function NewThreadFoot(props: NewThreadFootProps) {
   ];
   return (
     <p className="new-thread-foot">
-      {parts.map((part) => (
-        <Fragment key={part}>
-          {part}
-          <span aria-hidden="true"> · </span>
-        </Fragment>
-      ))}
+      <span className="new-thread-foot__counts">
+        {parts.map((part) => (
+          <Fragment key={part}>
+            {part}
+            <span aria-hidden="true"> · </span>
+          </Fragment>
+        ))}
+      </span>
       <OctantButton
         aria-label="Open Home"
         className="new-thread-foot__home"
