@@ -40,7 +40,7 @@ export function useHostFirstPartyPluginsEffective(
     changeRevision,
     FIRST_PARTY_PLUGINS_EFFECTIVE,
     firstPartyPluginsEffectiveFromSnapshot,
-    sameEffective,
+    settleEffective,
   );
 }
 
@@ -48,16 +48,16 @@ export function useHostFirstPartyPluginsEffective(
  * One reading of the host's extension snapshot, kept current the same way for
  * every surface that derives something from it: read once, again on each
  * reported extension change and when the window becomes visible, never
- * polled. A failed read keeps the last answer, and a read that changes
- * nothing keeps the same value so consumers do not re-render. `read` and
- * `same` must be stable across renders.
+ * polled. A failed read keeps the last answer, and `settle` keeps whatever a
+ * read did not change, so consumers do not re-render. `read` and `settle`
+ * must be stable across renders.
  */
 export function useHostExtensionSnapshotReading<T>(
   client: ExtensionClient,
   changeRevision: number,
   initial: T,
   read: (snapshot: ExtensionSnapshot) => T,
-  same: (current: T, next: T) => boolean,
+  settle: (current: T, next: T) => T,
 ): T {
   const [value, setValue] = useState<T>(initial);
   useEffect(() => {
@@ -66,7 +66,7 @@ export function useHostExtensionSnapshotReading<T>(
       if (!documentIsVisible()) return;
       try {
         const next = read(await client.snapshot());
-        if (active) setValue((current) => (same(current, next) ? current : next));
+        if (active) setValue((current) => settle(current, next));
       } catch {
         // Keep the last answer: an unreachable extension service is not a
         // switch turned off.
@@ -84,12 +84,19 @@ export function useHostExtensionSnapshotReading<T>(
       active = false;
       document.removeEventListener("visibilitychange", loadWhenVisible);
     };
-  }, [client, changeRevision, read, same]);
+  }, [client, changeRevision, read, settle]);
   return value;
 }
 
-function sameEffective(current: EffectiveMap, next: EffectiveMap): boolean {
+/** Settles a reading that is replaced whole: what it held, while `same` finds nothing changed. */
+export function keepWhileSame<T>(
+  same: (current: T, next: T) => boolean,
+): (current: T, next: T) => T {
+  return (current, next) => (same(current, next) ? current : next);
+}
+
+const settleEffective = keepWhileSame((current: EffectiveMap, next: EffectiveMap) => {
   if (current.size !== next.size) return false;
   for (const [id, on] of next) if (current.get(id) !== on) return false;
   return true;
-}
+});

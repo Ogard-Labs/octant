@@ -787,11 +787,16 @@ export function replaceShellSettings(
     // An older client replacing the whole document writes order and
     // visibility but no activity section; dropping the stored choices would
     // silently reset pins the person made on a newer client.
+    // The same holds for the Home board. Only an absent board keeps the
+    // stored one: Reset writes null, and a Reset read as absent would do nothing.
     homeCards: {
       ...replacement.homeCards,
       ...(replacement.homeCards.activity !== undefined || current.homeCards.activity === undefined
         ? {}
         : { activity: current.homeCards.activity }),
+      ...(replacement.homeCards.board !== undefined || current.homeCards.board === undefined
+        ? {}
+        : { board: current.homeCards.board }),
     },
     firstRunOnboarding: resolveFirstRunOnboarding(
       current.firstRunOnboarding,

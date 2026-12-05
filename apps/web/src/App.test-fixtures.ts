@@ -1118,6 +1118,18 @@ export function canvasFetchPassthrough(url: string): Response | undefined {
   return undefined;
 }
 
+/**
+ * A window that puts back no thread opens Home when the host has threads.
+ * Tests that start from New thread leave it by Back, which shows the New
+ * thread under it as the window restored it.
+ */
+export async function backFromLaunchHome(
+  user: ReturnType<typeof userEvent.setup> = userEvent.setup(),
+): Promise<void> {
+  const page = await screen.findByRole("region", { name: "Home" });
+  await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
+}
+
 export async function openSidebarProject(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(await screen.findByRole("button", { name: "Projects" }));
   const directory = await waitFor(() => {

@@ -14,12 +14,10 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
-import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { ThreadComposer } from "../composer/ThreadComposer";
-import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
-import { HomeStart } from "../shell/HomeStart";
+import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
 import { SettingsView } from "../shell/SettingsView";
 import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
@@ -64,13 +62,7 @@ import {
   VISUAL_NOW,
 } from "./fixtures";
 import { ComposerInput } from "../composer/ComposerInput";
-import {
-  ComposerSlashTypeahead,
-  useComposerSlashCommands,
-} from "../composer/useComposerSlashCommands";
 import type { OctantCommand } from "../palette/commandModel";
-import { GitBranch } from "../ui/icons";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { approvalReason } from "../transcript/approvalReason";
@@ -80,7 +72,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { HomeCardsDashboard, SURFACE_RENDERERS } from "./surfaceScenes";
+import { HomeGalleryBoard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -192,100 +184,33 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
 ];
 
 /**
- * The start screen: the question, the box, and under it the one row of
- * controls: the Project, its branch and "Create from…" leading, the model and
- * the access control at its end, with the plan usage line above the box. A
- * start screen is a draft-thread surface of the whole app shell, so this draws
- * its heading and the shared composer frame the same way the shell does, with
- * a plain text message field and no host behind it. With `commands`, a "/" is
- * typed and the command menu is open over the page.
+ * New thread as the window draws it, from its own component: the question,
+ * the box with the Project, its branch and Create from leading the row under
+ * it and the model and access control at its end, Code's four suggestions,
+ * and at the sheet's foot the line of counts and the way to Home. With
+ * `prompt`, that text waits in the box, as a row on Home hands it over.
  */
-function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolean }) {
+function NewThreadScene(props: { readonly prompt?: string }) {
   const groups = modelPickerGroups();
   const chosen = groups[0];
-  const [draft, setDraft] = useState(props.commands === true ? "/" : "");
-  const slash = useComposerSlashCommands({ draft, onDraftChange: setDraft });
-  // The "/" is typed once, when the scene first draws.
-  const typed = useRef(false);
-  useEffect(() => {
-    if (props.commands !== true || typed.current) return;
-    typed.current = true;
-    slash.sync("/", 1);
-  });
+  const model = chosen?.sections[0]?.models[0]?.model.id;
   return (
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
-      <section aria-label="New code thread" className="draft-thread">
-        <div className="welcome">
-          <div className="welcome__heading">
-            <WelcomeHeading projectChosen projectName="Octant" />
-          </div>
-          <div className="composer-stack">
-            <ThreadComposer
-              input={
-                <ComposerInput
-                  aria-label="First message"
-                  className="composer-input"
-                  onChange={(event) => setDraft(event.target.value)}
-                  placeholder="Describe what to build"
-                  value={draft}
-                />
-              }
-              notices={[]}
-              planUsage={{ providerInstanceId: String(RAIL_ACCOUNTS[0]?.id) }}
-              row={{
-                actions: { kind: "send", send: { ariaLabel: "Start", disabled: true } },
-                approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-                trailing: (
-                  <ComposerModelPicker
-                    ariaLabel="Provider and model"
-                    groups={groups}
-                    menuSide="bottom"
-                    modelOptions={[
-                      {
-                        id: "effort",
-                        displayName: "Effort",
-                        values: ["low", "medium", "high", "xhigh", "max"],
-                        value: "high",
-                      },
-                    ]}
-                    onModelOptionChange={noop}
-                    onSelect={noop}
-                    selectedModelId={chosen?.sections[0]?.models[0]?.model.id}
-                    selectedProviderInstanceId={chosen?.instance.id}
-                  />
-                ),
-              }}
-              startContext={
-                <ComposerStartTray
-                  branch={
-                    <OctantButton className="composer-tray__item" type="button" variant="bare">
-                      <GitBranch aria-hidden="true" size={12} />
-                      <span>feature/settings-setup-guides</span>
-                    </OctantButton>
-                  }
-                  createFrom={
-                    <OctantButton className="composer-tray__item" type="button" variant="bare">
-                      Create from…
-                    </OctantButton>
-                  }
-                  project={
-                    <ComposerProjectSelector
-                      entries={PROJECT_ENTRIES}
-                      onAddFolder={noop}
-                      onSelect={noop}
-                      selection={PROJECT_SELECTION}
-                    />
-                  }
-                />
-              }
-              {...(props.commands === true
-                ? { typeahead: <ComposerSlashTypeahead controller={slash} /> }
-                : {})}
-            />
-          </div>
-          {props.cards === true ? <HomeStart dashboard={<HomeCardsDashboard />} /> : null}
-        </div>
-      </section>
+      <DraftThreadWorkspace
+        branchName="feature/settings-setup-guides"
+        foot={{ needYou: 2, working: 2, onOpenHome: noop }}
+        mode="code"
+        onCancel={noop}
+        onCreateThread={noop}
+        onSelectProvider={noop}
+        projectId={CODE_PROJECT.id}
+        projectName="Octant"
+        projects={[CODE_PROJECT]}
+        providerGroups={groups}
+        {...(chosen === undefined ? {} : { selectedProviderInstanceId: chosen.instance.id })}
+        {...(model === undefined ? {} : { selectedModelId: model })}
+        {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
+      />
     </PlanUsageProvider>
   );
 }
@@ -520,15 +445,32 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "qa-paired-devices-confirm",
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
-  { id: "home", render: () => <HomeScene /> },
-  { id: "home-model-picker", render: () => <HomeScene /> },
+  { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
   {
-    id: "home-commands",
+    id: "new-thread-commands",
     render: () => (
       <OctantCommandProvider commands={SLASH_COMMANDS}>
-        <HomeScene commands />
+        <NewThreadScene prompt="/" />
       </OctantCommandProvider>
     ),
+    // The caret goes after the "/" once it is in the box, where a person who
+    // typed it has theirs; the scene's press then opens the command menu.
+    settled: async () => {
+      const deadline = performance.now() + 10_000;
+      let input = document.querySelector<HTMLElement>(".composer-input");
+      while (input?.textContent !== "/") {
+        if (performance.now() > deadline) throw new Error("The composer never held its /.");
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        input = document.querySelector<HTMLElement>(".composer-input");
+      }
+      input.focus();
+      const caret = document.createRange();
+      caret.selectNodeContents(input);
+      caret.collapse(false);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(caret);
+    },
   },
   {
     // The first-run dialog on its Providers step, with more providers than
@@ -814,7 +756,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "rail-beside", render: () => <RailBesideScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
-    start: (options) => <HomeScene cards={options.cards} />,
+    start: (options) => (options.cards ? <HomeGalleryBoard /> : <NewThreadScene />),
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),

@@ -17,7 +17,7 @@ Each mode keeps its sidebar current with a projection-only navigation read:
 
 ## Pending requests
 
-Every Needs you surface (the start-screen card, Board cards, the command
+Every Needs you surface (Home's Needs you widget, Board cards, the command
 palette, the Inbox, the Review page, and a coordinator's composer and thread
 view, which filter it to the coordinator's workers) reads one host list, the
 `pendingRequests` read. The Board files a thread whose live turn waits on an
@@ -71,7 +71,7 @@ A Code answer counts as refused when the host says `operation-failed` or reports
 the turn `failed`, or `interrupted` with a reason. A Deny goes back to the
 model and the turn keeps running, however many denials it has had, so the
 answer reports the turn `running`; a bare `interrupted` still counts as
-answered. The start-screen card, the command palette, and the open Code thread
+answered. Home's Needs you, the command palette, and the open Code thread
 all read Code answers this way.
 
 ## Stopping a Code turn

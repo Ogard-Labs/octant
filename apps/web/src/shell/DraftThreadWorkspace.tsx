@@ -1,5 +1,4 @@
 import { withTypedSend } from "@octant/client-runtime/typed-composer-text";
-import { matchProjectForLinearIssue } from "@octant/domain";
 import {
   decodeThreadWorkingDirectory,
   type CoordinatorBounds,
@@ -36,14 +35,10 @@ import { providerFamilyForThread } from "../providers/providerFamily";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import {
   decodeGithubIssueContextRequest,
-  type CodeThreadId,
-  type GithubAssignedWorkItem,
-  type LinearIssueRow,
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ContinueCards } from "../code/useContinueCards";
 import {
   decodeProjectId,
   type CodeNewThreadWorkspace,
@@ -62,7 +57,6 @@ import type {
   ProviderModelOptionValues,
 } from "@octant/contracts/providers";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
-import type { HomeStartModel } from "./HomeStart";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type {
@@ -86,17 +80,7 @@ import {
   type CreateHostViewScope,
   type PickerGroup,
 } from "@octant/domain";
-import {
-  BookOpen,
-  Bug,
-  FlaskConical,
-  FolderOpen,
-  GitBranch,
-  GitCompare,
-  Network,
-  ShieldCheck,
-  X,
-} from "../ui/icons";
+import { FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
 import {
   Suspense,
   useCallback,
@@ -125,8 +109,6 @@ import {
 import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantInput } from "../ui/base/OctantInput";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
@@ -137,15 +119,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
-import { HomeStartList } from "./HomeStart";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
-import type { HomeListContributor, HomeListRead } from "../home/homeCards";
-import {
-  recentThreadRows,
-  useAssignedWorkRows,
-  useContinueRows,
-  useOpenIssueRows,
-} from "../home/useStartListRows";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -157,17 +131,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { createTerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
-
-// Cloning a repository from GitHub is a first-time step, not a start-screen
-// staple; its onboarding stays out of the first bundle.
-/** One row of the start screen's recent-work list. */
-/** One lifecycle-openable thread shown on a mode's start surface. */
-export interface DraftRecentThread {
-  readonly id: string;
-  readonly title: string;
-  readonly detail?: string;
-  readonly onOpen: () => void;
-}
+import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
 
 export interface DraftThreadWorkspaceProps {
   readonly mode: OctantMode;
@@ -176,12 +140,6 @@ export interface DraftThreadWorkspaceProps {
     projectId: ProjectId,
     workspace: CodeNewThreadWorkspace,
   ) => Promise<boolean>;
-  /**
-   * What this mode already has open, shown under the composer. A start screen
-   * with nothing below the prompt left most of the pane empty and gave the
-   * user no way back into recent work without crossing to the sidebar.
-   */
-  readonly recentThreads?: ReadonlyArray<DraftRecentThread>;
   readonly projectId?: ProjectId;
   readonly projectName?: string;
   readonly projectRoot?: string;
@@ -299,15 +257,11 @@ export interface DraftThreadWorkspaceProps {
   readonly pendingMessage?: string;
   readonly onCancelFirstTurn?: () => void;
   /**
-   * What a start screen offers under the composer besides its own sections:
-   * the card area.
+   * The line at the column's foot: how many threads need the person, how many
+   * are working, and the way to Home. New thread lists no threads itself; Home
+   * does, one step away.
    */
-  readonly homeStart?: HomeStartModel;
-  /**
-   * What the Code start screen shows under the composer: the threads to
-   * continue, the Linear loader for Up next, names for cards, and the openers
-   * the sections hand off to. Absent on hosts that have none of it.
-   */
+  readonly foot?: NewThreadFootProps;
   /**
    * Text handed over from elsewhere, such as a Canvas plan task, to start the
    * composer with. Nothing is created until the person sends it.
@@ -320,69 +274,50 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly todoSource?: ComposerStashTodoSource;
   readonly codeHome?: {
-    readonly loadAssignedLinearIssues?: () => Promise<{
-      readonly rows: ReadonlyArray<LinearIssueRow>;
-    }>;
-    /** Open Linear issues nobody is assigned; they join Open issues in the list. */
-    readonly loadOpenLinearIssues?: () => Promise<{
-      readonly rows: ReadonlyArray<LinearIssueRow>;
-    }>;
-    /** The threads to continue, read above the draft so a new task does not restart the read. */
-    readonly continueCards?: ContinueCards;
-    readonly projectNames?: ReadonlyMap<string, string>;
-    readonly providerLabels?: ReadonlyMap<string, string>;
-    readonly onOpenThread?: (target: {
-      readonly threadId: CodeThreadId;
-      readonly projectId: ProjectId;
-    }) => void;
-    readonly onOpenInbox?: () => void;
-    readonly onOpenIssues?: () => void;
     /**
-     * An issue the Issues surface handed over: it fills the prompt and the
+     * An issue the Issues page or Home handed over: it fills the prompt and the
      * create-from context once, then the owner clears it.
      */
     readonly pendingIssue?: RepositoryIssueRow;
     readonly onPendingIssueConsumed?: () => void;
+    /**
+     * A Create from Home handed over with the words to start from (a Linear
+     * issue): taken once, like the issue, then the owner clears it.
+     */
+    readonly pendingCreateFrom?: NewTaskCreateFromSelection;
+    readonly onPendingCreateFromConsumed?: () => void;
   };
 }
 
 /**
  * Ready-made first prompts for a Code thread. Four, because they stand on one
- * line of cards under the composer. Each is a complete instruction
- * the agent can act on in any repository, so choosing one is a real start
- * rather than a label to finish; the card's second line says what the agent
- * will do, so nobody has to choose one to find out.
+ * row of plain chips under the composer. Each is a complete instruction the
+ * agent can act on in any repository, so choosing one is a real start rather
+ * than a label to finish; the chip's description is the instruction itself,
+ * so nobody has to choose one to find out what it asks.
  */
 const CODE_SUGGESTIONS: ReadonlyArray<CodeComposerSuggestion> = [
   {
     id: "fix-failing-test",
     label: "Fix a failing test",
-    detail: "Run the tests and fix what breaks.",
-    icon: Bug,
     prompt:
       "Run the test suite, find the failing test, and fix the root cause without weakening the test.",
   },
   {
     id: "add-tests",
     label: "Add missing tests",
-    detail: "Cover the code that matters most.",
-    icon: FlaskConical,
     prompt:
       "Find the least-tested module that matters most and add focused tests for its observable behavior.",
   },
   {
     id: "explain-codebase",
     label: "Explain this codebase",
-    detail: "How it is laid out and how to run it.",
-    icon: BookOpen,
     prompt:
       "Explain how this repository is organised: entry points, main modules, how data flows, and how to run it.",
   },
   {
     id: "review-changes",
     label: "Review my changes",
-    detail: "Bugs and gaps in what you changed.",
-    icon: GitCompare,
     prompt:
       "Review the uncommitted changes on this branch for bugs, missing tests, and unclear code, and list what to fix.",
   },
@@ -467,6 +402,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     adoptIssue(pendingIssue);
     onPendingIssueConsumed?.();
   }, [pendingIssue]);
+  const pendingCreateFrom = props.codeHome?.pendingCreateFrom;
+  const onPendingCreateFromConsumed = props.codeHome?.onPendingCreateFromConsumed;
+  useEffect(() => {
+    if (pendingCreateFrom === undefined) return;
+    setCreateFromSelection(pendingCreateFrom);
+    onPendingCreateFromConsumed?.();
+  }, [pendingCreateFrom]);
   const issuesCreateAvailable = useGithubIssuesCreateAvailable(
     props.githubClient,
     props.githubPluginEnabled !== false,
@@ -791,146 +733,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     else props.onAttachFolder?.();
   }
 
-  const githubHomeClient =
-    props.mode === "code" && props.githubClient !== undefined && props.githubPluginEnabled !== false
-      ? props.githubClient
-      : undefined;
-  const linearHome =
-    props.mode === "code" && props.linearPluginEnabled === true
-      ? props.codeHome?.loadAssignedLinearIssues
-      : undefined;
-  const linearFresh =
-    props.mode === "code" && props.linearPluginEnabled === true
-      ? props.codeHome?.loadOpenLinearIssues
-      : undefined;
-  const pickGithubWork = (item: GithubAssignedWorkItem) => {
-    const reference = `${item.owner}/${item.name}#${String(item.number)}`;
-    // Only an issue can be attached to the new thread, so picking a
-    // pull request has to take the previous issue back off: leaving it
-    // sent a "Review pull request …" draft away carrying an unrelated
-    // issue as its context.
-    setCreateFromSelection(
-      item.category === "issue"
-        ? {
-            kind: "github",
-            request: { owner: item.owner, name: item.name, number: item.number },
-            label: reference,
-          }
-        : undefined,
-    );
-    fillPromptRequest(
-      item.category === "issue"
-        ? `Work on ${reference}: ${item.title}`
-        : `Review pull request ${reference}: ${item.title}`,
-    );
-  };
-  const pickLinearWork = (
-    row: LinearIssueRow & {
-      readonly accountRef?: string;
-      readonly workspaceLabel?: string;
-      readonly isLegacyAccount?: boolean;
-    },
-  ) => {
-    const matchedProject = matchProjectForLinearIssue(
-      compatibleProjects.filter(
-        (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
-          project.type === "code",
-      ),
-      row,
-      row.isLegacyAccount === true && row.accountRef !== undefined
-        ? { legacyAccountRef: row.accountRef }
-        : {},
-    );
-    if (
-      matchedProject !== undefined &&
-      String(matchedProject.id) !== String(selectedProjectId ?? "")
-    ) {
-      selectProject(matchedProject.id);
-    }
-    setCreateFromSelection({
-      kind: "linear",
-      request: {
-        id: row.id,
-        ...(row.accountRef === undefined ? {} : { accountRef: row.accountRef }),
-      },
-      label: row.identifier,
-    });
-    fillPromptRequest(`Work on ${row.identifier}: ${row.title}`);
-  };
-  // What only this screen knows joins the start list: Code's assigned work and
-  // threads to continue, or Chat's and Work's latest threads.
-  const homeListExtras: ReadonlyArray<HomeListContributor> =
-    props.mode === "code"
-      ? [
-          ...(githubHomeClient === undefined && linearHome === undefined
-            ? []
-            : [
-                {
-                  id: "assigned-work",
-                  useRows: () =>
-                    useAssignedWorkRows({
-                      githubClient: githubHomeClient,
-                      loadAssignedLinearIssues: linearHome,
-                      onPickGithub: pickGithubWork,
-                      onPickLinear: pickLinearWork,
-                      onOpenInbox: props.codeHome?.onOpenInbox,
-                    }),
-                },
-              ]),
-          ...(githubHomeClient === undefined && linearFresh === undefined
-            ? []
-            : [
-                {
-                  id: "open-issues",
-                  useRows: () =>
-                    useOpenIssueRows({
-                      githubClient: githubHomeClient,
-                      loadOpenLinearIssues: linearFresh,
-                      onPickIssue: adoptIssue,
-                      onPickLinear: pickLinearWork,
-                      onOpenIssues: props.codeHome?.onOpenIssues,
-                    }),
-                },
-              ]),
-          props.codeHome?.continueCards === undefined
-            ? {
-                id: "continue",
-                useRows: (): HomeListRead => ({
-                  status: "ready",
-                  rows: recentThreadRows(props.recentThreads ?? []),
-                }),
-              }
-            : {
-                id: "continue",
-                useRows: () =>
-                  useContinueRows({
-                    continueCards: props.codeHome?.continueCards,
-                    projectNames: props.codeHome?.projectNames,
-                    onOpenThread: props.codeHome?.onOpenThread,
-                  }),
-              },
-        ]
-      : [
-          {
-            id: "continue",
-            useRows: (): HomeListRead => ({
-              status: "ready",
-              rows: recentThreadRows(props.recentThreads ?? []),
-            }),
-          },
-        ];
-  const homeStartNode = (
-    <HomeStartList
-      cacheScope={[
-        props.mode,
-        props.serverUrl ?? "",
-        String(props.selectedHostId ?? props.hostId ?? LOCAL_HOST_ID),
-        String(selectedProjectId ?? ""),
-      ].join("|")}
-      extraRows={homeListExtras}
-      homeStart={props.homeStart}
-    />
-  );
+  const footNode = props.foot === undefined ? null : <NewThreadFoot {...props.foot} />;
 
   const workingFolderChip =
     workingFolder === undefined ? null : (
@@ -1039,7 +842,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }
           : {})}
-        homeStart={homeStartNode}
+        {...(footNode === null ? {} : { foot: footNode })}
         {...(coordinatorSettings === undefined ? {} : { afterComposer: coordinatorSettings })}
         {...(promptRequest === undefined ? {} : { promptRequest })}
         {...hostSelectorBinding}
@@ -1209,7 +1012,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       <>
         <WorkComposerAdapter
           {...(promptRequest === undefined ? {} : { promptRequest })}
-          homeStart={homeStartNode}
+          {...(footNode === null ? {} : { foot: footNode })}
           {...hostSelectorBinding}
           {...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId })}
           {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
@@ -1477,9 +1280,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading
-            {...(selectedProjectName === undefined
-              ? {}
-              : { projectChosen: true, projectName: selectedProjectName })}
+            {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
           />
         </div>
         <div className="composer-stack">
@@ -1633,16 +1434,14 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           />
         </div>
 
-        {props.mode === "chat" && (props.recentThreads?.length ?? 0) === 0 ? (
-          <ChatStarterIdeas
-            disabled={props.creating === true}
-            onChoose={(idea) => {
-              setPrompt(idea);
-              textareaRef.current?.focus();
-            }}
-          />
-        ) : null}
-        {homeStartNode}
+        <ChatStarterIdeas
+          disabled={props.creating === true}
+          onChoose={(idea) => {
+            setPrompt(idea);
+            textareaRef.current?.focus();
+          }}
+        />
+        {footNode}
       </div>
     </section>
   );

@@ -66,12 +66,14 @@ export function readInteractionMarks(): ReadonlyArray<InteractionMark> {
 
 /** The fresh profile opens setup over the composer. Only count a frame
  * where the control the person actually sees can receive a pointer event. */
-export function traceLaunchControl(kind: "setup" | "composer"): (() => void) | undefined {
+export function traceLaunchControl(kind: "setup" | "composer" | "home"): (() => void) | undefined {
   if (!isEnabled() || readInteractionMarks().some((mark) => mark.name === "usable-painted")) return;
   const selector =
     kind === "setup"
       ? "[data-launch-control='setup']:enabled"
-      : ".workspace-layer .composer-input:not([disabled]):not([readonly])";
+      : kind === "home"
+        ? "section.home-page [aria-label='Customize Home']:enabled"
+        : ".workspace-layer .composer-input:not([disabled]):not([readonly])";
   const deadline = performance.now() + 45_000;
   let last: Element | undefined;
   let frame = requestAnimationFrame(check);

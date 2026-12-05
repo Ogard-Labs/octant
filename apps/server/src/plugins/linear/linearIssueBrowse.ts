@@ -45,6 +45,7 @@ import {
 const DEFAULT_PAGE_SIZE = 25;
 const ISSUE_BODY_MAX_BYTES = 8 * 1024;
 const IDENTIFIER_PATTERN = /^([A-Z][A-Z0-9]{0,9})-(\d{1,9})$/;
+const LINEAR_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 
 const ISSUES_QUERY = `query BrowseIssues($first: Int!, $after: String, $filter: IssueFilter) {
   issues(first: $first, after: $after, filter: $filter, orderBy: updatedAt) {
@@ -58,6 +59,7 @@ const ISSUES_QUERY = `query BrowseIssues($first: Int!, $after: String, $filter: 
       project { id }
       state { name type }
       assignee { name }
+      createdAt
     }
   }
 }`;
@@ -288,7 +290,9 @@ function readIssuePage(body: unknown): LinearIssueListPage | undefined {
   const rows: LinearIssueRow[] = [];
   for (const node of connection.nodes) {
     const row = readIssueRow(node);
-    if (row !== undefined) rows.push(row);
+    if (row === undefined) continue;
+    const createdAt = readOpenedAt(node);
+    rows.push(createdAt === undefined ? row : { ...row, createdAt });
   }
   const page: {
     rows: LinearIssueRow[];
@@ -370,6 +374,16 @@ function readIssueComments(value: unknown):
     });
   }
   return comments;
+}
+
+/**
+ * When a listed issue was opened. Only the list asks for it, so an issue's
+ * detail stays as it was; a missing or malformed date leaves the issue listed
+ * with its date unknown.
+ */
+function readOpenedAt(node: unknown): string | undefined {
+  if (!isRecord(node) || typeof node.createdAt !== "string") return undefined;
+  return LINEAR_TIMESTAMP_PATTERN.test(node.createdAt) ? node.createdAt : undefined;
 }
 
 function readIssueRow(value: unknown): LinearIssueRow | undefined {

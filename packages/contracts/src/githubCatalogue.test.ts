@@ -661,6 +661,35 @@ describe("GitHub catalogue contracts", () => {
     });
   });
 
+  it("carries when an issue was opened, and still reads a list from a host that predates it", () => {
+    const row = {
+      number: 12,
+      title: "Home shows new issues",
+      state: "open",
+      author: "octocat",
+      updatedAt: "2026-12-03T09:00:00Z",
+      url: "https://github.com/octant/octant/issues/12",
+    };
+    const page = (extra: Record<string, unknown>) => ({
+      kind: "issues",
+      page: {
+        rows: [{ ...row, ...extra }],
+        sort: "updated-desc",
+        hasNextPage: false,
+        freshness: { status: "fresh" },
+      },
+    });
+    expect(
+      decodeGithubCatalogueReadResponse(page({ createdAt: "2026-12-01T08:15:00Z" })),
+    ).toMatchObject({ page: { rows: [{ createdAt: "2026-12-01T08:15:00Z" }] } });
+    expect(() => decodeGithubCatalogueReadResponse(page({ createdAt: "last Tuesday" }))).toThrow();
+
+    const older = decodeHostAnswer(GithubCatalogueReadResponse)(page({}));
+    if (older.kind !== "issues") throw new Error("expected an issue page");
+    expect(older.page.rows[0]).toMatchObject({ number: 12 });
+    expect(older.page.rows[0]).not.toHaveProperty("createdAt");
+  });
+
   it("narrows an issue read by closed reason only when it reads closed issues", () => {
     const base = { kind: "issues", owner: "octant", name: "octant", pageSize: 20 };
     for (const closedReason of ["completed", "not-planned"]) {

@@ -76,60 +76,32 @@ describe("window glass", () => {
     expect(shell.match(/--octant-veil-surface: var\(--octant-window-surface\);/g)).toHaveLength(1);
   });
 
-  it("frosts a start screen's cards under Glass at the level's share of the coat, with no blur, and leaves the ordinary card everywhere else", () => {
+  it("draws Home's tiles flat with a hairline and never frosted under Glass", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
-    // The theme provider writes each level's share; the fallbacks are the
-    // dark defaults (three fifths of a 74% and a 58% coat).
-    expect(shell).toMatch(
-      /\.shell\.shell--material-translucent \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-subtle, 44%\)/,
-    );
-    expect(shell).toMatch(
-      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-strong, 35%\)/,
-    );
-    // Over Ridges, the bold scene, a card keeps two fifths more: its bands
-    // keep their strength behind the column and crossed a card at the plain
-    // share. One multiplier on the shell, so both levels and the Tint still
-    // move the card.
-    expect(shell).toMatch(/\.shell\.shell--material-translucent \{[^}]*--octant-frost-thicken: 1;/);
-    expect(shell).toContain(
-      "calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken))",
-    );
-    expect(shell).toContain(
-      "calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken))",
-    );
-    expect(shell).toMatch(
-      /\.shell\.shell--material-translucent:has\( \.app-backdrop\[data-octant-app-backdrop="pixels"\]\[data-scene="ridges"\] \) \{ --octant-frost-thicken: 1\.4; \}/,
-    );
-    // The tone is a step lighter than the float in dark, and the float's own
-    // white in light, where nothing is lighter.
+    const surface = read("styles/surface.css").replace(/\s+/g, " ");
     const root = read("styles.css");
-    expect(root).toContain(
-      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-strong));",
-    );
-    expect(root).toContain("--octant-frost-tone: var(--octant-floating);");
-    // Only under Glass, and never for reduced transparency or increased
-    // contrast, the app's setting or the system's: those keep the card colour.
-    const frosted =
-      /@media \(prefers-reduced-transparency: no-preference\) \{ html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell\.shell--material-translucent \.home-dashboard \[data-slot="card"\] \{([^}]*)\}/.exec(
-        shell,
-      )?.[1] ?? "";
-    expect(frosted).toContain("background: var(--octant-frost);");
-    expect(frosted).toContain("outline-color: var(--oct-glass-stroke);");
-    expect(frosted).toContain("box-shadow: var(--octant-float-rim);");
-    // The packaged window draws no backdrop filter, so the fill is the frost.
-    expect(frosted).not.toContain("backdrop-filter");
-    // Code's suggestion cards are buttons with their own paint: the same fill
-    // under Glass, at rest and under the pointer, and the card colour without it.
-    for (const state of ["", ":hover:not\\(:disabled\\)"]) {
-      expect(shell).toMatch(
-        new RegExp(
-          `\\.code-home__suggestions > button${state} \\{[^}]*background: var\\(--octant-frost, var\\(--octant-card\\)\\);`,
-        ),
-      );
+    const board = read("home/board/home-board.css");
+    // Home's tiles are flat on the sheet (maintainer decision, 2026-12-03): no
+    // rule dresses a tile, and no frost is defined for any other rule to ask for.
+    for (const css of [shell, surface, root, board]) {
+      expect(css).not.toContain("--octant-frost");
+      expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*(backdrop-filter|box-shadow)/);
     }
-    // Every card under the composer is the ordinary one in the markup, so the
-    // rule above is the only thing that dresses them.
-    for (const component of ["HomeList.tsx", "HomeCard.tsx", "CodeHomeActivity.tsx"]) {
+    // The tile's edge is a hairline that takes no room.
+    expect(surface).toMatch(
+      /\.home-tile \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
+    );
+    // New thread's suggestions are the plain chips of every start screen,
+    // flat on the sheet.
+    expect(shell).not.toContain("code-home__suggestions");
+    expect(surface).toContain(".start-suggestions {");
+    // Every tile on Home is the ordinary one in the markup.
+    for (const component of [
+      "board/HomeBoard.tsx",
+      "board/HomeTile.tsx",
+      "HomePage.tsx",
+      "CodeHomeActivity.tsx",
+    ]) {
       expect(read(`home/${component}`)).not.toContain('variant="glass"');
     }
   });
@@ -186,15 +158,13 @@ describe("window glass", () => {
       )?.[1] ?? "",
     ];
     // Whatever a Glass level sets on the shell, both take back. Not the inks of
-    // a thin level, which are roles and not surfaces, nor the share a bold
-    // picture thickens the frost by, which is nothing without the frost.
+    // a thin level, which are roles and not surfaces.
     const kept = [
       "--octant-text-secondary",
       "--octant-text-muted",
       "--oct-fg-2",
       "--oct-muted",
       "--oct-meta",
-      "--octant-frost-thicken",
     ];
     const glass = [
       ...flatten(shell).matchAll(
@@ -211,15 +181,13 @@ describe("window glass", () => {
       // Clearing these drops the veil and the glass line, so the sheet is its
       // opaque colour and the line is the Glass-off share mixed into it; a bar
       // takes its own step again, and a pane's veil is the sheet rather than
-      // the coat, which is the ground's colour here. Clearing the frost hands a
-      // start screen's cards the card colour back.
+      // the coat, which is the ground's colour here.
       for (const token of [
         "sheet-veil",
         "pane-line-ink",
         "pane-line-under",
         "bar-keep",
         "veil-surface",
-        "frost",
       ]) {
         expect(rule).toContain(`--octant-${token}: initial;`);
       }
@@ -773,6 +741,17 @@ describe("the ground behind a thread and Home", () => {
     );
   });
 
+  it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's tiles, whose page hides the ground", () => {
+    const surface = flat(read("styles/surface.css"));
+    const glowed =
+      /\.shell--app-backdrop\.shell-frame :is\(([^)]*(?:\([^)]*\))?[^)]*)\) \{ text-shadow:/.exec(
+        surface,
+      )?.[1] ?? "";
+    expect(glowed).toContain(".welcome__question");
+    expect(glowed).toContain(".new-thread-foot");
+    expect(glowed).not.toContain(".home-tile");
+  });
+
   it("keeps the ground at its own strength behind a thread and a start screen under Glass, and steps it down only under a destination page", () => {
     const surface = flat(read("styles/surface.css"));
     // A start screen's column keeps its feathered wash under Glass, in the
@@ -819,6 +798,15 @@ describe("the ground behind a thread and Home", () => {
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(
       /\.dock-tile \{[^}]*background: var\(--octant-pane-fill\);/,
+    );
+  });
+
+  it("floats Home's widget gallery in Environment's place as the same float", () => {
+    const components = flat(read("styles/components.css"));
+    const lists = components.match(/\.floating-environment, /g) ?? [];
+    expect(lists.length).toBeGreaterThanOrEqual(7);
+    expect(components.match(/\.floating-environment, \.home-gallery, /g) ?? []).toHaveLength(
+      lists.length,
     );
   });
 });

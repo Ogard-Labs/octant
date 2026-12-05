@@ -457,23 +457,18 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("heads a start screen section on its rows' glyph column and ends its count on their status chip", () => {
-    // The card's 4px and a row's 8px. At 8px the title and the count each
-    // stood 4px outside the rows they head.
-    const homeList = source("home/home-list.css");
-    expect(rule(homeList, ".home-list__head")).toContain("padding-inline: var(--oct-space-3);");
-    expect(rule(homeList, ".home-list__card.home-list__card")).toContain(
-      "padding: var(--oct-space-1);",
-    );
-    expect(rule(homeList, ".home-list__row.home-list__row")).toContain(
-      "padding: var(--oct-space-2);",
-    );
-  });
-
-  it("keeps one distance between every section under a start screen's composer", () => {
-    const home = source("home/home.css");
-    expect(rule(home, ".home-dashboard")).toContain("gap: var(--oct-space-6);");
-    expect(rule(source("home/home-list.css"), ".home-list")).toContain("gap: var(--oct-space-6);");
+  it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {
+    // The head and every slot share one inset, so the head's glyph stands over
+    // the rows' 16px glyph column and its count and See all end where the
+    // rows' chips and answers end.
+    const inset = "padding: 0 var(--oct-space-3);";
+    expect(rule(surface, ".home-tile__head")).toContain(inset);
+    const slot = rule(surface, ".home-tile__slot");
+    expect(slot).toContain(inset);
+    expect(slot).toContain("grid-template-columns: 16px minmax(0, 1fr) auto;");
+    // A row that opens is a bare button, and the button's own inline padding
+    // stood its glyph 8px inside the head's.
+    expect(rule(source("home/board/home-board.css"), ".home-tile__face")).toContain("padding: 0;");
   });
 
   it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
@@ -530,9 +525,51 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("keeps the start screen's composer where the arrived list leaves it, so late rows and cards move nothing", () => {
-    expect(rule(surface, ".welcome:has(> .home-start) > .welcome__heading")).toMatch(
-      /flex:\s*0 0 auto/,
+  it("stands New thread's question and composer at one height from the sheet's top, so nothing under them moves them", () => {
+    // The question keeps its own height rather than taking the free height,
+    // and the column starts at a fixed distance from the top: what comes or
+    // goes under the composer (a notice, a Project setup, the foot's counts)
+    // never moves the question or the box.
+    expect(rule(surface, ".welcome__heading")).toMatch(/flex:\s*0 0 auto/);
+    expect(rule(surface, ".welcome")).toMatch(/padding-block:\s*var\(--oct-welcome-top\) 12px/);
+    expect(surface).not.toContain(".home-start");
+  });
+
+  it("holds New thread's foot line at one height whatever it says, at the column's foot", () => {
+    const foot = rule(surface, ".new-thread-foot");
+    expect(foot).toMatch(/height:\s*var\(--oct-composer-cell\)/);
+    expect(foot).toMatch(/margin:\s*auto 0 0/);
+    expect(foot).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("keeps Home in one place on New thread's foot line whatever the counts say", () => {
+    // Centred as one run, Home moved about 100px right when the first counts
+    // arrived and again whenever a thread started or stopped working. It holds
+    // the middle column, and the counts grow leftward from it.
+    expect(rule(surface, ".new-thread-foot")).toMatch(
+      /grid-template-columns:\s*minmax\(0, 1fr\) auto minmax\(0, 1fr\)/,
+    );
+    expect(rule(surface, ".new-thread-foot__counts")).toMatch(/text-align:\s*end/);
+    // The link fits the line's 28px: at its own height, with the recipe's 1px
+    // border, it stood 30px tall, and the line, which clipped, cut the bottom
+    // off its focus edge.
+    expect(rule(surface, ".new-thread-foot__home")).toMatch(/height:\s*var\(--oct-composer-cell\)/);
+    expect(rule(surface, ".new-thread-foot")).not.toMatch(/overflow:/);
+  });
+
+  it("ends New thread's foot line with Home on a column too narrow for the counts to fit half of it", () => {
+    // On a 390px phone the column is about 350px, and the middle column left
+    // the counts half the line: "2 threads need you · 1 working" was cut to
+    // "2 threads need you · 1…" while the line's right third stayed empty.
+    // The column is the container, so two panes side by side ask their own
+    // width, and the width is in em so the step follows the window's text size.
+    expect(rule(surface, ".welcome")).toMatch(/container:\s*new-thread \/ inline-size/);
+    const from = surface.indexOf("\n@container new-thread (");
+    expect(from, "the foot line has a narrow-column rule").toBeGreaterThanOrEqual(0);
+    const narrow = surface.slice(from, surface.indexOf("\n}", from));
+    expect(narrow).toMatch(/^\n@container new-thread \(width < [\d.]+em\) \{/);
+    expect(narrow).toMatch(
+      /\.new-thread-foot \{\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;/,
     );
   });
   it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {

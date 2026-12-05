@@ -202,7 +202,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
         );
         const warmPage = await warm.newPage();
-        await warmPage.goto(`${origin}/visual-check.html?scene=home&scheme=dark`);
+        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`);
         await warmPage.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
         await verifyPairedDraftPurge(warmPage);
       } finally {

@@ -1,0 +1,178 @@
+import type { ActivityCardSource } from "@octant/contracts/code-home-activity";
+import type { HomeWidgetSize } from "@octant/contracts/home-widgets";
+import type { DragEvent } from "react";
+import { IconButton } from "../../shell/IconButton";
+import {
+  OctantMenuGroup,
+  OctantMenuGroupLabel,
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRadioGroup,
+  OctantMenuRadioItem,
+  OctantMenuRoot,
+  OctantMenuSeparator,
+  OctantMenuTrigger,
+} from "../../ui/base/OctantMenu";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
+import { GripVertical, X } from "../../ui/icons";
+import "./home-arrange.css";
+
+/** What a tile offers while the person arranges the board. */
+export interface HomeTileArrange {
+  /** The sizes the widget offers; a widget this window cannot fill keeps the size it has. */
+  readonly sizes: ReadonlyArray<HomeWidgetSize>;
+  readonly onResize: (size: HomeWidgetSize) => void;
+  readonly onRemove: () => void;
+  /** Absent for the first tile. */
+  readonly onMoveEarlier?: (() => void) | undefined;
+  /** Absent for the last tile. */
+  readonly onMoveLater?: (() => void) | undefined;
+  /** This week's figures come from the person's GitHub account or from Octant's own record. */
+  readonly source?: HomeActivitySourceChoice | undefined;
+  readonly drag: HomeTileDrag;
+}
+
+export interface HomeActivitySourceChoice {
+  readonly value: ActivityCardSource;
+  readonly onChange: (next: ActivityCardSource) => void;
+}
+
+/** A tile is picked up whole and dropped on the tile whose place it takes. */
+export interface HomeTileDrag {
+  readonly dragging: boolean;
+  /** The tile the one picked up would take the place of. */
+  readonly target: boolean;
+  readonly onDragStart: (event: DragEvent<HTMLElement>) => void;
+  readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
+  readonly onDrop: (event: DragEvent<HTMLElement>) => void;
+  readonly onDragEnd: () => void;
+}
+
+const SIZE_NAMES: { readonly [Size in HomeWidgetSize]: string } = {
+  small: "Small",
+  wide: "Wide",
+  large: "Large",
+};
+
+const SIZE_LETTERS: { readonly [Size in HomeWidgetSize]: string } = {
+  small: "S",
+  wide: "W",
+  large: "L",
+};
+
+const SIZE_ORDER: ReadonlyArray<HomeWidgetSize> = ["small", "wide", "large"];
+
+const SOURCES: ReadonlyArray<{ readonly id: ActivityCardSource; readonly label: string }> = [
+  { id: "github", label: "Your GitHub account" },
+  { id: "octant", label: "Recorded by Octant" },
+];
+
+/**
+ * The tile's grip: the same moves a drag makes, for a keyboard or a person
+ * who would rather not drag, as a pane's bar offers its moves in a menu. This
+ * week's history source lives here too, since it is a choice about the tile.
+ */
+export function HomeTileGrip(props: { readonly name: string; readonly arrange: HomeTileArrange }) {
+  const { arrange } = props;
+  const label = `Arrange ${props.name}`;
+  return (
+    <OctantMenuRoot>
+      <OctantMenuTrigger
+        render={
+          <IconButton
+            className="home-tile__grip"
+            data-home-tile-grip=""
+            icon={GripVertical}
+            label={label}
+            type="button"
+          />
+        }
+      />
+      <OctantMenuPortal>
+        <OctantMenuPositioner align="start">
+          <OctantMenuPopup aria-label={label}>
+            <OctantMenuItem
+              disabled={arrange.onMoveEarlier === undefined}
+              onClick={() => arrange.onMoveEarlier?.()}
+            >
+              Move earlier
+            </OctantMenuItem>
+            <OctantMenuItem
+              disabled={arrange.onMoveLater === undefined}
+              onClick={() => arrange.onMoveLater?.()}
+            >
+              Move later
+            </OctantMenuItem>
+            {arrange.source === undefined ? null : (
+              <>
+                <OctantMenuSeparator />
+                <OctantMenuGroup>
+                  <OctantMenuGroupLabel>History from</OctantMenuGroupLabel>
+                  <OctantMenuRadioGroup
+                    onValueChange={(value) => {
+                      const chosen = SOURCES.find((source) => source.id === value);
+                      if (chosen !== undefined) arrange.source?.onChange(chosen.id);
+                    }}
+                    value={arrange.source.value}
+                  >
+                    {SOURCES.map((source) => (
+                      <OctantMenuRadioItem closeOnClick key={source.id} value={source.id}>
+                        {source.label}
+                      </OctantMenuRadioItem>
+                    ))}
+                  </OctantMenuRadioGroup>
+                </OctantMenuGroup>
+              </>
+            )}
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
+  );
+}
+
+/** The head's end while arranging: the sizes the widget offers, then Remove. */
+export function HomeTileArrangeEnd(props: {
+  readonly name: string;
+  readonly size: HomeWidgetSize;
+  readonly arrange: HomeTileArrange;
+}) {
+  const { arrange } = props;
+  const sizes = SIZE_ORDER.filter((size) => arrange.sizes.includes(size));
+  return (
+    <>
+      {sizes.length < 2 ? null : (
+        <OctantToggleGroup<HomeWidgetSize>
+          aria-label={`Size of ${props.name}`}
+          className="home-tile__sizes"
+          onValueChange={(next) => {
+            const chosen = next[0];
+            if (chosen !== undefined && chosen !== props.size) arrange.onResize(chosen);
+          }}
+          value={[props.size]}
+        >
+          {sizes.map((size) => (
+            <OctantToggleGroupItem
+              aria-label={SIZE_NAMES[size]}
+              className="home-tile__size"
+              key={size}
+              title={SIZE_NAMES[size]}
+              value={size}
+            >
+              {SIZE_LETTERS[size]}
+            </OctantToggleGroupItem>
+          ))}
+        </OctantToggleGroup>
+      )}
+      <IconButton
+        className="home-tile__remove"
+        icon={X}
+        label={`Remove ${props.name}`}
+        onClick={arrange.onRemove}
+        type="button"
+      />
+    </>
+  );
+}

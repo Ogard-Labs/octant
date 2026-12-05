@@ -1,5 +1,6 @@
 import type { IntegrationHostPort } from "@octant/plugin-api/integration";
 import { describe, expect, it, vi } from "vitest";
+import { decodeLinearIssueListPage } from "@octant/contracts/linear-issues";
 import { executeLinearIssueOperation } from "./linearIssueBrowse";
 
 const issuesPage = {
@@ -20,9 +21,9 @@ const issuesPage = {
   },
 };
 
-function hostPort() {
+function hostPort(page: unknown = issuesPage) {
   const fetch = vi.fn(
-    async (_input: Request) => new Response(JSON.stringify(issuesPage), { status: 200 }),
+    async (_input: Request) => new Response(JSON.stringify(page), { status: 200 }),
   );
   const port: IntegrationHostPort = {
     fetch,
@@ -128,6 +129,42 @@ describe("linear issue browse", () => {
     });
     expect(body.query).not.toContain("comments");
     expect(body.query).not.toContain("description");
+  });
+
+  it("reads when each listed issue was opened from the list it already asks Linear for", async () => {
+    const [node] = issuesPage.data.issues.nodes;
+    const { port, fetch } = hostPort({
+      data: {
+        issues: {
+          pageInfo: { hasNextPage: false },
+          nodes: [
+            { ...node, createdAt: "2026-12-01T08:15:00.000Z" },
+            {
+              ...node,
+              id: "22222222-2222-4222-8222-222222222222",
+              identifier: "OCT-189",
+              createdAt: "a while ago",
+            },
+            { ...node, id: "33333333-3333-4333-8333-333333333333", identifier: "OCT-190" },
+          ],
+        },
+      },
+    });
+    const result = await executeLinearIssueOperation(port, "list-issues", {});
+    if (result.kind !== "ok") throw new Error(result.kind);
+    const page = decodeLinearIssueListPage(result.value);
+    expect(page.rows.map((row) => row.identifier)).toEqual(["OCT-188", "OCT-189", "OCT-190"]);
+    expect(page.rows.map((row) => row.createdAt)).toEqual([
+      "2026-12-01T08:15:00.000Z",
+      undefined,
+      undefined,
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const request = fetch.mock.calls[0]?.[0];
+    if (request === undefined) throw new Error("Linear GraphQL was never fetched");
+    const body = JSON.parse(await request.text()) as { query?: string };
+    expect(body.query).toContain("query BrowseIssues");
+    expect(body.query).toContain("createdAt");
   });
 
   it("translates stateCategory into workflow state type filters", async () => {

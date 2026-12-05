@@ -1,10 +1,12 @@
 # Start screen
 
-This is the detailed specification for what a Chat, Work, or Code start screen
-shows around its composer: the card area and Code's agent home. The rule set a
+This is the detailed specification for the two screens a person starts from
+in Chat, Work and Code: **New thread**, which holds only what starts a thread,
+and **Home**, a page of its own with a board of widgets. The rule set a
 contributor needs first is in
-[Workspace: start-screen cards](workspace.md#start-screen-cards); the question
-and the composer are in [DESIGN.md](../../DESIGN.md#composer-row).
+[Workspace: New thread and Home](workspace.md#new-thread-and-home); the
+question and the composer are in [DESIGN.md](../../DESIGN.md#composer-row).
+First run, which opens over New thread, is specified here too.
 Update this specification with an approved change, following the
 [design workflow](README.md#changing-the-design).
 
@@ -62,7 +64,7 @@ click (continuing existing sessions is already built per provider).
 
 The existing first-run readiness view, **Your first task**, includes an optional
 **Explore capabilities** card. It adds no setup step, progress count or readiness
-requirement, and appears on no New thread or Code Home surface by itself.
+requirement, and appears on no New thread or Home surface by itself.
 
 The card explains Browser, Computer use, helper agents and person memory. Browser
 names tool-transport support from the selected model's current host observation,
@@ -99,619 +101,656 @@ draft. The card uses the shared card recipe, stacks at narrow widths and keeps
 all actions keyboard accessible. Its explanatory memory copy never claims that
 a host whose setting is off has memory on.
 
-## Presentation
+## New thread
 
-### Layout
+New thread is where a thread starts, in Chat, Work and Code: the compose
+button, Cmd+N, the palette and a mode with nothing chosen open it. It holds
+only what starts a thread (maintainer decision, 2026-12-03: "Too much noise on
+new thread"). One column holds, top to bottom:
 
-Chat, Work and Code share one start screen, a top-anchored column: the
-question, the composer directly under it, then the mode's own prompt
-suggestions (Code's four cards; Chat's starter chips only before its first
-thread; Work has none) and [the list](#the-list). The page scrolls. **Home** is
-where a mode lands with nothing chosen (its welcome tab), and a **New thread** is
-the same page with its Project named in the question. The question and the
-composer stand at one height and one width in every mode, on Home and in a
-draft, so pressing New thread, choosing a Project or switching mode moves nothing
-(a draft's pane that has a title row starts with it over its first 32px, so its
-column starts one header lower). One stylesheet rule places the column for all three. Once a thread
-exists its composer is docked at the pane's foot. Earlier, Chat and Work put
-the question mid-page over a composer docked at the foot, and Code did not;
-that left two layouts, and a Code draft's bare question over a docked composer
-threw the composer down the page when a Project was chosen (maintainer request,
-2026-11-16: the Code layout is used for all three).
-Switching to a mode opens no draft of its own,
-and a New thread draft left with no text or images counts as nothing chosen:
-switching to the mode gives its pane back to Home, while a draft with text
-stays as New thread. No start screen has tabs or action tiles:
-adding a folder lives in the composer's Project picker, a terminal in the
-workspace tools, and what is running or waiting for review in the sidebar.
+1. **The question**, on one line ([Welcome screen](#welcome-screen)). No quiet
+   line stands under it.
+2. **The composer**, with the row under its box: the Project, Where and
+   Environment at its start and the model and the mode at its end
+   ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
+3. **The mode's suggestions**, one row of plain chips centred under the box:
+   Code's four prompts and Chat's starter ideas; Work has none. A chip fills
+   the composer with its prompt and does nothing more. Once the person types,
+   Code's chips go out of sight and out of reach and keep their room, and
+   Chat's ideas keep their row whether or not Chat has threads, so the row
+   never comes or goes. Cards with a glyph and a line each stood here before:
+   four more boxes under the box (maintainer request, 2026-12-03).
+4. **The foot line**, at the column's foot (below).
 
-### The list
+No list, card, tile or activity panel stands on New thread. What waits on the
+person and what is working are on [Home](#home), one press away on the foot
+line.
 
-Under the composer a start screen (Home and New thread, in every mode) shows
-**one calm list**, not a wall of cards. The list, the suggestions and everything
-below end on the composer's own edges at every reading width. Its sections come
-in a fixed order and each is drawn only while it has rows:
+**Placement.** The column starts a fixed distance below the sheet's top
+(`max(min(8vh, 64px), 30vh - 48px)`), so the composer sits a little above the
+middle of a tall window and nothing under it can move it. The question once
+took the free height and rode up about 200px when a list under it arrived
+(measured: 446px, 314px, 217px over 1.7s). The question and the composer stand
+at one height and one width in every mode, so pressing New thread, choosing a
+Project or switching mode moves nothing; a draft pane that has a title row
+starts the column one header lower, so the two still stand at the same height.
+One stylesheet rule places the column for all three modes. Once a thread
+exists, its composer is docked at the pane's foot.
 
-1. **Needs you**: the approvals, questions and asks a provider waits on (each
-   row answers where it is listed, as in [Needs you](#needs-you)), pull
-   requests whose review is asked of the person, and what is assigned to them
-   (GitHub issues, Linear issues).
-2. **In progress**: threads and agent runs running now, then the dev servers
-   listening in the person's Code Projects.
-3. **Your pull requests**: the person's own open pull requests, with the state of
-   the checks at the title's edge when it needs saying.
-4. **Continue**: the latest threads and where each stands (Code reads the
-   Board; Chat and Work read their recent threads).
-5. **Open issues**: GitHub and Linear issues nobody has picked up (Code only).
+Switching to a mode opens no draft of its own, and a draft left with no text or
+images counts as nothing chosen: switching back gives the pane to New thread
+with no Project, while a draft with text stays as it is.
 
-Each item appears **once** across the sections. Items are matched by identity
-(a pull request by repository and number, a thread by its id; a request waiting
-on a thread stands for that thread), the sections claim them in the order above,
-and Needs you wins. Matching runs before the row limit, so a row the limit
-hides still keeps its item out of a later section.
+**The foot line.** One line of meta ink: "2 threads need you · 3 working ·
+Home". The counts are the rail's own (the Inbox's waiting threads and the
+sidebar's Running tile), so nothing is read for them. A count of none is left
+out, and the line keeps its one height whatever it says. **Home** opens
+[Home](#home) as the rail's Home does. It is placed by the column's width
+alone and the counts end against it, so a count that comes or goes never moves
+it: where two-digit counts of both kinds fit in half the line, Home holds the
+middle; on a narrower column (a phone, or one of two panes side by side), Home
+ends the line and the counts take the rest. Centred as one run of text, Home
+moved about 100px when the window's first counts arrived. The step is in the
+column's em, so it follows the text size.
 
-A section header is the title in 12px meta ink with its count right-aligned; the
-first header also carries a small **…** menu with **Customize**. Header and rows
-share one grid: the heading's left edge is the glyph column's left edge (12px
-in from the card: the card's 4px and a row's 8px), and the
-count, a row's status chip and a self-drawn row's actions all end at one right
-edge, a 24px gutter in from that same inset, which holds only the menu. Every
-header keeps the same slots (title, a 12px busy mark, count, menu), so nothing
-shifts when a section starts or stops updating. Each section's rows sit on
-one card under its header (`OctantCard`: the card colour and its hairline, 4px
-inside it, a wash on a row on hover and focus only), so over a ground the rows
-read on the card rather than on the picture; sections are told apart by space
-(v7, maintainer decision 2026-11-28). The card is the ordinary one, never the
-glass variant, whose blur would frost the ground behind it. Under window Glass
-it is a frosted pane instead, like every card under the composer: a fill that
-follows the Glass level and Tint, the glass stroke and a lit top edge, with no
-blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency); maintainer
-request, 2026-11-30). A row is the Pull requests list's row: a state glyph at the
-16px step, the title at the 13px detail step, and one meta line at 12px
-(`repository · #number · age`, a thread's Project and branch, a service's port
-and Project). A pull request names its author only when it is someone else's, and
-no row says what its section already says ("Your pull request"). Where a row
-stands is one word in a chip at the title's edge (`OctantBadge`, the tones the
-Pull requests page's chips use: "Passed" and "Done" success, "Waiting" warning,
-"Failing" destructive, and the quiet chip for "Running" and a state with no tone
-of its own); a bare word in the state's ink stood there before (maintainer
-request, 2026-11-30). The word carries the state, so neither the chip's colour
-nor the glyph's is its only carrier. At most **three** rows show under Needs you
-and Your pull requests, and **five** under the other sections (with five each the
-two lists filled Code's first view; maintainer request, 2026-11-29); when more
-exist the section ends in a **See all** button (`secondary`, never bare text) to
-the full page (Needs you the Inbox, In progress the Running view, Your pull
-requests the Pull requests page, Open issues the Issues page).
+**While the composer loads.** New thread draws its own outline from start-up
+styles: a bar where the question stands, the box's outline at its size with
+the row under it in its two parts, the suggestions' row where the mode has
+one, and the foot line itself. The bars hold still. A page's loading outline (a
+title bar and rows) stood here before, and the column jumped when the composer
+replaced it. The words stay for assistive technology, which cannot see the
+shape.
 
-A source that has not looked or failed is said in one quiet line under the list
-(or, when nothing else is there, instead of "Nothing waiting on you"): the
-list never claims silence for a read it did not make. When every section is
-empty the list is one quiet line with a next step, "Nothing waiting on you. Start
-a thread above."
+## Home
 
-**Loading and the cache.** Nothing moves while the list loads (principle 7). A
-row is one fixed height (52px) whether it is a skeleton, a stored row or a live
-one, and every section is laid out from the first frame in the fixed order:
+Home is a page of its own: what needs the person, what is working, what to
+pick up, their pull requests and the week's figures, as a board of widgets the
+person arranges (maintainer decisions, 2026-12-03 and 2026-12-04). Chat, Work
+and Code open the same board.
 
-- **Stored answer.** The last settled list for this host and Project is kept in
-  the client (`localStorage`, one key, schema-versioned, at most 8 host and
-  Project entries and 48,000 characters, titles and meta already shown only; an
-  entry of another version, malformed or from a blocked or full store is ignored)
-  and painted on the first frame, with the same row count, See all line and, for
-  a self-drawn row, its measured height. Stored rows are inert (no row opens, See
-  all is disabled) and say nothing alarming; a 12px spinner in each updating
-  section's heading is the only sign. A section is replaced in place, row slots
-  keeping their height, as soon as every source that feeds it has answered; the
-  settled list is stored again.
-- **First start.** With nothing stored, Needs you, Your pull requests and
-  Continue (where a source feeds them) draw their heading and skeleton rows
-  (three for Needs you and Your pull requests, four elsewhere) with the same spinner. Once, when the rows
-  land, the sections below shift; the composer and anything above never do.
-- **Order and collapse.** A section sits where the order puts it and goes live
-  when its own sources have answered, so a fast section does not wait for a slow
-  one, and a slow one keeps its slot. A section that comes back empty collapses
-  only when nothing is drawn after it; otherwise it keeps its heading and one
-  quiet line, "Nothing right now.", for that visit. A source silent for 5 seconds
-  is no longer waited for.
+### Opening Home
 
-The ground behind the content column (the ASCII, pixel and picture grounds) keeps
-a fifth of its strength, a sixth on a light page, so the list sits on calm
-ground; it is back at full strength 140px past the column's edges.
+- **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
+  and New thread's foot line open Home. It is a reader page over the workspace,
+  like the Inbox: it stays open across a mode switch, and **Back** returns to
+  the workspace it covers, where a draft's unsent words still are.
+- **Focus.** Opened from New thread's foot line, or by the chord typed in its
+  composer, Home's title takes focus, as a page heading does when a page
+  opens; opened from the rail, focus stays on the rail. Back returns focus to
+  what held it in the workspace, else to the active pane.
+- **Leaving for a row.** A row that opens a thread, and a server's Open that
+  places a Browser tab, close Home first, so the thread or the tab does not
+  open out of sight under it. An Open that fails leaves Home up, so its row can
+  say so.
+- **Starting work.** A row that starts work hands it to New thread on this
+  computer, whichever computer the picker last held: an assigned or open issue
+  to be attached as the thread's Create from, a pull request as a review with
+  nothing attached, a Linear issue as words with its Create from and the
+  Project its team is bound to, and Start a fix as a Code draft. Home itself
+  sends nothing.
 
-### Cards
+**What opens at launch** (maintainer decision, 2026-12-04). A window that puts
+back no thread opens Home when the host has threads, and New thread when it
+has none, since Home would be a board of empty widgets. A window that puts
+back a thread or a page, and first-run setup, stay as they are. The choice is
+made once, before paint as soon as the Chat, Work and Code thread lists are
+read. While a list that could hold the first thread still loads, the window
+stays on New thread, and a person who presses or types meanwhile keeps what
+they are using rather than having Home put over it. A list that cannot be read
+counts as holding none.
 
-A card that does not belong in the list is still a section of the same screen,
-drawn as the list draws one: its title and count on the heading line (12px meta
-ink, on the rows' glyph column), then its rows on the ordinary card
-(`OctantCard`, the list's own). The grid has two columns, one under 560px, and
-stands under the list at the list's distance between sections (24px): **CI
-failures**, **Handovers** and **Computers**, each leaving the grid while it has
-nothing to show. A card's count ends where its rows' trailing control ends. A
-glass card with a 16px icon and a heavier title inside it stood here before and
-read as a different kind of thing from the sections above it, 8px under the
-last of them (maintainer request, 2026-11-30). Under window Glass a grid card
-and an Activity tile are the same frosted pane as the list's card. When the window has no list sources the Customize
-menu stands alone above the grid. Needs you, Working now, Running services and
-Pull requests are cards of the registry (so Customize still switches them) that
-give their rows to the list instead of drawing a frame.
+### The page
+
+- **Header.** "Home" in the page title role, with the date and when the board
+  last answered under it ("Tuesday, July 21 · Updated 3 minutes ago"). At its
+  end: the timeframe that This week counts over, **Refresh Home** and
+  **Customize Home**. The header never wraps, so it keeps its height when the
+  board answers.
+- **Status line.** One line under the header: "2 need you · 3 working · 5 open
+  pull requests". The first two are the counts New thread's foot line shows;
+  the pull requests part stands where GitHub is on. A count not yet known is a
+  bar at its size.
+- **Loading.** While the page's code loads, its outline stands in its place
+  from start-up styles: the header and the status line as the page draws them,
+  and one outlined tile per placement at its stored size, with the same
+  placeholder bars in its slots. A generic page outline, then Home's list
+  outline, then the page stood there one after another before (review,
+  2026-12-04).
+- **No frost.** Home has no frosted or glass cards (maintainer decision,
+  2026-12-03). It reads on the veil every destination page lays over the
+  ground, and its tiles are flat on it.
+
+### The board
+
+The board is a grid of tiles in reading order: four columns from 1,080px of
+board width, two from 576px and one below. The columns follow the board's own
+width, never the window's. A widget takes one of three sizes: **Small**, one
+column by one row; **Wide**, two columns by one row; and **Large**, two by two.
+In one column every size takes the column. A row is 192px and the gap 16px both
+ways, so a Small or Wide tile is 192px tall and a Large one 400px.
+
+A tile's box follows from its size and the board's width alone, never from
+what it holds: it is the same while it loads, when it is empty, partly filled
+and full (maintainer decision, 2026-12-03, accepting blank space in a sparse
+tile). Every placed widget has its box from the first frame, in the stored
+order, and a read changes only what its slots say. No tile is added or removed
+while the page is open except by the person arranging the board.
+
+**The default board.** With nothing stored: Needs you (Wide), Working now
+(Small) and Usage (Small); Your pull requests (Wide) and Today (Wide); Recent
+work (Small), New issues (Small) and This week (Wide). In the desktop app
+Handovers (Small) follows, because Home is the only place a handover can be
+continued; a browser window's default leaves it out. The board packs with no
+holes at four columns and at two. A default widget the person switched off on
+the start screen before the board existed stays off until **Reset**.
+
+**Storage.** The board is the `board` field of the `homeCards` shell setting,
+so the host's windows and paired browsers share it: a list of placements, each
+a widget id and its size, at most 32. Absent is the default board, derived
+without rewriting the record; `null` is the default board written on purpose,
+which is what Reset writes; `[]` is an empty board the person chose. A
+replacement without the field keeps the stored board, so a client built before
+the board keeps it when it saves. Widget ids are an open vocabulary: Octant's
+are bare (`needs-you`) and a plugin's are `plugin:<packageId>:<componentId>`.
+A stored placement this window does not know or cannot fill keeps its box and
+its place and says why it is empty ("This widget is no longer part of
+Octant.", "Its plugin is off or no longer installed.", "Handovers continue in
+the desktop app."), so nothing moves when the cause clears.
+
+### A tile
+
+A tile is flat on the sheet: a hairline that takes no room, the medium radius,
+no frost and no shadow. Its 40px head holds the widget's glyph; its name (a
+plugin's widget adds " · {plugin}" after it, so its controls never pass as
+Octant's); the count of what its read lists, three digits wide whatever it
+says and blank while loading; and **See all**, to the place that owns the whole
+list. See all is known before the read answers, so it is drawn from the first
+frame. A list that has no page of its own and can only be acted on from Home
+(Handovers) opens its whole list in a dialog over Home, each row as it is in a
+slot, so a row past the tile's slots can still be reached. Under the head, the body is one of three host-drawn pieces:
+
+- **A list**: 48px slots, three in a Small or Wide tile and seven in a Large
+  one. A row is a glyph, the title over one line of facts, and a chip or the
+  row's controls at its end; a row that answers where it stands draws itself in
+  its slot.
+- **Figures**: one to four facts, two to a row in a narrow tile and four in a
+  row from 30rem of tile width. A figure not yet known is placeholder bars at
+  its size.
+- **A chart**: today's bars by hour under the day's total, with four ticks at
+  the quarters of the day.
+
+A tile draws every state in the same box. **Loading** is placeholder bars in
+its slots with the shared skeleton's sheen, which holds still under reduced
+motion, so a tile that waits shows that it is loading and never changes size
+(maintainer request, 2026-12-05: "all cards must be persistent in size, and
+show a loading/placeholder animation"; still bars stood there before and read
+as empty boxes). **Ready** is rows with blank slots
+after them, or, with nothing to list, the read's one sentence in the first
+slot and the rest blank. **Unavailable** and **failed** are one sentence, with
+at most one button for the next step. Failed is said, never drawn as empty:
+"Nothing is failing." after a read that never answered was a claim the tile
+had not made (review, 2026-12-04). Each read supplies its sentences, so a
+plugin's widget and Octant's say the same thing.
+
+While the pointer is over a list tile or focus is in it, its rows keep their
+slots: a row that left the read (answered, or settled elsewhere) stays drawn as
+settled, and a row that arrived takes the first blank slot or waits. When the
+pointer and focus leave, the read's own order comes back. So the next Approve
+never slides under the pointer that pressed the last one.
+
+### Reads
+
+Home only reads. It adds no authority, no write path and no server read, event
+or polling cadence of its own (maintainer decision, 2026-12-03). Each widget
+names one read from a closed list Octant owns. Each distinct read is made once
+when the page opens and once per **Refresh Home**, however many tiles show it,
+and keeps its last answer on screen while it reads again. A read keeps the
+scope by mode it had before the board: Needs you and Working now speak for
+Code in Code, and for Chat and Work elsewhere. A read returns only what the
+window's own authority returns, and a read this window is not offered (no
+GitHub connection, insecure token storage, no desktop app, a remote window)
+makes its tiles say so in one sentence rather than hiding them. Home's code,
+its widgets and their reads load with the page and run only while it is open.
+
+### Octant's widgets
+
+Octant offers fourteen widgets: the eight of the default board, then six in the
+gallery. A widget's sizes follow from what its rows need. A Small tile is about
+258px wide at four columns: no room beside a row's title for two answer
+buttons, a review chip, a failing check's two actions or a computer's meters,
+nor for 24 bars or the activity figures.
+
+| Widget             | Sizes              | See all                       |
+| ------------------ | ------------------ | ----------------------------- |
+| Needs you          | Wide, Large        | Inbox                         |
+| Working now        | Small, Wide, Large | Running                       |
+| Usage              | Small, Wide        | Settings › Usage              |
+| Your pull requests | Wide, Large        | Pull requests                 |
+| Today              | Wide, Large        | Settings › Usage              |
+| Recent work        | Small, Wide, Large | The workspace and its sidebar |
+| New issues         | Small, Wide, Large | Issues                        |
+| This week          | Wide, Large        | None                          |
+| Handovers          | Small, Wide, Large | Every handover, over Home     |
+| Local servers      | Small, Wide, Large | None                          |
+| Computers          | Wide, Large        | Running                       |
+| Automations        | Small, Wide, Large | Automations                   |
+| Open issues        | Small, Wide, Large | Issues                        |
+| CI failures        | Wide, Large        | Pull requests                 |
 
 #### Needs you
 
-Needs you rows keep the answer controls specified for the card before the list
-existed: the provider mark or the mode's glyph, the thread title, "Waiting 4m"
-at the 12px step, the Project as meta text and the request text clamped to two
-lines, with small buttons below (Approve filled, Deny ghost; a question's choices
-as outline buttons with a leading number, then a ghost Reply…; a decision's
-options as full-width buttons with the recommended one first, a trailing
-"Recommended" in meta text rather than a hue, and the option's detail as a second
-meta line; a decision also shows its why as a meta paragraph under the ask, an
-"Urgent" tag in the warning role beside the wait when the agent marked it urgent,
-and an **Add note** control; when a second opinion exists, a meta line inside the
-recommended option's button naming the asking model and, inside the option the
-reviewer backs, a line naming the reviewer's model and its one-sentence reason,
-each led by a 12px provider mark, and a "Second opinion differs" tag in the
-warning role beside Urgent when the two options differ). Rows are told apart by a
-hairline, never a tinted fill, and the waiting state is a glyph and words with no
-hue.
+**Needs you** lists the approvals and questions a provider is waiting on, the
+decisions finished Work and Code turns asked, and the host's waiting asks, from
+the window's own pending-request read, the one the Inbox badge and the sidebar
+list from, so Home neither asks the host again nor disagrees with them. Then
+come the requests the person's other computers hold, which open on that
+computer. The head counts requests, not threads. Refresh Home asks the host
+again, and the rows drawn stay until it answers.
 
-#### Working now and Running services
+A row in a Home slot is the request's mark, the thread's title over one line
+that says what is asked, and at most two answers at the row's end in a slot of
+fixed width: **Deny** with an edge and **Approve** in ink, or a question's two
+short choices. Anything a slot cannot hold whole (more choices, a decision's
+options, a reply) offers **Answer…**, which opens the thread. A refusal, or how
+the request left, takes the line's place, and a row answered while the pointer
+or focus is on the tile keeps its slot until they leave. A waiting subagent, an
+agent's own harness approval, a Work agent's own question and a question that
+asks for a secret offer **Review request**, which opens the thread where it is
+answered.
 
-In progress rows are the title, the Project, the latest step (a running tool as
-`Command: bun run test`, a turn waiting on the person as plain prose) and a time:
-"Running 12m" from the start time the host reports, "Active 4m" only for a host
-that reports none; a fact the host does not report is left out rather than
-invented. A listening server keeps its row from the Running services card, with
-**Open** and **Stop** (confirmed where Octant does not own the server) and the
-live-open choices for another computer's server. A host that could not look says
-so under the list.
+The whole row (`PendingRequestRow`, which the Inbox draws) shows the provider
+mark when the shell knows the thread's provider and its mode's glyph when it
+does not, the thread title (which opens the thread), the Project, how long it
+has waited (minute resolution from the shell's once-a-minute clock), and the
+text clamped to two lines. An approval offers **Approve** and **Deny**. A
+question offers one numbered button per choice (the matching number key picks
+it while the row has focus) and **Reply…**, which opens the thread so the
+answer is typed in its composer; a question without choices offers Reply…
+alone. A decision is the ask a finished turn closed with: its row shows the ask
+clamped to two lines and, when the agent gave one, the why beneath it. Each
+option is one full-width numbered button with the recommended option first
+(first number, first in focus order) and marked "Recommended" in words, and
+with its detail, when given, as a second line. An "Urgent" tag beside the wait
+appears when the agent marked the decision urgent; it is the agent's claim and
+changes no order. **Add note** reveals a short text field: picking an option
+while it has text sends the option's words and the note, and Escape closes it;
+number keys type into the field rather than pick. When the person has chosen a
+second-opinion model (Settings › Providers & Models › Automatic model calls,
+off by default), a decision also shows who asked and who reviewed: inside the
+recommended option's button, under its detail, a small muted line with the
+asking thread's provider mark and model and "· asking thread", and inside the
+option the reviewer backs a line with the reviewer's mark and model and "·
+Second opinion: " and its reason (both inside one option when they agree). A
+"Second opinion differs" tag sits beside Urgent when the reviewer backs
+another option. While the review is queued one muted line under the options
+says "Getting a second opinion…"; when none will come (the reviewer's answer
+could not be read, it read outside content, or the Project does not allow the
+chosen provider) it says "No second opinion" with the reason as its tooltip;
+with no model chosen, or while the chosen account cannot be asked, nothing
+shows. The opinion is advice: it never picks an option or changes the order. A
+decision can also be deferred with the same controls as a question, so it
+drops below the active requests until the chosen time or **Bring back now**. A
+subagent's row is headed "Research agent needs your approval" or "Review agent
+asked a question" (the child's role), under the parent thread's title, with the
+child's task and the request text; its **Review request** opens the parent
+thread on its Agents tab with that child selected. If the window's thread list
+does not hold the parent yet, it reads the list once more and, when the parent
+is still missing, says it could not open the thread rather than doing nothing.
+This pending-request projection lists Work and Code children only; Chat's
+[Agents dock](workspace.md#subagents) does not extend that scope.
 
-#### Pull requests
+The widget holds no authority. An answer goes through the mode's own command
+with the handle the host listed, the same calls the open thread makes; a
+provider input response is kept as evidence first. A decision's option is the
+thread's ordinary next turn: its words, followed by the note when the person
+added one, go through the mode's own send command, kept as prompt evidence,
+with the authority the composer has in this window. An option is words, never
+an action: "merge it" is sent to the agent and merges nothing. The commands
+each mode uses are listed in
+[Host reads and commands](host-reads-and-commands.md#answering-a-waiting-request).
+After an answer the read looks again and the row leaves with it. A refused
+answer (a stale version, a turn that ended, a turn that cannot take it, such as
+one in Plan mode, an unreachable host) says why in the row; a row the host no
+longer lists stays until the next read or the next minute so the line can be
+seen. A Code answer the provider received counts as answered even when the
+host then stopped the turn. The widget is unavailable where this window has no
+pending-request reader ("This window cannot see what waits for you.").
 
-Pull requests give Needs you the ones whose review is asked of the person and
-Your pull requests the person's own, from the cached snapshot. It is absent when
-that read is not allowed. A failed read says it could not read, and until a
-refresh has reached every connected Project the line under the list says so, with
-an **Open Pull requests** link. A snapshot whose latest refresh failed says when
-it last succeeded.
+#### Working now
+
+**Working now** lists the threads executing now (the navigation rows the host
+projects as `working`, the sidebar's Running rule, so a snoozed or completed
+row is never listed) and the agent runs in progress from the AgentRun
+projection, most recently moved first. Work lists its Chat and Work threads
+together and Code its Code threads, as the sidebar's Running count does. A row
+shows the provider mark, the title, a step line and a time. The step line is
+the most live thing the host knows, in this order: the running turn's own step
+(`Command: bun run test`, in monospace, or "Waiting for approval" / "Waiting
+for your answer" in plain text), the board's activity line on Code, the task of
+the agent run working in the thread, how far its plan has come, or the Project
+name when the host said nothing. A turn the host reports a start time for says
+how long it has run ("Running 12m"), as does an agent run; a thread whose host
+reports none (an older host) says when it last moved ("Active 4m ago"). A fact
+the host does not report is left out rather than invented. The time is read at
+minute resolution from the shell's once-a-minute clock. A host name appears
+only when the window is reading a host that is not this computer. A run reports
+under the running thread it belongs to rather than as a second row, and is its
+own row only when its thread is resting. A row opens its thread. The widget
+reads what the window's controllers already hold, so it is full on the board's
+first frame; the run list is one read when the page opens and again when the
+thread lists change, so it adds no timer. Working now and Computers share that
+one read: at most one is in flight, and the changes that arrive meanwhile (a
+streaming Chat reply moves the thread lists on every delta) become one more read
+once it lands. The turn start and step ride on the same navigation rows as the
+executing flag (see [Architecture: persistence](../architecture.md#persistence),
+fast thread reads), so a remote window sees them for exactly the threads it can
+already list.
+
+#### Usage and Today
+
+**Usage** shows the plan's windows as meters, the ones closest to their limit
+first: two in a Small tile and four in a Wide one. A meter is the window, what
+is left of it as one track, and its reset. It reads the window's one plan
+reading, which the rail's rings already hold, so it asks the host nothing more
+and always agrees with the rings.
+
+**Today** draws today's turns as bars over the person's own hours from
+midnight, under the day's total. It asks the host's turn diagnostics for
+today's hours once when the page opens and once per Refresh. The host keys
+each bucket by its UTC hour, so in a zone a whole number of hours from UTC each
+bucket is one local hour; with a half-hour offset a bucket straddles two and
+counts in the hour it starts in.
+
+#### Your pull requests
+
+**Your pull requests** lists the person's open pull requests across every Code
+Project the window can access, from the cached Project pull-request snapshot,
+with those whose review was requested from the signed-in person first, wearing
+"Waiting on your review". A pull request that is both is listed once, as
+waiting. Anything that is neither is left out. A row shows the title, a short
+repository and number, and the state of its checks and review as a chip. A row
+opens that pull request's existing review for its Project. Reading the
+snapshot does not poll; the existing per-Project refresh cadence, an explicit
+refresh on the Pull requests workspace and that page's
+[first-visit fetch](workspace.md#boards-and-integrations) are what move it.
+The read is one query of the window's authorized snapshot, so a remote window
+sees only the Projects it was granted. It is unavailable, with one sentence,
+when the Pull requests destination is not offered or its read is not allowed:
+no connection ("GitHub is off."), insecure token storage, or a missing
+pull-request capability.
+
+The widget says "No open pull requests from you or waiting on your review."
+only when the read succeeded and a refresh has reached every connected
+Project. A read that fails or is refused says "Octant could not read pull
+requests." A snapshot no refresh has reached says "Pull requests have not been
+checked yet.", and one where some connected Project was never refreshed says
+"Some Projects have not been checked yet."; both offer **Open Pull requests**,
+where the refresh is. When the latest refresh failed, the snapshot is as old
+as the last one that succeeded, and an empty tile says so: "Nothing was waiting
+on you when checked 3h ago." Your pull requests and CI failures share one read
+of the snapshot.
+
+#### Recent work, New issues and Open issues
+
+**Recent work** lists the threads to pick back up: Code's from its board, with
+where each stands and its Project and branch; elsewhere the latest threads the window lists, newest first.
+Threads that are running or waiting on the person are left out: they are on
+Home already. A row opens its thread.
+
+**Open issues** lists open issues nobody has been assigned, from the recent
+repositories and then Linear, the most recently updated first. **New issues**
+lists the same issues newest first by when each was opened, from the same
+fetch. A host that predates the opening date, or one that could not read it,
+leaves an issue undated: it follows the dated ones, so no issue is dropped for
+a date the host did not send. Picking an issue starts New thread with it
+attached as the thread's Create from. See all opens the Issues page, or
+Linear's issues when GitHub is off, since the Issues page cannot show Linear's
+rows. With neither GitHub nor Linear on, both say "GitHub and Linear are
+off."
+
+#### This week
+
+**This week** holds four counts, **Pull requests merged**, **Issues closed**,
+**Releases published** and **Successful runs**, over the timeframe in Home's
+header against the matching previous stretch. Its name follows that choice:
+the head reads "Today" once the person picks today. Each count is a figure
+with its caption and one line of context; its caption is known before the read
+answers, so a count's place is named from the first frame and only its value
+arrives. The count opens a drill-down dialog listing the records (at most 25 a
+page against the frozen snapshot); a run opens its thread, a pull request or
+issue its GitHub page. The context line compares the count to the previous
+stretch only when the read is complete, and every count names where its answer
+came from: **Your GitHub account** or **Recorded by Octant**. Runs always read
+Octant's journal; the choice of source, in the widget's arrange menu (History
+from), applies to the three delivery counts. A count pinned to its own
+timeframe before the board stays in the settings and is not read.
+
+Recording is journaled: a confirmed pull-request merge, each issue closure it
+caused, and every finished run become one activity fact per linked thread; an
+issue outside the pull request's own repository is not counted. Facts dedupe
+by identity, so a delivery witnessed by several threads counts once, and a
+run's first terminal state wins. A delivery title longer than 256 UTF-8 bytes
+is cut on a code-point boundary rather than dropping the record. A run counts
+as canceled when the person stopped it: Chat, Work and agent runs journal a
+cancelled outcome, and a Code turn counts as canceled when the journal recorded
+the person's stop request before it was interrupted. Any other interruption,
+such as a restart, counts as failed.
+
+The read authorizes every record against the thread that witnessed it and
+freezes the answer in a snapshot that the drill-down pages from. Losing access
+to any witness, including one that counted only toward the comparison, or a
+change to the Project set expires the snapshot, and the page answers
+`authorization-changed` with no totals.
+
+A GitHub source answers through the connected account's `gh` and counts only
+that account's own merges, closures and releases. Each count is a
+date-bounded read per connected repository: merges and closures through
+GitHub's issue search, releases through the repository's own list. A release
+counts when that account created it and it was published inside the range.
+The release list is ordered by creation, so the walk stops 30 days before the
+range begins, and a draft created earlier than that and published inside the
+range is not counted. A count reads partial only when a repository could not
+be read or a range holds more than 200 matches per repository, and it says so
+when its read is partial, stale or unavailable. A signed-out account is the
+Octant fallback with its own line ("GitHub is not connected — showing what
+Octant recorded."); a connected account whose read reached nothing (GitHub
+activity off, a missing read scope, or no Project on GitHub) says "GitHub
+activity is not available for your Projects.", never "Not connected.", which
+sat beside that account's own issues and pull requests (maintainer report,
+2026-11-29).
+
+The timeframe and the source are kept beside the board in the `homeCards`
+setting: **This week** by default, reading the signed-in GitHub account by
+default. A timeframe resolves to a half-open `[start, end)` instant
+window plus an optional comparison window in the person's own time zone and
+week start (Sunday = 0 through Saturday = 6). **Today**, **This week**, **This
+month** and **This year** run from the local period start to now and compare
+the same wall-clock position already elapsed in the previous period
+(Wednesday to last Wednesday at the same wall time, even across a
+daylight-saving shift), capped at the previous period's end and omitted while
+the current period has just begun. **Yesterday** and **Last month** take the
+whole civil period against the whole previous one, so a skipped or repeated
+hour reads as a 23- or 25-hour day. **Last 24 hours** counts exact elapsed
+milliseconds against the preceding exact 24; **Total** runs unbounded to now
+with no comparison. A custom pair of strict `YYYY-MM-DD` dates covers both
+whole local days, refuses impossible or reversed dates, and compares the
+equally many civil days before it. A confirmed repository access loss
+invalidates cached reads and frozen pages for that account and repository,
+even when it contributed only to a comparison. An older read still in flight
+cannot restore those records, and the initial view is refused the same way
+when the admitted Project or repository set itself changes while the read is
+gathered.
+
+#### Handovers
+
+**Handovers** lists the handovers other computers told this one about, each
+continued from its row into a Code thread on the branch
+([Hubs and spokes: Handover](hub-and-spokes.md)). A row is the title over where
+it came from, with **Continue** at its end; with more than one eligible
+Project, Continue opens a menu of them, so choosing one never adds a line to
+the row, and a refusal takes the line under the title. A notice reaches no
+open page, so the list is read again now and then, when the window comes to the
+front, and on Refresh. See all opens every handover in a dialog over Home,
+since Home is the only place one is continued and the tile holds only its
+slots. Only the desktop app can continue a handover; anywhere else the tile
+says "Handovers continue in the desktop app." and offers no See all.
+
+#### Local servers
+
+**Local servers** lists the dev servers and other listeners running in the
+host's Code Projects: the Code Environment's Local servers read host-wide,
+across every active Code Project the Project bootstrap lists, which today does
+not vary by window (see
+[Architecture: security and authority](../architecture.md#security-and-authority),
+Local servers and Running services). A row is the server's name (its framework,
+else its runtime) and port with the Project and the branch or thread it belongs
+to, over one line that says the one thing the person most needs: a refusal,
+then a note, then why a control is withheld, then the server's health
+("Listening", "Not responding", "Not checked"; never a colour alone) and the
+host's name when the window is reading a computer that is not this one. A
+server Octant does not own says **Not owned by Octant**. Such a server is
+listed only while nothing names another editor as its starter, which does not
+show who did, so neither the row nor its Stop confirmation says Octant started
+it. Each row has **Open** and **Stop**. Open places the page the host prepared:
+as a Browser tab of the thread whose own worktree the server runs in, otherwise
+in this computer's own browser, and only there, so a window reading another
+computer never opens that computer's loopback address on its own. In the
+desktop app, a window whose Environments filter is narrowed to one connected
+paired computer lists that computer's services instead, names it, and offers
+an Octant-owned, listening server in a thread **Open** and **Open in browser**,
+which show the page live on this computer (see
+[Architecture: security and authority](../architecture.md#security-and-authority),
+Forwarder and signer on the device). There a row also offers **Forward port**,
+which forwards the port as raw TCP to this computer's loopback for an hour
+whether or not it answers as a web server; a server whose socket `127.0.0.1`
+does not reach is not offered it. What a live Open cannot do rides on its
+buttons, and a row without Open says in its line why it opens only on that
+computer ("Octant didn't start this server, so it opens only on Studio.").
+While that computer is not connected, the tile says it cannot check it rather
+than listing this computer's servers under its name. Stop is the Environment's
+authorized stop unchanged: a server Octant owns stops at once, one it does not
+own asks for the same confirmation naming process, folder and port, and a Stop
+the host will not offer is explained in the line with no control. A server in
+the Project folder itself is no one thread's, so it is judged as the person's
+own, approval-gated, even when a Plan thread works in that folder. The read
+runs every five seconds, the Environment panel's cadence, only while Home is
+open and the window is visible. When the host cannot scan, the tile says it
+could not check rather than that nothing is running, and a refused refresh keeps
+the last listing.
+
+#### Computers
+
+**Computers** lists every host this window is connected to: this computer,
+paired remote hosts, devboxes and servers. A row names the host and says
+whether it is connected, reconnecting or offline, in words. A connected or
+reconnecting host this window may read shows small monochrome bars for CPU,
+memory and disk, each with a percentage; disk is left out when the volume
+could not be read. A host that is connected but which this window has no
+authority to read shows as connected with no figures. An offline host shows
+when it was last seen and no bars. A read that fails drops that host's figures
+until a later read succeeds, rather than showing old figures as current. The
+host this window was opened from reports how many agents run there; any other
+host does not, so its row shows no count. A row opens Running filtered to that
+computer. With this computer alone and no agent running on it, the tile says
+"Only this computer, with nothing running on it." The tile reads each host's
+load about every ten seconds while Home is open and the window is visible, and
+stops when the window is hidden. A host whose last read has not answered is not
+asked again, a read that takes longer than five seconds is abandoned and leaves
+that host without figures, and closing the page cancels the reads in flight.
+
+#### Automations
+
+**Automations** lists the automations on this host: when each runs next and how
+its last run went. A row opens that automation.
 
 #### CI failures
 
-CI failures lists up to five failing checks from that same read. Each is a row
-in the start list's recipe: a failed mark in the danger ink, the check name
-over one meta line (the repository or branch, and how long ago it failed), and
-**Start a fix** as a small button at the row's trailing edge. It is absent when nothing
-is failing, and absent when that read is not allowed. **Start a fix** opens a
-draft; it does not send.
-
-#### Suggestions
-
-Code's four prompt suggestions are one line of cards directly under the composer
-they fill in, above the list, on the composer's edges: the suggestion card (the
-card fill, or under window Glass the frost the sections below wear, one hairline, `--oct-radius-md`, 12px padding) with a 16px glyph in
-the secondary ink on top (in the accent, four coloured marks competed with the
-composer's send; maintainer request, 2026-11-29), the label (14/500, one line) and one line in the muted ink
-saying what the agent will do (two lines at most). As label-only chips they were
-four grey words, and what each would do was only in a tooltip (maintainer
-request, 2026-11-16). Four stand on one line; under 664px of column they stand
-two by two, never three and one, and the cards of a row share one height. The
-full prompt rides as the card's tooltip and description and fills the composer
-when chosen, nothing more. Once the person has typed, the cards go out of sight
-and out of reach but keep their room, so the list under them never moves
-(principle 7); cleared, they are back where they were.
-
-Work's Write, Learn, Plan, and Explore starters are chips
-(`StartSuggestionChip`: a borderless 28px chip with 12px text, a resting ink
-fill of 4% and a deeper one, 8%, on hover and keyboard focus); the prompt fills
-the composer when chosen, nothing more.
-
-### Code agent home
-
-Under the Code composer the start screen is an agent home rather than a blank
-prompt: the suggested prompts as one line of cards (see
-[Suggestions](#suggestions)), then [the list](#the-list). Code adds to it what is
-assigned to the person (review requests and assigned issues under Needs you, the
-person's own pull requests under Your pull requests when the Pull requests read
-has not seen them), the latest Board cards under Continue (the row's trailing
-word is the thread's own state: Running, Done, Waiting, In progress, Ready; its
-meta line names the Project and the branch), and open issues nobody has picked up
-under Open issues with **See all** to the Issues page. Picking an assigned or
-open issue fills the prompt and attaches it as the thread's Create from context;
-picking a pull request from the Pull requests read opens it.
-
-## Card area behavior
-
-Under the composer, every start screen carries the list and the cards. The composer paints first; the area mounts on the frame
-after the first commit, and each card begins its reads only then, so a start
-screen never waits on a card. A card that is off or unavailable is never mounted
-and reads nothing.
-
-### Card registry
-
-The cards come from a small renderer registry (`apps/web/src/home`). A card is a
-value: `id`, `title`, `icon`, `defaultOn`, `available`, and either a
-`useContent` hook (a grid card: an optional `hideWhenEmpty`, one `emptyLabel`,
-and a result of `loading` or `ready` with a count and a body, which may replace
-the empty line for a card that could not look and may add one link after it) or
-a `useListRows` hook (a list card: `loading` or `ready` with rows tagged by
-section, links for See all, and an optional caveat). Rows from sources that are
-not cards (assigned work, the threads to continue, open issues) join the list
-through the same shape and are not listed in Customize. The shell builds the list and hands it to the
-frame, which knows nothing about any card: a new card is a new definition, with
-no change to the frame, Customize, or the stored setting. `available: false`
-(no GitHub connection, insecure token storage, no client in this window) hides
-the card and leaves it out of Customize rather than showing it broken;
-`hideWhenEmpty` drops the card from the grid while it has nothing to say. A
-card that is empty otherwise shows one quiet line and never fake rows. A lone
-card spans the row.
-
-### Customize
-
-Customize is the **…** menu at the end of the list's first header: a small
-panel with one switch per available card, a drag handle, and up and down buttons
-for the keyboard, with each change stored at once, and **Reset
-to default**. The choice is the `homeCards` shell setting: `order` (card ids in
-the requested order; cards it does not name follow in registry order) and
-`visibility` (an entry only where the person moved away from a card's default,
-so a card shipped later arrives with its own default). Ids are an open
-vocabulary: an id the registry does not know is ignored, and adding a card never
-changes the contract. A store from before the cards decodes to the defaults.
-
-## Cards
-
-### Needs you
-
-**Needs you** is the card before Working now, on by default. It lists the
-approvals and questions a provider is waiting on, and the decisions finished
-Work and Code turns asked, from one host list of everything this window can
-answer across Chat, Work, and Code and across Projects, oldest waiting first. Work's start screen shows Chat and Work
-requests, Code's shows Code's. A row (`PendingRequestRow`, reused by other
-surfaces) shows the provider mark when the shell knows the thread's provider and
-its mode's glyph when it does not, the thread title (which opens the thread),
-the Project, how long it has waited (minute resolution from the shell's
-once-a-minute clock), and the text clamped to two lines. An approval offers
-**Approve** and **Deny**. A question offers one numbered button per choice (the
-matching number key picks it while the row has focus) and **Reply…**, which
-opens the thread so the answer is typed in its composer; a question without
-choices offers Reply… alone. A decision is the ask a finished turn closed with:
-its row shows the ask clamped to two lines and, when the agent gave one, the
-why beneath it (clamped to three lines inside a card that already names the
-thread, whole elsewhere). Each option is one full-width numbered button with the
-recommended option first (first number, first in focus order) and marked
-"Recommended" in words, and with its detail, when given, as a second line. An
-"Urgent" tag beside the wait appears when the agent marked the decision urgent;
-it is the agent's claim and changes no order. **Add note** (outside an embedding
-card) reveals a short text field: picking an option while it has text sends the
-option's words and the note, and Escape closes it; number keys type into the
-field rather than pick. **Reply…** opens the thread. When the person has chosen a second-opinion
-model (Settings › Providers & Models › Automatic model calls, off by default), a decision also
-shows who asked and who reviewed: inside the recommended option's button, under its detail, a small muted line with the asking
-thread's provider mark and model and "· asking thread", and inside the option the reviewer backs a
-line with the reviewer's mark and model and "· Second opinion: " and its reason (both inside one
-option when they agree, so each backer reads as part of the option it backs). A "Second opinion differs" tag sits beside Urgent when the reviewer backs
-another option. While the review is queued one muted line under the options says "Getting a second
-opinion…"; when none will come (the reviewer's answer could not be read, it read outside content,
-or the Project does not allow the chosen provider) it says "No second opinion" with the reason as
-its tooltip; with no model chosen, or while the chosen account cannot be asked, nothing shows.
-Inside an embedding card these lines stay to one line each. The opinion is advice: it never picks
-an option or changes the order. A decision can also be
-deferred with the same controls as a question, so it drops below the active
-requests until the chosen time or **Bring back now**. A subagent waiting on an approval or question is a row too, headed "Research
-agent needs your approval" or "Review agent asked a question" (the
-child's role), under the parent thread's title, with the child's task and the
-request text. It has one action, **Review request**, which opens the parent
-thread on its Agents tab with that child selected; it offers no Approve, Deny,
-or choices, so the answer is given in the child's own detail view. The agent's
-own harness approval ("needs your approval") and a Work agent's own question
-("is waiting for your answer") are rows the same way, with the request text and
-one action, **Review request**, which opens the thread, whose approval or
-question card above the composer answers it; so is a Code, Work or Chat
-question that asks for a secret, which only the thread's masked field answers. If the window's thread list does not hold the parent yet, it reads the list once more and, when the parent is still missing, says it could not open the thread rather than doing nothing. This pending-request projection lists Work and Code children only; Chat's
-[Agents dock](workspace.md#subagents) does not extend that scope. At most five rows show, then **+N more**, which
-opens the Inbox. The card is hidden while nothing waits, and unavailable where
-this window has no reader (a remote window).
-
-The card holds no authority. An answer goes through the mode's own command with
-the handle the host listed, the same calls the open thread makes; a provider
-input response is kept as evidence first. A decision's option is the thread's
-ordinary next turn: its words, followed by the note when the person added one, go through the
-mode's own send command, kept as prompt evidence, with the authority the
-composer has in this window. An option
-is words, never an action: "merge it" is sent to the agent and merges nothing.
-The commands each mode uses are listed in
-[Host reads and commands](host-reads-and-commands.md#answering-a-waiting-request).
-After an answer the card re-reads and the row leaves with the next read.
-A refused answer (a stale version, a turn that ended, a turn that cannot take
-it, such as one in Plan mode, an unreachable host) shows one quiet line in the
-row saying why, and then the card re-reads; a row the host no longer lists stays
-until the next read or the next minute so the line can be seen. A Code answer
-the provider received counts as answered even when the host then stopped the
-turn; which Code results count as refused is in
-[Host reads and commands](host-reads-and-commands.md#answering-a-waiting-request).
-The command palette and the open Code thread read Code answers the same way,
-and the open thread keeps a refused request and adds the host's reason to its
-waiting line.
-The card reads the list when it mounts, on the Machine change feed's Chat,
-Work, and Code navigation topics, and when the shell settings or the window
-workspace change (neither has a feed topic). Signals that arrive while a read
-is in flight become one more read once it lands, so a streaming reply does not
-start a host read per delta.
-
-### Working now
-
-**Working now** follows Needs you, on by default, never unavailable. It lists
-the threads executing now (the navigation rows the host projects as `working`,
-the sidebar's Running rule, so a snoozed or completed row is never listed) and
-the agent runs in progress from the AgentRun projection, most recently moved
-first. Work lists its Chat and Work threads together and Code its Code threads,
-as the sidebar's Running count does. A row shows the provider mark, the title, a
-step line, and a time. The step line is the most live thing the host knows, in
-this order: the running turn's own step (`Command: bun run test`, in monospace,
-or "Waiting for approval" / "Waiting for your answer" in plain text), the
-board's activity line on Code, the task of the agent run working in the thread,
-how far its plan has come, or the Project name when the host said nothing. A
-turn the host reports a start time for says how long it has run ("Running
-12m"), as does an agent run; a thread whose host reports none (an older host)
-says when it last moved ("Active 4m ago"). The time is read at minute
-resolution from the shell's once-a-minute clock. A host name appears only when the window is
-reading a host that is not this computer. A run reports under the running thread
-it belongs to rather than as a second row, and is its own row only when its
-thread is resting. At most five rows show, then **+N more**, which opens the
-Running view (the Board; Chat's Running tile opens Activity). A row opens its
-thread. The card reads what the window's controllers already hold; the run list
-is one read when the card mounts and again when the thread lists change, so it
-adds no timer, and a window sees only what its own authority returns. Working
-now and the Computers card share that one read: at most one is
-in flight, and the changes that arrive meanwhile (a streaming Chat reply moves
-the thread lists on every delta) become one more read once it lands. The turn
-start and step ride on the same navigation rows as the executing flag (see
-[Architecture: persistence](../architecture.md#persistence), fast thread
-reads), so a remote window sees them for exactly the threads it can already
-list.
-
-### Running services
-
-**Running services** follows Working now, on by default. It lists the dev servers
-and other listeners running in the host's Code Projects: the Code Environment's
-Local servers read host-wide, across every active Code Project the Project
-bootstrap lists, which today does not vary by window (see
-[Architecture: security and authority](../architecture.md#security-and-authority),
-Local servers and Running services). A row is two lines: the server's name (its
-framework, else its runtime) and port with the Project and the branch or thread
-it belongs to on the same line, cut from the end, then
-its health with a glyph and a word ("Listening", "Not responding", "Not
-checked"; never a colour), and the host's name only when the window is reading a
-computer that is not this one. A server Octant owns says nothing more; any other
-says **Not owned by Octant**. Such a server is listed only while nothing names
-another editor as its starter, which does not show who did: one an earlier
-Octant session left behind looks the same as one started in Terminal, by Claude
-Code, or by Codex, so neither the row nor its Stop confirmation says Octant
-started it. Each row
-has **Open** and **Stop**. Open places the page the host prepared: as a Browser
-tab of the thread whose own worktree the server runs in, otherwise in this
-computer's own browser, and only there, so a window reading another computer
-never opens that computer's loopback address on its own. In the desktop app,
-a window whose Environments filter is narrowed to one connected paired
-computer lists that computer's services instead, names it, and offers an
-Octant-owned, listening server in a thread **Open** and **Open in browser**,
-which show the page live on this computer (see
-[Architecture: security and authority](../architecture.md#security-and-authority),
-Forwarder and signer on the device). Each row there also offers **Forward
-port**, which forwards the port as raw TCP to this computer's loopback for an
-hour (Port forwards in the same section) whether or not it answers as a web
-server, and says on the row that anything on this computer can connect; a
-server whose socket `127.0.0.1` does not reach (bound only to IPv6 loopback
-or to a LAN address) is not offered it, since the forward dials `127.0.0.1`;
-the host says which rows are forwardable from the bound address it observed,
-not from the address its web probe tried. A row there without Open says in one line
-why it opens only on that computer, and a refusal shows on the row. While that
-computer is not connected, the card says it cannot check it rather than
-listing this computer's servers under its name. Stop is the
-Environment's authorized stop unchanged: a server Octant owns stops at once, one
-it does not own asks for the same confirmation naming process, folder, and port,
-and a Stop the host will not offer (a server in a Plan thread's own worktree,
-today, a server Octant does not own from a paired device) is explained in a line
-with no
-control. A server in the Project folder itself is no one thread's, so it is
-judged as the person's own, approval-gated, even when a Plan thread works in
-that folder. At most five rows show, then
-**+N more listening**. The card reads when it mounts and then every five
-seconds, the Environment panel's cadence, and only while the window is visible;
-a card that is off, or a start screen that is not showing, scans nothing. When
-the host cannot scan, the card says it could not check rather than that nothing
-is running, and a refused refresh keeps the last listing. A window with no Code
-Project sees an empty card.
-
-### Pull requests
-
-**Pull requests** follows Running services, on by default, and only on a Code
-start screen. It is hidden — and left out of Customize — unless the Pull requests
-destination is offered and its read is allowed: no connection, insecure token
-storage, or a missing pull-request capability hides it, the same gate that
-refuses that destination's read. It lists open pull requests across every Code
-Project the window can access, from the cached Project pull-request snapshot.
-Opening the card reads that cached snapshot and does not poll; the existing
-per-Project refresh cadence, an explicit refresh on the Pull requests
-workspace, and that page's
-[first-visit fetch](workspace.md#boards-and-integrations) are what move the
-list. Two groups: **Waiting on your review**
-(a review was requested from the signed-in person) and **Yours** (authored by
-that person). A pull request that is both is listed once, under waiting.
-Anything that is neither is left out. A row shows the title, a short
-repository and number (`repo#12`), and the words for checks (passed, failed,
-running, none) and review (approved, changes requested, in review, draft). A
-draft says draft rather than a decision. At most six rows show, then **+N
-more**, which opens Pull requests. A row opens that pull request's existing
-review for its Project. The read is one query of the window's authorized
-snapshot, so a remote window sees only the Projects it was granted.
-
-The card says "Nothing is waiting on you." only when the read succeeded and a
-refresh has reached every connected Project. The snapshot moves only on an
-explicit refresh, the Pull requests page's first-visit fetch or a Project's
-opt-in cadence, which is off by default, so a host where none of these has run
-has not looked. A read that fails or is refused
-says "Octant could not read pull requests." A snapshot no refresh has reached
-says "Pull requests have not been checked yet.", and one where some connected
-Project was never refreshed says "Some Projects have not been checked yet.";
-both offer **Open Pull requests**, where the refresh is, and that page's own
-never-refreshed state says "Pull requests have not been checked yet" in the same
-words. These caveats speak only for the Project snapshot: when the start screen's
-read of the GitHub account itself (its assigned issues, review requests and own
-pull requests, across every repository) has answered, GitHub has been looked at
-and the list drops them, because one listed the account's pull requests right
-above "Pull requests have not been checked yet." (maintainer report,
-2026-11-29). When the latest
-refresh failed, the snapshot is as old as the last one that succeeded, and the
-card says so from the snapshot's own freshness: "Last checked 3h ago." under
-the rows, or "Nothing was waiting on you when checked 3h ago." Pull requests
-and CI failures share one read of the snapshot when they mount together.
-
-### CI failures
-
-**CI failures** follows Pull requests, on by default, and only on a Code start
-screen. It uses the same gate as Pull requests: no connection, insecure token
-storage, or a missing pull-request capability hides it and leaves it out of
-Customize. It lists failing checks the pull-request refresh already recorded,
-on the signed-in person's open pull requests and on the current branches of
-Code Projects. A current branch is the branch of an active thread's available
-checkout; the card does not observe checkouts itself. A pull request from a fork
-(the list read's `isCrossRepository`) never matches a current branch: its head
-branch is a branch of the fork, whatever its name. A failing check that is
-neither is left out. A row shows the check name, the repository and number
-when the pull request is the person's (`repo#12`) or the branch when it is
-only a current checkout, and how long ago the check finished failing. The
-refresh's rollup carries the name and the finish time; it does not carry a
-log, so a row never invents one. At most five rows show, most recently failed
-first. The card hides when it has nothing to show — there is no empty line —
-which is its default. **Start a fix** opens a new Code task draft in that
+**CI failures** lists the failing checks the pull-request refresh already
+recorded, on the signed-in person's open pull requests and on the current
+branches of Code Projects, most recently failed first. A current branch is the
+branch of an active thread's available checkout; the widget does not observe
+checkouts itself. A pull request from a fork (the list read's
+`isCrossRepository`) never matches a current branch: its head branch is a
+branch of the fork, whatever its name. A row shows the check name, the
+repository and number when the pull request is the person's or the branch when
+it is only a current checkout, and how long ago the check finished failing. The
+refresh's rollup carries the name and the finish time; it does not carry a log,
+so a row never invents one. **Start a fix** opens a new Code task draft in that
 Project with the failing branch as its chosen base branch and a new worktree as
-its workspace, since the current checkout may be on another branch; the
-checkout's head does not replace that branch. The pull request, check, branch,
-and repository are already written in; the rollup carries no failure text, so
-the draft quotes none. Sending, switching the draft's Project, or starting a
-new draft lets go of that branch, wherever the new draft is started: the
-sidebar's New thread, the command palette, thread search, or the menu bar's Start
-new agent all start the same clean draft. A pull request from a fork offers no
-Start a fix, since its branch is not in the Project. It does not start a turn; the person sends
-it. Opening the card reads the same cached snapshot
-Pull requests reads and adds no poll.
+its workspace, since the current checkout may be on another branch. The pull
+request, check, branch and repository are already written in; the rollup
+carries no failure text, so the draft quotes none. It does not start a turn;
+the person sends it. An automation already at work on the branch is offered
+first, so a second fix is not started beside it. A pull request from a fork
+offers no Start a fix, since its branch is not in the Project. Sending,
+switching the draft's Project, or starting a new draft lets go of that branch.
+With nothing failing the tile says "No failing checks on your pull requests.";
+it shares the pull requests' gate and their one read of the snapshot.
 
-### Computers
+### Customize Home
 
-**Computers** follows CI failures, on by default, on Chat, Work, and Code. It
-leaves the grid while the only computer is this one and no agent is running
-on it, including while that count is still landing, so a quiet start screen
-does not open on host gauges. It comes back when a second computer is
-connected or an agent is running. Customize still lists it. It lists every
-host this window is connected to: this computer, paired remote hosts, devboxes,
-and servers. A row names the host and says whether it is connected,
-reconnecting, or offline — the word, not colour alone. A connected or
-reconnecting host this window may read shows its core count, total memory, and
-small monochrome bars for CPU, memory, and disk, each with a percentage. Disk
-is left out when the volume could not be read. A host that is connected but
-which this window has no authority to read shows as connected with no figures.
-An offline host shows when it was last seen and no bars. A read that fails
-drops that host's figures until a later read succeeds, rather than showing old
-figures as current. The host this window was opened from reports how many
-agents run there, and that count opens Running with the environment filter set
-to the host; any other host does not report one, so its row shows no count.
-At most four hosts show, then **+N more**. The card reads each host's load only
-while it is mounted and the window is visible (not minimised, on another space,
-or behind another tab), about every ten seconds, and stops when the window is
-hidden; a window that is visible but not focused still reads. It never polls in
-the background. A host whose last read has not answered is not asked again, a
-read that takes longer than five seconds is abandoned and leaves that host
-without figures, and leaving the start screen cancels the reads in flight.
+**Customize Home** turns the header into "Customize Home", with the line "Drag
+a widget to move it, pick its size, or add one from the gallery.", **Done**,
+and **Reset** while the board is the person's own. Focus goes to Done on the
+way in and back to Customize Home on the way out. Each tile's head then holds:
 
-### Activity timeframes
+- a **grip** before the glyph ("Arrange {name}"). A tile is dragged by it onto
+  the place of another; the tile picked up stays in its place at half strength
+  and the tile it would take the place of carries the accent edge. The grip's
+  menu makes the same moves from the keyboard (**Move earlier**, **Move
+  later**), and This week's menu also holds where its figures come from
+  (**History from**: Your GitHub account or Recorded by Octant);
+- the **sizes** the widget offers, as a toggle of S, W and L named Small, Wide
+  and Large, shown only where it offers more than one;
+- **Remove** ("Remove {name}"). After a Remove, focus moves to the next tile's
+  grip, else the previous one's, else Add.
 
-Code Home's start screen carries an **Activity** section below the card
-area; the New thread draft and the other modes' starts share the card
-registry but never the panel. The section holds four cards — **Pull
-requests merged**, **Issues closed**, **Releases published** and
-**Successful runs** — each counting work over a named timeframe against
-the matching previous stretch. Its header is the list's heading line (the
-title in 12px meta ink on the rows' glyph column) and holds one shared timeframe
-control, a **Refresh activity** button and a **Customize activity** dialog
-with the history source, a show/hide and reorder for each card, and a
-per-card timeframe pin shown at the card's header end. Every card draws
-the same rows — its count as the figure, one context line, and the source
-it read — so loading, empty, unavailable and ready cards keep one shape. A
-card is a tile on the ordinary card: its 16px glyph and its name as a caption
-at the 13px detail step in secondary ink and regular weight, so the figure
-under it is what the eye meets first (maintainer request, 2026-11-30).
-The count itself opens a drill-down dialog listing the records (at most 25
-a page against the frozen snapshot); a run opens its thread, a pull
-request or issue opens its GitHub page. The context line compares the
-count to the previous stretch only when the read is complete, and every
-card always names where its answer came from — **Your GitHub account** or
-**Recorded by Octant**. Runs always read Octant's journal; the source
-choice applies to the three delivery cards.
+While the board is arranged, what a tile holds stays in view but out of reach,
+so a drag or a press never opens a row, and the count steps aside for the
+controls. A tile keeps its size's span and height. An **Add a widget** tile at
+a Small tile's box ends the board, drawn as a place rather than a tile, and
+opens the gallery. Every change is stored as the board at once, starting from
+the person's last change rather than from settings that have not come back
+yet. Reset writes `null` and brings back Octant's whole default board; it
+keeps This week's timeframe and source, which are not the board's. A board the
+person arranged is theirs even when it matches the defaults: Reset would let
+later Octant widgets reach it.
 
-Recording is journaled: a confirmed pull-request merge, each issue closure
-it caused, and every finished run become one activity fact per linked
-thread; an issue outside the pull request's own repository is not counted. Facts dedupe by identity, so a delivery witnessed by several
-threads counts once, and a run's first terminal state wins. A delivery
-title longer than 256 UTF-8 bytes is cut on a code-point boundary rather
-than dropping the record. A run counts as canceled when the person stopped
-it: Chat, Work and agent runs journal a cancelled outcome, and a Code turn
-counts as canceled when the journal recorded the person's stop request
-before it was interrupted. Any other interruption, such as a restart,
-counts as failed.
+### The widget gallery
 
-The read authorizes every record against the thread that witnessed it and
-freezes the answer in a snapshot that the drill-down pages from. Losing
-access to any witness, including one that counted only toward the
-comparison, or a change to the Project set expires the snapshot, and the
-page answers `authorization-changed` with no totals.
+The gallery floats where Environment does, at its width and corner, as the
+same float: a head that names it ("Widgets") with **Close widgets**, a search
+field ("Search widgets", focused when the gallery opens), and a body that
+scrolls under them. Escape closes it and focus returns to Add. Its sections are
+**Octant**, Octant's fourteen widgets, and **From plugins**, the widgets
+enabled plugins offer, each row its glyph, its name, the plugin's name, and
+**Add** or "On Home" when it is placed already. Search matches a widget's name
+or its plugin's name; with no match it says "No widget matches “{text}”." Until
+the host has said which plugins are on, From plugins says "Looking for plugins'
+widgets…"; with none, "No plugin you have on offers a widget." **Add** places
+the widget at the board's end at the size it starts at. A board holds each
+widget once and at most 32 tiles; when full, the gallery says "Home holds 32
+widgets. Remove one to add another." and Add is off.
 
-A GitHub source answers through the connected account's `gh` and counts
-only that account's own merges, closures and releases. Each card is a
-date-bounded read per connected repository: merges and closures through
-GitHub's issue search, releases through the repository's own list. A
-release counts when that account created it and it was published inside
-the range. The release list is ordered by creation, so the walk stops 30
-days before the range begins, and a draft created earlier than that and
-published inside the range is not counted. A card reads partial only when a repository could not be read
-or a range holds more than 200 matches per repository, and it says so when
-its read is partial, stale or unavailable. A signed-out account is the Octant
-fallback with its own line ("GitHub is not connected — showing what Octant
-recorded."); a connected account whose read reached nothing (GitHub activity
-off, a missing read scope, or no Project on GitHub) says "GitHub activity is not
-available for your Projects.", never "Not connected.", which sat beside that
-account's own issues and pull requests (maintainer report, 2026-11-29).
+### Widgets from plugins
 
-The choices are per device and travel inside the existing card
-order/visibility store: every card follows one shared timeframe, **This
-week** by default, reads the signed-in GitHub account by default, and up to
-four cards may be pinned to their own timeframe.
-
-A timeframe resolves to a half-open
-`[start, end)` instant window plus an optional comparison window in the
-person's own time zone and week start (Sunday = 0 through Saturday = 6).
-**Today**, **This week**, **This month** and **This year** run from the
-local period start to now and compare the same wall-clock position already
-elapsed in the previous period — Wednesday to last Wednesday at the same
-wall time, even across a daylight-saving shift — capped at the previous
-period's end and omitted while the current period has just begun.
-**Yesterday** and **Last month** take the whole civil period against the
-whole previous one, so a skipped or repeated hour reads as a 23- or 25-hour
-day. **Last 24 hours** counts exact elapsed milliseconds against the
-preceding exact 24; **Total** runs unbounded to now with no comparison. A
-custom pair of strict `YYYY-MM-DD` dates covers both whole local days,
-refuses impossible or reversed dates, and compares the equally many civil
-days before it.
-
-For Code Home, a confirmed repository access loss invalidates cached reads
-and frozen pages for that account and repository, even when it contributed
-only to a comparison. An older read still in flight cannot restore those
-records, and the initial view is refused the same way when the admitted
-Project or repository set itself changes while the read is gathered.
+A plugin offers widgets as data only, through the `home-widget` component kind:
+a glyph from the host's icons, the sizes it can take and the one it starts at,
+one read from the list above, and the host-drawn piece that read fills.
+Octant's own widgets are one bundled package of the same components, decoded
+by the same schema. Installation, trust and enablement stay separate steps,
+and a widget gains no authority and no read of its own; the contract is in
+[Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
+A widget a person makes ("Make a widget", or "Pin to Home" from a Canvas
+block) and the gallery's **Yours** section are decided and not built yet
+([Decisions and requirements: Home board](decisions.md#home-board)).
 
 ## Needs you across surfaces
 
-**Needs you** surfaces (a start-screen card, answering from Board cards, the
-command palette, the Inbox, and the Review page for decisions) each read the same host list described with the Needs you
-card above (the pending-requests read); each surface's own paragraph says when
+**Needs you** surfaces (Home's Needs you widget, answering from Board cards,
+the command palette, the Inbox, and the Review page for decisions) each read
+the same host list described with [Home's Needs you](#needs-you) (the
+pending-requests read); each surface's own paragraph says when
 it reads. Each item names its mode, Project, thread and title, kind, text,
 options where the mode has them, and when it was asked, and carries the handle
 that mode's own answer command takes, so a surface answers in place through the
@@ -743,7 +782,7 @@ deferred ones, urgent or not. The choice lives in the open Inbox and is not reme
 finished turn is never counted by the Inbox's tile or the dock badge, and All
 does not list it; it belongs to To review (the Finished chip is the one place the
 Inbox lists it), and its one-shot banner is unchanged. The list is read at a local
-window or a paired device, which reads under its own scope. The card and the
+window or a paired device, which reads under its own scope. Home's Needs you and the
 Inbox also list the host's waiting asks (an MCP tool approval, a Project
 memory or routine proposal, an image offer, a Browser approval or sign-in
 card) as `WaitingAskRow`s: the thread, the Project, the wait, one line of
@@ -751,11 +790,11 @@ what is asked and the detail its card shows. A row offers the ask's two plain
 answers only when the host marks it answerable in place, which the host
 does for no kind today because each ask's card shows more than its row (a
 Browser row names its profile and whether a terminal asked), and **Open thread**
-always; on the card these rows take the places the requests leave under its
-row limit, and the Inbox files them under their Project and counts them
+always; on Home these rows follow the requests in the tile's slots, and the
+Inbox files them under their Project and counts them
 under All and Stuck, except a memory or routine proposal, which the person
-decides and Decide lists. Each ask's thread counts once toward the Inbox tile. The board, the command palette and the Review page list
-requests only. What the list includes and leaves out is in
+decides and Decide lists. Each ask's thread counts once toward the Inbox tile. Code's Board, the command
+palette and the Review page list requests only. What the list includes and leaves out is in
 [Architecture: pending requests across modes](approvals.md#pending-requests-and-turn-decisions).
 With every window closed, the desktop menu bar carries the same waiting threads
 as its **Needs you** section, beside **Working** and **Done since you looked**;
@@ -784,9 +823,9 @@ composer `/` list never carries it.
 
 ## Welcome screen
 
-Chat, Work, and Code open on the same screen: one question at the top of a
-column with one soft composer directly under it, then the mode's list; once a
-thread starts, its composer is docked at the pane's foot. No mark stands over
+Chat, Work, and Code start a thread on the same screen, [New thread](#new-thread):
+one question at the top of a column with one soft composer directly under it;
+once a thread starts, its composer is docked at the pane's foot. No mark stands over
 the question. The hero asks "What are we building today?"
 (the hero role: regular weight, -0.012em tracking, the primary ink in every
 style and never the accent) at a window title's size, `--oct-text-xl` (20px)
@@ -799,11 +838,11 @@ With a Project chosen the question names it, "What should we work on in
 {Project}?", on one line: a long name truncates with an ellipsis and the full
 name is its title, and choosing another Project changes the words in place
 without moving anything below.
-On Code and Work one quiet line under it, at the detail step in muted ink,
-says "Pick a project, or just start typing"; Chat's start screen is the
-heading alone, and its composer's placeholder carries the sentence. The start screen names no time of day
-and counts nothing: what is running and what waits for review live in the
-sidebar. A start screen, with a Project chosen or not, has no tools of its own: no
+No quiet line stands under it in any mode: "Pick a project, or just start
+typing" stood under it on Code and Work before (maintainer request,
+2026-12-03), and the composer's placeholder carries the sentence. The start
+screen names no time of day; its only counts are the foot line's, and what is
+running and what waits for review are listed on Home and in the sidebar. A start screen, with a Project chosen or not, has no tools of its own: no
 right dock, no bottom panel, no tool row and no uncommitted-changes count on the
 sheet's top row, and nothing opens them (no switch, shortcut or menu item). It stays
 clean until a thread exists, and the tools come back with it (maintainer
@@ -825,21 +864,17 @@ the fixed proposal text directly under them in the composer. Rendered review
 showed the question above a fixed proposal read as an invitation to write a
 different task.
 
-**Home** is where a mode lands with nothing chosen, and a **New thread** is the
-same page with its Project named: the same question and composer in every
-mode, then the mode's prompt suggestions (Code's cards; Chat's one row of
-outline starter chips only before its first thread; Work has none) and the
-card area (the list and the cards, on by default), with Code's agent home
-(assigned work and Continue inside the list). The page scrolls and the
-composer sits under the question. No start screen has
-tabs or action tiles: adding a folder lives in the composer's Project picker. Their anatomy is in
-[Start screen: presentation](#presentation); their
-behavior is in [Workspace](workspace.md#start-screen-cards).
+A mode with nothing chosen shows New thread with no Project, and a draft with
+its Project chosen is the same page with the Project named: the same question
+and composer in every mode, then the mode's suggestions and the foot line.
+**Home** is a page of its own ([Home](#home)). No start screen has tabs or
+action tiles: adding a folder lives in the composer's Project picker. Their
+anatomy is in [New thread](#new-thread); the rules are in
+[Workspace](workspace.md#new-thread-and-home).
 
 Chat, Work, and Code welcome composers share the composer's box (`--oct-radius-md`,
 `--octant-shadow-md`) and one first-read hierarchy: one question, then the
-composer. Starter actions appear only when recent work does not already give
-the person a next step. In light the card is workspace white on the
+composer. In light the card is workspace white on the
 `--octant-app-background` well, not the grey floating fill — that fill reads
 as a sunken field. Code welcome keeps one stable question while Project and
 Environment lead the one row of controls under the composer's box
@@ -902,8 +937,7 @@ beside the Project. Access is
 a titled menu in the row under the prompt card, and carries the
 "Remember for this Project" switch.
 
-The Code start screen's agent home (suggested prompts and the list) is laid out in
-[Start screen: Code agent home](#code-agent-home). The start screen has no image-generation control: a job needs a thread to
+The start screen has no image-generation control: a job needs a thread to
 land in, and the Image generator surface serves everything else. Attaching an
 image is a composer affordance and is available here.
 
@@ -1050,12 +1084,16 @@ Models.
 
 ## Verification
 
-- Card area, registry, and Customize: `apps/web/src/home/HomeDashboard.test.tsx`
-  and `apps/web/src/home/homeCards.test.ts`.
-- Each card: the `*Card.test.tsx` suite beside it in `apps/web/src/home/`, plus
-  `workingNow.test.ts`, `pullRequests.test.ts`, and `ciFailures.test.ts`.
-- Tabs and Stop: `apps/web/src/home/HomeComposerTabs.test.tsx`,
-  `RunningTab.test.tsx`, and `stopRunningRow.test.ts`.
-- The list: `apps/web/src/home/homeListModel.test.ts`, `homeListRows.test.ts` and `HomeDashboard.test.tsx`.
-- Render changed cards at desktop and phone width with and without data, and
-  with the read refused.
+- New thread: `apps/web/src/shell/DraftThreadWorkspace.test.tsx` (what it
+  draws, its loading outline, the suggestions' row and the foot line) and
+  `apps/web/src/chat/ChatWelcome.test.tsx`.
+- What opens at launch: `apps/web/src/home/homeAtLaunch.test.ts` and the launch
+  cases in `apps/web/src/App.test.tsx`.
+- Home's page, arranging and the gallery: `apps/web/src/home/HomePage.test.tsx`;
+  the board and its tiles: `apps/web/src/home/board/HomeBoard.test.tsx`; each
+  read: the suites in `apps/web/src/home/board/reads/`.
+- The board's placements and geometry: `packages/domain/src/homeBoardPolicy.test.ts`;
+  widget declarations: `packages/plugin-host/src/homeWidgetContributions.test.ts`.
+- Visual scenes of the real components: `new-thread`, `home-page`,
+  `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`
+  and `home-cards`, in light and dark at 1280px and, where narrow, 760px.

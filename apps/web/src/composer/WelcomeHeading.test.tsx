@@ -5,23 +5,17 @@ import { WelcomeHeading } from "./WelcomeHeading";
 afterEach(cleanup);
 
 describe("WelcomeHeading", () => {
-  it("asks one question and says where to begin, without a greeting or counts", () => {
-    render(<WelcomeHeading />);
+  it("asks one question and nothing under it: no quiet line, greeting or count", () => {
+    const { container } = render(<WelcomeHeading />);
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
-    expect(screen.getByText("Pick a Project, or just start typing")).toBeVisible();
-    expect(screen.queryByText(/running|waiting for your review|Good (morning|evening)/)).toBeNull();
+    expect(container.childElementCount).toBe(1);
+    expect(screen.queryByText(/just start typing|Good (morning|evening)/i)).toBeNull();
   });
 
-  it("stops asking for a project once one is chosen", () => {
-    render(<WelcomeHeading projectChosen />);
-    expect(screen.getByText("Just start typing")).toBeVisible();
-    expect(screen.queryByText(/Pick a Project/)).toBeNull();
-  });
-
-  it("leaves the line under the question out when the composer says it", () => {
-    render(<WelcomeHeading hint={false} />);
-    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
-    expect(screen.queryByText(/just start typing/i)).toBeNull();
+  it("keeps the question alone once a Project is chosen", () => {
+    const { container } = render(<WelcomeHeading projectName="Octant" />);
+    expect(container.childElementCount).toBe(1);
+    expect(screen.queryByText(/start typing|Pick a Project/)).toBeNull();
   });
 
   it("asks the general question when no Project is chosen", () => {
@@ -30,7 +24,7 @@ describe("WelcomeHeading", () => {
   });
 
   it("names the chosen Project in the question and keeps the full name available", () => {
-    render(<WelcomeHeading projectChosen projectName="Octant" />);
+    render(<WelcomeHeading projectName="Octant" />);
     expect(
       screen.getByRole("heading", { name: "What should we work on in Octant?" }),
     ).toBeVisible();
@@ -40,15 +34,15 @@ describe("WelcomeHeading", () => {
 
   it("keeps a very long Project name whole in the markup so CSS can truncate it to one line", () => {
     const name = "A very long Project name that would never fit on the one line of the question";
-    render(<WelcomeHeading projectChosen projectName={name} />);
+    render(<WelcomeHeading projectName={name} />);
     expect(screen.getByTitle(name)).toHaveTextContent(name);
     expect(screen.getByRole("heading")).toHaveClass("welcome__question--project");
   });
 
   it("changes the words in place when another Project is chosen", () => {
-    const { rerender } = render(<WelcomeHeading projectChosen projectName="One" />);
+    const { rerender } = render(<WelcomeHeading projectName="One" />);
     const heading = screen.getByRole("heading");
-    rerender(<WelcomeHeading projectChosen projectName="Two" />);
+    rerender(<WelcomeHeading projectName="Two" />);
     expect(screen.getByRole("heading")).toBe(heading);
     expect(heading).toHaveTextContent("What should we work on in Two?");
   });

@@ -250,7 +250,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(RunningServicesCard\.tsx|runningServices\.ts)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
+        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(RunningServicesCard\.tsx|runningServices\.ts|board\/reading\.ts|board\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
       text: /\bservers?\b/i,
     },
     { where: /^shell\/SettingsView\.tsx:/, text: /\bdev server\b/i },

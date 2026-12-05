@@ -16,6 +16,7 @@ const rendererKinds = [
   "preview-viewer",
   "theme",
   "ground",
+  "home-widget",
 ] as const;
 const providerDriverKind = ["provider-driver"] as const;
 // Chat never leases a desktop: a Chat Project has no root to send an artifact from.

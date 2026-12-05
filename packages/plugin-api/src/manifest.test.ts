@@ -3,6 +3,7 @@ import {
   decodeExtensionPackageManifest,
   EXTENSION_DEBUG_LAUNCH_PLACEHOLDERS,
   ExtensionLanguageServerClass,
+  HOME_WIDGET_READ_SHAPES,
 } from "./manifest";
 
 const extensionId = "10000000-0000-4000-8000-000000000001";
@@ -403,6 +404,171 @@ describe("plugin-api manifest re-exports", () => {
       expect(() => decodeExtensionPackageManifest(groundManifest({ ground: undefined }))).toThrow();
       expect(() =>
         decodeExtensionPackageManifest(groundManifest({ kind: "ui-surface" })),
+      ).toThrow();
+    });
+  });
+
+  describe("a Home widget component", () => {
+    const widget = {
+      glyph: "list",
+      sizes: ["small", "wide"],
+      defaultSize: "small",
+      read: "working-threads",
+      view: { piece: "list" },
+    };
+    const widgetManifest = (component: Record<string, unknown>) =>
+      manifest({
+        slug: "standup",
+        compatibility: {
+          platforms: ["macos", "linux", "windows"],
+          modes: ["chat", "work", "code"],
+          providerFamilies: [],
+        },
+        components: [
+          {
+            id: "standup-notes",
+            kind: "home-widget",
+            displayName: "Stand-up",
+            declaredCapabilities: [],
+            homeWidget: widget,
+            ...component,
+          },
+        ],
+      });
+
+    it("accepts a Home widget as a glyph, sizes, one read and a piece that read can fill", () => {
+      expect(decodeExtensionPackageManifest(widgetManifest({})).components[0]?.homeWidget).toEqual(
+        widget,
+      );
+      const week = {
+        glyph: "chart",
+        sizes: ["wide", "large"],
+        defaultSize: "wide",
+        read: "activity",
+        view: { piece: "figures", figures: ["prs-merged", "runs"] },
+      };
+      expect(
+        decodeExtensionPackageManifest(widgetManifest({ homeWidget: week })).components[0]
+          ?.homeWidget,
+      ).toEqual(week);
+      const failedTurns = {
+        glyph: "clock",
+        sizes: ["wide"],
+        defaultSize: "wide",
+        read: "turns-by-hour",
+        view: { piece: "chart", series: "failed" },
+      };
+      expect(
+        decodeExtensionPackageManifest(widgetManifest({ homeWidget: failedTurns })).components[0]
+          ?.homeWidget,
+      ).toEqual(failedTurns);
+    });
+
+    it("refuses a Home widget that runs code, reads content or asks for a capability", () => {
+      for (const component of [
+        { entryPoint: "widget.js" },
+        { contentReference: "widget.md" },
+        { configurationReference: "widget.json" },
+        { skillName: "standup" },
+      ]) {
+        expect(() => decodeExtensionPackageManifest(widgetManifest(component))).toThrow();
+      }
+      expect(() =>
+        decodeExtensionPackageManifest(
+          manifest({
+            ...widgetManifest({ declaredCapabilities: ["network"] }),
+            declaredCapabilities: ["network"],
+          }),
+        ),
+      ).toThrow();
+    });
+
+    it("refuses markup, an address, a glyph or read Octant does not draw, and any field the widget does not name", () => {
+      for (const extra of [
+        { markup: "<b>Stand-up</b>" },
+        { url: "https://example.org/standup" },
+        { glyph: "https://example.org/standup.png" },
+        { read: "github-notifications" },
+        { view: { piece: "table" } },
+        { view: { piece: "list", template: "{title}" } },
+      ]) {
+        expect(() =>
+          decodeExtensionPackageManifest(widgetManifest({ homeWidget: { ...widget, ...extra } })),
+        ).toThrow();
+      }
+    });
+
+    it("refuses a widget whose piece, figure or size its read cannot offer, or whose default size it does not support", () => {
+      for (const bad of [
+        // Two answers need a wide row: a request list has no Small size.
+        { read: "waiting-requests" },
+        { defaultSize: "large" },
+        { sizes: ["small", "small"] },
+        { sizes: [] },
+        { view: { piece: "chart", series: "turns" } },
+        { view: { piece: "figures", figures: ["runs"] } },
+        {
+          read: "activity",
+          sizes: ["wide"],
+          defaultSize: "wide",
+          view: { piece: "figures", figures: ["plan-windows"] },
+        },
+        {
+          read: "activity",
+          sizes: ["wide"],
+          defaultSize: "wide",
+          view: { piece: "figures", figures: ["runs", "runs"] },
+        },
+        {
+          read: "activity",
+          sizes: ["wide"],
+          defaultSize: "wide",
+          view: {
+            piece: "figures",
+            figures: ["prs-merged", "issues-closed", "releases-published", "runs", "runs"],
+          },
+        },
+        {
+          read: "turns-by-hour",
+          sizes: ["small"],
+          defaultSize: "small",
+          view: { piece: "chart", series: "turns" },
+        },
+      ]) {
+        expect(() =>
+          decodeExtensionPackageManifest(widgetManifest({ homeWidget: { ...widget, ...bad } })),
+        ).toThrow();
+      }
+    });
+
+    it("lets every read offer each of its sizes and pieces, and nothing else", () => {
+      for (const [read, shape] of Object.entries(HOME_WIDGET_READ_SHAPES)) {
+        const [piece] = shape.pieces;
+        const view =
+          piece === "figures"
+            ? { piece, figures: shape.figures.slice(0, 1) }
+            : piece === "chart"
+              ? { piece, series: shape.series[0] }
+              : { piece };
+        for (const size of ["small", "wide", "large"] as const) {
+          const declared = () =>
+            decodeExtensionPackageManifest(
+              widgetManifest({
+                homeWidget: { glyph: "list", sizes: [size], defaultSize: size, read, view },
+              }),
+            );
+          if (shape.sizes.includes(size)) expect(declared, `${read} ${size}`).not.toThrow();
+          else expect(declared, `${read} ${size}`).toThrow();
+        }
+      }
+    });
+
+    it("refuses a widget component without its declaration, and a declaration on another kind", () => {
+      expect(() =>
+        decodeExtensionPackageManifest(widgetManifest({ homeWidget: undefined })),
+      ).toThrow();
+      expect(() =>
+        decodeExtensionPackageManifest(widgetManifest({ kind: "ui-surface" })),
       ).toThrow();
     });
   });

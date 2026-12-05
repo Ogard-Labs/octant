@@ -9,7 +9,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
-import { BookOpen } from "../../ui/icons";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
@@ -648,7 +647,7 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("offers prompt suggestions as cards that say what they do and fill the prompt only when chosen", async () => {
+  it("offers prompt suggestions as plain chips that fill the prompt only when chosen", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     render(
@@ -659,28 +658,25 @@ describe("CodeComposerAdapter", () => {
           {
             id: "explain",
             label: "Explain this codebase",
-            detail: "Entry points and how to run it.",
-            icon: BookOpen,
             prompt: "Explain the entry points and data flow.",
           },
         ]}
       />,
     );
-    expect(screen.queryByRole("button", { name: /example details/i })).toBeNull();
     const chip = screen.getByRole("button", { name: "Explain this codebase" });
-    expect(chip).toHaveTextContent("Entry points and how to run it.");
+    // A chip is its label alone; what it would write is its description.
+    expect(chip).toHaveTextContent(/^Explain this codebase$/);
     expect(chip).toHaveAccessibleDescription("Explain the entry points and data flow.");
-    expect(chip).toHaveAttribute("title", "Explain the entry points and data flow.");
-    await user.click(screen.getByRole("button", { name: "Explain this codebase" }));
+    await user.click(chip);
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
       "Explain the entry points and data flow.",
     );
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus();
     expect(onCreateThread).not.toHaveBeenCalled();
-    // With words in the box the cards are out of reach but still in the
+    // With words in the box the chips are out of reach but still in the
     // page, so nothing under them moves.
     expect(screen.queryByRole("button", { name: "Explain this codebase" })).toBeNull();
-    const group = document.querySelector<HTMLElement>(".code-home__suggestions");
+    const group = document.querySelector<HTMLElement>(".start-suggestions");
     expect(group).toHaveAttribute("data-away", "true");
     expect(group).toHaveAttribute("aria-hidden", "true");
     expect(group?.querySelector("button")).toBeDisabled();

@@ -2006,6 +2006,10 @@ describe("the public-block visual language", () => {
         /html\[data-octant-reduced-motion="true"\] \.skeleton::after \{\s*display: none;\s*\}/,
       );
     });
+
+    it("draws a still bar with no sheen, for an outline that stands for a screen on its way", () => {
+      expect(system).toMatch(/\.skeleton--still::after \{\s*content: none;\s*\}/);
+    });
   });
 
   describe("dock tool tiles", () => {

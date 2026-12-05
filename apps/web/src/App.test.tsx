@@ -15,7 +15,6 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   LOCAL_HOST_ID,
-  type CodeBoardView,
   type CreateManagedCodeThreadCommand,
   type NavigatorAssistantSnapshot,
   type ShellBootstrap,
@@ -39,6 +38,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decodeChatCommandResult,
   decodeChatEventFrame,
+  decodeChatNavigation,
   decodeChatThreadView,
   type ChatThread,
 } from "@octant/contracts/chat";
@@ -62,6 +62,7 @@ import {
 } from "./shell/rightUtilityDockSelection";
 import { writeBottomPanelPresentation } from "./shell/useShellPresentation";
 import { writePreferredWorkKind } from "./shell/workKind";
+import { CREATE_HOST_LAST_HEALTHY_STORAGE_KEY } from "./shell/createHostPreference";
 import {
   archivedChatThread,
   bindingReceipt,
@@ -105,6 +106,7 @@ import {
   workProjects,
   workShellBootstrap,
   workThreadId,
+  backFromLaunchHome,
 } from "./App.test-fixtures";
 import { compactionStateFixture, contextFixture } from "./context/contextFixtures";
 
@@ -171,6 +173,34 @@ vi.mock("./palette/useCommandSkills", async (original) => {
   };
 });
 
+// With the gate off the window has no paired-computer registry, or only the
+// transports a test stands in for it.
+const federationGate = vi.hoisted(() => ({ off: false, transports: undefined as unknown }));
+vi.mock("./host/useHostFederationLifecycle", async (original) => {
+  const actual = await original<typeof import("./host/useHostFederationLifecycle")>();
+  type Federation = ReturnType<typeof actual.useHostFederationLifecycle>;
+  return {
+    ...actual,
+    useHostFederationLifecycle: (...args: Parameters<typeof actual.useHostFederationLifecycle>) =>
+      federationGate.off
+        ? federationGate.transports === undefined
+          ? undefined
+          : ({ transports: federationGate.transports } as Federation)
+        : actual.useHostFederationLifecycle(...args),
+  };
+});
+
+// A paired computer's start screen reads that computer over its session. These
+// tests ask only whether it took a pane, so it stands in as an empty region
+// named for the computer.
+vi.mock("./host/PairedComputerCodeSurface", async () => {
+  const { createElement } = await import("react");
+  return {
+    PairedComputerCodeSurface: (props: { readonly selectedHostId: string }) =>
+      createElement("section", { "aria-label": `New thread on ${props.selectedHostId}` }),
+  };
+});
+
 const automationGate = vi.hoisted(() => ({ enabled: false }));
 vi.mock("./automation/automationCenterGate", () => ({
   get AUTOMATION_CENTER_NAVIGATION_ENABLED() {
@@ -194,6 +224,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   automationGate.enabled = false;
+  federationGate.off = false;
+  federationGate.transports = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   try {
@@ -363,6 +395,53 @@ function composeButton(name: string): HTMLElement {
 
 async function findComposeButton(name: string): Promise<HTMLElement> {
   return waitFor(() => composeButton(name));
+}
+
+/**
+ * The host's answer to Home's open-issue read: one recent repository with one
+ * issue nobody has picked up. Anything else is not this read's.
+ */
+function openIssueOnHome(url: string, init?: RequestInit): Response | undefined {
+  if (!url.endsWith("/api/github/catalogue/reads")) return undefined;
+  const request = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
+  if (request.kind === "recent-repositories") {
+    return Response.json({
+      kind: "recent-repositories",
+      rows: [
+        {
+          nodeId: "R_octant",
+          owner: "octant",
+          name: "octant",
+          visibility: "public",
+          defaultBranch: "main",
+          viewerPermission: "admin",
+          capabilities: [],
+        },
+      ],
+    });
+  }
+  if (request.kind === "issues") {
+    return Response.json({
+      kind: "issues",
+      page: {
+        rows: [
+          {
+            number: 42,
+            title: "Fix the flaky login test",
+            state: "open",
+            author: "ada",
+            createdAt: "2026-12-04T08:00:00.000Z",
+            updatedAt: "2026-12-04T08:00:00.000Z",
+            url: "https://github.com/octant/octant/issues/42",
+          },
+        ],
+        sort: "updated-desc",
+        hasNextPage: false,
+        freshness: { status: "fresh" },
+      },
+    });
+  }
+  return undefined;
 }
 
 describe("App", () => {
@@ -648,6 +727,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Open immediately",
@@ -848,6 +928,8 @@ describe("App", () => {
           shellClient={client(shell)}
         />,
       );
+      // The planner's window puts its thread back; the composer's opens Home.
+      if (source === "composer") await backFromLaunchHome(user);
       if (source === "planner") {
         await user.click(
           await screen.findByRole("button", { name: "Review and approve" }, { timeout: 8000 }),
@@ -969,6 +1051,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Open immediately",
@@ -1032,6 +1115,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Stay right here");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
@@ -1067,6 +1151,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(otherProjectId))}
       />,
     );
+    await backFromLaunchHome(user);
 
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Fix the parser");
@@ -1132,6 +1217,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Use the configured default",
@@ -1329,6 +1415,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
 
     await screen.findByRole("textbox", { name: "First message" });
     await user.click(
@@ -1452,6 +1539,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
 
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Refactor the parser");
@@ -2340,6 +2428,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
     await screen.findByRole("region", { name: "Chat welcome" });
 
     await user.keyboard("{Control>}k{/Control}");
@@ -2374,6 +2463,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await screen.findByRole("region", { name: "Chat welcome" });
 
     await user.keyboard("{Control>}k{/Control}");
@@ -2405,6 +2495,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome();
 
     expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
@@ -2481,6 +2572,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "New chat");
@@ -2540,6 +2632,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "New chat");
@@ -2909,6 +3002,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Keep going");
@@ -2965,6 +3059,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
@@ -3054,6 +3149,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Visible");
@@ -3143,6 +3239,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Preferred");
@@ -3191,6 +3288,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Blocked");
@@ -3275,6 +3373,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
@@ -3337,6 +3436,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     const createProject = screen.getByRole("button", { name: "New Chat Project" });
@@ -5643,31 +5743,379 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
   });
 
-  it("lists the threads to continue on Code Home and keeps them under a Code new task", async () => {
+  it("opens on Home when the window puts back no thread and the host has threads", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    // New thread waits under it, as the window put it back.
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+  });
+
+  it("opens on New thread when the host has no thread at all", async () => {
+    const chatApi = chats();
+    const bootstrap = await chatApi.bootstrap();
+    vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...bootstrap, threads: [] });
+    vi.mocked(chatApi.navigation).mockResolvedValue(decodeChatNavigation({ threads: [] }));
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+  });
+
+  it.each([
+    ["Chat", chatShellBootstrap, "New chat"],
+    ["Work", workHomeShellBootstrap, "New thread"],
+    ["Code", codeHomeShellBootstrap, "New thread"],
+  ] as const)(
+    "opens Home from the rail and New thread from the compose button as two different screens in %s",
+    async (_mode, bootstrapFor, compose) => {
+      const user = userEvent.setup();
+      render(
+        <App
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects({ ...projectBootstrap(), availability: [] })}
+          projectWindowCapability={projectWindowCapability}
+          shellClient={client(bootstrapFor())}
+        />,
+      );
+      await screen.findByRole("textbox", { name: "First message" });
+      const home = () => screen.getByRole("button", { name: "Home" });
+
+      await user.click(home());
+      const page = await screen.findByRole("region", { name: "Home" });
+      expect(within(page).getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+      expect(home()).toHaveAttribute("aria-current", "page");
+      // Home lists what waits and what works; it holds no composer.
+      expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+      await user.click(composeButton(compose));
+      expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+      expect(home()).not.toHaveAttribute("aria-current");
+    },
+  );
+
+  it("draws the same board in Chat, Work and Code", async () => {
+    const user = userEvent.setup();
+    const boards: Array<ReadonlyArray<string>> = [];
+    for (const bootstrapFor of [
+      chatShellBootstrap,
+      workHomeShellBootstrap,
+      codeHomeShellBootstrap,
+    ]) {
+      const view = render(
+        <App
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects({ ...projectBootstrap(), availability: [] })}
+          projectWindowCapability={projectWindowCapability}
+          shellClient={client(bootstrapFor())}
+        />,
+      );
+      await screen.findByRole("textbox", { name: "First message" });
+      await user.click(screen.getByRole("button", { name: "Home" }));
+      const board = await screen.findByRole("region", { name: "Home board" });
+      // Each tile's widget, size and name: its box and what its head says.
+      boards.push(
+        within(board)
+          .getAllByRole("region")
+          .map((tile) => {
+            const name = document.getElementById(tile.getAttribute("aria-labelledby") ?? "");
+            return `${tile.dataset.widget ?? ""} ${tile.dataset.size ?? ""} ${name?.textContent ?? ""}`;
+          }),
+      );
+      view.unmount();
+    }
+
+    const [chat, work, code] = boards;
+    // A browser window cannot continue a handover, so Octant's default board
+    // there is these eight tiles.
+    expect(chat).toEqual([
+      "needs-you wide Needs you",
+      "working-now small Working now",
+      "usage small Usage",
+      "pull-requests wide Your pull requests",
+      "today wide Today",
+      "recent-work small Recent work",
+      "new-issues small New issues",
+      "activity wide This week",
+    ]);
+    expect(work).toEqual(chat);
+    expect(code).toEqual(chat);
+  }, 30_000);
+
+  it("opens Home on Mod+Shift+H and New thread on Mod+N", async () => {
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+
+    fireEvent.keyDown(window, { key: "H", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+  });
+
+  it("opens Home from New thread's foot line, as the rail's Home does", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    const home = () => screen.getByRole("button", { name: "Home" });
+
+    await user.click(await findComposeButton("New thread"));
+    // New thread holds no list of Home's: what waits and what works is one line at its foot.
+    expect(screen.queryByRole("region", { name: "Continue" })).toBeNull();
+
+    await user.click(await screen.findByRole("button", { name: "Open Home" }));
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(home()).toHaveAttribute("aria-current", "page");
+  });
+
+  it("keeps Home open while the window moves to Chat, and Back finds Chat's New thread under it", async () => {
+    const user = userEvent.setup();
+    writePreferredWorkKind("chat", window.localStorage);
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    const home = () => screen.getByRole("button", { name: "Home" });
+    const modes = () => within(screen.getByRole("group", { name: "Workspace mode" }));
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(home());
+    await screen.findByRole("region", { name: "Home" });
+
+    await user.click(modes().getByRole("button", { name: "Work" }));
+
+    // Home is one board in every mode: moving to Chat leaves the page up.
+    expect(await screen.findByRole("region", { name: "Home board" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Chat welcome" })).toBeNull();
+    expect(home()).toHaveAttribute("aria-current", "page");
+
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    expect(home()).not.toHaveAttribute("aria-current");
+  });
+
+  it("keeps Home open while the window moves between Work and Code", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(workHomeShellBootstrap())}
+      />,
+    );
+    const home = () => screen.getByRole("button", { name: "Home" });
+    const modes = () => within(screen.getByRole("group", { name: "Workspace mode" }));
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(home());
+    await screen.findByRole("region", { name: "Home" });
+
+    await user.click(modes().getByRole("button", { name: "Code" }));
+    await waitFor(() =>
+      expect(modes().getByRole("button", { name: "Code" })).toHaveAttribute("aria-current", "page"),
+    );
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+
+    await user.click(modes().getByRole("button", { name: "Work" }));
+    await waitFor(() =>
+      expect(modes().getByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page"),
+    );
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(home()).toHaveAttribute("aria-current", "page");
+  });
+
+  it("starts New thread from an open issue on Home, with the issue written in", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const issues = openIssueOnHome(url, init);
+        if (issues !== undefined) return issues;
+        const canvasResponse = canvasFetchPassthrough(url);
+        if (canvasResponse !== undefined) return canvasResponse;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    await user.click(
+      await screen.findByRole("button", { name: /Fix the flaky login test/ }, { timeout: 8_000 }),
+    );
+
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Work on octant/octant#42: Fix the flaky login test",
+    );
+  }, 15_000);
+
+  it("starts New thread on this computer from an issue on Home while a paired computer is chosen", async () => {
+    const user = userEvent.setup();
+    const studio = "studio";
+    // The window's paired-computer registry always lists this computer and
+    // wins over the host's own list, so the second computer comes from that
+    // list with the registry off; it is the one the picker last held. Its
+    // session is ready, so a Code draft opened while the picker holds it is
+    // that computer's start screen.
+    federationGate.off = true;
+    const ready = { hostId: studio, displayName: "Studio" };
+    federationGate.transports = {
+      list: () => [],
+      get: (hostId: string) =>
+        hostId === studio
+          ? {
+              ...ready,
+              kind: "remote",
+              origin: "https://studio.test:3773",
+              state: { kind: "ready", ...ready },
+              bridge: {},
+            }
+          : undefined,
+      remoteTransportFor: () => undefined,
+      subscribe: () => () => {},
+    };
+    window.localStorage.setItem(CREATE_HOST_LAST_HEALTHY_STORAGE_KEY, studio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const issues = openIssueOnHome(url, init);
+        if (issues !== undefined) return issues;
+        const canvasResponse = canvasFetchPassthrough(url);
+        if (canvasResponse !== undefined) return canvasResponse;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    const computers = {
+      list: vi.fn(async () => [
+        {
+          hostId: LOCAL_HOST_ID,
+          displayName: "This Mac",
+          health: "healthy" as const,
+          capabilities: ["chat", "work", "code"],
+        },
+        {
+          hostId: studio,
+          displayName: "Studio",
+          health: "healthy" as const,
+          capabilities: ["chat", "work", "code"],
+        },
+      ]),
+    };
+    render(
+      <App
+        hostClient={computers as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    // Code's start is a draft, so the paired computer's start screen holds it.
+    await screen.findByRole("region", { name: `New thread on ${studio}` });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    await user.click(
+      await screen.findByRole("button", { name: /Fix the flaky login test/ }, { timeout: 8_000 }),
+    );
+
+    // The issue is this computer's. With the paired computer left chosen, its
+    // start screen took the draft's place, and the issue waited for whichever
+    // draft opened next.
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Work on octant/octant#42: Fix the flaky login test",
+    );
+    expect(screen.queryByRole("region", { name: `New thread on ${studio}` })).toBeNull();
+    expect(screen.getByTestId("host-selector")).toHaveAttribute(
+      "data-host-id",
+      String(LOCAL_HOST_ID),
+    );
+  }, 15_000);
+
+  it("leaves Home for the thread a Recent work row opens", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
-    vi.mocked(codeApi.queryBoard).mockImplementation(async () => {
-      return {
-        version: 1,
-        query: { version: 1 },
-        generatedAt: "2026-07-21T12:00:00.000Z",
-        cards: [
-          {
-            threadId: codeThreadId,
-            projectId,
-            checkoutKind: "managed-worktree",
-            title: "Ai slop callouts",
-            status: "done",
-            executing: false,
-            worktree: { kind: "unavailable" },
-            changedFiles: { kind: "unavailable" },
-            linkedPullRequest: { kind: "none" },
-            checks: { freshness: { status: "empty" }, state: "unknown" },
-            lastMeaningfulActivityAt: "2026-07-21T11:00:00.000Z",
-          },
-        ],
-      } as unknown as CodeBoardView;
-    });
+    vi.mocked(codeApi.queryBoard).mockImplementation(
+      async () =>
+        ({
+          version: 1,
+          query: { version: 1 },
+          generatedAt: "2026-07-21T12:00:00.000Z",
+          cards: [
+            {
+              threadId: codeThreadId,
+              projectId,
+              checkoutKind: "managed-worktree",
+              title: "Controller foundation",
+              status: "done",
+              executing: false,
+              worktree: { kind: "unavailable" },
+              changedFiles: { kind: "unavailable" },
+              linkedPullRequest: { kind: "none" },
+              pullRequestSummaries: { items: [], hiddenCount: 0 },
+              checks: { freshness: { status: "empty" }, state: "unknown" },
+              lastMeaningfulActivityAt: "2026-07-21T11:00:00.000Z",
+            },
+          ],
+        }) as never,
+    );
     render(
       <App
         codeClient={codeApi}
@@ -5678,28 +6126,177 @@ describe("App", () => {
         shellClient={client(codeHomeShellBootstrap())}
       />,
     );
-
-    const shown = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
-    expect(within(shown).getByText("Ai slop callouts")).toBeVisible();
-
-    await user.click(composeButton("New thread"));
-
-    expect(
-      await screen.findByRole("heading", { name: "What are we building today?" }),
-    ).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current"),
+    await backFromLaunchHome(user);
+    await screen.findByRole("textbox", { name: "First message" });
+    // The window read the board on every Code navigation change for a list
+    // only Home shows; it reads it while Home is open.
+    vi.mocked(codeApi.queryBoard).mockClear();
+    await act(async () => {});
+    expect(codeApi.queryBoard).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const continuing = await screen.findByRole(
+      "region",
+      { name: "Recent work" },
+      { timeout: 4000 },
     );
-    const kept = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
-    expect(within(kept).getByText("Ai slop callouts")).toBeVisible();
+    expect(codeApi.queryBoard).toHaveBeenCalled();
+
+    // The tile stands while the board's answer is on its way.
+    await user.click(
+      await within(continuing).findByRole("button", { name: /Controller foundation/ }),
+    );
+
+    // Home covers the workspace: a thread opened under it was never seen.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    expect(
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+    ).toBeVisible();
   });
+
+  it("leaves Home for the Browser tab a thread's server opens beside the thread", async () => {
+    const user = userEvent.setup();
+    const listenerId = `lsn_${"1".padStart(32, "0")}`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/api/code/local-servers/commands")) {
+          const command = JSON.parse(String(init?.body ?? "{}")) as {
+            readonly kind: string;
+            readonly requestId: string;
+          };
+          const answer =
+            command.kind === "open-running-service"
+              ? {
+                  kind: "running-service-open-prepared",
+                  requestId: command.requestId,
+                  listenerId,
+                  target: {
+                    url: "http://127.0.0.1:5171/",
+                    allowedOrigin: "http://127.0.0.1:5171",
+                    acceptsLocalCertificate: false,
+                  },
+                }
+              : {
+                  kind: "running-services-listed",
+                  requestId: command.requestId,
+                  snapshot: {
+                    observedAt: "2026-07-21T12:00:00.000Z",
+                    services: [
+                      {
+                        listenerId,
+                        port: 5171,
+                        url: "http://127.0.0.1:5171/",
+                        processName: "node",
+                        framework: "vite",
+                        ownership: "octant-owned",
+                        health: "listening",
+                        openAvailable: true,
+                        stop: { status: "available", confirmationRequired: false },
+                        projectId,
+                        projectName: "Octant",
+                        thread: { threadId: codeThreadId, title: "Controller foundation" },
+                      },
+                    ],
+                  },
+                };
+          return Response.json(answer);
+        }
+        const canvasResponse = canvasFetchPassthrough(url);
+        if (canvasResponse !== undefined) return canvasResponse;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    const authority = {
+      hostId: "20000000-0000-4000-8000-000000000001",
+      mode: "code",
+      projectId,
+      rootId: "40000000-0000-4000-8000-000000000001",
+      providerInstanceId: "50000000-0000-4000-8000-000000000001",
+      extension: { kind: "core" },
+    };
+    const context = {
+      contextId: "60000000-0000-4000-8000-000000000001",
+      threadId: codeThreadId,
+      actionId: "70000000-0000-4000-8000-000000000001",
+      correlationId: "80000000-0000-4000-8000-000000000001",
+      authority,
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["http://127.0.0.1:5171"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+      state: "active",
+      createdAt: "2026-07-21T12:00:00.000Z",
+    };
+    const running = { status: "running", threadId: codeThreadId, context, evidence: [] };
+    const browser = {
+      resolve: vi.fn(async () => ({ threadId: codeThreadId, authority })),
+      create: vi.fn(async () => running),
+      inspect: vi.fn(async () => running),
+      inspectThread: vi.fn(async () => ({ status: "ready", threadId: codeThreadId, evidence: [] })),
+      releaseThread: vi.fn(async () => ({ status: "ready", threadId: codeThreadId, evidence: [] })),
+      act: vi.fn(async () => running),
+      cancel: vi.fn(async () => running),
+      stop: vi.fn(async () => running),
+    };
+    // A Browser tab belongs to a Code workspace bound to a Project's root.
+    const initial = codeShellBootstrap();
+    const bound = {
+      ...initial.workspace,
+      contextByMode: {
+        ...initial.workspace.contextByMode,
+        code: {
+          ...initial.workspace.contextByMode.code,
+          projectId,
+          boundRoot: "/Users/example/Dev/Repos/octant",
+        },
+      },
+    } as typeof initial.workspace;
+    render(
+      <App
+        browserAutomationClient={browser as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({
+          ...initial,
+          // Local servers is not on Octant's default board; the person placed it.
+          settings: {
+            ...initial.settings,
+            homeCards: {
+              order: [],
+              visibility: [],
+              board: [{ id: "running-services", size: "wide" }],
+            },
+          },
+          workspace: bound,
+          workspaceVersion: bound.version,
+        })}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    await user.click(
+      await screen.findByRole("button", { name: "Open vite on port 5171" }, { timeout: 8_000 }),
+    );
+
+    // The tab opens in a split of the workspace Home covers, so Home makes way.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    expect(browser.create).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("region", { name: /^Workspace pane: Browser/ })).toBeVisible();
+  }, 15_000);
 
   it.each([
     ["Chat", chatShellBootstrap, "New chat"],
     ["Work", workHomeShellBootstrap, "New thread"],
     ["Code", codeHomeShellBootstrap, "New thread"],
   ] as const)(
-    "keeps the %s question and composer in the same column when New task opens from home",
+    "keeps the %s question and composer in the same column when New thread opens over the mode's start",
     async (_mode, bootstrapFor, compose) => {
       const user = userEvent.setup();
       render(
@@ -5721,18 +6318,18 @@ describe("App", () => {
           .map((child) => child.className.split(" ")[0]);
       };
       await screen.findByRole("textbox", { name: "First message" });
-      const onHome = columnHead();
-      expect(onHome).toEqual(["welcome__heading", "composer-stack"]);
+      const onStart = columnHead();
+      expect(onStart).toEqual(["welcome__heading", "composer-stack"]);
 
       await user.click(await findComposeButton(compose));
       await waitFor(() =>
         expect(screen.getByRole("region", { name: /Workspace pane: New / })).toBeVisible(),
       );
-      expect(columnHead()).toEqual(onHome);
+      expect(columnHead()).toEqual(onStart);
     },
   );
 
-  it("lands Code on Code Home again after a New task draft is left empty", async () => {
+  it("keeps New thread's unsent text under Home and brings it back with Back", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -5743,23 +6340,26 @@ describe("App", () => {
         shellClient={client(codeHomeShellBootstrap())}
       />,
     );
-    const modes = () => within(screen.getByRole("group", { name: "Workspace mode" }));
 
-    // A Code draft is Code Home's page with a draft in its composer, so the
-    // rail's Home mark is what tells the two apart.
-    const home = () => screen.getByRole("button", { name: "Home" });
-    await screen.findByRole("button", { name: "Customize" });
-    await user.click(composeButton("New thread"));
-    await waitFor(() => expect(home()).not.toHaveAttribute("aria-current"));
+    await user.click(await findComposeButton("New thread"));
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Half a thought",
+    );
 
-    await user.click(modes().getByRole("button", { name: "Work" }));
-    await user.click(modes().getByRole("button", { name: "Code" }));
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const page = await screen.findByRole("region", { name: "Home" });
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
-    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
+    await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
+
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Half a thought",
+    );
+    expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
-  it("brings Code Home back from a New task draft and the Inbox, keeping the unsent text", async () => {
+  it("lands focus on Home when the chord opens it from the composer, and gives it back with Back", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -5770,28 +6370,48 @@ describe("App", () => {
         shellClient={client(codeHomeShellBootstrap())}
       />,
     );
-
-    await screen.findByRole("button", { name: "Customize" });
-    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    await user.click(composeButton("New thread"));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current"),
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Half a thought",
     );
-    // The draft keeps Code Home's list under its composer.
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
-    await user.type(screen.getByRole("textbox", { name: "First message" }), "Half a thought");
 
+    // The composer sits in the workspace Home hides, so focus left with it.
+    await user.keyboard("{Control>}{Shift>}H{/Shift}{/Control}");
+    const page = await screen.findByRole("region", { name: "Home" });
+    await waitFor(() =>
+      expect(within(page).getByRole("heading", { level: 1, name: "Home" })).toHaveFocus(),
+    );
+
+    await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
+
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(composer).toHaveValue("Half a thought");
+  });
+
+  it("gives focus back to the composer with Back when Home was opened from the rail with the pointer", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Half a thought");
+
+    // A press on the rail's Home moves focus to the rail before Home opens,
+    // so what had focus in the workspace is no longer what has it then.
     await user.click(screen.getByRole("button", { name: "Home" }));
+    const page = await screen.findByRole("region", { name: "Home" });
+    await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
 
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Half a thought");
-    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
-
-    await user.click(screen.getByRole("button", { name: /^Inbox/ }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Customize" })).toBeNull());
-    await user.click(screen.getByRole("button", { name: "Home" }));
-
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus(),
+    );
   });
 
   it("keeps the draft composer's chosen Project after a visit to Settings", async () => {
@@ -5887,69 +6507,9 @@ describe("App", () => {
           return () => undefined;
         }),
       };
-      // A failing check on the person's own pull request, so the start screen
-      // offers Start a fix and the draft is handed that pull request's branch.
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL) => {
-          const url = typeof input === "string" ? input : input.toString();
-          if (url.endsWith("/api/github/authentication")) {
-            return new Response(
-              JSON.stringify({
-                state: "ready",
-                account: { login: "ada", gitProtocol: "https", scopes: [] },
-                capabilities: [{ kind: "pull-requests-read", available: true }],
-              }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            );
-          }
-          return canvasFetchPassthrough(url) ?? new Response("not found", { status: 404 });
-        }),
-      );
-      const codeApi = codesRecordingCreates();
-      vi.mocked(codeApi.queryProjectPullRequests).mockResolvedValue(
-        decodeCodeProjectPullRequestView({
-          version: 1,
-          query: { version: 1 },
-          projects: [
-            {
-              kind: "connected",
-              projectId,
-              projectName: "Octant",
-              repositoryOwner: "octant",
-              repositoryName: "octant",
-            },
-          ],
-          rows: [
-            {
-              projectId,
-              projectName: "Octant",
-              repositoryOwner: "octant",
-              repositoryName: "octant",
-              number: 12,
-              title: "List active pull requests",
-              draft: false,
-              state: "open",
-              mergeability: "mergeable",
-              author: "ada",
-              baseBranch: "main",
-              headBranch: "feature/handed-by-start-a-fix",
-              updatedAt: "2026-08-22T07:00:00.000Z",
-              checks: "failing",
-              review: "pending",
-              linkedThreads: [],
-              failingChecks: [{ name: "web tests", completedAt: "2026-08-22T07:40:00.000Z" }],
-            },
-          ],
-          repositoriesTruncated: false,
-          pullRequestsTruncated: false,
-          freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
-          generatedAt: "2026-08-22T08:00:00.000Z",
-        }),
-      );
       render(
         <App
-          codeClient={codeApi}
+          codeClient={codesRecordingCreates()}
           hostBridge={hostBridge}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5958,21 +6518,11 @@ describe("App", () => {
           shellClient={client(codeHomeShellBootstrap())}
         />,
       );
+      await backFromLaunchHome(user);
 
-      const ciFailures = await screen.findByRole("region", { name: "CI failures" });
-      await user.click(
-        await within(ciFailures).findByRole("button", {
-          name: "Start a fix for web tests on octant#12",
-        }),
-      );
-      // The handed branch is the draft's base branch, named in the Where
-      // chip's panel.
-      await user.click(await screen.findByRole("button", { name: /^Where this thread works:/ }));
-      expect(await screen.findByText("feature/handed-by-start-a-fix")).toBeVisible();
-      await user.keyboard("{Escape}");
       await user.type(
         await screen.findByRole("textbox", { name: "First message" }),
-        " Left over from an earlier task",
+        "Left over from an earlier task",
       );
       if (entry === "command palette") {
         await user.keyboard("{Control>}k{/Control}");
@@ -5992,9 +6542,8 @@ describe("App", () => {
       await waitFor(() =>
         expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
       );
-      expect(screen.queryByText("feature/handed-by-start-a-fix")).toBeNull();
-      // The clean draft is Code Home's page again, list and all.
-      expect(await screen.findByRole("region", { name: "CI failures" })).toBeVisible();
+      // A draft of its own, not the start's composer emptied in place, and not Home.
+      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     },
   );
 
@@ -7094,12 +7643,14 @@ describe("App", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Loading Octant workspace");
       expect(usable()).toHaveLength(0);
       await act(async () => shell.resolve(value));
-      const composer = await screen.findByRole("textbox", { name: "First message" });
-      expect(composer).toBeEnabled();
-      vi.spyOn(composer, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 80, 20));
+      // The window puts back no thread and the host has one, so it opens on
+      // Home, and Home's own control is the one a person can use first.
+      const customize = await screen.findByRole("button", { name: "Customize Home" });
+      expect(customize).toBeEnabled();
+      vi.spyOn(customize, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 28, 28));
       await act(painted);
       expect(usable()).toHaveLength(0);
-      hit.mockReturnValue(composer);
+      hit.mockReturnValue(customize);
       await waitFor(() => expect(usable()).toHaveLength(1));
     } finally {
       view.unmount();
