@@ -1,7 +1,7 @@
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel } from "./CanvasExportPanel";
@@ -72,6 +72,18 @@ describe("CanvasExportPanel", () => {
     expect(onDecide).not.toHaveBeenCalled();
     expect(await screen.findByText("Export to Reading copy")).toBeInTheDocument();
     expect(screen.getByTestId("canvas-export-payload")).toHaveTextContent("# Launch plan");
+    // The ask reads as every other: its kind first, and the way out before
+    // the answer that sends, which is last and in the ink.
+    const ask = screen.getByRole("group", { name: "Approve export" });
+    expect(within(ask).getByText("Permission")).toBeVisible();
+    expect(
+      within(ask)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Don't export", "outline"],
+      ["Approve export", "solid"],
+    ]);
   });
 
   it("shows each image a share document sends beside its text before anything is sent", async () => {

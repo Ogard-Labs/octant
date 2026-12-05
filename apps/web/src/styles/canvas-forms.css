@@ -218,3 +218,11 @@
 .octant-dialog__popup:has(> .canvas-export) {
   padding: var(--oct-space-4);
 }
+
+/* The approval is the family's head, question and answers standing on the
+   dialog's own surface rather than a floating card: the dialog already holds
+   it in from its edges, so the parts keep no side inset of their own and line
+   up with the dialog's title. */
+.canvas-export__ask > :is(.ask-card__head, .ask-card__body, .ask-card__foot) {
+  padding-inline: 0;
+}

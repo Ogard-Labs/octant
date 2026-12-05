@@ -1808,8 +1808,15 @@ describe("WorkspaceView subagent tray", () => {
   });
 });
 
+/** A card that asks stands in the stack above the composer, never inside it. */
+function expectAskAboveComposer(card: HTMLElement) {
+  expect(card).toBeVisible();
+  expect(card.closest(".ask-stack")).not.toBeNull();
+  expect(card.closest(".composer")).toBeNull();
+}
+
 describe("WorkspaceView coordinator composer", () => {
-  it("lists a worker's approval in its coordinator's composer and opens that worker", async () => {
+  it("lists a worker's approval above its coordinator's composer and opens that worker", async () => {
     const user = userEvent.setup();
     const workerId = "40000000-0000-4000-8000-0000000000aa";
     const base = propsFor(codeTab("code-overview", "Release coordinator"));
@@ -1863,11 +1870,11 @@ describe("WorkspaceView coordinator composer", () => {
       />,
     );
     const region = await screen.findByRole(
-      "region",
+      "group",
       { name: "Worker requests" },
       { timeout: 5_000 },
     );
-    expect(region.closest(".composer")).not.toBeNull();
+    expectAskAboveComposer(region);
     expect(region).toHaveTextContent("Fix the parser");
     expect(region).toHaveTextContent("Run: bun run test");
     await user.click(within(region).getByRole("button", { name: "Open worker" }));
@@ -1925,7 +1932,7 @@ describe("WorkspaceView agent approval card", () => {
     } as never;
   }
 
-  it("shows a Code thread's own pending approval in its composer and decides it there", async () => {
+  it("shows a Code thread's own pending approval above its composer and decides it there", async () => {
     const client = harnessClient([approval]);
     render(
       <WorkspaceView
@@ -1934,11 +1941,11 @@ describe("WorkspaceView agent approval card", () => {
       />,
     );
     const card = await screen.findByRole(
-      "region",
+      "group",
       { name: "Approval requested" },
       { timeout: 5_000 },
     );
-    expect(card.closest(".composer")).not.toBeNull();
+    expectAskAboveComposer(card);
     await userEvent.click(within(card).getByRole("button", { name: "Allow" }));
     await waitFor(() =>
       expect((client as { decideApproval: unknown }).decideApproval).toHaveBeenCalledWith(
@@ -1959,7 +1966,7 @@ describe("WorkspaceView agent approval card", () => {
     await waitFor(() => expect((client as { session: unknown }).session).toHaveBeenCalled(), {
       timeout: 5_000,
     });
-    expect(screen.queryByRole("region", { name: "Approval requested" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Approval requested" })).not.toBeInTheDocument();
   });
 });
 
@@ -2046,7 +2053,7 @@ describe("WorkspaceView agent question card", () => {
     );
   }
 
-  it("reads an opened Work thread's harness session once for every card beside its composer", async () => {
+  it("reads an opened Work thread's harness session once for the cards above its composer and the notes in it", async () => {
     const client = harnessClient("work", ids.thread, false);
     renderWorkThread(client);
     await waitFor(() => expect(document.querySelector(".composer")).not.toBeNull(), {
@@ -2058,7 +2065,7 @@ describe("WorkspaceView agent question card", () => {
     expect(client.session).toHaveBeenCalledExactlyOnceWith(ids.thread);
   });
 
-  it("shows a Work thread's own pending question in its composer and answers it there", async () => {
+  it("shows a Work thread's own pending question above its composer and answers it there", async () => {
     const client = harnessClient("work", ids.thread);
     renderWorkThread(client);
     const card = await screen.findByRole(
@@ -2066,7 +2073,7 @@ describe("WorkspaceView agent question card", () => {
       { name: "Provider question" },
       { timeout: 5_000 },
     );
-    expect(card.closest(".composer")).not.toBeNull();
+    expectAskAboveComposer(card);
     await userEvent.click(within(card).getByRole("radio", { name: "Q4" }));
     await userEvent.click(within(card).getByRole("button", { name: "Submit" }));
     await waitFor(() =>

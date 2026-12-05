@@ -88,7 +88,7 @@ describe("ExtensionToolApprovalPrompt", () => {
       expect(extensionClient.snapshot).not.toHaveBeenCalled();
     },
   );
-  it("sends a Google-provided approval as the vendor choice", async () => {
+  it("sends a Google-provided approval as the vendor choice, with declining first and allowing once last", async () => {
     const user = userEvent.setup();
     const extensionClient = client([
       approval({
@@ -108,7 +108,20 @@ describe("ExtensionToolApprovalPrompt", () => {
     renderPrompt(extensionClient);
     const card = await screen.findByRole("group", { name: "Extension tool approval" });
     expect(card).toHaveTextContent("Google Workspace is asking for confirmation");
-    expect(card).toHaveTextContent("To named recipients on the workspace account");
+    expect(within(card).getByRole("group", { name: "The call it asks about" })).toHaveTextContent(
+      "To named recipients on the workspace account",
+    );
+    // Google lists allowing once before its standing choice; the card sets
+    // them as a dialog does whatever order Google sent.
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Decline", "outline"],
+      ["Always allow for these recipients", "ghost"],
+      ["Allow once", "solid"],
+    ]);
     await user.click(
       within(card).getByRole("button", { name: "Always allow for these recipients" }),
     );
@@ -165,6 +178,9 @@ describe("ExtensionToolApprovalPrompt", () => {
     await waitFor(() => expect(card).toHaveTextContent("Project files"));
     expect(card).toHaveTextContent("read_file");
     expect(card).toHaveTextContent("files");
+    expect(within(card).getByRole("group", { name: "The call it asks about" })).toHaveTextContent(
+      '{"path":"README.md"}',
+    );
   });
 
   it("still names the server and tool when the plugin's name cannot be read", async () => {

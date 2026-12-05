@@ -239,10 +239,12 @@ figures, in the interface face with tabular digits (only paths are mono), and a
 side with no lines is left out rather than shown as "−0", here, on the receipt
 and in Review. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card, inside the turn 12px
 under the files card and before the turn's actions (drawn after the turn's row
-it sat about 70px lower, past the hidden actions and the row gap), showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card above the composer, one of the family
-whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
-a header tile naming the subject, the question, the reason, the call in a quiet
-well, and the answers at the trailing edge. A provider approval reads as a plain
+it sat about 70px lower, past the hidden actions and the row gap), showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card in the stack above the composer, one of
+the family whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
+a head naming the kind of ask (Permission, Question, Input, Sign-in, Proposal)
+and, when several wait, the card's place ("2 of 3"), then the question, the
+reason, the call in a quiet well, and a foot with the answers at its end. A
+provider approval reads as a plain
 question: the agent's ask, one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
 "This thread edits files on its own and asks before it runs commands."), the
@@ -251,15 +253,23 @@ line or the file's checkout-relative path, redacted and bounded to one line
 by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
-all, and the answers under them in one row at the trailing edge in a dialog's
-order: Deny, Remember for this Project, and Allow once last as the default
-button (maintainer request, 2026-11-29). The tile shows the gated call's kind
-with its tool row's glyph (a terminal for a command, a pencil for a file
-edit, a globe for the web), and a shield when the ask names no call. The well never shows the row's
+all, and the answers in the foot at the trailing edge in a dialog's
+order: Deny with an edge, Remember for this Project quiet when the ask can be
+remembered, and Allow once last in the ink (Approve when it cannot be
+remembered). The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
 waits) and never guesses from a neighbouring row: a call whose start named
 nothing, a journal written before the host kept the argument, and a Work
-approval, which names no call, ask without a well. Follow-up composers use one compact
+approval, which names no call, ask without a well. The same stack holds every
+other card that asks on the thread, in one order: the provider's approvals and
+questions, then Browser asks, sign-ins, tool approvals, proposals and offers,
+then what the pane adds: a harness lead's own approval and a Work lead's own
+question, a coordinator's workers' requests, and the thread's children's
+requests. Nothing that asks is drawn inside the composer or in the
+conversation (maintainer decision, 2026-12-03); a server's sign-in notice asks
+nothing and stands beside the stack as a notice. A card never takes focus
+when it appears. In Work, a window that may read a request but not answer it
+shows its card with no answers. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. Feedback above the toolbar
 appears only when it has content; empty feedback consumes no space. A held
 message queue says why in one quiet line above the box, ending in **Resume
@@ -762,7 +772,11 @@ A thread's subagents sit in a card attached above the composer's message
 surface, edge to edge with it so the two read as one stack. The card
 participates in normal layout so expansion cannot cover the preceding task list
 or transcript. Cross-context notices share the same flow;
-they never hide failed children or results needing review. The card starts
+they never hide failed children or results needing review. The card asks
+nothing: a child's waiting approval or question is a card in the stack above
+the composer, one at a time with a choice between them when several wait,
+naming the child's task, provider and model with **Open child** and the
+child's connection and folder (on an approval, at the foot's start). The card starts
 collapsed and remembers the viewer's fold choice. Its head names every state
 the children are in as counts of that state ("1 failed · 1 to review · 1
 working · 2 done"), attention states first, with no unexplained total. A result
@@ -1286,6 +1300,50 @@ scrolls within the bounded popup at narrow or short viewport sizes.
 Model choices and settings wait for an asynchronous model change to finish before
 accepting another edit, so the next configuration choice uses the confirmed pairing.
 
+## Mode menu
+
+The mode control in the row under the box is one icon per mode, and Full
+access alone adds its word, in the warning ink. Its name and tooltip say the
+mode and what it does, and that a wider mode applies from the next message
+while a running turn keeps a narrower one. Its menu opens above the button at
+the foot of a thread and below it on a start screen, its end on the button's
+end, so it opens over the composer it belongs to; it is as wide as its longest
+line and never wider than that composer. The menu reads, from the top
+([DESIGN.md: Menus](../../DESIGN.md#menus)):
+
+- An **Approvals** caption, then one choice row per mode in picker order, its
+  name and then what it does on the same line, with a check on the chosen one:
+  **Auto · Recommended** ("The provider's reviewer approves each action." or
+  "Octant Shield approves, and asks when unsure."), **Ask first** ("Asks
+  before commands and edits"), **Accept edits** ("Edits freely, asks before
+  commands"), **Plan** ("Read-only: no commands or edits") and **Full access**
+  ("No sandbox or prompts, still recorded"). A mode the thread cannot use stays
+  listed and disabled, with its reason in place of its line (Auto where no
+  reviewer can run, a level the host's platform refuses). On Windows a level
+  below Full access adds the line that the provider's own approvals decide. The
+  modes offered, their order and which are enabled are the thread's, as before:
+  a coordinator proposal caps them at the level it requested.
+- Under a rule, **Strict** as a switch row (**Legacy sandbox** for a retained
+  legacy choice), with one line saying where the thread's value comes from, as
+  the host reports it: "Set for this thread", "From this Project", "From
+  Settings" or "Off by default", and "On from your next message" or "Off from
+  your next message" while a running turn keeps the value it started with.
+  Until the host has said, the line reads "Octant's own limits on top of the
+  provider's." A refusal (a provider that cannot run under Strict, a Windows
+  case phase 1 does not admit) takes the line instead, and the switch cannot be
+  turned on there; turning an inherited Strict off is always allowed. The
+  switch writes on or off for the thread.
+- Then plain rows: **Use Project's Strict preference**, which returns the
+  thread to the inherited value, shown while the thread sets its own (and
+  while the host has not yet said where the value comes from); **Use Strict protections instead of the legacy
+  sandbox** with a legacy choice; **Configure protections…** where the window
+  offers the panel; and, for a thread started under a profile, the caption
+  "Started under" the profile.
+
+A pick is the thread's mode from then on; the first Full access pick shows the
+one-time warning, and the host journals the choice and decides what it may do.
+First run describes each mode in the same words.
+
 ## Context meter
 
 The context meter is a circular composer control, not a dock tab: a 16px
@@ -1631,14 +1689,14 @@ and the phone do not draw the row yet.
 ## Plan-mode asks
 
 When a Work or Code thread's agent asks to plan first, the pending request
-reads
-**Plan first**: the agent's sentence, then "This turn ends; the next one
-runs in Plan, read-only.", with **Switch to Plan** and **Keep working**.
-When it asks to leave Plan, the request reads **Approve the plan**: the
-plan in a bordered monospace block under the sentence, keyboard-focusable
-and scrolling inside the card past 18rem so the buttons stay in reach, then
-"This turn ends; the next one runs at" the level it returns to, with
-**Approve plan ·** that level and **Keep planning**. The rules are in
+is a Permission card in the stack above the composer, named **Plan first**:
+the agent's sentence, then "This turn ends; the next one runs in Plan,
+read-only.", with **Keep working** first and **Switch to Plan** last. When it
+asks to leave Plan, the card is named **Approve the plan**: the plan in the
+card's quiet monospace well under the sentence, keyboard-focusable and
+scrolling inside the card past 18rem so the answers stay in reach, then "This
+turn ends; the next one runs at" the level it returns to, with **Keep
+planning** first and **Approve plan ·** that level last. The rules are in
 [Provider runtimes](provider-runtimes.md#plan-mode-as-level-changes).
 
 The phone draws the same block on a Work thread's screen, above the
@@ -1702,33 +1760,40 @@ ellipsis at a narrow width, whole on hover), and **Copy**. The rules are in
 
 ## Credential requests
 
-A one-use credential request appears inline at the end of the Code conversation.
-It uses a compact rounded card with a small lock mark, the credential label,
-visible destination and one-use scope, followed by one short explanation and a
-masked input. A keyboard-accessible reveal control returns to masked on submit.
-The footer has a quiet privacy disclosure and right-aligned Decline and primary
-action controls, using the shared native-density recipes. At narrow pane widths
-the actions wrap beneath the disclosure, even in a wide application window.
+A one-use credential request is a Sign-in card in the stack above the Code
+thread's composer ([Cards above the composer](../../DESIGN.md#cards-above-the-composer)):
+the credential label as its question with the reason beside it, the visible
+destination and "One use" on a line under them, a quiet control that switches
+between a pasted token and a 1Password field reference, and a masked input. A
+keyboard-accessible reveal control returns to masked on submit. The foot has the
+quiet privacy disclosure, "Not saved or added to chat", at its start and
+**Decline** then the host's action, in the ink, at its end. At narrow pane widths
+the answers wrap beneath the disclosure, even in a wide application window.
 Submitting once authorizes only the displayed operation; no second confirmation
 repeats it. There is no remember checkbox. Enter in the credential field submits
 this bounded integration request, except during text composition. The input
 clears on submission, decline or cancellation. Accepted submissions stay disabled
 until the host publishes an outcome; busy labels do not resize the action.
-An uncertain response never resends automatically. Host-settled requests collapse
-to a quiet status row; an unavailable status disables entry rather than trusting
-a stale card.
+An uncertain response never resends automatically. A request the host settles
+leaves the stack, and one quiet line with its outcome ("Request completed · Token
+not saved", "Declined", "Request expired") stays at the end of the conversation.
+While the host cannot be reached no card is offered, rather than a stale one, and
+the end of the conversation says the status is unavailable and Octant is
+reconnecting.
 The card is not an administrator-password dialog and is not a saved sign-in.
 
 ### Secret cards
 
-A request for a [thread secret](credentials.md#thread-secrets) appears inline
-at the end of a Code or Work conversation as a compact rounded card: its title and
-reason; where the agent named a setup page, a button named **Open** and the page's
-host, with its whole address under it in monospace; one row of the source picker,
-the input with its show button, and **Save securely**; then a quiet line with a
-shield that says what can read the secret and for how long, the **Keep for** picker
-and **Decline**. With several fields their labelled inputs are stacked and Save
-securely moves to the footer. An account password adds a warning that it unlocks
+A request for a [thread secret](credentials.md#thread-secrets) is a Sign-in card
+in the stack above a Code or Work thread's composer
+([Cards above the composer](../../DESIGN.md#cards-above-the-composer)): its title
+as the question with its reason; where the agent named a setup page, an outline
+button named **Open** and the page's host, with its whole address under it in
+monospace; then one row of the source picker and the input with its show button,
+or with several fields their labelled inputs stacked. The foot holds, at its
+start, a quiet line with a shield that says what can read the secret and for how
+long, and the **Keep for** picker; at its end **Decline**, then **Save securely**
+in the ink, never inside a field's row. An account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
 picker shows only where there is a choice: a value, a 1Password item or a
 remembered secret of the same name. A 1Password source takes a typed `op://`
@@ -1746,9 +1811,10 @@ is kept exactly and shown as their number, with a control to clear it; one longe
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
 says so, and nothing is sent twice. A value too short to hide, if a command prints
 it, says so before it is sent. A refusal stays on the open card with what to do.
-An answered card becomes one quiet row with its title and **Saved securely** or
-**Declined**, until its turn ends. At narrow widths the row and the footer wrap.
-A card never times out. The phone's card has the same parts in the phone's own
+An answered card leaves the stack, and one quiet line with its title and **Saved
+securely** or **Declined** stays at the end of the conversation until its turn
+ends. A narrow card gives the answers a row of their own under the privacy line,
+and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
 and offers no 1Password. A paired browser, and the desktop app viewing another
 computer, show this card in that computer's Code and Work threads to a session
@@ -1761,7 +1827,9 @@ computer does not answer, the card says Octant is reconnecting to it.
 
 Native Code approvals use a compact 216px surface above the composer, with a
 scrollable action and scope description, collapsible authority details, and a
-fixed Cancel/Allow row. Duration remains in the host description; the button
+fixed Cancel/Allow row. It is the desktop main process's own view over the
+window, not one of the renderer's cards in the stack above the composer, and it
+keeps its own anatomy below. Duration remains in the host description; the button
 does not imply a one-shot grant when the action grants access for the session.
 Enter never implicitly grants access.
 The isolated host document draws the same compact notice anatomy (semantic
@@ -1787,8 +1855,9 @@ action when available, as one of the composer's notice cards above the box. A no
 the person acts is a card too; only a state its surface marks as passing is the
 quiet line.
 A notice card is a card above the composer, as wide as the box and 8px above
-it: the float fill and corner, a faint hairline, a 16px tone icon on the
-family's 28px tile tinted with its tone as its only colour, the message in the
+it; it asks nothing, so it stands outside the stack of cards that ask: the float
+fill and corner, a faint hairline, a 16px tone icon on a 28px tile tinted with
+its tone as its only colour, the message in the
 primary ink with a second part (a reset time) in the secondary ink, a small
 secondary action at the trailing edge, and a fade and a 4px rise on entry (none
 under reduced motion). Its look is [DESIGN.md: OctantAlert](../../DESIGN.md#octantalert)

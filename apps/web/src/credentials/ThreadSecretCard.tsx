@@ -17,8 +17,14 @@ import type {
 } from "@octant/contracts/thread-secrets";
 import type { ThreadSecretReply } from "@octant/client-runtime/thread-secrets-client";
 import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
-import { OctantAlert } from "../ui/base/OctantAlert";
-import { octantButtonClassName, OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import {
+  AskAnswer,
+  AskCardHead,
+  AskCardQuestion,
+  useAskPlace,
+  AskCardError,
+} from "../ui/base/OctantApprovalCard";
+import { octantButtonClassName, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -80,6 +86,11 @@ const TOO_LONG = "That is longer than 4,096 characters, so none of it was pasted
 const UNKNOWN_OUTCOME =
   "The result is not known. What you entered was cleared and is not sent again.";
 
+/** A request the person can still answer; any other has ended and is only recorded. */
+export function isWaitingSecret(card: Card): boolean {
+  return card.state === "pending" || card.state === "saving";
+}
+
 /**
  * Asks the person for a secret. What is typed stays in this card until it is
  * sent to the host, and is in no state, storage or message but that one.
@@ -89,10 +100,16 @@ export function ThreadSecretCard(props: {
   readonly answer: (answer: ThreadSecretAnswer) => Promise<ThreadSecretReply>;
   /** Absent where this window cannot list the linked store. */
   readonly browse?: BrowseSecretItems | undefined;
+  /** Said in the card while its host cannot be reached, so an answer may not arrive. */
+  readonly reconnecting?: string | undefined;
 }) {
   const { card } = props;
-  if (card.state === "pending" || card.state === "saving")
-    return <PendingCard key={card.id} {...props} />;
+  if (isWaitingSecret(card)) return <PendingCard key={card.id} {...props} />;
+  return <ThreadSecretResult card={card} />;
+}
+
+/** What became of an answered request: one quiet row the conversation keeps until its turn ends. */
+export function ThreadSecretResult({ card }: { readonly card: Card }) {
   const saved = card.state === "saved";
   return (
     <div className="thread-secret-result" role="status" data-state={card.state}>
@@ -105,8 +122,15 @@ export function ThreadSecretCard(props: {
   );
 }
 
-function PendingCard({ card, answer, browse }: Parameters<typeof ThreadSecretCard>[0]) {
+function PendingCard({
+  card,
+  answer,
+  browse,
+  reconnecting,
+}: Parameters<typeof ThreadSecretCard>[0]) {
   const id = useId();
+  const root = useRef<HTMLFormElement>(null);
+  const place = useAskPlace(root);
   const multiple = card.fields.length > 1 || card.fields[0]?.name !== card.name;
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const [lifetime, setLifetime] = useState(card.defaultLifetime);
@@ -202,75 +226,69 @@ function PendingCard({ card, answer, browse }: Parameters<typeof ThreadSecretCar
       browse={browse}
       onChange={(next) => set(field, next)}
       onProblem={setError}
-      action={
-        multiple ? null : (
-          <OctantButton type="submit" disabled={busy || !complete} aria-busy={busy}>
-            Save securely
-          </OctantButton>
-        )
-      }
     />
   ));
   const link = card.url === undefined ? undefined : new URL(card.url);
 
+  // A sign-in on the one card every ask is drawn on. Its root is the form, so
+  // Enter in a field saves; the answers stand at the foot's end, the way out
+  // first and Save securely last, never inside a field's row.
   return (
     <form
+      ref={root}
       noValidate
-      className="thread-secret-card"
+      className="ask-card thread-secret-card"
+      data-ask-kind="sign-in"
       aria-labelledby={`${id}-title`}
       autoComplete="off"
       onSubmit={onSubmit}
       onClick={onClick}
     >
-      <div className="thread-secret-card__heading">
-        {multiple ? (
-          <p id={`${id}-title`} className="thread-secret-card__title">
-            {card.label}
-          </p>
-        ) : (
-          <label id={`${id}-title`} htmlFor={`${id}-0`} className="thread-secret-card__title">
-            {card.label}
-          </label>
+      <AskCardHead kind="sign-in" place={place} />
+      <div className="ask-card__body">
+        <AskCardQuestion
+          question={multiple ? card.label : <label htmlFor={`${id}-0`}>{card.label}</label>}
+          questionId={`${id}-title`}
+          reason={card.reason}
+        />
+        {link === undefined ? null : (
+          <div className="thread-secret-card__link">
+            <a
+              className={octantButtonClassName({ variant: "outline", size: "sm" })}
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open {link.host}
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+            <p className="thread-secret-card__address">{link.href}</p>
+          </div>
         )}
-        <p className="thread-secret-card__reason">{card.reason}</p>
+        {multiple ? <div className="thread-secret-card__fields">{fields}</div> : fields}
+        {card.kind === "account-password" ? (
+          <p className="thread-secret-card__warning">
+            An account password unlocks this whole computer, not only what the agent asked for.
+            Octant cannot fill in a system dialog: type it into a system dialog yourself.
+          </p>
+        ) : null}
+        {tooPlain ? (
+          <p className="thread-secret-card__note">
+            Too short to hide if a command prints it. A longer value is hidden.
+          </p>
+        ) : null}
+        {reconnecting === undefined ? null : (
+          <p className="thread-secret-card__note" role="status">
+            {reconnecting}
+          </p>
+        )}
       </div>
-      {link === undefined ? null : (
-        <div className="thread-secret-card__link">
-          <a
-            className={octantButtonClassName({ variant: "outline", size: "sm" })}
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open {link.host}
-            <ExternalLink size={12} aria-hidden="true" />
-          </a>
-          <p className="thread-secret-card__address">{link.href}</p>
-        </div>
-      )}
-      {multiple ? <div className="thread-secret-card__fields">{fields}</div> : fields}
-      {card.kind === "account-password" ? (
-        <p className="thread-secret-card__warning">
-          An account password unlocks this whole computer, not only what the agent asked for. Octant
-          cannot fill in a system dialog: type it into a system dialog yourself.
-        </p>
-      ) : null}
-      {tooPlain ? (
-        <p className="thread-secret-card__note">
-          Too short to hide if a command prints it. A longer value is hidden.
-        </p>
-      ) : null}
-      {shownError === undefined ? null : (
-        <OctantAlert role="alert" tone="danger">
-          <p id={`${id}-error`}>{shownError}</p>
-        </OctantAlert>
-      )}
-      <div className="thread-secret-card__footer">
-        <p id={`${id}-privacy`} className="thread-secret-card__privacy">
-          <ShieldCheck size={14} aria-hidden="true" />
-          <span>{privacyNote(card, lifetime)}</span>
-        </p>
-        <div className="thread-secret-card__actions">
+      <div className="ask-card__foot">
+        <div className="ask-card__where thread-secret-card__where">
+          <p id={`${id}-privacy`} className="thread-secret-card__privacy">
+            <ShieldCheck size={14} aria-hidden="true" />
+            <span>{privacyNote(card, lifetime)}</span>
+          </p>
           <OctantSelectField
             aria-label="Keep for"
             className="thread-secret-card__lifetime"
@@ -282,22 +300,24 @@ function PendingCard({ card, answer, browse }: Parameters<typeof ThreadSecretCar
               if (next !== undefined) setLifetime(next);
             }}
           />
-          <OctantButton
-            type="button"
-            size="xs"
-            variant="ghost"
+        </div>
+        <div className="ask-card__answers">
+          <AskAnswer
             disabled={busy}
             onClick={() => void send({ id: card.id, action: "decline" })}
+            tone="way-out"
           >
             Decline
-          </OctantButton>
-          {multiple ? (
-            <OctantButton type="submit" disabled={busy || !complete} aria-busy={busy}>
-              Save securely
-            </OctantButton>
-          ) : null}
+          </AskAnswer>
+          <AskAnswer aria-busy={busy} disabled={busy || !complete} tone="proceed" type="submit">
+            Save securely
+          </AskAnswer>
         </div>
       </div>
+      {shownError === undefined ? null : (
+        // The card's own error line, which each field names as its description.
+        <AskCardError id={`${id}-error`}>{shownError}</AskCardError>
+      )}
     </form>
   );
 }
@@ -314,7 +334,6 @@ function SecretField(props: {
   readonly browse: BrowseSecretItems | undefined;
   readonly onChange: (next: Partial<Draft>) => void;
   readonly onProblem: (problem: string) => void;
-  readonly action: React.ReactNode;
 }) {
   const { card, field, draft, id } = props;
   const [revealed, setRevealed] = useState(false);
@@ -451,7 +470,6 @@ function SecretField(props: {
             ) : null}
           </div>
         )}
-        {props.action}
       </div>
       {draft.source === "onepassword" ? (
         <label className="thread-secret-card__fresh">

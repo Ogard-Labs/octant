@@ -1,6 +1,6 @@
 import { useQuestionnaireDraft, type QuestionnaireDraftIdentity } from "./questionnaireDrafts";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import {
+  createRef,
   useEffect,
   useId,
   useLayoutEffect,
@@ -12,9 +12,15 @@ import {
 import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import { OctantBadge } from "../ui/base/OctantBadge";
-import { ComposerCardHeader } from "../ui/base/OctantApprovalCard";
+import {
+  AskAnswer,
+  AskCardError,
+  AskCardHead,
+  AskCardQuestion,
+  useAskPlace,
+} from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
-import { CircleHelp, Rows2, Square } from "../ui/icons";
+import { Rows2, Square } from "../ui/icons";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -61,6 +67,8 @@ type Question = Questionnaire["questions"][number];
 type QuestionnaireLayout = "paged" | "all";
 
 const LAYOUT_STORAGE_KEY = "octant.questionnaire.layout.v1";
+/** The root of a card whose answers are sent: none, so it stands in no stack. */
+const ANSWERED = createRef<HTMLElement>();
 /** Where the sidebar becomes a drawer: a phone-width window. */
 const PHONE_WIDTH = "(max-width: 680px)";
 /** A stacked card taller than this share of the window steps instead. */
@@ -157,6 +165,9 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
   // Fields the person opened; a field with words in it stays open by itself.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const form = useRef<HTMLFormElement>(null);
+  // Once its answers are sent the card is their summary and no longer waits,
+  // so it leaves the stack's count rather than being counted while gone.
+  const place = useAskPlace(sent === undefined ? form : ANSWERED);
   const body = useRef<HTMLDivElement>(null);
   const focusAfterStep = useRef<number | undefined>(undefined);
   const [more, setMore] = useState<"above" | "below" | "both" | undefined>();
@@ -293,12 +304,22 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
     headers.length === questions.length &&
     props.prompt === headers.join(" · ");
   const title = titleListsHeaders ? `${questions.length} questions` : props.prompt;
-  const detail =
-    questions.length === 1
-      ? "Your input"
-      : paged
-        ? `${step + 1} of ${questions.length}`
-        : `${answeredCount} of ${questions.length} answered`;
+  // The head already names the card a question, so the line beside the title
+  // says where the set stands: the question shown when they come one at a
+  // time ("Question", so it is not read as the card's place in the stack),
+  // how many are answered when all are shown, or a lone question's short
+  // header, which its hidden legend already says aloud.
+  const loneHeader = titleIsQuestion ? questions[0]?.header : undefined;
+  const reason: ReactNode =
+    questions.length === 1 ? (
+      loneHeader === undefined ? undefined : (
+        <span aria-hidden="true">{loneHeader}</span>
+      )
+    ) : paged ? (
+      `Question ${step + 1} of ${questions.length}`
+    ) : (
+      `${answeredCount} of ${questions.length} answered`
+    );
   const onLastStep = !paged || step === questions.length - 1;
   const commentField =
     props.questionnaire.allowComment === false ? null : (
@@ -317,7 +338,8 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
   return (
     <form
       aria-label="Questionnaire"
-      className={`provider-question-card questionnaire composer-card${props.className === undefined ? "" : ` ${props.className}`}`}
+      className={`ask-card questionnaire${props.className === undefined ? "" : ` ${props.className}`}`}
+      data-ask-kind="question"
       data-layout={paged ? "paged" : "all"}
       noValidate
       onKeyDown={(event: KeyboardEvent<HTMLFormElement>) => {
@@ -333,207 +355,197 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       }}
       ref={form}
     >
-      <header className="questionnaire__heading">
-        <ComposerCardHeader
-          detail={
-            <>
-              <span className="questionnaire__eyebrow">{detail}</span>
-              {titleIsQuestion && questions[0]?.header !== undefined ? (
-                <span aria-hidden="true" className="questionnaire__header">
-                  {questions[0].header}
-                </span>
-              ) : null}
-            </>
-          }
-          icon={CircleHelp}
-          title={title}
-          titleClassName="provider-question-card__prompt questionnaire__title"
-        />
-        {switchable ? (
-          <OctantToggleGroup<QuestionnaireLayout>
-            aria-label="Show questions"
-            className="questionnaire__layout"
-            onValueChange={(value) => {
-              const next = value[0];
-              if (next !== undefined) chooseLayout(next);
-            }}
-            value={[paged ? "paged" : "all"]}
-          >
-            <OctantTooltip compact label="One at a time">
-              <OctantToggleGroupItem aria-label="One at a time" value="paged">
-                <Square size={14} />
-              </OctantToggleGroupItem>
-            </OctantTooltip>
-            <OctantTooltip compact label="All at once">
-              <OctantToggleGroupItem aria-label="All at once" value="all">
-                <Rows2 size={14} />
-              </OctantToggleGroupItem>
-            </OctantTooltip>
-          </OctantToggleGroup>
-        ) : null}
-      </header>
-      <p className="visually-hidden" role="status">
-        {announcement}
-      </p>
-      {/* The questions scroll inside the card, so its Send stays in view. */}
-      <div className="questionnaire__body" data-more={more} ref={body}>
-        {questions.map((question, index) => {
-          if (paged && index !== step) return null;
-          const answer = answerOf(question);
-          const written = answer?.customAnswer ?? "";
-          // A written answer that says something is the question's answer; the
-          // validator refuses one sent beside chosen options.
-          const writing = written.trim() !== "";
-          const selected = writing ? [] : (answer?.selectedOptionIds ?? []);
-          const max = question.maxSelections ?? question.options.length;
-          const single = question.selection === "single";
-          const choose = (selectedOptionIds: ReadonlyArray<string>) =>
-            update({ questionId: question.id, selectedOptionIds });
-          const optionText = (option: (typeof question.options)[number], optionIndex: number) => (
-            <>
-              <span className="questionnaire__option-text">
-                <span className="questionnaire__option-name">
-                  <span className="provider-question-card__option-label">{option.label}</span>
-                  {/* The space keeps the tag a separate word in the option's name; flex draws none. */}
-                  {option.recommended === true ? " " : null}
-                  {option.recommended === true ? (
-                    <OctantBadge className="questionnaire__recommended" variant="secondary">
-                      Recommended
-                    </OctantBadge>
-                  ) : null}
-                </span>
-                {option.description === undefined ? null : (
-                  <span className="provider-question-card__option-description questionnaire__option-description">
-                    {option.description}
-                  </span>
-                )}
-              </span>
-              {paged || questions.length === 1 ? <OptionKey index={optionIndex} /> : null}
-            </>
-          );
-          return (
-            <fieldset
-              className="questionnaire__question"
-              data-question-index={index}
-              disabled={busy}
-              key={question.id}
+      <AskCardHead kind="question" place={place} />
+      <div className="ask-card__body">
+        <div className="questionnaire__heading">
+          <AskCardQuestion question={title} {...(reason === undefined ? {} : { reason })} />
+          {switchable ? (
+            <OctantToggleGroup<QuestionnaireLayout>
+              aria-label="Show questions"
+              className="questionnaire__layout"
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next !== undefined) chooseLayout(next);
+              }}
+              value={[paged ? "paged" : "all"]}
             >
-              <legend className={titleIsQuestion ? "visually-hidden" : undefined}>
-                {question.header === undefined ? null : (
-                  <span className="questionnaire__header">{question.header}</span>
-                )}{" "}
-                <span className="questionnaire__prompt">{question.prompt}</span>
-              </legend>
-              {/* The radio's round mark already says "one"; only a limit on
-                  several choices is worth a line of its own. */}
-              <p
-                className={
-                  single
-                    ? "visually-hidden"
-                    : "provider-question-card__progress questionnaire__hint"
-                }
-                id={`${id}-${index}-help`}
+              <OctantTooltip compact label="One at a time">
+                <OctantToggleGroupItem aria-label="One at a time" value="paged">
+                  <Square size={14} />
+                </OctantToggleGroupItem>
+              </OctantTooltip>
+              <OctantTooltip compact label="All at once">
+                <OctantToggleGroupItem aria-label="All at once" value="all">
+                  <Rows2 size={14} />
+                </OctantToggleGroupItem>
+              </OctantTooltip>
+            </OctantToggleGroup>
+          ) : null}
+        </div>
+        <p className="visually-hidden" role="status">
+          {announcement}
+        </p>
+        {/* The questions scroll inside the card, so its Send stays in view. */}
+        <div className="questionnaire__body" data-more={more} ref={body}>
+          {questions.map((question, index) => {
+            if (paged && index !== step) return null;
+            const answer = answerOf(question);
+            const written = answer?.customAnswer ?? "";
+            // A written answer that says something is the question's answer; the
+            // validator refuses one sent beside chosen options.
+            const writing = written.trim() !== "";
+            const selected = writing ? [] : (answer?.selectedOptionIds ?? []);
+            const max = question.maxSelections ?? question.options.length;
+            const single = question.selection === "single";
+            const choose = (selectedOptionIds: ReadonlyArray<string>) =>
+              update({ questionId: question.id, selectedOptionIds });
+            const optionText = (option: (typeof question.options)[number], optionIndex: number) => (
+              <>
+                <span className="questionnaire__option-text">
+                  <span className="questionnaire__option-name">
+                    <span className="provider-question-card__option-label">{option.label}</span>
+                    {/* The space keeps the tag a separate word in the option's name; flex draws none. */}
+                    {option.recommended === true ? " " : null}
+                    {option.recommended === true ? (
+                      <OctantBadge className="questionnaire__recommended" variant="secondary">
+                        Recommended
+                      </OctantBadge>
+                    ) : null}
+                  </span>
+                  {option.description === undefined ? null : (
+                    <span className="provider-question-card__option-description questionnaire__option-description">
+                      {option.description}
+                    </span>
+                  )}
+                </span>
+                {paged || questions.length === 1 ? <OptionKey index={optionIndex} /> : null}
+              </>
+            );
+            return (
+              <fieldset
+                className="questionnaire__question"
+                data-question-index={index}
+                disabled={busy}
+                key={question.id}
               >
-                {selectionHint(question)}
-              </p>
-              {single ? (
-                <OctantRadioGroup
-                  aria-describedby={`${id}-${index}-help`}
-                  aria-label={question.prompt}
-                  className="provider-question-card__choices questionnaire__choices"
-                  disabled={busy}
-                  numberShortcuts
-                  onValueChange={(next) => choose([next])}
-                  value={selected[0] ?? ""}
-                >
-                  {question.options.map((option, optionIndex) => (
-                    <OctantRadioGroupItem
-                      className="questionnaire__option"
-                      key={option.id}
-                      size={null}
-                      value={option.id}
-                      variant="bare"
-                    >
-                      <span aria-hidden="true" className="questionnaire__mark" />
-                      {optionText(option, optionIndex)}
-                    </OctantRadioGroupItem>
-                  ))}
-                </OctantRadioGroup>
-              ) : (
-                <div
-                  className="provider-question-card__choices questionnaire__choices"
-                  role="group"
-                  aria-label={question.prompt}
-                  aria-describedby={`${id}-${index}-help`}
-                  onKeyDown={chooseByNumber}
-                >
-                  {question.options.map((option, optionIndex) => {
-                    const checked = selected.includes(option.id);
-                    return (
-                      <label
-                        className="questionnaire__option"
-                        data-checked={checked ? "" : undefined}
-                        data-disabled={!checked && selected.length >= max ? "" : undefined}
-                        key={option.id}
-                      >
-                        <OctantCheckbox
-                          checked={checked}
-                          // Toggled against the draft as it is now, not as
-                          // this render saw it: two ticks before the next
-                          // render kept only the second.
-                          onChange={() =>
-                            setAnswers((current) =>
-                              current.map((entry) => {
-                                if (entry.questionId !== question.id) return entry;
-                                const now =
-                                  (entry.customAnswer ?? "").trim() === ""
-                                    ? entry.selectedOptionIds
-                                    : [];
-                                return {
-                                  questionId: question.id,
-                                  selectedOptionIds: now.includes(option.id)
-                                    ? now.filter((value) => value !== option.id)
-                                    : [...now, option.id],
-                                };
-                              }),
-                            )
-                          }
-                          disabled={!checked && selected.length >= max}
-                        />
-                        {optionText(option, optionIndex)}
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-              {question.allowCustom === false ? null : (
-                <OpeningField
-                  busy={busy}
-                  label="Your own answer"
-                  mark={single ? "radio" : "check"}
-                  marked={writing}
-                  open={opened.has(question.id) || written !== ""}
-                  onOpen={(open) => setOpened(toggled(opened, question.id, open))}
-                  opener="Other…"
-                  rows={1}
-                  value={written}
-                  onChange={(text) =>
-                    update({
-                      questionId: question.id,
-                      selectedOptionIds:
-                        text.trim() === "" ? (answer?.selectedOptionIds ?? []) : [],
-                      ...(text === "" ? {} : { customAnswer: text }),
-                    })
+                <legend className={titleIsQuestion ? "visually-hidden" : undefined}>
+                  {question.header === undefined ? null : (
+                    <span className="questionnaire__header">{question.header}</span>
+                  )}{" "}
+                  <span className="questionnaire__prompt">{question.prompt}</span>
+                </legend>
+                {/* The radio's round mark already says "one"; only a limit on
+                  several choices is worth a line of its own. */}
+                <p
+                  className={
+                    single
+                      ? "visually-hidden"
+                      : "provider-question-card__progress questionnaire__hint"
                   }
-                />
-              )}
-            </fieldset>
-          );
-        })}
-        {onLastStep ? commentField : null}
+                  id={`${id}-${index}-help`}
+                >
+                  {selectionHint(question)}
+                </p>
+                {single ? (
+                  <OctantRadioGroup
+                    aria-describedby={`${id}-${index}-help`}
+                    aria-label={question.prompt}
+                    className="provider-question-card__choices questionnaire__choices"
+                    disabled={busy}
+                    numberShortcuts
+                    onValueChange={(next) => choose([next])}
+                    value={selected[0] ?? ""}
+                  >
+                    {question.options.map((option, optionIndex) => (
+                      <OctantRadioGroupItem
+                        className="questionnaire__option"
+                        key={option.id}
+                        size={null}
+                        value={option.id}
+                        variant="bare"
+                      >
+                        <span aria-hidden="true" className="questionnaire__mark" />
+                        {optionText(option, optionIndex)}
+                      </OctantRadioGroupItem>
+                    ))}
+                  </OctantRadioGroup>
+                ) : (
+                  <div
+                    className="provider-question-card__choices questionnaire__choices"
+                    role="group"
+                    aria-label={question.prompt}
+                    aria-describedby={`${id}-${index}-help`}
+                    onKeyDown={chooseByNumber}
+                  >
+                    {question.options.map((option, optionIndex) => {
+                      const checked = selected.includes(option.id);
+                      return (
+                        <label
+                          className="questionnaire__option"
+                          data-checked={checked ? "" : undefined}
+                          data-disabled={!checked && selected.length >= max ? "" : undefined}
+                          key={option.id}
+                        >
+                          <OctantCheckbox
+                            checked={checked}
+                            // Toggled against the draft as it is now, not as
+                            // this render saw it: two ticks before the next
+                            // render kept only the second.
+                            onChange={() =>
+                              setAnswers((current) =>
+                                current.map((entry) => {
+                                  if (entry.questionId !== question.id) return entry;
+                                  const now =
+                                    (entry.customAnswer ?? "").trim() === ""
+                                      ? entry.selectedOptionIds
+                                      : [];
+                                  return {
+                                    questionId: question.id,
+                                    selectedOptionIds: now.includes(option.id)
+                                      ? now.filter((value) => value !== option.id)
+                                      : [...now, option.id],
+                                  };
+                                }),
+                              )
+                            }
+                            disabled={!checked && selected.length >= max}
+                          />
+                          {optionText(option, optionIndex)}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {question.allowCustom === false ? null : (
+                  <OpeningField
+                    busy={busy}
+                    label="Your own answer"
+                    mark={single ? "radio" : "check"}
+                    marked={writing}
+                    open={opened.has(question.id) || written !== ""}
+                    onOpen={(open) => setOpened(toggled(opened, question.id, open))}
+                    opener="Other…"
+                    rows={1}
+                    value={written}
+                    onChange={(text) =>
+                      update({
+                        questionId: question.id,
+                        selectedOptionIds:
+                          text.trim() === "" ? (answer?.selectedOptionIds ?? []) : [],
+                        ...(text === "" ? {} : { customAnswer: text }),
+                      })
+                    }
+                  />
+                )}
+              </fieldset>
+            );
+          })}
+          {onLastStep ? commentField : null}
+        </div>
       </div>
-      {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
-      <footer className="provider-question-card__actions questionnaire__actions">
+      {/* Where each question stands at the foot's start, the answers at its
+          end: the way out, then Back, then the one that moves on. */}
+      <div className="ask-card__foot">
         {switchable ? (
           <div aria-label="Questions" className="questionnaire__steps" role="group">
             {questions.map((question, index) => {
@@ -557,44 +569,29 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
             })}
           </div>
         ) : null}
-        {props.onDismiss === undefined ? null : (
-          <OctantButton
-            disabled={busy}
-            onClick={props.onDismiss}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Dismiss
-          </OctantButton>
-        )}
-        {paged && step > 0 ? (
-          <OctantButton
-            disabled={busy}
-            onClick={() => goTo(step - 1)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Back
-          </OctantButton>
-        ) : null}
-        {onLastStep ? (
-          <OctantButton disabled={!valid || busy} key="send" size="sm" type="submit">
-            {busy ? "Sending answers…" : (props.submitLabel ?? "Send answers")}
-          </OctantButton>
-        ) : (
-          <OctantButton
-            disabled={busy}
-            key="next"
-            onClick={() => goTo(step + 1)}
-            size="sm"
-            type="button"
-          >
-            Next
-          </OctantButton>
-        )}
-      </footer>
+        <div className="ask-card__answers">
+          {props.onDismiss === undefined ? null : (
+            <AskAnswer disabled={busy} onClick={props.onDismiss} tone="way-out">
+              Dismiss
+            </AskAnswer>
+          )}
+          {paged && step > 0 ? (
+            <AskAnswer disabled={busy} onClick={() => goTo(step - 1)} tone="quiet">
+              Back
+            </AskAnswer>
+          ) : null}
+          {onLastStep ? (
+            <AskAnswer disabled={!valid || busy} key="send" tone="proceed" type="submit">
+              {busy ? "Sending answers…" : (props.submitLabel ?? "Send answers")}
+            </AskAnswer>
+          ) : (
+            <AskAnswer disabled={busy} key="next" onClick={() => goTo(step + 1)} tone="proceed">
+              Next
+            </AskAnswer>
+          )}
+        </div>
+      </div>
+      {notice === undefined ? null : <AskCardError>{notice}</AskCardError>}
     </form>
   );
 }

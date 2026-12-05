@@ -17,8 +17,8 @@ sidebar and board presentation is in
 **Status: approved design 2026-11-10 (maintainer request); built.** The host
 side, the workspace surfaces recorded in
 [Workspace: Coordinators](workspace.md#coordinators), the planner carry-over,
-the proposal card in the coordinator thread, workers' requests in the
-coordinator's composer and as rows in its thread view, the coordinator named on
+the proposal card in the coordinator thread, workers' requests in a card above
+the coordinator's composer and as rows in its thread view, the coordinator named on
 Needs you rows, the owner
 device's routes and screens for the wake switches, the proposal review
 prefilled from the request, the proposal card on paired clients (approve as
@@ -601,14 +601,16 @@ workers itself.
 The main signal moves from "a thread finished" to "something needs you", and it
 reaches the person through the coordinator they are already talking to.
 
-- **In the coordinator's composer.** A worker's pending approvals and questions
-  are listed in its coordinator's composer, the way a child run's requests are
-  listed in its parent's, with the worker named and an Open worker action. The
-  person answers them there or in the worker; both answer the same request.
+- **Above the coordinator's composer.** A worker's pending approvals and
+  questions are one card in the stack of cards that ask above its
+  coordinator's composer, beside a child run's requests, with the worker named
+  and an Open worker action at the foot's start; nothing that asks is drawn
+  inside the composer ([Thread view](thread-view.md#transcript)). The person
+  answers them there or in the worker; both answer the same request.
 - **In the coordinator's thread view** (maintainer decision, 2026-11-14). Each
   pending ask also shows as a request row at the end of the coordinator's
   transcript, oldest first, naming the worker (which opens it) with the same
-  answers the composer offers. It is the same request through the same answer
+  answers the card above the composer offers. It is the same request through the same answer
   path, so answering it anywhere settles every copy. A row whose request
   leaves the list stays until the thread view closes and reads its outcome:
   what the person chose, when they answered in that row, or that it is no
@@ -624,11 +626,11 @@ reaches the person through the coordinator they are already talking to.
   Inbox, whatever the Show workers setting says: requests are never hidden. The
   board's and Review's embedded rows show no thread title, and a board card
   names the coordinator itself.
-- **Where the composer's list and the rows come from.** The window's existing
+- **Where the card and the rows come from.** The window's existing
   pending-requests read, filtered to the coordinator's workers in the window's
-  thread list, so a window sees no request it could not already see. The
-  composer shows one request at a time with a choice between them; the thread
-  view shows every one as its own row. A finished turn's decision
+  thread list, so a window sees no request it could not already see. The card
+  above the composer shows one request at a time with a choice between them;
+  the thread view shows every one as its own row. A finished turn's decision
   stays in Needs you and the worker, since it is not the worker waiting.
 
 ## Seeing workers' subagents
@@ -727,7 +729,7 @@ it on, rows and cards carry the worker mark; a Project's choice beats Settings;
 the Workers panel's sections and row opening; a transcript card following the
 worker's live state; and an open worker not being added to the sidebar. Rendered
 checks cover the sidebar section, the Workers panel at desktop and phone width,
-the composer's worker requests, the worker request rows in the
+the worker requests card above the composer, the worker request rows in the
 thread view, and the dock's worker rows and
 graphs. For host-checked done-when conditions: strict decoding of the closed
 set and rejection of unknown/duplicate/oversized items; waking the coordinator

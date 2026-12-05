@@ -162,20 +162,41 @@ import { SideChatWorkspaceTab } from "../chat/SideChatWorkspaceTab";
 const SubagentThread = lazy(() =>
   import("../agents/SubagentThread").then((module) => ({ default: module.SubagentThread })),
 );
+// The cards that ask stand in a thread view's stack, which loads with that
+// view, so they load with it rather than with the window.
+const ThreadHarnessAsks = lazy(() =>
+  import("../harness/ThreadHarnessAsks").then((module) => ({
+    default: module.ThreadHarnessAsks,
+  })),
+);
+const ThreadChildRunRequests = lazy(() =>
+  import("../agents/ChildRunRequests").then((module) => ({
+    default: module.ThreadChildRunRequests,
+  })),
+);
+const CoordinatorWorkerRequests = lazy(() =>
+  import("../code/CoordinatorWorkerRequests").then((module) => ({
+    default: module.CoordinatorWorkerRequests,
+  })),
+);
+const CoordinatorWorkerAskRows = lazy(() =>
+  import("../code/CoordinatorWorkerRequests").then((module) => ({
+    default: module.CoordinatorWorkerAskRows,
+  })),
+);
 import { ThreadSubagentsTray } from "../agents/ComposerSubagentsTray";
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
-import { ThreadHarnessCards } from "../harness/ThreadHarnessCards";
+import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
+import { ThreadAsksContext } from "../transcript/threadAsks";
 import {
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
 } from "../code/CoordinatorWorkersPanel";
 import { coordinatorWorkerRows } from "../code/coordinatorWorkerPanel";
 import { modelDisplayName } from "../providers/providerModelLabel";
-import {
-  CoordinatorWorkerAskRows,
-  CoordinatorWorkerRequests,
-  type CoordinatorWorker,
-  type CoordinatorWorkerRequestSource,
+import type {
+  CoordinatorWorker,
+  CoordinatorWorkerRequestSource,
 } from "../code/CoordinatorWorkerRequests";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -351,8 +372,9 @@ export interface WorkspaceViewProps {
   /** Opens a subagent result's captured comparison in Review, from its own tab. */
   readonly onReviewSubagentChanges?: (request: AgentResultReviewRequest) => void;
   /**
-   * The window's pending-request reader, for a coordinator's composer to list
-   * its workers' requests. Absent in a window that cannot read them (remote).
+   * The window's pending-request reader, for the stack above a coordinator's
+   * composer to list its workers' requests. Absent in a window that cannot
+   * read them (remote).
    */
   readonly workerRequestSource?: CoordinatorWorkerRequestSource;
   readonly chatClient: ChatClient;
@@ -1150,7 +1172,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                     <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
                       <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
                         <PaneSubagents props={props} surface={surface}>
-                          <ComposerSubagentsContext value={subagentsTrayFor(surface, props)}>
+                          <PaneThreadCards props={props} surface={surface}>
                             <ComposerNoticeProvider
                               value={paneId === activePaneId && inlineNotice ? contextNotice : null}
                             >
@@ -1190,7 +1212,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                 </SurfaceLinkActionsProvider>
                               </ComposerContextMeterGate>
                             </ComposerNoticeProvider>
-                          </ComposerSubagentsContext>
+                          </PaneThreadCards>
                         </PaneSubagents>
                       </PaneSideTasks>
                     </FollowUpSuggestionContext>
@@ -1392,15 +1414,9 @@ function taskAccessFor(
 }
 
 /**
- * What the composer of a pane that shows a Chat, Work, or Code thread keeps
- * above it: the agent's own approval (or a Work agent's own question) waiting
- * on the person, notes for its running turn, and the thread's subagent tray.
- * They mount, and read the host, only once that composer renders, so a thread
- * still loading asks for nothing.
- */
-/**
- * One read of a thread's subagents for its whole pane, so the composer's tray
- * and the rows under each turn share it rather than each polling the host.
+ * One read of a thread's subagents for its whole pane, so the composer's tray,
+ * the children's requests above it and the rows under each turn share it
+ * rather than each polling the host.
  */
 function PaneSubagents(props: {
   readonly surface: WorkspaceTab;
@@ -1426,43 +1442,119 @@ function PaneSubagents(props: {
   );
 }
 
-function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
+/**
+ * The harness cards read this window's host, so a pane showing a thread on
+ * another host has no local session to show.
+ */
+function onOwnHost(surface: WorkspaceTab): boolean {
+  return !("hostId" in surface) || surface.hostId === undefined;
+}
+
+/**
+ * What a thread's pane hands its view: the cards that ask, for the stack above
+ * the composer, and what the composer keeps inside it, around one read of a
+ * harness thread's session that both share. That read happens only while one
+ * of them shows, so a thread still loading asks for nothing.
+ */
+function PaneThreadCards(props: {
+  readonly surface: WorkspaceTab;
+  readonly props: WorkspaceViewProps;
+  readonly children: ReactNode;
+}) {
+  const { surface } = props;
+  const cards = (
+    <ThreadAsksContext value={threadAsksFor(surface, props.props)}>
+      <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
+        {props.children}
+      </ComposerSubagentsContext>
+    </ThreadAsksContext>
+  );
+  const client = props.props.nativeHarnessClient;
+  if (
+    client === undefined ||
+    !offersThreadComposer(surface) ||
+    !("threadId" in surface) ||
+    !onOwnHost(surface)
+  ) {
+    return cards;
+  }
+  const threadId = String(surface.threadId);
+  return (
+    <ThreadHarnessSession
+      client={client}
+      running={props.props.runningThreadIds?.has(threadId) === true}
+      threadId={threadId}
+      waiting={props.props.waitingThreadIds?.has(threadId) === true}
+      {...(props.props.projectServerUrl === undefined
+        ? {}
+        : { serverUrl: props.props.projectServerUrl })}
+      {...(props.props.projectWindowCapability === undefined
+        ? {}
+        : { windowCapability: props.props.projectWindowCapability })}
+    >
+      {cards}
+    </ThreadHarnessSession>
+  );
+}
+
+/**
+ * What the stack above the composer of a pane that shows a Chat, Work, or Code
+ * thread adds after the thread view's own cards: the agent's own approval (or
+ * a Work agent's own question), a coordinator's workers' requests, and the
+ * thread's children's requests. Each waits on the person, so none is drawn
+ * inside the composer.
+ */
+function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (!offersThreadComposer(surface)) return null;
   if (!("threadId" in surface)) return null;
   const threadId = String(surface.threadId);
-  // The harness cards read this window's host, so a pane showing a thread on
-  // another host has no local session to show.
-  const ownHost = !("hostId" in surface) || surface.hostId === undefined;
+  const ownHost = onOwnHost(surface);
   const harness =
-    props.nativeHarnessClient === undefined || !ownHost ? null : (
-      <ThreadHarnessCards
+    props.nativeHarnessClient === undefined || !ownHost ? null : <ThreadHarnessAsks />;
+  const workerRequests = ownHost ? coordinatorWorkerRequestsFor(surface, threadId, props) : null;
+  const childRequests =
+    props.agentRunClient === undefined || props.nativeHarnessClient === undefined ? null : (
+      <ThreadChildRunRequests
         client={props.nativeHarnessClient}
-        running={props.runningThreadIds?.has(threadId) === true}
-        threadId={threadId}
-        waiting={props.waitingThreadIds?.has(threadId) === true}
-        {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { windowCapability: props.projectWindowCapability })}
-      />
-    );
-  const tray =
-    props.agentRunClient === undefined ? null : (
-      <ThreadSubagentsTray
-        client={props.agentRunClient}
-        {...(props.nativeHarnessClient === undefined
-          ? {}
-          : { interactionsClient: props.nativeHarnessClient })}
         {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
         threadId={threadId}
       />
     );
-  const workerRequests = ownHost ? coordinatorWorkerRequestsFor(surface, threadId, props) : null;
-  if (harness === null && workerRequests === null && tray === null) return null;
+  if (harness === null && workerRequests === null && childRequests === null) return null;
+  // While a card's code loads the stack draws nothing for it, rather than
+  // the whole thread view falling back to its loading state.
   return (
-    <>
+    <Suspense fallback={null}>
       {harness}
       {workerRequests}
+      {childRequests}
+    </Suspense>
+  );
+}
+
+/**
+ * What the composer of a pane that shows a Chat, Work, or Code thread keeps
+ * inside it, none of which asks: a harness lead's notes for its running turn
+ * and its restart notice, and the thread's subagent tray.
+ */
+function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
+  if (!offersThreadComposer(surface)) return null;
+  if (!("threadId" in surface)) return null;
+  const threadId = String(surface.threadId);
+  const notes =
+    props.nativeHarnessClient === undefined || !onOwnHost(surface) ? null : <ThreadHarnessNotes />;
+  const tray =
+    props.agentRunClient === undefined ? null : (
+      <ThreadSubagentsTray
+        client={props.agentRunClient}
+        {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
+        threadId={threadId}
+      />
+    );
+  if (notes === null && tray === null) return null;
+  return (
+    <>
+      {notes}
       {tray}
     </>
   );
@@ -1534,8 +1626,8 @@ function coordinatorWorkersSourceFor(
 }
 
 /**
- * A coordinator's composer lists its workers' requests beside its child runs'
- * (docs/design/coordinator-threads.md#questions-and-approvals).
+ * The stack above a coordinator's composer lists its workers' requests beside
+ * its child runs' (docs/design/coordinator-threads.md#questions-and-approvals).
  */
 function coordinatorWorkerRequestsFor(
   surface: WorkspaceTab,
@@ -1557,7 +1649,8 @@ function coordinatorWorkerRequestsFor(
 /**
  * The same requests as rows at the end of the coordinator's transcript, each
  * answered in place (docs/design/coordinator-threads.md#questions-and-approvals).
- * Like the composer's list, only a thread on this window's host reads them.
+ * Like the card above the composer, only a thread on this window's host reads
+ * them.
  */
 function coordinatorWorkerAsksFor(
   tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
@@ -1568,11 +1661,13 @@ function coordinatorWorkerAsksFor(
   const coordinator = coordinatorWorkersFor(String(tab.threadId), props);
   if (coordinator === undefined) return undefined;
   return (
-    <CoordinatorWorkerAskRows
-      source={props.workerRequestSource}
-      workers={coordinator.workers}
-      onOpenWorker={coordinator.onOpenWorker}
-    />
+    <Suspense fallback={null}>
+      <CoordinatorWorkerAskRows
+        source={props.workerRequestSource}
+        workers={coordinator.workers}
+        onOpenWorker={coordinator.onOpenWorker}
+      />
+    </Suspense>
   );
 }
 

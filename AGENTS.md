@@ -121,13 +121,17 @@ test count.
   is its own deliverable with its own evidence, sequenced by the current plugin design; folding
   it into an unrelated fix or feature adds migration risk. Features the table
   keeps in the host are not candidates.
-- Fix what you find while working on the same branch, before merge: review
-  findings, small adjacent gaps, and flaky tests that fail CI on your branch.
-  File a separate issue only when the fix needs a maintainer decision that
-  cannot be made now, or belongs to a clearly different outcome, and ask the
-  maintainer before filing it. (In November 2026 one session filed four
-  follow-up issues and logged five flaky tests in a single day, and the
-  maintainer's backlog grew faster than it shrank.)
+- Fix what you find while working, before merge: review findings, small adjacent
+  gaps, and flaky tests that fail CI on your branch belong on the branch you are
+  on. If a real bug is unrelated or large enough to muddy the current PR, start
+  fixing it immediately on its own branch and PR (or via a subagent) — without
+  creating a Linear or GitHub issue first. Default is zero new issues: file a
+  separate issue only when a maintainer asks for one, or when the fix genuinely
+  cannot start without an unresolved maintainer decision — and ask the
+  maintainer in chat before filing it. Never park found bugs in Backlog. (In
+  November 2026 one session filed four follow-up issues and logged five flaky
+  tests in a single day, and the maintainer's backlog grew faster than it
+  shrank.)
 - Stop when the acceptance criteria are satisfied, the changed code is clear,
   proportionate verification passes, and no known in-scope correctness problem
   remains.
@@ -323,8 +327,10 @@ satisfy it. Ordinary issues do not acquire a blanket human-signoff gate.
   and keep the bottom or standalone pull request targeted at `main`. A dependent
   child in a native GitHub stack may target the immediately preceding feature
   branch. Never commit directly to `main` unless a maintainer explicitly asks.
-- One pull request delivers one coherent outcome. Link the Linear issue in the PR
-  description, not in code or docs.
+- One pull request delivers one coherent outcome. When a pull request delivers
+  a tracked Linear issue, link it in the PR description, not in code or docs. An
+  ad-hoc bug-fix pull request needs no Linear issue; do not file one just to
+  give the PR an issue key.
 - One issue gets one branch and one pull request. Slices, phases, and checklist
   steps are commits on that branch, not pull requests. Every pull request and
   every push to one runs hosted CI, including macOS and Windows runners, so the
@@ -359,13 +365,14 @@ satisfy it. Ordinary issues do not acquire a blanket human-signoff gate.
   ancestry for the same task or user-visible outcome. If an existing pull
   request already owns that outcome, continue on its branch and pull request;
   do not open a sibling pull request for follow-up work that belongs there.
-- Name the issue a pull request delivers on one description line that starts
-  with `Delivers:` ("Delivers: Fixes OCT-123", or "Delivers: Part of OCT-123"
-  for one layer of a stack). The "One pull request per issue" check fails a
-  pull request whose delivered issue another open pull request already
-  delivers, unless the two are layers of the same linear stack. It reads only
-  that line, so mentions elsewhere, such as the maintainer-actions issue, are
-  not counted.
+- When a pull request delivers a tracked Linear issue, name it on one
+  description line that starts with `Delivers:` ("Delivers: Fixes OCT-123", or
+  "Delivers: Part of OCT-123" for one layer of a stack). Omit the line for an
+  ad-hoc fix or docs PR with no Linear issue — never file an issue just to fill
+  it in. The "One pull request per issue" check fails a pull request whose
+  delivered issue another open pull request already delivers, unless the two are
+  layers of the same linear stack. It reads only that line, so mentions
+  elsewhere, such as the maintainer-actions issue, are not counted.
 - If an open pull request already owns this outcome, push to that branch. Review
   fixes, docs, and follow-ups stay there.
 - Open a new pull request only for a different user-visible outcome, or when the
@@ -397,8 +404,9 @@ satisfy it. Ordinary issues do not acquire a blanket human-signoff gate.
     them. Path-filtered native workflows still run on every ready layer.
   - Use separate PRs targeting `main` for independent outcomes so the merge queue
     can group them without creating artificial dependencies. A defect, review
-    finding or flaky test found while working is not an independent outcome:
-    fix it on the branch you are on (see
+    finding or flaky test found while working is fixed now: on the branch you
+    are on when small or CI-blocking, or on an immediate separate fix branch/PR
+    with no tracker issue when unrelated (see
     [Implementation Discipline](#implementation-discipline)).
 - Treat a stack as one delivery unit: keep its branches linear, enqueue or merge
   it from the lowest eligible PR, and let GitHub perform the cascading rebase after

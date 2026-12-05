@@ -302,7 +302,7 @@ describe("NativeHarnessSessionCard", () => {
       decideApproval: vi.fn(),
     };
     render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
-    const lost = await screen.findByRole("region", { name: "Approval was waiting at restart" });
+    const lost = await screen.findByRole("group", { name: "Approval was waiting at restart" });
     expect(within(lost).queryByRole("button", { name: "Allow" })).toBeNull();
     expect(within(lost).queryByRole("button", { name: "Deny" })).toBeNull();
     await userEvent.click(within(lost).getByRole("button", { name: "Resume" }));
@@ -364,7 +364,7 @@ describe("NativeHarnessSessionCard", () => {
       decideApproval: vi.fn(),
     };
     render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
-    const prompt = await screen.findByRole("region", { name: "Approval requested" });
+    const prompt = await screen.findByRole("group", { name: "Approval requested" });
     expect(prompt).toHaveTextContent("This thread took in outside content");
     const sources = within(prompt).getByRole("list", {
       name: "Outside content that marked this thread",
@@ -394,7 +394,7 @@ describe("NativeHarnessSessionCard", () => {
       decideApproval: vi.fn(),
     };
     render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
-    const prompt = await screen.findByRole("region", { name: "Approval requested" });
+    const prompt = await screen.findByRole("group", { name: "Approval requested" });
     expect(prompt).not.toHaveTextContent("outside content");
   });
 

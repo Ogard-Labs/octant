@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActiveThreadSecret } from "@octant/contracts/thread-secrets";
 import { ActiveThreadSecrets, threadSecretTimeLeft } from "./ActiveThreadSecrets";
-import { ThreadSecrets } from "./ThreadSecrets";
+import { ThreadSecretResults, ThreadSecrets } from "./ThreadSecrets";
 
 const secret: ActiveThreadSecret = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -64,13 +64,14 @@ describe("the active secrets of a thread", () => {
     expect(screen.getByText("Deploy token")).toBeInTheDocument();
   });
 
-  it("reads the thread once for the cards and the list together", async () => {
+  it("reads the thread once for the cards, the answered rows and the list together", async () => {
     vi.useFakeTimers();
     try {
       const fetch = vi.fn(async () => Response.json({ requests: [], active: [secret] }));
       vi.stubGlobal("fetch", fetch);
       const { unmount } = render(
         <>
+          <ThreadSecretResults {...place} />
           <ThreadSecrets {...place} />
           <ActiveThreadSecrets {...place} />
         </>,

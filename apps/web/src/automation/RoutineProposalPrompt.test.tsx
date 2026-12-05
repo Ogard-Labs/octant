@@ -5,7 +5,7 @@ import type {
   RoutineProposal,
   RoutineProposalDecisionResult,
 } from "@octant/contracts/automation";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RoutineProposalPrompt } from "./RoutineProposalPrompt";
@@ -74,23 +74,39 @@ describe("RoutineProposalPrompt", () => {
   it("shows the routine's name, schedule, and prompt for this thread", async () => {
     renderPrompt(client([proposal()]));
 
-    const card = await screen.findByRole("article", { name: "Automation proposal" });
+    const card = await screen.findByRole("group", { name: "Automation proposal" });
+    expect(within(card).getByText("Proposal")).toBeVisible();
     expect(card).toHaveTextContent("Friday digest");
     expect(card).toHaveTextContent("(UTC)");
-    expect(card).toHaveTextContent("Summarize this week's changes.");
+    expect(within(card).getByRole("group", { name: "The prompt it would send" })).toHaveTextContent(
+      "Summarize this week's changes.",
+    );
+    // Dismissing is the way out, first; creating proceeds, last. The way out
+    // keeps the name that says what it dismisses.
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [
+          button.getAttribute("aria-label") ?? button.textContent,
+          button.getAttribute("data-variant"),
+        ]),
+    ).toEqual([
+      ["Dismiss Friday digest", "outline"],
+      ["Create automation", "solid"],
+    ]);
   });
 
-  it("creates the routine in one click on the chip", async () => {
+  it("creates the routine in one click on the card", async () => {
     const fake = client([proposal()]);
     renderPrompt(fake);
 
     await userEvent.click(await screen.findByRole("button", { name: "Create automation" }));
 
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "confirm" });
-    await waitFor(() => expect(screen.queryByRole("article")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("group")).not.toBeInTheDocument());
   });
 
-  it("declines and creates nothing when the person dismisses the chip", async () => {
+  it("declines and creates nothing when the person dismisses the card", async () => {
     const fake = client([proposal()]);
     renderPrompt(fake);
 
@@ -98,7 +114,7 @@ describe("RoutineProposalPrompt", () => {
 
     expect(fake.decideProposal).toHaveBeenCalledTimes(1);
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "decline" });
-    await waitFor(() => expect(screen.queryByRole("article")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("group")).not.toBeInTheDocument());
   });
 
   it("says a follow-up goes back into this thread, and schedules it only when confirmed", async () => {
@@ -113,7 +129,7 @@ describe("RoutineProposalPrompt", () => {
     ]);
     renderPrompt(fake);
 
-    const card = await screen.findByRole("article", { name: "Follow-up proposal" });
+    const card = await screen.findByRole("group", { name: "Follow-up proposal" });
     expect(card).toHaveTextContent("Follow-up here");
     expect(card).toHaveTextContent("Check for the reply");
     expect(card).toHaveTextContent("new turn in this thread");
@@ -126,7 +142,7 @@ describe("RoutineProposalPrompt", () => {
     const fake = client([changeRequest()]);
     renderPrompt(fake);
 
-    const card = await screen.findByRole("article", { name: "Pause automation request" });
+    const card = await screen.findByRole("group", { name: "Pause automation request" });
     expect(card).toHaveTextContent("Friday digest");
     expect(card).toHaveTextContent("until you resume it");
     expect(card).toHaveTextContent("The reports folder moved.");
@@ -140,7 +156,7 @@ describe("RoutineProposalPrompt", () => {
     renderPrompt(fake);
 
     expect(
-      await screen.findByRole("article", { name: "Cancel follow-up request" }),
+      await screen.findByRole("group", { name: "Cancel follow-up request" }),
     ).toHaveTextContent("will not be sent");
     await userEvent.click(screen.getByRole("button", { name: "Keep Friday digest" }));
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "decline" });
@@ -157,7 +173,7 @@ describe("RoutineProposalPrompt", () => {
     renderPrompt(fake);
 
     await userEvent.click(await screen.findByRole("button", { name: "Create automation" }));
-    expect(await screen.findByRole("article", { name: "Automation proposal" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Automation proposal" })).toBeInTheDocument();
     expect(
       screen.getByText("The answer could not be saved; nothing was changed. Try again."),
     ).toBeInTheDocument();
@@ -165,13 +181,11 @@ describe("RoutineProposalPrompt", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create automation" }));
     expect(fake.decideProposal).toHaveBeenCalledTimes(2);
     await waitFor(() =>
-      expect(
-        screen.queryByRole("article", { name: "Automation proposal" }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByRole("group", { name: "Automation proposal" })).not.toBeInTheDocument(),
     );
   });
 
-  it("says why an answer the host refused failed, above the still-answerable card", async () => {
+  it("says why an answer the host refused failed, on the still-answerable card", async () => {
     const fake = client([proposal()]);
     fake.decideProposal
       .mockResolvedValueOnce({
@@ -183,15 +197,13 @@ describe("RoutineProposalPrompt", () => {
     renderPrompt(fake);
 
     await userEvent.click(await screen.findByRole("button", { name: "Create automation" }));
-    expect(await screen.findByRole("article", { name: "Automation proposal" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Automation proposal" })).toBeInTheDocument();
     expect(screen.getByText("The routine could not be created.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Create automation" }));
     expect(fake.decideProposal).toHaveBeenCalledTimes(2);
     await waitFor(() =>
-      expect(
-        screen.queryByRole("article", { name: "Automation proposal" }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByRole("group", { name: "Automation proposal" })).not.toBeInTheDocument(),
     );
   });
 
@@ -224,7 +236,7 @@ describe("RoutineProposalPrompt", () => {
     const fake = client([finishWaitProposal]);
     renderPrompt(fake);
 
-    const card = await screen.findByRole("article", { name: "Thread-finish follow-up proposal" });
+    const card = await screen.findByRole("group", { name: "Thread-finish follow-up proposal" });
     expect(card).toHaveTextContent("Continue after build");
     expect(card).toHaveTextContent("thread bb000000");
     expect(card).toHaveTextContent("Review the generated output.");

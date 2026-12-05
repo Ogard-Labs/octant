@@ -3435,7 +3435,7 @@ describe("CodeThreadWorkspace", () => {
     );
     const mode = screen.getByRole("button", { name: /^Mode:/ });
     expect(mode).toHaveAccessibleName("Mode: Full access");
-    expect(mode).toHaveAccessibleDescription("No sandbox, no prompts. Still recorded.");
+    expect(mode).toHaveAccessibleDescription("No sandbox or prompts, still recorded");
   });
 
   it("keeps sent messages free of access captions", () => {
@@ -3726,7 +3726,7 @@ describe("CodeThreadWorkspace", () => {
       .closest(".thread-composer");
     const requests = approval.closest(".thread-pending-requests");
 
-    expect(approval).toHaveClass("approval-row--request");
+    expect(approval).toHaveClass("ask-card");
     expect(requests).not.toBeNull();
     expect(requests?.nextElementSibling).toBe(composer);
   });

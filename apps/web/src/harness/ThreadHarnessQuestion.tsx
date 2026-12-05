@@ -31,7 +31,11 @@ export function threadLeadQuestion(view: NativeHarnessSessionView | null | undef
   );
 }
 
-/** Answers through the authenticated thread session and observes settlement on every window. */
+/**
+ * The lead's live question, in the stack above the thread's composer. Answers
+ * through the authenticated thread session and observes settlement on every
+ * window.
+ */
 export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
   const { client, threadId, view, reload } = props;
   const [notice, setNotice] = useState<string>();
@@ -75,6 +79,35 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
     [question, client, threadId, reload],
   );
 
+  if (question === undefined) return null;
+  return (
+    <div className="thread-harness-question">
+      <ProviderQuestionCard
+        key={String(question.id)}
+        draftIdentity={{ scope: draftScope, requestId: String(question.id) }}
+        questionnaire={question.questionnaire}
+        onAnswer={answer}
+        options={question.options.map((label) => ({ label }))}
+        prompt={question.prompt}
+      />
+      {notice === undefined ? null : (
+        <OctantAlert className="native-harness-panel__error" tone="warning">
+          {notice}
+        </OctantAlert>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The lead's questionnaires the person already answered, each folded to its
+ * prompt. They ask nothing, so they stay in the thread's composer while the
+ * live question stands in the stack above it.
+ */
+export function ThreadHarnessAnsweredQuestions(props: {
+  readonly view: NativeHarnessSessionView | null | undefined;
+}) {
+  const { view } = props;
   const submitted =
     view?.session.mode === "chat"
       ? []
@@ -84,9 +117,9 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
             entry.source === undefined &&
             entry.questionnaire !== undefined,
         ) ?? []);
-  if (question === undefined && submitted.length === 0) return null;
+  if (submitted.length === 0) return null;
   return (
-    <div className="thread-harness-question">
+    <div className="thread-harness-answers">
       {submitted.map((entry) =>
         entry.questionnaire === undefined || entry.answer === undefined ? null : (
           <QuestionnaireSummary
@@ -96,21 +129,6 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
             answer={entry.answer}
           />
         ),
-      )}
-      {question === undefined ? null : (
-        <ProviderQuestionCard
-          key={String(question.id)}
-          draftIdentity={{ scope: draftScope, requestId: String(question.id) }}
-          questionnaire={question.questionnaire}
-          onAnswer={answer}
-          options={question.options.map((label) => ({ label }))}
-          prompt={question.prompt}
-        />
-      )}
-      {notice === undefined ? null : (
-        <OctantAlert className="native-harness-panel__error" tone="warning">
-          {notice}
-        </OctantAlert>
       )}
     </div>
   );

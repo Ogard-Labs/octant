@@ -119,8 +119,8 @@ describe("ServiceOfferPrompt when a card cannot load", () => {
       decide: vi.fn(async () => ({ kind: "offer-answered" as const })),
     };
     render(prompt(client, scopeId));
-    expect(await screen.findByRole("article", { name: "Image generation request" })).toBeVisible();
-    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(await screen.findByRole("group", { name: "Image generation request" })).toBeVisible();
+    expect(screen.getAllByRole("group", { name: / request$/ })).toHaveLength(1);
     expect(loads.transcription.attempts).toBe(1);
   });
 
@@ -135,11 +135,11 @@ describe("ServiceOfferPrompt when a card cannot load", () => {
     };
     const view = render(prompt(client, scopeId));
     // Settled: the narration offer was set aside and the thread's next one asked.
-    expect(await screen.findByRole("article", { name: "Image generation request" })).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Image generation request" })).toBeVisible();
     expect(loads.narration.attempts).toBe(1);
 
     view.rerender(prompt(client, otherScope));
-    expect(await screen.findByRole("article", { name: "Narration request" })).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Narration request" })).toBeVisible();
     expect(loads.narration.attempts).toBe(2);
   });
 });

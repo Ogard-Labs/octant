@@ -1,4 +1,3 @@
-import { Plug } from "../ui/icons";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionApproval, GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
@@ -9,8 +8,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { pluginNameIn, UNNAMED_PLUGIN } from "./toolGrantLabels";
 
 const ACTIVE_TOOL_APPROVAL_POLL_MS = 500;
@@ -26,7 +24,7 @@ export function ExtensionToolApprovalPrompt(props: {
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
 }) {
   const { client, threadId, turnActive } = props;
   const [approvals, setApprovals] = useState<ReadonlyArray<ExtensionApproval>>([]);
@@ -121,29 +119,18 @@ export function ExtensionToolApprovalPrompt(props: {
       <OctantApprovalCard
         actions={
           <>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("denied")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Keep private
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("approved")}
-              size="sm"
-              type="button"
-            >
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
               Share once
-            </OctantButton>
+            </AskAnswer>
           </>
         }
-        className={props.className}
+        {...(props.className === undefined ? {} : { className: props.className })}
         detail="Earlier messages can include results from connected services."
         error={message}
-        icon={Plug}
+        kind="permission"
         label="Connector data approval"
         summary={"Share earlier connector data with " + pending.providerLabel + "?"}
       />
@@ -169,67 +156,58 @@ export function ExtensionToolApprovalPrompt(props: {
     <OctantApprovalCard
       actions={
         googleApproval !== undefined ? (
-          googleApproval.choices
+          googleAnswersInOrder(googleApproval.choices)
             .filter(
               ({ choice }) =>
                 choice === "ALLOW_ONCE" || choice === "DENY_ONCE" || client.toolGrantsAvailable,
             )
             .map(({ choice, label }) => (
-              <OctantButton
+              <AskAnswer
                 disabled={busy}
                 key={choice}
                 onClick={() =>
                   void decide(choice === "DENY_ONCE" ? "denied" : "approved", undefined, choice)
                 }
-                size="sm"
-                type="button"
-                variant={choice === "ALLOW_ONCE" ? "default" : "secondary"}
+                tone={
+                  choice === "DENY_ONCE" ? "way-out" : choice === "ALLOW_ONCE" ? "proceed" : "quiet"
+                }
               >
                 {label}
-              </OctantButton>
+              </AskAnswer>
             ))
         ) : (
           <>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("denied")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Deny
-            </OctantButton>
+            </AskAnswer>
             {canNarrow ? (
-              <OctantButton
+              <AskAnswer
                 disabled={busy}
                 onClick={() => void decide("approved", "tool")}
-                size="sm"
-                type="button"
-                variant="secondary"
+                tone="quiet"
               >
                 Allow only this tool
-              </OctantButton>
+              </AskAnswer>
             ) : null}
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("approved")}
-              size="sm"
-              type="button"
-            >
+            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
               {covers === "server"
                 ? "Allow all tools of this server"
                 : covers === "server-on-thread"
                   ? "Allow this server in this thread"
                   : "Approve once"}
-            </OctantButton>
+            </AskAnswer>
           </>
         )
       }
-      className={props.className}
+      {...(props.className === undefined ? {} : { className: props.className })}
       context={
-        pending.outsideContent === undefined ? undefined : (
-          <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
-        )
+        <AskWell
+          label="The call it asks about"
+          text={
+            googleApproval?.message ??
+            (pending.inputJson === "" ? "(empty input)" : pending.inputJson)
+          }
+        />
       }
       detail={
         googleApproval !== undefined
@@ -241,17 +219,30 @@ export function ExtensionToolApprovalPrompt(props: {
               : server
       }
       error={message}
-      icon={Plug}
+      kind="permission"
       label="Extension tool approval"
       summary={
         googleApproval?.title ??
         `Allow ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}?`
       }
     >
-      <code className="approval-row__code">
-        {googleApproval?.message ??
-          (pending.inputJson === "" ? "(empty input)" : pending.inputJson)}
-      </code>
+      {pending.outsideContent === undefined ? null : (
+        <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
+      )}
     </OctantApprovalCard>
   );
+}
+
+/**
+ * Google names the answers its form offers and the order it lists them in,
+ * which is not a dialog's: the card sets declining first, the standing
+ * answers next in Google's own order, and allowing once last. Each answer
+ * still sends the choice Google named.
+ */
+function googleAnswersInOrder<Choice extends { readonly choice: GoogleToolApprovalChoice }>(
+  choices: ReadonlyArray<Choice>,
+): ReadonlyArray<Choice> {
+  const rank = (choice: GoogleToolApprovalChoice) =>
+    choice === "DENY_ONCE" ? 0 : choice === "ALLOW_ONCE" ? 2 : 1;
+  return choices.toSorted((left, right) => rank(left.choice) - rank(right.choice));
 }
