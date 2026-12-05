@@ -4,8 +4,10 @@ One or two sentences: what changes and why a user or contributor cares.
 
 Delivers: Fixes OCT-___
 
-Keep the line above, starting with "Delivers:"; use "Part of OCT-___" for one
-layer of a stack. The "One pull request per issue" check reads only that line.
+Keep the line above when delivering a tracked Linear issue (use "Part of OCT-___"
+for one layer of a stack). Omit the line for an ad-hoc fix or docs PR with no
+Linear issue — never file an issue just to fill it in. The "One pull request per
+issue" check reads only that line.
 
 ## User guide
 
