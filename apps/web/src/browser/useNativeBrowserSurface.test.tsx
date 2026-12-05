@@ -32,7 +32,18 @@ function Surface(props: { readonly bridge: OctantHostBridge; readonly overlaySel
     overlaySelector: props.overlaySelector ?? "[data-overlay]",
     threadId: "10000000-0000-4000-8000-000000000001",
   });
-  return <div ref={surface.mount} />;
+  return <div ref={surface.mount}>{surface.cover}</div>;
+}
+
+/** A menu popup standing at a rectangle of its own. */
+function openMenuAt(rect: { x: number; y: number; width: number; height: number }) {
+  const menu = document.createElement("div");
+  menu.setAttribute("data-slot", "dropdown-menu-content");
+  // Its own property: a spy on the element would re-mock the prototype's spy
+  // that places the page, and move the page with the menu.
+  Object.defineProperty(menu, "getBoundingClientRect", { value: () => DOMRect.fromRect(rect) });
+  document.body.append(menu);
+  return menu;
 }
 
 describe("a native browser surface", () => {
@@ -136,6 +147,54 @@ describe("a native browser surface", () => {
     act(() => setNativeSurfaceEnvironmentCard(undefined));
     await frame();
     await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps a Browser page in the window while a menu opens elsewhere", async () => {
+    const { bridge } = setup();
+    render(<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />);
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    // The page stands at (100, 200) to (400, 600); the menu opens from the
+    // thread's header, clear of it.
+    const menu = openMenuAt({ x: 600, y: 40, width: 220, height: 300 });
+    try {
+      await frame();
+      await frame();
+      expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+    } finally {
+      menu.remove();
+    }
+  });
+
+  it("shows the page's last picture while a menu covers it", async () => {
+    const { bridge } = setup();
+    const picture = "data:image/jpeg;base64,/9j/bGFzdA==";
+    const capture = vi.fn(async () => picture);
+    const { container } = render(
+      <Surface
+        bridge={{ ...bridge, captureBrowserSurfacePreview: capture }}
+        overlaySelector={RENDERER_OVERLAY_SELECTOR}
+      />,
+    );
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    const menu = openMenuAt({ x: 300, y: 250, width: 220, height: 300 });
+    try {
+      await frame();
+      await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(container.querySelector("img.native-page-picture")).toHaveAttribute("src", picture),
+      );
+      expect(capture).toHaveBeenCalledWith({
+        contextId: "60000000-0000-4000-8000-000000000001",
+        threadId: "10000000-0000-4000-8000-000000000001",
+      });
+    } finally {
+      menu.remove();
+    }
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+    expect(container.querySelector("img.native-page-picture")).toBeNull();
   });
 
   it("attaches again only after a slow detach has finished when an overlay comes and goes", async () => {

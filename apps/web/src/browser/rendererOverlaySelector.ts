@@ -59,33 +59,69 @@ export const RENDERER_OVERLAY_SELECTOR = [
   .join(", ");
 
 /**
- * Whether any visible renderer overlay matching `selector` covers
- * `mountElement` rather than hosting it.
+ * Overlays that take the page out of the window wherever they stand: a dialog
+ * or sheet backdrop stands over the whole window, and a drag or a held divider
+ * holds the pointer, which a native page under it would swallow.
+ */
+const WINDOW_OVERLAY_SELECTOR = [
+  ".dock-tiles__drag-shield",
+  ".shell-resize-shield",
+  ".workspace-drag-preview",
+  ".workspace-drop-overlay",
+  ".octant-dialog__backdrop",
+  ".octant-sheet__backdrop",
+].join(", ");
+
+/**
+ * The visible renderer overlays matching `selector` that do not host
+ * `mountElement`.
  *
  * At narrow widths (<= 960px), the Right Utility Dock wraps its contents —
  * including Browser — inside `<OctantDialog>`. That dialog's viewport and
  * popup are ancestors of `mountElement`, and its `.octant-dialog__backdrop` is
  * the sibling preceding that viewport in the same portal. Those belong to the
  * dialog hosting the Browser itself; any other overlay — including a second
- * dialog, sheet, popover, disclosure, or toast — does not host `mountElement`
- * and still detaches the native view.
+ * dialog, sheet, popover, disclosure, or toast — does not host `mountElement`.
  */
-export function hasCoveringRendererOverlay(selector: string, mountElement: Element): boolean {
+function overlaysAround(selector: string, mountElement: Element): ReadonlyArray<Element> {
   const hostViewport = mountElement.closest(".octant-dialog__viewport");
   const hostPortal = hostViewport?.parentElement ?? null;
-  for (const match of document.querySelectorAll(selector)) {
-    if (match.contains(mountElement)) continue;
-    if (
-      hostPortal !== null &&
-      match.classList.contains("octant-dialog__backdrop") &&
-      match.parentElement === hostPortal &&
-      match.nextElementSibling === hostViewport
-    ) {
-      continue;
-    }
-    return true;
-  }
-  return false;
+  return [...document.querySelectorAll(selector)].filter(
+    (match) =>
+      !match.contains(mountElement) &&
+      !(
+        hostPortal !== null &&
+        match.classList.contains("octant-dialog__backdrop") &&
+        match.parentElement === hostPortal &&
+        match.nextElementSibling === hostViewport
+      ),
+  );
+}
+
+/** Whether any visible renderer overlay matching `selector` is open outside `mountElement`. */
+export function hasCoveringRendererOverlay(selector: string, mountElement: Element): boolean {
+  return overlaysAround(selector, mountElement).length > 0;
+}
+
+/**
+ * Whether a visible renderer overlay matching `selector` stands over
+ * `mountElement`'s rectangle, stands over the whole window or holds the pointer. A native page left the
+ * window for any menu anywhere, so opening More tools in the thread's header
+ * blanked a Browser page it never touched (reported 2026-12-05); a menu,
+ * popover or dialog now takes the page away only where their rectangles meet.
+ */
+export function hasRendererOverlayOver(selector: string, mountElement: Element): boolean {
+  const page = mountElement.getBoundingClientRect();
+  return overlaysAround(selector, mountElement).some((overlay) => {
+    if (overlay.matches(WINDOW_OVERLAY_SELECTOR)) return true;
+    const box = overlay.getBoundingClientRect();
+    return (
+      box.left < page.right &&
+      box.right > page.left &&
+      box.top < page.bottom &&
+      box.bottom > page.top
+    );
+  });
 }
 
 const NARROW_RIGHT_UTILITY_DOCK_POPUP_SELECTOR =

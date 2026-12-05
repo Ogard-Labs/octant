@@ -1723,6 +1723,13 @@ shows no indicator. A native Browser page stays in the window while a divider is
 the divider live, held 40px clear of the pointer on its own side so it never takes the drag, and
 it is placed at the final bounds when the divider is let go. Only dragging a tile or a tool button
 over the dock takes the page out of the window, because a native view cannot receive a drop.
+A menu, popover, toast or panel takes the page out of the window only while its rectangle meets
+the page's; a dialog's or sheet's backdrop always does. Taken out for any menu anywhere, a page
+went blank whenever More tools opened in the thread's header, nowhere near it (maintainer report,
+2026-12-05). While an overlay holds it out, the pane shows the page's last picture instead of an
+empty area: a display-only picture the window asks its own host for (the same capture, owner
+check and two-second limit as the minimised card's), taken as the page leaves and once shortly
+after it first appears, so the first menu already has one to show.
 The page's bounds are sent one at a time, so a page taken out and put back is never removed after
 it was shown again. At 960px and below the dock is a
 sheet over the page (a floating container with its own 16px corner) that holds
