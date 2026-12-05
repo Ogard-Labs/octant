@@ -4261,9 +4261,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
      * Unlike `peek`, this skips the credential-field check: on a news front
      * page that check almost always withholds the picture (hidden token inputs,
      * dozens of ad frames it cannot read), which left an empty box where the
-     * page had been. The picture is display-only: it goes to the window that
-     * already shows this page to this person and is never part of an
-     * observation.
+     * page had been. It captures the page as it is now, not as the person last
+     * saw it. It is refused to any owner but the window and thread that own the
+     * context (a context an agent's execution owns has no window), and the
+     * picture is display-only: the window draws it as an image, and it never
+     * passes through the server or becomes part of an observation.
      */
     previewPicture: async (
       contextId: BrowserContextId | string,

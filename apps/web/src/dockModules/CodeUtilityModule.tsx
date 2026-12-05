@@ -4,7 +4,7 @@ import { autoReviewFor } from "../code/autoReview";
 import { decodeCodeThreadId, decodeWorkspaceTab, type WorkspaceTab } from "@octant/contracts";
 import CodeWorkspaceTab from "../code/CodeWorkspaceTab";
 import { unavailable, loading } from "./moduleState";
-import { dockTabIds, workspaceDockTabId } from "./workspaceDockTab";
+import { addedTerminalId, dockTabIds, workspaceDockTabId } from "./workspaceDockTab";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 export type CodeUtilityProps = Pick<
   ThreadUtilityDockContentProps,
@@ -103,12 +103,14 @@ function codeUtilityTab(
 ): Extract<WorkspaceTab, { readonly mode: "code" }> {
   const title = surfaceLabel(surface);
   if (surface === "terminal") {
+    const terminalId = addedTerminalId(utilityTabId);
     return {
       kind: "code-terminal",
       id: workspaceDockTabId(utilityTabId, "terminal"),
       mode: "code",
       threadId,
       title,
+      ...(terminalId === undefined ? {} : { terminalId }),
     };
   }
   if (surface === "ios-simulator") {

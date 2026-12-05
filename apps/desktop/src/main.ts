@@ -4400,11 +4400,13 @@ function installIpcHandlers(): void {
     const request = validateBrowserSurfaceIdentity(value);
     // The page's picture stands in its place in this window while a menu or
     // dialog over it holds the live page out of the window, and it skips the
-    // credential-field check that guards observations. That is safe because
-    // the picture shows only what this window was showing this person in that
-    // place a moment before: it goes only to this window's renderer for
-    // display, is never journaled or stored by the server, and never reaches
-    // an agent. The host checks that this window and thread own the context.
+    // credential-field check that guards observations. It is the page as it is
+    // when captured, which an agent driving the page may have changed since the
+    // person last saw it. What keeps it safe: the host gives it only to the
+    // window and thread that own the context, so a context an agent's execution
+    // owns (which has no window) is refused, and it goes only to this window's
+    // renderer, which draws it as an image. It never passes through the
+    // server, is never journaled, and never reaches an agent.
     return await browserSurfaceHost?.previewPicture(request.contextId, {
       windowId: context.windowId,
       threadId: request.threadId,

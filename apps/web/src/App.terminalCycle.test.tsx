@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   client,
+  codeThreadId,
   codeShellBootstrap,
   codes,
   projectWindowCapability,
@@ -131,4 +132,60 @@ describe("cycling terminals from the keyboard in the shell", () => {
     press("ArrowUp");
     await caretInShownSession(first!);
   });
+
+  it("gives every Terminal after the thread's own a shell of its own, ended when its tab closes", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const codeApi = runningShells();
+    const commands = () =>
+      vi
+        .mocked(codeApi.executeOperation)
+        .mock.calls.map(([command]) => command)
+        .filter((command) => command.kind.endsWith("-terminal"));
+    const reached = (kind: string) =>
+      new Set(
+        commands()
+          .filter((command) => command.kind === kind)
+          .map((command) => ("terminalId" in command ? String(command.terminalId) : "")),
+      );
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    // The terminal pane and its engine are loaded on first use.
+    await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
+    // The first is the thread's own Terminal, the thread's shell.
+    await waitFor(() =>
+      expect(reached("attach-terminal")).toEqual(new Set([String(codeThreadId)])),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    // The next is a new shell, not a second view of the first.
+    await waitFor(() => expect(reached("attach-terminal").size).toBe(2));
+    const [added] = [...reached("attach-terminal")].filter((id) => id !== String(codeThreadId));
+    expect(added).toBeDefined();
+
+    // Closing the added tab ends its shell; closing the thread's own leaves the
+    // thread's shell running, as moving it to the bottom panel does.
+    const addedLabel = sessionTabs()[1]?.textContent ?? "";
+    await user.click(within(panelTabs()).getByRole("button", { name: `Close ${addedLabel}` }));
+    await waitFor(() => expect(reached("stop-terminal")).toEqual(new Set([added])));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(1));
+    const ownLabel = sessionTabs()[0]?.textContent ?? "";
+    await user.click(within(panelTabs()).getByRole("button", { name: `Close ${ownLabel}` }));
+    // The last tool to close takes the panel with it.
+    await waitFor(() => expect(screen.queryByRole("tablist", { name: "Side panel" })).toBeNull());
+    expect(reached("stop-terminal")).toEqual(new Set([added]));
+  }, 30_000);
 });

@@ -1988,7 +1988,8 @@ thread has one, a focused Browser page and a text field included. With only
 Environment's card open the panel is not drawn, so its toggle reads **Show side
 panel** and shows the panel, + and all, beside the card. That ask is the
 thread's own: another thread with only its card open still shows the card alone. Hiding the bottom panel
-is the panel's own Hide; shown with nothing in it, it opens on a Terminal, so it
+is the panel's own Hide; shown with nothing in it, it opens on the thread's
+Terminal (the shell beside the thread, if it is there, moves below), so it
 is never blank. In every pane of a split the header has its own controls, from
 its own thread's mode (a Chat thread beside a Code thread has no Environment and
 no bottom panel toggle). A pane at rest reads both panels as hidden, because the
@@ -4238,13 +4239,14 @@ While the menu is open a single letter chooses one of the tools reached for
 most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
 requests and **S** Side Chat. The item shows its letter at its end; the other
 tools have none, since a letter for every tool would collide. Choosing Browser
-or Terminal opens a new page or session as a tab of its own, even while the
-bottom panel holds one, which then steps aside with its tabs kept. Where the
-thread has neither that tool's own tab beside it nor its Terminal below, the new
-tab is the tool's own: the first Terminal is the one that can move to the bottom
-panel, and the first page is the one an agent's Browser session lands on.
-Choosing any other tool opens its tab, or brings it to the front where it is
-open. A new tab opens in front, at the bar's end.
+or Terminal opens a tab of its own, even while the bottom panel holds one, which
+then steps aside with its tabs kept. Where neither panel holds that tool's own
+tab (the bottom panel holds it, shown or stepped aside, until its Hide), the new
+tab is the tool's own: the thread's Terminal, the shell that moves to the bottom
+panel and back, or the thread's Browser page, where an agent's Browser session
+lands. Otherwise it is a new page or a new shell of its own. Choosing any other
+tool opens its tab, or brings it to the front where it is open. A new tab opens
+in front, at the bar's end.
 
 **A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
 offers, where each applies: **Open to the side**, **Show alone** (a tab on
@@ -4253,7 +4255,12 @@ right**, and **Close <tab>**. A middle press or Delete on a tab closes it as its
 close does, and closing the tab that held the keyboard hands it to the tab now
 in front, else to the +. A tab dragged along the bar marks the place it would
 take with one line between two tabs and takes it on the drop. Closing a tab
-closes that tool (that page, that shell) as closing a tool always did.
+closes that tool as closing a tool always did: a page or a shell the + added
+ends with its tab, and the thread's Browser page ends the thread's session. The
+thread's Terminal is the thread's shell, which keeps running when its tab
+closes, as when it moves below, so the + or the bottom panel brings it back with
+its output. Every dock Terminal once showed that one shell, so a "new" Terminal
+was a second view of the first.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and

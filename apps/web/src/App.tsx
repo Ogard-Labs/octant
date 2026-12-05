@@ -25,7 +25,7 @@ import {
   TabActivationProvider,
   type TabActivationRegistry,
 } from "./shell/TabActivation";
-import { workspaceDockTabId } from "./dockModules/workspaceDockTab";
+import { addedTerminalId, workspaceDockTabId } from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
 import {
   MODEL_CHOICE_CHANGED,
@@ -5817,13 +5817,12 @@ function LaunchedShell(
     // The first is the tool's own tab, which an agent's Browser session lands
     // on and the only Terminal that moves to the bottom panel; with only new
     // instances, a Terminal opened from the + could never move there. The
-    // bottom panel's Terminal is that own one, so with it below the + adds.
+    // bottom panel's tool is that own one, shown or stepped aside, so with it
+    // below the + adds. Read from the button, which knows the panel only while
+    // it is shown, a second + opened the shell kept below beside the thread too.
     if (surface === "browser" || surface === "terminal") {
-      const bottomHolds =
-        button.press.kind === "select-bottom" ||
-        button.press.kind === "reveal" ||
-        button.press.kind === "close-bottom";
-      if (bottomHolds || dockState.tabs.some((tab) => tab.id === surface)) addDockTab(surface);
+      const heldBelow = retainedBottomPanelState.tabs.some((tab) => tab.surface === surface);
+      if (heldBelow || dockState.tabs.some((tab) => tab.id === surface)) addDockTab(surface);
       else openDockTab(surface);
       return;
     }
@@ -5887,6 +5886,30 @@ function LaunchedShell(
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
     // so closing it stops the thread's session too.
+    // A Terminal the + added runs a shell of its own that only its tab knows,
+    // so closing the tab ends the shell, or it runs on with nothing able to
+    // reach it. The thread's own Terminal is the thread's shell, which moves
+    // between the panels and keeps running when its tab closes.
+    if (
+      closedTab?.surface === "terminal" &&
+      closedTab.id !== "terminal" &&
+      activeMode === "code" &&
+      dockThread !== undefined &&
+      dockThread.checkoutId !== undefined
+    ) {
+      const terminalId = addedTerminalId(closedTab.id);
+      if (terminalId !== undefined) {
+        void codeController.client
+          .executeOperation({
+            kind: "stop-terminal",
+            operationId: decodeCodeOperationId(crypto.randomUUID()),
+            terminalId,
+            threadId: decodeCodeThreadId(dockThread.threadId),
+            checkoutId: dockThread.checkoutId,
+          })
+          .catch(() => undefined);
+      }
+    }
     if (
       dockThreadKey !== undefined &&
       closedTab?.browserContextId !== undefined &&

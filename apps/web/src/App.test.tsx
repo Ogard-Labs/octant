@@ -8969,11 +8969,59 @@ describe("App", () => {
     expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
     expect(document.querySelector('[data-side-panel-tab="terminal"]')).toBeNull();
 
-    // The bottom panel holds the thread's own Terminal, so the + opens a new shell.
+    // The bottom panel holds the thread's own Terminal, so the + opens a new
+    // shell, and the panel steps aside with its Terminal kept.
     await openFromPanelAdd(user, "Terminal");
     await waitFor(() =>
       expect(document.querySelectorAll('[data-side-panel-tab="terminal"]')).toHaveLength(1),
     );
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    // Stepped aside, it still holds that Terminal, so the next + opens another
+    // new shell rather than the thread's own beside the thread.
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-side-panel-tab="terminal"]')).toHaveLength(2),
+    );
+    expect(panelTabs().querySelector('[data-panel-tab="terminal"]')).toBeNull();
+    await user.click(paneHeaderButton("Show bottom panel"));
+    const shown = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(shown).getByRole("tab", { name: "Terminal" })).toBeVisible();
+  });
+
+  it("opens the thread's own Terminal beside the thread from the + once the bottom panel that held it is hidden", async () => {
+    window.localStorage.clear();
+    seedBottomPanelTerminal();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await screen.findByRole("region", { name: "Bottom panel" });
+    await findHeaderTools();
+    // Hiding is the panel's own Hide: the thread's panel keeps nothing, so the
+    // thread's Terminal is held nowhere and the + brings it beside the thread.
+    await user.click(paneHeaderButton("Hide bottom panel"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() =>
+      expect(panelTabs().querySelector('[data-panel-tab="terminal"]')).not.toBeNull(),
+    );
+    // Shown again, the panel opens on that same Terminal, which then stands
+    // below alone: one shell is in one place at a time.
+    await user.click(paneHeaderButton("Show bottom panel"));
+    const shown = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(shown).getByRole("tab", { name: "Terminal" })).toBeVisible();
+    expect(document.querySelector('[data-side-panel-tab="terminal"]')).toBeNull();
   });
 
   it("splits the side panel in two from a tab's menu, one tab on each side, and shows one alone again", async () => {

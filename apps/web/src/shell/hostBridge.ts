@@ -589,11 +589,12 @@ export interface OctantHostBridge
   readonly updateBrowserSurfaceBounds?: (request: BrowserSurfaceRequest) => Promise<void>;
   readonly detachBrowserSurface?: (request: Omit<BrowserSurfaceRequest, "bounds">) => Promise<void>;
   /**
-   * A small picture of this window's own Browser page, drawn in the page's
-   * place while a menu or dialog over it holds the page out of the window, or
-   * nothing when there is no page yet or one was taken moments ago. It is for
-   * display only and never passes through the server. Absent outside the
-   * desktop app.
+   * A small picture of this window's own Browser page as it is now, drawn in
+   * the page's place while a menu or dialog over it holds the page out of the
+   * window, or nothing when there is no page yet or one was taken moments ago.
+   * The host refuses it to a window or thread that does not own the page. It
+   * is drawn only as an image and never passes through the server. Absent
+   * outside the desktop app.
    */
   readonly captureBrowserSurfacePreview?: (
     request: Omit<BrowserSurfaceRequest, "bounds">,
