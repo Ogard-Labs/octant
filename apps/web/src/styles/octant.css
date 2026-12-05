@@ -5383,10 +5383,15 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   top: calc(100% + var(--oct-space-1));
   bottom: auto;
 }
+/* The surface's blur makes it a layer of its own, so the typeahead's z-index
+   counts only inside it; the row under the box comes later and painted
+   through a typeahead opened below (New thread's project and model over the
+   menu's first rows). Raised, the open box covers that row. */
 .thread-composer__surface:has(
   > :is(.thread-mention__typeahead, .chat-composer__command-typeahead)
 ) {
   position: relative;
+  z-index: 1;
 }
 /* The start screen's cards come after the composer and would paint over its
    open typeahead. */
