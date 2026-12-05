@@ -102,7 +102,11 @@ export type CanvasVideoTicketStart =
 /** One opt-in host-proxied raster tile for a Canvas `map` block. */
 export type CanvasMapTileOutcome =
   | { readonly kind: "ready"; readonly blob: Blob }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  | {
+      readonly kind: "unavailable";
+      readonly reason: string;
+      readonly retryable?: boolean;
+    };
 
 export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
@@ -935,7 +939,11 @@ export function createCanvasClient(
           } catch {
             // Fall back to the default message when the error body is not JSON.
           }
-          return { kind: "unavailable", reason: message };
+          return {
+            kind: "unavailable",
+            reason: message,
+            ...(response.status === 429 || response.status === 503 ? { retryable: true } : {}),
+          };
         }
         const blob = await response.blob();
         return { kind: "ready", blob };

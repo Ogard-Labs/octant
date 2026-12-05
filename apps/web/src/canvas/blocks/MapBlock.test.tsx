@@ -1,6 +1,10 @@
+import type { CanvasMapTileOutcome } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasBlock, type CanvasMapBlock } from "@octant/contracts/canvas";
-import { CANVAS_MAP_TILE_ATTRIBUTION } from "@octant/domain/canvas-map-tile-policy";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  CANVAS_MAP_TILE_ATTRIBUTION,
+  CANVAS_MAP_TILE_MAX_CONCURRENT,
+} from "@octant/domain/canvas-map-tile-policy";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MapBlock, type CanvasMapTileRuntime } from "./MapBlock";
@@ -134,5 +138,138 @@ describe("MapBlock", () => {
 
     rerender(<MapBlock block={kyotoMap} />);
     expect(screen.queryByTestId("canvas-map-tiles-toggle")).not.toBeInTheDocument();
+  });
+
+  it("queues visible tiles below the host concurrency cap and retries transient rate-limit refusals", async () => {
+    const user = userEvent.setup();
+    const tallMap = decodeCanvasBlock({
+      ...kyotoMap,
+      blockId: "kyoto-tall",
+      height: 640,
+    }) as CanvasMapBlock;
+    let urlCounter = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:tile-${String(++urlCounter)}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    let active = 0;
+    let peakActive = 0;
+    let retriedOnce = false;
+    const requestedKeys = new Set<string>();
+    const pendingResolvers: Array<() => void> = [];
+
+    const loadTile = vi.fn<CanvasMapTileRuntime["loadTile"]>(({ z, x, y }) => {
+      const key = `${String(z)}/${String(x)}/${String(y)}`;
+      requestedKeys.add(key);
+      active += 1;
+      peakActive = Math.max(peakActive, active);
+      return new Promise<CanvasMapTileOutcome>((resolve) => {
+        pendingResolvers.push(() => {
+          active -= 1;
+          if (!retriedOnce) {
+            retriedOnce = true;
+            resolve({
+              kind: "unavailable",
+              reason: "Too many map tile requests in flight.",
+              retryable: true,
+            });
+            return;
+          }
+          resolve({
+            kind: "ready",
+            blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }),
+          });
+        });
+      });
+    });
+
+    render(<MapBlock block={tallMap} tileRuntime={{ loadTile }} />);
+    await user.click(screen.getByTestId("canvas-map-tiles-toggle"));
+
+    // Flush queued batches (including the scheduled retry) until every visible tile renders.
+    const flushAll = async () => {
+      for (let round = 0; round < 12; round += 1) {
+        const batch = pendingResolvers.splice(0, pendingResolvers.length);
+        if (batch.length > 0) {
+          await act(async () => {
+            for (const resolve of batch) resolve();
+            await Promise.resolve();
+          });
+        } else {
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          });
+        }
+      }
+    };
+    await flushAll();
+
+    expect(requestedKeys.size).toBeGreaterThan(CANVAS_MAP_TILE_MAX_CONCURRENT);
+    expect(peakActive).toBeLessThanOrEqual(4);
+    expect(peakActive).toBeLessThan(CANVAS_MAP_TILE_MAX_CONCURRENT);
+    expect(screen.queryByTestId("canvas-map-tile-notice")).not.toBeInTheDocument();
+    await waitFor(() => {
+      const renderedTiles = document.querySelectorAll("img.canvas-map__tile");
+      expect(renderedTiles.length).toBe(requestedKeys.size);
+    });
+  });
+
+  it("keeps overlapping in-flight tile requests alive when panning mid-load so no visible tiles go missing", async () => {
+    const user = userEvent.setup();
+    let urlCounter = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(
+      () => `blob:pan-tile-${String(++urlCounter)}`,
+    );
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const inflight = new Map<
+      string,
+      { readonly signal: AbortSignal | undefined; readonly resolve: () => void }
+    >();
+    const loadTile = vi.fn<CanvasMapTileRuntime["loadTile"]>(({ z, x, y, signal }) => {
+      const key = `${String(z)}/${String(x)}/${String(y)}`;
+      return new Promise<CanvasMapTileOutcome>((resolve) => {
+        inflight.set(key, {
+          signal,
+          resolve: () => {
+            if (signal?.aborted) {
+              resolve({ kind: "unavailable", reason: "Aborted" });
+              return;
+            }
+            resolve({
+              kind: "ready",
+              blob: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }),
+            });
+          },
+        });
+      });
+    });
+
+    render(<MapBlock block={kyotoMap} tileRuntime={{ loadTile }} />);
+    await user.click(screen.getByTestId("canvas-map-tiles-toggle"));
+
+    await waitFor(() => expect(inflight.size).toBeGreaterThan(0));
+    const initialEntries = [...inflight.entries()];
+
+    // Pan slightly while initial tiles are still pending; overlapping tiles must stay active.
+    const stage = screen.getByRole("region", { name: /Two days in Kyoto/ });
+    fireEvent.keyDown(stage, { key: "ArrowRight" });
+
+    expect(initialEntries.some(([, entry]) => entry.signal?.aborted === false)).toBe(true);
+
+    // Resolve every in-flight batch until all visible tiles for the panned viewport finish.
+    for (let round = 0; round < 6; round += 1) {
+      const batch = [...inflight.values()];
+      inflight.clear();
+      if (batch.length === 0) break;
+      await act(async () => {
+        for (const entry of batch) entry.resolve();
+        await Promise.resolve();
+      });
+    }
+
+    await waitFor(() => {
+      const renderedTiles = document.querySelectorAll("img.canvas-map__tile");
+      expect(renderedTiles.length).toBeGreaterThanOrEqual(initialEntries.length);
+    });
   });
 });

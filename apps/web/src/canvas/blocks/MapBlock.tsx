@@ -17,7 +17,10 @@ import {
   type CanvasMapProjectedMarker,
   type CanvasMapViewport,
 } from "@octant/domain/canvas-map-layout";
-import { CANVAS_MAP_TILE_ATTRIBUTION } from "@octant/domain/canvas-map-tile-policy";
+import {
+  CANVAS_MAP_TILE_ATTRIBUTION,
+  CANVAS_MAP_TILE_MAX_CONCURRENT,
+} from "@octant/domain/canvas-map-tile-policy";
 import {
   useCallback,
   useEffect,
@@ -49,7 +52,18 @@ export interface CanvasMapTileRuntime {
 const DEFAULT_STAGE_WIDTH = 640;
 const MIN_STAGE_WIDTH = 240;
 const MAX_LOCAL_TILE_URLS = 128;
+const MAX_CONCURRENT_TILE_LOADS = Math.min(4, CANVAS_MAP_TILE_MAX_CONCURRENT);
+const MAX_TILE_RETRIES = 2;
+const TILE_RETRY_BASE_MS = 250;
 const KEYBOARD_PAN_PX = 48;
+
+interface PendingTileLoad {
+  readonly key: string;
+  readonly z: number;
+  readonly x: number;
+  readonly y: number;
+  readonly attempt: number;
+}
 
 function toneClass(tone: CanvasStatusTone | undefined): string {
   switch (tone) {
@@ -158,13 +172,34 @@ export function MapBlock(props: {
   const [tileNotice, setTileNotice] = useState<string | undefined>(undefined);
 
   const tileUrlsRef = useRef<Map<string, string>>(new Map());
-  const inFlightTilesRef = useRef<Set<string>>(new Set());
+  const inFlightTilesRef = useRef<Map<string, AbortController>>(new Map());
+  const pendingTilesRef = useRef<Array<PendingTileLoad>>([]);
+  const retryTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const tileSessionRef = useRef<{
+    generation: number;
+    enabled: boolean;
+    runtime: CanvasMapTileRuntime | undefined;
+  }>({ generation: 0, enabled: false, runtime: undefined });
   const [, setTileRevision] = useState(0);
 
-  // Revoke all blob URLs when unmounting so tile bitmaps never leak.
+  const cancelAllTileLoads = useCallback(() => {
+    tileSessionRef.current.generation += 1;
+    pendingTilesRef.current = [];
+    for (const controller of inFlightTilesRef.current.values()) {
+      controller.abort();
+    }
+    inFlightTilesRef.current.clear();
+    for (const timer of retryTimersRef.current.values()) {
+      clearTimeout(timer);
+    }
+    retryTimersRef.current.clear();
+  }, []);
+
+  // Cancel active loads and revoke all blob URLs when unmounting so bitmaps never leak.
   useEffect(() => {
     const urls = tileUrlsRef.current;
     return () => {
+      cancelAllTileLoads();
       for (const objectUrl of urls.values()) {
         if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
           URL.revokeObjectURL(objectUrl);
@@ -172,7 +207,7 @@ export function MapBlock(props: {
       }
       urls.clear();
     };
-  }, []);
+  }, [cancelAllTileLoads]);
 
   const layout = useMemo(
     () =>
@@ -185,54 +220,134 @@ export function MapBlock(props: {
   );
 
   // Fetch visible tiles only while the person has explicitly enabled Map tiles.
+  // Queue loads below the host's concurrency cap and keep overlapping in-flight
+  // requests alive across pans/resizes so still-visible tiles are never dropped.
   useEffect(() => {
     if (!tilesEnabled || tileRuntime === undefined) {
+      if (tileSessionRef.current.enabled || tileSessionRef.current.runtime !== undefined) {
+        cancelAllTileLoads();
+      }
+      tileSessionRef.current.enabled = false;
+      tileSessionRef.current.runtime = undefined;
       setTileNotice(undefined);
       return;
     }
-    const controller = new AbortController();
-    let cancelled = false;
-    setTileNotice(undefined);
 
-    for (const tile of layout.tiles) {
-      const key = tileCacheKey(tile.z, tile.x, tile.y);
-      if (tileUrlsRef.current.has(key) || inFlightTilesRef.current.has(key)) continue;
-      inFlightTilesRef.current.add(key);
-      void tileRuntime
-        .loadTile({ z: tile.z, x: tile.x, y: tile.y, signal: controller.signal })
-        .then((outcome) => {
-          inFlightTilesRef.current.delete(key);
-          if (cancelled) return;
-          if (outcome.kind === "unavailable") {
-            setTileNotice(outcome.reason);
-            return;
-          }
-          if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
-          const objectUrl = URL.createObjectURL(outcome.blob);
-          const map = tileUrlsRef.current;
-          map.delete(key);
-          map.set(key, objectUrl);
-          while (map.size > MAX_LOCAL_TILE_URLS) {
-            const oldestKey = map.keys().next().value;
-            if (oldestKey === undefined) break;
-            const oldestUrl = map.get(oldestKey);
-            map.delete(oldestKey);
-            if (oldestUrl !== undefined && typeof URL.revokeObjectURL === "function") {
-              URL.revokeObjectURL(oldestUrl);
-            }
-          }
-          setTileRevision((n) => n + 1);
-        })
-        .catch(() => {
-          inFlightTilesRef.current.delete(key);
-        });
+    if (!tileSessionRef.current.enabled || tileSessionRef.current.runtime !== tileRuntime) {
+      cancelAllTileLoads();
+      tileSessionRef.current.enabled = true;
+      tileSessionRef.current.runtime = tileRuntime;
+      setTileNotice(undefined);
     }
 
-    return () => {
-      cancelled = true;
-      controller.abort();
+    const generation = tileSessionRef.current.generation;
+    const wantedKeys = new Set(layout.tiles.map((tile) => tileCacheKey(tile.z, tile.x, tile.y)));
+
+    // Abort only requests that scrolled out of view; delete their keys immediately
+    // so panning back before settlement can start a fresh request cleanly.
+    for (const [key, controller] of inFlightTilesRef.current.entries()) {
+      if (!wantedKeys.has(key)) {
+        inFlightTilesRef.current.delete(key);
+        controller.abort();
+      }
+    }
+    for (const [key, timer] of retryTimersRef.current.entries()) {
+      if (!wantedKeys.has(key)) {
+        clearTimeout(timer);
+        retryTimersRef.current.delete(key);
+      }
+    }
+
+    const seenKeys = new Set<string>();
+    const nextQueue: Array<PendingTileLoad> = [];
+    for (const tile of layout.tiles) {
+      const key = tileCacheKey(tile.z, tile.x, tile.y);
+      if (
+        seenKeys.has(key) ||
+        tileUrlsRef.current.has(key) ||
+        inFlightTilesRef.current.has(key) ||
+        retryTimersRef.current.has(key)
+      ) {
+        continue;
+      }
+      seenKeys.add(key);
+      nextQueue.push({ key, z: tile.z, x: tile.x, y: tile.y, attempt: 0 });
+    }
+    pendingTilesRef.current = nextQueue;
+
+    const pump = () => {
+      if (tileSessionRef.current.generation !== generation) return;
+      while (inFlightTilesRef.current.size < MAX_CONCURRENT_TILE_LOADS) {
+        const next = pendingTilesRef.current.shift();
+        if (next === undefined) break;
+        if (tileUrlsRef.current.has(next.key) || inFlightTilesRef.current.has(next.key)) {
+          continue;
+        }
+        const controller = new AbortController();
+        inFlightTilesRef.current.set(next.key, controller);
+        void tileRuntime
+          .loadTile({ z: next.z, x: next.x, y: next.y, signal: controller.signal })
+          .then((outcome) => {
+            if (inFlightTilesRef.current.get(next.key) === controller) {
+              inFlightTilesRef.current.delete(next.key);
+            }
+            if (tileSessionRef.current.generation !== generation || controller.signal.aborted) {
+              return;
+            }
+            if (outcome.kind === "unavailable") {
+              if (outcome.retryable === true && next.attempt < MAX_TILE_RETRIES) {
+                const existing = retryTimersRef.current.get(next.key);
+                if (existing !== undefined) clearTimeout(existing);
+                const delayMs = TILE_RETRY_BASE_MS * (next.attempt + 1);
+                const timer = setTimeout(() => {
+                  retryTimersRef.current.delete(next.key);
+                  if (tileSessionRef.current.generation !== generation) return;
+                  if (tileUrlsRef.current.has(next.key) || inFlightTilesRef.current.has(next.key)) {
+                    return;
+                  }
+                  pendingTilesRef.current.push({ ...next, attempt: next.attempt + 1 });
+                  pump();
+                }, delayMs);
+                retryTimersRef.current.set(next.key, timer);
+              } else {
+                setTileNotice(outcome.reason);
+              }
+              pump();
+              return;
+            }
+            if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+              pump();
+              return;
+            }
+            const objectUrl = URL.createObjectURL(outcome.blob);
+            const map = tileUrlsRef.current;
+            map.delete(next.key);
+            map.set(next.key, objectUrl);
+            while (map.size > MAX_LOCAL_TILE_URLS) {
+              const oldestKey = map.keys().next().value;
+              if (oldestKey === undefined) break;
+              const oldestUrl = map.get(oldestKey);
+              map.delete(oldestKey);
+              if (oldestUrl !== undefined && typeof URL.revokeObjectURL === "function") {
+                URL.revokeObjectURL(oldestUrl);
+              }
+            }
+            setTileRevision((n) => n + 1);
+            pump();
+          })
+          .catch(() => {
+            if (inFlightTilesRef.current.get(next.key) === controller) {
+              inFlightTilesRef.current.delete(next.key);
+            }
+            if (tileSessionRef.current.generation === generation && !controller.signal.aborted) {
+              pump();
+            }
+          });
+      }
     };
-  }, [tilesEnabled, tileRuntime, layout.tiles]);
+
+    pump();
+  }, [tilesEnabled, tileRuntime, layout.tiles, cancelAllTileLoads]);
 
   // Pointer drag state for panning.
   const dragRef = useRef<

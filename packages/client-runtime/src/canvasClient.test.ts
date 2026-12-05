@@ -832,7 +832,11 @@ describe("createCanvasClient", () => {
     }
 
     const limited = await client.mapTile!({ canvasId, z: 13, x: 0, y: 0 });
-    expect(limited).toEqual({ kind: "unavailable", reason: "Map tile rate limit reached." });
+    expect(limited).toEqual({
+      kind: "unavailable",
+      reason: "Map tile rate limit reached.",
+      retryable: true,
+    });
     expect(calls[0]).toEqual({
       url: `http://127.0.0.1:8123/api/canvas/map-tile?canvasId=${encodeURIComponent(String(canvasId))}&z=12&x=3592&y=1621`,
       capability: "capability",
