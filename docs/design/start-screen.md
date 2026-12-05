@@ -550,9 +550,9 @@ activity is not available for your Projects.", never "Not connected.", which
 sat beside that account's own issues and pull requests (maintainer report,
 2026-11-29).
 
-The timeframe and the source are per device and travel inside the
-`homeCards` setting: **This week** by default, reading the signed-in GitHub
-account by default. A timeframe resolves to a half-open `[start, end)` instant
+The timeframe and the source are kept beside the board in the `homeCards`
+setting: **This week** by default, reading the signed-in GitHub account by
+default. A timeframe resolves to a half-open `[start, end)` instant
 window plus an optional comparison window in the person's own time zone and
 week start (Sunday = 0 through Saturday = 6). **Today**, **This week**, **This
 month** and **This year** run from the local period start to now and compare
