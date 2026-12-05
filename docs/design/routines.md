@@ -206,7 +206,7 @@ Chat still take no app-managed tools.
   Code turn as framed external data and is recorded for exact-input recovery;
   it cannot edit the task or grant permissions. Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.
-  The CI failures Start-screen card remains a read-only draft producer and adds
+  Home's CI failures widget remains a read-only draft producer and adds
   no CI poll. Its bounded routine-history read shows existing routine work and
   the source CI link for the same Project/repository/branch before another fix
   is drafted. The older check rollup has no workflow-attempt identity, so the

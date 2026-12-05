@@ -122,8 +122,8 @@ would dangle, and a theme declaration that also carried a ground would tie a
 field to a set of colours.
 
 **Home widgets as plugin contributions** (maintainer decisions, 2026-12-04;
-the manifest contract and its reader are built; the board, its controls and
-the read stated at trust are not). A plugin may offer widgets for Home's board
+the manifest contract, its reader, the board and its controls are built; the
+read stated at trust is not). A plugin may offer widgets for Home's board
 as data only: a component of kind `home-widget` whose `homeWidget` field names
 a glyph from the host's icons, the sizes the widget can take (Small, Wide,
 Large) and the one it starts at, one read from the closed list Octant owns, and the host-drawn piece
@@ -191,8 +191,8 @@ assume package files on disk:
 - **Each feature obeys its switch.** On the host, GitHub's routes, issue
   context, read tools, and Gist export destination, and Zen's routes and tool,
   read the switch on every request. In the renderer, the switch hides the
-  GitHub Issues destination, Settings section, start-screen cards, and Create
-  Project tab; the Work and Code boards and every way to open them; and Zen's
+  GitHub Issues destination, Settings section, and Create Project tab, and
+  Home's GitHub widgets say it is off; the Work and Code boards and every way to open them; and Zen's
   window and openers. Pull requests stay a host-owned destination, and the
   board's data and the tools that read it stay available, as the owning
   sections describe.

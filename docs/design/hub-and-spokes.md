@@ -4780,7 +4780,7 @@ a numbered slice. Built, with these narrower readings:
     with a chosen member sends it a signed notice (`POST
 /api/hub/peer/handovers`, any member), carrying the remote, the branch,
     and the provider kind and model, which the destination keeps for its
-    **Handovers** start-screen card. **Continue handover** there picks the
+    **Handovers** widget on Home. **Continue** there picks the
     one Code Project bound to the same repository (or offers the ones that
     are). It fetches the branch with the destination's own Git identity,
     through whichever remote the clone names that repository by (the notice
