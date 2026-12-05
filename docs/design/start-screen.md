@@ -496,8 +496,10 @@ lists the same issues newest first by when each was opened, from the same
 fetch. A host that predates the opening date, or one that could not read it,
 leaves an issue undated: it follows the dated ones, so no issue is dropped for
 a date the host did not send. Picking an issue starts New thread with it
-attached as the thread's Create from. With neither GitHub nor Linear on, both
-say "GitHub and Linear are off."
+attached as the thread's Create from. See all opens the Issues page, or
+Linear's issues when GitHub is off, since the Issues page cannot show Linear's
+rows. With neither GitHub nor Linear on, both say "GitHub and Linear are
+off."
 
 #### This week
 

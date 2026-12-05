@@ -596,10 +596,19 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             target.projectId,
           );
         },
-        onOpenIssues: () => {
-          actions.closeWorkspaceReaders();
-          actions.setGithubIssuesOpen(true);
-        },
+        // See all opens the list the rows came from: with GitHub off, Linear's
+        // rows went to the GitHub Issues page, which cannot show them.
+        onOpenIssues: githubPluginEffective
+          ? () => {
+              actions.closeWorkspaceReaders();
+              actions.setGithubIssuesOpen(true);
+            }
+          : linearIssuesRead
+            ? () => {
+                actions.closeWorkspaceReaders();
+                actions.setLinearIssuesOpen(true);
+              }
+            : undefined,
       },
       onStartThread: startThread,
       onClose: actions.closeHome,
@@ -612,6 +621,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     homeCodeProjects,
     homeOpen,
     homeSources,
+    linearIssuesRead,
     linearPluginEffective,
     loadOpenLinearIssues,
     workerCoordinatorTitles,
