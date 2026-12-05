@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { QuestionnaireDraftsProvider } from "./questionnaireDrafts";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AskStack } from "../ui/base/OctantApprovalCard";
 import { QuestionnaireCard, QuestionnaireSummary } from "./QuestionnaireCard";
 const draftIdentity = { scope: "chat:thread", requestId: "request" };
 const wrap = (content: ReactNode, windowId = "window") => (
@@ -183,15 +184,18 @@ describe("inline questionnaires", () => {
     render(
       <QuestionnaireCard
         prompt="After exporting?"
-        questionnaire={{ questions: [openQuestion] }}
+        questionnaire={{ questions: [{ ...openQuestion, header: "Opening" }] }}
         onAnswer={vi.fn()}
       />,
     );
-    expect(screen.getByText("Your input")).toBeVisible();
+    // The head names the kind of ask; the question's short header stands
+    // beside the title for the eye, and its legend says both aloud.
+    const card = screen.getByRole("form", { name: "Questionnaire" });
+    expect(card).toHaveTextContent(/^QuestionAfter exporting\?Opening/);
     expect(
       screen.getByText("After exporting?", { selector: "legend span" }).closest("legend"),
     ).toHaveClass("visually-hidden");
-    expect(screen.getByRole("group", { name: "After exporting?" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Opening After exporting?" })).toBeInTheDocument();
   });
 
   it("omits the global comment input when the form cannot receive a comment", async () => {
@@ -440,6 +444,36 @@ describe("inline questionnaires", () => {
     expect(screen.getByText("Ask first")).toBeVisible();
     expect(screen.getByText("Keep originals")).toBeVisible();
   });
+
+  it("says where it stands among the cards that wait, and stops counting itself once its answers are sent", async () => {
+    const user = userEvent.setup();
+    render(
+      <AskStack>
+        <QuestionnaireCard
+          prompt="After exporting?"
+          questionnaire={{ allowComment: false, questions: [openQuestion] }}
+          onAnswer={vi.fn(async () => true)}
+        />
+        <QuestionnaireCard
+          prompt="Where?"
+          questionnaire={{ allowComment: false, questions: [venueQuestion] }}
+          onAnswer={vi.fn(async () => true)}
+        />
+      </AskStack>,
+    );
+    const card = (title: string) => {
+      const form = screen.getByText(title, { selector: ".ask-card__title" }).closest("form");
+      if (form === null) throw new Error(`No card asks ${title}`);
+      return within(form);
+    };
+    const place = (title: string) => card(title).queryByText(/^\d+ of \d+$/)?.textContent;
+    await waitFor(() => expect(place("After exporting?")).toBe("1 of 2"));
+    expect(place("Where?")).toBe("2 of 2");
+    await user.click(card("After exporting?").getByRole("radio", { name: "Save only" }));
+    await user.click(card("After exporting?").getByRole("button", { name: "Send answers" }));
+    expect(await screen.findByText("Answers sent · After exporting?")).toBeVisible();
+    await waitFor(() => expect(place("Where?")).toBeUndefined());
+  });
 });
 
 describe("one question at a time or all at once", () => {
@@ -458,7 +492,7 @@ describe("one question at a time or all at once", () => {
   it("shows three questions one at a time and two that fit all at once", () => {
     const { unmount } = render(card());
     expect(screen.getByText("3 questions")).toBeVisible();
-    expect(screen.getByText("1 of 3")).toBeVisible();
+    expect(screen.getByText("Question 1 of 3")).toBeVisible();
     expect(screen.getByRole("group", { name: "Formats Which formats?" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "After After exporting?" })).not.toBeInTheDocument();
     expect(layoutToggle("One at a time")).toHaveAttribute("aria-pressed", "true");
@@ -482,7 +516,7 @@ describe("one question at a time or all at once", () => {
     render(
       card({ questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] } }),
     );
-    expect(screen.getByText("1 of 2")).toBeVisible();
+    expect(screen.getByText("Question 1 of 2")).toBeVisible();
     expect(screen.queryByRole("group", { name: "After exporting?" })).not.toBeInTheDocument();
   });
 
@@ -500,7 +534,7 @@ describe("one question at a time or all at once", () => {
     render(
       card({ questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] } }),
     );
-    expect(screen.getByText("1 of 2")).toBeVisible();
+    expect(screen.getByText("Question 1 of 2")).toBeVisible();
   });
 
   it("remembers the chosen way to answer on this device", async () => {
@@ -549,6 +583,28 @@ describe("one question at a time or all at once", () => {
         ],
       }),
     );
+  });
+
+  it("sets its answers as a dialog does: Dismiss with an edge first, Back quiet, the one that moves on last in the ink", async () => {
+    const user = userEvent.setup();
+    render(card());
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const answers = () =>
+      Array.from(
+        screen.getByRole("form", { name: "Questionnaire" }).querySelectorAll(".ask-card__answer"),
+      ).map((answer) => [answer.textContent, answer.getAttribute("data-variant")]);
+    expect(answers()).toEqual([
+      ["Dismiss", "outline"],
+      ["Back", "ghost"],
+      ["Next", "solid"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(answers()).toEqual([
+      ["Dismiss", "outline"],
+      ["Back", "ghost"],
+      ["Send answers", "solid"],
+    ]);
+    expect(screen.getByRole("button", { name: "Send answers" })).toHaveAttribute("type", "submit");
   });
 
   it("picks by number on the question shown, even with focus on Next, and never sends", async () => {

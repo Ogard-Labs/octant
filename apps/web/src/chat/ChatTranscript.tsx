@@ -45,7 +45,6 @@ import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControl
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
-import { PendingRequests } from "../transcript/PendingRequests";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
@@ -1019,8 +1018,10 @@ export function ChatPendingQuestions(props: ChatPendingQuestionsProps) {
   );
   if (waiting.length === 0) return null;
   const scope = `chat:${String(props.view.thread.id)}`;
+  // The cards stand in the thread's one stack of asks, which the workspace
+  // draws round them with its other cards that ask.
   return (
-    <PendingRequests>
+    <>
       {waiting.map(({ attempt, question }) => (
         <ProviderQuestionCard
           key={question.requestId}
@@ -1048,7 +1049,7 @@ export function ChatPendingQuestions(props: ChatPendingQuestionsProps) {
           secret={question.secret === true}
         />
       ))}
-    </PendingRequests>
+    </>
   );
 }
 

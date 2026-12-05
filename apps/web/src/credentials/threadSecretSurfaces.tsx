@@ -5,6 +5,9 @@ import { lazy, Suspense, type ComponentProps } from "react";
 const LoadedThreadSecrets = lazy(() =>
   import("./ThreadSecrets").then((module) => ({ default: module.ThreadSecrets })),
 );
+const LoadedThreadSecretResults = lazy(() =>
+  import("./ThreadSecrets").then((module) => ({ default: module.ThreadSecretResults })),
+);
 const LoadedActiveThreadSecrets = lazy(() =>
   import("./ActiveThreadSecrets").then((module) => ({ default: module.ActiveThreadSecrets })),
 );
@@ -13,6 +16,14 @@ export function ThreadSecrets(props: ComponentProps<typeof LoadedThreadSecrets>)
   return (
     <Suspense fallback={null}>
       <LoadedThreadSecrets {...props} />
+    </Suspense>
+  );
+}
+
+export function ThreadSecretResults(props: ComponentProps<typeof LoadedThreadSecretResults>) {
+  return (
+    <Suspense fallback={null}>
+      <LoadedThreadSecretResults {...props} />
     </Suspense>
   );
 }

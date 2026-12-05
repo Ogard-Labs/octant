@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { describe, expect, it, vi } from "vitest";
 import { TerminalBrowserApprovalPrompt } from "./TerminalBrowserApprovalPrompt";
@@ -40,8 +40,15 @@ describe("TerminalBrowserApprovalPrompt", () => {
     );
 
     const card = await screen.findByRole("group", { name: "Browser sign-in" });
+    // The head names a sign-in, not a permission: the person signs in themselves.
+    expect(within(card).getByText("Sign-in")).toBeVisible();
     expect(card).toHaveTextContent("The agent asks you to sign in on https://example.com");
     expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Cancel", "Continue"]);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() =>
       expect(browser.decideApproval).toHaveBeenCalledWith({
@@ -126,7 +133,10 @@ describe("TerminalBrowserApprovalPrompt", () => {
       />,
     );
     const card = await screen.findByRole("group", { name: "Browser script permission" });
-    expect(card).toHaveTextContent("document.title");
+    expect(within(card).getByText("Permission")).toBeVisible();
+    expect(
+      within(card).getByRole("group", { name: "The script it asks to run" }),
+    ).toHaveTextContent("document.title");
     expect(card).toHaveTextContent("Work account (40000000)");
     expect(card).toHaveTextContent("signed-in account authority");
     expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
@@ -206,6 +216,18 @@ describe("TerminalBrowserApprovalPrompt", () => {
     expect(card).toHaveTextContent(
       "Let the agent use https://example.com in the Personal profile?",
     );
+    // A dialog's order: the way out with an edge first, the standing answers
+    // quiet, approving once last in the ink.
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Deny", "outline"],
+      ["Always allow", "ghost"],
+      ["Allow all sites in this profile", "ghost"],
+      ["Approve once", "solid"],
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Allow all sites in this profile" }));
     await waitFor(() =>
       expect(browser.decideApproval).toHaveBeenCalledWith({

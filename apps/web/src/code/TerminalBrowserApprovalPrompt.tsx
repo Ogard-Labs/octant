@@ -1,4 +1,3 @@
-import { Globe } from "../ui/icons";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { useCallback, useEffect, useState } from "react";
@@ -10,8 +9,7 @@ import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { browserApprovalDetail, browserApprovalSummary } from "../browser/browserProfileCopy";
 
 /**
@@ -140,21 +138,10 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
       <OctantApprovalCard
         actions={
           <>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("denied")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Cancel
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("approved")}
-              size="sm"
-              type="button"
-            >
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
               {pending.secretInput !== undefined
                 ? "Fill secret"
                 : pending.pageTool !== undefined
@@ -162,7 +149,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
                   : pending.script === undefined
                     ? "Continue"
                     : "Run once"}
-            </OctantButton>
+            </AskAnswer>
           </>
         }
         {...(props.className === undefined ? {} : { className: props.className })}
@@ -173,11 +160,17 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         }
         context={
           pending.script === undefined ? undefined : (
-            <code className="approval-row__code">{pending.script.source}</code>
+            <AskWell label="The script it asks to run" text={pending.script.source} />
           )
         }
         error={message}
-        icon={Globe}
+        // A sign-in or a secret hands the page to the person for one entry; a
+        // script or a page's tool is a call the agent asks permission to make.
+        kind={
+          pending.signIn !== undefined || pending.secretInput !== undefined
+            ? "sign-in"
+            : "permission"
+        }
         label={
           pending.secretInput !== undefined
             ? "Browser secret"
@@ -199,38 +192,21 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
       <OctantApprovalCard
         actions={
           <>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("denied")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Deny
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("approved", "site")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void decide("approved", "site")} tone="quiet">
               Always allow
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("approved")}
-              size="sm"
-              type="button"
-            >
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
               {pending.download === undefined ? "Upload once" : "Save once"}
-            </OctantButton>
+            </AskAnswer>
           </>
         }
         {...(props.className === undefined ? {} : { className: props.className })}
         detail={browserApprovalDetail(pending)}
         error={message}
-        icon={Globe}
+        kind="permission"
         label={
           pending.download === undefined ? "Browser upload approval" : "Browser download approval"
         }
@@ -243,45 +219,26 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
     <OctantApprovalCard
       actions={
         <>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("denied")}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
+          <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
             Deny
-          </OctantButton>
+          </AskAnswer>
           {pending.script === undefined ? (
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("approved", "site")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            <AskAnswer disabled={busy} onClick={() => void decide("approved", "site")} tone="quiet">
               Always allow
-            </OctantButton>
+            </AskAnswer>
           ) : null}
           {pending.script === undefined && pending.profile !== undefined ? (
-            <OctantButton
+            <AskAnswer
               disabled={busy}
               onClick={() => void decide("approved", "profile")}
-              size="sm"
-              type="button"
-              variant="secondary"
+              tone="quiet"
             >
               Allow all sites in this profile
-            </OctantButton>
+            </AskAnswer>
           ) : null}
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("approved")}
-            size="sm"
-            type="button"
-          >
+          <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
             Approve once
-          </OctantButton>
+          </AskAnswer>
         </>
       }
       {...(props.className === undefined ? {} : { className: props.className })}
@@ -293,7 +250,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           : browserApprovalDetail(pending)
       }
       error={message}
-      icon={Globe}
+      kind="permission"
       label={
         pending.profile === undefined
           ? "Browser request from a terminal"

@@ -337,20 +337,26 @@ describe("window glass", () => {
     );
   });
 
-  it("lets the glass through the cards above the composer only under Glass with no ground, and keeps them dense over a ground", () => {
+  it("lets the glass through the composer's notices only under Glass with no ground, and draws a card that asks as a dense float everywhere", () => {
     const css = read("styles/components.css").replace(/\s+/g, " ");
     const rule =
-      /html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--material-translucent:not\(\.shell--app-backdrop\) :is\(\.composer-card:not\(\.canvas-choice \*\), \.callout\.composer-notice, \.thread-column > \.callout\) \{([^}]*)\}/.exec(
+      /html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--material-translucent:not\(\.shell--app-backdrop\) :is\(\.callout\.composer-notice, \.thread-column > \.callout\) \{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
-    // Half of an opaque step, so the glass shows through at about half the
-    // pane's share, and no blur.
+    // Half of an opaque step, so the glass shows through a notice at about half
+    // the pane's share, and no blur.
     expect(rule).toMatch(/\) 50%, transparent \)/);
     expect(rule).not.toContain("backdrop-filter");
-    // Everywhere else the shell keeps the float token: 96% in the desktop app,
-    // with Glass on and off, over a ground and not.
-    const shell = /\.composer-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(shell).toContain("background: var(--octant-float-glass);");
+    // A card that asks is a floating panel, as the Environment card is: the
+    // float token everywhere (96% in the desktop app, with Glass on and off,
+    // over a ground and not), never the see-through fill.
+    // The material's own rule, after a comment, not a list that names the card.
+    const card = /\*\/ \.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(card).toContain("background: var(--octant-float-glass);");
+    expect(card).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(css).not.toMatch(
+      /\.shell--material-translucent:not\(\.shell--app-backdrop\) :is\([^)]*\.ask-card/,
+    );
   });
 
   it("draws a card over the ground at least 92% opaque under Glass in the desktop app", () => {

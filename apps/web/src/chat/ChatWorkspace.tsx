@@ -88,6 +88,7 @@ import { ChatThreadActionsMenu } from "./ChatThreadActionsMenu";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import { ChatPendingQuestions, ChatTranscript, type ChatTranscriptProps } from "./ChatTranscript";
+import { PendingRequests } from "../transcript/PendingRequests";
 import { canvasCardsForShownRun, madeInShownRun } from "./chatTranscriptWindow";
 import {
   LEGACY_RESULT_REFERENCE_MARK,
@@ -153,9 +154,7 @@ import { placeByTurn, placeThreadCanvases, threadTurnSpans } from "../canvas/thr
 import { useThreadCanvasCards } from "../canvas/useThreadCanvasCards";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { canvasRecipeFillTurn } from "../canvas/canvasRecipeFill";
-import { OctantButton } from "../ui/base/OctantButton";
-import { Globe } from "../ui/icons";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import {
@@ -2071,53 +2070,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               onEdit={readOnly ? undefined : (command) => void props.controller.execute(command)}
             />
           )}
-          <McpSignInNotice
-            className="chat-workspace__tool-approval thread-column"
-            client={readOnly ? undefined : props.extensionClient}
-            mode="chat"
-            receipts={pendingExtensionSelections}
-            onResolveReference={extensionDraft.resolveReference}
-            queued={messageQueue.snapshot?.items}
-            // Retry and Regenerate send the latest turn's selections again.
-            selections={activeChatTurns(view.turns).at(-1)?.extensionSelections ?? []}
-            threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
-            turnActive={turnActive}
-          />
-          <ExtensionToolApprovalPrompt
-            className="chat-workspace__tool-approval thread-column"
-            client={readOnly ? undefined : props.extensionClient}
-            threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
-            turnActive={turnActive}
-          />
-          <ProjectMemoryProposalPrompt
-            className="chat-workspace__tool-approval thread-column"
-            client={props.memoryProposalClient}
-            threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
-            turnActive={turnActive}
-          />
-          {props.hostPrompt?.({
-            turnActive,
-            className: "chat-workspace__tool-approval thread-column",
-          })}
-          <RoutineProposalPrompt
-            className="chat-workspace__tool-approval thread-column"
-            client={props.automationClient}
-            threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
-            turnActive={turnActive}
-          />
-          <ServiceOfferPrompt
-            className="chat-workspace__tool-approval thread-column"
-            client={props.serviceOfferClient}
-            keptIn={view?.thread.projectId === undefined ? "thread" : "project"}
-            profiles={props.imageGenerationProfiles ?? []}
-            scopeId={
-              activeThreadId === undefined
-                ? undefined
-                : decodeImageGenerationScopeId(String(activeThreadId))
-            }
-            threadKind="chat-thread"
-            turnActive={turnActive}
-          />
           <ThreadVideoClips
             className="thread-column"
             scopeId={
@@ -2127,37 +2079,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             }
             threadKind="chat-thread"
           />
-          {readOnly || pendingBrowserApproval === undefined ? null : (
-            <OctantApprovalCard
-              actions={
-                <>
-                  <OctantButton
-                    disabled={toolApprovalBusy}
-                    onClick={() => void decideBrowserApproval("denied")}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Deny
-                  </OctantButton>
-                  <OctantButton
-                    disabled={toolApprovalBusy}
-                    onClick={() => void decideBrowserApproval("approved")}
-                    size="sm"
-                    type="button"
-                  >
-                    Approve once
-                  </OctantButton>
-                </>
-              }
-              className="chat-workspace__tool-approval thread-column"
-              icon={Globe}
-              detail={browserApprovalDetail(pendingBrowserApproval)}
-              error={browserApprovalMessage}
-              label="Browser origin approval"
-              summary={browserApprovalSummary(pendingBrowserApproval)}
-            />
-          )}
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
               <RewindDialog
@@ -2176,41 +2097,119 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               />
             ) : null}
           </OctantDialogPresence>
-          {readOnly ? null : (
-            <ChatPendingQuestions
-              onAnswerQuestion={({ turnId, attemptId, requestId, answer, secret }) => {
-                return enqueueThreadCommand(async (previous) => {
-                  const result = await props.controller.execute({
-                    kind: "answer-chat-turn-question",
-                    threadId: view.thread.id,
-                    expectedVersion: queuedVersion(previous),
-                    turnId,
-                    attemptId,
-                    requestId,
-                    // A secret question's answer rides in the command only.
-                    ...(secret === true ? { secretAnswer: answer } : { answer }),
-                  });
-                  return {
-                    value: result?.kind === "attempt-updated",
-                    base: baseFromResult(result),
-                  };
-                }).catch(() => false);
-              }}
-              onDismissQuestion={(turnId, attemptId) => {
-                void enqueueThreadCommand(async (previous) => {
-                  const result = await props.controller.execute({
-                    kind: "interrupt-chat-turn",
-                    threadId: view.thread.id,
-                    expectedVersion: queuedVersion(previous),
-                    turnId,
-                    attemptId,
-                  });
-                  return { value: undefined, base: baseFromResult(result) };
-                }).catch(() => undefined);
-              }}
-              view={view}
+          {/* A server's sign-in is a notice beside the stack, not a card in it:
+              nothing waits on the answer, and dismissing it asks the host
+              nothing. */}
+          <McpSignInNotice
+            className="chat-workspace__tool-approval thread-column"
+            client={readOnly ? undefined : props.extensionClient}
+            mode="chat"
+            receipts={pendingExtensionSelections}
+            onResolveReference={extensionDraft.resolveReference}
+            queued={messageQueue.snapshot?.items}
+            // Retry and Regenerate send the latest turn's selections again.
+            selections={activeChatTurns(view.turns).at(-1)?.extensionSelections ?? []}
+            threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
+            turnActive={turnActive}
+          />
+          {/* Every card that asks stands in the one stack above the composer, in
+              one order: the provider's own questions, then the tool, sign-in and
+              proposal cards. It draws nothing while nothing asks. */}
+          <PendingRequests>
+            {readOnly ? null : (
+              <ChatPendingQuestions
+                onAnswerQuestion={({ turnId, attemptId, requestId, answer, secret }) => {
+                  return enqueueThreadCommand(async (previous) => {
+                    const result = await props.controller.execute({
+                      kind: "answer-chat-turn-question",
+                      threadId: view.thread.id,
+                      expectedVersion: queuedVersion(previous),
+                      turnId,
+                      attemptId,
+                      requestId,
+                      // A secret question's answer rides in the command only.
+                      ...(secret === true ? { secretAnswer: answer } : { answer }),
+                    });
+                    return {
+                      value: result?.kind === "attempt-updated",
+                      base: baseFromResult(result),
+                    };
+                  }).catch(() => false);
+                }}
+                onDismissQuestion={(turnId, attemptId) => {
+                  void enqueueThreadCommand(async (previous) => {
+                    const result = await props.controller.execute({
+                      kind: "interrupt-chat-turn",
+                      threadId: view.thread.id,
+                      expectedVersion: queuedVersion(previous),
+                      turnId,
+                      attemptId,
+                    });
+                    return { value: undefined, base: baseFromResult(result) };
+                  }).catch(() => undefined);
+                }}
+                view={view}
+              />
+            )}
+            {readOnly || pendingBrowserApproval === undefined ? null : (
+              <OctantApprovalCard
+                actions={
+                  <>
+                    <AskAnswer
+                      disabled={toolApprovalBusy}
+                      onClick={() => void decideBrowserApproval("denied")}
+                      tone="way-out"
+                    >
+                      Deny
+                    </AskAnswer>
+                    <AskAnswer
+                      disabled={toolApprovalBusy}
+                      onClick={() => void decideBrowserApproval("approved")}
+                      tone="proceed"
+                    >
+                      Approve once
+                    </AskAnswer>
+                  </>
+                }
+                detail={browserApprovalDetail(pendingBrowserApproval)}
+                error={browserApprovalMessage}
+                kind="permission"
+                label="Browser origin approval"
+                summary={browserApprovalSummary(pendingBrowserApproval)}
+              />
+            )}
+            <ExtensionToolApprovalPrompt
+              client={readOnly ? undefined : props.extensionClient}
+              threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
+              turnActive={turnActive}
             />
-          )}
+            <ProjectMemoryProposalPrompt
+              client={props.memoryProposalClient}
+              threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
+              turnActive={turnActive}
+            />
+            {props.hostPrompt?.({
+              turnActive,
+              className: "",
+            })}
+            <RoutineProposalPrompt
+              client={props.automationClient}
+              threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
+              turnActive={turnActive}
+            />
+            <ServiceOfferPrompt
+              client={props.serviceOfferClient}
+              keptIn={view?.thread.projectId === undefined ? "thread" : "project"}
+              profiles={props.imageGenerationProfiles ?? []}
+              scopeId={
+                activeThreadId === undefined
+                  ? undefined
+                  : decodeImageGenerationScopeId(String(activeThreadId))
+              }
+              threadKind="chat-thread"
+              turnActive={turnActive}
+            />
+          </PendingRequests>
           <ChatComposer
             typedScope={typedScope}
             recall={promptsToRecall(

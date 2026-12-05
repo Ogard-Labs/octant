@@ -1,0 +1,239 @@
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import {
+  decodeNativeHarnessApproval,
+  decodeNativeHarnessSessionView,
+  decodeProjectMemoryProposal,
+  type NativeHarnessSessionView,
+} from "@octant/contracts";
+import type { CredentialRequestCard as CredentialRequest } from "@octant/contracts/credential-request";
+import type { ThreadSecretRequestCard } from "@octant/contracts/thread-secrets";
+import type { ReactNode } from "react";
+import { CredentialRequestCard } from "../credentials/CredentialRequestCard";
+import { ThreadSecretCard } from "../credentials/ThreadSecretCard";
+import { ThreadHarnessApproval } from "../harness/ThreadHarnessApproval";
+import {
+  ProjectMemoryProposalPrompt,
+  type ProjectMemoryProposalClient,
+} from "../projects/ProjectMemoryProposalPrompt";
+import { approvalReason } from "../transcript/approvalReason";
+import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
+import { ProviderQuestionCard } from "../transcript/ProviderQuestionCard";
+import { ThreadAsksContext } from "../transcript/threadAsks";
+import { VISUAL_NOW } from "./fixtures";
+import { drawn } from "./surfaceScenes";
+
+/**
+ * Scenes for the cards that ask, each drawn by its real component in the
+ * stack above a thread's composer: the family of kinds waiting at once, a
+ * sign-in with one field and with several, a one-use token, and the harness
+ * lead's own approval. Nothing answers them; the clients refuse whatever
+ * reaches them, and nothing is pressed.
+ */
+
+const noop = (): void => undefined;
+
+const THREAD_ID = "00000000-0000-4000-8000-000000000701";
+
+/** A sign-in with one masked field, its page to open, and every time it can be kept. */
+const DEPLOY_TOKEN: ThreadSecretRequestCard = {
+  id: "00000000-0000-4000-8000-000000000a01",
+  threadId: THREAD_ID,
+  name: "PREVIEW_DEPLOY_TOKEN",
+  label: "Preview deploy token",
+  kind: "token",
+  reason: "Publish a preview build so you can try the fix.",
+  url: "https://deploy.example.com/account/tokens",
+  delivery: "file",
+  fields: [{ name: "PREVIEW_DEPLOY_TOKEN", label: "Preview deploy token", secret: true }],
+  lifetimes: ["this-command", "this-turn", "1-hour", "24-hours", "until-archived", "remember"],
+  defaultLifetime: "24-hours",
+  sources: ["pasted"],
+  remembered: [],
+  state: "pending",
+};
+
+/**
+ * A sign-in with two fields, each with its source (a value or a 1Password
+ * reference), a plain one with a hint and a masked one, kept for a tool only.
+ */
+const STAGING_SIGN_IN: ThreadSecretRequestCard = {
+  id: "00000000-0000-4000-8000-000000000a02",
+  threadId: THREAD_ID,
+  name: "STAGING",
+  label: "Staging sign-in",
+  kind: "token",
+  reason: "Sign in to staging to check the composer there before the pull request opens.",
+  delivery: "handle",
+  fields: [
+    { name: "USERNAME", label: "Username", placeholder: "you@example.com", secret: false },
+    { name: "PASSWORD", label: "Password", secret: true },
+  ],
+  lifetimes: ["this-turn", "1-hour", "until-archived"],
+  defaultLifetime: "this-turn",
+  sources: ["pasted", "onepassword"],
+  remembered: [],
+  state: "pending",
+};
+
+/** The scene's window takes no answer; a card that sent one would say so. */
+const answerSecret = async () => ({ status: "not-taken" as const });
+
+/** A one-use token for a service Octant calls on the thread's behalf. */
+const TRACKER_TOKEN: CredentialRequest = {
+  id: "00000000-0000-4000-8000-000000000a03",
+  threadId: THREAD_ID,
+  label: "Linear API token",
+  reason: "Check that this token can read your team's issues.",
+  consumer: "Linear",
+  destination: "https://api.linear.app",
+  actionLabel: "Check access",
+  state: "pending",
+};
+
+/** The agent asks to write a decision into Project memory. */
+const MEMORY_PROPOSAL = decodeProjectMemoryProposal({
+  proposalId: "00000000-0000-4000-8000-000000000a04",
+  projectId: "00000000-0000-4000-8000-000000000101",
+  mode: "code",
+  threadId: THREAD_ID,
+  change: {
+    kind: "create",
+    memoryKind: "decision",
+    content: "The composer's editor is keyed by the thread, never by the draft.",
+  },
+  expectedVersion: 0,
+  requestedAt: VISUAL_NOW,
+});
+
+const memoryProposals: ProjectMemoryProposalClient = {
+  listMemoryProposals: async () => [MEMORY_PROPOSAL],
+  decideMemoryProposal: async () => ({ kind: "project-memory-proposal-gone" }),
+};
+
+/** The harness lead's own approval, waiting on a command. */
+const HARNESS_APPROVAL = decodeNativeHarnessApproval({
+  id: "00000000-0000-4000-8000-000000000a11",
+  toolName: "bash",
+  summary: "bash: bun run test apps/web/src/composer --reporter=verbose",
+  approvalClass: "shell-commands",
+  status: "pending",
+  askedAt: VISUAL_NOW,
+});
+
+/** The lead's session, running, with that approval waiting. */
+const HARNESS_VIEW: NativeHarnessSessionView = decodeNativeHarnessSessionView({
+  session: {
+    id: "00000000-0000-4000-8000-000000000a10",
+    threadId: THREAD_ID,
+    mode: "code",
+    leadSlotId: "default",
+    lead: {
+      hostId: "00000000-0000-4000-8000-0000000000aa",
+      providerInstanceId: "00000000-0000-4000-8000-000000000001",
+      modelId: "frontier-large",
+    },
+    status: "running",
+    turnsRun: 1,
+    cutovers: 0,
+    startedAt: "2026-08-18T08:50:00.000Z",
+    updatedAt: VISUAL_NOW,
+    version: 4,
+  },
+  routes: [],
+  turns: [],
+  reductions: [],
+  interventions: [],
+  activatedFollowUpIds: [],
+  questions: [],
+  approvals: [HARNESS_APPROVAL],
+});
+
+const REFUSED = "The visual check answers nothing.";
+
+const harnessClient: Pick<NativeHarnessClient, "decideApproval" | "command"> = {
+  decideApproval: async () => ({
+    kind: "approval-refused",
+    approvalId: HARNESS_APPROVAL.id,
+    reason: "not-authorized",
+    message: REFUSED,
+  }),
+  command: async () => ({
+    kind: "native-harness-session-refused",
+    reason: "not-authorized",
+    message: REFUSED,
+  }),
+};
+
+/** One of each kind of ask, in the order a Code thread's stack holds them. */
+function AskFamily() {
+  return (
+    <>
+      <ProviderApprovalPrompt
+        command="bun run test apps/web/src/composer"
+        kind="command"
+        onAnswer={noop}
+        onRememberForProject={noop}
+        reason={approvalReason("ask-first")}
+        summary="Run the composer tests?"
+      />
+      <ProviderQuestionCard
+        className="code-thread-workspace__provider-request"
+        onAnswer={noop}
+        options={[{ label: "Keep each thread's draft" }, { label: "Clear the draft on switch" }]}
+        prompt="Should the editor keep its draft when you switch threads?"
+      />
+      <ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />
+      <ProjectMemoryProposalPrompt client={memoryProposals} threadId={THREAD_ID} turnActive />
+    </>
+  );
+}
+
+/** The proposal reads its client after it mounts; the picture waits for its place in the stack. */
+const PROPOSAL_PLACED = drawn(
+  ".thread-pending-requests [data-ask-kind='proposal'] .ask-card__place",
+);
+
+interface AskRenderer {
+  readonly id: string;
+  readonly render: () => ReactNode;
+  readonly settled?: () => Promise<void>;
+}
+
+/** `thread` draws a thread pane with the given cards in the stack above its composer. */
+export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyArray<AskRenderer> {
+  return [
+    { id: "ask-stack", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
+    { id: "ask-stack-end", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
+    {
+      id: "sign-in-card",
+      render: () => thread(<ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />),
+    },
+    {
+      id: "sign-in-card-fields",
+      render: () => thread(<ThreadSecretCard answer={answerSecret} card={STAGING_SIGN_IN} />),
+    },
+    {
+      id: "token-card",
+      render: () =>
+        thread(<CredentialRequestCard answer={async () => false} card={TRACKER_TOKEN} />),
+    },
+    {
+      // The pane supplies the lead's approval to the stack, as WorkspaceView does.
+      id: "harness-approval",
+      render: () => (
+        <ThreadAsksContext
+          value={
+            <ThreadHarnessApproval
+              client={harnessClient}
+              reload={async () => undefined}
+              threadId={THREAD_ID}
+              view={HARNESS_VIEW}
+            />
+          }
+        >
+          {thread(null)}
+        </ThreadAsksContext>
+      ),
+    },
+  ];
+}

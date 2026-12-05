@@ -85,7 +85,7 @@ function source(
   };
 }
 
-describe("a coordinator's composer listing its workers' requests", () => {
+describe("the card above a coordinator's composer listing its workers' requests", () => {
   it("names the worker, opens it, and answers its approval through the worker's own command", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
@@ -97,7 +97,7 @@ describe("a coordinator's composer listing its workers' requests", () => {
         onOpenWorker={onOpenWorker}
       />,
     );
-    const region = await screen.findByRole("region", { name: "Worker requests" });
+    const region = await screen.findByRole("group", { name: "Worker requests" });
     expect(within(region).getByText("A worker needs your input")).toBeInTheDocument();
     expect(within(region).getByText("Fix the parser")).toBeInTheDocument();
     expect(within(region).getByText("Run: bun run test (approval-1)")).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe("a coordinator's composer listing its workers' requests", () => {
     });
   });
 
-  it("keeps several workers' requests in one region, one at a time, each naming its worker", async () => {
+  it("keeps several workers' requests on one card, one at a time, each naming its worker", async () => {
     const user = userEvent.setup();
     const onOpenWorker = vi.fn();
     render(
@@ -133,7 +133,7 @@ describe("a coordinator's composer listing its workers' requests", () => {
       />,
     );
     const choices = await screen.findByRole("group", { name: "Pending worker requests" });
-    expect(screen.getAllByRole("region", { name: "Worker requests" })).toHaveLength(1);
+    expect(screen.getAllByRole("group", { name: "Worker requests" })).toHaveLength(1);
     await user.click(within(choices).getByRole("button", { name: "Request 2" }));
     expect(screen.getByText("Which page should change?")).toBeInTheDocument();
     expect(screen.getByText("Write the docs")).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("a coordinator's composer listing its workers' requests", () => {
         onOpenWorker={vi.fn()}
       />,
     );
-    const region = await screen.findByRole("region", { name: "Worker requests" });
+    const region = await screen.findByRole("group", { name: "Worker requests" });
     await user.click(within(region).getByRole("button", { name: "Approve" }));
     expect(await within(region).findByRole("status")).toHaveTextContent(
       "The answer was not delivered. The turn changed since it asked.",
@@ -179,7 +179,7 @@ describe("a coordinator's composer listing its workers' requests", () => {
         />
       </ThreadConnectionLostContext.Provider>,
     );
-    const region = await screen.findByRole("region", { name: "Worker requests" });
+    const region = await screen.findByRole("group", { name: "Worker requests" });
     expect(within(region).getByText("Reconnect to answer this request.")).toBeInTheDocument();
     expect(within(region).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(region).getByRole("button", { name: "Open worker" })).toBeEnabled();
