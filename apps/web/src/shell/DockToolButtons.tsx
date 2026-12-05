@@ -120,6 +120,27 @@ export function DockToolButtons(props: DockToolButtonsProps) {
   );
 }
 
+/**
+ * Environment's button at the end of a thread's header, apart from the row: the
+ * same button, menu and tooltip as a row button, with its own Tab stop. It is
+ * never dragged, since Environment is never a tile.
+ */
+export function EnvironmentToolButton(props: {
+  readonly button: DockToolButton;
+  readonly onMenuAction?: DockToolButtonsProps["onMenuAction"];
+  readonly onPress: DockToolButtonsProps["onPress"];
+}) {
+  return (
+    <ToolButton
+      button={props.button}
+      dragSource={false}
+      onMenuAction={props.onMenuAction}
+      onPress={props.onPress}
+      tabStop
+    />
+  );
+}
+
 function describe(button: DockToolButton): string | undefined {
   if (button.disabledReason !== undefined) return button.disabledReason;
   if (button.note !== undefined) return button.note;

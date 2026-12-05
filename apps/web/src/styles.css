@@ -1424,6 +1424,37 @@ strong {
   margin-right: var(--oct-space-2);
 }
 
+/* Environment's button ends the thread's header, before the tool row where
+   that row stands in the header, so it stands over the card it opens. */
+.workspace-pane__environment-button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-right: var(--oct-space-2);
+}
+
+/* Where Environment's card floats: over the focused thread, 8px under its
+   header and 10px inside its right edge, as tall as its content down to 12px
+   above the pane's foot (the card's body scrolls past that). Placed in the
+   pane's last grid row, so it starts under the header whatever its height,
+   and out of the flow, so the thread keeps its width whether the card is open
+   or not. It stands above the thread's content and under every menu, popover
+   and dialog, which stand on the popup layer; only the card takes presses.
+   Over the stage's corner it stood over the first tool opened beside the
+   thread, not over the thread it describes. */
+.workspace-pane > .workspace-pane__environment {
+  position: absolute;
+  z-index: var(--oct-z-sticky);
+  top: var(--oct-space-2);
+  right: 10px;
+  display: flex;
+  max-height: calc(100% - var(--oct-space-2) - 12px);
+  flex-direction: column;
+  grid-row: -2 / -1;
+  grid-column: 1 / -1;
+  pointer-events: none;
+}
+
 /* A start screen has no title to show, so its header is the tool row alone,
    laid over the sheet's top row where the buttons always stand. It takes no row of the
    pane and only the buttons take the pointer. */

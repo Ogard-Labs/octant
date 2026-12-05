@@ -58,8 +58,8 @@
   background: var(--oct-bg);
 }
 
-/* Environment floats over the stage's top-right corner (the shell's own place
-   for it, `.shell-frame__environment`), so with only Environment open the dock
+/* Environment floats over the focused thread (the pane's own place for it,
+   `.workspace-pane__environment`), so with only Environment open the dock
    has no column at all, and beside a tool it is exactly the tool columns. The
    card is a float: its fill, corner and shadow come from the float recipe in
    components.css. One head names it and closes it; the body scrolls under the
@@ -84,6 +84,7 @@
 
 /* The float recipe in components.css loads last and sets the large corner; the
    card takes the sheet's, so its rule stands one class above it. */
+.workspace-pane__environment > .floating-environment,
 .shell-frame__environment > .floating-environment {
   border-radius: var(--oct-radius-md);
 }

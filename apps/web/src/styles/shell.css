@@ -387,8 +387,10 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   app-region: no-drag;
 }
 
-/* Where the Environment card floats: over the stage's top-right corner, 10px
-   inside the sheet's right edge and 8px under its top row, as tall as its
+/* Where the Environment card floats when no thread pane is in focus to hold it
+   (the focused thread's own place is `.workspace-pane__environment`): over the
+   stage's top-right corner, 10px inside the sheet's right edge and 8px under
+   its top row, as tall as its
    content down to 12px above the sheet's foot (the card's body scrolls past
    that). It stands outside the stage's grid, so the thread keeps the sheet's
    whole width whether the card is open or not, and above the stage's panes but

@@ -2,7 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { PaneId } from "@octant/contracts/shell";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DockToolButtons } from "./DockToolButtons";
+import { DockToolButtons, EnvironmentToolButton } from "./DockToolButtons";
 import type { DockUtilityLauncherReference } from "./DockUtilityLauncher";
 import { isDockToolLaunchable, type DockToolCapabilities } from "./dockToolAvailability";
 import { DOCK_TOOL_BUTTON_ORDER, type DockToolButtonsModel } from "./dockToolButtonsModel";
@@ -92,9 +92,13 @@ export function restingDockToolButtons(
     tabIds: [],
     menu: [],
   }));
+  const environment = tools.find((tool) => tool.id === "environment");
   return {
-    buttons: DOCK_TOOL_BUTTON_ORDER.flatMap((id) => tools.filter((tool) => tool.id === id)),
+    buttons: DOCK_TOOL_BUTTON_ORDER.flatMap((id) =>
+      tools.filter((tool) => tool.id === id && tool !== environment),
+    ),
     more: tools.filter((tool) => !DOCK_TOOL_BUTTON_ORDER.includes(tool.id)),
+    ...(environment === undefined ? {} : { environment }),
   };
 }
 
@@ -105,10 +109,12 @@ const PANE_HEADER_GAP = 4;
 const REST_PRESS_WINDOW_MS = 1_000;
 
 /**
- * A thread pane's tool buttons. In a wide window the focused pane's row stands
- * at the end of the title bar (the bar's slot, `usePaneToolsHost`), above the
- * Environment card, and stays there whatever opens beside the thread; a
- * pane that is not the focused one draws no row, because the bar holds one.
+ * A thread pane's tool buttons. Environment's is the thread's own, at the end
+ * of the pane's header, in every pane of a split: its card floats over that
+ * thread, so the button stands over it too. In a wide window the focused
+ * pane's row of the other tools stands at the end of the title bar (the bar's
+ * slot, `usePaneToolsHost`) and stays there whatever opens beside the thread;
+ * a pane that is not the focused one draws no row, because the bar holds one.
  * Until 2026-11-16 the row stood in the pane's header on a line worked out
  * from the thread's narrowest width, which left it in the middle of the bar
  * with nothing open (maintainer request).
@@ -187,23 +193,45 @@ export function PaneDockToolGroup(props: {
     if (header !== lead) observer.observe(header);
     return () => observer.disconnect();
   }, [present, barSlot, props.active]);
-  if (tools === undefined || model === undefined || !present) return null;
-  // The bar holds one row, the focused pane's.
-  if (barSlot !== null && !props.active) return null;
+  if (tools === undefined || model === undefined) return null;
   const paneId = props.paneId;
+  // The pane takes the focus on the same pointer or key press, before the
+  // click arrives; what the press does is decided by how the pane stood when
+  // it began.
+  const markPress = () => {
+    restPressAt.current = props.active ? 0 : performance.now();
+  };
+  const press = (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => {
+    // The mark only speaks for the click of its own press. A press that never
+    // became a click (a right click, a drag off the button) left it set, and a
+    // later press with no pointer or key event of its own (an assistive press)
+    // was then read as coming from rest and refused to close its tool.
+    const rest = !props.active || performance.now() - restPressAt.current < REST_PRESS_WINDOW_MS;
+    restPressAt.current = 0;
+    tools.onPress(paneId, surface, opener, rest);
+  };
+  const environment =
+    model.environment === undefined ? null : (
+      <span
+        className="workspace-pane__environment-button window-no-drag"
+        onKeyDownCapture={markPress}
+        onPointerDownCapture={markPress}
+      >
+        <EnvironmentToolButton
+          button={model.environment}
+          onMenuAction={tools.onMenuAction}
+          onPress={press}
+        />
+      </span>
+    );
+  // The bar holds one row, the focused pane's.
+  if (!present || (barSlot !== null && !props.active)) return environment;
   const row = (
     <div
       className="workspace-pane__tools window-no-drag"
       data-collapsed={collapsed ? "true" : undefined}
-      // The pane takes the focus on the same pointer or key press, before the
-      // click arrives; what the press does is decided by how the pane stood
-      // when it began.
-      onKeyDownCapture={() => {
-        restPressAt.current = props.active ? 0 : performance.now();
-      }}
-      onPointerDownCapture={() => {
-        restPressAt.current = props.active ? 0 : performance.now();
-      }}
+      onKeyDownCapture={markPress}
+      onPointerDownCapture={markPress}
       ref={group}
     >
       <DockToolButtons
@@ -211,22 +239,17 @@ export function PaneDockToolGroup(props: {
         dragSource={props.active}
         model={model}
         onMenuAction={tools.onMenuAction}
-        onPress={(surface, opener) => {
-          // The mark only speaks for the click of its own press. A press that
-          // never became a click (a right click, a drag off the button) left it
-          // set, and a later press with no pointer or key event of its own (an
-          // assistive press) was then read as coming from rest and refused to
-          // close its tool.
-          const rest =
-            !props.active || performance.now() - restPressAt.current < REST_PRESS_WINDOW_MS;
-          restPressAt.current = 0;
-          tools.onPress(paneId, surface, opener, rest);
-        }}
+        onPress={press}
         {...(props.active && tools.references !== undefined
           ? { references: tools.references }
           : {})}
       />
     </div>
   );
-  return barSlot === null ? row : createPortal(row, barSlot);
+  return (
+    <>
+      {environment}
+      {barSlot === null ? row : createPortal(row, barSlot)}
+    </>
+  );
 }

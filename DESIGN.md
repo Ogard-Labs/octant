@@ -1453,18 +1453,18 @@ and resize between 480px and the dock's ceiling (half the workspace, or what
 the thread's minimum leaves for two columns); the handle stands only on a
 flexible column's edge. A flexible tool beside a fixed one gives the column the
 flexible rules. Environment is not a pane and takes no column: it floats as one
-card over the stage's top-right corner, 308px wide, its right edge 10px inside
-the sheet's right edge and its top 8px under the sheet's top row. The card is as
-tall as its content, down to 12px above the sheet's foot, and its body scrolls
-under a head that stays. It lies over whatever column stands beneath it (the
-thread, or the last tool column), above the panes and below every menu, popover,
-tooltip and dialog, so the thread keeps the sheet's whole width and nothing moves
-when the card opens or closes. The head is one 32px row: the word "Environment"
+card over the focused thread's top-right corner, 308px wide, its right edge 10px
+inside the thread pane's right edge and its top 8px under the pane's header. The
+card is as tall as its content, down to 12px above the pane's foot, and its body
+scrolls under a head that stays. It lies over the thread it describes, never over
+a tool column, above the thread's content and below every menu, popover, tooltip
+and dialog, so the thread keeps its width and nothing moves when the card opens
+or closes. The head is one 32px row: the word "Environment"
 (13px, the muted ink, 12px from the card's edge) as the card's only heading, and
 a Close icon button at its end. The card draws the floating level (see
 [Depth](#depth)) with the sheet's 12px corners. It stays open until it is closed,
-by Close, by the tool row's Environment button or by Escape while focus is inside
-it; a press in the thread leaves it open, and opening it moves no focus. Its body
+by Close, by its button at the end of the thread's header or by Escape while
+focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
 is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
 and a right-aligned muted plain-text detail (28px tall, filled only by the
 pointer, a chevron only on hover), and a hairline between sections and none

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  allDockToolButtons,
   browserPageToShow,
   buildDockToolButtons,
   type DockToolButtonsInput,
@@ -33,7 +34,7 @@ function input(overrides: Partial<DockToolButtonsInput> = {}): DockToolButtonsIn
 }
 
 const byId = (model: ReturnType<typeof buildDockToolButtons>, id: string) =>
-  [...model.buttons, ...model.more].find((button) => button.id === id);
+  allDockToolButtons(model).find((button) => button.id === id);
 
 describe("moving a tool between the side and the bottom panel by menu", () => {
   const shownReview = {
@@ -133,6 +134,22 @@ describe("the tool buttons at the sheet's corner", () => {
 
   it("offers nothing when no tool is available", () => {
     expect(buildDockToolButtons(input({ surfaces: [] }))).toEqual({ buttons: [], more: [] });
+  });
+
+  it("gives Environment a button of its own, apart from the tool row, while it is a card", () => {
+    const model = buildDockToolButtons(input({ environmentSection: true }));
+    expect(model.environment?.id).toBe("environment");
+    expect(model.buttons.map((button) => button.id)).toEqual([
+      "terminal",
+      "review",
+      "browser",
+      "files",
+    ]);
+    expect(model.more.map((button) => button.id)).not.toContain("environment");
+    // The drawer of a narrow window has no card: Environment is one of its tools.
+    const drawer = buildDockToolButtons(input({ narrow: true, environmentSection: false }));
+    expect(drawer.environment).toBeUndefined();
+    expect(drawer.buttons[0]?.id).toBe("environment");
   });
 
   it("opens and closes Environment as a card of its own, with nothing to arrange", () => {
