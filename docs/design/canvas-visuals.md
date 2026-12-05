@@ -390,18 +390,27 @@ screenshots side by side are image blocks in a `columns` block, which folds to
 one track in a narrow column.
 
 **In the thread.** A visualization the agent asks to show inline (any chart,
-a dashboard, a table, math, a diagram, an image, or a document-size design,
+a `map`, a dashboard, a table, math, a diagram, an image, a read-only `plan`
+summary, a compact `choice` of up to 4 questions with no sections, or a
+document-size design,
 including one that runs script) is drawn by the same blocks in the reply's
 card, as wide as the transcript column at any window width down to 390 px. Nothing in it widens
-the page: a wide table, a long formula, and a board scroll or pan inside their
+the page: a wide table, a long formula, a map stage, and a board scroll or pan inside their
 own block. It shows whole up to 2,000 px, tall enough for a few metric tiles,
-charts, and a review's screenshots to read without a click (a benchmark with
+charts, a map with stops, and a review's screenshots to read without a click (a benchmark with
 its screenshots is about 1,480 px at the thread's width; maintainer decision,
 2026-12-03, raised from 1,200 px), and the part past it fades into
 **Show the whole Canvas** and the Canvas's open control, and the wheel stays
 with the thread until the person focuses the expanded Canvas. A board drawn
-there has no layout runtime, so it pans and zooms but its nodes do not move. A
-plan, a mockup, or a device-size design asked for inline is a preview card
+there has no layout runtime, so it pans and zooms but its nodes do not move; a
+`plan` drawn there gets no task-edit or Start runtime (view switching stays
+local); a `map` defaults to its offline Web Mercator vector grid, numbered pins,
+route overlays, stop list, and disclosed Data table, with an opt-in **Map tiles**
+toggle (raster tiles dim gently in dark mode and hide under `forced-colors` so
+vector marks stay in `CanvasText` on `Canvas`); and a single-question compact
+`choice` without option descriptions draws as a horizontal quick-reply pill bar
+with an optional `Other…` input and explicit **Send** button. A
+mockup, a long or sectioned `choice` form, or a device-size design asked for inline is a preview card
 instead: the row's live miniature drawn across the column (laid out at twice
 the column's width and shown at half size, at most 280 px tall, faded at its
 foot), inert and hidden from assistive technology, with the title and facts

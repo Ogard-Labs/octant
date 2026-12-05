@@ -270,13 +270,16 @@ at version 30 (see [Image block](#image-block)), and at version 33 a chart's
 `orientation`, `scale`, `unit`, `referenceLines`, and `valueLabels` and a
 callout on a grouped bar (see [Charts and dashboards](#charts-and-dashboards)),
 a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
-`title`, and `badge`, so a document that declares an earlier version and
+`title`, and `badge`, and at version 34 (share version 21) the `map` block
+(see [Map block](#map-block)), so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
-version 20 and names a version 33 block as 32: it drops the chart and metric
+version 20 for pre-map documents and advances to share version 21 (blocks up to
+Canvas version 34) when carrying a `map` block, rendering it offline as a
+deterministic vector projection with stops and routes tables and no remote tile
+requests. For version 33 blocks, a share drops the chart and metric
 fields, so a shared benchmark draws its readings upright on a linear axis,
 and it carries an image block's picture as one of its images with the badge
-and title leading the caption as text, so the share service needs no change
-before this ships. Version 20 adds no block or field a share carries, so a share names a
+and title leading the caption as text. Version 20 adds no block or field a share carries, so a share names a
 block authored at 20 as 19 under share version 10. Version 21 adds the
 following, all optional, so every version 20 document still decodes:
 
@@ -357,15 +360,17 @@ runtime rolled back past them refuses a document that uses them rather than
 drawing it as plain text.
 The pure `canvasInlineRefusal` policy admits an author's `inline` request for
 visualizations and reading blocks at any length within the ordinary block
-budget: every chart type, dashboards, tables, math, diagrams (a `diagram`
-board included, drawn read-only), and a `design` of the `document` size,
+budget: every chart type, `map` blocks, dashboards, tables, math, diagrams (a `diagram`
+board included, drawn read-only), read-only `plan` summaries, compact `choice`
+blocks (at most 4 questions, no `sections`, at most 8 options per question), and
+a `design` of the `document` size,
 including one that runs script. A document-size design is a page as wide as
 the column, so an article, a spec, or an HTML page brought into a Canvas as a
 document reads in the thread; a running one is drawn in the same sandboxed
 frame, under the same page policy and bridge limits, as in the sidebar, and
-waits for the person's **Run**. It refuses a request that holds a `plan`, a
-`mockup`, a `choice` (answered in the sidebar, where its Send reaches the
-thread), or a device-size `design` (phone, tablet, desktop, or slide), which
+waits for the person's **Run**. It refuses a request that holds a
+`mockup`, a long or sectioned `choice` (answered in the sidebar with
+save-as-you-go Decision Form persistence), or a device-size `design` (phone, tablet, desktop, or slide), which
 are worked on or reviewed at their own size. When an author asks for `inline`
 with such a block, the host records the request as asked, the Canvas is a
 sidebar Canvas (`effectiveCanvasPresentation`, and the card and the tool result
@@ -506,9 +511,14 @@ revision or a person's edit, is listed as `sidebar`.
 The renderer places every Canvas in the turn the person opened at or before
 `canvasCreatedAt`: inside the turn's last reply, between its tool rows and its
 text, so a summary reads before the words that add to it; a turn with no
-reply yet keeps it after its last row. An inline one is drawn there read-only:
-it gets no layout, plan, comment or action runtime, so nothing drawn inline can
-journal a version; a board pans and zooms but its nodes do not move, and a
+reply yet keeps it after its last row. An inline Canvas gets no layout, plan,
+comment, or action runtime, so nothing drawn inline can journal a Canvas
+version: a `plan` renders read-only (status editing and **Start** stay in the
+sidebar, while local Checklist/Board/Timeline/Gantt view switching still works),
+a board pans and zooms without moving nodes, a `map` pans and zooms offline by
+default (offering an explicit opt-in **Map tiles** toggle when host-person tile
+access is available), a compact `choice` sends an explicit answer onto its
+owning thread's message queue after verifying provenance, and a
 running design's bridge can only resize its frame, report an error, or keep it
 alive, as in the sidebar. A sidebar Canvas whose definition records an inline
 request is a preview card: its live miniature, inert, drawn across the column
@@ -1015,6 +1025,7 @@ design's frame notes do), flow callouts with share version 15, and the
 choice block with share version 16 (whose blocks may name Canvas version 27),
 and a decision form's sections with share version 17 (Canvas version 29),
 and the images a document displays with share version 18 (Canvas version 30),
+and the `map` block with share version 21 (Canvas version 34),
 so a share
 that declares an older version
 and carries one is refused as a future version.
@@ -1035,6 +1046,41 @@ that order. Tabs are a `tablist` whose arrow keys,
 Home, and End move between tabs; which tab is open is the reader's view state,
 sends nothing to the host, and journals nothing. Columns fold to one track
 when the Canvas itself is narrow.
+
+## Map block
+
+A `map` block (Canvas schema version 34, share schema version 21; maintainer
+request, 2026-12-05) renders geographic stops, routes, and itineraries without
+ad-hoc JavaScript or unsolicited network traffic. It holds at least one and at
+most 64 `markers` (each with a unique `markerId`, `label`, `lat` in
+`-85.051129..85.051129`, `lng` in `-180..180`, and optional `order`, `category`,
+`note`, and `tone`) and up to 16 `routes` (each with a unique `routeId`,
+optional `label`, `style` of `solid` or `dashed`, `tone`, `distanceLabel`,
+`durationLabel`, and either `markerIds` naming markers in order or explicit
+`points` up to 256 coordinates), plus optional `title`, `subtitle`, `center`,
+`zoom` (`1..18`), and `height` (`180..640`). Domain policy (`validateMap`)
+refuses empty marker lists, duplicate marker or route ids, dangling route
+marker references, and routes with fewer than two resolved points.
+
+Maps project deterministically through pure Web Mercator math
+(`layoutCanvasMap`) and render **offline by default** as a vector graticule
+with routes, numbered pins, an interactive stop list, dynamic scale bar, and a
+disclosed accessible Data table. No network requests occur on load, in headless
+`preview`, in HTML/Markdown exports, in artifact thumbnails, or in shares.
+
+When the person views a Canvas containing a `map` block from a local window or
+a host-person paired device, the block offers an explicit opt-in **Map tiles**
+toggle (off by default). Enabling it requests integer tile coordinates from the
+host proxy `GET /api/canvas/map-tile?canvasId=...&z=...&x=...&y=...`. The host
+enforces host-person standing, Canvas read authorization, presence of a `map`
+block, integer coordinate bounds, pinned public-IP fetches strictly to
+`https://tile.openstreetmap.org/{z}/{x}/{y}.png`, redirect refusal, 512 KiB
+streaming size cap, PNG/JPEG/WebP magic-byte sniffing, per-minute and
+concurrency rate limits, and bounded memory + disk caching
+(`<dataDir>/canvas-map-tiles`). Tiles are displayed as `blob:` URLs revoked on
+unmount with `© OpenStreetMap contributors` attribution, requiring no CSP
+widening and no direct browser-to-tile-server traffic. The `route-itinerary`
+document recipe combines `map`, `metric`, `plan`, and compact `choice` blocks.
 
 ## Plan block
 
@@ -1093,8 +1139,20 @@ any other field is refused; it arrives with Canvas schema version 27. The
 block holds no answer, journals nothing, and grants nothing: it is a question,
 and the answer is the person's own message.
 
-The sidebar draws the questions with the questionnaire's controls. Choosing
-edits a draft in that view only; **Send to the Chat thread** (or Work, or
+The sidebar draws the questions with the questionnaire's controls (or the
+save-as-you-go Decision Form when the host's answer store is present). A compact
+`choice` block (at most 4 questions, no `sections`, at most 8 options per
+question; `isCompactInlineChoice`) may also be rendered and answered inline in
+its owning thread when `presentation` is `inline`: a single-question compact
+choice whose options carry no descriptions draws as a horizontal quick-reply
+pill bar beside an explicit **Send** button (with an optional `Other…` inline
+text input when `allowCustom` is not `false`), while a 2–4 question compact
+choice draws the questionnaire card inline. Inline choices verify that the
+Canvas's `provenance.mode` and `provenance.threadId` match the open thread
+before enabling Send and never journal `canvas-choice-answers` inline; long or
+sectioned decision forms stay read-only if expanded inline so their saved-answer
+workflow stays in the sidebar. Choosing
+edits a draft in that view only; **Send** / **Send to the Chat thread** (or Work, or
 Code) sends it. Sending enqueues one message on the Canvas's owning thread
 (the thread its provenance names) through that thread's message queue from
 the window the person is in, the same queue a composer send uses: an idle
