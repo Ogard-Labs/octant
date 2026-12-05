@@ -4241,10 +4241,18 @@ in front, else to the +. A tab dragged along the bar marks the place it would
 take with one line between two tabs and takes it on the drop. Closing a tab
 closes that tool as closing a tool always did: a page or a shell the + added
 ends with its tab, and the thread's Browser page ends the thread's session. The
+View menu's **Show or hide the terminal** closes the Terminal tab in front the
+same way, so with an added Terminal in front its shell ends too. The
 thread's Terminal is the thread's shell, which keeps running when its tab
 closes, as when it moves below, so the + or the bottom panel brings it back with
-its output. Every dock Terminal once showed that one shell, so a "new" Terminal
-was a second view of the first.
+its output. An added shell is stopped once its start has been answered, under
+the checkout it started in, so a close right after the + or after the thread
+moved to another checkout still reaches it; a tab that started a second shell
+after such a move ends both. Where the host refuses the stop (Plan refuses
+every shell operation), the shell runs on, so its tab comes back with a notice
+that says why, and a close once the host allows it ends the shell. Every dock
+Terminal once showed that one shell, so a "new" Terminal was a second view of
+the first.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and

@@ -20,6 +20,7 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
+import { stopTabShells } from "./code/terminalTabShells";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
@@ -5886,8 +5887,11 @@ function LaunchedShell(
       },
     );
   }
-  function closeDockTab(tabId: string) {
-    const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
+  /**
+   * Takes a tab out of the side panel and leaves what it shows running, as a
+   * move to the bottom panel needs. Closing a tab is `closeDockTab`.
+   */
+  function removeDockTab(tabId: string) {
     changeDockTiles((state) => closeUtilityTabState(state, tabId));
     // The last tool to close takes the tool region with it, so the thread has
     // the window again and its header (and the tool buttons at its end) stands
@@ -5910,6 +5914,10 @@ function LaunchedShell(
       const closing = dockThreadKey ?? "";
       setPanelAskedIn((asked) => (asked === closing ? undefined : asked));
     }
+  }
+  function closeDockTab(tabId: string) {
+    const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
+    removeDockTab(tabId);
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
@@ -5917,25 +5925,34 @@ function LaunchedShell(
     // A Terminal the + added runs a shell of its own that only its tab knows,
     // so closing the tab ends the shell, or it runs on with nothing able to
     // reach it. The thread's own Terminal is the thread's shell, which moves
-    // between the panels and keeps running when its tab closes.
+    // between the panels and keeps running when its tab closes. A stop the
+    // host refuses (Plan refuses every shell operation) brings the tab back,
+    // or the shell would run on with no tab to reach it.
     if (
       closedTab?.surface === "terminal" &&
       closedTab.id !== "terminal" &&
       activeMode === "code" &&
       dockThread !== undefined &&
-      dockThread.checkoutId !== undefined
+      dockThread.checkoutId !== undefined &&
+      dockThreadKey !== undefined
     ) {
       const terminalId = addedTerminalId(closedTab.id);
+      const closedIn = dockThreadKey;
       if (terminalId !== undefined) {
-        void codeController.client
-          .executeOperation({
-            kind: "stop-terminal",
-            operationId: decodeCodeOperationId(crypto.randomUUID()),
-            terminalId,
-            threadId: decodeCodeThreadId(dockThread.threadId),
-            checkoutId: dockThread.checkoutId,
-          })
-          .catch(() => undefined);
+        void stopTabShells({
+          client: codeController.client,
+          tabTerminalId: terminalId,
+          threadId: decodeCodeThreadId(dockThread.threadId),
+          checkoutId: dockThread.checkoutId,
+        }).then((stop) => {
+          if (stop.status !== "refused") return;
+          setDockStatesByThread((current) =>
+            addThreadUtilityTab(current, closedIn, "terminal", closedTab.id),
+          );
+          setThreadExportNotice(
+            `This Terminal's shell could not be stopped (${stop.reason.replace(/\.$/, "")}), so its tab is open again.`,
+          );
+        });
       }
     }
     if (
@@ -7456,6 +7473,15 @@ function LaunchedShell(
       setBottomPanelStatesByThread((current) =>
         new Map(current).set(dockThreadKey, renderedBottomPanelState),
       );
+    }
+    // Each tool the panel now holds leaves its own tab beside the thread, as
+    // a move below does. Left there, the tab was only hidden while the panel
+    // showed, and the next + stepped the panel aside and showed the thread's
+    // one shell beside the thread while the panel still held it.
+    for (const tab of renderedBottomPanelState.tabs) {
+      if (dockState.tabs.some((candidate) => candidate.id === tab.surface)) {
+        removeDockTab(tab.surface);
+      }
     }
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }

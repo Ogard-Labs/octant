@@ -9590,6 +9590,14 @@ describe("App", () => {
     const shown = await screen.findByRole("region", { name: "Bottom panel" });
     expect(within(shown).getByRole("tab", { name: "Terminal" })).toBeVisible();
     expect(document.querySelector('[data-side-panel-tab="terminal"]')).toBeNull();
+    // It moved there rather than hiding beside the thread: the next + steps
+    // the panel aside and opens a new shell, and the thread's own stays below.
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-side-panel-tab="terminal"]')).toHaveLength(1),
+    );
+    expect(panelTabs().querySelector('[data-panel-tab="terminal"]')).toBeNull();
   });
 
   it("splits the side panel in two from a tab's menu, one tab on each side, and shows one alone again", async () => {

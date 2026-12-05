@@ -188,4 +188,51 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(screen.queryByRole("tablist", { name: "Side panel" })).toBeNull());
     expect(reached("stop-terminal")).toEqual(new Set([added]));
   }, 30_000);
+
+  it("brings an added Terminal's tab back, and says why, when the host refuses to stop its shell", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const running = runningShells();
+    // Plan refuses every shell operation, stopping one included.
+    const codeApi = {
+      ...running,
+      executeOperation: vi.fn(async (command: Parameters<CodeClient["executeOperation"]>[0]) =>
+        command.kind === "stop-terminal"
+          ? ({
+              kind: "operation-failed",
+              operationId: command.operationId,
+              failure: { category: "unauthorized", message: "Code operation is unauthorized." },
+            } as never)
+          : running.executeOperation(command),
+      ),
+    } as CodeClient;
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    const addedId = sessionTabs()[1]?.getAttribute("data-panel-tab");
+    const addedLabel = sessionTabs()[1]?.textContent ?? "";
+
+    await user.click(within(panelTabs()).getByRole("button", { name: `Close ${addedLabel}` }));
+    // The shell runs on, so its tab stays the way to reach it.
+    expect(await screen.findByText(/could not be stopped/)).toHaveTextContent(
+      "Code operation is unauthorized",
+    );
+    await waitFor(() =>
+      expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).toContain(addedId),
+    );
+  }, 30_000);
 });
