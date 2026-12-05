@@ -181,7 +181,7 @@ export function HomeBoard(props: HomeBoardProps) {
       {(readings) => {
         const pullRequests = readings.get("pull-requests");
         // The part is the line's last, so leaving it out when the pull
-        // requests cannot be read moves no other word; a still bar stood
+        // requests cannot be read moves no other word; a placeholder bar stood
         // there for good while GitHub was on but signed out.
         const pullRequestsKnown =
           pullRequests === undefined ||

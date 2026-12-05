@@ -161,7 +161,7 @@ function tileState(props: HomeTileProps): TileState {
 /**
  * One tile of the board. Its box is its size's, whatever it holds: a head of
  * glyph, name, count and See all, then the widget's piece. A list has the
- * size's fixed number of 48px slots: loading puts still bars in every slot,
+ * size's fixed number of 48px slots: loading puts placeholder bars in every slot,
  * empty says the read's one sentence in the first slot and leaves the rest
  * blank, and rows fill slots from the top with blank slots after. Figures
  * and a chart draw their places from the first frame and only their values
@@ -199,7 +199,7 @@ export function HomeTile(props: HomeTileProps) {
       <header className="home-tile__head">
         {arrange === undefined ? null : <HomeTileGrip arrange={arrange} name={arrangeName} />}
         {Glyph === undefined ? (
-          <span aria-hidden="true" className="skeleton skeleton--still home-tile__bar-glyph" />
+          <span aria-hidden="true" className="skeleton home-tile__bar-glyph" />
         ) : (
           <Glyph aria-hidden="true" className="home-tile__glyph" size={16} />
         )}
@@ -207,7 +207,7 @@ export function HomeTile(props: HomeTileProps) {
           {props.name === undefined ? (
             <>
               <span className="sr-only">A plugin's widget</span>
-              <span aria-hidden="true" className="skeleton skeleton--still home-tile__bar-name" />
+              <span aria-hidden="true" className="skeleton home-tile__bar-name" />
             </>
           ) : (
             <>
@@ -336,8 +336,8 @@ function HomeFiguresPiece(props: { readonly figures: ReadonlyArray<DrawnFigure> 
           case "meter-bars":
             return (
               <div aria-hidden="true" className="home-meter" key={figure.id}>
-                <span className="skeleton skeleton--still home-meter__bar-caption" />
-                <span className="skeleton skeleton--still home-meter__track" />
+                <span className="skeleton home-meter__bar-caption" />
+                <span className="skeleton home-meter__track" />
               </div>
             );
         }
@@ -348,7 +348,7 @@ function HomeFiguresPiece(props: { readonly figures: ReadonlyArray<DrawnFigure> 
 
 /**
  * A count: its caption, its value in tabular digits, and one line under it.
- * A value not yet known, and its line, are still bars at their size. A value
+ * A value not yet known, and its line, are placeholder bars at their size. A value
  * with records behind it opens them.
  */
 function HomeCount(props: { readonly count: HomeCountFact }) {
@@ -364,7 +364,7 @@ function HomeCount(props: { readonly count: HomeCountFact }) {
       <span className="oct-meta home-figure__caption">{caption}</span>
       <span className="home-figure__value">
         {count.value === undefined ? (
-          <span aria-hidden="true" className="skeleton skeleton--still home-figure__bar-value" />
+          <span aria-hidden="true" className="skeleton home-figure__bar-value" />
         ) : count.onOpen === undefined ? (
           count.value
         ) : (
@@ -382,7 +382,7 @@ function HomeCount(props: { readonly count: HomeCountFact }) {
       </span>
       <span className="oct-meta home-figure__note" title={count.note}>
         {count.note === undefined ? (
-          <span aria-hidden="true" className="skeleton skeleton--still home-figure__bar-note" />
+          <span aria-hidden="true" className="skeleton home-figure__bar-note" />
         ) : (
           count.note
         )}
@@ -478,7 +478,7 @@ function HomeChartPiece(props: {
         {props.empty !== undefined ? (
           <span className="home-tile__quiet">{props.empty}</span>
         ) : chart === undefined ? (
-          <span aria-hidden="true" className="skeleton skeleton--still home-chart__bar-total" />
+          <span aria-hidden="true" className="skeleton home-chart__bar-total" />
         ) : (
           <>
             <span className="home-chart__total">{seriesTotal(chart, series)}</span>

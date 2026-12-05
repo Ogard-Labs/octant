@@ -20,7 +20,7 @@ export interface HomeStatusLineProps {
 /**
  * The one line under Home's header: how many threads need the person, how
  * many are working and, where GitHub is on, how many pull requests are open.
- * Each number has a slot two digits wide in tabular digits, and a still bar
+ * Each number has a slot two digits wide in tabular digits, and a placeholder bar
  * stands in it until the number is known, so no word on the line moves when a
  * number arrives. The thread numbers are the ones New thread's foot line
  * shows, so the two screens never disagree.
@@ -40,7 +40,7 @@ export function HomeStatusLine(props: HomeStatusLineProps) {
           {index === 0 ? null : <span aria-hidden="true"> · </span>}
           <span className="home-status__count">
             {part.count === undefined ? (
-              <span aria-hidden="true" className="skeleton skeleton--still" />
+              <span aria-hidden="true" className="skeleton" />
             ) : (
               String(part.count)
             )}

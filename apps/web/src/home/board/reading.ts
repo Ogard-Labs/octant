@@ -62,7 +62,7 @@ export type HomeCountFigure = Exclude<HomeWidgetFigure, "plan-windows">;
 /**
  * One fact of a figures tile. A count is a value with its caption and one
  * line under it; a meter is how much of a plan's window is left, as one
- * track. A count not yet known draws still bars at its size.
+ * track. A count not yet known draws placeholder bars at its size.
  */
 export type HomeFigure =
   | {
@@ -112,7 +112,7 @@ export interface HomeChart {
 
 /**
  * What a read has for its tiles. A tile draws every state in the same box:
- * `loading` as still bars in its slots, `ready` as rows (or its one empty
+ * `loading` as placeholder bars in its slots, `ready` as rows (or its one empty
  * sentence), and `unavailable` or `failed` as one sentence with at most one
  * button. Failed is said, never drawn as empty: "Nothing is failing." after a
  * read that never answered was a claim the tile had not made (review,

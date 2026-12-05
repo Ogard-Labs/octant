@@ -2282,9 +2282,10 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   transform: translateX(-100%);
   animation: oct-sheen 1.4s ease-in-out infinite;
 }
-/* A still bar, for an outline that stands for a page or screen on its way:
-   New thread's and Home's outlines held the sheen running for as long as
-   their code loaded, and a screen meant to hold still moved. */
+/* A still bar, for New thread's outline while its code loads: the place where
+   the question and the composer stand is meant to hold still, and the sheen ran
+   across it for as long as the code loaded. Home's placeholders keep the sheen,
+   so a tile that waits shows it is loading (maintainer request, 2026-12-05). */
 .skeleton--still::after {
   content: none;
 }

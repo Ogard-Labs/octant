@@ -134,6 +134,9 @@ describe("Home's board", () => {
       })),
     );
     expect(tile("pull-requests")).toHaveAttribute("aria-busy", "true");
+    // A tile waiting on its read moves: its slots' bars carry the shared sheen.
+    expect(tile("pull-requests").querySelector(".home-tile__slot .skeleton")).not.toBeNull();
+    expect(container.querySelector(".skeleton--still")).toBeNull();
   });
 
   it("keeps each widget's slots in every state: loading, empty, partly filled and full", async () => {
@@ -858,12 +861,14 @@ describe("Home's figures and chart", () => {
     const runs = () => screen.getByRole("group", { name: "Successful runs" });
     // Before any read answers every figure holds its bars, and the tile says it is busy.
     expect(tile("activity")).toHaveAttribute("aria-busy", "true");
-    expect(runs().querySelector(".home-figure__value .skeleton--still")).not.toBeNull();
+    expect(runs().querySelector(".home-figure__value .skeleton")).not.toBeNull();
 
     await waitFor(() => expect(figures("activity")[0]).toBe("Pull requests merged 2"));
-    expect(runs().querySelector(".home-figure__value .skeleton--still")).not.toBeNull();
-    expect(runs().querySelector(".home-figure__note .skeleton--still")).not.toBeNull();
-    expect(tile("activity").querySelector(".skeleton:not(.skeleton--still)")).toBeNull();
+    expect(runs().querySelector(".home-figure__value .skeleton")).not.toBeNull();
+    expect(runs().querySelector(".home-figure__note .skeleton")).not.toBeNull();
+    // Each bar carries the shared sheen, so a tile still waiting shows it is
+    // loading rather than reading as a blank grey box.
+    expect(tile("activity").querySelector(".skeleton--still")).toBeNull();
   });
 });
 

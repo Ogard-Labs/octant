@@ -212,9 +212,10 @@ counts as holding none.
   bar at its size.
 - **Loading.** While the page's code loads, its outline stands in its place
   from start-up styles: the header and the status line as the page draws them,
-  and one outlined tile per placement at its stored size, with still bars in
-  its slots. A generic page outline, then Home's list outline, then the page
-  stood there one after another before (review, 2026-12-04).
+  and one outlined tile per placement at its stored size, with the same
+  placeholder bars in its slots. A generic page outline, then Home's list
+  outline, then the page stood there one after another before (review,
+  2026-12-04).
 - **No frost.** Home has no frosted or glass cards (maintainer decision,
   2026-12-03). It reads on the veil every destination page lays over the
   ground, and its tiles are flat on it.
@@ -273,13 +274,17 @@ slot, so a row past the tile's slots can still be reached. Under the head, the b
   row's controls at its end; a row that answers where it stands draws itself in
   its slot.
 - **Figures**: one to four facts, two to a row in a narrow tile and four in a
-  row from 30rem of tile width. A figure not yet known is still bars at its
-  size.
+  row from 30rem of tile width. A figure not yet known is placeholder bars at
+  its size.
 - **A chart**: today's bars by hour under the day's total, with four ticks at
   the quarters of the day.
 
-A tile draws every state in the same box. **Loading** is still bars in its
-slots (a placeholder does not shimmer). **Ready** is rows with blank slots
+A tile draws every state in the same box. **Loading** is placeholder bars in
+its slots with the shared skeleton's sheen, which holds still under reduced
+motion, so a tile that waits shows that it is loading and never changes size
+(maintainer request, 2026-12-05: "all cards must be persistent in size, and
+show a loading/placeholder animation"; still bars stood there before and read
+as empty boxes). **Ready** is rows with blank slots
 after them, or, with nothing to list, the read's one sentence in the first
 slot and the rest blank. **Unavailable** and **failed** are one sentence, with
 at most one button for the next step. Failed is said, never drawn as empty:

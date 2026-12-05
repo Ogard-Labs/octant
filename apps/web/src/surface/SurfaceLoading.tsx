@@ -62,7 +62,7 @@ export interface HomeBoardOutlineProps {
 /**
  * Home while its code loads: the header and the status line as the page
  * draws them, and one outlined tile per placement at its stored size, with
- * still bars in its slots. Its rules are start-up CSS, so it is the first
+ * placeholder bars in its slots. Its rules are start-up CSS, so it is the first
  * thing seen even before the reader pages' code arrives. A generic page
  * outline stood there first, then Home's list outline, then the page: three
  * shapes in a row on Home's first open (review, 2026-12-04).
@@ -104,8 +104,8 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
               {props.placements.map((placement) => (
                 <div className="home-tile" data-size={placement.size} key={placement.id}>
                   <div className="home-tile__head">
-                    <span className="skeleton skeleton--still home-tile__bar-glyph" />
-                    <span className="skeleton skeleton--still home-tile__bar-name" />
+                    <span className="skeleton home-tile__bar-glyph" />
+                    <span className="skeleton home-tile__bar-name" />
                   </div>
                   <HomeTileSkeletonSlots size={placement.size} />
                 </div>

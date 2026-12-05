@@ -756,7 +756,7 @@ const GALLERY_PLUGIN_WIDGET: HomeWidget = {
 
 /**
  * Home while its page's code loads: the same header, status line and tiles
- * as the page, outlined with still bars at the stored sizes.
+ * as the page, outlined with placeholder bars at the stored sizes.
  */
 function HomeBoardOutlineScene() {
   return (
