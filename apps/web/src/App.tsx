@@ -576,6 +576,7 @@ import {
   isDockToolStillOpenable,
 } from "./shell/dockToolAvailability";
 import {
+  allDockToolButtons,
   buildDockToolButtons,
   NO_DOCK_TOOL_BUTTONS,
   type DockToolButtonsModel,
@@ -6139,7 +6140,7 @@ function LaunchedShell(
    * button: nothing here asks the dock to take it.
    */
   function toggleDockTool(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
-    const button = [...dockToolButtons.buttons, ...dockToolButtons.more].find(
+    const button = allDockToolButtons(dockToolButtons).find(
       (candidate) => candidate.id === surface,
     );
     if (button === undefined || button.press.kind === "refused") return;
@@ -6246,7 +6247,7 @@ function LaunchedShell(
       changeDockTiles(placed);
       return;
     }
-    const button = [...dockToolButtons.buttons, ...dockToolButtons.more].find(
+    const button = allDockToolButtons(dockToolButtons).find(
       (candidate) => candidate.id === surface,
     );
     if (button === undefined) return;
@@ -7416,7 +7417,7 @@ function LaunchedShell(
   }>(undefined);
   const [pendingPaneToolRevision, setPendingPaneToolRevision] = useState(0);
   function showDockToolFromRest(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
-    const button = [...dockToolButtons.buttons, ...dockToolButtons.more].find(
+    const button = allDockToolButtons(dockToolButtons).find(
       (candidate) => candidate.id === surface,
     );
     if (button === undefined || button.pressed) return;

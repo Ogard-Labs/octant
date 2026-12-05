@@ -1974,12 +1974,17 @@ action arriving in the header, not going from a thread to a new task. The pane
 draws it (it knows the thread and its tools) into the one place the shell owns at
 the corner; whatever stands at the sheet's top right
 (a pane's header, a tool tile's bar) already gives up the cluster's measured
-width. Where the sheet's top row is under 640px wide the row is one **Tools** menu button,
+width. Environment's button is not in the row: it is the thread's own, at the
+end of each thread pane's header, because its card floats over that thread
+(see [Right dock and bottom panel](#right-dock-and-bottom-panel)). In the row
+it stood at the sheet's corner, over the first tool opened beside the thread,
+and its card floated over that tool rather than over the thread it describes
+(maintainer request, 2026-12-05). Where the sheet's top row is under 640px wide the row is one **Tools** menu button,
 read from the sheet's width and not from a pane's header, whose width the row itself
 changes. A destination page has no thread and so no row: the controls before
 it in the cluster then stand at the corner, a move that happens with the
 page and never under a press on the row. A single pane's header stops before the row, and
-the Environment card floats over the stage under it. A split's other panes
+ends with Environment's button. A split's other panes
 draw no row: the dock shows the focused thread's tools, so a press on a pane
 focuses it and the one row becomes that thread's. Until 2026-11-16 the row
 stood in the pane's header on the thread box's narrowest line, which kept it
@@ -2005,7 +2010,7 @@ each with both rows folded, and are 440px each with full rows beside a 577px
 tool region. A start screen has no title, so its header is the row alone,
 laid over the sheet's top row. Closing the last open tool closes the dock, so the thread
 takes the window back, and the row stays where it is, and pressing any tool's button opens the dock again. The row is one
-icon button for each of Environment, Terminal, Review, Browser, and Files, in that order,
+icon button for each of Terminal, Review, Browser, and Files, in that order,
 then **More tools**, a menu of every other tool the thread can use, grouped as the
 launcher groups them, each a checked item while that tool is shown, and after the
 tools the pull requests the thread is already about under "Relevant to this thread". A button is present
@@ -2023,8 +2028,8 @@ is not refused: its press shows it in the focused tile's place, the replaced too
 open but hidden, and the button says "Shows in place of <the focused tool>". On a start screen there is no row (see above). A press leaves focus
 on the button. The row is one toolbar named "Tools" with one Tab stop and arrow-key
 movement, and it keeps its own width in the header: the title gives way first.
-The five tools with a button of their own (Environment, Terminal, Review, Browser,
-Files) have a context menu on that button (right click, the menu key or Shift+F10): Show
+The five tools with a button of their own (Environment in the thread's header;
+Terminal, Review, Browser and Files in the row) have a context menu on that button (right click, the menu key or Shift+F10): Show
 below for an open tool that is not on screen, Show alone, Hide from view and the
 moves the caps allow for a tile, **Move to bottom panel** on a shown tool the panel can hold (the same move as the drag to the thread's foot, absent in the drawer and in Chat; on a tool's own first tab only, since the panel holds one of each tool, and never on Browser, whose tab beside cannot close without ending the thread's session), **Move to the side** on a tool the bottom panel holds (it leaves the panel's tabs, and the panel stays for the tools still in it), Minimise to card on Browser and Terminal, New Terminal on Terminal and New Browser page on
 Browser, and Close. A minimised tool's button is not pressed, carries the dot, and reads "Minimised to a card"; pressing it restores the tool. Each such button is also the drag source for an open tool: dropped on the dock body, the right third
@@ -3542,10 +3547,12 @@ sheet's top-right corner (in the thread pane's header where the window has no
 slot there; see [Tool lifecycles](#tool-lifecycles)), drawn as one tray of 28 by
 24px segments 2px apart on a faint track, the open tool lifted with a hairline
 rather than filled: icon buttons for
-Environment, Terminal, Review, Browser, Files, then a **More tools** menu of
+Terminal, Review, Browser, Files, then a **More tools** menu of
 checkbox items for every other tool the thread can use (grouped as the launcher
 groups them), then the pull requests the thread is about under "Relevant to this
-thread"; each button only where the thread can use the tool. A button is the
+thread"; each button only where the thread can use the tool. Environment's
+button stands apart, at the end of the thread's own header, as the same icon
+button. A button is the
 shell's icon button with the tool's own icon and its name as a tooltip,
 `aria-pressed` while the tool is on screen, a quiet 3px dot at the segment's foot,
 clear of the glyph, while the tool is open but not shown. At the tile caps a press shows a tool that is not shown in
@@ -4146,25 +4153,29 @@ drawer.
 ### Right dock and bottom panel
 
 The right dock is its **tool columns**. Environment is not part of it: it is a
-card that floats over the stage's top-right corner and takes no width from the
-thread or the dock. With only Environment open the dock draws no column or handle
+card that floats over the focused thread's top-right corner and takes no width
+from the thread or the dock. With only Environment open the dock draws no column or handle
 and reserves nothing, and with tools open it is exactly the tool columns.
 
 The card (`ENVIRONMENT_CARD_WIDTH`) is 308px wide, its right edge 10px inside the
-sheet's right edge and its top 8px under the sheet's top row. It is as tall as its
-content, down to 12px above the sheet's foot, and its body scrolls past that under a
-head that stays. The shell owns the place it stands in and the dock portals the card
-there, so it overlays whatever column is beneath it. It stands above pane content and
+thread pane's right edge and its top 8px under the pane's header. It is as tall as its
+content, down to 12px above the pane's foot, and its body scrolls past that under a
+head that stays. The focused thread's pane owns the place it stands in and the dock
+portals the card there, so it overlays the thread it describes and never a tool
+column beside it; with no thread pane in focus the shell keeps a place at the
+stage's top-right corner. It stands above pane content and
 below menus, popovers, tooltips and dialogs. It draws the floating level
 ([DESIGN.md: Depth](../../DESIGN.md#depth)) with the sheet's 12px corners, so Glass,
 reduced transparency and increased contrast treat it as every floating surface.
 Its head is one row: the word "Environment" (13px, the muted ink, 12px from the
 card's edge) as its only heading, and a **Close Environment** icon button at its
 end; its landmark is the region named Environment. The card stays open, pinned, until
-it is closed: by Close, by the tool row's Environment button, or by Escape while
+it is closed: by Close, by its button in the thread's header, or by Escape while
 focus is inside it (unless a menu inside handled the key first). Opening it moves no
-focus; closing it by Close or Escape hands focus to the tool row's Environment button
-when that is on screen. A press in the thread does not dismiss it, it traps no
+focus; closing it by Close or Escape hands focus to Environment's button
+when that is on screen. In a split each thread pane's header has its own
+Environment button; pressed in a pane that is not the focused one, it focuses
+that pane and opens the card over its thread. A press in the thread does not dismiss it, it traps no
 focus, and no listener stands on the document. It is hidden in the narrow
 layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet).
 

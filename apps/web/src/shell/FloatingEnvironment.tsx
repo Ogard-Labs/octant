@@ -19,7 +19,7 @@ export interface FloatingEnvironmentProps {
 }
 
 /**
- * Environment as one card over the stage's top-right corner: a head that names
+ * Environment as one card over the focused thread's top-right corner: a head that names
  * it once and closes it, and a body that scrolls under the head. It takes no
  * room from the thread or from the tool columns, stays open until it is
  * closed, and is dismissed by nothing outside it: a press in the thread leaves

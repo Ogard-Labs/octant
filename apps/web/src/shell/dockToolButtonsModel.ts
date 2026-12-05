@@ -8,7 +8,10 @@ import {
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
 
-/** The tools that get a button of their own at the sheet's corner, left to right. */
+/**
+ * The tools that get a button of their own, left to right: Environment's at the
+ * end of the thread's header while it is a card, the rest at the sheet's corner.
+ */
 export const DOCK_TOOL_BUTTON_ORDER: ReadonlyArray<RightUtilityDockSurfaceId> = [
   "environment",
   "terminal",
@@ -109,9 +112,26 @@ export interface DockToolButtonsModel {
   readonly buttons: ReadonlyArray<DockToolButton>;
   /** Every other tool the thread can use, in catalogue order, for the More menu. */
   readonly more: ReadonlyArray<DockToolButton>;
+  /**
+   * Environment while it is a card over the thread: the thread's own button at
+   * the end of its header, apart from the row. In the row it stood at the
+   * sheet's corner, over the dock once a tool was open, and its card floated
+   * over the tool rather than over the thread it describes (maintainer
+   * request, 2026-12-05). In a narrow window's drawer it is one of the row's.
+   */
+  readonly environment?: DockToolButton;
 }
 
 export const NO_DOCK_TOOL_BUTTONS: DockToolButtonsModel = { buttons: [], more: [] };
+
+/** Every tool button the model describes, wherever it stands. */
+export function allDockToolButtons(model: DockToolButtonsModel): ReadonlyArray<DockToolButton> {
+  return [
+    ...(model.environment === undefined ? [] : [model.environment]),
+    ...model.buttons,
+    ...model.more,
+  ];
+}
 
 export interface DockToolButtonsInput {
   /** Tools this thread can use now, in catalogue order. */
@@ -154,9 +174,9 @@ export interface DockToolButtonsInput {
   /** Both columns are at their limit, so a tool not shown has no room. */
   readonly capsFull: boolean;
   /**
-   * Environment is a card of its own over the stage (every dock but the
-   * drawer): its button opens and closes the card and arranges nothing, since
-   * it is never a tile.
+   * Environment is a card of its own over the thread (every dock but the
+   * drawer): its button, apart from the row, opens and closes the card and
+   * arranges nothing, since it is never a tile.
    */
   readonly environmentSection?: boolean;
 }
@@ -388,8 +408,15 @@ export function buildDockToolButtons(input: DockToolButtonsInput): DockToolButto
     const button = described.find((candidate) => candidate.id === id);
     return button === undefined ? [] : [button];
   });
+  const more = described.filter((button) => !DOCK_TOOL_BUTTON_ORDER.includes(button.id));
+  const environment =
+    input.environmentSection === true && input.narrow !== true
+      ? dedicated.find((button) => button.id === "environment")
+      : undefined;
+  if (environment === undefined) return { buttons: dedicated, more };
   return {
-    buttons: dedicated,
-    more: described.filter((button) => !DOCK_TOOL_BUTTON_ORDER.includes(button.id)),
+    buttons: dedicated.filter((button) => button !== environment),
+    more,
+    environment,
   };
 }
