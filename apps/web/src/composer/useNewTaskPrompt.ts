@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
 import type { PermissionMode, PermissionPersistence } from "@octant/contracts/providers";
+import type { ModelPickerSelection } from "@octant/domain";
 import {
   createContext,
   useCallback,
@@ -34,6 +35,8 @@ export type NewTaskCreateFromSelection =
     };
 
 export interface NewTaskCodeCheckoutDraft {
+  /** The Project the branch, remote and worktree choices were made in. */
+  readonly projectId?: string;
   readonly baseBranch: string;
   readonly baseBranchChosen: boolean;
   readonly workspaceOverride?: CodeNewThreadWorkspace;
@@ -41,6 +44,8 @@ export interface NewTaskCodeCheckoutDraft {
   readonly startFromOriginOverride?: boolean;
   readonly permissionMode?: PermissionMode;
   readonly permissionPersistence?: PermissionPersistence;
+  /** The models added beside the chosen one, each starting a thread of its own. */
+  readonly fanOutModels?: ReadonlyArray<ModelPickerSelection>;
 }
 
 export interface NewTaskMentionChip {
@@ -116,6 +121,13 @@ export interface NewTaskDrafts {
     scope: string,
     receipts: ReadonlyArray<ComposerExtensionSelection>,
   ) => void;
+  /**
+   * Whether the draft's Environment card is open. It is the draft's, not its
+   * pane's: a Project chosen from the question moves the window, and every
+   * pane mounts again.
+   */
+  readonly readEnvironmentOpen: (scope: string) => boolean;
+  readonly writeEnvironmentOpen: (scope: string, open: boolean) => void;
   readonly subscribe: (onStoreChange: () => void) => () => void;
 }
 
@@ -133,13 +145,15 @@ function sameCodeCheckout(
 ): boolean {
   if (left === undefined || right === undefined) return left === right;
   return (
+    left.projectId === right.projectId &&
     left.baseBranch === right.baseBranch &&
     left.baseBranchChosen === right.baseBranchChosen &&
     left.workspaceOverride === right.workspaceOverride &&
     left.worktreeRemote === right.worktreeRemote &&
     left.startFromOriginOverride === right.startFromOriginOverride &&
     left.permissionMode === right.permissionMode &&
-    left.permissionPersistence === right.permissionPersistence
+    left.permissionPersistence === right.permissionPersistence &&
+    left.fanOutModels === right.fanOutModels
   );
 }
 
@@ -150,6 +164,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const codeCheckouts = new Map<string, NewTaskCodeCheckoutDraft>();
   const mentionChips = new Map<string, ReadonlyArray<NewTaskMentionChip>>();
   const extensionReceipts = new Map<string, ReadonlyArray<ComposerExtensionSelection>>();
+  const environmentOpen = new Set<string>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -197,6 +212,13 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (receipts.length === 0) extensionReceipts.delete(scope);
       else extensionReceipts.set(scope, receipts);
     },
+    readEnvironmentOpen: (scope) => environmentOpen.has(scope),
+    writeEnvironmentOpen: (scope, open) => {
+      if (environmentOpen.has(scope) === open) return;
+      if (open) environmentOpen.add(scope);
+      else environmentOpen.delete(scope);
+      notify();
+    },
     subscribe: (onStoreChange) => {
       listeners.add(onStoreChange);
       return () => {
@@ -216,6 +238,7 @@ function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
   drafts.writeCodeCheckout(scope, undefined);
   drafts.writeMentionChips(scope, []);
   drafts.writeExtensionReceipts(scope, []);
+  drafts.writeEnvironmentOpen(scope, false);
   if (globalThis.indexedDB !== undefined) {
     void import("./composerStashStore")
       .then(({ discardComposerNewTaskRecovery }) =>

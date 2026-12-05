@@ -1314,20 +1314,28 @@ function LaunchedShell(
    * Start the mode's New thread draft over. A draft that holds words is kept
    * among the sidebar's Drafts first, since a draft stays until it is sent or
    * discarded (maintainer decision, 2026-12-05); `sent` and `discarded` drop it.
+   * `takeIn` is a kept draft for the composer that starts over to take in.
    */
   function resetNewTaskDraft(
     mode: OctantMode,
     paneId?: PaneId,
     outcome: "keep" | "sent" | "discarded" = "keep",
+    takeIn?: SavedComposerDraft,
   ): void {
     if (todoStartRef.current !== undefined) setTodoStart(undefined);
-    const target = paneId ?? controller.workspace?.activePaneIds[mode];
-    // Chat's welcome keeps its own text per pane.
-    if (target !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(target));
+    // Chat's welcome keeps its own text per pane, and only the pane that sent
+    // or started over loses it. The draft is the window's, so the active pane
+    // says nothing about it: discarding the draft from its Drafts row while a
+    // welcome was active emptied that welcome.
+    if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
     const scope = newThreadDraftScope(mode);
     const clear = () => {
       discardNewThreadDraft(newTaskDrafts, mode);
       setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
+      // Handed over with the clear, the kept draft reaches only the composer
+      // that starts over. Handed over at once, it reached the one being left
+      // while its words were still being kept, and landed under them.
+      setPendingSavedDraft(takeIn);
     };
     if (outcome === "keep") {
       void keepNewThreadDraft({
@@ -8359,16 +8367,14 @@ function LaunchedShell(
 
   async function openDraftInProject(
     projectId: ProjectId,
-    options?: { readonly startFrom?: boolean | undefined },
+    options?: {
+      readonly startFrom?: boolean | undefined;
+      readonly takeIn?: SavedComposerDraft | undefined;
+    },
   ) {
     const serverProject = serverCodeProjectFor(serverCodeProjects.projects, projectId);
     if (serverProject !== undefined) {
-      await openDraftInKnownProject(
-        serverProject.projectId,
-        "code",
-        serverProject.name,
-        options?.startFrom,
-      );
+      await openDraftInKnownProject(serverProject.projectId, "code", serverProject.name, options);
       return;
     }
     const serverWorkProject = serverCodeProjectFor(serverCodeProjects.workProjects, projectId);
@@ -8377,13 +8383,13 @@ function LaunchedShell(
         serverWorkProject.projectId,
         "work",
         serverWorkProject.name,
-        options?.startFrom,
+        options,
       );
       return;
     }
     const project = projectController.allProjects.find((candidate) => candidate.id === projectId);
     if (project === undefined || project.lifecycle !== "active") return;
-    await openDraftInKnownProject(project.id, project.type, project.name, options?.startFrom);
+    await openDraftInKnownProject(project.id, project.type, project.name, options);
   }
 
   // Used right after creation, when the Project is not yet in this render's
@@ -8392,7 +8398,10 @@ function LaunchedShell(
     projectId: ProjectId,
     mode: OctantMode,
     _name: string,
-    startFrom?: boolean,
+    options?: {
+      readonly startFrom?: boolean | undefined;
+      readonly takeIn?: SavedComposerDraft | undefined;
+    },
   ) {
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
@@ -8406,12 +8415,19 @@ function LaunchedShell(
     // The branch-start intent belongs to exactly this draft: keyed to the
     // Project it was opened for and cleared for every other way a draft
     // opens, so a later same-Project draft does not inherit it.
-    setDraftStartFrom(startFrom === true ? { projectId: String(projectId) } : undefined);
+    setDraftStartFrom(options?.startFrom === true ? { projectId: String(projectId) } : undefined);
     // A new draft starts clean: a prompt seeded by an earlier PR-review
     // handoff must not reappear as this draft's text.
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
+    // The draft being left is kept under the Project it was in before this
+    // one is named.
+    resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
+    // The selection is the open draft's Project for everything that outlives
+    // the draft's surface: keeping it, its Drafts row and New thread's way
+    // back. A draft opened from a Project's row named only its surface, so it
+    // was kept and listed under the Project picked before it.
+    setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
     await controller.openDraftThread(mode, projectId);
   }
 
@@ -8489,18 +8505,21 @@ function LaunchedShell(
   }
 
   /** Opens a ready draft in the Project picked from New thread's list, or with none. */
-  function openNewThreadIn(mode: OctantMode, projectId: ProjectId | undefined) {
+  function openNewThreadIn(
+    mode: OctantMode,
+    projectId: ProjectId | undefined,
+    takeIn?: SavedComposerDraft,
+  ) {
     setNewThreadProjectList(undefined);
     if (projectId !== undefined) {
-      setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
-      void openDraftInProject(projectId);
+      void openDraftInProject(projectId, { takeIn });
       return;
     }
     closeWorkspaceReaders();
     setDraftStartFrom(undefined);
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
+    resetNewTaskDraft(mode, undefined, "keep", takeIn);
     setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
     void controller.openDraftThread(
       mode,
@@ -8520,8 +8539,7 @@ function LaunchedShell(
       projectId === null
         ? undefined
         : projectController.allProjects.find((candidate) => String(candidate.id) === projectId);
-    setPendingSavedDraft(entry);
-    openNewThreadIn(mode, project?.id);
+    openNewThreadIn(mode, project?.id, entry);
   }
 
   function createChat(
@@ -8911,8 +8929,10 @@ function LaunchedShell(
       ...(project === undefined ? {} : { projectId: String(project.id) }),
     });
     // A Chat start files the thread in no Project, so the draft must not keep
-    // the Project the last Chat draft chose.
-    if (project === undefined) setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+    // the Project the last Chat draft chose; any other start names its own.
+    setDraftProjectSelection(({ [mode]: _previous, ...rest }) =>
+      project === undefined ? rest : { ...rest, [mode]: project.id },
+    );
     await controller.openDraftThread(mode, project?.id);
   }
 

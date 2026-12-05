@@ -400,8 +400,18 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const prompt = props.fixedPrompt ?? draftPrompt;
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = useContext(NewTaskDraftScopeContext);
+  const keptCheckout = draftScope === undefined ? undefined : drafts?.readCodeCheckout(draftScope);
+  // New thread's draft keeps one checkout whichever Project it names, and a
+  // branch, remote or worktree choice belongs to the Project it was made in.
+  // Read back by a composer that mounted again in another Project, it skipped
+  // the reset a change of Project makes, and the thread started from the
+  // other Project's branch. The access level and the models are the
+  // person's, in any Project.
   const storedCheckout =
-    draftScope === undefined ? undefined : drafts?.readCodeCheckout(draftScope);
+    keptCheckout?.projectId ===
+    (props.projectId === undefined ? undefined : String(props.projectId))
+      ? keptCheckout
+      : undefined;
   const storedMentionChips = mentionChipsFromDraft(
     draftScope === undefined || drafts === undefined ? [] : drafts.readMentionChips(draftScope),
   );
@@ -545,7 +555,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     attachDroppedThread: threadMentions.attachDroppedThread,
   });
   const [permissionMode, setPermissionMode] = useState(() => {
-    const stored = storedCheckout?.permissionMode;
+    const stored = keptCheckout?.permissionMode;
     // A remembered draft mode never reaches above the modes this creation offers.
     return stored !== undefined &&
       (props.permissionModes === undefined || props.permissionModes.includes(stored))
@@ -553,7 +563,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       : props.defaultPermissionMode;
   });
   const [permissionPersistence] = useState(
-    storedCheckout?.permissionPersistence ?? props.defaultPermissionPersistence,
+    keptCheckout?.permissionPersistence ?? props.defaultPermissionPersistence,
   );
   const { executionPolicy, autoApprove } = threadAccessOf(permissionMode);
   const slash = useComposerSlashCommands({
@@ -716,7 +726,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const [sendNotice, setSendNotice] = useState<string>();
   // The models besides the chosen one that a Shift-click in the picker added:
   // one prompt then starts a thread on each, each in a new worktree.
-  const [fanOutModels, setFanOutModels] = useState<ReadonlyArray<ModelPickerSelection>>([]);
+  const [fanOutModels, setFanOutModels] = useState<ReadonlyArray<ModelPickerSelection>>(
+    keptCheckout?.fanOutModels ?? [],
+  );
   // What the starts this composer stayed on reached, until the person dismisses it.
   const [startResults, setStartResults] = useState<ReadonlyArray<CodeFanOutResult>>([]);
   // A notice about the Project no longer applies once another is chosen.
@@ -816,6 +828,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   useEffect(() => {
     if (draftScope === undefined || drafts === undefined) return;
     drafts.writeCodeCheckout(draftScope, {
+      ...(projectId === undefined ? {} : { projectId: String(projectId) }),
       baseBranch,
       baseBranchChosen: baseBranchChosen.current,
       permissionMode,
@@ -823,13 +836,16 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       ...(workspaceOverride === undefined ? {} : { workspaceOverride }),
       ...(worktreeRemote === undefined ? {} : { worktreeRemote }),
       ...(startFromOriginOverride === undefined ? {} : { startFromOriginOverride }),
+      ...(fanOutModels.length === 0 ? {} : { fanOutModels }),
     });
   }, [
     baseBranch,
     drafts,
     draftScope,
+    fanOutModels,
     permissionMode,
     permissionPersistence,
+    projectId,
     startFromOriginOverride,
     worktreeRemote,
     workspaceOverride,

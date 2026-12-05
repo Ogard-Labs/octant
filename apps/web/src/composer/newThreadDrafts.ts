@@ -85,9 +85,9 @@ export type KeepNewThreadDraftResult =
 
 /**
  * Keep the window's open draft as a saved draft before the window starts
- * another. The caller clears the composer at once; a draft this browser
- * profile cannot keep stays in the composer instead, and one whose write fails
- * is put back there if the composer is still empty.
+ * another. The composer is cleared as soon as the keep is under way; a draft
+ * this browser profile cannot keep stays in the composer instead, and one
+ * whose write fails is put back there if the composer is still empty.
  */
 export async function keepNewThreadDraft(input: {
   readonly drafts: NewTaskDrafts;
@@ -96,27 +96,42 @@ export async function keepNewThreadDraft(input: {
   readonly projectId: string | null;
   readonly clear: () => void;
 }): Promise<KeepNewThreadDraftResult> {
+  if (!hasComposerStashContent(capture(input.drafts, input.mode))) {
+    input.clear();
+    return { status: "nothing" };
+  }
+  if (globalThis.indexedDB === undefined) return { status: "unavailable" };
+  let store: ReturnType<typeof import("./composerStashStore").createComposerStashStore>;
+  try {
+    const { createComposerStashStore } = await import("./composerStashStore");
+    store = createComposerStashStore(globalThis.indexedDB);
+  } catch {
+    return { status: "failed" };
+  }
   const draft = capture(input.drafts, input.mode);
   if (!hasComposerStashContent(draft)) {
     input.clear();
     return { status: "nothing" };
   }
-  if (globalThis.indexedDB === undefined) return { status: "unavailable" };
+  // Clearing remounts the composer, whose first read is the record that
+  // followed this draft. IndexedDB runs a database's transactions in the order
+  // they are opened, so the keep, which deletes that record, opens first.
+  // Opened after, it let the remounted composer read the old words back, and
+  // a kept draft opened from its row landed under them.
+  const kept = store.keep(
+    {
+      host: input.host,
+      mode: input.mode,
+      projectId: input.projectId,
+      composerId: newThreadDraftScope(input.mode),
+      threadId: null,
+      windowId: input.drafts.windowId,
+    },
+    draft,
+  );
   input.clear();
   try {
-    const { createComposerStashStore } = await import("./composerStashStore");
-    const entry = await createComposerStashStore(globalThis.indexedDB).keep(
-      {
-        host: input.host,
-        mode: input.mode,
-        projectId: input.projectId,
-        composerId: newThreadDraftScope(input.mode),
-        threadId: null,
-        windowId: input.drafts.windowId,
-      },
-      draft,
-    );
-    return { status: "kept", entry };
+    return { status: "kept", entry: await kept };
   } catch {
     putBack(input.drafts, input.mode, draft);
     return { status: "failed" };

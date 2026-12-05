@@ -125,8 +125,13 @@ shows no list.
 1. **The question**, on one line ([Welcome screen](#welcome-screen)). No quiet
    line stands under it. With a Project chosen it names it, "What should we
    build in octant?", and the name is its own picker: it opens the same list,
-   and picking there changes the draft's Project in place. The composer never
-   remounts, so what it holds stays.
+   and picking there changes the draft's Project in place. What the composer
+   holds stays: its words and files, Create from, the threads it names, the
+   model and the models added beside it, and an open Environment card. Code's
+   branch and Where choices start over, since they belong to the Project they
+   were made in. The window moves to the Project picked, as it does for a
+   thread opened there, and its panes are drawn again, so the draft keeps all
+   of this with the window rather than the pane.
 2. **The composer**, with the row under its box: the Project, Where and
    Environment at its start and the model and the mode at its end
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
@@ -901,7 +906,7 @@ clean until a thread exists, and the tools come back with it (maintainer
 request, 2026-11-18; before, a Code start screen with a Project offered the
 Project's Terminal and Browser in the dock, and the top of the window showed the
 checkout's change count, and a press on that count opened the dock on the home
-screen). The composer never remounts when the Project is chosen, so the draft stays. Send
+screen). Choosing the Project keeps the draft (see [New thread](#new-thread)). Send
 on a Code start screen with no Project chosen stays live and answers with one
 card directly above the box, "Choose a Project first. A Code task works in a
 folder.", rather than greying out with no reason. Every

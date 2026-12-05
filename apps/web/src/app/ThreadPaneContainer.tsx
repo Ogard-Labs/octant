@@ -639,6 +639,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setDraftPendingMessage(undefined);
     resetNewTaskDraft(request.mode);
     setPendingDraftPrompt(request.prompt);
+    setDraftProjectSelection((current) => ({ ...current, [request.mode]: request.projectId }));
     void openDraftThread(request.mode, request.projectId);
   };
   return (
@@ -731,14 +732,19 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       void binding.catch(() => undefined);
                     }}
                     onDraftSelectUnfiled={(mode) => {
-                      if (mode !== "chat") return;
-                      const binding = openDraftThread("chat", undefined, { unfiled: true }).then(
-                        (accepted) => {
-                          if (accepted) {
-                            setDraftProjectSelection(({ chat: _drop, ...rest }) => rest);
-                          }
-                        },
-                      );
+                      // No project from the question works in every mode that
+                      // offers it, as it does in New thread's own list: the
+                      // draft keeps its words and names no Project. Only a
+                      // Chat draft leaves the window's Project as well.
+                      const binding = openDraftThread(
+                        mode,
+                        undefined,
+                        mode === "chat" ? { unfiled: true } : undefined,
+                      ).then((accepted) => {
+                        if (accepted) {
+                          setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
+                        }
+                      });
                       draftProjectBinding.current = binding;
                       void binding.catch(() => undefined);
                     }}
@@ -790,6 +796,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       setDraftPendingMessage(undefined);
                       resetNewTaskDraft(request.mode);
                       setPendingDraftPrompt(request.prompt);
+                      setDraftProjectSelection((current) => ({
+                        ...current,
+                        [request.mode]: request.projectId,
+                      }));
                       void openDraftThread(request.mode, request.projectId);
                     }}
                     {...(pendingDraftPrompt === undefined

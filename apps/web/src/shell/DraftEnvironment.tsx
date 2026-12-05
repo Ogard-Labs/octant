@@ -27,7 +27,7 @@ export interface DraftEnvironmentProps {
     | undefined;
 }
 
-const NO_CHECKOUT_SUBSCRIPTION = () => () => {};
+const NO_DRAFTS_SUBSCRIPTION = () => () => {};
 
 /**
  * A draft's Environment: the same button a thread's header ends with, and the
@@ -39,12 +39,25 @@ const NO_CHECKOUT_SUBSCRIPTION = () => () => {};
  * the first message is sent.
  */
 export function DraftEnvironment(props: DraftEnvironmentProps) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
   const slot = usePaneToolsHost();
   const drafts = useContext(NewTaskDraftsContext);
   const scope = useContext(NewTaskDraftScopeContext);
+  // The window's draft keeps the card open with it. Held by this component,
+  // it closed whenever a Project chosen from the question moved the window
+  // and its panes mounted again.
+  const keptOpen = useSyncExternalStore(
+    drafts?.subscribe ?? NO_DRAFTS_SUBSCRIPTION,
+    () => (scope === undefined ? undefined : drafts?.readEnvironmentOpen(scope)),
+    () => undefined,
+  );
+  const open = keptOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    if (scope !== undefined && drafts !== undefined) drafts.writeEnvironmentOpen(scope, next);
+    else setOwnOpen(next);
+  };
   const checkout = useSyncExternalStore(
-    drafts?.subscribe ?? NO_CHECKOUT_SUBSCRIPTION,
+    drafts?.subscribe ?? NO_DRAFTS_SUBSCRIPTION,
     () => (scope === undefined ? undefined : drafts?.readCodeCheckout(scope)),
     () => undefined,
   );
@@ -63,7 +76,7 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
       className="draft-environment__button window-no-drag"
       data-inline={slot === null ? "true" : undefined}
     >
-      <EnvironmentToolButton button={button} onPress={() => setOpen((value) => !value)} />
+      <EnvironmentToolButton button={button} onPress={() => setOpen(!open)} />
     </span>
   );
   const start =

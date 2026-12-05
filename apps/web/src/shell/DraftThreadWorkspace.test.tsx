@@ -9,8 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   createNewTaskDrafts,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
@@ -611,6 +613,38 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
     expect(composer).toHaveValue("Half a thought");
     expect(within(card).getByText("~/Dev/Repos/site")).toBeVisible();
+  });
+
+  it("keeps Environment open when the window's draft mounts again in another Project, until the draft goes", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const draft = (projectId: ProjectId, projectName: string) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+          <DraftThreadWorkspace
+            {...baseProps}
+            mode="code"
+            projectId={projectId}
+            projectName={projectName}
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(draft(codeProjectId, "Octant"));
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
+    first.unmount();
+
+    // A Project chosen from the question moves the window, and every pane in
+    // it mounts again.
+    const second = render(draft("00000000-0000-4000-8000-000000000114" as ProjectId, "Site"));
+    expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
+    second.unmount();
+
+    // Kept, discarded or sent, the draft goes, and the next one starts closed.
+    discardNewThreadDraft(drafts, "code");
+    render(draft(codeProjectId, "Octant"));
+    expect(screen.queryByRole("region", { name: "Environment details" })).toBeNull();
   });
 
   it("shows project context in the context strip", async () => {

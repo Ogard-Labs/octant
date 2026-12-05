@@ -758,8 +758,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       folder: project.type === "chat" ? "" : project.binding.canonicalRoot,
     }),
   );
-  // Picking here changes the draft's Project in place: the composer and what
-  // it holds stay as they are.
+  // Picking here changes the draft's Project in place, and what the composer
+  // holds stays. In the window the pick moves it to that Project and its
+  // panes mount again, so what the draft holds is kept with the window's
+  // draft, not in this component.
   const projectList = projectListOpen ? (
     <Suspense fallback={null}>
       <NewThreadProjectList

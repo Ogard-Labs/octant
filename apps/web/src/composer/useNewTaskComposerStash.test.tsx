@@ -4,19 +4,24 @@ import {
   forgetTypedComposerText,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { createRef, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ComposerStashDraft } from "./composerStashDraft";
-import type { SavedComposerDraft } from "./composerStashStore";
+import type { ThreadMentionChip } from "../chat/ThreadMentionPicker";
+import type { ComposerStashDraft, ComposerStashLocation } from "./composerStashDraft";
+import type { ComposerDraftRecovery, SavedComposerDraft } from "./composerStashStore";
 import { useComposerStash } from "./useComposerStash";
 import { useNewTaskComposerStash } from "./useNewTaskComposerStash";
 import { NewTaskDraftScopeContext, useNewTaskTypedScope } from "./useNewTaskPrompt";
 
-const saved = vi.hoisted(() => ({ draft: undefined as unknown }));
+const saved = vi.hoisted(() => ({
+  draft: undefined as unknown,
+  recovery: undefined as unknown,
+  revised: undefined as unknown,
+}));
 vi.mock("./composerStashStore", () => ({
   createComposerStashStore: () => ({
-    readRecovery: async () => undefined,
+    readRecovery: async () => saved.recovery,
     stash: async (move: { location: unknown; beforeText: string }, draft: unknown) => {
       saved.draft = draft;
       return { ...move, draft: { text: "", caret: 0, files: [], context: [] }, revision: "1" };
@@ -26,7 +31,10 @@ vi.mock("./composerStashStore", () => ({
       draft,
       revision: "2",
     }),
-    revise: async () => undefined,
+    revise: async (_previous: unknown, draft: unknown) => {
+      saved.revised = draft;
+      return undefined;
+    },
   }),
 }));
 
@@ -36,6 +44,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   forgetTypedComposerText();
+  saved.recovery = undefined;
+  saved.revised = undefined;
 });
 
 describe("a new-task composer's stash", () => {
@@ -93,5 +103,67 @@ describe("a new-task composer's stash", () => {
     const result = composer("I prefer tabs");
     await stashAndRestore(result);
     expect(composerTextWasTyped(result.current.scope, result.current.prompt)).toBe(false);
+  });
+});
+
+describe("New thread's draft after its composer mounts again", () => {
+  it("keeps following a draft that names a thread after the window moves it to another Project", async () => {
+    const location = (projectId: string): ComposerStashLocation => ({
+      host: "local",
+      mode: "work",
+      projectId,
+      composerId: "work:new-thread",
+      threadId: null,
+      windowId: "window-1",
+    });
+    const draft: ComposerStashDraft = {
+      text: "Pick up where this left off",
+      caret: 27,
+      files: [],
+      context: [
+        {
+          kind: "thread",
+          value: {
+            threadId: "thread-1" as ThreadMentionChip["threadId"],
+            title: "Parser",
+            mode: "work",
+            placementLabel: "Planning",
+          },
+        },
+      ],
+    };
+    const recovery: ComposerDraftRecovery = {
+      location: location("project-a"),
+      revision: "1",
+      updatedAt: 1,
+      beforeText: "",
+      draft,
+    };
+    saved.recovery = recovery;
+    // The draft and its record are the window's: the composer that mounts in
+    // the next Project holds exactly what the record does.
+    const { result, rerender } = renderHook(
+      ({ current }: { readonly current: ComposerStashDraft }) =>
+        useComposerStash({
+          target: {
+            location: location("project-b"),
+            attachmentLimit: 10,
+            attachmentByteLimit: 1_000_000,
+            readsImages: true,
+            context: ["thread"],
+          },
+          draft: current,
+          prepare: () => ({ kind: "ready", apply: () => undefined }),
+        }),
+      { initialProps: { current: draft } },
+    );
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(result.current.notice).toBeUndefined();
+
+    // What the person types next is kept on this client, as before the move.
+    rerender({ current: { ...draft, text: `${draft.text}, then ship it` } });
+    await waitFor(() =>
+      expect(saved.revised).toMatchObject({ text: `${draft.text}, then ship it` }),
+    );
   });
 });

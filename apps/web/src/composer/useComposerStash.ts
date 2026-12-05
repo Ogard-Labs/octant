@@ -166,6 +166,14 @@ export function useComposerStash(
         recoveryApplied.current = true;
         return;
       }
+      // A composer mounted again over the draft its record holds has nothing
+      // to bring back. Planned as a restore, a New thread draft the window had
+      // moved to another Project was refused for the thread or Create from it
+      // named, and its later edits were no longer kept.
+      if (sameDraft(record.draft, current.draft)) {
+        recoveryApplied.current = true;
+        return;
+      }
       if (!sameDraft(current.draft, initial.draft)) {
         report("A restored draft is saved on this client. Reopen the composer to recover it.");
         return;
