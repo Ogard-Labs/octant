@@ -108,12 +108,7 @@ worktree holds the changes does it journal, in one unit, the new checkout's
 `code.thread-moved-to-worktree@1` (the checkout it left, the new one, the
 branch, the captured head and trees) followed by `code.thread-updated@1` with
 the new checkout and branch. Any earlier failure removes the new worktree and
-leaves the thread as it was. Grants are revoked as for a rebind. A shell the
-thread ran stays with the checkout it started in, which the new checkout cannot
-reach, so after either move the thread's Terminal follows a new shell, and the
-window that started the old one ends it under the checkout it started in.
-Before, the old shell ran on with nothing able to reach it. A shell another
-window started runs on until that window or the host ends it. The thread
+leaves the thread as it was. Grants are revoked as for a rebind. The thread
 keeps its id and history; its next turn finds its last session on the
 checkout the move record names and, because every provider keeps its session
 under the folder it ran in, starts a new session on the worktree with the

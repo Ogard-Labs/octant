@@ -38,7 +38,7 @@ import {
   type AppleSimulatorLiveFrameAttach,
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
-import { noteShellStarted, stopShellLeftBehind } from "./terminalTabShells";
+import { noteShellStarted } from "./terminalTabShells";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1644,18 +1644,6 @@ function TerminalWorkspaceSurface(
           result.failure.message === "Terminal belongs to another code thread."
         ) {
           const replacementTerminalId = props.nextUuid() as unknown as CodeTerminalId;
-          // After a move to another checkout the pane follows a new shell, so
-          // the one it leaves is ended under the checkout it started in. The
-          // pane attaches only outside Plan, so a refusal means the mode turned
-          // to Plan meanwhile; the pane has no place to say so beside the new
-          // shell, and that shell runs on until a close or the host ends it.
-          void stopShellLeftBehind({
-            client: props.client,
-            tabTerminalId: props.terminalId,
-            terminalId,
-            threadId: props.scope.threadId,
-            checkoutId: props.scope.checkoutId,
-          });
           setTerminalId(replacementTerminalId);
           setFailure(undefined);
           setReattaching(false);
