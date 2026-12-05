@@ -47,6 +47,16 @@ body,
   padding-inline: 24px;
 }
 
+/* A float in Environment's place at the stage's top right, its height
+   bounded by the window as the shell bounds it. */
+.visual-check__pane--float {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 44px 12px 12px;
+}
+
 /* The dock's two widths: flexible (480px at least) and tiled (one column). */
 .visual-check__dock {
   height: 100%;

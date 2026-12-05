@@ -12,6 +12,7 @@ import type { CodeRelativePath } from "@octant/contracts/code";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
 import { homeBoardOf } from "@octant/domain/home-board";
+import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import {
   decodeActivityView,
   type ActivityQuery,
@@ -28,9 +29,11 @@ import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
-import { HomeBoard } from "../home/board/HomeBoard";
+import { HomeBoard, homeWidgetName } from "../home/board/HomeBoard";
+import { HomeWidgetGallery } from "../home/board/HomeWidgetGallery";
 import type { HomeBoardSources } from "../home/board/reads/sources";
 import { HomePage } from "../home/HomePage";
+import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
@@ -637,6 +640,118 @@ function HomePageScene() {
 }
 
 /**
+ * Home's sources on a host where every read answers with nothing: no request
+ * waits, nothing works, no pull request or issue is open, no turn ran today
+ * and This week counted none.
+ */
+function homeEmptySources(): HomeBoardSources {
+  const full = homeBoardSources();
+  const empty = { ...CI_FAILURES_VIEW, rows: [] };
+  return {
+    ...full,
+    needsYou: {
+      ...full.needsYou,
+      pendingRequestClient: { list: async () => ({ requests: [], truncated: false }) },
+    } as never,
+    workingNow: { ...full.workingNow, threads: [] },
+    pullRequests: {
+      ...full.pullRequests,
+      load: async () => decodeCodeProjectPullRequestView(empty),
+    },
+    recentWork: { ...full.recentWork, threads: [] },
+    issues: {
+      loadOpenLinearIssues: async () => ({ rows: [] }),
+      onPickIssue: noop,
+      onPickLinear: noop,
+      onOpenAll: noop,
+    },
+    turns: {
+      load: async () =>
+        buildTurnDiagnosticsReport([], {
+          generatedAt: VISUAL_NOW,
+          bucket: "hour",
+          timeZone: "UTC",
+        }),
+    },
+    ...(full.activity === undefined
+      ? {}
+      : {
+          activity: {
+            ...full.activity,
+            read: async (query: ActivityQuery) => ({
+              ...(await homeActivityRead(query)),
+              count: 0,
+            }),
+          },
+        }),
+  };
+}
+
+/**
+ * Home where every read answered with nothing: each tile says so in one
+ * sentence in its first slot, in the same box it has when full.
+ */
+function HomeEmptyScene() {
+  return (
+    <div className="visual-check__pane">
+      <PlanUsageProvider client={planUsageClient()} instances={[]}>
+        <HomePage
+          continuesHandovers={false}
+          counts={{ needYou: 0, working: 0 }}
+          customization={{ order: [], visibility: [] }}
+          onClose={noop}
+          onCustomizationChange={noop}
+          pullRequestsPart
+          sources={homeEmptySources()}
+        />
+      </PlanUsageProvider>
+    </div>
+  );
+}
+
+/**
+ * The widget gallery as it floats over Home while the board is arranged:
+ * Octant's widgets with those already on the board said to be on Home, and a
+ * plugin's widget named with its plugin.
+ */
+function HomeWidgetGalleryScene() {
+  const placed = new Set(
+    homeBoardOf({ order: [], visibility: [] }, { continuesHandovers: false }).map(
+      (placement) => placement.id,
+    ),
+  );
+  const sources = homeBoardSources();
+  return (
+    <div className="visual-check__pane visual-check__pane--float">
+      <PluginHomeWidgetsContext.Provider
+        value={{ status: "read", widgets: [GALLERY_PLUGIN_WIDGET] }}
+      >
+        <HomeWidgetGallery
+          nameOf={(widget) => homeWidgetName(widget, sources)}
+          onAdd={noop}
+          onClose={noop}
+          placed={placed}
+        />
+      </PluginHomeWidgetsContext.Provider>
+    </div>
+  );
+}
+
+const GALLERY_PLUGIN_WIDGET: HomeWidget = {
+  id: "plugin:20000000-0000-4000-8000-000000000099:error-budget",
+  displayName: "Error budget",
+  section: "plugins",
+  pluginName: "Errors plugin",
+  declaration: {
+    glyph: "chart",
+    sizes: ["small", "wide"],
+    defaultSize: "small",
+    read: "recent-threads",
+    view: { piece: "list" },
+  },
+};
+
+/**
  * Home while its page's code loads: the same header, status line and tiles
  * as the page, outlined with still bars at the stored sizes.
  */
@@ -794,6 +909,17 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     settled: drawn('.home-tile[data-widget="pull-requests"][data-state="ready"]'),
   },
   { id: "home-board-outline", render: () => <HomeBoardOutlineScene /> },
+  {
+    id: "home-empty",
+    render: () => <HomeEmptyScene />,
+    settled: drawn('.home-tile[data-widget="pull-requests"][data-state="empty"]'),
+  },
+  {
+    id: "home-customize",
+    render: () => <HomePageScene />,
+    settled: drawn('.home-tile[data-widget="pull-requests"][data-state="ready"]'),
+  },
+  { id: "home-widget-gallery", render: () => <HomeWidgetGalleryScene /> },
   {
     id: "terminal-pane",
     render: () => <TerminalScene />,
