@@ -46,7 +46,22 @@
   resolves to `allow`, dies with its parent, and gets a new session except for
   interactive terminals. Its own PID namespace ends with the capsule, so a
   descendant that called `setsid()` still ends when a terminal or a
-  `repo-tooling` language server stops. Seatbelt has no PID namespace: on
+  `repo-tooling` language server stops. When a turn ends and revokes a
+  confined launch that is still running, the revoke waits for that namespace
+  to end, not only for the outer Bubblewrap process: the kernel ends the
+  namespace after that process has exited, and on a loaded Linux runner a
+  detached writer inside kept appending for milliseconds after the exit. The
+  revoke reads which child of the outer process starts the namespace, kills
+  that child as well as the outer process, waits until it has exited, and
+  fails after 30 s, so the turn reports its cleanup incomplete rather than
+  done. Killing the child directly matters because Bubblewrap arranges for it
+  to die with the outer process only partway through its setup: on a loaded
+  Linux host, a revoke right after launch killed the outer process before
+  then, and the namespace kept running. A launch that has
+  already exited, on its own or stopped by its provider, is not waited for:
+  its namespace ends milliseconds after it, still confined, and by then its
+  first process has moved to another parent where the host cannot find it.
+  Seatbelt has no PID namespace: on
   macOS the profile of a language server and a debug adapter refuses
   `setsid()`; a terminal allows it so `tmux` and `script` work, and such a
   child outlives the terminal but keeps its confinement. Closing a terminal

@@ -2186,6 +2186,7 @@ Every launch Octant confines goes through one shared confinement port. A launch 
 
 - Outside Strict, providers run in their own sandbox ([Providers run in their own sandbox](#providers-run-in-their-own-sandbox)), the Project terminal runs unconfined ([Project terminals](#project-terminals)), and Windows follows [Windows below Full access](#windows-below-full-access).
 - macOS uses deny-default Seatbelt profiles; Linux uses Bubblewrap with all capabilities dropped, and Plan and Chat on Linux fail closed where the no-process-creation filter cannot load.
+- On Linux, a turn's revoke of a still-running confined launch kills the first process of its PID namespace as well as Bubblewrap, waits until the namespace has ended, and fails the turn's cleanup if it has not within 30 s; a launch that already exited is not waited for ([Sandbox](provider-confinement.md#sandbox-and-confinement-matrix)).
 - Path checks alone are never the boundary: confined reads verify the opened handle's identity.
 - Escape probes fail closed as a release gate, on macOS, Linux and the packaged Work confinement gate.
 - Strict is set apart from the level, inherited thread → Project → Settings. Under Strict, Claude's every native sandbox escape asks the person, Full access included, and bypasses reviewers and remembered answers.

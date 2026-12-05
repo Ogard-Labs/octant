@@ -1,4 +1,9 @@
 import { macosSandboxScopeIdentity, revokeMacosSandboxScope } from "./macosSandboxScope";
+import {
+  pidNamespacesEnded,
+  pidNamespacesStartedBy,
+  type OwnedPidNamespace,
+} from "./linuxPidNamespaces";
 import type { SandboxPolicyLaunchDetails } from "@octant/contracts/sandbox-policy";
 import type { SafeNetworkPlace } from "@octant/contracts";
 import type { ToolEgressRule } from "@octant/domain/tool-egress-policy";
@@ -293,17 +298,41 @@ export function trackSandboxChild(
       ? macosSandboxScopeIdentity(directory, selection)
       : undefined;
   let cleanup: Promise<void> | undefined;
+  // Recorded outside the attempt so a failed wait stays failed: the cleanup
+  // stays registered, and running it again finds the launched process gone
+  // but must still wait for what it left running.
+  let namespaces: ReadonlyArray<OwnedPidNamespace> = [];
   const revoke = () =>
     (cleanup ??= (async () => {
       if (child.pid === undefined) return;
       if (child.exitCode === null && child.signalCode === null) {
+        if (process.platform === "linux") namespaces = pidNamespacesStartedBy(child.pid);
         const exited = new Promise<void>((resolve) => {
           child.once("exit", () => resolve());
           child.once("error", () => resolve());
         });
+        // Bubblewrap asks the kernel to kill the namespace's first process
+        // when the outer one dies, but only once its setup reaches that step.
+        // A revoke right after launch on a loaded Linux host found the first
+        // process before then, and the namespace ran on after the outer exit.
+        for (const namespace of namespaces) {
+          try {
+            process.kill(namespace.pid, "SIGKILL");
+          } catch {
+            // Already gone, or not ours to signal; the wait below decides.
+          }
+        }
         child.kill("SIGKILL");
         await exited;
       }
+      // A turn reports its cleanup incomplete after 5 s and lifts that once
+      // every cleanup succeeds, so this outwaits the report for a process in
+      // uninterruptible sleep before it fails.
+      const end = await pidNamespacesEnded(namespaces, 30_000);
+      if (end.status === "outlived")
+        throw new Error(
+          `The sandbox's PID namespace (first process ${end.pids.join(", ")}) outlived its revoke.`,
+        );
       if (scope !== undefined) await revokeMacosSandboxScope(scope, child.pid);
     })().catch((error: unknown) => {
       cleanup = undefined;
@@ -317,11 +346,13 @@ export function trackSandboxChild(
     throw error;
   }
   const completed = () => {
-    if (scope === undefined) {
+    if (scope === undefined && namespaces.length === 0) {
       remove();
       return;
     }
-    // Keep a failed cleanup registered so turn expiry reports uncertainty.
+    // Keep a failed cleanup registered so turn expiry reports uncertainty. On
+    // Linux this is the revoke that killed the child, still waiting for its
+    // namespace.
     void revoke().then(remove, () => undefined);
   };
   child.once("exit", completed);
