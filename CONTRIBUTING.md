@@ -192,7 +192,8 @@ Keep the Linear description's current summary consistent with its status. An
 implementation issue normally closes after merge and its applicable acceptance
 checks; an explicit different delivery target is honored. Preserve required
 native/provider/human checks. Fix what you find while working (review findings,
-small gaps, flaky tests) on the same branch rather than filing it; see
+small gaps, flaky tests) immediately — on the same branch, or on an immediate
+separate fix PR with no Linear issue when unrelated — rather than filing it; see
 [AGENTS.md](AGENTS.md#implementation-discipline).
 
 ## Releases
