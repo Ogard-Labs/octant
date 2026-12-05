@@ -1,42 +1,37 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PaneId } from "@octant/contracts/shell";
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { DockToolButtons, EnvironmentToolButton } from "./DockToolButtons";
-import type { DockUtilityLauncherReference } from "./DockUtilityLauncher";
+import { createContext, useContext, useMemo, useRef } from "react";
+import { useActionShortcut } from "../keybindings/useActionShortcut";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen } from "../ui/icons";
+import { EnvironmentToolButton } from "./DockToolButtons";
 import { isDockToolLaunchable, type DockToolCapabilities } from "./dockToolAvailability";
 import { DOCK_TOOL_BUTTON_ORDER, type DockToolButtonsModel } from "./dockToolButtonsModel";
-import { usePaneToolsHost } from "./paneToolsHost";
+import { IconButton } from "./IconButton";
 import {
-  PANE_TOOLS_COLLAPSE_WIDTH,
   RIGHT_UTILITY_DOCK_SURFACES,
-  TITLE_BAR_TOOLS_COLLAPSE_WIDTH,
   type RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
 
+/** The two panels a thread's header shows and hides. */
+export type ThreadPanel = "side" | "bottom";
+
 /**
- * What a thread pane's header needs to draw its tool buttons. The dock shows
- * the focused thread's tools, so the model describes that thread. Another pane
- * of a split draws its own thread's row at rest.
+ * What a thread pane's header needs to draw its own controls: Environment's
+ * button, then the side panel's and the bottom panel's toggles. The panels
+ * show the focused thread's tools, so the state describes that thread.
  */
 export interface PaneDockTools {
-  /** The focused pane's tools, as the dock shows them. */
+  /** The focused thread's tools; the header draws Environment's button from it. */
   readonly model: DockToolButtonsModel;
-  /** The pull requests the focused thread is about, listed after the tools. */
-  readonly references?: ReadonlyArray<DockUtilityLauncherReference>;
+  /** The side panel is on screen beside the focused thread. */
+  readonly sidePanelShown: boolean;
+  /** The bottom panel is on screen; absent where the thread can have none. */
+  readonly bottomPanelShown?: boolean;
   /**
-   * The tools a thread has open in its own dock, wherever the focus is: each
-   * thread keeps its tabs while another pane has the dock. Absent, a resting
-   * row marks nothing open.
-   */
-  readonly openTools?: (
-    mode: OctantMode,
-    threadId: string,
-  ) => ReadonlyArray<RightUtilityDockSurfaceId>;
-  /**
-   * A press on a pane's button. `fromRest` says the press began while the pane
-   * was not the focused one: it then focuses the pane and shows the tool there,
-   * and never closes one.
+   * A press on Environment's button. `fromRest` says the press began while the
+   * pane was not the focused one: it then focuses the pane and shows the card
+   * there, and never closes it.
    */
   readonly onPress: (
     paneId: PaneId,
@@ -45,6 +40,17 @@ export interface PaneDockTools {
     fromRest: boolean,
   ) => void;
   readonly onMenuAction: (surface: RightUtilityDockSurfaceId, value: string) => void;
+  /**
+   * Shows or hides a panel and keeps its tabs. From a pane at rest the press
+   * focuses that pane and only ever shows the panel, since nothing of that
+   * thread's was on screen to hide.
+   */
+  readonly onTogglePanel: (
+    paneId: PaneId,
+    panel: ThreadPanel,
+    opener: HTMLElement,
+    fromRest: boolean,
+  ) => void;
 }
 
 export const PaneDockToolsContext = createContext<PaneDockTools | undefined>(undefined);
@@ -52,8 +58,7 @@ export const PaneDockToolsContext = createContext<PaneDockTools | undefined>(und
 /**
  * What is known of a thread whose pane is not the focused one. Its plan, its
  * delivery target, its Canvas and its written document are read only for the
- * focused thread, so at rest they count as absent and their tools are left
- * out unless the thread has one open.
+ * focused thread, so at rest they count as absent.
  */
 const RESTING_CAPABILITIES: DockToolCapabilities = {
   hasPlanArtifact: false,
@@ -67,27 +72,22 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
 };
 
 /**
- * The tool row of a pane that is not the focused one, for its own thread: the
- * tools its mode has, and a quiet open mark on each one the thread has open
- * in its dock. None of them is on screen (the dock holds the focused
- * thread's), so no button is pressed or draggable and a press only ever
- * opens. The row used to copy the focused thread's tools, so a Chat pane
- * beside a Code thread offered a Terminal, and a thread's open tools were
- * never marked.
+ * The tools of a thread whose pane is not the focused one, from its own mode.
+ * Its header draws Environment's button only where that mode has Environment,
+ * and the side panel's toggle only where it has a tool: copying the focused
+ * thread's would give a Chat pane beside a Code thread a Code thread's
+ * Environment.
  */
-export function restingDockToolButtons(
-  mode: OctantMode,
-  open: ReadonlyArray<RightUtilityDockSurfaceId>,
-): DockToolButtonsModel {
+export function restingDockToolButtons(mode: OctantMode): DockToolButtonsModel {
   const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
     (surface) =>
       (surface.modes as ReadonlyArray<OctantMode>).includes(mode) &&
-      (open.includes(surface.id) || isDockToolLaunchable(surface.id, RESTING_CAPABILITIES)),
+      isDockToolLaunchable(surface.id, RESTING_CAPABILITIES),
   ).map((surface) => ({
     id: surface.id,
     label: surface.label,
     pressed: false,
-    open: open.includes(surface.id),
+    open: false,
     press: { kind: "open" } as const,
     tabIds: [],
     menu: [],
@@ -102,98 +102,41 @@ export function restingDockToolButtons(
   };
 }
 
-/** The gap between the items of a pane's header (`.workspace-pane__header`). */
-const PANE_HEADER_GAP = 4;
-
 /** How long after a press began its click may still arrive. */
 const REST_PRESS_WINDOW_MS = 1_000;
 
 /**
- * A thread pane's tool buttons. Environment's is the thread's own, at the end
- * of the pane's header, in every pane of a split: its card floats over that
- * thread, so the button stands over it too. In a wide window the focused
- * pane's row of the other tools stands at the end of the title bar (the bar's
- * slot, `usePaneToolsHost`) and stays there whatever opens beside the thread;
- * a pane that is not the focused one draws no row, because the bar holds one.
- * Until 2026-11-16 the row stood in the pane's header on a line worked out
- * from the thread's narrowest width, which left it in the middle of the bar
- * with nothing open (maintainer request).
- *
- * With no slot (a narrow window, a pane by itself) the row is in the pane's
- * own header as before: the focused pane's is the dock's own row, and another
- * pane of a split stands at rest, where a press focuses that pane and opens
- * the tool for its thread.
+ * The controls at the end of a thread pane's header, in every pane of a split:
+ * Environment, whose card floats over this thread, then **Show side panel** and
+ * the bottom panel's toggle. The tools themselves open from the side panel's
+ * own +, so the header holds no row of them: a tray at the sheet's corner
+ * named five tools and folded the rest into More tools, beside a side panel
+ * that already listed every open one as a tab (maintainer decision,
+ * 2026-12-05).
  */
 export function PaneDockToolGroup(props: {
   readonly active: boolean;
   readonly paneId: PaneId;
-  /** The thread the pane holds; a pane at rest draws a row only for one. */
-  readonly thread?: { readonly mode: OctantMode; readonly threadId: string } | undefined;
+  /** The mode of the thread the pane holds; a pane at rest draws controls only for one. */
+  readonly threadMode?: OctantMode | undefined;
 }) {
   const tools = useContext(PaneDockToolsContext);
-  const barSlot = usePaneToolsHost();
-  const group = useRef<HTMLDivElement>(null);
-  // When the last press on the row began in a pane at rest, or 0.
+  // When the last press on the group began in a pane at rest, or 0.
   const restPressAt = useRef(0);
-  const [collapsed, setCollapsed] = useState(false);
-  const restMode = props.thread?.mode;
-  const restThreadId = props.thread?.threadId;
-  const model = useMemo(
-    () =>
-      tools === undefined
-        ? undefined
-        : props.active
-          ? tools.model
-          : restMode === undefined || restThreadId === undefined
-            ? undefined
-            : restingDockToolButtons(restMode, tools.openTools?.(restMode, restThreadId) ?? []),
-    [props.active, restMode, restThreadId, tools],
+  const sideShortcut = useActionShortcut("toggle-side-panel");
+  const restMode = props.threadMode;
+  const restingModel = useMemo(
+    () => (restMode === undefined ? undefined : restingDockToolButtons(restMode)),
+    [restMode],
   );
-  const present = model !== undefined && model.buttons.length + model.more.length > 0;
-  // The header decides: under the width that holds a title and the row, the
-  // row folds into one menu button. Measured, not a container query, so one
-  // set of buttons exists at a time.
-  // The room is the header's own width, or less where the lead stops short of
-  // the header's end: there it is the run from the pane's edge to the line the
-  // row ends on. A lead that runs to the header's end, or to a split's Close
-  // after it, is a pane narrower than that line, and the header's width counts
-  // as it always has.
-  useLayoutEffect(() => {
-    if (barSlot !== null) {
-      // In the title bar the bar's own width decides. The pane's header cannot:
-      // it gives up the row's width at its end, so folding the row would widen
-      // the header and unfold it again.
-      const bar = barSlot.closest<HTMLElement>(".window-chrome");
-      // Only the focused pane draws the row there, so only it measures.
-      if (bar === null || !present || !props.active) return;
-      const measureBar = () => {
-        const width = bar.getBoundingClientRect().width;
-        if (width > 0) setCollapsed(width < TITLE_BAR_TOOLS_COLLAPSE_WIDTH);
-      };
-      measureBar();
-      if (typeof ResizeObserver === "undefined") return;
-      const barObserver = new ResizeObserver(measureBar);
-      barObserver.observe(bar);
-      return () => barObserver.disconnect();
-    }
-    const lead = group.current?.parentElement;
-    if (lead === null || lead === undefined) return;
-    const header = lead.closest<HTMLElement>(".workspace-pane__header") ?? lead;
-    const measure = () => {
-      const box = header.getBoundingClientRect();
-      const end = lead.nextElementSibling?.getBoundingClientRect().left ?? box.right;
-      const run = lead.getBoundingClientRect().right;
-      const width = run >= end - PANE_HEADER_GAP - 1 ? box.width : run - box.left;
-      if (width > 0) setCollapsed(width < PANE_TOOLS_COLLAPSE_WIDTH);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(lead);
-    if (header !== lead) observer.observe(header);
-    return () => observer.disconnect();
-  }, [present, barSlot, props.active]);
-  if (tools === undefined || model === undefined) return null;
+  if (tools === undefined) return null;
+  const model = props.active ? tools.model : restingModel;
+  if (
+    model === undefined ||
+    (model.buttons.length + model.more.length === 0 && model.environment === undefined)
+  ) {
+    return null;
+  }
   const paneId = props.paneId;
   // The pane takes the focus on the same pointer or key press, before the
   // click arrives; what the press does is decided by how the pane stood when
@@ -201,55 +144,68 @@ export function PaneDockToolGroup(props: {
   const markPress = () => {
     restPressAt.current = props.active ? 0 : performance.now();
   };
-  const press = (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => {
-    // The mark only speaks for the click of its own press. A press that never
-    // became a click (a right click, a drag off the button) left it set, and a
-    // later press with no pointer or key event of its own (an assistive press)
-    // was then read as coming from rest and refused to close its tool.
+  // The mark only speaks for the click of its own press. A press that never
+  // became a click (a right click, a drag off the button) left it set, and a
+  // later press with no pointer or key event of its own (an assistive press)
+  // was then read as coming from rest and refused to close its tool.
+  const fromRest = () => {
     const rest = !props.active || performance.now() - restPressAt.current < REST_PRESS_WINDOW_MS;
     restPressAt.current = 0;
-    tools.onPress(paneId, surface, opener, rest);
+    return rest;
   };
-  const environment =
-    model.environment === undefined ? null : (
-      <span
-        className="workspace-pane__environment-button window-no-drag"
-        onKeyDownCapture={markPress}
-        onPointerDownCapture={markPress}
-      >
+  // A pane at rest shows its own thread's panels as hidden: the panels on
+  // screen hold the focused thread's tools.
+  const sideShown = props.active && tools.sidePanelShown;
+  const bottomShown = props.active && tools.bottomPanelShown === true;
+  // A Chat thread has no bottom panel, whichever thread has the focus.
+  const bottomToggled =
+    tools.bottomPanelShown !== undefined && (props.active || restMode !== "chat");
+  const sideLabel = sideShown ? "Hide side panel" : "Show side panel";
+  const bottomLabel = bottomShown ? "Hide bottom panel" : "Show bottom panel";
+  return (
+    <span
+      className="workspace-pane__header-tools window-no-drag"
+      onKeyDownCapture={markPress}
+      onPointerDownCapture={markPress}
+    >
+      {model.environment === undefined ? null : (
         <EnvironmentToolButton
           button={model.environment}
           onMenuAction={tools.onMenuAction}
-          onPress={press}
+          onPress={(surface, opener) => tools.onPress(paneId, surface, opener, fromRest())}
         />
-      </span>
-    );
-  // The bar holds one row, the focused pane's.
-  if (!present || (barSlot !== null && !props.active)) return environment;
-  const row = (
-    <div
-      className="workspace-pane__tools window-no-drag"
-      data-collapsed={collapsed ? "true" : undefined}
-      onKeyDownCapture={markPress}
-      onPointerDownCapture={markPress}
-      ref={group}
-    >
-      <DockToolButtons
-        collapsed={collapsed}
-        dragSource={props.active}
-        model={model}
-        onMenuAction={tools.onMenuAction}
-        onPress={press}
-        {...(props.active && tools.references !== undefined
-          ? { references: tools.references }
-          : {})}
-      />
-    </div>
-  );
-  return (
-    <>
-      {environment}
-      {barSlot === null ? row : createPortal(row, barSlot)}
-    </>
+      )}
+      <OctantTooltip label={sideLabel} shortcut={sideShortcut}>
+        <IconButton
+          aria-controls="right-utility-dock"
+          aria-expanded={sideShown}
+          className="window-chrome__button"
+          data-dock-opener="true"
+          data-panel-toggle="side"
+          icon={sideShown ? PanelRightClose : PanelRightOpen}
+          label={sideLabel}
+          onClick={(event) => tools.onTogglePanel(paneId, "side", event.currentTarget, fromRest())}
+          // The tooltip names the button; a native title would say it twice.
+          title=""
+          type="button"
+        />
+      </OctantTooltip>
+      {!bottomToggled ? null : (
+        <OctantTooltip label={bottomLabel}>
+          <IconButton
+            aria-expanded={bottomShown}
+            className="window-chrome__button"
+            data-panel-toggle="bottom"
+            icon={bottomShown ? PanelBottomClose : PanelBottomOpen}
+            label={bottomLabel}
+            onClick={(event) =>
+              tools.onTogglePanel(paneId, "bottom", event.currentTarget, fromRest())
+            }
+            title=""
+            type="button"
+          />
+        </OctantTooltip>
+      )}
+    </span>
   );
 }

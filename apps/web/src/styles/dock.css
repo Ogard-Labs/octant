@@ -901,14 +901,6 @@
   padding: 0 var(--oct-space-2);
 }
 
-/* The window's own controls stand over the end of the sheet's top row, so in
-   the docked column the bar ends before them, by the width the chrome
-   measures and one step more. The drawer is a dialog that stands away from
-   them and keeps its own 8px. */
-.right-utility-dock .side-panel-bar {
-  padding-right: calc(var(--octant-window-chrome-reserved-width, 76px) + var(--oct-space-3));
-}
-
 .side-panel-bar__tabs {
   height: auto;
   flex: 0 1 auto;

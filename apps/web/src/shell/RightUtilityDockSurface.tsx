@@ -32,6 +32,8 @@ export interface DockPanelControls {
   readonly split?: DockSplit;
   /** The narrow window's sheet: one tool at a time, Environment one of the tabs. */
   readonly narrow: boolean;
+  /** The panel's toggle asked for it, so it draws its bar beside Environment's card alone. */
+  readonly asked?: boolean;
   /** Each pane answers for its own tool: one unavailable tool never takes the others away. */
   readonly resolveSurface: (surface: RightUtilityDockSurfaceId) => RightUtilityDockResolution;
   /** Takes a tab to another place among all of the panel's tabs. */
@@ -272,8 +274,8 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       </FloatingEnvironment>
     );
   // Only the card is open: the panel has no bar and no width, and draws
-  // nothing of its own.
-  if (environmentTab !== undefined && barTabs.length === 0) {
+  // nothing of its own, until its toggle asks for it.
+  if (environmentTab !== undefined && barTabs.length === 0 && panel.asked !== true) {
     return (
       <div className="right-utility-dock__surface" data-dock-surface="environment" ref={root}>
         {card}

@@ -214,8 +214,10 @@ export interface BrowserSurfaceShellWindowPort {
 
 /**
  * The window shortcuts a focused page must not swallow, at their default
- * chords: the command palette (⌘K), sidebar (⌘\), dock (⌘⇧J), and focusing the
- * composer (Ctrl+Escape). ⌘ is Ctrl off macOS. Settings (⌘,) is an
+ * chords: the command palette (⌘K), sidebar (⌘\), the next waiting thread
+ * (⌘⇧J), the side panel (⌘⇧B), and focusing the composer (Ctrl+Escape). The
+ * page stands in the side panel, so without the side panel's chord a person
+ * reading a page could not hide the panel from the keyboard. ⌘ is Ctrl off macOS. Settings (⌘,) is an
  * application-menu accelerator, which already fires while a page has focus.
  * Zen's ⌘⇧E stays with the page, as the renderer leaves it to a focused text
  * field.
@@ -245,7 +247,7 @@ export function appShortcutOf(
   const matches =
     (key === "Escape" && control && !meta && !shift && !alt) ||
     (primary && !alt && !shift && (key === "k" || key === "\\")) ||
-    (primary && !alt && shift && key === "j");
+    (primary && !alt && shift && (key === "j" || key === "b"));
   if (!matches) return undefined;
   return {
     key: value.key,

@@ -305,7 +305,7 @@ title, and one quiet line under it, the kind ("Code Project") then the folder
 read from home as `~/…`. The one primary action is **New thread** in the
 neutral solid paint. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
-[the tool row](#shell-grid-and-tool-row)), so where they run ("Run in") stays
+[Shell grid and thread header](#shell-grid-and-thread-header)), so where they run ("Run in") stays
 reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
@@ -1958,87 +1958,54 @@ unavailable read and a missing detail are each one quiet line, not a card.
 Rules and limits
 are owned by
 [Architecture: modes](../architecture.md#modes-chat-work-and-code).
-The top-right control reveals the dock only when the active pane has a bound thread
+The side panel's toggle reveals the panel only when the active pane has a bound thread
 or a valid launchable tool. A start screen (the welcome screen, or a new task in
-Chat, Work or Code before its thread exists) has no dock, no bottom panel, no tool
-row and no change count, with a Project chosen as well, and nothing opens them;
-a request made there is dropped, so it cannot surface when a thread appears. They
-return once the task has a thread (maintainer request, 2026-11-18; see
-[Start screen: Welcome screen](start-screen.md#welcome-screen)). An available empty dock opens on a stack of fact cards (Environment with
+Chat, Work or Code before its thread exists) has no side panel, no bottom panel,
+no controls for them in its header and no change count, with a Project chosen as
+well, and nothing opens them; a request made there is dropped, so it cannot
+surface when a thread appears. They return once the task has a thread
+(maintainer request, 2026-11-18; see
+[Start screen: Welcome screen](start-screen.md#welcome-screen)). An available empty panel opens on a stack of fact cards (Environment with
 the local window's Remote access switch, Local servers, Context, Changes,
-Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel));
-its header is an empty row as tall as the thread's header, and the tools are opened
-from the **tool row**: at 961px and wider it stands outermost at the sheet's
-top-right corner, on the sheet's top row over whatever column is last, and it is
-the focused thread's row. Only the focused pane's tray is drawn. It has no switch for the dock or the bottom panel:
-every tool is a panel that its button in the thread header's row opens, and that
-a person can move between the side and the bottom, so a window-level "show the
-side" or "show the bottom" switch no longer named anything (the side one only
-opened Review, 2026-11-16). The window has one row, and nothing moves it: not
-Environment or a tool opening or closing, not a Project
-action arriving in the header, not going from a thread to a new task. The pane
-draws it (it knows the thread and its tools) into the one place the shell owns at
-the corner; whatever stands at the sheet's top right
-(a pane's header, the side panel's tab bar) already gives up the cluster's measured
-width. Environment's button is not in the row: it is the thread's own, at the
-end of each thread pane's header, because its card floats over that thread
-(see [Right dock and bottom panel](#right-dock-and-bottom-panel)). In the row
-it stood at the sheet's corner, over the first tool opened beside the thread,
-and its card floated over that tool rather than over the thread it describes
-(maintainer request, 2026-12-05). Where the sheet's top row is under 640px wide the row is one **Tools** menu button,
-read from the sheet's width and not from a pane's header, whose width the row itself
-changes. A destination page has no thread and so no row: the controls before
-it in the cluster then stand at the corner, a move that happens with the
-page and never under a press on the row. A single pane's header stops before the row, and
-ends with Environment's button. A split's other panes
-draw no row: the dock shows the focused thread's tools, so a press on a pane
-focuses it and the one row becomes that thread's. Until 2026-11-16 the row
-stood in the pane's header on the thread box's narrowest line, which kept it
-still but left it in the middle of the window with nothing open; each pane of a
-split had a row, and a resting one opened a tool for its own thread
-(maintainer request). A window 960px wide or narrower draws no row in a pane: its
-dock is a drawer whose own header carries the row (below). A pane drawn where the
-window has no slot at its corner keeps that older arrangement: the row at the end of the pane's
-header, and a split's other thread panes with **their own row at rest**: the
-tools that thread's mode has (a Chat thread beside a Code thread offers no
-Terminal), each with the quiet open dot when that thread has it open in its own
-dock, none pressed, none draggable. Tools that depend on what only the focused
-thread reads (Plan, Delivery, Canvas, Document) are listed at rest only while
-that thread has one open. A press there focuses that pane and shows the tool
-for its thread, never closing one.
-Under 440px of header (the pane's width, or the run to the row's line where
-that is shorter) the row folds into one **Tools** menu button that
-lists every tool. The panes of a split keep 440px each beside the dock
-(`splitPrimaryMinimum`), so the tool region gives before a row folds; once the
-tool region is at its 280px the panes give and their rows fold. Measured
-(1800px window, two threads, Files open, 2026-11-16): the panes stood 409px
-each with both rows folded, and are 440px each with full rows beside a 577px
-tool region. A start screen has no title, so its header is the row alone,
-laid over the sheet's top row. Closing the last open tool closes the dock, so the thread
-takes the window back, and the row stays where it is, and pressing any tool's button opens the dock again. The row is one
-icon button for each of Terminal, Review, Browser, and Files, in that order,
-then **More tools**, a menu of every other tool the thread can use, grouped as the
-launcher groups them, each a checked item while that tool is shown, and after the
-tools the pull requests the thread is already about under "Relevant to this thread". A button is present
-only where the thread can use the tool, except **iOS Simulator**, which is always listed in
-Devices so the menu keeps one size: where the Project has no iOS app it is greyed and not
-pressable, and its tooltip says "This Project has no iOS app" ("Choose a Project with an iOS
-app" when no Project is chosen). Pressing one opens the tool as a tab in front
-and widens and shows the dock; pressing it again closes the tool (the Browser
-closes every page). A button reads pressed while its
-tool is on screen, in the dock or in the bottom panel's front tab while the panel is open, and carries a quiet dot while
-the tool is open but not shown (a tab behind the front one, in either panel; pressing it brings it forward). On a start screen there is no row (see above). A press leaves focus
-on the button. The row is one toolbar named "Tools" with one Tab stop and arrow-key
-movement, and it keeps its own width in the header: the title gives way first.
-The five tools with a button of their own (Environment in the thread's header;
-Terminal, Review, Browser and Files in the row) have a context menu on that button (right click, the menu key or Shift+F10):
-**Move to bottom panel** on a shown tool the panel can hold (the same move as the drag to the thread's foot, absent in the drawer and in Chat; on a tool's own first tab only, since the panel holds one of each tool, and never on Browser, whose tab beside cannot close without ending the thread's session), **Move to the side** on a tool the bottom panel holds (it leaves the panel's tabs, and the panel stays for the tools still in it), New Terminal on Terminal and New Browser page on
-Browser, and Close. A tool opened from More tools has none: it opens as a tab
-in front and is then moved and closed from its tab
-([Side panel tabs](#side-panel-tabs)). At 960px and under the dock is a sheet
-over an inert window that shows one tab at a time, and the same row stands in
-the sheet's header. The dock no longer has a tab strip, Add tool, Show another tool,
-or quick tools of its own (the bottom panel keeps its tab strip and Add tool). Direct tools are Side Chat, Browser, Files,
+Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel))
+under its tab bar, which then holds only the **+**, and every tool opens from
+that + ([Side panel tabs](#side-panel-tabs)).
+
+**The thread's header controls.** Each thread pane's header ends with the
+thread's own controls, in this order: **Environment**, whose card floats over
+that thread (see [Right dock and bottom panel](#right-dock-and-bottom-panel));
+**Show side panel** / **Hide side panel**; and the bottom panel's toggle,
+**Show bottom panel** / **Hide bottom panel**, where the thread can have one
+(not in Chat, and not in a window 960px wide or narrower). Each is the shell's
+icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
+one `aria-controls` the panel. Hiding a panel closes nothing: it keeps its tabs,
+the tab in front and any split, and showing it brings back the same panel. The
+side panel's visibility is the window's, so it holds across threads, and
+`Mod+Shift+B` (`toggle-side-panel`, see
+[Reserved keybindings](#reserved-keybindings)) shows or hides it from anywhere a
+thread has one, a focused Browser page and a text field included. With only
+Environment's card open the panel is not drawn, so its toggle reads **Show side
+panel** and shows the panel, + and all, beside the card. Hiding the bottom panel
+is the panel's own Hide; shown with nothing in it, it opens on a Terminal, so it
+is never blank. In every pane of a split the header has its own controls, from
+its own thread's mode (a Chat thread beside a Code thread has no Environment and
+no bottom panel toggle). A pane at rest reads both panels as hidden, because the
+panels on screen hold the focused thread's tools, and a press there focuses that
+pane and only ever shows, never hides. A start screen has no title, so its
+header is these controls alone, laid over the sheet's top row, and it has none
+of them (above).
+
+A row of tool buttons stood at the sheet's top-right corner until 2026-12-05,
+one tray of segments for Terminal, Review, Browser and Files with **More tools**
+for the rest, and a window 960px wide or narrower folded it into **More window
+actions**. It named five tools beside a side panel that already listed every
+open one as a tab, so the tools open from the panel's + alone and the header
+holds only the controls above (maintainer decision, 2026-12-05). Nothing stands
+at the corner now, so the pane headers and the side panel's tab bar run to the
+sheet's edge. At 960px and under the side panel is a sheet over an inert window
+that shows one tab at a time, with the same tab bar and +; Environment is one of
+its tabs there, since the sheet has no card, and Escape returns focus to the
+toggle. The bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat, Browser, Files,
 Document, Canvas, artifact-gated Plan, conditional Delivery, Review, Terminal,
 Tests, Run and debug ([language services](language-services.md#debugger-panel-rules)),
 iOS Simulator, Android emulator, Desktop, and Vitals, as mode and capability allow. Chat
@@ -2178,7 +2145,7 @@ the terminal's start in the journal records `program: "provider"`.
 Not built yet: the other ACP agents (offered once a CLI's interactive mode is
 confirmed), an added ACP agent, and the other providers with a command-line
 program.
-A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), dock (`Mod+Shift+J`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
+A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), next waiting thread (`Mod+Shift+J`), side panel (`Mod+Shift+B`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
 
 **An agent's Browser session.** While an agent's Browser session is live, the
 host announces it and the side panel opens the thread's shared Browser page as
@@ -2387,7 +2354,7 @@ Needs attention and Did not succeed; the latest-run line carries the outcome.
 ### Subagents
 
 Environment belongs to a
-thread as a context-aware dock tab opened from the thread header's tool row. Its
+thread as a context-aware card opened from its button at the end of the thread's header. Its
 Agents row counts the active thread's server-authored child AgentRuns
 (working, to review, done) and opens into the full list, working and finished;
 a row opens that subagent in the Agents dock, where reading, steering, and every
@@ -3100,7 +3067,7 @@ and the journal record follow the
 [Project terminal rule](#project-and-provider-terminals). A Code
 Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
 the Project's own page, after Open in, up to three inline (fewer when the header is
-narrow) and the rest under More (see [the tool row](#shell-grid-and-tool-row)), and entries in the command palette's Actions
+narrow) and the rest under More (see [Shell grid and thread header](#shell-grid-and-thread-header)), and entries in the command palette's Actions
 group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
 controls of their own beside it. Where to run is offered only when there
@@ -3340,7 +3307,7 @@ Existing children retain their recorded source. The rule belongs to
 
 This section is how the workspace's screens look. Shared foundations, components and patterns are in [DESIGN.md](../../DESIGN.md); this section uses them and adds what belongs to one screen or tool.
 
-### Shell grid and tool row
+### Shell grid and thread header
 
 The shell is a CSS grid on the window's ground: the icon rail and the sidebar,
 which stand on the ground itself, then one sheet that holds the central workspace
@@ -3354,16 +3321,15 @@ holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
 their own pane headers and lifecycle controls.
 
-Two clusters stand on that row and belong to the window, not to a pane. At its
-left are the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
-At the sheet's top-right corner stands the **tool row**, drawn as one tray of 28 by
-24px segments 2px apart, with More window actions beside it in a window 960px wide
-or narrower. The last header of the row ends before it, by its measured width, and
-a thread's title has all the room up to there
-([Window frame](../../DESIGN.md#window-frame)). With Navigator open the tray stays
-at the sheet's corner, left of Navigator. Open in and the Project actions are not in
-the corner: the active thread's pane header holds them, after its breadcrumb and the
-thread's own controls, in two places the header owns, so Open in always comes first
+One cluster stands on that row and belongs to the window, not to a pane: at its
+left, the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
+Nothing stands at the sheet's top-right corner, so the last header of the row
+runs to the sheet's edge and a thread's title has all the room up to the
+thread's own controls at the end of its header
+([Window frame](../../DESIGN.md#window-frame);
+[Tool lifecycles](#tool-lifecycles)). Open in and the Project actions stand in
+the active thread's pane header, after its breadcrumb and the thread's own
+status, in two places the header owns, so Open in always comes first
 (a pane at rest in a split has neither), and the Project's own page holds the same
 two places in its toolbar when it is the active surface. They stand in no split's
 file, preview, settings or Project pane header, and in no start screen, draft or
@@ -3372,10 +3338,11 @@ fold into their More menu one at a time from the last; only when no action is in
 does the Project's name drop to its mark (the mark stays); then the title truncates.
 Coming back is the reverse: the name returns before any action, and an action
 returns only while the name is shown. A Project with no actions folds its name the
-same way. Open in never folds, and neither does the status chip. The bottom panel and the right dock have no switch there; their tools
-open from the tool row. Several Browsers are one Browser
-tool: their pages sit in a row of their own at the top of the Browser, with a +
-for a new page, and closing the Browser closes every page. A page opened from
+same way. Open in never folds, and neither does the status chip. The side panel and the
+bottom panel are shown and hidden from the toggles at the end of the thread's
+header, and their tools open from the side panel's + and the bottom panel's
+Add tool. Every Browser page is a tab of its own in the side panel
+([Side panel tabs](#side-panel-tabs)), and closing a tab closes its page. A page opened from
 a new Browser tab (an address, a local server) stays that tab, and the tab
 takes the page's title. A Browser tab is named for its page's live title, as
 the pane reports it, else the page's host, and reads "New tab" only while it
@@ -3393,29 +3360,13 @@ agent's session; an announcement whose every session is already a tab of the
 dock's Browser opens nothing, where it used to open the thread's shared
 Browser tab and leave an empty "New tab" beside the page.
 The Browser's toolbar is one row of plain icon buttons, the address field and
-trailing icons, as the Browser toolbar rules above set out. The right dock's tools are opened from a **tool row** at the
-sheet's top-right corner (in the thread pane's header where the window has no
-slot there; see [Tool lifecycles](#tool-lifecycles)), drawn as one tray of 28 by
-24px segments 2px apart on a faint track, the open tool lifted with a hairline
-rather than filled: icon buttons for
-Terminal, Review, Browser, Files, then a **More tools** menu of
-checkbox items for every other tool the thread can use (grouped as the launcher
-groups them), then the pull requests the thread is about under "Relevant to this
-thread"; each button only where the thread can use the tool. Environment's
-button stands apart, at the end of the thread's own header, as the same icon
-button. A button is the
-shell's icon button with the tool's own icon and its name as a tooltip,
-`aria-pressed` while the tool is on screen, a quiet 3px dot at the segment's foot,
-clear of the glyph, while the tool is open but not shown; on a new Code task the buttons are disabled with "Available once the
-task starts". The row is a
-toolbar named "Tools" with one Tab stop and arrow-key movement. The dock's own
-header, drawn only while no tool is shown, is an empty row as tall as the thread's
-header; with a tool shown, its panes start at the sheet's top edge and their bars
-are the top row. It holds no strip, Add tool, Show another tool or quick
-tools (the bottom panel keeps its strip and Add tool). At 960px and under the
-dock is a modal drawer over an inert window, so the same row stands in the
-drawer's header, a press replaces the one tool shown, and there is no dragging. Zen
-remains in the account menu.
+trailing icons, as the Browser toolbar rules above set out. The side panel's
+tools open from the + at the end of its tab bar ([Side panel tabs](#side-panel-tabs));
+Environment's button is the shell's icon button at the end of the thread's own
+header, `aria-pressed` while its card is open, with its context menu's Close
+and nothing to arrange. At 960px and under the side panel is a modal sheet over
+an inert window with the same tab bar, and there is no dragging. Zen remains in
+the account menu.
 
 ### Content tabs
 
@@ -3835,8 +3786,8 @@ screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
 thread follow Forward, because the list that offers them is away; nothing before
 them moves. Search there opens the thread search overlay, and New thread starts one
 in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
-item in both sidebar states, announced as "Zen needs recovery."; the narrow
-window's More window actions menu does not repeat it. The group comes before the
+item in both sidebar states, announced as "Zen needs recovery.", and nothing
+else in the window repeats it. The group comes before the
 rail and the list in the document, so Tab moves through the window in reading
 order. Positions, sizes and the reason they are one group are in
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame).
@@ -4095,7 +4046,7 @@ the sidebar and Navigator open the dock ran 46px under the sheet's edge
 and moved Environment 120px, and the two tools then stacked anyway; at 1280px
 the sidebar was drawn 88px wide. With the sidebar giving first (1400px window,
 2026-11-16), opening Environment beside a tool moved the thread, its title and
-its tool row 60px. As a card it moves none of them.
+the tools at the end of its header 60px. As a card it moves none of them.
 
 **A window too narrow for both.** The card takes no room, so no window is too
 narrow for Environment beside a tool, and its button is never disabled for want
@@ -4103,23 +4054,16 @@ of room. The dock's tool columns keep the rules above, so nothing runs past the
 window's edge and no pane control meets the window's trailing controls (Close
 stands 24px before the first of them, measured 2026-12-03).
 
-**The thread box and the tool row.** The thread has a narrowest width for a
+**The thread box.** The thread has a narrowest width for a
 window (`threadBoxMinimum`, `--octant-thread-box-min`): its own minimum, or what a
 tool region at its asked width (640px) leaves where that is more, up to the
 thread's minimum. The tool region takes only the room past that line, in one
 column or two, and the resize handle stops there (`dockWidthCeiling`). The
-Environment card floats over the stage and adds nothing to the line. The tool row itself stands at the sheet's top-right corner
-and is moved by none of this (measured 2026-11-16 at 1800px with the sidebar
-open: x 1604 to 1792 with nothing open, with Environment, with Review beside
-it, and on a new task). Where a window has no slot at the corner the row is in the
-pane's header and ends on the line, 8px in, measured from the pane's left
-edge, as it did everywhere before: there no click moves it either, and a pane
-narrower than the line (one of a split) ends its row at its own edge.
-Measured for that header placement (2026-11-16, sidebar open): at 1800px the row's left
-edge was at x 1532 with nothing open, 960 with one tool and 996 with
-Environment beside it, and is 960 in every state; at 1400px it was 1132, 696
-and 920, and is 696 in every state; at 2400px it is 996 with nothing open, one
-tool, two stacked, two columns, and two columns beside Environment.
+Environment card floats over the stage and adds nothing to the line. The panes
+of a split keep 440px each beside the side panel (`splitPrimaryMinimum`), so
+each header still holds its title and its own controls; the side panel gives
+first, down to its 280px. Measured (1800px window, two threads, Files open,
+2026-11-16): without that floor the panes stood 409px each.
 
 The tool columns' handle stands on the dock's own edge. Opening a flexible tool
 widens a narrower tool column to 640px once (the person can drag it back; the
@@ -4194,10 +4138,10 @@ row opens that run in Agents.
 **Running now** lists the other threads the window knows are working (any
 mode, at most five, newest first, never the thread on screen), each a spinner,
 title, Project, and age, and opens that thread. Model and access are not
-repeated here: they are on the composer. Tools open from the thread header's tool row. More tools opens a menu in a
-portal anchored to its button, aligned to its end edge and kept inside the
+repeated here: they are on the composer. Tools open from the side panel's +, whose menu opens in a
+portal anchored to it, aligned to its end edge and kept inside the
 window by collision handling; it takes focus on its first item, closes on a pick,
-on Escape or on an outside press, and returns focus to its button. The bottom
+on Escape or on an outside press, and returns focus to the +. The bottom
 panel uses the compact tool-tab and Add tool model for Review, Terminal, Browser,
 Files, and Side chat where supported. Opening a tool in the dock leaves the
 bottom panel open: a Terminal below and a simulator and a page beside it are the
@@ -4205,7 +4149,7 @@ point of having both regions. Only a tool the panel is already showing moves out
 of it, because one instance appears in one region at a time; Terminal
 immediately attaches or starts and preserves one server session when moved.
 
-Browser and Terminal are repeatable right-dock workspaces: New Terminal and New Browser page on the tool's button menu create a
+Browser and Terminal are repeatable right-dock workspaces: choosing Terminal or Browser from the side panel's + creates a
 new tab identity, an isolated Browser context or Terminal session, and a stable
 numbered label when siblings are open. The first Browser page opened in a
 thread is the thread's shared page, the one the agent's Browser tool uses. A
@@ -4215,7 +4159,7 @@ tab that asked the ordinary way showed the first tab's page and was refused the
 site it had been given (found 2026-11-16). A page of its own is the person's
 alone, and its start screen says so. Such a page offers no Take over or Hand
 back: those hold the thread's shared page, so asked from it they would hold
-that page and show it there. Every Browser tab opened from the tool row is
+that page and show it there. Every Browser tab opened from the + is
 opened the same way, the first one too, so the tab does not choose: it asks the
 host for the shared page if the thread has none and a page of its own if it
 has, and the host decides as it registers the page. Two tabs that open at the
@@ -4246,9 +4190,9 @@ size: no width animates from narrow to wide.
 Without a saved show or hide choice, a wide window starts with the right dock open and a narrow window starts with it closed. The bottom panel starts closed. An explicit dock show or hide is restored per window; merely mounting the default records no choice, so an initial narrow frame does not become a saved close. The active-pane eligibility rules below still determine whether dock chrome is shown.
 
 A welcome, Project, or other pane with neither a bound thread nor a valid
-launchable tool keeps the dock closed and draws no tool row. So does a new task's
+launchable tool keeps the dock closed and draws no panel toggles. So does a new task's
 pane before its thread exists, in every mode, with a Project chosen as well: no
-dock, no bottom panel and no tool row, and nothing opens them, so the window's
+dock, no bottom panel and no controls for them, and nothing opens them, so the window's
 saved choice is neither shown nor changed there; once the task has a thread the
 window's own choice applies again (maintainer request, 2026-11-18; before, a Code
 task's dock stayed available there, with the Project's quick tools). Restored presentation for another subject never makes unavailable
@@ -4264,14 +4208,14 @@ choose between them; tiles in columns and rows answered that at the price of a
 bar for every tile, so the panel keeps one bar for everything open and splits
 in two only when the person asks (maintainer decision, 2026-12-05). Every open
 tool is a tab of its own: each Browser page a tab named for what it shows (see
-[Shell grid and tool row](#shell-grid-and-tool-row)), each Terminal session a
+[Shell grid and thread header](#shell-grid-and-thread-header)), each Terminal session a
 tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), and
 every other tool one tab named for the tool. A tab is the thread tab's recipe
 ([Content tabs](#content-tabs)): the tool's icon, its name truncating with an
 ellipsis, and a close; the tab in front reads as a thread tab in front does.
 The bar is the panel's top row, on the thread header's line and as tall, with
-no fill and no rule of its own, and it ends before the window's own controls at
-the sheet's corner. On a Mac its empty run moves the window, as the header's
+no fill and no rule of its own, and it runs to the sheet's edge, where nothing
+stands any more. On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
 between tabs and bring one to the front, and a tab that does not fit scrolls
@@ -4287,7 +4231,8 @@ While the menu is open a single letter chooses one of the tools reached for
 most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
 requests and **S** Side Chat. The item shows its letter at its end; the other
 tools have none, since a letter for every tool would collide. Choosing Browser
-or Terminal opens a new page or session as a tab of its own; choosing any other
+or Terminal opens a new page or session as a tab of its own, even while the
+bottom panel holds one, which then steps aside with its tabs kept; choosing any other
 tool opens its tab, or brings it to the front where it is open. A new tab opens
 in front, at the bar's end.
 
@@ -4328,7 +4273,7 @@ shown at a time, no split and no dragging, and a **Close side panel** after the
 
 ### Environment tool
 
-Environment is opened from the thread header's tool row and nowhere else, and
+Environment is opened from its button at the end of the thread's header and nowhere else, and
 floats as a card over the stage's top-right corner rather than standing as a dock
 column (see [Right dock and bottom panel](#right-dock-and-bottom-panel)). It reads
 top to bottom as cards in the Settings kit's grouped-card look: one header card,
@@ -5098,13 +5043,16 @@ sidebar showing, and records nothing else.
 Chat admits only the Agents dock when helpers exist, it was explicitly requested,
 or its tab is retained; see the [workspace rule](#subagents). It also admits
 the Tasks dock tool while the thread shows a task list, or while its tab is
-retained, so More tools can offer it; nothing opens it for the person
-(maintainer decision, 2026-11-24).
-Chat has no bottom panel. With the dock closed, the conversation uses the available
-workspace width. A Chat
-Canvas opens as a content tab beside the thread (**Open Canvas**). Work shares
-Code's quiet transcript edge: Browser is a dock tool and completion lives in the
-add menu's Mark done, preserving its confirmation flow.
+retained, so the side panel's + can offer it; nothing opens it for the person
+(maintainer decision, 2026-11-24). A Chat thread's side panel shows for its
+agents or an open tool, or when the toggle in its header asks for it, since the
+
+- there is the only way to its tools.
+  Chat has no bottom panel. With the dock closed, the conversation uses the available
+  workspace width. A Chat
+  Canvas opens as a content tab beside the thread (**Open Canvas**). Work shares
+  Code's quiet transcript edge: Browser is a dock tool and completion lives in the
+  add menu's Mark done, preserving its confirmation flow.
 
 ### Shell edge cases
 
@@ -5176,9 +5124,16 @@ Thread search's default is `Mod+Shift+K`, beside the command palette's `Mod+K`:
 one key finds a command, the other a thread (maintainer, 2026-12-04, who kept
 the palette on `Mod+K` rather than move it). No other default and no desktop
 menu item holds it. It answers in a text field, where it types nothing, but not
-in the code editor, which keeps Delete Line on it. It is listed last, so a chord
-already saved on another action stays with that action, and a key hint is drawn
-only for a chord its action actually holds.
+in the code editor, which keeps Delete Line on it. It is listed after every
+earlier action, so a chord already saved on another action stays with that
+action, and a key hint is drawn only for a chord its action actually holds.
+
+The side panel's toggle (`toggle-side-panel`) defaults to `Mod+Shift+B`, B for
+beside, held by no other default and no desktop menu item. It answers in a text
+field, where it types nothing, because hiding the tools while writing is when a
+person wants the room, and a focused Browser page hands it to the window. It is
+listed last, so a chord already saved on another action stays with that action
+(maintainer decision, 2026-12-05).
 
 ### Command palette and agent-page strip
 

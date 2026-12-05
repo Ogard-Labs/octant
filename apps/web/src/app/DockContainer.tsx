@@ -159,6 +159,8 @@ export interface DockContainerProps {
   readonly storedDockTabs?: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
   readonly dockPresentationWidth: number;
   readonly dockPresentedOpen: boolean;
+  /** The side panel's toggle asked for the panel; beside Environment's card alone it draws its bar. */
+  readonly emptyPanelAsked: boolean;
   /** The pull requests the thread is about, listed in More tools. */
   readonly dockReferences: ReadonlyArray<DockUtilityLauncherReference>;
   /** What the row of tool buttons shows and does; see `buildDockToolButtons`. */
@@ -253,6 +255,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     dockPresentedOpen,
     dockReferences,
     dockToolButtons,
+    emptyPanelAsked,
     dockResolution,
     dockResolveSurface,
     dockSidecarsByThread,
@@ -845,6 +848,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         panel={{
           ...(displayedDockState.split === undefined ? {} : { split: displayedDockState.split }),
           narrow: isNarrow,
+          asked: emptyPanelAsked,
           onMoveTab: actions.moveDockTab,
           onShowBeside: actions.showDockTabBeside,
           onShowAlone: actions.showDockTabAlone,

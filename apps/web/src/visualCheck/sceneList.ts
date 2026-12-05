@@ -206,6 +206,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-tabs", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-menu", open: ".side-panel-bar__add", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

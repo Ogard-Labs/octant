@@ -20,7 +20,7 @@ palette, type scale, radius or control.
 
 | Screen or tool                                                                                                                            | Owner                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Shell grid, tool row, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace.md#presentation)        |
+| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace.md#presentation)        |
 | Turn header, transcript, composer behaviour, model picker, mode picker, context meter, message queue                                      | [Thread view](docs/design/thread-view.md)                               |
 | Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
 | Settings sheet, groups and pages, Appearance, Permissions, Usage                                                                          | [Settings](docs/design/settings.md)                                     |
@@ -595,7 +595,7 @@ under the fill).
   the Settings sheet, in every window that shows it (the desktop app on any
   system, full screen included, and a browser), and behind a dialog in the
   desktop app's Mac window, the layers that hold content (the window's controls, the rail, the
-  sidebar, the actions at the sheet's corner, the workspace and its docks, and what
+  sidebar, the workspace and its docks, and what
   Navigator's panel holds) blur past reading
   (5px) and stay at 92%. Reduced transparency, the app's setting or the
   system's, and increased contrast draw no blur. Settings' scrim is the
@@ -858,7 +858,7 @@ token.
 | ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                 |
 | 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A row action, a chip, a tab, a tray segment, a tile bar control, a toast's dismiss                                                  |
-| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a window control, an action at the sheet's corner, a rail face, Settings control |
+| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a window control, a panel toggle in a pane header, a rail face, Settings control |
 | 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                    |
 | 36     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                      |
 | 40     | `--oct-window-row-h`                                                                                 | The window row: the sheet's inset and one header, where the rail, the list and every pane body start                                |
@@ -1076,8 +1076,8 @@ or doubles it; `--octant-focus-ring` is never the indicator.
 | `--oct-z-toast`    | 55    | Notices                                                                    |
 | `--oct-z-popup`    | 60    | Menus, context menus, popovers, selects, comboboxes, tooltips, hover cards |
 
-Inside the workspace nothing goes above 8: the window's controls are 8, the
-actions at the sheet's corner 7 and the sheet's outline 3, under the sidebar's
+Inside the workspace nothing goes above 8: the window's controls are 8 and the
+sheet's outline 3, under the sidebar's
 grab edge at 4. A new surface takes a token, never a number of its own.
 
 ### Appearance
@@ -1205,10 +1205,10 @@ the thread column's own inset, so it stands over the transcript's left edge.
 Where the window's controls stand over the header, it starts 20px after the room
 they keep. It does not move when a thread opens or closes or the dock opens, only
 when the sidebar is resized or toggled. It has its header's whole room, up to the
-actions at the sheet's corner or the next pane; only the last fifth of it, at most
-64px, stays free to move the window by. Where the tool row stands in the header the
-row keeps its line and the title gives way to it. Kept to that line with the row at
-the corner, a 140px title was cut to 55px in a 900px window beside 524px of empty
+thread's own controls at the header's end or the next pane; only the last fifth of
+it, at most 64px, stays free to move the window by. The controls keep their width
+and the title gives way to them. Kept to a line with a row of tools at the sheet's
+corner, a 140px title was cut to 55px in a 900px window beside 524px of empty
 header (2026-12-03).
 
 A destination page has no header in the top row. Its own 40px page header
@@ -1295,21 +1295,18 @@ stepped.
   Full screen changes this while the app runs, so entering and leaving it switches
   between the two at once.
 
-**The actions at the sheet's corner.** The open thread's tool row stands at the
-sheet's top-right corner, on its top row, and, in a window 960px wide or narrower,
-More window actions stand beside it. The tool row is one tray: a faint track
-(`--oct-fill-3`) 2px around 28 by 24px segments 2px apart, the way the sidebar's
-mode switch draws its own. A segment's corner is the control corner less the
-track's 2px, its resting ink is muted, and the open tool is lifted, not filled: the
-ink at 14% with a hairline and the primary ink; a lifted segment has its own hover
-and press steps, a little stronger than that fill. A tool that is open but not shown
-has a 3px dot centred at the segment's foot, clear of the 16px glyph. The track is
-28px tall (2px padding, 2px gaps). The tray's last segment ends 8px
-from the window's edge. Only the focused pane's tray is drawn. Its width is
-measured and published (`--octant-window-chrome-reserved-width`), and the last
-header of the top row ends before it. Open in and the Project's actions are not
-here: they stand in the active thread's header (see
-[Window row and sheet headers](#window-row-and-sheet-headers)).
+**The thread's header controls.** Nothing stands at the sheet's top-right corner;
+each thread's header ends with its own controls: Environment, then **Show side
+panel** / **Hide side panel**, then the bottom panel's toggle where the thread has
+one. They are the shell's 28px icon buttons with 16px glyphs and tooltips, 4px
+apart, ending 8px before the header's end, and they keep their width while the
+title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
+A panel toggle's glyph shows the panel's edge, closed or open. Until 2026-12-05 a
+tray of tool buttons stood at the corner, with More window actions beside it in a
+narrow window, and every header on the top row ended before its measured width;
+the tools now open from the side panel's +, so the headers and the side panel's
+tab bar run to the sheet's edge. Open in and the Project's actions stand in the
+active thread's header (see [Window row and sheet headers](#window-row-and-sheet-headers)).
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
 and a transparent page does not drag by itself. One drag layer, the shell's first
@@ -1478,7 +1475,7 @@ through the slide.
 sheet: flat, touching, one line between neighbours, no corner or gap of their
 own. The side panel's tab bar is the sheet's top row beside the thread's header,
 on its line and as tall, and its panes start under it; with no tool open the bar
-holds only its +. The tool row stands at the sheet's corner. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
+holds only its +. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.
 **Fixed** tools (panel tools such as Vitals, Plan,
 Agents and Delivery at 360px) always have that width and no resize handle,
@@ -2192,17 +2189,16 @@ name the same way. Open in never folds, and neither does the status chip. A head
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen
 macOS hides the
 window buttons, so the desktop reports the change, no room is reserved for them
-and the sheet has no notch. Behaviour of the tool row is
-in [Workspace: Shell grid and tool row](docs/design/workspace.md#shell-grid-and-tool-row).
+and the sheet has no notch. Behaviour of the thread's header controls is
+in [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header).
 
 ### One pane bar
 
 The side panel has one tab bar as tall as the thread's header (32px,
 `--oct-pane-header-h`): the sheet's top row over the panel, on the thread
 header's line, with no fill or rule of its own, its tabs drawn with the panel
-tab recipe below and the + at its end; it ends 12px before the room the tray at
-the sheet's corner keeps (its measured width,
-`--octant-window-chrome-reserved-width`). Under it every pane has one bar of
+tab recipe below and the + at its end; it runs to the sheet's edge, since nothing
+stands at the corner. Under it every pane has one bar of
 the same height that holds the tool's own controls and names nothing, since the
 tab names the tool and closes it; a tool with no controls has no bar. The bar
 has insets of 12px leading and 8px trailing, 4px between controls, on the bar
@@ -2386,14 +2382,9 @@ Surface (measure 880px, or wide)
     an icon cluster ends it on the search field's right edge (Issues as Pull
     requests).
   - A thread's header starts the mark 20px in, on the transcript's and the
-    composer's own edge at ordinary widths. The tool row is not in it: at
-    961px and wider it stands outermost at the sheet's top-right corner, over
-    whatever column is last, where nothing that opens or closes moves it (see
-    [Workspace: Shell grid and tool row](docs/design/workspace.md#shell-grid-and-tool-row)).
-    Only a window with no slot at the corner keeps the row in the header, ending 8px in
-    from where the thread's box ends at its narrowest
-    (`--octant-thread-box-min` from the pane's left edge), or 8px in from the
-    pane's own edge where the pane is narrower than that line.
+    composer's own edge at ordinary widths, and ends with the thread's own
+    controls 8px before its end (see
+    [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header)).
   - A tile's blocks keep 12px between them, including the blocks a component
     nests inside one block.
 
@@ -2858,8 +2849,8 @@ Glass scene is drawn as the desktop app whose host confirmed its glass, over a
 fixed stand-in picture where the native material shows the person's desktop.
 Each scene is drawn in light and
 dark at 1280 by 800 (the shell scenes with everything open and with Navigator's panel
-at 1600 by 1000, because a tool's column under the Environment card is narrower than the tray
-at the sheet's corner at 1280), and the tables, the side panel, the subagent progress,
+at 1600 by 1000, because a tool's column under the Environment card is too narrow to read
+at 1280), and the tables, the side panel, the subagent progress,
 the transcript and the four panes again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
 numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of

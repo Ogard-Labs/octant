@@ -1,0 +1,188 @@
+import { decodePaneId } from "@octant/contracts/shell";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
+import { PaneDockToolGroup, PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
+import { SidePanelAddMenu } from "./SidePanelTabBar";
+
+const paneId = decodePaneId("10000000-0000-4000-8000-000000000002");
+
+function button(
+  id: DockToolButton["id"],
+  label: string,
+  overrides: Partial<DockToolButton> = {},
+): DockToolButton {
+  return {
+    id,
+    label,
+    pressed: false,
+    open: false,
+    press: { kind: "open" },
+    tabIds: [],
+    menu: [],
+    ...overrides,
+  };
+}
+
+const model = (overrides: Partial<DockToolButtonsModel> = {}): DockToolButtonsModel => ({
+  buttons: [button("terminal", "Terminal"), button("files", "Files")],
+  more: [button("plan", "Plan")],
+  environment: button("environment", "Environment", { pressed: true }),
+  ...overrides,
+});
+
+function header(tools: Partial<PaneDockTools> = {}, active = true) {
+  // A pane at rest draws its own thread's controls, here a Code thread's.
+  const value: PaneDockTools = {
+    model: model(),
+    sidePanelShown: true,
+    bottomPanelShown: false,
+    onPress: vi.fn(),
+    onMenuAction: vi.fn(),
+    onTogglePanel: vi.fn(),
+    ...tools,
+  };
+  render(
+    <PaneDockToolsContext.Provider value={value}>
+      <PaneDockToolGroup active={active} paneId={paneId} threadMode="code" />
+    </PaneDockToolsContext.Provider>,
+  );
+  return value;
+}
+
+describe("the thread's own controls at the end of its header", () => {
+  it("ends with Environment, then the side panel's toggle and the bottom panel's", () => {
+    header();
+    expect(screen.getAllByRole("button").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Environment",
+      "Hide side panel",
+      "Show bottom panel",
+    ]);
+    expect(screen.getByRole("button", { name: "Environment" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Hide side panel" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Show bottom panel" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    // No row of tools: they open from the side panel's +.
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+  });
+
+  it("hands each press to the shell with its pane, its panel and the button", async () => {
+    const tools = header();
+    const side = screen.getByRole("button", { name: "Hide side panel" });
+    await userEvent.click(side);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
+    const bottom = screen.getByRole("button", { name: "Show bottom panel" });
+    await userEvent.click(bottom);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "bottom", bottom, false);
+    const environment = screen.getByRole("button", { name: "Environment" });
+    await userEvent.click(environment);
+    expect(tools.onPress).toHaveBeenCalledWith(paneId, "environment", environment, false);
+  });
+
+  it("reads both panels as hidden in a pane at rest, whose press only ever shows", async () => {
+    const tools = header({ bottomPanelShown: true }, false);
+    const side = screen.getByRole("button", { name: "Show side panel" });
+    expect(side).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Show bottom panel" })).toBeInTheDocument();
+    await userEvent.click(side);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, true);
+  });
+
+  it("draws no bottom panel toggle where the thread can have no bottom panel", () => {
+    render(
+      <PaneDockToolsContext.Provider
+        value={{
+          // A narrow window's sheet holds Environment as a tab, so it has no button here.
+          model: { buttons: [button("environment", "Environment")], more: [] },
+          sidePanelShown: false,
+          onPress: vi.fn(),
+          onMenuAction: vi.fn(),
+          onTogglePanel: vi.fn(),
+        }}
+      >
+        <PaneDockToolGroup active paneId={paneId} />
+      </PaneDockToolsContext.Provider>,
+    );
+    expect(screen.getAllByRole("button").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Show side panel",
+    ]);
+  });
+
+  it("draws nothing where the thread has no tools", () => {
+    const { container } = render(
+      <PaneDockToolsContext.Provider
+        value={{
+          model: { buttons: [], more: [] },
+          sidePanelShown: false,
+          onPress: vi.fn(),
+          onMenuAction: vi.fn(),
+          onTogglePanel: vi.fn(),
+        }}
+      >
+        <PaneDockToolGroup active paneId={paneId} />
+      </PaneDockToolsContext.Provider>,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps a disabled Environment focusable, says why, and ignores a press", async () => {
+    const tools = header({
+      model: model({
+        environment: button("environment", "Environment", {
+          disabledReason: "Available once the task starts",
+          press: { kind: "refused" },
+        }),
+      }),
+    });
+    const environment = screen.getByRole("button", { name: "Environment" });
+    expect(environment).toHaveAttribute("aria-disabled", "true");
+    expect(environment).toHaveAttribute("aria-description", "Available once the task starts");
+    await userEvent.click(environment);
+    expect(tools.onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("the side panel's + menu", () => {
+  it("lists the pull requests the thread is about after the tools", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(
+      <SidePanelAddMenu
+        onChoose={vi.fn()}
+        references={[{ id: "pr-1", label: "#7 Tidy the list", detail: "acme/app", onOpen }]}
+        tools={[button("plan", "Plan")]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    const group = within(menu).getByRole("group", { name: "Relevant to this thread" });
+    expect(within(group).getByText("acme/app")).toBeVisible();
+    const labels = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(labels.at(-1)).toContain("#7 Tidy the list");
+    await user.click(within(group).getByRole("menuitem"));
+    expect(onOpen).toHaveBeenCalled();
+  });
+
+  it("keeps the + for the pull requests alone when no tool is left", () => {
+    render(
+      <SidePanelAddMenu
+        onChoose={vi.fn()}
+        references={[{ id: "pr-1", label: "#7 Tidy the list", onOpen: vi.fn() }]}
+        tools={[]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Open a tool" })).toBeInTheDocument();
+  });
+});

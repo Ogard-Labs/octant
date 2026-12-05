@@ -6098,7 +6098,7 @@ describe("the native execution owner boundary", () => {
 });
 
 describe("app shortcuts from a focused page", () => {
-  it("hands the window's palette, sidebar, dock, and composer chords to the renderer", async () => {
+  it("hands the window's palette, sidebar, waiting-thread, side panel and composer chords to the renderer", async () => {
     const { appShortcutOf } = await import("./browserSurfaceHost");
     const key = (key: string, modifiers: Record<string, boolean> = {}) => ({
       type: "keyDown",
@@ -6108,6 +6108,8 @@ describe("app shortcuts from a focused page", () => {
     expect(appShortcutOf(key("k", { meta: true }), "darwin")?.key).toBe("k");
     expect(appShortcutOf(key("\\", { meta: true }), "darwin")?.key).toBe("\\");
     expect(appShortcutOf(key("J", { meta: true, shift: true }), "darwin")?.shift).toBe(true);
+    expect(appShortcutOf(key("B", { meta: true, shift: true }), "darwin")?.key).toBe("B");
+    expect(appShortcutOf(key("B", { control: true, shift: true }), "win32")?.shift).toBe(true);
     expect(appShortcutOf(key("Escape", { control: true }), "darwin")?.control).toBe(true);
     expect(appShortcutOf(key("k", { control: true }), "linux")?.key).toBe("k");
     // The page keeps its own chords: typing, Redo, and Ctrl+K on macOS.

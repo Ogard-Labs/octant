@@ -534,10 +534,8 @@ describe("the side panel's stylesheet", () => {
     expect(tabs).toMatch(/box-shadow:\s*none/);
   });
 
-  it("ends the docked bar before the window's own controls", () => {
-    expect(ruleBody(dockStylesheet, ".right-utility-dock .side-panel-bar")).toMatch(
-      /padding-right:\s*calc\(var\(--octant-window-chrome-reserved-width/,
-    );
+  it("runs the docked bar to the sheet's edge, with nothing at the corner to end before", () => {
+    expect(dockStylesheet).not.toContain("--octant-window-chrome-reserved-width");
   });
 
   it("gives a pane no bar when its tool has nothing to put there", () => {

@@ -1345,10 +1345,6 @@ strong {
   background: transparent;
 }
 
-/* The window's clusters stand on this same row. Keep the reserve a margin, not
-   padding: padding stays inside the header's box, so the header still won the
-   hit test over every control and swallowed their clicks. A margin ends the
-   box — and with it the trailing drag region — before the controls begin. */
 .workspace-pane__header {
   position: relative;
   z-index: 3;
@@ -1357,7 +1353,6 @@ strong {
   min-height: 34px;
   align-items: center;
   gap: 4px;
-  margin-right: var(--octant-window-chrome-reserved-width, 148px);
   /* Where the header's content starts: its own inset, after the window's
      controls where those stand over this header or in the notch beside it
      (shell.css says how far they reach, and it is nothing with the sidebar
@@ -1382,22 +1377,9 @@ strong {
   --pane-header-inset: var(--pane-title-start);
 }
 
-/* Only the top-right pane shares its edge with window controls. Reserving
-   their width in every split pulled each close button away from its edge. */
-.workspace-split[data-orientation="horizontal"] > :first-child .workspace-pane__header {
-  margin-right: 0;
-}
-.workspace-split[data-orientation="vertical"] > :last-child .workspace-pane__header {
-  margin-right: 0;
-}
-.shell--wide-context-open .workspace-pane__header {
-  margin-right: 0;
-}
-
 /* The header's lead: the title, the free run that moves the window, and the
-   pane's tool buttons where they stand in it. It is as wide as the header, which
-   already ends before the actions at the sheet's corner, so the title has the
-   room there is. */
+   thread's own controls at its end. It is as wide as the header, so the title
+   has the room there is. */
 .workspace-pane__lead {
   display: flex;
   flex: 1 1 0;
@@ -1407,36 +1389,19 @@ strong {
   gap: 4px;
 }
 
-/* With the tool buttons in it, it ends where the thread box ends at its
-   narrowest (--octant-thread-box-min from the pane's left edge), and the buttons
-   stand 8px in from that line. Nothing that opens beside the thread takes the box
-   under that width, so nothing moves the buttons: not Environment, not the
-   first tool or the last, not a second one stacking, not a second column.
-   Measured before (1800px window): x 1532 with nothing open, 960 with one
-   tool, 996 with Environment beside it. A pane narrower than the line (one of
-   a split, a small window) ends its lead at its own edge. The title gives way
-   before the buttons do. The line is for the buttons alone: kept while they
-   stood at the sheet's corner, less the room the window's controls reach over,
-   it cut a 140px title to 55px in a 900px window beside 524px of empty header
-   (2026-12-03). */
-.workspace-pane__lead:has(> .workspace-pane__tools) {
-  flex: 0 1 calc(var(--octant-thread-box-min, 100%) - var(--pane-header-start));
-}
-
-.workspace-pane__tools {
+/* The thread's own controls end its header: Environment, whose card floats
+   over this thread, then the side panel's and the bottom panel's toggles. */
+.workspace-pane__header-tools {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  gap: var(--oct-space-1);
   margin-right: var(--oct-space-2);
 }
 
-/* Environment's button ends the thread's header, before the tool row where
-   that row stands in the header, so it stands over the card it opens. */
+/* Environment's context-menu wrapper takes no box of its own. */
 .workspace-pane__environment-button {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  margin-right: var(--oct-space-2);
+  display: contents;
 }
 
 /* Where Environment's card floats: over the focused thread, 8px under its
@@ -1461,9 +1426,9 @@ strong {
   pointer-events: none;
 }
 
-/* A start screen has no title to show, so its header is the tool row alone,
-   laid over the sheet's top row where the buttons always stand. It takes no row of the
-   pane and only the buttons take the pointer. */
+/* A pane with no title to show has a header of the thread's own controls
+   alone, laid over the sheet's top row. It takes no row of the pane and only
+   the controls take the pointer. */
 .workspace-pane__header[data-header-kind="tools"] {
   position: absolute;
   top: 0;
@@ -1472,7 +1437,7 @@ strong {
   min-height: var(--oct-pane-header-h);
   pointer-events: none;
 }
-.workspace-pane__header[data-header-kind="tools"] .workspace-pane__tools {
+.workspace-pane__header[data-header-kind="tools"] .workspace-pane__header-tools {
   pointer-events: auto;
 }
 

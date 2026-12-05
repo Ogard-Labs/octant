@@ -47,6 +47,7 @@ import type { ArchivedThreadEntry } from "../shell/ArchiveView";
 import type { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
 import type { WrittenDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
+import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
 import type { useShellController } from "../shell/useShellController";
 import type { useThreadUtilityPresentation } from "../shell/useThreadUtilityPresentation";
@@ -429,6 +430,15 @@ export type ShellActions = {
   ) => void;
   /** Shows a tool that is not on screen, and leaves one that is. */
   readonly showDockToolFromRest: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
+  /** A panel's toggle in a pane's header; see `PaneDockTools`. */
+  readonly togglePanelFromPane: (
+    paneId: PaneId,
+    panel: ThreadPanel,
+    opener: HTMLElement,
+    fromRest: boolean,
+  ) => void;
+  /** Shows a panel that is not on screen, and leaves one that is. */
+  readonly showPanelFromRest: (panel: ThreadPanel, opener: HTMLElement) => void;
   readonly touchMemoryRevision: ProjectController["touchMemoryRevision"];
   /** The sidebar row a state change starts from, so its Undo can put it back. */
   readonly threadRestRow: (mode: OctantMode, threadId: string) => ThreadRestRow | undefined;

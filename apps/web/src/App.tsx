@@ -123,7 +123,7 @@ import { threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
 import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
-import { PaneDockToolsContext, type PaneDockTools } from "./shell/PaneDockTools";
+import { PaneDockToolsContext, type PaneDockTools, type ThreadPanel } from "./shell/PaneDockTools";
 import { WindowChromeContainer } from "./app/WindowChromeContainer";
 import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
@@ -393,7 +393,10 @@ import { useHomeShortcut } from "./shell/useHomeShortcut";
 import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
-import { useSidebarToggleShortcut } from "./shell/useSidebarToggleShortcut";
+import {
+  useSidePanelToggleShortcut,
+  useSidebarToggleShortcut,
+} from "./shell/useSidebarToggleShortcut";
 import { useViewMenuCommands } from "./shell/useViewMenuCommands";
 import { PlanUsageProvider } from "./usage/PlanUsageContext";
 import { FollowUpLineageProvider } from "./followUps/followUpLineage";
@@ -1558,6 +1561,11 @@ function LaunchedShell(
   // Set when the last open tool is closed: the empty dock then stays away
   // until the dock toggle asks for it.
   const [emptyDockDismissed, setEmptyDockDismissed] = useState(false);
+  // Set when the side panel's toggle asks for the panel while only
+  // Environment's card is open: the panel then draws its bar and its + beside
+  // the card. Without it the card alone kept the toggle reading "Hide side
+  // panel" over a panel that was not drawn.
+  const [emptyPanelAsked, setEmptyPanelAsked] = useState(false);
   const setActivePaneDockVisible = useCallback(
     (next: boolean) => {
       if (next && startScreenRef.current) return;
@@ -4622,11 +4630,15 @@ function LaunchedShell(
   );
   const dockThreadShowsTasks =
     useThreadTaskList(dockThreadId === undefined ? "" : String(dockThreadId)) !== undefined;
+  // A Chat thread shows its side panel only for its agents or an open tool,
+  // or when the panel's toggle in its header asks for it: the + there is the
+  // only way to its tools.
   const dockAvailable =
     (activeMode !== "chat" ||
       dockHasChildRuns === true ||
       dockAddAgentInvoked ||
-      dockTabs.length > 0) &&
+      dockTabs.length > 0 ||
+      emptyPanelAsked) &&
     (dockThreadId !== undefined ||
       projectPullRequestReviewOpen ||
       dockTabs.length > 0 ||
@@ -5797,6 +5809,12 @@ function LaunchedShell(
     );
     if (button === undefined || button.press.kind === "refused") return;
     if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
+    // Every Browser page and Terminal is a tab of its own, so the + opens
+    // another one beside the thread even while the bottom panel holds one.
+    if (surface === "browser" || surface === "terminal") {
+      addDockTab(surface);
+      return;
+    }
     if (button.press.kind === "select-bottom") {
       openBottomTool(surface);
       return;
@@ -5805,10 +5823,6 @@ function LaunchedShell(
       if (!bottomPanelPresentation.open) {
         persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
       }
-      return;
-    }
-    if (surface === "browser" || surface === "terminal") {
-      addDockTab(surface);
       return;
     }
     openDockTab(surface);
@@ -5847,6 +5861,14 @@ function LaunchedShell(
     queueMicrotask(() => closedDockTabsThisTick.current.clear());
     if (dockState.tabs.every((tab) => closedDockTabsThisTick.current.has(tab.id))) {
       setEmptyDockDismissed(true);
+    } else if (
+      dockState.tabs.every(
+        (tab) => tab.surface === "environment" || closedDockTabsThisTick.current.has(tab.id),
+      )
+    ) {
+      // Beside Environment's card the last tool takes the panel too; the card
+      // stays over the thread.
+      setEmptyPanelAsked(false);
     }
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
@@ -6006,6 +6028,7 @@ function LaunchedShell(
 
   function closeDock() {
     pendingDockFocus.current = dockOpener.current;
+    setEmptyPanelAsked(false);
     setActivePaneDockVisible(false);
   }
   function closeBottomPanel(restoreFocus = true) {
@@ -6022,16 +6045,14 @@ function LaunchedShell(
     }
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: false });
     if (restoreFocus) {
-      // The window has no panel switch to return to, so focus goes to the
-      // button of the tool the panel was showing, as closing its last tab does.
-      const surface = activeBottomSurface?.id;
+      // Focus goes to the panel's toggle in the thread's header, which brings
+      // it back.
       queueMicrotask(() => {
-        if (surface === undefined) return;
-        (
-          document.querySelector<HTMLElement>(
-            `.workspace-pane[data-active="true"] [data-dock-tool="${surface}"]`,
-          ) ?? document.querySelector<HTMLElement>(`[data-dock-tool="${surface}"]`)
-        )?.focus();
+        document
+          .querySelector<HTMLElement>(
+            '.workspace-pane[data-active="true"] [data-panel-toggle="bottom"]',
+          )
+          ?.focus();
       });
     }
   }
@@ -6095,7 +6116,11 @@ function LaunchedShell(
         }
         return;
       case "open-section":
-        if (!dockOpen) setActivePaneDockVisible(true);
+        if (!dockOpen) {
+          // Environment's own button shows its card, not the side panel.
+          setEmptyPanelAsked(false);
+          setActivePaneDockVisible(true);
+        }
         changeDockTiles(withEnvironmentOpen);
         return;
       case "open":
@@ -6198,6 +6223,7 @@ function LaunchedShell(
     // With a reader up the dock is stepped aside, not closed: the toggle
     // leaves the reader so the dock shows again, and opens it if it was
     // closed. Closing it here instead lost the dock the reader had hidden.
+    setEmptyPanelAsked(true);
     if (readerOpen) {
       closeWorkspaceReaders();
       if (!dockOpen) {
@@ -6207,10 +6233,13 @@ function LaunchedShell(
       }
       return;
     }
-    if (dockOpen) {
+    // Only Environment's card is up: the panel is not drawn, so the toggle
+    // draws it beside the card rather than hiding the card.
+    if (dockOpen && dockColumnOpen) {
       closeDock();
       return;
     }
+    if (dockOpen) return;
     markInteraction("renderer", "dock-open-requested");
     markInteractionAfterPaint("dock-open");
     setActivePaneDockVisible(true);
@@ -7077,6 +7106,8 @@ function LaunchedShell(
       toggleDockTool,
       pressPaneDockTool,
       showDockToolFromRest,
+      togglePanelFromPane,
+      showPanelFromRest,
       runDockToolMenu,
       moveBottomToolToSide,
       touchMemoryRevision: projectController.touchMemoryRevision,
@@ -7244,6 +7275,17 @@ function LaunchedShell(
   // opens its Review beside that list, so the detail must remain visible.
   const dockPresentedOpen =
     dockOpen && (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen));
+  // Environment is a card over the thread, so the stored and the presented
+  // widths are the side panel's tools' and the panel is exactly them.
+  const dockSplit = splitEnvironmentCard(displayedDockState);
+  const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
+  // The panel takes a column of the stage only for its tools, or when its
+  // toggle asked for it: with nothing but Environment open, the card floats
+  // and the thread keeps the whole sheet. The thread's header reads the panel
+  // as shown only then.
+  const dockColumnOpen =
+    dockPresentedOpen &&
+    !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0 && !emptyPanelAsked);
   // The bottom panel steps aside for the same reason, and it had not been:
   // a terminal opened on a thread kept a quarter of the viewport on Board,
   // Inbox, and the pull request list, pages that are about many threads and
@@ -7296,14 +7338,17 @@ function LaunchedShell(
     () => JSON.parse(dockToolButtonsKey) as DockToolButtonsModel,
     [dockToolButtonsKey],
   );
-  // A tool button in a pane's header. In the focused pane it is the dock's own
-  // button. From another pane of a split the press first focuses that pane and
-  // the tool is then shown for its thread; it never closes one, because nothing
-  // of that thread's was on screen to close. Focusing a pane is a host command,
-  // so the tool waits for the pane to become the active one.
+  // A control in a pane's header: Environment's button, or a panel's toggle.
+  // In the focused pane it acts at once. From another pane of a split the press
+  // first focuses that pane and then shows Environment or the panel for its
+  // thread; it never hides one, because nothing of that thread's was on screen
+  // to hide. Focusing a pane is a host command, so the press waits for the pane
+  // to become the active one.
   const pendingPaneTool = useRef<{
     readonly paneId: string;
-    readonly surface: RightUtilityDockSurfaceId;
+    readonly show:
+      | { readonly kind: "tool"; readonly surface: RightUtilityDockSurfaceId }
+      | { readonly kind: "panel"; readonly panel: ThreadPanel };
     readonly opener: HTMLElement;
     readonly at: number;
   }>(undefined);
@@ -7326,7 +7371,61 @@ function LaunchedShell(
       else toggleDockTool(surface, opener);
       return;
     }
-    const pending = { paneId: String(paneId), surface, opener, at: performance.now() };
+    focusPaneThenShow(paneId, { kind: "tool", surface }, opener);
+  }
+  /**
+   * Shows the bottom panel with the tabs this thread keeps there (an empty
+   * panel draws a Terminal, so it is never blank), or hides it as the panel's
+   * own Hide does.
+   */
+  function toggleBottomPanel() {
+    // A reader steps the panel aside without hiding it: the press leaves the
+    // reader, as the side panel's toggle does.
+    if (readerOpen && !bottomPanelPresentedOpen) {
+      closeWorkspaceReaders();
+      if (bottomPanelOpen) return;
+    }
+    if (bottomPanelOpen) {
+      closeBottomPanel(false);
+      return;
+    }
+    if (dockThreadKey === undefined) {
+      setFallbackBottomPanelState(renderedBottomPanelState);
+    } else {
+      setBottomPanelStatesByThread((current) =>
+        new Map(current).set(dockThreadKey, renderedBottomPanelState),
+      );
+    }
+    persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+  }
+  /** Shows a panel that is not on screen, and leaves one that is. */
+  function showPanelFromRest(panel: ThreadPanel, opener: HTMLElement) {
+    if (panel === "side") {
+      if (!dockColumnOpen) toggleDock(opener);
+    } else if (!bottomPanelPresentedOpen) {
+      toggleBottomPanel();
+    }
+  }
+  function togglePanelFromPane(
+    paneId: PaneId,
+    panel: ThreadPanel,
+    opener: HTMLElement,
+    fromRest: boolean,
+  ) {
+    if (String(activePaneId) === String(paneId)) {
+      if (fromRest) showPanelFromRest(panel, opener);
+      else if (panel === "side") toggleDock(opener);
+      else toggleBottomPanel();
+      return;
+    }
+    focusPaneThenShow(paneId, { kind: "panel", panel }, opener);
+  }
+  function focusPaneThenShow(
+    paneId: PaneId,
+    show: NonNullable<typeof pendingPaneTool.current>["show"],
+    opener: HTMLElement,
+  ) {
+    const pending = { paneId: String(paneId), show, opener, at: performance.now() };
     pendingPaneTool.current = pending;
     setPendingPaneToolRevision((revision) => revision + 1);
     // A focus the host refused leaves nothing waiting: the tool must not open
@@ -7341,32 +7440,36 @@ function LaunchedShell(
     pendingPaneTool.current = undefined;
     // A pane that took seconds to focus was focused for another reason.
     if (performance.now() - pending.at > 2000) return;
-    actions.showDockToolFromRest(pending.surface, pending.opener);
+    if (pending.show.kind === "tool") {
+      actions.showDockToolFromRest(pending.show.surface, pending.opener);
+    } else {
+      actions.showPanelFromRest(pending.show.panel, pending.opener);
+    }
   }, [actions, activePaneId, dockToolButtonsKey, pendingPaneToolRevision]);
-  // A wide window draws each thread's tool buttons in its pane's header. The
-  // drawer of a narrow one carries the row itself.
-  const paneDockTools = useMemo<PaneDockTools | undefined>(
-    () =>
-      isNarrow
-        ? undefined
-        : {
-            model: dockToolButtons,
-            references: dockReferences,
-            // A thread keeps its dock's tabs while another pane has the dock,
-            // so a resting row can mark what its own thread has open.
-            openTools: (mode, threadId) => [
-              ...new Set(
-                threadUtilityDockState(
-                  dockStatesByThread,
-                  threadUtilityDockKey(mode, threadId),
-                ).tabs.map((tab) => tab.surface),
-              ),
-            ],
-            onPress: actions.pressPaneDockTool,
-            onMenuAction: actions.runDockToolMenu,
-          },
-    [actions, dockReferences, dockStatesByThread, dockToolButtons, isNarrow],
+  // Every thread pane's header ends with Environment and the panels' toggles.
+  // A narrow window's sheet has no Environment card, so Environment is one of
+  // its tabs and the header holds only the side panel's toggle.
+  const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
+  const paneDockTools = useMemo<PaneDockTools>(
+    () => ({
+      model: dockToolButtons,
+      sidePanelShown: dockColumnOpen,
+      ...(bottomPanelToggled ? { bottomPanelShown: bottomPanelPresentedOpen } : {}),
+      onPress: actions.pressPaneDockTool,
+      onMenuAction: actions.runDockToolMenu,
+      onTogglePanel: actions.togglePanelFromPane,
+    }),
+    [actions, bottomPanelPresentedOpen, bottomPanelToggled, dockColumnOpen, dockToolButtons],
   );
+  useSidePanelToggleShortcut(() => {
+    // Only where a thread has a side panel: its header then holds the toggle.
+    if (allDockToolButtons(dockToolButtons).length === 0) return;
+    const opener =
+      document.querySelector<HTMLElement>(
+        '.workspace-pane[data-active="true"] [data-panel-toggle="side"]',
+      ) ?? document.activeElement;
+    if (opener instanceof HTMLElement) toggleDock(opener);
+  });
   const homeActive =
     !readerOpen &&
     controller.workspace !== undefined &&
@@ -8036,14 +8139,6 @@ function LaunchedShell(
     }));
   }
 
-  // Environment is a card over the thread, so the stored and the presented
-  // widths are the side panel's tools' and the panel is exactly them.
-  const dockSplit = splitEnvironmentCard(displayedDockState);
-  const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
-  // The panel takes a column of the stage only for its tools: with nothing but
-  // Environment open, the card floats and the thread keeps the whole sheet.
-  const dockColumnOpen =
-    dockPresentedOpen && !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0);
   const dockToolColumns = dockTileColumns;
   const dockPresentationWidth = resolveDockPresentationWidth({
     storedWidth: contextSidebarWidth,
@@ -10260,16 +10355,7 @@ function LaunchedShell(
             ? {}
             : { typography: themeController.draft?.typography ?? props.typography })}
           {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
-          chrome={
-            <WindowChromeContainer
-              actions={actions}
-              activeSurface={activeSurface}
-              dockAvailable={dockAvailable}
-              dockPresentedOpen={dockPresentedOpen}
-              isNarrow={isNarrow}
-              material={material}
-            />
-          }
+          chrome={<WindowChromeContainer activeSurface={activeSurface} material={material} />}
           windowControls={
             <WindowControlsContainer
               actions={actions}
@@ -10704,6 +10790,7 @@ function LaunchedShell(
                     dockPresentationWidth={dockPresentationWidth}
                     dockPresentedOpen={dockPresentedOpen}
                     dockReferences={dockReferences}
+                    emptyPanelAsked={emptyPanelAsked}
                     dockToolButtons={dockToolButtons}
                     dockResolution={dockResolution}
                     dockResolveSurface={dockResolveSurface}

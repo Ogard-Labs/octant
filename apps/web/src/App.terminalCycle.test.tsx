@@ -105,8 +105,9 @@ describe("cycling terminals from the keyboard in the shell", () => {
         shellClient={client(codeShellBootstrap())}
       />,
     );
-    const [toolRow] = await screen.findAllByRole("toolbar", { name: "Tools" });
-    await user.click(within(toolRow!).getByRole("button", { name: "Terminal" }));
+    // The first shell opens from the side panel's +, which a wide window shows.
+    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     // The terminal pane and its engine are loaded on first use.
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 5_000 });
     act(() => within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" }).focus());

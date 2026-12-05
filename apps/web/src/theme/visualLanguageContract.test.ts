@@ -156,7 +156,7 @@ describe("the public-block visual language", () => {
     expect(rail).toContain('className="sidebar-rail__foot"');
   });
 
-  it("gives the controls at the sheet's corner one shape and no accent on a pressed divider", () => {
+  it("gives the controls at a thread header's end one shape and no accent on a pressed divider", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const dock = readFileSync(join(webRoot, "styles/dock.css"), "utf8");
     // A label, a chip with a chevron, and a square icon sat side by side as
@@ -164,10 +164,13 @@ describe("the public-block visual language", () => {
     expect(shell).toMatch(
       /\.project-action-buttons \[data-slot="button"\] \{\s*height: var\(--oct-rail-button-h\);\s*border-radius: var\(--oct-radius-sm\);/,
     );
-    // The dock's own quick tools are gone; a tool's button at the sheet's corner is the
-    // window button itself, so it cannot be a fourth shape.
+    // The controls at the end of a thread's header are the window button
+    // itself, so they cannot be a fourth shape.
     expect(readFileSync(join(webRoot, "shell/DockToolButtons.tsx"), "utf8")).toContain(
-      'className="window-chrome__button dock-tool-buttons__button"',
+      'className="window-chrome__button"',
+    );
+    expect(readFileSync(join(webRoot, "shell/PaneDockTools.tsx"), "utf8")).toContain(
+      'className="window-chrome__button"',
     );
     // A divider the pointer rests on after a click kept a bright accent line.
     // Hover is the strong border, grabbed the meta ink; keyboard focus is the one
@@ -589,7 +592,6 @@ describe("the public-block visual language", () => {
     // A floating surface's edge is a shadow, so each one that has no border gets
     // one back here, and a chip that is pressed is told by the system highlight.
     for (const selector of [
-      ".window-chrome__disclosure",
       ".octant-dialog__popup",
       ".palette",
       ".toast",

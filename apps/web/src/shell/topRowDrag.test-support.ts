@@ -14,7 +14,6 @@ export const WIDE_BOXES: ReadonlyArray<string> = [
   "window-controls",
   "window-chrome",
   "window-chrome__drag-space",
-  "window-chrome__trailing",
   "workspace-pane__header",
   "workspace-pane__lead",
   "workspace-pane__window-drag-space",

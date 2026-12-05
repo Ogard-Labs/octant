@@ -88,7 +88,6 @@
 .octant-preview-card,
 .guided-tour__card,
 .octant-tooltip--card,
-.window-chrome__disclosure,
 .workspace-disclosure,
 .workspace-drag-preview,
 .project-dialog,
@@ -128,7 +127,6 @@
    blur the desktop. */
 .octant-dialog__popup,
 .octant-sheet__popup,
-.window-chrome__disclosure,
 .workspace-disclosure,
 .project-dialog,
 .folder-picker,
@@ -167,7 +165,6 @@ html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
-    .window-chrome__disclosure,
     .workspace-disclosure,
     .project-dialog,
     .folder-picker,
@@ -192,7 +189,6 @@ html[data-octant-increased-contrast="true"]
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
-    .window-chrome__disclosure,
     .workspace-disclosure,
     .project-dialog,
     .folder-picker,
@@ -222,7 +218,6 @@ html[data-octant-increased-contrast="true"]
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
-    .window-chrome__disclosure,
     .workspace-disclosure,
     .project-dialog,
     .folder-picker,
@@ -382,7 +377,6 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
-    .window-chrome__disclosure,
     .workspace-disclosure,
     .project-dialog,
     .folder-picker,
@@ -423,7 +417,6 @@ html[data-octant-increased-contrast="true"]
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
-    .window-chrome__disclosure,
     .workspace-disclosure,
     .project-dialog,
     .folder-picker,
@@ -1024,7 +1017,6 @@ html[data-octant-reduced-transparency="true"] .thread-activity-pip__collapsed-co
 html[data-octant-increased-contrast="true"] .octant-glass,
 html[data-octant-increased-contrast="true"] .octant-chip,
 html[data-octant-increased-contrast="true"] .octant-dialog__popup,
-html[data-octant-increased-contrast="true"] .window-chrome__disclosure,
 html[data-octant-increased-contrast="true"] .composer-folder-selector__menu,
 html[data-octant-increased-contrast="true"] .thread-activity-pip,
 html[data-octant-increased-contrast="true"] .thread-activity-pip__collapsed-controls,

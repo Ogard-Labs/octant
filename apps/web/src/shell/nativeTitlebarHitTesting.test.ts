@@ -34,7 +34,8 @@ describe("native titlebar hit-test boundary", () => {
       "pointer-events: none;",
     );
     expect(cssRule(shellStyles, ".window-controls button")).toContain("pointer-events: auto;");
-    expect(cssRule(shellStyles, ".window-chrome__trailing")).toContain("pointer-events: auto;");
+    // The corner holds no control any more, so nothing in the chrome takes a press.
+    expect(shellStyles).not.toContain("window-chrome__trailing");
     expect(shellStyles).not.toContain("window-chrome__environment-action");
     expect(shellStyles).not.toContain("window-chrome__open-in-action");
     expect(cssRule(shellStyles, ".window-chrome__drag-space")).toContain("pointer-events: none;");

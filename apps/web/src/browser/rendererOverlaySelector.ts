@@ -50,7 +50,6 @@ export const RENDERER_OVERLAY_SELECTOR = [
   '[data-slot="dropdown-menu-content"]',
   '[data-slot="context-menu-content"]',
   ".thread-info__panel",
-  ".window-chrome__disclosure",
   ".zen-panel",
 ]
   .map((selector) => `${selector}:not([hidden]):not([hidden] *)`)

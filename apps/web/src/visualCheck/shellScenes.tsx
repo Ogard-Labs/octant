@@ -101,7 +101,7 @@ interface ShellWindow {
   readonly desktop: boolean;
   /** What is open beside the thread. */
   readonly dock: keyof typeof SHELL_DOCKS;
-  /** The open Project has an action of its own ("Dev") among the controls at the window's corner. */
+  /** The open Project has an action of its own ("Dev") in the thread's header. */
   readonly projectAction: boolean;
   /** The Inbox is open over the workspace instead of the thread. */
   readonly reader?: boolean;
@@ -113,18 +113,19 @@ interface ShellWindow {
   readonly glass?: boolean;
   /** The sidebar's search holds text, and its results stand in for the list. */
   readonly search?: boolean;
+  /** The side panel is hidden from the thread's header, its tabs kept. */
+  readonly panelHidden?: boolean;
 }
 
 /*
- * What each window opens beside its thread. A tool's column must be wider than
- * the controls at the window's corner or its bar is drawn squeezed under them.
- * Those controls are 260px, and 398px once the Project has an action of its
- * own; with the sidebar open, Environment and a tool together leave the tool
- * 280px at 1280 wide and 404px at 1600 (measured 2026-12-03). So the one
- * window that opens all three is drawn at 1600 wide (`full` in the scene
- * list), as the design draws it, for a Project with no action; each of the
- * others opens what its width has room for (the tool where the sidebar is
- * hidden, Environment alone otherwise) and keeps the action.
+ * What each window opens beside its thread. With the sidebar open, Environment
+ * and a tool together leave the tool 280px at 1280 wide and 404px at 1600
+ * (measured 2026-12-03). So the one window that opens all three is drawn at
+ * 1600 wide (`full` in the scene list), as the design draws it, for a Project
+ * with no action; each of the others opens what its width has room for (the
+ * tool where the sidebar is hidden, Environment alone otherwise) and keeps the
+ * action. Every window's thread header ends with its own controls:
+ * Environment, the side panel's toggle and the bottom panel's.
  */
 const WINDOWS: ReadonlyArray<ShellWindow> = [
   {
@@ -244,6 +245,17 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     dock: "split",
     projectAction: false,
   },
+  {
+    // The side panel hidden from the thread's header: the thread has the
+    // window, the toggle reads "Show side panel", and the tabs wait unseen.
+    id: "shell-panel-hidden",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "tabs",
+    projectAction: false,
+    panelHidden: true,
+  },
 ];
 
 // One client each for the life of the page: a new one on every render would
@@ -279,7 +291,6 @@ const CHROME_ACTIONS = {
   openThreadSearch: noop,
   recoverZen: async () => undefined,
   startNewThreadDraft: noop,
-  toggleDock: noop,
 };
 
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
@@ -434,8 +445,9 @@ function ShellWindowScene(props: {
   const environmentOpen = split.environmentTabId !== undefined;
   const toolsShown = split.toolTabIds.length > 0;
   const tabs = describeUtilityTabs(dock.tabs);
-  // A reader page is about many threads, so it hides one thread's tools.
-  const dockOnScreen = !reader;
+  // A reader page is about many threads, so it hides one thread's tools, as
+  // the side panel's toggle in the thread's header does.
+  const dockOnScreen = !reader && props.window.panelHidden !== true;
   const dockWidth = resolveDockPresentationWidth({
     storedWidth: settings.contextSidebarWidth,
     widthChosen: false,
@@ -458,8 +470,11 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       environmentSection: true,
     }),
+    sidePanelShown: dockOnScreen && toolsShown,
+    bottomPanelShown: false,
     onMenuAction: noop,
     onPress: noop,
+    onTogglePanel: noop,
   };
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
@@ -471,16 +486,7 @@ function ShellWindowScene(props: {
     <PlanUsageProvider client={CLIENTS.planUsage} instances={RAIL_ACCOUNTS}>
       <PaneDockToolsContext.Provider value={paneTools}>
         <ShellFrame
-          chrome={
-            <WindowChromeContainer
-              actions={CHROME_ACTIONS}
-              activeSurface={SHELL_THREAD.title}
-              dockAvailable
-              dockPresentedOpen={dockOnScreen}
-              isNarrow={false}
-              material={material}
-            />
-          }
+          chrome={<WindowChromeContainer activeSurface={SHELL_THREAD.title} material={material} />}
           windowControls={
             <WindowControlsContainer
               actions={CHROME_ACTIONS}
@@ -732,7 +738,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
-      if (window.reader === true) return;
+      if (window.reader === true || window.panelHidden === true) return;
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment"))
         await drawn(".floating-environment .thread-environment-dock")();
