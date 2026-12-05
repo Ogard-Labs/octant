@@ -269,21 +269,36 @@ async function findToolRow(): Promise<HTMLElement> {
   return toolRow();
 }
 
-/** A tool's button in the focused pane's tool row. */
+/**
+ * The focused thread's Environment button, at the end of its pane's header.
+ * It is the thread's own button, not one of the tool row's.
+ */
+function environmentButton(): HTMLElement {
+  const pane = document.querySelector<HTMLElement>('.workspace-pane[data-active="true"]');
+  if (pane === null) throw new Error("No pane is focused");
+  const header = pane.querySelector<HTMLElement>(".workspace-pane__header");
+  if (header === null) throw new Error("The focused pane has no header");
+  return within(header).getByRole("button", { name: "Environment" });
+}
+
+/** A tool's button: Environment's in the focused pane's header, any other in its tool row. */
 function bandTool(tool: string): HTMLElement {
+  if (tool === "Environment") return environmentButton();
   return within(toolRow()).getByRole("button", {
     name: tool,
   });
 }
 
-/** A tool with a button of its own in the pane header's tool row. */
+/** A tool with a button of its own: Environment, or one in the pane header's tool row. */
 async function openQuickDockTool(
   user: ReturnType<typeof userEvent.setup>,
   _dock: HTMLElement,
   tool: string,
 ): Promise<void> {
   const row = await findToolRow();
-  await user.click(within(row).getByRole("button", { name: tool }));
+  await user.click(
+    tool === "Environment" ? environmentButton() : within(row).getByRole("button", { name: tool }),
+  );
 }
 
 /** Opens the row's More tools menu; it hangs from the ellipsis in a portal. */
@@ -6209,8 +6224,8 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    // Environment opens from its tool button at the sheet's corner; nothing
-    // outside the dock offers a second way in.
+    // Environment opens from the thread's own button in its header; nothing
+    // else offers a second way in.
     expect(
       screen
         .queryAllByRole("button", { name: "Open Environment" })
@@ -6220,7 +6235,7 @@ describe("App", () => {
     const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
     await openQuickDockTool(user, dock, "Environment");
     expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
-    // The card floats in the shell's own place for it, outside the dock.
+    // The card floats over the thread, outside the dock.
     const card = await screen.findByRole("region", { name: "Environment" });
     expect(dock.contains(card)).toBe(false);
     expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
@@ -6229,7 +6244,7 @@ describe("App", () => {
     );
   });
 
-  it("floats Environment over the stage's top-right corner and gives the thread the sheet's whole width", async () => {
+  it("opens Environment from the thread's own button in its header and floats the card over that thread", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -6245,25 +6260,32 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await findToolRow();
-    await user.click(bandTool("Environment"));
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    // The tool row at the sheet's corner holds the tools; Environment stands
+    // apart from it, at the end of the thread's own header.
+    expect(within(await findToolRow()).queryByRole("button", { name: "Environment" })).toBeNull();
+    await user.click(environmentButton());
     const card = await screen.findByRole("region", { name: "Environment" });
-    // In the shell's own place for it, not in a column of the stage.
-    expect(card.closest(".shell-frame__environment")).not.toBeNull();
-    expect(card.closest(".workspace-layer")).toBeNull();
+    // Over the thread it belongs to, not in a column of the stage.
+    expect(pane.contains(card)).toBe(true);
+    expect(card.closest(".workspace-pane__environment")).not.toBeNull();
     // Alone it takes no column: the stage is one column wide.
     const shell = document.querySelector(".shell-frame");
     expect(shell).not.toHaveClass("shell--wide-context-open");
-    // A tool opens its own column beside the thread, and the card stays over it.
+    // A tool opens its own column beside the thread, and the card stays over
+    // the thread rather than moving over the tool.
     await user.click(bandTool("Files"));
-    await screen.findByRole("region", { name: "Files" });
+    const files = await screen.findByRole("region", { name: "Files" });
     expect(shell).toHaveClass("shell--wide-context-open");
     expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
+    expect(pane.contains(card)).toBe(true);
+    expect(files.contains(card)).toBe(false);
     // A press in the thread leaves it open.
-    await user.click(screen.getByRole("region", { name: "Workspace pane: Controller foundation" }));
+    await user.click(pane);
     expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
-    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
+    expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([

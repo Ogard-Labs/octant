@@ -44,6 +44,8 @@ import type { ThreadProviderIdentity } from "./navigationModel";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
+import { allDockToolButtons } from "./dockToolButtonsModel";
+import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -649,7 +651,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const paneTools = useContext(PaneDockToolsContext);
   const showTools =
     paneTools !== undefined &&
-    paneTools.model.buttons.length + paneTools.model.more.length > 0 &&
+    allDockToolButtons(paneTools.model).length > 0 &&
     (active || TOOL_OWNER_SURFACE_KINDS.has(surface.kind));
   const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
   const lead = useRef<HTMLDivElement>(null);
@@ -1004,6 +1006,14 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             targetPaneId={String(pane.paneId)}
           />
         )}
+        {/*
+          Where Environment's card floats: over the focused thread it describes,
+          under the pane's header at its right edge. Over the stage's corner it
+          stood over the first tool to open beside the thread.
+        */}
+        {active && paneTools !== undefined && TOOL_OWNER_SURFACE_KINDS.has(surface.kind) ? (
+          <div className="workspace-pane__environment" ref={holdThreadEnvironmentCardHost} />
+        ) : null}
       </section>
     </WorkspaceContentViewContext.Provider>
   );

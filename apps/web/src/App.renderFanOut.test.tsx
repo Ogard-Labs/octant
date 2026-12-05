@@ -195,11 +195,8 @@ describe("render fan-out of a streaming Code turn", () => {
     // A tool that reads nothing of the thread, open in the dock: the dock
     // follows the thread only while a tool that shows the turn is open.
     const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
-    await userEvent.click(
-      within(screen.getByRole("toolbar", { name: "Tools" })).getByRole("button", {
-        name: "Environment",
-      }),
-    );
+    // Environment's button is the thread's own, at the end of its header.
+    await userEvent.click(screen.getByRole("button", { name: "Environment" }));
     await waitFor(() =>
       expect(document.querySelector("[data-octant-environment-dock]")).not.toBeNull(),
     );

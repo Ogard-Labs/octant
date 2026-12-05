@@ -967,7 +967,15 @@ describe("SplitWorkspace", () => {
       within(rest)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Environment", "Terminal", "Review", "Browser", "Files", "More tools"]);
+    ).toEqual(["Terminal", "Review", "Browser", "Files", "More tools"]);
+    // Environment is the thread's own button, at the end of its header and
+    // apart from the row; from rest it opens the card for its own thread.
+    const restPane = screen.getByRole("region", { name: "Workspace pane: Code task" });
+    const environment = within(restPane).getByRole("button", { name: "Environment" });
+    expect(rest.contains(environment)).toBe(false);
+    expect(environment).toHaveAttribute("aria-pressed", "false");
+    await user.click(environment);
+    expect(tools.onPress).toHaveBeenCalledWith(secondPaneId, "environment", environment, true);
     // Nothing of it is on screen (the dock holds the focused thread's), so
     // nothing is pressed; what the thread has open carries the open mark.
     const files = within(rest).getByRole("button", { name: "Files" });
