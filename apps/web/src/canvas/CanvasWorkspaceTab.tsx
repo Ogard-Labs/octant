@@ -113,6 +113,7 @@ import {
 import { copyCanvasHtml, printCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
+import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
@@ -877,6 +878,21 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }),
     };
   }, [props.client, props.tab.canvasId, selectedVersionId]);
+  const mapTileRuntime = useMemo<CanvasMapTileRuntime | undefined>(() => {
+    const fetchTile = props.client?.mapTile;
+    if (fetchTile === undefined) return undefined;
+    const canvasId = props.tab.canvasId;
+    return {
+      loadTile: ({ z, x, y, signal }) =>
+        fetchTile({
+          canvasId,
+          z,
+          x,
+          y,
+          ...(signal === undefined ? {} : { signal }),
+        }),
+    };
+  }, [props.client, props.tab.canvasId]);
 
   // A plan task's status is a version of the selected head only, for the same
   // reasons as a drag: the host refuses an older version as stale.
@@ -2633,6 +2649,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
             {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
             {...(videoRuntime === undefined ? {} : { videoRuntime })}
+            {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
             {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
             agentEditing={isAgentEditing}
             {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}

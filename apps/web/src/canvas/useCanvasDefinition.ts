@@ -9,6 +9,7 @@ export type LoadedCanvas =
       readonly kind: "ready";
       readonly definition: CanvasDefinition;
       readonly versionId: CanvasVersionId;
+      readonly sequence: number;
     }
   | { readonly kind: "unavailable" };
 
@@ -38,6 +39,7 @@ export function useCanvasDefinition(
                 kind: "ready",
                 definition: outcome.version.definition,
                 versionId: outcome.version.versionId,
+                sequence: outcome.version.sequence,
               }
             : { kind: "unavailable" },
         );

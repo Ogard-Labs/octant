@@ -21,6 +21,8 @@ export function canvasBlockLabel(block: CanvasDefinition["blocks"][number]): str
       return "Comparison matrix";
     case "math":
       return block.layout === "display" ? (block.caption ?? "Formula") : "Math";
+    case "map":
+      return block.title ?? "Map";
     case "mockup":
     case "design":
     case "flow":
