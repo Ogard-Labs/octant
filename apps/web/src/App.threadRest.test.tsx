@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
+  backFromLaunchHome,
   chatShellBootstrap,
   chats,
   client,
@@ -206,11 +207,12 @@ describe("thread rest from the sidebar", () => {
     // The new-thread composer loads on demand and takes focus when it mounts.
     // Under CPU load that landed after the row's menu opened, moved focus out
     // of it and closed it, so Enter never reached Tomorrow (2 of 10 runs).
-    // Let the composer settle first.
+    // Let the composer settle first. The host holds threads, so the window
+    // opens on Home and the composer mounts under it, where it cannot take
+    // focus; Back puts it in front.
     await act(() => vi.dynamicImportSettled());
-    await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus(),
-    );
+    await backFromLaunchHome();
+    await screen.findByRole("textbox", { name: "First message" });
 
     // A Chat row carries no inline gutter — it offers neither pinning nor
     // archiving — so its rest commands are reached by right-click, the row's

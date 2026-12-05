@@ -38,6 +38,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decodeChatCommandResult,
   decodeChatEventFrame,
+  decodeChatNavigation,
   decodeChatThreadView,
   type ChatThread,
 } from "@octant/contracts/chat";
@@ -105,6 +106,7 @@ import {
   workProjects,
   workShellBootstrap,
   workThreadId,
+  backFromLaunchHome,
 } from "./App.test-fixtures";
 import { compactionStateFixture, contextFixture } from "./context/contextFixtures";
 
@@ -725,6 +727,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Open immediately",
@@ -925,6 +928,8 @@ describe("App", () => {
           shellClient={client(shell)}
         />,
       );
+      // The planner's window puts its thread back; the composer's opens Home.
+      if (source === "composer") await backFromLaunchHome(user);
       if (source === "planner") {
         await user.click(
           await screen.findByRole("button", { name: "Review and approve" }, { timeout: 8000 }),
@@ -1046,6 +1051,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Open immediately",
@@ -1109,6 +1115,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Stay right here");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
@@ -1144,6 +1151,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(otherProjectId))}
       />,
     );
+    await backFromLaunchHome(user);
 
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Fix the parser");
@@ -1209,6 +1217,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Use the configured default",
@@ -1406,6 +1415,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
 
     await screen.findByRole("textbox", { name: "First message" });
     await user.click(
@@ -1529,6 +1539,7 @@ describe("App", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
 
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Refactor the parser");
@@ -2417,6 +2428,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
     await screen.findByRole("region", { name: "Chat welcome" });
 
     await user.keyboard("{Control>}k{/Control}");
@@ -2451,6 +2463,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await screen.findByRole("region", { name: "Chat welcome" });
 
     await user.keyboard("{Control>}k{/Control}");
@@ -2482,6 +2495,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome();
 
     expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
@@ -2558,6 +2572,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "New chat");
@@ -2617,6 +2632,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "New chat");
@@ -2986,6 +3002,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Keep going");
@@ -3042,6 +3059,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
@@ -3131,6 +3149,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Visible");
@@ -3220,6 +3239,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Preferred");
@@ -3268,6 +3288,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Blocked");
@@ -3352,6 +3373,7 @@ describe("App", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
@@ -3414,6 +3436,7 @@ describe("App", () => {
         shellClient={shellApi}
       />,
     );
+    await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     const createProject = screen.getByRole("button", { name: "New Chat Project" });
@@ -5720,6 +5743,45 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
   });
 
+  it("opens on Home when the window puts back no thread and the host has threads", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    // New thread waits under it, as the window put it back.
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+  });
+
+  it("opens on New thread when the host has no thread at all", async () => {
+    const chatApi = chats();
+    const bootstrap = await chatApi.bootstrap();
+    vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...bootstrap, threads: [] });
+    vi.mocked(chatApi.navigation).mockResolvedValue(decodeChatNavigation({ threads: [] }));
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+  });
+
   it.each([
     ["Chat", chatShellBootstrap, "New chat"],
     ["Work", workHomeShellBootstrap, "New thread"],
@@ -6064,9 +6126,11 @@ describe("App", () => {
         shellClient={client(codeHomeShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await screen.findByRole("textbox", { name: "First message" });
     // The window read the board on every Code navigation change for a list
     // only Home shows; it reads it while Home is open.
+    vi.mocked(codeApi.queryBoard).mockClear();
     await act(async () => {});
     expect(codeApi.queryBoard).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Home" }));
@@ -6454,6 +6518,7 @@ describe("App", () => {
           shellClient={client(codeHomeShellBootstrap())}
         />,
       );
+      await backFromLaunchHome(user);
 
       await user.type(
         await screen.findByRole("textbox", { name: "First message" }),
@@ -7578,12 +7643,14 @@ describe("App", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Loading Octant workspace");
       expect(usable()).toHaveLength(0);
       await act(async () => shell.resolve(value));
-      const composer = await screen.findByRole("textbox", { name: "First message" });
-      expect(composer).toBeEnabled();
-      vi.spyOn(composer, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 80, 20));
+      // The window puts back no thread and the host has one, so it opens on
+      // Home, and Home's own control is the one a person can use first.
+      const customize = await screen.findByRole("button", { name: "Customize Home" });
+      expect(customize).toBeEnabled();
+      vi.spyOn(customize, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 28, 28));
       await act(painted);
       expect(usable()).toHaveLength(0);
-      hit.mockReturnValue(composer);
+      hit.mockReturnValue(customize);
       await waitFor(() => expect(usable()).toHaveLength(1));
     } finally {
       view.unmount();

@@ -114,6 +114,7 @@ import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
 import type { HomeSources } from "./app/homeStart";
+import { homeAtLaunch, launchThreadList } from "./home/homeAtLaunch";
 import { homeBoardOutline } from "./home/homeBoardOutline";
 import type { HomeThreadCounts } from "./home/HomeStatusLine";
 import { useRetainedRecord } from "./polling/useRetainedRecord";
@@ -4874,8 +4875,16 @@ function LaunchedShell(
   });
   useEffect(() => {
     if (controller.status !== "ready" || chatController.status !== "ready" || draftCreating) return;
-    return traceLaunchControl(firstRunController.visible ? "setup" : "composer");
-  }, [controller.status, chatController.status, draftCreating, firstRunController.visible]);
+    return traceLaunchControl(
+      firstRunController.visible ? "setup" : homeOpen ? "home" : "composer",
+    );
+  }, [
+    controller.status,
+    chatController.status,
+    draftCreating,
+    firstRunController.visible,
+    homeOpen,
+  ]);
   const whatsNew = useWhatsNewAfterUpdate({
     hostBridge: props.hostBridge,
     firstRunVisible: firstRunController.visible,
@@ -7666,6 +7675,46 @@ function LaunchedShell(
     }),
     [launchedClients.benchmarksClient, projectController.allProjects],
   );
+
+  // What the window opens on, decided once: Home when it puts back no thread
+  // and the host has threads, New thread when it has none. Decided before
+  // paint once the lists are read, so New thread is not drawn and then
+  // covered; while a list still loads, a person who presses or types keeps
+  // what they are using rather than having Home put over it.
+  const launchDecided = useRef(false);
+  useEffect(() => {
+    if (launchDecided.current) return;
+    const acted = () => {
+      launchDecided.current = true;
+    };
+    window.addEventListener("pointerdown", acted, { capture: true, once: true });
+    window.addEventListener("keydown", acted, { capture: true, once: true });
+    return () => {
+      window.removeEventListener("pointerdown", acted, { capture: true });
+      window.removeEventListener("keydown", acted, { capture: true });
+    };
+  }, []);
+  const launchSurface =
+    controller.workspace === undefined || activePaneId === undefined
+      ? undefined
+      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface.kind;
+  useLayoutEffect(() => {
+    if (launchDecided.current) return;
+    if (controller.status !== "ready" || launchSurface === undefined) return;
+    const opens = homeAtLaunch({
+      restored:
+        launchSurface === "welcome" || launchSurface === "draft-thread" ? "new-thread" : "other",
+      setupShown: firstRunController.visible,
+      lists: [
+        launchThreadList(chatController.status, chatController.navigation.length),
+        launchThreadList(codeController.status, codeController.navigation.length),
+        launchThreadList(workNavigation.status, workNavigation.navigation.length),
+      ],
+    });
+    if (opens === "wait") return;
+    launchDecided.current = true;
+    if (opens === "home") openHome();
+  });
 
   if (controller.status === "loading") {
     return (
