@@ -148,8 +148,12 @@ export function PaneDockToolGroup(props: {
   // became a click (a right click, a drag off the button) left it set, and a
   // later press with no pointer or key event of its own (an assistive press)
   // was then read as coming from rest and refused to close its tool.
+  // 0 is no mark, not a time: read as one, every press in the first second
+  // after the window opened came from rest.
   const fromRest = () => {
-    const rest = !props.active || performance.now() - restPressAt.current < REST_PRESS_WINDOW_MS;
+    const rest =
+      !props.active ||
+      (restPressAt.current !== 0 && performance.now() - restPressAt.current < REST_PRESS_WINDOW_MS);
     restPressAt.current = 0;
     return rest;
   };

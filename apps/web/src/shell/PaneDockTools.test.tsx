@@ -89,6 +89,20 @@ describe("the thread's own controls at the end of its header", () => {
     expect(tools.onPress).toHaveBeenCalledWith(paneId, "environment", environment, false);
   });
 
+  it("reads a press in the focused pane as its own in the first second after the window opens", async () => {
+    // The window's clock starts at its opening, so a press then reads a time
+    // under a second, which the unset mark (0) once passed for a press from rest.
+    vi.spyOn(performance, "now").mockReturnValue(250);
+    try {
+      const tools = header();
+      const side = screen.getByRole("button", { name: "Hide side panel" });
+      await userEvent.click(side);
+      expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("reads both panels as hidden in a pane at rest, whose press only ever shows", async () => {
     const tools = header({ bottomPanelShown: true }, false);
     const side = screen.getByRole("button", { name: "Show side panel" });
