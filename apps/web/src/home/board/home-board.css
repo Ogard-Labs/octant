@@ -3,6 +3,12 @@
    board's shape before this sheet loads; everything here draws inside those
    boxes and never sets a tile's size. */
 
+/* What a tile holds stands in the tile's grid as before: the wrapper is only
+   there to put it out of reach while the board is arranged. */
+.home-tile__body {
+  display: contents;
+}
+
 /* Pieces follow the tile's own width, never its size's name: a Wide tile on
    a phone is narrower than a Small one on a wide board. */
 .home-tile {

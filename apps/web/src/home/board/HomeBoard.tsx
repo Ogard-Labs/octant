@@ -1,11 +1,23 @@
-import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
+import type { HomeWidgetRead, HomeWidgetSize } from "@octant/contracts/home-widgets";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
 import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { Plus } from "../../ui/icons";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { HomeTile } from "./HomeTile";
+import type { HomeActivitySourceChoice, HomeTileArrange } from "./HomeTileArrange";
 import { HOME_READ_EMPTY_SENTENCES, LOADING, type HomeWidgetReading } from "./reading";
 import { HOME_READS, homeReadName, homeReadSeeAll, type HomeReadHook } from "./reads";
 import { useHomeSharedReads, type HomeBoardSources, type HomeSharedReads } from "./reads/sources";
@@ -22,6 +34,28 @@ export interface HomeBoardProps {
   readonly pullRequestsPart: boolean;
   /** Told the time whenever the board's fetches have all answered, on opening and after a Refresh. */
   readonly onAnswered?: (at: number) => void;
+  /** Present while the person arranges the board. */
+  readonly arranging?: HomeBoardArranging | undefined;
+}
+
+/** What arranging the board changes; the page keeps the placements and stores them. */
+export interface HomeBoardArranging {
+  /** Put a placed widget at a place in reading order, counted after it leaves its own. */
+  readonly onMove: (id: string, toIndex: number) => void;
+  readonly onResize: (id: string, size: HomeWidgetSize) => void;
+  readonly onRemove: (id: string) => void;
+  /** The Add tile at the board's end: opens the gallery. */
+  readonly onAdd: () => void;
+  readonly addRef?: Ref<HTMLButtonElement> | undefined;
+  /** Where This week's figures come from, offered in its tile's menu where the host reads activity. */
+  readonly activitySource?: HomeActivitySourceChoice | undefined;
+}
+
+/** The name a widget's tile shows: This week names its timeframe, a plugin's widget its own name. */
+export function homeWidgetName(widget: HomeWidget, sources: HomeBoardSources): string {
+  const octantName =
+    widget.section === "plugins" ? undefined : homeReadName(widget.declaration.read, sources);
+  return octantName ?? widget.displayName;
 }
 
 /** What a placement turned out to be in this window. */
@@ -136,6 +170,7 @@ export function HomeBoard(props: HomeBoardProps) {
   }, [props.pullRequestsPart, tiles]);
   const shared = useHomeSharedReads(props.sources, props.generation);
   useAnswered(shared, reads, props.onAnswered);
+  const arrangeOf = useTileArrange(props.placements, props.arranging);
   return (
     <ReadingChain readings={NO_READINGS} reads={reads} shared={shared} sources={props.sources}>
       {(readings) => {
@@ -162,10 +197,11 @@ export function HomeBoard(props: HomeBoardProps) {
             />
             <section aria-label="Home board" className="home-board">
               <div className="home-board__grid">
-                {tiles.map(({ placement, tile }) => {
+                {tiles.map(({ placement, tile }, index) => {
                   if (tile.kind !== "widget") {
                     return (
                       <HomeTile
+                        arrange={arrangeOf(index, [placement.size])}
                         emptySentence=""
                         id={placement.id}
                         key={placement.id}
@@ -179,15 +215,18 @@ export function HomeBoard(props: HomeBoardProps) {
                   }
                   const { widget } = tile;
                   const { read, view, glyph } = widget.declaration;
-                  const octantName =
-                    widget.section === "plugins" ? undefined : homeReadName(read, props.sources);
                   return (
                     <HomeTile
+                      arrange={arrangeOf(
+                        index,
+                        widget.declaration.sizes,
+                        read === "activity" ? props.arranging?.activitySource : undefined,
+                      )}
                       emptySentence={HOME_READ_EMPTY_SENTENCES[read]}
                       glyph={glyph}
                       id={placement.id}
                       key={placement.id}
-                      name={octantName ?? widget.displayName}
+                      name={homeWidgetName(widget, props.sources)}
                       view={view}
                       reading={readings.get(read) ?? LOADING}
                       seeAll={homeReadSeeAll(read, props.sources)}
@@ -196,6 +235,19 @@ export function HomeBoard(props: HomeBoardProps) {
                     />
                   );
                 })}
+                {props.arranging === undefined ? null : (
+                  <OctantButton
+                    className="home-tile home-board__add"
+                    data-size="small"
+                    onClick={props.arranging.onAdd}
+                    ref={props.arranging.addRef}
+                    type="button"
+                    variant="bare"
+                  >
+                    <Plus aria-hidden="true" size={16} />
+                    Add a widget
+                  </OctantButton>
+                )}
               </div>
             </section>
           </>
@@ -203,6 +255,83 @@ export function HomeBoard(props: HomeBoardProps) {
       }}
     </ReadingChain>
   );
+}
+
+/**
+ * Each tile's arrange controls while the board is arranged: moves by the
+ * grip's menu or a drag onto another tile's place, its sizes and Remove.
+ * After a Remove, focus goes to the tile that took its place (or the one
+ * before it, or Add), rather than falling to the page.
+ */
+function useTileArrange(
+  placements: HomeBoardPlacements,
+  arranging: HomeBoardArranging | undefined,
+): (
+  index: number,
+  sizes: ReadonlyArray<HomeWidgetSize>,
+  source?: HomeActivitySourceChoice,
+) => HomeTileArrange | undefined {
+  const [dragging, setDragging] = useState<string | undefined>(undefined);
+  const [target, setTarget] = useState<string | undefined>(undefined);
+  const focusAfterRemove = useRef<string | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    const next = focusAfterRemove.current;
+    if (next === undefined) return;
+    focusAfterRemove.current = undefined;
+    const into =
+      next === null
+        ? document.querySelector<HTMLElement>(".home-board__add")
+        : [...document.querySelectorAll<HTMLElement>(".home-tile[data-widget]")]
+            .find((tile) => tile.dataset.widget === next)
+            ?.querySelector<HTMLElement>("[data-home-tile-grip]");
+    into?.focus({ preventScroll: true });
+  }, [placements]);
+  if (arranging === undefined) return () => undefined;
+  const settle = () => {
+    setDragging(undefined);
+    setTarget(undefined);
+  };
+  return (index, sizes, source) => {
+    const placement = placements[index];
+    if (placement === undefined) return undefined;
+    const { id } = placement;
+    return {
+      sizes,
+      onResize: (size) => arranging.onResize(id, size),
+      onRemove: () => {
+        focusAfterRemove.current = placements[index + 1]?.id ?? placements[index - 1]?.id ?? null;
+        arranging.onRemove(id);
+      },
+      onMoveEarlier: index === 0 ? undefined : () => arranging.onMove(id, index - 1),
+      onMoveLater:
+        index === placements.length - 1 ? undefined : () => arranging.onMove(id, index + 1),
+      source,
+      drag: {
+        dragging: dragging === id,
+        target: target === id && dragging !== id,
+        onDragStart: (event: DragEvent<HTMLElement>) => {
+          setDragging(id);
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", id);
+        },
+        onDragOver: (event: DragEvent<HTMLElement>) => {
+          // Only a tile of this board is taken here; text or a file dragged
+          // over Home is not a move.
+          if (dragging === undefined) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          if (target !== id) setTarget(id);
+        },
+        onDrop: (event: DragEvent<HTMLElement>) => {
+          if (dragging === undefined) return;
+          event.preventDefault();
+          settle();
+          if (dragging !== id) arranging.onMove(dragging, index);
+        },
+        onDragEnd: settle,
+      },
+    };
+  };
 }
 
 function unavailable(sentence: string): HomeWidgetReading {

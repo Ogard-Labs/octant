@@ -33,6 +33,7 @@ import {
 import type { HomeListTone } from "../homeListModel";
 import { homeListMetaLine } from "../homeListModel";
 import { HomeTileSkeletonSlots } from "../HomeTileSkeleton";
+import { HomeTileArrangeEnd, HomeTileGrip, type HomeTileArrange } from "./HomeTileArrange";
 import {
   HOME_COUNT_CAPTIONS,
   holdRows,
@@ -47,7 +48,7 @@ import {
   type HomeWidgetReading,
 } from "./reading";
 
-const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent } = {
+export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent } = {
   request: BellRing,
   running: Activity,
   gauge: Gauge,
@@ -106,6 +107,12 @@ export interface HomeTileProps {
   /** The read's own sentence for a tile with nothing in it. */
   readonly emptySentence: string;
   readonly seeAll?: HomeTileAction | undefined;
+  /**
+   * Present while the person arranges the board: the head holds the grip,
+   * the sizes and Remove in place of See all, and what the tile holds stays
+   * in view but out of reach, so a press or a drag never opens a row.
+   */
+  readonly arrange?: HomeTileArrange | undefined;
 }
 
 /** How many facts a figures tile shows: two side by side in a Small tile, four in a Wide or Large one. */
@@ -166,6 +173,8 @@ export function HomeTile(props: HomeTileProps) {
   const state = tileState(props);
   const { reading } = props;
   const Glyph = props.glyph === undefined ? undefined : HEAD_GLYPHS[props.glyph];
+  const { arrange } = props;
+  const arrangeName = props.name ?? props.id;
   return (
     <section
       aria-busy={state === "loading" ? "true" : undefined}
@@ -174,8 +183,20 @@ export function HomeTile(props: HomeTileProps) {
       data-size={props.size}
       data-state={state}
       data-widget={props.id}
+      {...(arrange === undefined
+        ? {}
+        : {
+            draggable: true,
+            "data-dragging": arrange.drag.dragging ? "true" : undefined,
+            "data-drop-target": arrange.drag.target ? "true" : undefined,
+            onDragStart: arrange.drag.onDragStart,
+            onDragOver: arrange.drag.onDragOver,
+            onDrop: arrange.drag.onDrop,
+            onDragEnd: arrange.drag.onDragEnd,
+          })}
     >
       <header className="home-tile__head">
+        {arrange === undefined ? null : <HomeTileGrip arrange={arrange} name={arrangeName} />}
         {Glyph === undefined ? (
           <span aria-hidden="true" className="skeleton skeleton--still home-tile__bar-glyph" />
         ) : (
@@ -201,7 +222,9 @@ export function HomeTile(props: HomeTileProps) {
             ? String(reading.rows.length)
             : ""}
         </span>
-        {props.seeAll === undefined ? null : (
+        {arrange !== undefined ? (
+          <HomeTileArrangeEnd arrange={arrange} name={arrangeName} size={props.size} />
+        ) : props.seeAll === undefined ? null : (
           <OctantButton
             aria-label={`See all of ${props.name ?? "this widget"}`}
             className="home-tile__see-all window-no-drag"
@@ -214,7 +237,9 @@ export function HomeTile(props: HomeTileProps) {
           </OctantButton>
         )}
       </header>
-      <HomeTileBody {...props} state={state} />
+      <div className="home-tile__body" inert={arrange !== undefined}>
+        <HomeTileBody {...props} state={state} />
+      </div>
     </section>
   );
 }

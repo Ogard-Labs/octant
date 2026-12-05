@@ -800,4 +800,13 @@ describe("the ground behind a thread and Home", () => {
       /\.dock-tile \{[^}]*background: var\(--octant-pane-fill\);/,
     );
   });
+
+  it("floats Home's widget gallery in Environment's place as the same float", () => {
+    const components = flat(read("styles/components.css"));
+    const lists = components.match(/\.floating-environment, /g) ?? [];
+    expect(lists.length).toBeGreaterThanOrEqual(7);
+    expect(components.match(/\.floating-environment, \.home-gallery, /g) ?? []).toHaveLength(
+      lists.length,
+    );
+  });
 });

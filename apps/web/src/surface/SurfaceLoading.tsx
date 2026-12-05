@@ -86,6 +86,8 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
             </div>
             <div className="surface-header__actions">
               {props.timeframe ? <span className="home-page__timeframe" /> : null}
+              {/* Refresh's and Customize's places. */}
+              <span className="home-page__control" />
               <span className="home-page__control" />
             </div>
           </div>
