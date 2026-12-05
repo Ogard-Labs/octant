@@ -81,6 +81,7 @@ import {
 import { createThreadMessageQueueAttachments } from "../messageQueue/threadMessageQueueAttachments";
 import { createThreadMessageQueueRouteHandler } from "../messageQueue/threadMessageQueueRoutes";
 import { createThreadWakeupRouteHandler } from "../wakeups/threadWakeupRoutes";
+import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
@@ -790,6 +791,7 @@ export function wireWork(deps: WorkDependencies) {
         }),
         createRoutineTools({
           ...routineTurn,
+          scheduleMerge: scheduleMergeOnHost(threadWakeups),
           readPosture: readRoutinePosture,
           ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
           routines: {
@@ -2885,7 +2887,7 @@ export function wireWork(deps: WorkDependencies) {
           return false;
         }
       },
-      startTurn: async (threadId, prompt) => {
+      startTurn: async (threadId, prompt, submissionId, current) => {
         if (
           !enabledModes(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -2897,28 +2899,40 @@ export function wireWork(deps: WorkDependencies) {
         if (thread === undefined || thread.bindingRevisionId === undefined) {
           return { status: "refused", message: "The Work thread is unavailable." };
         }
-        if (workTurnService.isTurnActive(thread.id)) return { status: "busy" };
-        const requestId = randomUUID();
+        const requestId = submissionId ?? randomUUID();
+        if (
+          submissionId !== undefined &&
+          workTurnProjection.lookup(decodeWorkTurnRequestId(requestId))?.threadId === thread.id
+        ) {
+          return { status: "started", turnId: requestId };
+        }
+        if (workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id)) {
+          return { status: "busy" };
+        }
         return await wakeupTurnOutcome(
-          workTurnService.startHostTurn(ROUTINE_HOST_SCOPE_ID, {
-            kind: "start-work-thread-turn",
-            requestId: decodeWorkTurnRequestId(requestId),
-            threadId: thread.id,
-            turnId: decodeWorkTurnId(randomUUID()),
-            prompt,
-            authority: {
-              hostId: LOCAL_HOST_ID,
-              projectId: thread.projectId,
-              bindingRevisionId: thread.bindingRevisionId,
-              workingDirectory: thread.workingDirectory ?? ".",
-              ...(thread.workingFolderId === undefined
-                ? {}
-                : { workingFolderId: thread.workingFolderId }),
-              confinementPosture: "project-root-confined",
-              providerInstanceId: thread.providerInstanceId,
-              modelId: thread.modelId,
+          workTurnService.startHostTurn(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "start-work-thread-turn",
+              requestId: decodeWorkTurnRequestId(requestId),
+              threadId: thread.id,
+              turnId: decodeWorkTurnId(submissionId ?? randomUUID()),
+              prompt,
+              authority: {
+                hostId: LOCAL_HOST_ID,
+                projectId: thread.projectId,
+                bindingRevisionId: thread.bindingRevisionId,
+                workingDirectory: thread.workingDirectory ?? ".",
+                ...(thread.workingFolderId === undefined
+                  ? {}
+                  : { workingFolderId: thread.workingFolderId }),
+                confinementPosture: "project-root-confined",
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+              },
             },
-          }),
+            current === undefined ? undefined : { admissionCurrent: current },
+          ),
           requestId,
         );
       },

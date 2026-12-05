@@ -116,6 +116,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> & {
     | "coordinatorService"
     | "coordinatorWakes"
     | "routeCodeService"
+    | "pullRequestMergeObserver"
     | "codeThreadWakeupPort"
   > &
   Pick<ChatWiring, "chatAttemptsCutOffByRestart" | "chatService"> &
@@ -166,6 +167,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
       clock: () => new Date(),
       uuid: randomUUID,
       ports: { work: workThreadWakeupPort, code: codeThreadWakeupPort },
+      readPullRequest: deps.pullRequestMergeObserver.readPullRequest,
+      bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       limits: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();

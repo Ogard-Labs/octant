@@ -25,7 +25,10 @@ import {
   usageLimitFromReading,
 } from "@octant/domain";
 import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
-import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
+import {
+  physicalDirectoryIdentity,
+  threadWorkingDirectoryCurrent,
+} from "../threadWorkingDirectoryAuthority";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { rememberModelBinding } from "../browser/browserAppManagedTools";
@@ -113,6 +116,7 @@ import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPor
 import type { PullRequestCiPort } from "../code/pullRequestCiPort";
 import { CODE_THREAD_MOVED_TO_WORKTREE, decodeCodeThreadMovedToWorktree } from "@octant/contracts";
 import { createGhCommandPort } from "../code/ghPullRequestPort";
+import { createThreadPullRequestMergeObserver } from "../github/threadPullRequestMerge";
 import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
@@ -146,6 +150,7 @@ import { codeThreadTurns } from "../code/codeForkPoint";
 import { seedCodeForkHarnessSession } from "../harness/nativeHarnessFork";
 import {
   githubReadToolSetIfEffective,
+  isGithubIntegrationEffective,
   linearReadToolSetIfEffective,
 } from "../github/githubIntegrationEffective";
 import { TerminalBrowserGrantService } from "../code/terminalBrowserGrantService";
@@ -179,6 +184,7 @@ import type {
 } from "@octant/contracts";
 import { CoordinatorService } from "../coordinator/coordinatorService";
 import { createCoordinatorThreadDoneEvaluator } from "../coordinator/coordinatorDoneWhenEvidence";
+import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
@@ -203,6 +209,7 @@ import {
   clampTurnAccessPosture,
   browserTransferLimits,
   defaultShellSettings,
+  enabledModes,
   isNativeHarnessDriverKind,
   projectExtraFolderRoots,
   resolveWorktreeSettingsForProject,
@@ -613,6 +620,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "providerRuntimeRegistry"
     | "selectCodeConversation"
     | "codeSessionConversation"
+    | "workThreadProjection"
     | "threadWakeups"
     | "resolveThreadStrict"
   > & {
@@ -3078,6 +3086,16 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             pullRequestExtendedPort === undefined
               ? { result: { error: "pull-request-unavailable" }, isError: true }
               : pullRequestExtendedPort.listLinked(input, signal),
+          watchExtended: async (input, signal) =>
+            pullRequestExtendedPort?.watchExtended?.(input, signal) ?? {
+              result: { error: "pull-request-watch-unavailable" },
+              isError: true,
+            },
+          unwatchExtended: async (input, signal) =>
+            pullRequestExtendedPort?.unwatchExtended?.(input, signal) ?? {
+              result: { error: "pull-request-watch-unavailable" },
+              isError: true,
+            },
           readGuide: async (input, signal) =>
             pullRequestExtendedPort?.readGuide === undefined
               ? { result: { error: "pull-request-guide-unavailable" }, isError: true }
@@ -3425,6 +3443,35 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const doneWhenSignal = () =>
       AbortSignal.any([coordinatorDoneWhenAbort.signal, AbortSignal.timeout(15_000)]);
     const doneWhenProbePath = decodeCodeRelativePath("package.json");
+    const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
+      enabled: (mode) =>
+        !projectPullRequestService.connectionRevoked() &&
+        isGithubIntegrationEffective(githubExtensionSnapshot.read()) &&
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          mode,
+        ),
+      readWork: (id) => deps.workThreadProjection.read(id),
+      readCode: (id) => persistence.readCodeThread(id),
+      readProject: (id) => persistence.readProject(id),
+      folderIdentity: physicalDirectoryIdentity,
+      checkoutRoot: async (thread, signal) => {
+        const checkout = persistence.readCodeCheckout(thread.checkoutId);
+        if (
+          !checkout ||
+          checkout.repositoryId !== thread.repositoryId ||
+          checkout.availability !== "available" ||
+          checkout.kind === "plain-folder" ||
+          checkout.kind === "remote-root"
+        )
+          return undefined;
+        return (
+          await roots.resolve(ROUTINE_HOST_SCOPE_ID, thread, checkout, doneWhenProbePath, signal)
+        )?.rootPath;
+      },
+      remotes: (root, signal) => gitObservationPort.observeRemotes(root, signal),
+      forge: pullRequestSwitchForge,
+      signal: doneWhenSignal,
+    });
     const isCoordinatorDoneWhenThreadDone = createCoordinatorThreadDoneEvaluator({
       readThread: (threadId) => persistence.readCodeThread(threadId),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
@@ -3781,9 +3828,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       threadId: string,
       prompt: string,
       origin: "host" | "runtime",
-      hook?: {
-        readonly round: number;
-        readonly current: (followingOperationId?: string) => boolean;
+      continuation?: {
+        readonly round?: number;
+        readonly submissionId?: string;
+        readonly current?: (followingOperationId?: string) => boolean;
       },
     ): Promise<
       | { readonly status: "started"; readonly turnId: string }
@@ -3799,6 +3847,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       ) {
         return { status: "refused", message: "Code turns are unavailable on this host." };
       }
+      const priorId = continuation?.submissionId;
+      if (
+        priorId !== undefined &&
+        persistence
+          .readCodeRuntimeWorks(id)
+          .some(({ work }) => String(work.id) === priorId && work.kind === "provider-turn")
+      ) {
+        return { status: "started", turnId: priorId };
+      }
       const state = codeSiblingThreadState(thread, {
         runtimeWorks: (candidate) => persistence.readCodeRuntimeWorks(candidate),
         turnAwaitsPerson: (candidate) =>
@@ -3806,11 +3863,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           threadAwaitsHarnessApproval(String(candidate)),
         decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
       }).state;
-      if (state !== "idle" || hook?.current() === false) return { status: "busy" };
+      if (state !== "idle" || continuation?.current?.() === false) return { status: "busy" };
       const staged = await baseRouteCodeService.stageEvidence(ROUTINE_HOST_SCOPE_ID, id, prompt);
-      if (hook?.current() === false) return { status: "busy" };
-      const operationId = randomUUID();
-      if (hook !== undefined) projectHookRounds.set(operationId, hook.round);
+      if (continuation?.current?.() === false) return { status: "busy" };
+      const operationId = priorId ?? randomUUID();
+      if (continuation?.round !== undefined) projectHookRounds.set(operationId, continuation.round);
       // The runtime's own turn attaches to what its kept session already
       // runs. The runtime reads the mark once, when it launches the turn.
       if (origin === "runtime") runtimeStartedCodeTurns.add(operationId);
@@ -3826,7 +3883,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             sessionId: decodeProviderSessionId(randomUUID()),
             prompt: staged,
           },
-          hook === undefined ? undefined : { admissionCurrent: () => hook.current(operationId) },
+          continuation?.current === undefined
+            ? undefined
+            : { admissionCurrent: () => continuation.current?.(operationId) === true },
         );
       } catch (error) {
         projectHookRounds.delete(operationId);
@@ -3857,7 +3916,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           return false;
         }
       },
-      startTurn: (threadId, prompt) => startHostCodeTurn(threadId, prompt, "host"),
+      startTurn: (threadId, prompt, submissionId, current) =>
+        startHostCodeTurn(threadId, prompt, "host", {
+          ...(submissionId === undefined ? {} : { submissionId }),
+          ...(current === undefined ? {} : { current }),
+        }),
     };
     // The runtime's own turn runs at the thread's level as the host, like a
     // wake-up's; its prompt is never sent, it records why the turn exists.
@@ -4183,6 +4246,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
       },
       guides: () => pullRequestGuideService,
+      mergeWatch: {
+        resolveRepository: (thread) =>
+          pullRequestMergeObserver.resolveRepository("code", thread.id),
+        schedule: scheduleMergeOnHost(threadWakeups),
+      },
       watchPullRequest: (input) => pullRequestSwitchService.watch(input),
       unwatchPullRequest: (input) => pullRequestSwitchService.unwatch(input),
     });
@@ -4669,6 +4737,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       coordinatorService,
       coordinatorWakes,
       codeThreadWakeupPort,
+      pullRequestMergeObserver,
       pullRequestReviewers,
       pullRequestReviewRoutes,
       pullRequestReviewService,

@@ -8,6 +8,7 @@ import {
   MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES,
   MAX_AUTOMATION_TASK_PROMPT_LENGTH,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
+  MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
   ROUTINES_TOOL_NAME,
   type AutomationCommand,
   type AutomationCommandResult,
@@ -38,6 +39,7 @@ import type { AutomationEventSourcePreparation } from "./automationEventSources"
 import { AutomationEventStoreError, type AutomationEventStore } from "./automationEventStore";
 import type { AutomationFileSourcePreparation } from "./automationFileSourceAuthority";
 import type { AutomationProjection } from "./automationProjection";
+import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
 import type { RoutineProposalService } from "./routineProposalService";
 
 const LIST_LIMIT = 50;
@@ -46,46 +48,62 @@ const MAX_REASON_LENGTH = 500;
 /** A run's version moves while it runs; a report retries a racing append this many times. */
 const REPORT_ATTEMPTS = 3;
 
-export const routinesDefinition: ProviderToolDefinition = {
-  name: ROUTINES_TOOL_NAME,
-  description: [
-    "See this Project's routines and runs, pause, resume, update, delete/archive, or run one now, or report how a routine's run went.",
-    'operation "help" explains each operation and its limits. Creating a new routine is octant_propose_routine.',
-  ].join(" "),
-  inputSchema: {
-    type: "object",
-    properties: {
-      operation: {
-        type: "string",
-        enum: [
-          "help",
-          "list",
-          "get",
-          "pause",
-          "resume",
-          "update",
-          "archive",
-          "delete",
-          "run-now",
-          "report-result",
-        ],
+function routineToolDefinition(work: boolean): ProviderToolDefinition {
+  return {
+    name: ROUTINES_TOOL_NAME,
+    description: [
+      "Inspect and manage Project routines and runs, or report a result.",
+      ...(work ? ["watch-merge resumes this thread once after a PR merges."] : []),
+      "Use help for operations or octant_propose_routine for creation.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        operation: {
+          type: "string",
+          enum: [
+            "help",
+            "list",
+            "get",
+            "pause",
+            "resume",
+            "update",
+            "archive",
+            "delete",
+            "run-now",
+            "report-result",
+            ...(work ? ["watch-merge"] : []),
+          ],
+        },
+        ...(work
+          ? {
+              repository: {
+                type: "string",
+                description: "GitHub owner/name.",
+              },
+              number: { type: "integer", minimum: 1 },
+              base: { type: "string", description: "Required merge branch." },
+            }
+          : {}),
+        routineId: { type: "string" },
+        name: { type: "string" },
+        prompt: { type: "string" },
+        enabled: { type: "boolean" },
+        everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
+        reason: { type: "string", maxLength: MAX_REASON_LENGTH },
+        outcome: {
+          type: "string",
+          enum: ["succeeded", "nothing-to-do", "needs-attention", "failed"],
+        },
+        summary: { type: "string", maxLength: MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES },
       },
-      routineId: { type: "string" },
-      name: { type: "string" },
-      prompt: { type: "string" },
-      enabled: { type: "boolean" },
-      everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
-      reason: { type: "string", maxLength: MAX_REASON_LENGTH },
-      outcome: {
-        type: "string",
-        enum: ["succeeded", "nothing-to-do", "needs-attention", "failed"],
-      },
-      summary: { type: "string", maxLength: MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES },
+      required: ["operation"],
+      additionalProperties: false,
     },
-    required: ["operation"],
-    additionalProperties: false,
-  },
-};
+  };
+}
+export const routinesDefinition = routineToolDefinition(false);
+export const workRoutinesDefinition = routineToolDefinition(true);
 
 const HELP = [
   "list: this Project's routines of this thread's kind, each with its schedule, state, latest run, and whether it is this thread's own (proposedHere, startedThisThread, runningThisTurn).",
@@ -456,6 +474,7 @@ export function createRoutineTools(input: {
   /** The run the dispatcher started this turn for; absent for every other turn. */
   readonly routineRun?: AutomationRunReference;
   readonly routines: RoutineToolPorts;
+  readonly scheduleMerge?: SchedulePullRequestMerge;
   /** Marks the thread before a read's routines and runs reach the model. */
   readonly recordExternalContentIngestion: (
     input: RecordExternalContentIngestionInput,
@@ -497,13 +516,73 @@ export function createRoutineTools(input: {
   };
 
   const set: AppManagedToolSet = {
-    definitions: [routinesDefinition],
+    definitions: [mode === "work" ? workRoutinesDefinition : routinesDefinition],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
       const fields = parseFields(inputJson);
       if (fields === undefined)
         return refused("invalid-input", "The tool input must be a JSON object.");
       switch (fields.get("operation")) {
+        case "watch-merge": {
+          if (mode !== "work" || input.scheduleMerge === undefined) {
+            return refused("unsupported", "This Work thread cannot watch a pull request.");
+          }
+          if (input.isAutomationOrigin)
+            return refused(
+              "automation-recursion",
+              "A host-started turn cannot start another watch.",
+            );
+          const posture = input.readPosture?.();
+          if (posture === "plan" || posture === undefined)
+            return refused("thread-unavailable", "This thread cannot schedule a follow-up now.");
+          const repository = text(fields, "repository");
+          const number = fields.get("number");
+          const prompt = text(fields, "prompt");
+          const baseBranch = text(fields, "base");
+          if (
+            !repository ||
+            typeof number !== "number" ||
+            !Number.isSafeInteger(number) ||
+            number <= 0 ||
+            !prompt ||
+            prompt.length > MAX_THREAD_WAKEUP_PROMPT_CHARACTERS ||
+            (fields.has("base") && !baseBranch)
+          ) {
+            return refused(
+              "invalid-input",
+              "watch-merge needs repository (owner/name), a positive PR number, the prompt to resume, and an optional base branch.",
+            );
+          }
+          if (posture !== "full-access") {
+            const summary = `Resume this thread when ${repository}#${number} merges${baseBranch ? ` into ${baseBranch}` : ""}?\n${prompt}`;
+            if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
+              return refused(
+                "approval-too-large",
+                "Shorten the follow-up so it fits in the confirmation.",
+              );
+            }
+            const answer = await input.routines.management?.askConfirm?.(summary, signal);
+            if (answer !== "approved")
+              return refused("watch-not-approved", "This follow-up needs the person's approval.");
+            const current = input.readPosture?.();
+            if (signal?.aborted || current === undefined || current === "plan") {
+              return refused("tool-interrupted", "The turn can no longer schedule a follow-up.");
+            }
+          }
+          const outcome = await input.scheduleMerge({
+            mode,
+            threadId: input.thread.id,
+            current: () => input.readPosture?.() === posture,
+            repository,
+            number,
+            prompt,
+            ...(baseBranch ? { baseBranch } : {}),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return outcome.status === "scheduled"
+            ? { result: { status: "watching", repository, number, wakeupId: outcome.wakeup.id } }
+            : refused("pull-request-merge-follow-up-refused", outcome.reason);
+        }
         case "list": {
           const page = projection.listSummaries({
             hostId: input.routines.hostId,
@@ -809,7 +888,13 @@ export function createRoutineTools(input: {
       return operation === "list" || operation === "get";
     },
   });
-  return withToolFamilyHelp(marked, { [ROUTINES_TOOL_NAME]: HELP });
+  return withToolFamilyHelp(marked, {
+    [ROUTINES_TOOL_NAME]:
+      mode === "work"
+        ? HELP +
+          "\nwatch-merge {repository, number, prompt, base?}: wait for the named Project PR to merge, then resume this thread once with the given prompt. Watchers can be stopped from this thread’s waiting details."
+        : HELP,
+  });
 }
 
 function reportResult(

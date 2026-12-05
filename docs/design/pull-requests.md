@@ -81,6 +81,15 @@ hold for every action in it:
   `unauthorized` when the switch is off or the thread is marked, and it accepts a
   `full-access` claim only from a thread that is at Full access. Plan refuses
   every post.
+- **Continuing work after a merge.** On the person's request, the Code tool
+  accepts `watch` with `until: "merged"`, a continuation in `prompt`, and
+  optionally a PR number and target `base`. The PR can belong to another
+  thread in the connected Project repository. The host-owned
+  [one-shot follow-up](routines.md#wake-ups-a-threads-agent-schedules)
+  starts the requesting thread once on the confirmed merge. The Work tool
+  offers the same condition through `octant_routines` with `watch-merge`
+  and an explicit repository and PR number. Reading a PR alone remains
+  passive. Neither a watch nor its continuation grants authority to merge.
 - **Watching its own pull request.** The tool's `watch` lets the host wake the
   thread when its pull request changes, instead of the agent polling; it is
   not a forge change, and `unwatch` ends it. The host resolves the thread's own

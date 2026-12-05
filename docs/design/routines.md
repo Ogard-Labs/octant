@@ -623,6 +623,26 @@ yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
 
 ## Wake-ups a thread's agent schedules
 
+A Work or Code thread can also ask the host to resume it once when a named
+pull request merges (maintainer request, 2026-12-05). The request includes
+the continuation and may specify the target branch. The host records it
+before acknowledging it, releases the current turn, and checks GitHub while
+the thread waits. The waiting row shows the repository, PR and condition.
+Details shows the instruction, and Stop cancels that wait. This is available
+without creating a bot.
+
+The host checks the forge's PR identity, merge commit and optional target
+branch, including for a PR that already merged. On restart it resumes
+observing through the originating thread's authorized Project. A busy thread
+waits for admission. A stopped watch, closed-unmerged PR, different target
+branch, closed thread or changed binding cannot start the follow-up. An
+unreachable forge leaves the watch pending. A satisfied watch uses one durable
+submission ID across retries and resumes the same thread at its current access
+level. The turn receives the merge revision and original instruction. Any
+checkout update, build, or assessment uses the thread's ordinary tools and
+their admission rules. See [Git and pull requests](pull-requests.md#git-and-pull-requests)
+for the Code tool.
+
 **Wake-ups a thread's agent schedules.** A provider runtime that can wake
 its model later (Claude Code's `ScheduleWakeup` and `CronCreate`) keeps no
 schedule of its own in Octant: its driver hands each wake-up to the host

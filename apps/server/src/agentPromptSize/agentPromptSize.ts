@@ -42,7 +42,7 @@ import {
   chatRoutineProposalDefinition,
   routineProposalDefinition,
 } from "../automation/routineProposalTools";
-import { routinesDefinition } from "../automation/routineTools";
+import { routinesDefinition, workRoutinesDefinition } from "../automation/routineTools";
 import { delegatedBrowserToolDefinition } from "../browser/browserDelegatedChildren";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import {
@@ -333,7 +333,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         threadsToolDefinition(["list", "read", "wait", "send", "acknowledge", "receipts", "help"]),
         sideTaskDefinition(false, false),
         routineProposalDefinition,
-        routinesDefinition,
+        workRoutinesDefinition,
         REPORT_FINISHED_TOOL_DEFINITION,
         terminalDefinition,
       ];

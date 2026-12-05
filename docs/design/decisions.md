@@ -1447,6 +1447,8 @@ A wake-up a thread's agent asks for (Claude Code's `ScheduleWakeup` and `CronCre
 - Cancel and Run now are the person's, from a local window or a host-person-paired device, inside the thread's unified waiting row and Details rather than a separate wake-up row (maintainer decision, 2026-11-26). Bounds follow [Octant's own limits](#octants-own-limits-become-settings).
 - Work and Code outside Plan only; Chat is never offered the tools.
 
+- A Work or Code thread may arm a one-shot follow-up on a named PR in its connected Project, optionally for a target branch (maintainer request, 2026-12-05). The host resumes that thread once with the observed merge commit and original instruction. Waiting shows the condition, Details and Stop. Restart and busy threads preserve the wait. Revocation, changed binding, closure without merge and wrong-base merges cannot start the follow-up.
+
 Status: Built. Since: 2026-11-14. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#wake-ups-a-threads-agent-schedules) and [Provider runtimes: Wake-ups the model schedules](provider-runtimes.md#wake-ups-the-model-schedules).
 
 ## Transcript records

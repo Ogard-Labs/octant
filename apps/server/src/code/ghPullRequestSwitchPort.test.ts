@@ -14,6 +14,47 @@ function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
 }
 
 describe("forge switch port", () => {
+  it("reads the merged revision, target branch and stable identity for a thread waiting on a merge", async () => {
+    const facts = {
+      number: request.number,
+      url: "https://github.com/octant/octant/pull/12",
+      id: "PR_abc",
+      state: "MERGED",
+      baseRefName: "main",
+      mergeCommit: { oid: "a".repeat(40) },
+    };
+    const { run, port: forge } = port(() => ({ exitCode: 0, stdout: JSON.stringify(facts) }));
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toEqual({
+      status: "merged",
+      pullRequestId: facts.id,
+      baseBranch: "main",
+      mergeCommit: facts.mergeCommit.oid,
+    });
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "pr",
+      "view",
+      "12",
+      "--repo",
+      "github.com/octant/octant",
+      "--json",
+      "number,url,id,state,baseRefName,mergeCommit",
+    ]);
+    facts.state = "CLOSED";
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toMatchObject({
+      status: "closed",
+    });
+    facts.state = "MERGED";
+    facts.mergeCommit.oid = "";
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toMatchObject({
+      status: "unavailable",
+    });
+    facts.state = "OPEN";
+    facts.url = "https://github.com/somewhere/else/pull/12";
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toMatchObject({
+      status: "unavailable",
+    });
+  });
+
   it("asks the forge for auto-merge pinned to the seen head, never a direct merge", async () => {
     const { run, port: forge } = port(() => ({ exitCode: 0, stdout: "" }));
     const result = await forge.enableAutoMerge(

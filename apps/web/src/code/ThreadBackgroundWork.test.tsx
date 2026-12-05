@@ -428,6 +428,57 @@ function unifiedWaits(over: Record<string, unknown> = {}): ThreadWaits {
 }
 
 describe("the unified waiting row", () => {
+  it("shows the pull request and lets the person stop its merge continuation", async () => {
+    const user = userEvent.setup();
+    const prompt = "Pull main and repeat the assessment.";
+    const wakeupId = "11111111-1111-4111-8111-111111111111";
+    const condition = "When octant/example#42 merges into main";
+    const client: UnifiedThreadWaitsClient = {
+      read: vi.fn(async () =>
+        unifiedWaits({
+          wakeups: [
+            {
+              id: wakeupId,
+              threadId,
+              mode: "work",
+              providerToolName: "octant_routines",
+              prompt,
+              humanSchedule: condition,
+              status: "pending",
+              createdAt: "2026-12-05T09:00:00.000Z",
+              nextFireAt: "2026-12-05T09:01:00.000Z",
+              schedule: {
+                kind: "pull-request-merged",
+                repository: "octant/example",
+                number: 42,
+                pullRequestId: "PR_example",
+                bindingKey: "project-binding",
+                baseBranch: "main",
+              },
+            },
+          ],
+        }),
+      ),
+      execute: vi.fn(async () => ({ kind: "thread-wait-updated" as const, changed: true })),
+    };
+    render(
+      <ThreadBackgroundWork
+        threadId={threadId}
+        unified={{ mode: "work", client, turnRunning: false, resting: false }}
+      />,
+    );
+    const region = await screen.findByRole("region", { name: "Background work" });
+    expect(within(region).getByText(condition)).toBeTruthy();
+    await user.click(within(region).getByRole("button", { name: "Show background work details" }));
+    const dialog = await screen.findByRole("dialog", { name: "Background work" });
+    expect(within(dialog).getByText(condition)).toBeTruthy();
+    expect(within(dialog).getByText(prompt)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: /^Stop merge watch/ }));
+    expect(client.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "cancel-wakeup", wakeupId }),
+    );
+  });
+
   it("reads one waiting line for an idle thread with a working agent and a wake-up, and tells the composer", async () => {
     const reported: Array<boolean> = [];
     const client: UnifiedThreadWaitsClient = {

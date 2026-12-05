@@ -34,30 +34,24 @@ function isWithin(root: string, candidate: string): boolean {
   return pathFromRoot === "" || (pathFromRoot !== ".." && !pathFromRoot.startsWith("../"));
 }
 
-/** A selected physical directory cannot become a different folder while a turn runs. */
-export function threadWorkingDirectoryCurrent(root: string, directory: string): () => boolean {
-  const identity = (path: string) => {
+export function physicalDirectoryIdentity(path: string): string | undefined {
+  try {
     if (realpathSync.native(path) !== path) return undefined;
     const facts = statSync(path, { bigint: true });
     return facts.isDirectory() ? `${facts.dev}:${facts.ino}` : undefined;
-  };
-  try {
-    const rootIdentity = identity(root);
-    const directoryIdentity = identity(directory);
-    return () => {
-      try {
-        return (
-          rootIdentity !== undefined &&
-          directoryIdentity !== undefined &&
-          identity(root) === rootIdentity &&
-          identity(directory) === directoryIdentity &&
-          isWithin(root, directory)
-        );
-      } catch {
-        return false;
-      }
-    };
   } catch {
-    return () => false;
+    return undefined;
   }
+}
+
+/** A selected physical directory cannot become a different folder while a turn runs. */
+export function threadWorkingDirectoryCurrent(root: string, directory: string): () => boolean {
+  const rootIdentity = physicalDirectoryIdentity(root);
+  const directoryIdentity = physicalDirectoryIdentity(directory);
+  return () =>
+    rootIdentity !== undefined &&
+    directoryIdentity !== undefined &&
+    physicalDirectoryIdentity(root) === rootIdentity &&
+    physicalDirectoryIdentity(directory) === directoryIdentity &&
+    isWithin(root, directory);
 }

@@ -26,13 +26,7 @@ import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ThreadSessionClient } from "./codeSessionClient";
 import type { ThreadWaitClient, UnifiedThreadWaitsClient } from "./threadWaitClient";
-import {
-  firstLineText,
-  waitKey,
-  waitLabel,
-  waitRepository,
-  wakeupFireTime,
-} from "./threadWaitCopy";
+import { firstLineText, waitKey, waitLabel, waitRepository, wakeupLabel } from "./threadWaitCopy";
 import "./thread-background-work.css";
 
 const ThreadBackgroundWorkDetails = lazy(() =>
@@ -437,9 +431,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
               ))}
               {shownWakeups.map((wakeup) => (
                 <li key={`wakeup:${String(wakeup.id)}`} title={wakeup.prompt}>
-                  {wakeup.status === "missed"
-                    ? `Missed ${wakeupFireTime(wakeup.nextFireAt)}`
-                    : `Wakes ${wakeupFireTime(wakeup.nextFireAt)}`}
+                  {wakeupLabel(wakeup)}
                 </li>
               ))}
               {shownSubagents.map((agent) => (
@@ -493,10 +485,14 @@ export function ThreadBackgroundWork<Id extends string>(props: {
                 variant="bare"
                 className="thread-background-work__action"
                 disabled={stopping !== undefined}
-                aria-label={`Cancel the wake-up: ${onlyPendingWakeup.prompt}`}
+                aria-label={
+                  onlyPendingWakeup.schedule.kind === "pull-request-merged"
+                    ? `Stop merge watch: ${onlyPendingWakeup.humanSchedule}`
+                    : `Cancel the wake-up: ${onlyPendingWakeup.prompt}`
+                }
                 onClick={() => cancelWakeup(onlyPendingWakeup)}
               >
-                Cancel
+                {onlyPendingWakeup.schedule.kind === "pull-request-merged" ? "Stop" : "Cancel"}
               </OctantButton>
             ) : onlyStoppableAgent !== undefined ? (
               <OctantButton
