@@ -62,8 +62,12 @@ export interface SidePanelTabBarProps {
   readonly activeTabId: string | undefined;
   readonly onSelect: (tabId: string) => void;
   readonly onClose: (tabId: string) => void;
-  /** Takes a tab next to another tab of the bar, before or after it. */
-  readonly onMove: (tabId: string, neighbourId: string, after: boolean) => void;
+  /**
+   * Takes a dragged tab next to another tab of the bar, before or after it.
+   * Without it no tab drags: the narrow window's sheet moves tabs only from
+   * their menus.
+   */
+  readonly onMove?: (tabId: string, neighbourId: string, after: boolean) => void;
   /** What a tab's context menu offers, in order; empty means no menu. */
   readonly menuFor: (tabId: string) => ReadonlyArray<OctantMenuItemModel>;
   readonly onMenu: (tabId: string, value: string) => void;
@@ -89,9 +93,9 @@ const ADD_KEYS: Readonly<Partial<Record<RightUtilityDockSurfaceId, string>>> = {
  * The side panel's one bar: every open tool is a tab (each Browser page and
  * each Terminal its own), and the + at its end lists every tool. It is the
  * panel's top row, on the thread header's line. The tabs are a tablist whose
- * arrows, Home and End move between tabs; a tab is dragged to another place,
- * and its context menu (the menu key or Shift+F10 from the keyboard) offers
- * the same moves.
+ * arrows, Home and End move between tabs; a tab is dragged to another place
+ * (outside the narrow window's sheet), and its context menu (the menu key or
+ * Shift+F10 from the keyboard) offers the same moves.
  */
 export function SidePanelTabBar(props: SidePanelTabBarProps) {
   const strip = useRef<HTMLDivElement>(null);
@@ -122,7 +126,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
     const after = event.clientX > box.left + box.width / 2;
-    if (tabId !== dragged) props.onMove(dragged, tabId, after);
+    if (tabId !== dragged) props.onMove?.(dragged, tabId, after);
     setDragged(undefined);
     setDrop(undefined);
   }
@@ -138,6 +142,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
       >
         {props.tabs.map((tab) => (
           <SidePanelTab
+            draggable={props.onMove !== undefined}
             dropSide={
               drop?.tabId === tab.id && dragged !== tab.id
                 ? drop.after
@@ -155,6 +160,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
             }}
             onDragOver={(event) => dragOver(event, tab.id)}
             onDragStart={(event) => {
+              if (props.onMove === undefined) return;
               event.dataTransfer.effectAllowed = "move";
               event.dataTransfer.setData("text/plain", tab.label);
               setDragged(tab.id);
@@ -178,6 +184,7 @@ function SidePanelTab(props: {
   readonly selected: boolean;
   readonly roving: boolean;
   readonly menu: ReadonlyArray<OctantMenuItemModel>;
+  readonly draggable: boolean;
   readonly dropSide: "before" | "after" | undefined;
   readonly onSelect: () => void;
   readonly onClose: () => void;
@@ -216,7 +223,7 @@ function SidePanelTab(props: {
         className="content-tab panel-tab side-panel-tab window-no-drag"
         data-drop={props.dropSide}
         data-side-panel-tab={entry.surface}
-        draggable
+        draggable={props.draggable}
         onAuxClick={(event: MouseEvent<HTMLElement>) => {
           if (event.button !== 1) return;
           event.preventDefault();
@@ -313,14 +320,17 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
         <OctantMenuPositioner align="end">
           <OctantMenuPopup
             aria-label={label}
-            onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+            onKeyDown={(event) => {
               if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
               const key = event.key.toUpperCase();
               const tool = props.tools.find((candidate) => ADD_KEYS[candidate.id] === key);
               if (tool === undefined) return;
-              // The letter is the tool's, not the menu's type-to-find.
+              // The letter is the tool's, not the menu's type-to-find. The
+              // menu's own handler runs after this one on the same element, so
+              // stopping the event did not stop it: T moved to the first item
+              // starting with T even where Terminal could not open.
               event.preventDefault();
-              event.stopPropagation();
+              event.preventBaseUIHandler();
               choose(tool);
             }}
           >

@@ -157,10 +157,10 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
             sizeOf={() => (stacked ? size.height : size.width)}
           />
         ) : null}
-        {/* A native page is a window-level view that swallows the pointer over
-            it, so a line dragged across the Browser stopped following the
-            pointer. This shield is in the renderer's overlay selector, which
-            takes the native page out of the window for the length of the drag. */}
+        {/* Keeps the pointer on the panel while the line between the sides is
+            held. It is not in the renderer's overlay selector, so a native
+            Browser page stays in the window and follows the line, its own
+            bounds holding it clear of the pointer (see the rule in dock.css). */}
         {dragging ? <div aria-hidden="true" className="dock-tiles__resize-shield" /> : null}
       </div>
     </div>

@@ -4253,15 +4253,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       });
     },
     /**
-     * A small picture of the page for the owning window's own minimised
-     * Browser card, or nothing when the page has not committed a document or
-     * a picture was taken too recently.
+     * A picture of the page for the owning window to draw in the page's place
+     * while a menu or dialog over it holds the live page out of the window, or
+     * nothing when the page has not committed a document or a picture was
+     * taken too recently.
      *
      * Unlike `peek`, this skips the credential-field check: on a news front
      * page that check almost always withholds the picture (hidden token inputs,
-     * dozens of ad frames it cannot read), which left the card an empty box.
-     * The picture is display-only: it goes to the window that already shows
-     * this page to this person and is never part of an observation.
+     * dozens of ad frames it cannot read), which left an empty box where the
+     * page had been. The picture is display-only: it goes to the window that
+     * already shows this page to this person and is never part of an
+     * observation.
      */
     previewPicture: async (
       contextId: BrowserContextId | string,
@@ -7028,11 +7030,12 @@ const OBSERVATION_PICTURE: PictureSize = {
 };
 
 /**
- * The minimised Browser card's picture. The card is under 300px wide, so a
- * 640px frame stays sharp on a Retina screen without sending a full page.
+ * The picture drawn in the page's place while a menu or dialog holds the page
+ * out of the window. It stands in only for that moment, under the menu, so a
+ * 640px frame keeps the page recognisable without sending a full page each time.
  */
 const PREVIEW_PICTURE: PictureSize = { widths: [640, 480, 320], maxDataUrl: 96 * 1_024 };
-/** The card polls; a picture more often than this would cost the page for nothing. */
+/** The window asks again as overlays come and go; more often than this costs the page for nothing. */
 const PREVIEW_INTERVAL_MS = 2_000;
 
 function jpegDataUrl(bytes: Uint8Array | string): string {

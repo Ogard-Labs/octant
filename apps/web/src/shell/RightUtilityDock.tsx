@@ -70,9 +70,11 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   // panel: the handle sizes the tools, which are all the panel holds.
   const surfaces = props.tabs.map((tab) => ("surface" in tab ? tab.surface : tab).id);
   // Only the card is open: the panel has no column, no handle and no width,
-  // and draws nothing of its own.
+  // and draws nothing of its own, until its toggle asks for it. The stylesheet
+  // hides a dock marked card-only, so a shown panel must never carry the mark.
   const cardOnly =
     !props.isNarrow &&
+    props.panel.asked !== true &&
     surfaces.includes("environment") &&
     surfaces.every((surface) => surface === "environment");
   // Fixed tools never resize, so their column draws no handle.
@@ -205,7 +207,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
 
   return (
     <aside
-      aria-label="Right Utility Dock"
+      aria-label="Side panel"
       className="right-utility-dock"
       data-dock-card-only={cardOnly ? "true" : undefined}
       id="right-utility-dock"

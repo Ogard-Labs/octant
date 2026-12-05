@@ -296,7 +296,12 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         menuFor={menuFor}
         onClose={closeTab}
         onMenu={runMenu}
-        onMove={(tabId, neighbourId, after) => moveNextTo(tabId, neighbourId, after)}
+        {...(narrow
+          ? {}
+          : {
+              onMove: (tabId: string, neighbourId: string, after: boolean) =>
+                moveNextTo(tabId, neighbourId, after),
+            })}
         onSelect={props.onSelectSurface}
         tabs={barTabs.map((tab) => {
           const surface = surfaceOf(tab);

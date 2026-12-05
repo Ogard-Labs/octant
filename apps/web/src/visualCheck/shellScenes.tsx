@@ -115,6 +115,8 @@ interface ShellWindow {
   readonly search?: boolean;
   /** The side panel is hidden from the thread's header, its tabs kept. */
   readonly panelHidden?: boolean;
+  /** The thread's side panel toggle asked for the panel beside Environment's card alone. */
+  readonly panelAsked?: boolean;
 }
 
 /*
@@ -255,6 +257,18 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     dock: "tabs",
     projectAction: false,
     panelHidden: true,
+  },
+  {
+    // Only Environment's card is open and the thread's toggle asked for the
+    // side panel: the panel stands beside the card with its bar and its +,
+    // over the overview, and the toggle reads "Hide side panel".
+    id: "shell-panel-asked",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    panelAsked: true,
   },
 ];
 
@@ -470,7 +484,7 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       environmentSection: true,
     }),
-    sidePanelShown: dockOnScreen && toolsShown,
+    sidePanelShown: dockOnScreen && (toolsShown || props.window.panelAsked === true),
     bottomPanelShown: false,
     onMenuAction: noop,
     onPress: noop,
@@ -674,6 +688,7 @@ function ShellWindowScene(props: {
                   tabs={tabs}
                   panel={{
                     ...(dock.split === undefined ? {} : { split: dock.split }),
+                    ...(props.window.panelAsked === true ? { asked: true } : {}),
                     narrow: false,
                     onMoveTab: noop,
                     onShowBeside: noop,

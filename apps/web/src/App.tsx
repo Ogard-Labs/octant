@@ -1561,11 +1561,13 @@ function LaunchedShell(
   // Set when the last open tool is closed: the empty dock then stays away
   // until the dock toggle asks for it.
   const [emptyDockDismissed, setEmptyDockDismissed] = useState(false);
-  // Set when the side panel's toggle asks for the panel while only
-  // Environment's card is open: the panel then draws its bar and its + beside
-  // the card. Without it the card alone kept the toggle reading "Hide side
-  // panel" over a panel that was not drawn.
-  const [emptyPanelAsked, setEmptyPanelAsked] = useState(false);
+  // The thread whose side panel toggle asked for the panel ("" for the dock
+  // with no thread): beside Environment's card alone the panel then draws its
+  // bar and its +, and a Chat thread with no tools shows it. Without it the
+  // card alone kept the toggle reading "Hide side panel" over a panel that was
+  // not drawn. It names one thread because one flag for the window opened an
+  // empty panel beside a thread that never asked.
+  const [panelAskedIn, setPanelAskedIn] = useState<string>();
   const setActivePaneDockVisible = useCallback(
     (next: boolean) => {
       if (next && startScreenRef.current) return;
@@ -1889,6 +1891,7 @@ function LaunchedShell(
   const projectPullRequestReviewOpen = selectedProjectPullRequest !== undefined;
   const dockThreadKey =
     dockThreadId === undefined ? undefined : threadUtilityDockKey(activeMode, String(dockThreadId));
+  const emptyPanelAsked = panelAskedIn !== undefined && panelAskedIn === (dockThreadKey ?? "");
   // Preserve explicit intent on return, without sharing identical tab ids across threads.
   const dockTabActivations = useRef(new Map<string | undefined, TabActivationRegistry>());
   const dockTabActivation = useMemo(() => {
@@ -5811,8 +5814,17 @@ function LaunchedShell(
     if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
     // Every Browser page and Terminal is a tab of its own, so the + opens
     // another one beside the thread even while the bottom panel holds one.
+    // The first is the tool's own tab, which an agent's Browser session lands
+    // on and the only Terminal that moves to the bottom panel; with only new
+    // instances, a Terminal opened from the + could never move there. The
+    // bottom panel's Terminal is that own one, so with it below the + adds.
     if (surface === "browser" || surface === "terminal") {
-      addDockTab(surface);
+      const bottomHolds =
+        button.press.kind === "select-bottom" ||
+        button.press.kind === "reveal" ||
+        button.press.kind === "close-bottom";
+      if (bottomHolds || dockState.tabs.some((tab) => tab.id === surface)) addDockTab(surface);
+      else openDockTab(surface);
       return;
     }
     if (button.press.kind === "select-bottom") {
@@ -5866,9 +5878,10 @@ function LaunchedShell(
         (tab) => tab.surface === "environment" || closedDockTabsThisTick.current.has(tab.id),
       )
     ) {
-      // Beside Environment's card the last tool takes the panel too; the card
-      // stays over the thread.
-      setEmptyPanelAsked(false);
+      // Beside Environment's card the last tool takes this thread's panel
+      // too; the card stays over the thread.
+      const closing = dockThreadKey ?? "";
+      setPanelAskedIn((asked) => (asked === closing ? undefined : asked));
     }
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
@@ -6028,7 +6041,7 @@ function LaunchedShell(
 
   function closeDock() {
     pendingDockFocus.current = dockOpener.current;
-    setEmptyPanelAsked(false);
+    setPanelAskedIn(undefined);
     setActivePaneDockVisible(false);
   }
   function closeBottomPanel(restoreFocus = true) {
@@ -6118,7 +6131,7 @@ function LaunchedShell(
       case "open-section":
         if (!dockOpen) {
           // Environment's own button shows its card, not the side panel.
-          setEmptyPanelAsked(false);
+          setPanelAskedIn(undefined);
           setActivePaneDockVisible(true);
         }
         changeDockTiles(withEnvironmentOpen);
@@ -6223,7 +6236,7 @@ function LaunchedShell(
     // With a reader up the dock is stepped aside, not closed: the toggle
     // leaves the reader so the dock shows again, and opens it if it was
     // closed. Closing it here instead lost the dock the reader had hidden.
-    setEmptyPanelAsked(true);
+    setPanelAskedIn(dockThreadKey ?? "");
     if (readerOpen) {
       closeWorkspaceReaders();
       if (!dockOpen) {

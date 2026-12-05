@@ -191,11 +191,11 @@ describe("render fan-out of a streaming Code turn", () => {
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 15_000 }),
     ).toBeVisible();
     expect(
-      await screen.findByRole("complementary", { name: "Right Utility Dock" }, { timeout: 5000 }),
+      await screen.findByRole("complementary", { name: "Side panel" }, { timeout: 5000 }),
     ).toBeVisible();
     // A tool that reads nothing of the thread, open in the dock: the dock
     // follows the thread only while a tool that shows the turn is open.
-    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
     // Environment's button is the thread's own, at the end of its header.
     await userEvent.click(screen.getByRole("button", { name: "Environment" }));
     await waitFor(() =>

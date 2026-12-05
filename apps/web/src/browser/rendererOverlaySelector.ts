@@ -102,7 +102,7 @@ export function hasCoveringRendererOverlay(selector: string, mountElement: Eleme
 /**
  * Whether a visible renderer overlay matching `selector` stands over
  * `mountElement`'s rectangle, stands over the whole window or holds the pointer. A native page left the
- * window for any menu anywhere, so opening More tools in the thread's header
+ * window for any menu anywhere, so opening a menu in the thread's header
  * blanked a Browser page it never touched (reported 2026-12-05); a menu,
  * popover or dialog now takes the page away only where their rectangles meet.
  */
@@ -110,7 +110,7 @@ export function hasRendererOverlayOver(selector: string, mountElement: Element):
   const page = mountElement.getBoundingClientRect();
   return overlaysAround(selector, mountElement).some((overlay) => {
     if (overlay.matches(WINDOW_OVERLAY_SELECTOR)) return true;
-    const box = overlay.getBoundingClientRect();
+    const box = settledBox(overlay);
     return (
       box.left < page.right &&
       box.right > page.left &&
@@ -118,6 +118,32 @@ export function hasRendererOverlayOver(selector: string, mountElement: Element):
       box.bottom > page.top
     );
   });
+}
+
+/**
+ * The box an overlay settles into. A popup arrives at 98% about the point it
+ * opened from (components.css), and it is measured on its first frame, when
+ * nothing changes after: a menu that would reach a few pixels over the page
+ * measured clear, and the page stayed drawn over its edge. A scale moves no
+ * layout, so undoing the overlay's own scale about its transform origin gives
+ * the box it ends at.
+ */
+function settledBox(overlay: Element): {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+} {
+  const box = overlay.getBoundingClientRect();
+  const style = getComputedStyle(overlay);
+  const scale = Number.parseFloat(style.scale);
+  if (!Number.isFinite(scale) || scale <= 0 || scale === 1) return box;
+  const [originX = 0, originY = 0] = style.transformOrigin
+    .split(" ")
+    .map((value) => Number.parseFloat(value) || 0);
+  const left = box.left - originX * (1 - scale);
+  const top = box.top - originY * (1 - scale);
+  return { left, top, right: left + box.width / scale, bottom: top + box.height / scale };
 }
 
 const NARROW_RIGHT_UTILITY_DOCK_POPUP_SELECTOR =

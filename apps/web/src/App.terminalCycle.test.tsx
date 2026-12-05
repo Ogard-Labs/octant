@@ -60,7 +60,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
   }
 
   const shownTerminal = (): HTMLElement =>
-    within(screen.getByRole("complementary", { name: "Right Utility Dock" })).getByRole("region", {
+    within(screen.getByRole("complementary", { name: "Side panel" })).getByRole("region", {
       name: "Repository terminal",
     });
 

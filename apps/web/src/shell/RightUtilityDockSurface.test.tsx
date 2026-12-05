@@ -417,6 +417,19 @@ describe("the side panel", () => {
       await user.click(screen.getByRole("button", { name: "Close side panel" }));
       expect(onClose).toHaveBeenCalled();
     });
+
+    it("drags no tab, and moves one only from its menu", async () => {
+      const user = userEvent.setup();
+      render(<SidePanel initial={opened("files", "review")} narrow />);
+      expect(chipOf("Files")).not.toHaveAttribute("draggable", "true");
+      const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+      fireEvent.dragStart(chipOf("Review"), { dataTransfer });
+      fireEvent.dragOver(chipOf("Files"), { dataTransfer, clientX: 0 });
+      fireEvent.drop(chipOf("Files"), { dataTransfer, clientX: 0 });
+      expect(tabNames()).toEqual(["Files", "Review"]);
+      await chooseFromMenu(user, "Review", "Move tab left");
+      expect(tabNames()).toEqual(["Review", "Files"]);
+    });
   });
 });
 

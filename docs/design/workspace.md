@@ -1985,7 +1985,8 @@ side panel's visibility is the window's, so it holds across threads, and
 [Reserved keybindings](#reserved-keybindings)) shows or hides it from anywhere a
 thread has one, a focused Browser page and a text field included. With only
 Environment's card open the panel is not drawn, so its toggle reads **Show side
-panel** and shows the panel, + and all, beside the card. Hiding the bottom panel
+panel** and shows the panel, + and all, beside the card. That ask is the
+thread's own: another thread with only its card open still shows the card alone. Hiding the bottom panel
 is the panel's own Hide; shown with nothing in it, it opens on a Terminal, so it
 is never blank. In every pane of a split the header has its own controls, from
 its own thread's mode (a Chat thread beside a Code thread has no Environment and
@@ -4232,9 +4233,12 @@ most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
 requests and **S** Side Chat. The item shows its letter at its end; the other
 tools have none, since a letter for every tool would collide. Choosing Browser
 or Terminal opens a new page or session as a tab of its own, even while the
-bottom panel holds one, which then steps aside with its tabs kept; choosing any other
-tool opens its tab, or brings it to the front where it is open. A new tab opens
-in front, at the bar's end.
+bottom panel holds one, which then steps aside with its tabs kept. Where the
+thread has neither that tool's own tab beside it nor its Terminal below, the new
+tab is the tool's own: the first Terminal is the one that can move to the bottom
+panel, and the first page is the one an agent's Browser session lands on.
+Choosing any other tool opens its tab, or brings it to the front where it is
+open. A new tab opens in front, at the bar's end.
 
 **A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
 offers, where each applies: **Open to the side**, **Show alone** (a tab on
@@ -4267,9 +4271,8 @@ keeps its one server session when moved.
 
 **The narrow sheet.** At 960px and below the side panel is a modal sheet over
 an inert window with the same tab bar, Environment one of its tabs, one tool
-shown at a time, no split and no dragging, and a **Close side panel** after the
-
-- that closes the sheet. A stored split stays for a wider window.
+shown at a time, no split and no dragging, and a **Close side panel** button
+after the +, which closes the sheet. A stored split stays for a wider window.
 
 ### Environment tool
 
@@ -5046,13 +5049,11 @@ the Tasks dock tool while the thread shows a task list, or while its tab is
 retained, so the side panel's + can offer it; nothing opens it for the person
 (maintainer decision, 2026-11-24). A Chat thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
-
-- there is the only way to its tools.
-  Chat has no bottom panel. With the dock closed, the conversation uses the available
-  workspace width. A Chat
-  Canvas opens as a content tab beside the thread (**Open Canvas**). Work shares
-  Code's quiet transcript edge: Browser is a dock tool and completion lives in the
-  add menu's Mark done, preserving its confirmation flow.
+panel's + is the only way to its tools. Chat has no bottom panel. With the dock
+closed, the conversation uses the available workspace width. A Chat Canvas opens
+as a content tab beside the thread (**Open Canvas**). Work shares Code's quiet
+transcript edge: Browser is a dock tool and completion lives in the add menu's
+Mark done, preserving its confirmation flow.
 
 ### Shell edge cases
 

@@ -166,6 +166,25 @@ describe("a native browser surface", () => {
     }
   });
 
+  it("takes the page out for a menu that reaches over it once settled, measured on its first frame", async () => {
+    const { bridge } = setup();
+    render(<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />);
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    // Settled, the menu stands at x 396 to 616, over the page's right edge
+    // (400) by 4px. It arrives at 98% about its top-right corner, so on its
+    // first frame it is drawn from x 400.4, clear of the page.
+    const menu = openMenuAt({ x: 400.4, y: 250, width: 215.6, height: 294 });
+    menu.style.setProperty("scale", "0.98");
+    menu.style.setProperty("transform-origin", "220px 0px");
+    try {
+      await frame();
+      await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+    } finally {
+      menu.remove();
+    }
+  });
+
   it("shows the page's last picture while a menu covers it", async () => {
     const { bridge } = setup();
     const picture = "data:image/jpeg;base64,/9j/bGFzdA==";

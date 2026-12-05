@@ -1,5 +1,5 @@
 import { decodePaneId } from "@octant/contracts/shell";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
@@ -173,6 +173,51 @@ describe("the side panel's + menu", () => {
     expect(labels.at(-1)).toContain("#7 Tidy the list");
     await user.click(within(group).getByRole("menuitem"));
     expect(onOpen).toHaveBeenCalled();
+  });
+
+  it("gives a tool's letter to that tool alone, never to the menu's type-to-find", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    render(
+      <SidePanelAddMenu
+        onChoose={onChoose}
+        tools={[
+          button("files", "Files"),
+          button("terminal", "Terminal", { disabledReason: "Available once the task starts" }),
+          button("tests", "Tests"),
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    const before = document.activeElement;
+    // T is Terminal's, which cannot open yet: the menu stays as it was. The
+    // menu's type-to-find also answered the letter, and moved to Terminal.
+    await user.keyboard("t");
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(before);
+    for (const item of within(menu).getAllByRole("menuitem")) {
+      expect(item).not.toHaveAttribute("data-highlighted");
+    }
+  });
+
+  it("opens the tool whose letter is pressed and closes the menu", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    render(
+      <SidePanelAddMenu
+        onChoose={onChoose}
+        tools={[button("terminal", "Terminal"), button("tests", "Tests")]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    await user.keyboard("t");
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    expect(onChoose).toHaveBeenCalledWith("terminal");
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Open a tool" })).toBeNull());
   });
 
   it("keeps the + for the pull requests alone when no tool is left", () => {
