@@ -1,4 +1,8 @@
-import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
+import type {
+  HomeWidgetFigure,
+  HomeWidgetRead,
+  HomeWidgetSeries,
+} from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
 import type { HomeListTone } from "../homeListModel";
 
@@ -52,6 +56,60 @@ export interface HomeTileAction {
   readonly onSelect: () => void;
 }
 
+/** One of the activity read's counts. */
+export type HomeCountFigure = Exclude<HomeWidgetFigure, "plan-windows">;
+
+/**
+ * One fact of a figures tile. A count is a value with its caption and one
+ * line under it; a meter is how much of a plan's window is left, as one
+ * track. A count not yet known draws still bars at its size.
+ */
+export type HomeFigure =
+  | {
+      readonly kind: "count";
+      readonly figure: HomeCountFigure;
+      /** "2", or "—" for a count that could not be read; absent while not yet known. */
+      readonly value?: string;
+      /** The comparison, or why the count is missing; absent while not yet known. */
+      readonly note?: string;
+      /** Where the count was read, for its tooltip: "Your GitHub account". */
+      readonly source?: string;
+      /** Opens the records behind the count. */
+      readonly onOpen?: () => void;
+    }
+  | {
+      readonly kind: "meter";
+      readonly figure: "plan-windows";
+      readonly id: string;
+      readonly caption: string;
+      /** How much of the window is left, from 0 to 1. */
+      readonly left: number;
+      /** "60% left", or "limit reached". */
+      readonly standing: string;
+      readonly level: "ok" | "near" | "spent";
+      /** "Resets in 2h 52m", where the provider said. */
+      readonly note?: string;
+    };
+
+export type HomeCount = Extract<HomeFigure, { readonly kind: "count" }>;
+export type HomeMeterFigure = Extract<HomeFigure, { readonly kind: "meter" }>;
+
+/**
+ * Each count's caption. It is known before the read answers, so a count's
+ * place is named from the first frame and only its value arrives.
+ */
+export const HOME_COUNT_CAPTIONS: { readonly [Figure in HomeCountFigure]: string } = {
+  "prs-merged": "Pull requests merged",
+  "issues-closed": "Issues closed",
+  "releases-published": "Releases published",
+  runs: "Successful runs",
+};
+
+/** Today's turns: for each series a chart can draw, one value per local hour from midnight. */
+export interface HomeChart {
+  readonly hours: { readonly [Series in HomeWidgetSeries]: ReadonlyArray<number> };
+}
+
 /**
  * What a read has for its tiles. A tile draws every state in the same box:
  * `loading` as still bars in its slots, `ready` as rows (or its one empty
@@ -66,8 +124,16 @@ export type HomeWidgetReading =
       readonly status: "ready";
       /** Every row the read has, in its order; a tile draws as many as its slots hold. */
       readonly rows: ReadonlyArray<HomeBoardRow>;
+      /** A figures read's facts, in its order; a tile shows those its widget names. */
+      readonly figures?: ReadonlyArray<HomeFigure>;
+      readonly chart?: HomeChart;
       /** Said instead of the read's empty sentence, for a read that knows more than "none". */
       readonly empty?: { readonly sentence: string; readonly action?: HomeTileAction };
+      /**
+       * Drawn once beside the board however many tiles show the read: the
+       * records a count opened. Two tiles each drawing it would open two.
+       */
+      readonly layer?: ReactNode;
     }
   | {
       readonly status: "unavailable" | "failed";
@@ -82,6 +148,15 @@ export function readyReading(
   empty?: { readonly sentence: string; readonly action?: HomeTileAction },
 ): HomeWidgetReading {
   return empty === undefined ? { status: "ready", rows } : { status: "ready", rows, empty };
+}
+
+export function figuresReading(
+  figures: ReadonlyArray<HomeFigure>,
+  layer?: ReactNode,
+): HomeWidgetReading {
+  return layer === undefined
+    ? { status: "ready", rows: [], figures }
+    : { status: "ready", rows: [], figures, layer };
 }
 
 /**

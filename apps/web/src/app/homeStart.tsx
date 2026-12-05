@@ -13,6 +13,7 @@ import {
   type RunningService,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PaneId } from "@octant/contracts/shell";
@@ -70,6 +71,7 @@ export interface HomeStartInput {
     | "openDraftThread"
     | "openInbox"
     | "openRunningService"
+    | "openSettings"
     | "openSidebarList"
     | "openSubagentRequest"
     | "openThreadBoard"
@@ -138,6 +140,8 @@ export interface HomeStartInput {
    */
   readonly pendingRequestRead: SharedPendingRequestRead;
   readonly remoteRunningServicesClient: ReturnType<typeof createLocalServerClient> | undefined;
+  /** The host's usage reads, for today's turns; absent where the window has none. */
+  readonly usageClient?: LaunchedShellClients["usageClient"];
   readonly runningServicesClient: ReturnType<typeof createLocalServerClient> | undefined;
   readonly runningServicesRemoteHost:
     | { readonly status: "disconnected"; readonly hostName: string }
@@ -264,6 +268,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     workRequestClient,
     workTurnClient,
     workspace,
+    usageClient,
   } = input;
   // Before the shell has its settings and workspace there is no Home to draw.
   if (settings === undefined || workspace === undefined) return undefined;
@@ -352,6 +357,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     actions.closeWorkspaceReaders();
     actions.setCodePullRequestsOpen(true);
   };
+  const readHomeActivity = codeClient.readHomeActivity;
   return {
     mode: activeMode,
     now,
@@ -498,5 +504,24 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
         void actions.openDraftThread("code", fix.projectId);
       },
     },
+    turns:
+      usageClient === undefined
+        ? undefined
+        : { load: (request) => usageClient.diagnostics(request) },
+    // Home is one board in every mode (maintainer decision, 2026-12-04), so
+    // This week reads wherever the host can, no longer only in Code.
+    activity:
+      readHomeActivity === undefined
+        ? undefined
+        : {
+            read: readHomeActivity,
+            choice: settings.homeCards?.activity ?? DEFAULT_HOME_ACTIVITY,
+            onOpenThread: (target) => {
+              actions.closeWorkspaceReaders();
+              actions.openThreadRecord(target);
+            },
+            ...(input.onOpenExternal === undefined ? {} : { onOpenExternal: input.onOpenExternal }),
+          },
+    onOpenUsage: () => void actions.openSettings({ section: "usage" }),
   };
 }

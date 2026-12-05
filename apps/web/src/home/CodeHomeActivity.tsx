@@ -1,4 +1,3 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type {
   ActivityCardSource,
@@ -6,52 +5,33 @@ import type {
   ActivityQuery,
   ActivityRecord,
   ActivityView,
-  HomeActivityCustomization,
   ActivityRangeChoice,
 } from "@octant/contracts/code-home-activity";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import {
-  activityRangeForCard,
   DEFAULT_HOME_ACTIVITY,
   resolveActivityRange,
   type ActivityRangeResult,
   type ActivityWindow as ResolvedWindow,
 } from "@octant/domain/activity-range-policy";
-import {
-  Activity,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  CircleDot,
-  Ellipsis,
-  GitMerge,
-  Pin,
-  PinOff,
-  RefreshCw,
-  Rocket,
-  type IconComponent,
-} from "../ui/icons";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { IconButton } from "../shell/IconButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantCard, OctantCardContent, OctantCardHeader } from "../ui/base/OctantCard";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { ActivityRangeField, activityRangeLabel } from "./ActivityRangeField";
-import "./home.css";
-import "./code-home-activity.css";
 import {
-  arrangeHomeCards,
-  moveHomeCard,
-  setHomeCardVisible,
-  type HomeCardIdentity,
-  type HomeCardPlacement,
-} from "./homeCards";
+  HOME_COUNT_CAPTIONS,
+  LOADING,
+  figuresReading,
+  type HomeCount,
+  type HomeWidgetReading,
+} from "./board/reading";
+import type { ActivityReadSource, HomeBoardSources, HomeSharedReads } from "./board/reads/sources";
+import "./code-home-activity.css";
 
 /** Where a record's "Open thread" navigates: enough to find the thread in
  * live navigation or reopen it from the archive. */
@@ -62,90 +42,21 @@ export interface ActivityThreadTarget {
   readonly projectId?: string;
 }
 
-export interface CodeHomeActivityProps {
-  readonly customization: HomeCardCustomization;
-  readonly onCustomizationChange: (next: HomeCardCustomization) => void;
-  readonly read: NonNullable<CodeClient["readHomeActivity"]>;
-  readonly onOpenThread: (target: ActivityThreadTarget) => void;
-  readonly onOpenExternal?: ((url: string) => void) | undefined;
-  /** Overrides the locale's week start; absent reads the client's own. */
-  readonly weekStartsOn?: number;
-  /**
-   * The timeframe and Refresh stand in Home's own header, so the panel's bar
-   * keeps only its title and Customize activity.
-   */
-  readonly timeframeInPageHeader?: boolean;
-  /** Counts the page's Refreshes; each one re-reads every card, keeping its answer up. */
-  readonly refreshCount?: number;
-}
-
-interface ActivityCardMeta {
-  readonly id: string;
-  readonly card: ActivityKind;
-  readonly title: string;
-  readonly icon: IconComponent;
-  /** The one line Customize gives about what the card counts. */
-  readonly explanation: string;
-  readonly emptyLabel: string;
-}
-
-const ACTIVITY_CARDS: ReadonlyArray<ActivityCardMeta> = [
-  {
-    id: "activity-prs-merged",
-    card: "prs-merged",
-    title: "Pull requests merged",
-    icon: GitMerge,
-    explanation: "Pull requests you merged.",
-    emptyLabel: "No merged pull requests.",
-  },
-  {
-    id: "activity-issues-closed",
-    card: "issues-closed",
-    title: "Issues closed",
-    icon: CircleDot,
-    explanation: "Issues you closed.",
-    emptyLabel: "No closed issues.",
-  },
-  {
-    id: "activity-releases-published",
-    card: "releases-published",
-    title: "Releases published",
-    icon: Rocket,
-    explanation: "Releases your GitHub account created and published.",
-    emptyLabel: "No published releases.",
-  },
-  {
-    id: "activity-runs",
-    card: "runs",
-    title: "Successful runs",
-    icon: Activity,
-    explanation: "Completed turns and agent runs, always recorded by Octant.",
-    emptyLabel: "No successful runs.",
-  },
-];
+type ActivityRead = ActivityReadSource["read"];
 
 interface ActivityCardInput {
-  readonly meta: ActivityCardMeta;
+  readonly card: ActivityKind;
+  readonly title: string;
   readonly range: ActivityRangeChoice;
-  readonly pinned: boolean;
   readonly source: ActivityCardSource;
-  readonly read: CodeHomeActivityProps["read"];
+  readonly read: ActivityRead;
   /** The client's calendar the range resolved under; part of the read's scope. */
   readonly timeZone: string;
   readonly weekStartsOn: number;
-  /** Absent when the range could not resolve; the card says so and reads nothing. */
+  /** Absent when the range could not resolve; the count says so and reads nothing. */
   readonly query: ActivityQuery | undefined;
   /** "Mar 9, 9:30 AM – Mar 16, 9:30 AM", or "Everything recorded" for Total. */
   readonly windowText: string;
-}
-
-/**
- * Activity cards carry no `useContent`: they are not drawn by the shared
- * `HomeCard` frame but by `ActivityCard`, so the definition only needs the
- * registry identity plus the input its own component reads.
- */
-interface ActivityCardDefinition extends HomeCardIdentity {
-  readonly input: ActivityCardInput;
 }
 
 function clientTimeZone(): string {
@@ -283,144 +194,181 @@ interface CardRead {
 }
 
 /**
- * The activity section under the Code start screen's list: a shared
- * timeframe, which account or journal the cards read, and up to four cards
- * pinned to a timeframe of their own. Reads happen once per mount, choice
- * change or Refresh — the panel never polls.
+ * Stands in for the read where the host offers none. Every count then has no
+ * query, so it is never called.
  */
-export function CodeHomeActivity(props: CodeHomeActivityProps) {
-  const activity = props.customization.activity ?? DEFAULT_HOME_ACTIVITY;
+const NO_ACTIVITY_READ: ActivityRead = () =>
+  Promise.reject(new Error("This window cannot read activity."));
+
+/**
+ * This week's read: the four counts for the board's timeframe, each with
+ * its comparison, and the records each opens. A count reads once per mount,
+ * timeframe or source change and Refresh, and never polls. A count pinned to
+ * a timeframe of its own before the board stays in the settings unread: the
+ * board has one timeframe.
+ */
+export function useHomeActivityReading(
+  sources: HomeBoardSources,
+  shared: HomeSharedReads,
+): HomeWidgetReading {
+  const source = sources.activity;
+  const epoch = shared.generation;
+  const { sharedRange, source: history } = source?.choice ?? DEFAULT_HOME_ACTIVITY;
+  const read = source?.read ?? NO_ACTIVITY_READ;
   const timeZone = useMemo(() => clientTimeZone(), []);
   const localeWeekStart = useMemo(() => localeWeekStartsOn(), []);
-  const weekStartsOn = props.weekStartsOn ?? localeWeekStart;
-  const [ownEpoch, setEpoch] = useState(0);
-  // The panel's own Refresh and the page's both count as one explicit refresh.
-  const epoch = ownEpoch + (props.refreshCount ?? 0);
-  const [customizeOpen, setCustomizeOpen] = useState(false);
-  // One clock snapshot per mount, choices change and explicit refresh: every
-  // card resolves against the same "now" so their windows cannot disagree.
-  const nowMs = useMemo(() => Date.now(), [activity, epoch]);
-  const resolve = useMemo(
-    () =>
-      (range: ActivityRangeChoice): ActivityRangeResult =>
-        resolveActivityRange({ range, nowMs, timeZone, weekStartsOn }),
-    [nowMs, timeZone, weekStartsOn],
-  );
-  // One candidate input per card for this batch of changes. Any change
-  // rebuilds all four, so each ActivityCard retains its previous input while
-  // its own effective choices, the refresh epoch and the read client are
-  // unchanged — a sibling's edit never re-reads it.
-  const cardInputs = useMemo<ReadonlyArray<ActivityCardInput>>(
-    () =>
-      ACTIVITY_CARDS.map((meta) => {
-        const range = activityRangeForCard(activity, meta.card);
-        const resolved = resolve(range);
-        const source: ActivityCardSource = meta.card === "runs" ? "octant" : activity.source;
-        const query =
-          resolved.status === "ready"
-            ? ({
+  const weekStartsOn = source?.weekStartsOn ?? localeWeekStart;
+  // One clock snapshot per choice and Refresh: every count resolves against
+  // the same "now", so their windows cannot disagree.
+  const nowMs = useMemo(() => Date.now(), [sharedRange, history, epoch]);
+  // Any change rebuilds all four candidates; each count keeps its previous
+  // input while its own question, the Refresh count and the read client are
+  // unchanged, so a source change never re-reads runs.
+  const inputs = useMemo(() => {
+    const resolved = resolveActivityRange({ range: sharedRange, nowMs, timeZone, weekStartsOn });
+    const input = (card: ActivityKind): ActivityCardInput => {
+      const countSource: ActivityCardSource = card === "runs" ? "octant" : history;
+      return {
+        card,
+        title: HOME_COUNT_CAPTIONS[card],
+        range: sharedRange,
+        source: countSource,
+        read,
+        timeZone,
+        weekStartsOn,
+        query:
+          source === undefined || resolved.status !== "ready"
+            ? undefined
+            : {
                 kind: "read",
-                card: meta.card,
-                source,
+                card,
+                source: countSource,
                 current: contractWindow(resolved.current),
                 ...(resolved.comparison === null
                   ? {}
                   : { comparison: contractWindow(resolved.comparison) }),
-              } satisfies ActivityQuery)
-            : undefined;
-        return {
-          meta,
-          range,
-          pinned: activity.pins.some((pin) => pin.card === meta.card),
-          source,
-          read: props.read,
-          timeZone,
-          weekStartsOn,
-          query,
-          windowText: resolved.status === "ready" ? windowLabel(resolved.current) : "No window",
-        };
-      }),
-    [activity, resolve, props.read, timeZone, weekStartsOn],
-  );
-  const definitions: ReadonlyArray<ActivityCardDefinition> = cardInputs.map((input) => ({
-    id: input.meta.id,
-    title: input.meta.title,
-    icon: input.meta.icon,
-    defaultOn: true,
-    available: true,
-    input,
-  }));
-  const placements = arrangeHomeCards(definitions, props.customization);
-  const writeActivity = (next: HomeActivityCustomization) =>
-    props.onCustomizationChange({ ...props.customization, activity: next });
-  const grid = placements.filter((placement) => placement.visible);
-  const titleId = useId();
-  return (
-    <section aria-label="Activity" className="code-home-activity">
-      <div className="home-list__head code-home-activity__bar">
-        <h2 className="home-list__title code-home-activity__title" id={titleId}>
-          Activity
-        </h2>
-        {props.timeframeInPageHeader === true ? null : (
-          <>
-            <ActivityRangeField
-              label="Activity timeframe"
-              onChange={(range) => writeActivity({ ...activity, sharedRange: range })}
-              resolve={resolve}
-              value={activity.sharedRange}
-            />
-            <IconButton
-              icon={RefreshCw}
-              label="Refresh activity"
-              onClick={() => setEpoch((current) => current + 1)}
-            />
-          </>
-        )}
-        <IconButton
-          icon={Ellipsis}
-          label="Customize activity"
-          onClick={() => setCustomizeOpen(true)}
-        />
-      </div>
-      {grid.length === 0 ? (
-        <p className="home-list__quiet code-home-activity__quiet">
-          Every activity card is hidden — Customize activity brings one back.
-        </p>
-      ) : (
-        <div className="home-dashboard__grid code-home-activity__grid">
-          {grid.map((placement) => (
-            <ActivityCard
-              definition={placement.definition}
-              epoch={epoch}
-              key={placement.definition.id}
-              onOpenExternal={props.onOpenExternal}
-              onOpenThread={props.onOpenThread}
-            />
-          ))}
-        </div>
-      )}
-      <OctantDialogPresence>
-        {customizeOpen ? (
-          <ActivityCustomizeDialog
-            customization={props.customization}
-            definitions={definitions}
-            onChange={props.onCustomizationChange}
-            onClose={() => setCustomizeOpen(false)}
-            onActivityChange={writeActivity}
-            placements={placements}
-            resolve={resolve}
-            settings={activity}
-          />
-        ) : null}
-      </OctantDialogPresence>
-    </section>
+              },
+        windowText: resolved.status === "ready" ? windowLabel(resolved.current) : "No window",
+      };
+    };
+    return {
+      merged: input("prs-merged"),
+      closed: input("issues-closed"),
+      published: input("releases-published"),
+      runs: input("runs"),
+    };
+  }, [history, nowMs, read, sharedRange, source, timeZone, weekStartsOn]);
+  const open = {
+    onOpenThread: source?.onOpenThread ?? ignoreThread,
+    onOpenExternal: source?.onOpenExternal,
+  };
+  const counts = [
+    useActivityCount(inputs.merged, epoch, open),
+    useActivityCount(inputs.closed, epoch, open),
+    useActivityCount(inputs.published, epoch, open),
+    useActivityCount(inputs.runs, epoch, open),
+  ];
+  if (source === undefined) {
+    return { status: "unavailable", sentence: "This window cannot read activity." };
+  }
+  if (counts.every((count) => count.figure.value === undefined)) return LOADING;
+  return figuresReading(
+    counts.map((count) => count.figure),
+    counts.map((count) => (
+      <OctantDialogPresence key={count.figure.figure}>{count.records}</OctantDialogPresence>
+    )),
   );
 }
 
+function ignoreThread(): void {}
+
+interface RecordsNavigation {
+  readonly onOpenThread: (target: ActivityThreadTarget) => void;
+  readonly onOpenExternal: ((url: string) => void) | undefined;
+}
+
+/** One count's read, as the figure the tile draws and the records it opened. */
+function useActivityCount(
+  candidate: ActivityCardInput,
+  epoch: number,
+  navigation: RecordsNavigation,
+): { readonly figure: HomeCount; readonly records: ReactNode } {
+  // The input this count reads, opens records for and labels its window from
+  // is the retained one.
+  const input = useEffectiveCardInput(candidate, epoch);
+  const { read, drill, openRecords, closeRecords, renewAfterStale } = useActivityCardContent(
+    input,
+    epoch,
+  );
+  return {
+    figure: activityFigure(input, read, openRecords),
+    records:
+      drill === undefined ? null : (
+        <ActivityRecordsDialog
+          input={drill.input}
+          onClose={closeRecords}
+          onOpenExternal={navigation.onOpenExternal}
+          onOpenThread={navigation.onOpenThread}
+          onStale={renewAfterStale}
+          view={drill.view}
+        />
+      ),
+  };
+}
+
 /**
- * The activity timeframe on its own, for Home's header: the same field and the
- * same stored choice the panel's bar holds when it stands alone.
+ * What a count says: its value, then one line under it. The line is the
+ * comparison with the period before, or, where the count is not the whole
+ * answer, why: a fallback to what Octant recorded, a failed refresh, a
+ * partial or unreadable history. Where it was read is the count's tooltip.
  */
+function activityFigure(
+  input: ActivityCardInput,
+  read: CardRead,
+  openRecords: () => void,
+): HomeCount {
+  const view = read.answer?.view;
+  const base = { kind: "count", figure: input.card } as const;
+  if (view === undefined) {
+    if (read.phase === "loading") return base;
+    return {
+      ...base,
+      value: "—",
+      note:
+        input.query === undefined
+          ? "This timeframe could not be resolved."
+          : "Octant could not read this activity.",
+      source: sourceName(input.source),
+    };
+  }
+  const source = sourceName(view.source);
+  if (view.status === "unavailable") {
+    return { ...base, value: "—", note: reasonLabel(view), source };
+  }
+  const count = view.count ?? view.records.length;
+  const fallback = fallbackLabel(view);
+  const note =
+    fallback ??
+    (read.stale === true
+      ? view.checkedAt === undefined
+        ? "The last refresh failed."
+        : `Checked ${relativeTimeLabel(view.checkedAt)} — the last refresh failed.`
+      : view.status === "partial"
+        ? reasonLabel(view)
+        : count === 0
+          ? emptyLabelFor(view, input.range)
+          : view.comparisonCount !== undefined
+            ? comparisonText(count - view.comparisonCount, input.range)
+            : source);
+  // A zero can still hold records: runs that finished only failed or
+  // canceled keep their records, so All finished stays reachable.
+  const opens =
+    view.snapshotId !== undefined &&
+    (count > 0 || (view.finished?.failed ?? 0) + (view.finished?.canceled ?? 0) > 0);
+  return { ...base, value: String(count), note, source, ...(opens ? { onOpen: openRecords } : {}) };
+}
+
+/** The board's timeframe, in Home's header: This week's counts and its name follow it. */
 export function ActivityTimeframeField(props: {
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
@@ -460,7 +408,7 @@ export function ActivityTimeframeField(props: {
  */
 function activityScopeKey(input: ActivityCardInput): string {
   return JSON.stringify([
-    input.meta.card,
+    input.card,
     input.source,
     input.range.kind,
     input.range.kind === "custom" ? input.range.startDate : null,
@@ -471,10 +419,10 @@ function activityScopeKey(input: ActivityCardInput): string {
 }
 
 /**
- * The candidate input this card's read actually stands on. A change to any
- * card rebuilds every candidate, so each card keeps its previous input while
- * its own scope, the refresh epoch and the read client are unchanged — a
- * sibling's edit, a reorder or a repaint then never re-reads it.
+ * The candidate input this count's read actually stands on. A change to any
+ * count rebuilds every candidate, so each keeps its previous input while its
+ * own scope, the refresh epoch and the read client are unchanged — a
+ * sibling's change or a repaint then never re-reads it.
  */
 function useEffectiveCardInput(candidate: ActivityCardInput, epoch: number): ActivityCardInput {
   const scope = activityScopeKey(candidate);
@@ -486,7 +434,7 @@ function useEffectiveCardInput(candidate: ActivityCardInput, epoch: number): Act
   return candidate;
 }
 
-/** What `ActivityCard` needs from one card's read: the answer plus the drill-down it opened. */
+/** What one count needs from its read: the answer plus the drill-down it opened. */
 interface ActivityCardView {
   readonly read: CardRead;
   readonly drill: ActivityAnswer | undefined;
@@ -497,10 +445,10 @@ interface ActivityCardView {
 }
 
 /**
- * One card's read. The read is keyed on the query alone: a reorder, a
- * sibling card's change or a repaint never re-reads, an explicit Refresh
- * does (keeping the last answer on screen), and a changed timeframe or
- * source clears the drill-down with it.
+ * One count's read. The read is keyed on the query alone: a sibling's change
+ * or a repaint never re-reads, an explicit Refresh does (keeping the last
+ * answer on screen), and a changed timeframe or source clears the drill-down
+ * with it.
  */
 function useActivityCardContent(input: ActivityCardInput, epoch: number): ActivityCardView {
   const [read, setRead] = useState<CardRead>({ phase: "loading" });
@@ -571,168 +519,6 @@ function useActivityCardContent(input: ActivityCardInput, epoch: number): Activi
   };
 }
 
-/**
- * One activity card: the icon and title, then its count as the control that
- * opens the records, one context line, and its source — every row always
- * rendered, so a card reads the same shape loading, empty, unavailable or
- * ready.
- */
-function ActivityCard(props: {
-  readonly definition: ActivityCardDefinition;
-  readonly epoch: number;
-  readonly onOpenThread: CodeHomeActivityProps["onOpenThread"];
-  readonly onOpenExternal: CodeHomeActivityProps["onOpenExternal"];
-}) {
-  const { definition } = props;
-  // The input this card reads, opens records for and labels its window from
-  // is the retained one; the pin badge alone follows the live candidate.
-  const input = useEffectiveCardInput(definition.input, props.epoch);
-  const { read, drill, openRecords, closeRecords, renewAfterStale } = useActivityCardContent(
-    input,
-    props.epoch,
-  );
-  const titleId = useId();
-  const Icon = definition.icon;
-  const view = read.answer?.view;
-  const loading = view === undefined && read.phase === "loading";
-  const failed = view === undefined && !loading;
-  const unavailable = view !== undefined && view.status === "unavailable";
-  const count = view === undefined || unavailable ? 0 : (view.count ?? view.records.length);
-  const state = loading
-    ? "loading"
-    : failed || unavailable
-      ? "unavailable"
-      : count === 0
-        ? "empty"
-        : "ready";
-
-  // A zero headline can still hold records: a runs card that finished only
-  // failed or canceled keeps its figure button so All finished stays
-  // reachable from the records dialog.
-  const figure =
-    loading || failed || unavailable ? (
-      <p className="code-home-activity-card__figure code-home-activity-card__figure--muted">—</p>
-    ) : view !== undefined &&
-      view.snapshotId !== undefined &&
-      (count > 0 || (view.finished?.failed ?? 0) + (view.finished?.canceled ?? 0) > 0) ? (
-      <OctantButton
-        aria-label={`${definition.title}: ${count}. Show records`}
-        className="code-home-activity-card__figure"
-        onClick={openRecords}
-        type="button"
-        variant="bare"
-      >
-        {count}
-        <ChevronRight
-          aria-hidden="true"
-          className="code-home-activity-card__figure-chevron"
-          size={16}
-        />
-      </OctantButton>
-    ) : (
-      <p className="code-home-activity-card__figure">{count}</p>
-    );
-
-  let context: string;
-  if (loading) {
-    context = "Looking…";
-  } else if (view === undefined) {
-    context =
-      input.query === undefined
-        ? "This timeframe could not be resolved."
-        : "Octant could not read this activity.";
-  } else if (view.status === "unavailable") {
-    context = reasonLabel(view);
-  } else if (count === 0) {
-    context = emptyLabelFor(view, input.range);
-  } else if (view.status === "ready" && view.comparisonCount !== undefined) {
-    context = comparisonText(count - view.comparisonCount, input.range);
-  } else {
-    context = activityRangeLabel(input.range);
-  }
-
-  const finished = view?.finished;
-  const runsLine =
-    finished !== undefined && finished.failed + finished.canceled > 0 ? (
-      <p className="oct-row-detail code-home-activity-card__context">
-        {finished.failed} failed · {finished.canceled} canceled
-      </p>
-    ) : null;
-
-  let caveat: string | undefined;
-  let caveatNeutral = false;
-  if (view !== undefined) {
-    const fallback = fallbackLabel(view);
-    if (fallback !== undefined) {
-      caveat = fallback;
-      caveatNeutral = true;
-    } else if (read.stale === true) {
-      caveat =
-        view.checkedAt === undefined
-          ? "The last refresh failed."
-          : `Checked ${relativeTimeLabel(view.checkedAt)} — the last refresh failed.`;
-    } else if (view.status === "partial") {
-      caveat =
-        view.checkedAt === undefined
-          ? reasonLabel(view)
-          : `${reasonLabel(view)} Checked ${relativeTimeLabel(view.checkedAt)}.`;
-    }
-  }
-
-  return (
-    <OctantCard
-      aria-busy={loading}
-      aria-labelledby={titleId}
-      className="code-home-activity-card"
-      data-card={definition.id}
-      data-state={state}
-    >
-      <OctantCardHeader className="code-home-activity-card__header">
-        <Icon aria-hidden="true" className="code-home-activity-card__icon" size={16} />
-        <h3 className="code-home-activity-card__title" id={titleId}>
-          {definition.title}
-        </h3>
-        {definition.input.pinned ? (
-          <span className="oct-meta code-home-activity-card__range">
-            {activityRangeLabel(input.range)}
-          </span>
-        ) : null}
-      </OctantCardHeader>
-      <OctantCardContent className="code-home-activity-card__body">
-        {figure}
-        <p className="oct-row-detail code-home-activity-card__context">{context}</p>
-        {runsLine}
-        <p className="oct-meta code-home-activity-card__source">
-          {view === undefined ? sourceName(input.source) : sourceName(view.source)}
-        </p>
-        {caveat === undefined ? null : (
-          <p
-            className={
-              caveatNeutral
-                ? "oct-meta code-home-activity-card__note"
-                : "oct-row-detail code-home-activity-card__caveat"
-            }
-          >
-            {caveat}
-          </p>
-        )}
-      </OctantCardContent>
-      <OctantDialogPresence>
-        {drill === undefined ? null : (
-          <ActivityRecordsDialog
-            input={drill.input}
-            onClose={closeRecords}
-            onStale={renewAfterStale}
-            onOpenExternal={props.onOpenExternal}
-            onOpenThread={props.onOpenThread}
-            view={drill.view}
-          />
-        )}
-      </OctantDialogPresence>
-    </OctantCard>
-  );
-}
-
 /** "+7 vs last week", "−2 vs last week" or "Same as last week". */
 function comparisonText(delta: number, range: ActivityRangeChoice): string {
   if (delta === 0) return `Same as ${previousPeriodLabel(range)}`;
@@ -756,9 +542,9 @@ function ActivityRecordsDialog(props: {
   readonly view: ActivityView;
   readonly input: ActivityCardInput;
   readonly onClose: () => void;
-  readonly onOpenThread: CodeHomeActivityProps["onOpenThread"];
-  readonly onOpenExternal: CodeHomeActivityProps["onOpenExternal"];
-  /** A page answered `expired` or `authorization-changed`: the card re-reads so the next open retries. */
+  readonly onOpenThread: RecordsNavigation["onOpenThread"];
+  readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
+  /** A page answered `expired` or `authorization-changed`: the count re-reads so the next open retries. */
   readonly onStale: () => void;
 }) {
   const titleId = useId();
@@ -816,7 +602,7 @@ function ActivityRecordsDialog(props: {
   return (
     <OctantDialog
       className="code-home-activity-records"
-      label={`${props.input.meta.title} records`}
+      label={`${props.input.title} records`}
       labelledBy={titleId}
       onClose={props.onClose}
       open
@@ -824,7 +610,7 @@ function ActivityRecordsDialog(props: {
       <div className="octant-dialog__head code-home-activity-records__head">
         <div>
           <h2 className="octant-dialog__title" id={titleId}>
-            {props.input.meta.title}
+            {props.input.title}
           </h2>
           <p className="oct-meta code-home-activity-records__scope">
             {activityRangeLabel(props.input.range)} · {props.input.windowText} ·{" "}
@@ -841,7 +627,7 @@ function ActivityRecordsDialog(props: {
           ×
         </OctantButton>
       </div>
-      {props.input.meta.card === "runs" && finished !== undefined ? (
+      {props.input.card === "runs" && finished !== undefined ? (
         <div className="code-home-activity-records__finished">
           <p className="oct-meta">
             {finished.successful} successful · {finished.failed} failed · {finished.canceled}{" "}
@@ -911,8 +697,8 @@ function ActivityRecordsDialog(props: {
 
 function ActivityRecordRow(props: {
   readonly record: ActivityRecord;
-  readonly onOpenThread: CodeHomeActivityProps["onOpenThread"];
-  readonly onOpenExternal: CodeHomeActivityProps["onOpenExternal"];
+  readonly onOpenThread: RecordsNavigation["onOpenThread"];
+  readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
 }) {
   const record = props.record;
   return (
@@ -931,7 +717,7 @@ function ActivityRecordRow(props: {
 
 function ExternalLink(props: {
   readonly href: string;
-  readonly onOpenExternal: CodeHomeActivityProps["onOpenExternal"];
+  readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
   readonly children: ReactNode;
 }) {
   if (props.onOpenExternal === undefined) {
@@ -961,7 +747,7 @@ function ExternalLink(props: {
 
 function ThreadLink(props: {
   readonly target: ActivityThreadTarget;
-  readonly onOpenThread: CodeHomeActivityProps["onOpenThread"];
+  readonly onOpenThread: RecordsNavigation["onOpenThread"];
 }) {
   return (
     <OctantButton
@@ -979,8 +765,8 @@ function ThreadLink(props: {
 function recordActions(
   record: ActivityRecord,
   props: {
-    readonly onOpenThread: CodeHomeActivityProps["onOpenThread"];
-    readonly onOpenExternal: CodeHomeActivityProps["onOpenExternal"];
+    readonly onOpenThread: RecordsNavigation["onOpenThread"];
+    readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
   },
 ): ReactNode {
   switch (record.kind) {
@@ -1065,162 +851,5 @@ function recordMeta(record: ActivityRecord): ReactNode {
       {" · "}
       {record.finish} · run {record.runId}
     </>
-  );
-}
-
-function ActivityCustomizeDialog(props: {
-  readonly settings: HomeActivityCustomization;
-  readonly customization: HomeCardCustomization;
-  readonly definitions: ReadonlyArray<ActivityCardDefinition>;
-  readonly placements: ReadonlyArray<HomeCardPlacement<ActivityCardDefinition>>;
-  readonly resolve: (range: ActivityRangeChoice) => ActivityRangeResult;
-  readonly onChange: (next: HomeCardCustomization) => void;
-  readonly onActivityChange: (next: HomeActivityCustomization) => void;
-  readonly onClose: () => void;
-}) {
-  const titleId = useId();
-  const settings = props.settings;
-  const setPin = (card: ActivityKind, range: ActivityRangeChoice | undefined) => {
-    const pins = settings.pins.filter((pin) => pin.card !== card);
-    props.onActivityChange({
-      ...settings,
-      pins: range === undefined ? pins : [...pins, { card, range }],
-    });
-  };
-  return (
-    <OctantDialog
-      className="code-home-activity-customize"
-      label="Customize activity"
-      labelledBy={titleId}
-      onClose={props.onClose}
-      open
-    >
-      <div className="octant-dialog__head code-home-activity-customize__head">
-        <h2 className="octant-dialog__title" id={titleId}>
-          Customize activity
-        </h2>
-        <OctantButton
-          aria-label="Close activity customization"
-          onClick={props.onClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          ×
-        </OctantButton>
-      </div>
-      <div className="code-home-activity-customize__source">
-        <span className="oct-row-label code-home-activity-customize__source-label">
-          History from
-        </span>
-        <OctantSelectField
-          aria-label="History source"
-          className="code-home-activity-customize__source-field"
-          onValueChange={(id) => {
-            if (id === "github" || id === "octant") {
-              props.onActivityChange({ ...settings, source: id });
-            }
-          }}
-          options={[
-            { id: "github", label: "Your GitHub account" },
-            { id: "octant", label: "Recorded by Octant" },
-          ]}
-          value={settings.source}
-        />
-      </div>
-      <ul aria-label="Activity cards" className="code-home-activity-customize__list">
-        {props.placements.map((placement, index) => {
-          const meta = ACTIVITY_CARDS.find((candidate) => candidate.id === placement.definition.id);
-          if (meta === undefined) return null;
-          const pin = settings.pins.find((candidate) => candidate.card === meta.card);
-          const Icon = placement.definition.icon;
-          return (
-            <li className="code-home-activity-customize__row" key={placement.definition.id}>
-              <div className="code-home-activity-customize__rowhead">
-                <Icon aria-hidden="true" className="code-home-activity-customize__icon" size={16} />
-                <span className="oct-row-label code-home-activity-customize__name">
-                  {placement.definition.title}
-                </span>
-                <span className="code-home-activity-customize__move">
-                  <IconButton
-                    disabled={index === 0}
-                    icon={ChevronUp}
-                    label={`Move ${placement.definition.title} up`}
-                    onClick={() =>
-                      props.onChange(
-                        moveHomeCard(
-                          props.definitions,
-                          props.customization,
-                          placement.definition.id,
-                          index - 1,
-                        ),
-                      )
-                    }
-                  />
-                  <IconButton
-                    disabled={index === props.placements.length - 1}
-                    icon={ChevronDown}
-                    label={`Move ${placement.definition.title} down`}
-                    onClick={() =>
-                      props.onChange(
-                        moveHomeCard(
-                          props.definitions,
-                          props.customization,
-                          placement.definition.id,
-                          index + 1,
-                        ),
-                      )
-                    }
-                  />
-                </span>
-                <OctantSwitch
-                  checked={placement.visible}
-                  label={`Show ${placement.definition.title}`}
-                  onCheckedChange={(visible) =>
-                    props.onChange(
-                      setHomeCardVisible(
-                        props.definitions,
-                        props.customization,
-                        placement.definition.id,
-                        visible,
-                      ),
-                    )
-                  }
-                />
-              </div>
-              <p className="oct-meta code-home-activity-customize__explanation">
-                {meta.explanation}
-              </p>
-              <div className="code-home-activity-customize__pin">
-                {pin === undefined ? (
-                  <>
-                    <span className="oct-meta">Shared timeframe</span>
-                    <IconButton
-                      icon={Pin}
-                      label={`Pin a timeframe for ${placement.definition.title}`}
-                      onClick={() => setPin(meta.card, settings.sharedRange)}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <ActivityRangeField
-                      label={`Timeframe for ${placement.definition.title}`}
-                      onChange={(range) => setPin(meta.card, range)}
-                      resolve={props.resolve}
-                      value={pin.range}
-                    />
-                    <IconButton
-                      icon={PinOff}
-                      label={`Use the shared timeframe for ${placement.definition.title}`}
-                      onClick={() => setPin(meta.card, undefined)}
-                    />
-                  </>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </OctantDialog>
   );
 }

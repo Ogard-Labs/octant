@@ -7,7 +7,7 @@ import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { HomeTile } from "./HomeTile";
 import { HOME_READ_EMPTY_SENTENCES, LOADING, type HomeWidgetReading } from "./reading";
-import { HOME_READS, homeReadSeeAll, type HomeReadHook } from "./reads";
+import { HOME_READS, homeReadName, homeReadSeeAll, type HomeReadHook } from "./reads";
 import { useHomeSharedReads, type HomeBoardSources, type HomeSharedReads } from "./reads/sources";
 import "./home-board.css";
 
@@ -60,24 +60,9 @@ function ReadingChain(props: {
 }) {
   const [head, ...rest] = props.reads;
   if (head === undefined) return <>{props.children(props.readings)}</>;
-  const hook = HOME_READS[head];
-  // A read not made yet leaves its tile's placeholders; the reads after it
-  // still run. Ending the chain there left every later tile loading.
-  if (hook === undefined) {
-    return (
-      <ReadingChain
-        readings={props.readings}
-        reads={rest}
-        shared={props.shared}
-        sources={props.sources}
-      >
-        {props.children}
-      </ReadingChain>
-    );
-  }
   return (
     <ReadingStep
-      hook={hook}
+      hook={HOME_READS[head]}
       key={head}
       read={head}
       readings={props.readings}
@@ -104,14 +89,17 @@ function ReadingStep(props: {
   const readings = new Map(props.readings);
   readings.set(props.read, reading);
   return (
-    <ReadingChain
-      readings={readings}
-      reads={props.rest}
-      shared={props.shared}
-      sources={props.sources}
-    >
-      {props.children}
-    </ReadingChain>
+    <>
+      <ReadingChain
+        readings={readings}
+        reads={props.rest}
+        shared={props.shared}
+        sources={props.sources}
+      >
+        {props.children}
+      </ReadingChain>
+      {reading.status === "ready" ? reading.layer : null}
+    </>
   );
 }
 
@@ -183,20 +171,24 @@ export function HomeBoard(props: HomeBoardProps) {
                         key={placement.id}
                         reading={tile.kind === "waiting" ? LOADING : unavailable(tile.sentence)}
                         size={placement.size}
-                        {...(tile.kind === "waiting" ? {} : { name: placement.id, piece: "list" })}
+                        {...(tile.kind === "waiting"
+                          ? {}
+                          : { name: placement.id, view: { piece: "list" } })}
                       />
                     );
                   }
                   const { widget } = tile;
                   const { read, view, glyph } = widget.declaration;
+                  const octantName =
+                    widget.section === "plugins" ? undefined : homeReadName(read, props.sources);
                   return (
                     <HomeTile
                       emptySentence={HOME_READ_EMPTY_SENTENCES[read]}
                       glyph={glyph}
                       id={placement.id}
                       key={placement.id}
-                      name={widget.displayName}
-                      piece={view.piece}
+                      name={octantName ?? widget.displayName}
+                      view={view}
                       reading={readings.get(read) ?? LOADING}
                       seeAll={homeReadSeeAll(read, props.sources)}
                       size={placement.size}
@@ -234,6 +226,7 @@ function useAnswered(
     placed.has("pull-requests") || placed.has("failing-checks") ? shared.pullRequests : undefined,
     placed.has("automations") || placed.has("failing-checks") ? shared.automations : undefined,
     placed.has("open-issues") || placed.has("new-issues") ? shared.issues : undefined,
+    placed.has("turns-by-hour") ? shared.turns : undefined,
   ].filter((fetch) => fetch !== undefined);
   const key = fetches.length;
   const latest = useRef(fetches);

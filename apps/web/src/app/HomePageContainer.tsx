@@ -13,7 +13,6 @@ import { HomePage } from "../home/HomePage";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import { boardFactsByThread, threadProvider, type WorkingNowBoardFacts } from "../home/workingNow";
-import type { CodeHomeActivitySource } from "../shell/HomeStart";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { useHomeBoardSources, type HomeSources, type HomeStartInput } from "./homeStart";
@@ -80,8 +79,7 @@ export function HomePageContainer({
   const { codeNavigationRevision, counts, loadCodeBoard, ...boardSources } = sources;
   const code = boardSources.activeMode === "code";
   const continueCards = useContinueCards(code ? loadCodeBoard : undefined, codeNavigationRevision);
-  const { actions, codeClient, onOpenExternal, workingNowProviders, workingNowThreads } =
-    boardSources;
+  const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
   // Your pull requests, CI failures and the status line read the same
   // snapshot; sharing the read in flight makes that one host query.
   const loadHomePullRequests = useMemo(
@@ -119,18 +117,6 @@ export function HomePageContainer({
     workingNowBoardFacts,
     workingNowModes: code ? CODE_MODES : CHAT_AND_WORK_MODES,
   });
-  const readHomeActivity = codeClient.readHomeActivity;
-  const codeActivity = useMemo((): CodeHomeActivitySource | undefined => {
-    if (!code || readHomeActivity === undefined) return undefined;
-    return {
-      read: readHomeActivity,
-      openThread: (target) => {
-        actions.closeWorkspaceReaders();
-        actions.openThreadRecord(target);
-      },
-      ...(onOpenExternal === undefined ? {} : { openExternal: onOpenExternal }),
-    };
-  }, [actions, code, onOpenExternal, readHomeActivity]);
   const customization = homeChoicesOf(boardSources);
   const { updateSettings } = actions;
   const changeCustomization = useCallback(
@@ -142,11 +128,9 @@ export function HomePageContainer({
   if (board === undefined) return <SurfaceLoading variant="board" {...homeBoardOutline(sources)} />;
   return (
     <HomePage
-      codeActivity={codeActivity}
       continuesHandovers={continuesHandoversIn(boardSources)}
       counts={counts}
       customization={customization}
-      mode={boardSources.activeMode}
       onClose={onClose}
       onCustomizationChange={changeCustomization}
       pullRequestsPart={boardSources.githubPluginEffective}

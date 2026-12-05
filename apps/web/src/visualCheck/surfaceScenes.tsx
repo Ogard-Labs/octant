@@ -3,10 +3,13 @@ import {
   decodeFinishedReceiptId,
   decodeProjectId,
   decodeThreadMessageQueueSnapshot,
+  decodeTurnMetricsRecord,
   decodeUtcTimestamp,
   type ThreadFinishedReceipt,
+  type TurnDiagnosticsReport,
 } from "@octant/contracts";
 import type { CodeRelativePath } from "@octant/contracts/code";
+import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { homeBoardOf } from "@octant/domain/home-board";
 import {
   decodeActivityView,
@@ -39,7 +42,8 @@ import { TurnActions } from "../transcript/TurnActions";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
 import type { TurnActivity } from "../transcript/turnActivity";
-import { VISUAL_NOW } from "./fixtures";
+import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { planUsageClient, RAIL_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import {
   BROWSER_TAB,
   browserClient,
@@ -454,7 +458,7 @@ export function HomeCardsDashboard() {
   );
 }
 
-/** Each Activity tile's answer: a count for the range, no rows to page. */
+/** Each of This week's counts: a count for the range, no rows to page. */
 async function homeActivityRead(query: ActivityQuery): Promise<ActivityView> {
   const counts = {
     "prs-merged": 12,
@@ -471,6 +475,40 @@ async function homeActivityRead(query: ActivityQuery): Promise<ActivityView> {
     ...(card === "runs" ? { finished: { successful: 9, failed: 2, canceled: 1 } } : {}),
     records: [],
   });
+}
+
+/**
+ * Today's turns as the host groups them, at the same local hours of the
+ * scene's fixed morning: a quiet night, then a busy hour before nine.
+ */
+async function homeTurnsRead(): Promise<TurnDiagnosticsReport> {
+  const turns: ReadonlyArray<readonly [number, number, "end-of-turn" | "failed"]> = [
+    [1, 10, "end-of-turn"],
+    [6, 20, "end-of-turn"],
+    [7, 5, "end-of-turn"],
+    [7, 40, "end-of-turn"],
+    [8, 5, "end-of-turn"],
+    [8, 15, "failed"],
+    [8, 30, "end-of-turn"],
+    [8, 50, "end-of-turn"],
+  ];
+  return buildTurnDiagnosticsReport(
+    turns.map(([hour, minute, stopReason]) => {
+      const ended = new Date();
+      ended.setHours(hour, minute, 0, 0);
+      return decodeTurnMetricsRecord({
+        threadId: "66000000-0000-4000-8000-0000000000c1",
+        mode: "code",
+        providerInstanceId: "66000000-0000-4000-8000-000000000001",
+        modelId: "model-fast",
+        stopReason,
+        metrics: { precision: "unavailable", wallMs: 1_000 },
+        startedAt: new Date(ended.getTime() - 1_000).toISOString(),
+        endedAt: ended.toISOString(),
+      });
+    }),
+    { generatedAt: VISUAL_NOW, bucket: "hour", timeZone: "UTC" },
+  );
 }
 
 /** A thread the window lists, `minutesAgo` since it last moved. */
@@ -633,29 +671,37 @@ function homeBoardSources(): HomeBoardSources {
       now,
       onStartFix: noop,
     },
+    turns: { load: homeTurnsRead },
+    activity: {
+      read: homeActivityRead,
+      choice: { sharedRange: { kind: "this-week" }, source: "github", pins: [] },
+      onOpenThread: noop,
+      weekStartsOn: 1,
+    },
+    onOpenUsage: noop,
   };
 }
 
 /**
- * Home's own page in Code: the header with the date, the timeframe and
- * Refresh; the status line; the default board of a browser window, its list
- * tiles answered and its figures still placeholders; then Code's Activity
- * panel.
+ * Home's own page: the header with the date, the timeframe and Refresh; the
+ * status line; the default board of a browser window with every tile
+ * answered, Usage from the rail's plan reading, Today's bars and This week's
+ * counts among the lists.
  */
 function HomePageScene() {
   return (
     <div className="visual-check__pane">
-      <HomePage
-        codeActivity={{ read: homeActivityRead, openThread: noop }}
-        continuesHandovers={false}
-        counts={{ needYou: 1, working: 2 }}
-        customization={{ order: [], visibility: [] }}
-        mode="code"
-        onClose={noop}
-        onCustomizationChange={noop}
-        pullRequestsPart
-        sources={homeBoardSources()}
-      />
+      <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
+        <HomePage
+          continuesHandovers={false}
+          counts={{ needYou: 1, working: 2 }}
+          customization={{ order: [], visibility: [] }}
+          onClose={noop}
+          onCustomizationChange={noop}
+          pullRequestsPart
+          sources={homeBoardSources()}
+        />
+      </PlanUsageProvider>
     </div>
   );
 }

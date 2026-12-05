@@ -1,22 +1,19 @@
 import type { HomeCardCustomization } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
 import { homeBoardOf } from "@octant/domain/home-board";
 import { useEffect, useRef, useState } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { IconButton } from "../shell/IconButton";
-import type { CodeHomeActivitySource } from "../shell/HomeStart";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { RefreshCw } from "../ui/icons";
 import { HomeBoard } from "./board/HomeBoard";
 import type { HomeBoardSources } from "./board/reads/sources";
-import { ActivityTimeframeField, CodeHomeActivity } from "./CodeHomeActivity";
+import { ActivityTimeframeField } from "./CodeHomeActivity";
 import { homeDateLabel } from "./homeDate";
 import type { HomeThreadCounts } from "./HomeStatusLine";
 
 export interface HomePageProps {
-  readonly mode: OctantMode;
   readonly sources: HomeBoardSources;
-  /** The person's Home choices: the board, and in Code the activity panel's. */
+  /** The person's Home choices: the board and its timeframe. */
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
   /** Whether this window can continue a handover, which decides Octant's default board. */
@@ -25,8 +22,6 @@ export interface HomePageProps {
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open: GitHub is on. */
   readonly pullRequestsPart: boolean;
-  /** The activity panel's read and navigation, in Code only. */
-  readonly codeActivity?: CodeHomeActivitySource | undefined;
   /**
    * Back to the workspace Home covers, where New thread's unsent text still
    * is; focus goes back there too.
@@ -40,7 +35,6 @@ export interface HomePageProps {
  * work hands it to New thread, and Back returns to the workspace under it.
  */
 export function HomePage(props: HomePageProps) {
-  const { mode } = props;
   // The board as it stood when the page opened. A read that answers, or a
   // plugin that turns out to be off, changes what a tile says and never which
   // tiles there are: the page moved under the pointer when a tile left.
@@ -55,7 +49,6 @@ export function HomePage(props: HomePageProps) {
     updatedAt === undefined
       ? homeDateLabel(now)
       : `${homeDateLabel(now)} · Updated ${updatedAgo(updatedAt, now)}`;
-  const codeActivity = mode === "code" ? props.codeActivity : undefined;
   // Opened from New thread's foot or by the chord in its composer, focus sat
   // in the workspace this page hides and fell to the body: Tab started again
   // at the window's top and a screen reader heard nothing of the page. The
@@ -75,7 +68,7 @@ export function HomePage(props: HomePageProps) {
         <SurfaceHeader
           actions={
             <>
-              {codeActivity === undefined ? null : (
+              {props.sources.activity === undefined ? null : (
                 <ActivityTimeframeField
                   customization={props.customization}
                   onCustomizationChange={props.onCustomizationChange}
@@ -105,19 +98,6 @@ export function HomePage(props: HomePageProps) {
         pullRequestsPart={props.pullRequestsPart}
         sources={props.sources}
       />
-      {codeActivity === undefined ? null : (
-        <CodeHomeActivity
-          customization={props.customization}
-          onCustomizationChange={props.onCustomizationChange}
-          onOpenThread={codeActivity.openThread}
-          {...(codeActivity.openExternal === undefined
-            ? {}
-            : { onOpenExternal: codeActivity.openExternal })}
-          read={codeActivity.read}
-          refreshCount={generation}
-          timeframeInPageHeader
-        />
-      )}
     </Surface>
   );
 }

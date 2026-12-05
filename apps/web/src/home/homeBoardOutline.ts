@@ -24,12 +24,7 @@ export function continuesHandoversIn(sources: Pick<HomeSources, "threadMoveClien
 export function homeBoardOutline(
   sources: Pick<
     HomeSources,
-    | "activeMode"
-    | "codeClient"
-    | "counts"
-    | "githubPluginEffective"
-    | "settings"
-    | "threadMoveClient"
+    "codeClient" | "counts" | "githubPluginEffective" | "settings" | "threadMoveClient"
   >,
 ): HomeBoardOutlineProps {
   return {
@@ -38,6 +33,6 @@ export function homeBoardOutline(
     }),
     counts: sources.counts,
     pullRequests: sources.githubPluginEffective,
-    timeframe: sources.activeMode === "code" && sources.codeClient.readHomeActivity !== undefined,
+    timeframe: sources.codeClient.readHomeActivity !== undefined,
   };
 }

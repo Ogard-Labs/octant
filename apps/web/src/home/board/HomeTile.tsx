@@ -1,10 +1,12 @@
 import type {
+  HomeWidgetFigure,
   HomeWidgetGlyph,
-  HomeWidgetPiece,
+  HomeWidgetSeries,
   HomeWidgetSize,
+  HomeWidgetView,
 } from "@octant/contracts/home-widgets";
 import { HOME_TILE_GEOMETRY } from "@octant/domain/home-board";
-import { useId, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { OctantBadge, type OctantBadgeProps } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -13,6 +15,7 @@ import {
   BellRing,
   CalendarClock,
   ChartNoAxesColumn,
+  ChevronRight,
   CircleDot,
   CircleX,
   Clock,
@@ -31,10 +34,15 @@ import type { HomeListTone } from "../homeListModel";
 import { homeListMetaLine } from "../homeListModel";
 import { HomeTileSkeletonSlots } from "../HomeTileSkeleton";
 import {
+  HOME_COUNT_CAPTIONS,
   holdRows,
   type HeldRow,
   type HomeBoardRow,
   type HomeBoardRowGlyph,
+  type HomeChart,
+  type HomeCount as HomeCountFact,
+  type HomeFigure,
+  type HomeMeterFigure,
   type HomeTileAction,
   type HomeWidgetReading,
 } from "./reading";
@@ -92,35 +100,71 @@ export interface HomeTileProps {
   /** The plugin a widget comes from, said after its name so its controls never pass as Octant's. */
   readonly pluginName?: string;
   readonly glyph?: HomeWidgetGlyph;
-  /** Absent while the widget is not known yet. */
-  readonly piece?: HomeWidgetPiece;
+  /** The piece the widget draws and, for figures and a chart, which facts; absent while the widget is not known yet. */
+  readonly view?: HomeWidgetView;
   readonly reading: HomeWidgetReading;
-  /** The read's own sentence for a list with nothing in it. */
+  /** The read's own sentence for a tile with nothing in it. */
   readonly emptySentence: string;
   readonly seeAll?: HomeTileAction | undefined;
 }
 
-function tileState(props: HomeTileProps): "loading" | "ready" | "empty" | "unavailable" | "failed" {
-  const { reading } = props;
-  if (props.piece !== "list" || reading.status === "loading") return "loading";
-  if (reading.status === "ready") return reading.rows.length === 0 ? "empty" : "ready";
-  return reading.status;
+/** How many facts a figures tile shows: two side by side in a Small tile, four in a Wide or Large one. */
+const FIGURES_PER_SIZE: { readonly [Size in HomeWidgetSize]: number } = {
+  small: 2,
+  wide: 4,
+  large: 4,
+};
+
+/** The facts a figures tile shows: those its widget names, in the widget's order, as many as fit. */
+function shownFigures(
+  named: ReadonlyArray<HomeWidgetFigure>,
+  figures: ReadonlyArray<HomeFigure>,
+  size: HomeWidgetSize,
+): ReadonlyArray<HomeFigure> {
+  return named
+    .flatMap((name) => figures.filter((figure) => figure.figure === name))
+    .slice(0, FIGURES_PER_SIZE[size]);
+}
+
+function seriesTotal(chart: HomeChart, series: HomeWidgetSeries): number {
+  return chart.hours[series].reduce((total, value) => total + value, 0);
+}
+
+type TileState = "loading" | "ready" | "empty" | "unavailable" | "failed";
+
+function tileState(props: HomeTileProps): TileState {
+  const { reading, view } = props;
+  if (view === undefined || reading.status === "loading") return "loading";
+  if (reading.status !== "ready") return reading.status;
+  switch (view.piece) {
+    case "list":
+      return reading.rows.length === 0 ? "empty" : "ready";
+    case "figures":
+      return shownFigures(view.figures, reading.figures ?? [], props.size).length === 0
+        ? "empty"
+        : "ready";
+    case "chart":
+      return reading.chart === undefined || seriesTotal(reading.chart, view.series) === 0
+        ? "empty"
+        : "ready";
+  }
 }
 
 /**
  * One tile of the board. Its box is its size's, whatever it holds: a head of
- * glyph, name, count and See all, then the size's fixed number of 48px
- * slots. Loading puts still bars in every slot; empty says the read's one
- * sentence in the first slot and leaves the rest blank; rows fill slots from
- * the top and blank slots follow; a read that could not be made says why in
- * one sentence. The count is the read's whole total, so a list longer than
- * the slots says how much See all holds.
+ * glyph, name, count and See all, then the widget's piece. A list has the
+ * size's fixed number of 48px slots: loading puts still bars in every slot,
+ * empty says the read's one sentence in the first slot and leaves the rest
+ * blank, and rows fill slots from the top with blank slots after. Figures
+ * and a chart draw their places from the first frame and only their values
+ * arrive. A read that could not be made says why in one sentence. A list's
+ * count is the read's whole total, so a list longer than the slots says how
+ * much See all holds.
  */
 export function HomeTile(props: HomeTileProps) {
   const nameId = useId();
   const state = tileState(props);
   const { reading } = props;
-  const slots = HOME_TILE_GEOMETRY[props.size].slots;
   const Glyph = props.glyph === undefined ? undefined : HEAD_GLYPHS[props.glyph];
   return (
     <section
@@ -153,7 +197,9 @@ export function HomeTile(props: HomeTileProps) {
           )}
         </h2>
         <span className="home-tile__count">
-          {reading.status === "ready" && props.piece === "list" ? String(reading.rows.length) : ""}
+          {reading.status === "ready" && props.view?.piece === "list"
+            ? String(reading.rows.length)
+            : ""}
         </span>
         {props.seeAll === undefined ? null : (
           <OctantButton
@@ -168,25 +214,295 @@ export function HomeTile(props: HomeTileProps) {
           </OctantButton>
         )}
       </header>
-      {state === "loading" ? (
-        <HomeTileSkeletonSlots size={props.size} />
-      ) : reading.status === "ready" && reading.rows.length > 0 ? (
-        <HomeListPiece rows={reading.rows} slots={slots} title={props.name ?? ""} />
-      ) : (
-        <ul className="home-tile__slots">
-          <li className="home-tile__slot home-tile__sentence">
-            <HomeTileSentence
-              {...(reading.status === "ready"
-                ? (reading.empty ?? { sentence: props.emptySentence })
-                : reading.status === "loading"
-                  ? { sentence: "" }
-                  : reading)}
-            />
-          </li>
-          <BlankSlots count={slots - 1} />
-        </ul>
-      )}
+      <HomeTileBody {...props} state={state} />
     </section>
+  );
+}
+
+function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
+  const { reading, state, view } = props;
+  const slots = HOME_TILE_GEOMETRY[props.size].slots;
+  const sentence = (
+    <ul className="home-tile__slots">
+      <li className="home-tile__slot home-tile__sentence">
+        <HomeTileSentence
+          {...(reading.status === "ready"
+            ? (reading.empty ?? { sentence: props.emptySentence })
+            : reading.status === "loading"
+              ? { sentence: "" }
+              : reading)}
+        />
+      </li>
+      <BlankSlots count={slots - 1} />
+    </ul>
+  );
+  if (reading.status === "unavailable" || reading.status === "failed") return sentence;
+  if (view?.piece === "figures") {
+    if (state === "empty") return sentence;
+    return (
+      <HomeFiguresPiece
+        figures={
+          reading.status === "ready"
+            ? shownFigures(view.figures, reading.figures ?? [], props.size)
+            : placeholderFigures(view.figures, props.size)
+        }
+      />
+    );
+  }
+  if (view?.piece === "chart") {
+    return (
+      <HomeChartPiece
+        chart={reading.status === "ready" ? reading.chart : undefined}
+        series={view.series}
+        size={props.size}
+        {...(state === "empty" ? { empty: props.emptySentence } : {})}
+      />
+    );
+  }
+  if (state === "loading") return <HomeTileSkeletonSlots size={props.size} />;
+  if (reading.status === "ready" && reading.rows.length > 0) {
+    return <HomeListPiece rows={reading.rows} slots={slots} title={props.name ?? ""} />;
+  }
+  return sentence;
+}
+
+/** A tile's facts before its read answers: each count with its caption and bars, or a meter's bars. */
+type DrawnFigure = HomeFigure | { readonly kind: "meter-bars"; readonly id: string };
+
+function placeholderFigures(
+  named: ReadonlyArray<HomeWidgetFigure>,
+  size: HomeWidgetSize,
+): ReadonlyArray<DrawnFigure> {
+  return named
+    .flatMap(
+      (name): ReadonlyArray<DrawnFigure> =>
+        name === "plan-windows"
+          ? Array.from({ length: FIGURES_PER_SIZE[size] }, (_, index) => ({
+              kind: "meter-bars",
+              id: String(index),
+            }))
+          : [{ kind: "count", figure: name }],
+    )
+    .slice(0, FIGURES_PER_SIZE[size]);
+}
+
+/**
+ * One to four facts in the tile's body, two to a row where the tile is
+ * narrow and side by side where it is wide (a container query on the tile,
+ * never its size's name).
+ */
+function HomeFiguresPiece(props: { readonly figures: ReadonlyArray<DrawnFigure> }) {
+  const counts = props.figures.every((figure) => figure.kind === "count");
+  return (
+    <div
+      className="home-figures"
+      data-count={String(props.figures.length)}
+      data-piece={counts ? "counts" : "meters"}
+    >
+      {props.figures.map((figure) => {
+        switch (figure.kind) {
+          case "count":
+            return <HomeCount count={figure} key={figure.figure} />;
+          case "meter":
+            return <HomeMeter key={figure.id} meter={figure} />;
+          case "meter-bars":
+            return (
+              <div aria-hidden="true" className="home-meter" key={figure.id}>
+                <span className="skeleton skeleton--still home-meter__bar-caption" />
+                <span className="skeleton skeleton--still home-meter__track" />
+              </div>
+            );
+        }
+      })}
+    </div>
+  );
+}
+
+/**
+ * A count: its caption, its value in tabular digits, and one line under it.
+ * A value not yet known, and its line, are still bars at their size. A value
+ * with records behind it opens them.
+ */
+function HomeCount(props: { readonly count: HomeCountFact }) {
+  const { count } = props;
+  const caption = HOME_COUNT_CAPTIONS[count.figure];
+  return (
+    <div
+      aria-label={caption}
+      className="home-figure"
+      role="group"
+      {...(count.source === undefined ? {} : { title: `${caption} · ${count.source}` })}
+    >
+      <span className="oct-meta home-figure__caption">{caption}</span>
+      <span className="home-figure__value">
+        {count.value === undefined ? (
+          <span aria-hidden="true" className="skeleton skeleton--still home-figure__bar-value" />
+        ) : count.onOpen === undefined ? (
+          count.value
+        ) : (
+          <OctantButton
+            aria-label={`${caption}: ${count.value}. Show records`}
+            className="home-figure__open window-no-drag"
+            onClick={count.onOpen}
+            type="button"
+            variant="bare"
+          >
+            {count.value}
+            <ChevronRight aria-hidden="true" className="home-figure__chevron" size={16} />
+          </OctantButton>
+        )}
+      </span>
+      <span className="oct-meta home-figure__note" title={count.note}>
+        {count.note === undefined ? (
+          <span aria-hidden="true" className="skeleton skeleton--still home-figure__bar-note" />
+        ) : (
+          count.note
+        )}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * How much of a plan's window is left, as the rail's account card draws it:
+ * the window and what is left, one track, and when it resets. The words
+ * carry the standing, so the warning ink is never the only sign.
+ */
+function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
+  const { meter } = props;
+  const percent = Math.round(meter.left * 100);
+  return (
+    <div
+      aria-label={meter.caption}
+      aria-valuemax={100}
+      aria-valuemin={0}
+      aria-valuenow={percent}
+      aria-valuetext={meter.standing}
+      className="home-meter"
+      data-level={meter.level}
+      role="meter"
+    >
+      <span className="home-meter__head">
+        <span className="home-meter__caption">{meter.caption}</span>
+        <span className="home-meter__standing">{meter.standing}</span>
+      </span>
+      <span className="home-meter__track">
+        {/* A provider can call a window exhausted with a few percent unused,
+            and that sliver would read as plan still left. */}
+        <span style={{ width: meter.level === "spent" ? 0 : `${String(percent)}%` }} />
+      </span>
+      <span className="oct-meta home-meter__note">{meter.note ?? ""}</span>
+    </div>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const TICKS = [0, 6, 12, 18];
+
+const SERIES: ReadonlyArray<HomeWidgetSeries> = ["turns", "finished", "failed"];
+
+/** What each series counts, after the headline figure and in a Large tile's facts. */
+const SERIES_WORDS: { readonly [Series in HomeWidgetSeries]: string } = {
+  turns: "turns",
+  finished: "finished",
+  failed: "failed",
+};
+
+const SERIES_COLUMNS: { readonly [Series in HomeWidgetSeries]: string } = {
+  turns: "Turns",
+  finished: "Finished",
+  failed: "Failed",
+};
+
+const SERIES_TABLE_CAPTIONS: { readonly [Series in HomeWidgetSeries]: string } = {
+  turns: "Turns today by hour",
+  finished: "Finished turns today by hour",
+  failed: "Failed turns today by hour",
+};
+
+function todayAt(hour: number): Date {
+  const at = new Date();
+  at.setHours(hour, 0, 0, 0);
+  return at;
+}
+
+/**
+ * Bars over today's 24 hours under the day's total. The axis is drawn from
+ * the first frame and only the bars' heights arrive, so the chart never
+ * changes shape. A Large tile adds the other series as facts. The values are
+ * also in a table only a screen reader reads.
+ */
+function HomeChartPiece(props: {
+  readonly chart: HomeChart | undefined;
+  readonly series: HomeWidgetSeries;
+  readonly size: HomeWidgetSize;
+  /** Said in the headline's place, over an axis that stays drawn. */
+  readonly empty?: string;
+}) {
+  const { chart, series } = props;
+  const hourLabel = useMemo(() => new Intl.DateTimeFormat(undefined, { hour: "numeric" }), []);
+  const values = chart?.hours[series];
+  const highest = Math.max(1, ...(values ?? []));
+  const others = SERIES.filter((other) => other !== series);
+  return (
+    <div className="home-chart" data-size={props.size}>
+      <p className="home-chart__headline">
+        {props.empty !== undefined ? (
+          <span className="home-tile__quiet">{props.empty}</span>
+        ) : chart === undefined ? (
+          <span aria-hidden="true" className="skeleton skeleton--still home-chart__bar-total" />
+        ) : (
+          <>
+            <span className="home-chart__total">{seriesTotal(chart, series)}</span>
+            <span className="oct-meta">{`${SERIES_WORDS[series]} today`}</span>
+          </>
+        )}
+      </p>
+      {props.size === "large" ? (
+        <p className="oct-meta home-chart__facts">
+          {chart === undefined
+            ? null
+            : others
+                .map((other) => `${String(seriesTotal(chart, other))} ${SERIES_WORDS[other]}`)
+                .join(" · ")}
+        </p>
+      ) : null}
+      <div aria-hidden="true" className="home-chart__plot">
+        {HOURS.map((hour) => (
+          <span
+            className="home-chart__bar"
+            key={hour}
+            style={{ height: `${String(((values?.[hour] ?? 0) / highest) * 100)}%` }}
+          />
+        ))}
+      </div>
+      <div aria-hidden="true" className="home-chart__axis">
+        {TICKS.map((hour) => (
+          <span className="home-chart__tick" key={hour}>
+            {hourLabel.format(todayAt(hour))}
+          </span>
+        ))}
+      </div>
+      {values === undefined ? null : (
+        <table className="sr-only">
+          <caption>{SERIES_TABLE_CAPTIONS[series]}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Hour</th>
+              <th scope="col">{SERIES_COLUMNS[series]}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {HOURS.map((hour) => (
+              <tr key={hour}>
+                <th scope="row">{hourLabel.format(todayAt(hour))}</th>
+                <td>{values[hour] ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 

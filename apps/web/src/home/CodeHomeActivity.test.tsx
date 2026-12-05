@@ -1,52 +1,37 @@
 import {
   decodeActivityView,
   type ActivityQuery,
-  type ActivityRangeChoice,
   type ActivityView,
-  type HomeActivityPin,
+  type HomeActivityCustomization,
 } from "@octant/contracts/code-home-activity";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
-import { resolveActivityRange } from "@octant/domain/activity-range-policy";
+import { DEFAULT_HOME_ACTIVITY, resolveActivityRange } from "@octant/domain/activity-range-policy";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { CodeHomeActivity, type CodeHomeActivityProps } from "./CodeHomeActivity";
+import { HomeBoard } from "./board/HomeBoard";
+import {
+  ACTIVITY_SNAPSHOT as SNAPSHOT,
+  activityView as view,
+  boardSources,
+} from "./board/HomeBoard.test-fixtures";
+import type { ActivityReadSource } from "./board/reads/sources";
+import type { ActivityThreadTarget } from "./CodeHomeActivity";
+import { HomePage } from "./HomePage";
 
-const SNAPSHOT = "20000000-0000-4000-8000-000000000001";
+type ActivityRead = ActivityReadSource["read"];
+
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-function view(overrides: Record<string, unknown> = {}): ActivityView {
-  const merged: Record<string, unknown> = {
-    status: "ready",
-    source: "github",
-    count: 2,
-    comparisonCount: 1,
-    checkedAt: "2026-11-04T09:00:00.000Z",
-    snapshotId: SNAPSHOT,
-    records: [
-      {
-        kind: "prs-merged",
-        occurredAt: "2026-11-04T08:00:00.000Z",
-        id: "octant/octant#41",
-        label: "Ship the panel",
-        repositoryOwner: "octant",
-        repositoryName: "octant",
-        number: 41,
-        mergedBy: "henrik",
-      },
-    ],
-    nextOffset: 25,
-    ...overrides,
-  };
-  for (const key of Object.keys(merged)) {
-    if (merged[key] === undefined) delete merged[key];
-  }
-  return decodeActivityView(merged);
-}
+const BASE = boardSources();
+const THIS_WEEK_ONLY: HomeCardCustomization = {
+  order: [],
+  visibility: [],
+  board: [{ id: "activity", size: "wide" }],
+};
 
 function reads(viewFor: (query: ActivityQuery) => ActivityView): {
-  readonly read: CodeHomeActivityProps["read"];
+  readonly read: ActivityRead;
   readonly calls: () => ReadonlyArray<ActivityQuery>;
 } {
   const calls: ActivityQuery[] = [];
@@ -59,31 +44,73 @@ function reads(viewFor: (query: ActivityQuery) => ActivityView): {
   };
 }
 
+/**
+ * Home with only This week on its board and the timeframe in its header,
+ * keeping the person's choices as the settings write keeps them.
+ */
 function Harness(props: {
-  readonly initial?: HomeCardCustomization;
-  readonly read: CodeHomeActivityProps["read"];
-  readonly onOpenThread?: CodeHomeActivityProps["onOpenThread"];
-  readonly onOpenExternal?: CodeHomeActivityProps["onOpenExternal"];
+  readonly initial?: HomeActivityCustomization;
+  readonly read: ActivityRead;
+  readonly onOpenThread?: (target: ActivityThreadTarget) => void;
+  readonly onOpenExternal?: (url: string) => void;
+  readonly onChange?: (next: HomeCardCustomization) => void;
 }) {
-  const [customization, setCustomization] = useState<HomeCardCustomization>(
-    props.initial ?? { order: [], visibility: [] },
+  const [customization, setCustomization] = useState<HomeCardCustomization>(() =>
+    props.initial === undefined ? THIS_WEEK_ONLY : { ...THIS_WEEK_ONLY, activity: props.initial },
+  );
+  const { read, onOpenThread, onOpenExternal } = props;
+  const choice = customization.activity ?? DEFAULT_HOME_ACTIVITY;
+  const sources = useMemo(
+    () => ({
+      ...BASE,
+      activity: {
+        read,
+        choice,
+        onOpenThread: onOpenThread ?? (() => undefined),
+        ...(onOpenExternal === undefined ? {} : { onOpenExternal }),
+        weekStartsOn: 1,
+      },
+    }),
+    [choice, onOpenExternal, onOpenThread, read],
   );
   return (
-    <>
-      <textarea aria-label="Message" />
-      <CodeHomeActivity
-        customization={customization}
-        onCustomizationChange={setCustomization}
-        onOpenThread={props.onOpenThread ?? (() => undefined)}
-        {...(props.onOpenExternal === undefined ? {} : { onOpenExternal: props.onOpenExternal })}
-        read={props.read}
-        weekStartsOn={1}
-      />
-    </>
+    <HomePage
+      continuesHandovers={false}
+      counts={{ needYou: 0, working: 0 }}
+      customization={customization}
+      onClose={() => undefined}
+      onCustomizationChange={(next) => {
+        setCustomization(next);
+        props.onChange?.(next);
+      }}
+      pullRequestsPart={false}
+      sources={sources}
+    />
   );
 }
 
-function windowStart(kind: "this-week" | "last-month"): string {
+/** This week alone on a board whose choices arrive as props, as a settings write delivers them. */
+function boardFor(choice: HomeActivityCustomization, read: ActivityRead) {
+  return (
+    <HomeBoard
+      counts={{ needYou: 0, working: 0 }}
+      generation={0}
+      placements={[{ id: "activity", size: "wide" }]}
+      pullRequestsPart={false}
+      sources={{
+        ...BASE,
+        activity: { read, choice, onOpenThread: () => undefined, weekStartsOn: 1 },
+      }}
+    />
+  );
+}
+
+/** One of This week's figures, by its caption. */
+function figure(name: string): Promise<HTMLElement> {
+  return screen.findByRole("group", { name });
+}
+
+function windowStart(kind: "this-week" | "today"): string {
   const resolved = resolveActivityRange({
     range: { kind },
     nowMs: Date.now(),
@@ -96,64 +123,56 @@ function windowStart(kind: "this-week" | "last-month"): string {
   return new Date(resolved.current.startMs).toISOString();
 }
 
-describe("the Code Home activity panel", () => {
-  it("leaves the composer usable while the cards load, then shows each card's count", async () => {
+describe("This week on Home", () => {
+  it("reads every figure on the board's timeframe, and keeps a pinned timeframe stored but unused", async () => {
+    const user = userEvent.setup();
     const source = reads(() => view());
-    render(<Harness read={source.read} />);
-    const composer = screen.getByRole("textbox", { name: "Message" });
-    await userEvent.type(composer, "draft survives the reads");
-    expect(composer).toHaveValue("draft survives the reads");
-
-    const merged = await screen.findByRole("region", { name: "Pull requests merged" });
-    expect(within(merged).getByText("2")).toBeInTheDocument();
-    await waitFor(() => expect(source.calls()).toHaveLength(4));
-    for (const query of source.calls()) {
-      expect(query.kind).toBe("read");
-    }
-  });
-
-  it("reads every unpinned card on the shared timeframe and a pinned card on its own", async () => {
-    const source = reads(() => view());
+    const onChange = vi.fn();
     render(
       <Harness
         initial={{
-          order: [],
-          visibility: [],
-          activity: {
-            sharedRange: { kind: "this-week" },
-            source: "github",
-            pins: [{ card: "prs-merged", range: { kind: "last-month" } }],
-          },
+          sharedRange: { kind: "this-week" },
+          source: "github",
+          pins: [{ card: "prs-merged", range: { kind: "last-month" } }],
         }}
+        onChange={onChange}
         read={source.read}
       />,
     );
-    await screen.findByRole("region", { name: "Pull requests merged" });
+    await figure("Pull requests merged");
     await waitFor(() => expect(source.calls()).toHaveLength(4));
-    const byCard = new Map(
-      source.calls().flatMap((query) => (query.kind === "read" ? [[query.card, query]] : [])),
+    expect(
+      source.calls().map((query) => (query.kind === "read" ? query.current.from : "")),
+    ).toEqual(Array.from({ length: 4 }, () => windowStart("this-week")));
+    expect(screen.queryByText("Last month")).toBeNull();
+
+    await user.click(screen.getByRole("combobox", { name: "Activity timeframe" }));
+    await user.click(await screen.findByRole("option", { name: "Today" }));
+
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activity: {
+          sharedRange: { kind: "today" },
+          source: "github",
+          pins: [{ card: "prs-merged", range: { kind: "last-month" } }],
+        },
+      }),
     );
-    const pinned = byCard.get("prs-merged");
-    const shared = byCard.get("issues-closed");
-    expect(pinned?.kind === "read" ? pinned.current.from : "").toBe(windowStart("last-month"));
-    expect(shared?.kind === "read" ? shared.current.from : "").toBe(windowStart("this-week"));
-    const card = screen.getByRole("region", { name: "Pull requests merged" });
-    expect(within(card).getByText("Last month")).toBeInTheDocument();
+    await waitFor(() => expect(source.calls()).toHaveLength(8));
+    expect(
+      source
+        .calls()
+        .slice(4)
+        .map((query) => (query.kind === "read" ? query.current.from : "")),
+    ).toEqual(Array.from({ length: 4 }, () => windowStart("today")));
+    expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
   });
 
   it("always reads runs from Octant while deliveries follow the chosen source", async () => {
     const source = reads(() => view());
     render(
       <Harness
-        initial={{
-          order: [],
-          visibility: [],
-          activity: {
-            sharedRange: { kind: "today" },
-            source: "github",
-            pins: [],
-          },
-        }}
+        initial={{ sharedRange: { kind: "today" }, source: "github", pins: [] }}
         read={source.read}
       />,
     );
@@ -170,8 +189,8 @@ describe("the Code Home activity panel", () => {
   it("labels the source honestly when GitHub is not connected", async () => {
     const source = reads(() => view({ fallback: "no-github-connection", source: "octant" }));
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
-    expect(within(card).getByText("Recorded by Octant")).toBeInTheDocument();
+    const card = await figure("Pull requests merged");
+    expect(card).toHaveAttribute("title", "Pull requests merged · Recorded by Octant");
     expect(
       within(card).getByText("GitHub is not connected — showing what Octant recorded."),
     ).toBeInTheDocument();
@@ -182,7 +201,7 @@ describe("the Code Home activity panel", () => {
       view({ status: "unavailable", reason: "not-connected", records: [] }),
     );
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     expect(within(card).queryByText("Not connected.")).toBeNull();
     expect(
       within(card).getByText("GitHub activity is not available for your Projects."),
@@ -192,37 +211,36 @@ describe("the Code Home activity panel", () => {
   it("says a read is partial instead of calling it complete", async () => {
     const source = reads(() => view({ status: "partial", reason: "incomplete" }));
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     expect(within(card).getByText(/Only part of this history could be read\./)).toBeInTheDocument();
     // A partial read never claims the previous window's honest count.
     expect(within(card).queryByText(/vs last week/)).toBeNull();
-    expect(within(card).getByText("This week")).toBeInTheDocument();
   });
 
-  it("names the card's source even when the count is zero", async () => {
+  it("says a figure of none as 0 and names where it was read", async () => {
     const source = reads(() => view({ count: 0, records: [], nextOffset: undefined }));
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
-    expect(within(card).getByText("0")).toBeInTheDocument();
+    const card = await figure("Pull requests merged");
+    expect(await within(card).findByText("0")).toBeInTheDocument();
     expect(within(card).getByText("None this week.")).toBeInTheDocument();
-    expect(within(card).getByText("Your GitHub account")).toBeInTheDocument();
+    expect(card).toHaveAttribute("title", "Pull requests merged · Your GitHub account");
   });
 
-  it("shows a dash, the reason and the source when a card cannot be read", async () => {
+  it("shows a dash, the reason and the source when a figure cannot be read", async () => {
     const source = reads(() =>
       view({ status: "unavailable", reason: "rate-limited", records: [] }),
     );
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
-    expect(within(card).getByText("—")).toBeInTheDocument();
+    const card = await figure("Pull requests merged");
+    expect(await within(card).findByText("—")).toBeInTheDocument();
     expect(within(card).getByText("The source's rate limit was reached.")).toBeInTheDocument();
-    expect(within(card).getByText("Your GitHub account")).toBeInTheDocument();
+    expect(card).toHaveAttribute("title", "Pull requests merged · Your GitHub account");
   });
 
   it("reads the same count as the last window without a delta", async () => {
     const source = reads(() => view({ count: 3, comparisonCount: 3 }));
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     expect(within(card).getByText("Same as last week")).toBeInTheDocument();
   });
 
@@ -233,106 +251,25 @@ describe("the Code Home activity panel", () => {
         : view(),
     );
     render(<Harness read={source.read} />);
-    const merged = await screen.findByRole("region", { name: "Pull requests merged" });
-    expect(within(merged).getByText("+1 vs last week")).toBeInTheDocument();
-    const runs = screen.getByRole("region", { name: "Successful runs" });
+    const merged = await figure("Pull requests merged");
+    expect(await within(merged).findByText("+1 vs last week")).toBeInTheDocument();
+    const runs = screen.getByRole("group", { name: "Successful runs" });
     expect(within(runs).queryByText(/vs last week/)).toBeNull();
   });
 });
 
-describe("Customize activity", () => {
-  it("opens the dialog from the keyboard and turns a card off and on", async () => {
-    const user = userEvent.setup();
+describe("the history This week reads", () => {
+  it("reads the deliveries again from another source while runs keeps its answer", async () => {
     const source = reads(() => view());
-    render(<Harness read={source.read} />);
-    const customize = await screen.findByRole("button", { name: "Customize activity" });
-    customize.focus();
-    await user.keyboard("{Enter}");
-    const dialog = await screen.findByRole("dialog", { name: "Customize activity" });
-
-    await user.click(within(dialog).getByRole("switch", { name: "Show Pull requests merged" }));
-    await waitFor(() =>
-      expect(document.querySelector('[data-card="activity-prs-merged"]')).toBeNull(),
+    const { rerender } = render(
+      boardFor({ sharedRange: { kind: "this-week" }, source: "github", pins: [] }, source.read),
     );
-
-    await user.click(within(dialog).getByRole("switch", { name: "Show Pull requests merged" }));
-    await user.click(within(dialog).getByRole("button", { name: "Close activity customization" }));
-    expect(await screen.findByRole("region", { name: "Pull requests merged" })).toBeInTheDocument();
-  });
-
-  it("moves a card with the up and down buttons", async () => {
-    const user = userEvent.setup();
-    const source = reads(() => view());
-    render(<Harness read={source.read} />);
-    await screen.findByRole("region", { name: "Pull requests merged" });
-    await user.click(await screen.findByRole("button", { name: "Customize activity" }));
-    const dialog = await screen.findByRole("dialog", { name: "Customize activity" });
-    await user.click(within(dialog).getByRole("button", { name: "Move Successful runs up" }));
-    await waitFor(() => {
-      const titles = Array.from(
-        document.querySelectorAll(".code-home-activity__grid .code-home-activity-card__title"),
-      ).map((node) => node.textContent);
-      expect(titles).toEqual([
-        "Pull requests merged",
-        "Issues closed",
-        "Successful runs",
-        "Releases published",
-      ]);
-    });
-  });
-
-  it("pins a card to its own timeframe and hands it back to the shared one", async () => {
-    const user = userEvent.setup();
-    const source = reads(() => view());
-    let latest: HomeCardCustomization = { order: [], visibility: [] };
-    function Watching() {
-      const [customization, setCustomization] = useState<HomeCardCustomization>({
-        order: [],
-        visibility: [],
-      });
-      latest = customization;
-      return (
-        <CodeHomeActivity
-          customization={customization}
-          onCustomizationChange={setCustomization}
-          onOpenThread={() => undefined}
-          read={source.read}
-          weekStartsOn={1}
-        />
-      );
-    }
-    render(<Watching />);
-    await screen.findByRole("region", { name: "Pull requests merged" });
-    await user.click(await screen.findByRole("button", { name: "Customize activity" }));
-    const dialog = await screen.findByRole("dialog", { name: "Customize activity" });
-
-    await user.click(
-      within(dialog).getByRole("button", { name: "Pin a timeframe for Issues closed" }),
-    );
-    await waitFor(() =>
-      expect(latest.activity?.pins).toEqual([
-        { card: "issues-closed", range: { kind: "this-week" } },
-      ]),
-    );
-
-    await user.click(
-      within(dialog).getByRole("button", {
-        name: "Use the shared timeframe for Issues closed",
-      }),
-    );
-    await waitFor(() => expect(latest.activity?.pins).toEqual([]));
-  });
-
-  it("changes which history the cards read", async () => {
-    const user = userEvent.setup();
-    const source = reads(() => view());
-    render(<Harness read={source.read} />);
     await waitFor(() => expect(source.calls()).toHaveLength(4));
-    await user.click(await screen.findByRole("button", { name: "Customize activity" }));
-    const dialog = await screen.findByRole("dialog", { name: "Customize activity" });
-    await user.click(within(dialog).getByRole("combobox", { name: "History source" }));
-    await user.click(await screen.findByRole("option", { name: "Recorded by Octant" }));
-    // The source moves only the three delivery cards: runs always reads
+
+    rerender(
+      boardFor({ sharedRange: { kind: "this-week" }, source: "octant", pins: [] }, source.read),
+    );
+    // The source moves only the three delivery figures: runs always reads
     // from Octant, so its question is unchanged and it is not re-read.
     await waitFor(() => expect(source.calls()).toHaveLength(7));
     const laterReads = source
@@ -378,7 +315,7 @@ describe("the records drill-down", () => {
         : pagesView(),
     );
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     await user.click(
       within(card).getByRole("button", { name: "Pull requests merged: 27. Show records" }),
     );
@@ -448,7 +385,7 @@ describe("the records drill-down", () => {
       query.kind === "page" && query.allFinished === true ? allView : runsView,
     );
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Successful runs" });
+    const card = await figure("Successful runs");
     await user.click(
       within(card).getByRole("button", { name: "Successful runs: 1. Show records" }),
     );
@@ -481,7 +418,7 @@ describe("the records drill-down", () => {
       nextOffset: 25,
     });
     render(<Harness read={() => Promise.resolve(runsView)} />);
-    const card = await screen.findByRole("region", { name: "Successful runs" });
+    const card = await figure("Successful runs");
     await user.click(
       within(card).getByRole("button", { name: "Successful runs: 0. Show records" }),
     );
@@ -552,7 +489,7 @@ describe("the records drill-down", () => {
       ],
     });
     let resolveStale: ((value: ActivityView) => void) | undefined;
-    const read: CodeHomeActivityProps["read"] = (query) => {
+    const read: ActivityRead = (query) => {
       if (query.kind === "page" && query.allFinished === true) return Promise.resolve(allView);
       if (query.kind === "page") {
         return new Promise<ActivityView>((resolve) => {
@@ -562,7 +499,7 @@ describe("the records drill-down", () => {
       return Promise.resolve(runsView);
     };
     render(<Harness read={read} />);
-    const card = await screen.findByRole("region", { name: "Successful runs" });
+    const card = await figure("Successful runs");
     await user.click(
       within(card).getByRole("button", { name: "Successful runs: 1. Show records" }),
     );
@@ -589,7 +526,7 @@ describe("the records drill-down", () => {
       query.kind === "page" ? deadPage : view({ source: "octant" }),
     );
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     await user.click(
       within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
     );
@@ -607,13 +544,13 @@ describe("the records drill-down", () => {
   it("retires the open records when a refresh says the read is gone", async () => {
     const user = userEvent.setup();
     const pending: Array<(value: ActivityView) => void> = [];
-    const read: CodeHomeActivityProps["read"] = (query) =>
+    const read: ActivityRead = (query) =>
       query.kind === "read" && query.refresh === true
         ? new Promise<ActivityView>((resolve) => pending.push(resolve))
         : Promise.resolve(view());
     render(<Harness read={read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
-    await user.click(screen.getByRole("button", { name: "Refresh activity" }));
+    const card = await figure("Pull requests merged");
+    await user.click(screen.getByRole("button", { name: "Refresh Home" }));
     await user.click(
       within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
     );
@@ -667,7 +604,7 @@ describe("the records drill-down", () => {
       return answer;
     });
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     await user.click(
       within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
     );
@@ -728,7 +665,7 @@ describe("the records drill-down", () => {
       return answer;
     });
     render(<Harness read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     await user.click(
       within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
     );
@@ -774,7 +711,7 @@ describe("the records drill-down", () => {
     });
     const source = reads(() => runsView);
     render(<Harness onOpenThread={onOpenThread} read={source.read} />);
-    const card = await screen.findByRole("region", { name: "Successful runs" });
+    const card = await figure("Successful runs");
     await user.click(
       within(card).getByRole("button", { name: "Successful runs: 1. Show records" }),
     );
@@ -794,7 +731,7 @@ describe("a changed scope", () => {
     const user = userEvent.setup();
     const pending: Array<(value: ActivityView) => void> = [];
     const calls: ActivityQuery[] = [];
-    const read: CodeHomeActivityProps["read"] = (query) => {
+    const read: ActivityRead = (query) => {
       calls.push(query);
       if (calls.length <= 4) return Promise.resolve(view());
       return new Promise((resolve) => {
@@ -802,10 +739,10 @@ describe("a changed scope", () => {
       });
     };
     render(<Harness read={read} />);
-    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    const card = await figure("Pull requests merged");
     expect(within(card).getByText("2")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Refresh activity" }));
+    await user.click(screen.getByRole("button", { name: "Refresh Home" }));
     expect(within(card).getByText("2")).toBeInTheDocument();
     await waitFor(() => expect(pending).toHaveLength(4));
     expect(calls.some((query) => query.kind === "read" && query.refresh === true)).toBe(true);
@@ -813,80 +750,37 @@ describe("a changed scope", () => {
     expect(await within(card).findByText("5")).toBeInTheDocument();
   });
 
-  it("re-reads only the cards whose own timeframe moved across prop updates", async () => {
+  it("reads every figure again when the board's timeframe moves, and nothing when a pin alone does", async () => {
     const source = reads(() => view());
-    const customization = (
-      sharedRange: ActivityRangeChoice,
-      pins: ReadonlyArray<HomeActivityPin>,
-    ): HomeCardCustomization => ({
-      order: [],
-      visibility: [],
-      activity: { sharedRange, source: "github", pins: [...pins] },
-    });
-    const panel = (settings: HomeCardCustomization) => (
-      <CodeHomeActivity
-        customization={settings}
-        onCustomizationChange={() => undefined}
-        onOpenThread={() => undefined}
-        read={source.read}
-        weekStartsOn={1}
-      />
-    );
     const { rerender } = render(
-      panel(
-        customization({ kind: "this-week" }, [
-          { card: "prs-merged", range: { kind: "last-month" } },
-        ]),
-      ),
+      boardFor({ sharedRange: { kind: "this-week" }, source: "github", pins: [] }, source.read),
     );
     await waitFor(() => expect(source.calls()).toHaveLength(4));
 
-    // The shared range moves: the unpinned cards re-read while the pinned
-    // card kept its own timeframe and reads nothing.
-    rerender(
-      panel(
-        customization({ kind: "today" }, [{ card: "prs-merged", range: { kind: "last-month" } }]),
-      ),
-    );
-    await waitFor(() => expect(source.calls()).toHaveLength(7));
+    rerender(boardFor({ sharedRange: { kind: "today" }, source: "github", pins: [] }, source.read));
+    await waitFor(() => expect(source.calls()).toHaveLength(8));
     expect(
       source
         .calls()
         .slice(4)
         .flatMap((query) => (query.kind === "read" ? [query.card] : []))
         .sort(),
-    ).toEqual(["issues-closed", "releases-published", "runs"]);
+    ).toEqual(["issues-closed", "prs-merged", "releases-published", "runs"]);
 
-    // The pinned card's own range moves: it alone re-reads.
+    // A pin stored before the board asks no figure a new question.
     rerender(
-      panel(
-        customization({ kind: "today" }, [{ card: "prs-merged", range: { kind: "this-year" } }]),
+      boardFor(
+        {
+          sharedRange: { kind: "today" },
+          source: "github",
+          pins: [{ card: "issues-closed", range: { kind: "this-year" } }],
+        },
+        source.read,
       ),
     );
-    await waitFor(() => expect(source.calls()).toHaveLength(8));
-    expect(
-      source
-        .calls()
-        .slice(7)
-        .flatMap((query) => (query.kind === "read" ? [query.card] : [])),
-    ).toEqual(["prs-merged"]);
-
-    // Pinning another card to the timeframe it already reads only adds the
-    // decoration: the question never changed, so nothing re-reads.
-    rerender(
-      panel(
-        customization({ kind: "today" }, [
-          { card: "prs-merged", range: { kind: "this-year" } },
-          { card: "issues-closed", range: { kind: "today" } },
-        ]),
-      ),
-    );
-    const issues = await screen.findByRole("region", { name: "Issues closed" });
-    await waitFor(() =>
-      expect(
-        within(issues).getByText("Today", { selector: ".code-home-activity-card__range" }),
-      ).toBeInTheDocument(),
-    );
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(source.calls()).toHaveLength(8);
   });
 
@@ -896,14 +790,14 @@ describe("a changed scope", () => {
     const clockSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
     const pending: Array<(value: ActivityView) => void> = [];
     let calls = 0;
-    const read: CodeHomeActivityProps["read"] = () => {
+    const read: ActivityRead = () => {
       calls += 1;
       if (calls <= 4) return Promise.resolve(view());
       return new Promise((resolve) => pending.push(resolve));
     };
     try {
       render(<Harness read={read} />);
-      const card = await screen.findByRole("region", { name: "Pull requests merged" });
+      const card = await figure("Pull requests merged");
       await waitFor(() => expect(calls).toBe(4));
       await user.click(
         within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
@@ -916,7 +810,7 @@ describe("a changed scope", () => {
       await user.click(screen.getByRole("button", { name: "Close records" }));
 
       clock += 7 * 24 * 60 * 60 * 1000;
-      await user.click(screen.getByRole("button", { name: "Refresh activity" }));
+      await user.click(screen.getByRole("button", { name: "Refresh Home" }));
       await waitFor(() => expect(pending).toHaveLength(4));
 
       // While the refresh is in flight the retained answer still opens —

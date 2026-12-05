@@ -7306,6 +7306,7 @@ function LaunchedShell(
     runningServicesRemoteHost,
     serverUrl: props.launch.serverUrl,
     settings: controller.settings,
+    usageClient,
     workingNowHost,
     workingNowProjectNames,
     workingNowProviders,

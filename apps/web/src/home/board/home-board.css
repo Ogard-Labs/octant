@@ -3,9 +3,10 @@
    board's shape before this sheet loads; everything here draws inside those
    boxes and never sets a tile's size. */
 
-/* Room before what follows the board on the page (Code's Activity panel). */
-.home-board {
-  margin-block-end: var(--oct-space-6);
+/* Pieces follow the tile's own width, never its size's name: a Wide tile on
+   a phone is narrower than a Small one on a wide board. */
+.home-tile {
+  container: home-tile / inline-size;
 }
 
 .home-tile__glyph {
@@ -215,4 +216,223 @@
 .pending-request__slot-answers > button,
 .home-tile__answer {
   min-width: 72px;
+}
+
+/* Figures: one to four facts filling the body, two to a row in a narrow tile
+   and four side by side where they fit. A fact keeps its lines when its
+   value arrives, so nothing under it moves. */
+.home-figures {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: var(--oct-space-2) var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+@container home-tile (width >= 30rem) {
+  .home-figures[data-piece="counts"][data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* One or two meters stack, so a window's name and what is left of it share
+   the tile's whole width; side by side in a Small tile both names were cut
+   to "Clau…". Three or four take two columns, which is what fits the body. */
+.home-figures[data-piece="meters"]:is([data-count="1"], [data-count="2"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-figure {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.home-figure__caption,
+.home-figure__note {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-figure__value {
+  display: flex;
+  min-width: 0;
+  height: 28px;
+  align-items: center;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-medium);
+}
+
+/* The value that opens its records keeps the value's own type. */
+.home-figure__open.home-figure__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: inherit;
+  font: inherit;
+}
+
+.home-figure__chevron {
+  color: var(--oct-meta);
+}
+
+.home-figure__bar-value {
+  width: 3ch;
+  height: 16px;
+}
+
+.home-figure__note > .skeleton {
+  display: block;
+  width: 70%;
+  height: 8px;
+  margin-block: 4px;
+}
+
+/* A meter: the window and what is left of it, one track, and its reset. */
+.home-meter {
+  --home-meter-level: color-mix(in oklab, var(--oct-fg) 50%, transparent);
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.home-meter[data-level="near"] {
+  --home-meter-level: var(--oct-warn-fg);
+}
+
+.home-meter[data-level="spent"] {
+  --home-meter-level: var(--oct-danger-fg);
+}
+
+.home-meter__head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.home-meter__caption {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-meter__standing {
+  flex: 0 0 auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-meter:not([data-level="ok"]) .home-meter__standing {
+  color: var(--home-meter-level);
+}
+
+.home-meter__track {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--oct-radius-pill);
+  background: color-mix(in oklab, var(--oct-fg) 12%, transparent);
+}
+
+.home-meter__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--home-meter-level);
+}
+
+.home-meter__note {
+  overflow: hidden;
+  min-height: 1lh;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-meter__bar-caption {
+  width: 62%;
+  height: 10px;
+}
+
+/* A chart: the day's total, a Large tile's facts, the bars, then the axis,
+   which is drawn from the first frame so only the bars' heights arrive. */
+.home-chart {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.home-chart__headline,
+.home-chart__facts {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 0 auto;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A flex row drops the space between the total and its words, so the gap
+   stands in for it: "8turns today" otherwise. */
+.home-chart__headline {
+  display: flex;
+  height: 28px;
+  align-items: baseline;
+  gap: var(--oct-space-1);
+}
+
+.home-chart__total {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-chart__facts {
+  min-height: 1lh;
+}
+
+.home-chart__bar-total {
+  width: 96px;
+  height: 16px;
+}
+
+.home-chart__plot {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.home-chart__bar {
+  min-width: 1px;
+  flex: 1 1 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--oct-accent);
+}
+
+/* Four ticks under the hours they name, at the quarters of the day. */
+.home-chart__axis {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  color: var(--oct-meta);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
 }

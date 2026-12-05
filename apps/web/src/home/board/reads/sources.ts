@@ -1,16 +1,21 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type {
-  AutomationSummary,
-  CodeBoardCard,
-  CodeProjectPullRequestView,
+import {
+  decodeUtcTimestamp,
+  type AutomationSummary,
+  type CodeBoardCard,
+  type CodeProjectPullRequestView,
+  type TurnDiagnosticsReport,
+  type UsageDiagnosticsRequest,
 } from "@octant/contracts";
+import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
 import type { OctantMode } from "@octant/contracts/modes";
 import { useEffect, useMemo, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
 import type { CiFailuresCardSource } from "../../CiFailuresCard";
+import type { ActivityThreadTarget } from "../../CodeHomeActivity";
 import type { ComputersCardSource } from "../../ComputersCard";
 import type { HandoversCardSource } from "../../HandoversCard";
 import type { NeedsYouCardSource } from "../../NeedsYouCard";
@@ -85,6 +90,26 @@ export interface FailingChecksReadSource extends Omit<
   readonly viewerLogin: string;
 }
 
+export interface TurnsReadSource {
+  /** The host's turn diagnostics, which the Usage settings read; Home asks once per Refresh. */
+  readonly load: (request: UsageDiagnosticsRequest) => Promise<TurnDiagnosticsReport>;
+}
+
+export interface ActivityReadSource {
+  readonly read: NonNullable<CodeClient["readHomeActivity"]>;
+  /**
+   * The board's timeframe and which history the counts come from. A count
+   * pinned to a timeframe of its own before the board is kept here and not
+   * read: the board has one timeframe.
+   */
+  readonly choice: HomeActivityCustomization;
+  readonly onOpenThread: (target: ActivityThreadTarget) => void;
+  /** The shell's safe door for a link a record points at; absent leaves anchors. */
+  readonly onOpenExternal?: ((url: string) => void) | undefined;
+  /** Overrides the locale's week start; absent reads the client's own. */
+  readonly weekStartsOn?: number;
+}
+
 /**
  * Everything Home's reads read from and act through, one entry per source.
  * A widget never fetches: it names a read, and the read takes what it needs
@@ -107,6 +132,12 @@ export interface HomeBoardSources {
   readonly automations: AutomationsReadSource | undefined;
   readonly handovers: HandoversCardSource;
   readonly failingChecks: FailingChecksReadSource;
+  /** Absent where this window has no usage client. */
+  readonly turns: TurnsReadSource | undefined;
+  /** Absent where the host cannot read activity. */
+  readonly activity: ActivityReadSource | undefined;
+  /** Settings › Usage, which owns plan usage and the turns' history. */
+  readonly onOpenUsage: () => void;
 }
 
 export interface OpenIssues {
@@ -114,12 +145,18 @@ export interface OpenIssues {
   readonly linear: ReadonlyArray<HomeLinearIssueRow>;
 }
 
+/** Today's turns, and the local midnight they were read from. */
+export interface TodayTurns {
+  readonly from: number;
+  readonly report: TurnDiagnosticsReport;
+}
+
 /**
- * The fetches more than one read shares, made at most once per Refresh: the
- * pull-request snapshot (Your pull requests, CI failures and the status
- * line), the automations list (Automations and CI failures) and the open
- * issues (Open issues and New issues). A fetch no placed read needs is never
- * called.
+ * The fetches the board makes at most once per Refresh: the pull-request
+ * snapshot (Your pull requests, CI failures and the status line), the
+ * automations list (Automations and CI failures), the open issues (Open
+ * issues and New issues) and today's turns. A fetch no placed read needs is
+ * never called.
  */
 export interface HomeSharedReads {
   /** Counts Refreshes: each one makes every read look again. */
@@ -127,6 +164,7 @@ export interface HomeSharedReads {
   readonly pullRequests: (() => Promise<CodeProjectPullRequestView>) | undefined;
   readonly automations: (() => Promise<ReadonlyArray<AutomationSummary>>) | undefined;
   readonly issues: (() => Promise<OpenIssues>) | undefined;
+  readonly turns: (() => Promise<TodayTurns>) | undefined;
 }
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
@@ -144,6 +182,7 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
   const githubClient = sources.issues?.githubClient;
   const loadOpenLinearIssues = sources.issues?.loadOpenLinearIssues;
   const issuesReadable = sources.issues !== undefined;
+  const loadTurns = sources.turns?.load;
   return useMemo(
     () => ({
       generation,
@@ -161,6 +200,19 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
             return { github, linear };
           })
         : undefined,
+      turns:
+        loadTurns === undefined
+          ? undefined
+          : once(async () => {
+              const midnight = new Date();
+              midnight.setHours(0, 0, 0, 0);
+              const report = await loadTurns({
+                filter: { from: decodeUtcTimestamp(midnight.toISOString()) },
+                bucket: "hour",
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+              });
+              return { from: midnight.getTime(), report };
+            }),
     }),
     [
       automationClient,
@@ -169,6 +221,7 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
       issuesReadable,
       load,
       loadOpenLinearIssues,
+      loadTurns,
       pullRequestsReadable,
     ],
   );

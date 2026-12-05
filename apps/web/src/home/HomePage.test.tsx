@@ -11,7 +11,7 @@ const RECENT_WORK_ONLY: HomeCardCustomization = {
   board: [{ id: "recent-work", size: "small" }],
 };
 
-/** The page's own header; the activity panel inside it has a header of its own. */
+/** The page's own header. */
 function pageHeader(): HTMLElement {
   const header = screen.getByRole("heading", { level: 1, name: "Home" }).closest("header");
   if (header === null) throw new Error("Home has no header");
@@ -25,7 +25,6 @@ function renderHome(overrides: Partial<HomePageProps> = {}) {
       continuesHandovers={false}
       counts={{ needYou: 0, working: 0 }}
       customization={RECENT_WORK_ONLY}
-      mode="code"
       onClose={onClose}
       onCustomizationChange={vi.fn()}
       pullRequestsPart={false}
@@ -65,21 +64,29 @@ describe("the Home page", () => {
     expect(screen.queryByText(/Updated/)).toBeNull();
   });
 
-  it("puts the timeframe and Refresh at the header's end in Code", () => {
+  it("puts the timeframe and Refresh at the header's end wherever the host reads activity", () => {
     const read = vi.fn(async () => {
       throw new Error("not read in this test");
     });
-    renderHome({ codeActivity: { read, openThread: vi.fn() } });
+    renderHome({
+      sources: boardSources({
+        mode: "chat",
+        activity: {
+          read,
+          choice: { sharedRange: { kind: "this-week" }, source: "github", pins: [] },
+          onOpenThread: vi.fn(),
+        },
+      }),
+    });
     const header = pageHeader();
     expect(within(header).getByRole("combobox", { name: "Activity timeframe" })).toBeVisible();
     expect(within(header).getByRole("button", { name: "Refresh Home" })).toBeVisible();
-    // The panel keeps its title and its own Customize, and leaves the timeframe to the header.
-    const activity = screen.getByRole("region", { name: "Activity" });
-    expect(within(activity).queryByRole("combobox", { name: "Activity timeframe" })).toBeNull();
+    // The week's figures are a widget on the board now, not a panel under it.
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
   });
 
-  it("offers no timeframe outside Code", () => {
-    renderHome({ mode: "work" });
+  it("offers no timeframe where the host cannot read activity", () => {
+    renderHome();
     const header = pageHeader();
     expect(within(header).queryByRole("combobox", { name: "Activity timeframe" })).toBeNull();
     expect(within(header).getByRole("button", { name: "Refresh Home" })).toBeVisible();

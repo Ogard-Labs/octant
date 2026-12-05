@@ -1,8 +1,15 @@
+import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import {
   decodeCodeProjectPullRequestView,
   decodeProjectId,
+  decodeProviderInstance,
+  decodeProviderUsageLimitsSnapshot,
   type CodeProjectPullRequestView,
+  type TurnDiagnosticsReport,
+  type TurnMetricsRecord,
 } from "@octant/contracts";
+import { decodeActivityView, type ActivityView } from "@octant/contracts/code-home-activity";
+import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { vi } from "vitest";
 import type { ChatThreadNavigationItem } from "../../shell/navigationModel";
 import type { WorkingNowThread } from "../workingNow";
@@ -138,6 +145,137 @@ export function boardSources(overrides: Partial<HomeBoardSources> = {}): HomeBoa
       now: NOW,
       onStartFix: vi.fn(),
     },
+    turns: undefined,
+    activity: undefined,
+    onOpenUsage: vi.fn(),
     ...overrides,
   };
+}
+
+export const ACTIVITY_SNAPSHOT = "20000000-0000-4000-8000-000000000001";
+
+/** One activity figure's answer: two pull requests merged this week, one the week before. */
+export function activityView(overrides: Record<string, unknown> = {}): ActivityView {
+  const merged: Record<string, unknown> = {
+    status: "ready",
+    source: "github",
+    count: 2,
+    comparisonCount: 1,
+    checkedAt: "2026-11-04T09:00:00.000Z",
+    snapshotId: ACTIVITY_SNAPSHOT,
+    records: [
+      {
+        kind: "prs-merged",
+        occurredAt: "2026-11-04T08:00:00.000Z",
+        id: "octant/octant#41",
+        label: "Ship the panel",
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 41,
+        mergedBy: "henrik",
+      },
+    ],
+    nextOffset: 25,
+    ...overrides,
+  };
+  for (const key of Object.keys(merged)) {
+    if (merged[key] === undefined) delete merged[key];
+  }
+  return decodeActivityView(merged);
+}
+
+interface PlanAccount {
+  readonly name: string;
+  /** How much of each window is used, 0 to 1. */
+  readonly windows: Readonly<Record<string, number>>;
+}
+
+/** The host's plan readings for these accounts, and the accounts as the window knows them. */
+export function planUsage(accounts: ReadonlyArray<PlanAccount>) {
+  const observedAt = new Date(NOW).toISOString();
+  const rows = accounts.map((account, index) => ({
+    ...account,
+    id: `10000000-0000-4000-8000-00000000000${String(9 - index)}`,
+  }));
+  const snapshot = decodeProviderUsageLimitsSnapshot({
+    version: 1,
+    refreshedAt: observedAt,
+    entries: rows.map((row) => ({
+      providerInstanceId: row.id,
+      status: "available",
+      source: "provider-runtime",
+      observedAt,
+      limits: {
+        providerInstanceId: row.id,
+        scope: "account",
+        requests: { status: "unavailable" },
+        tokens: { status: "unavailable" },
+        concurrency: { status: "unavailable" },
+        retry: { status: "inactive" },
+        quota: "available",
+        source: "observed-evidence",
+        confidence: "high",
+        updatedAt: observedAt,
+        rateLimitWindows: Object.entries(row.windows).map(([window, utilization]) => ({
+          window,
+          status: "allowed",
+          utilization,
+          observedAt,
+        })),
+      },
+    })),
+  });
+  const list = vi.fn(async () => snapshot);
+  return {
+    list,
+    client: { list } as unknown as ProviderUsageLimitsClient,
+    instances: rows.map((row) =>
+      decodeProviderInstance({
+        id: row.id,
+        displayName: row.name,
+        driverKind: "claude",
+        configuration: {
+          kind: "claude-agent-sdk",
+          binaryPath: "/opt/homebrew/bin/claude",
+          authentication: "subscription",
+        },
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        version: 1,
+        createdAt: observedAt,
+        updatedAt: observedAt,
+      }),
+    ),
+  };
+}
+
+/** The local moment `hour` o'clock today, at `minute` past. */
+export function todayAt(hour: number, minute = 0): Date {
+  const at = new Date();
+  at.setHours(hour, minute, 0, 0);
+  return at;
+}
+
+/** The host's report of turns that ended at these local moments today, grouped by UTC hour. */
+export function turnsReport(
+  turns: ReadonlyArray<{ readonly at: Date; readonly stopReason: "end-of-turn" | "failed" }>,
+): TurnDiagnosticsReport {
+  const records = turns.map(
+    ({ at, stopReason }) =>
+      ({
+        threadId: "66000000-0000-4000-8000-0000000000c1",
+        mode: "code",
+        providerInstanceId: "66000000-0000-4000-8000-000000000001",
+        modelId: "model-fast",
+        stopReason,
+        metrics: { precision: "unavailable", wallMs: 1_000 },
+        startedAt: new Date(at.getTime() - 1_000).toISOString(),
+        endedAt: at.toISOString(),
+      }) as TurnMetricsRecord,
+  );
+  return buildTurnDiagnosticsReport(records, {
+    generatedAt: new Date().toISOString(),
+    bucket: "hour",
+    timeZone: "UTC",
+  });
 }

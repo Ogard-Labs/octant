@@ -16,13 +16,21 @@ import { SurfaceLoading } from "../../surface/SurfaceLoading";
 import { homeBoardOutline } from "../homeBoardOutline";
 import { HomePage } from "../HomePage";
 import type { HomeThreadCounts } from "../HomeStatusLine";
+import type { ActivityQuery } from "@octant/contracts/code-home-activity";
+import { resolveActivityRange } from "@octant/domain/activity-range-policy";
+import { PlanUsageProvider } from "../../usage/PlanUsageContext";
+import { RailUsage } from "../../usage/RailUsage";
 import { HomeBoard } from "./HomeBoard";
 import {
+  activityView,
   boardSources,
   listedThread,
   NOW,
+  planUsage,
   pullRequest,
   pullRequestView,
+  todayAt,
+  turnsReport,
 } from "./HomeBoard.test-fixtures";
 import type { HomeBoardSources } from "./reads/sources";
 
@@ -63,7 +71,6 @@ function renderPage(sources: HomeBoardSources, customization: HomeCardCustomizat
       continuesHandovers
       counts={COUNTS}
       customization={choices}
-      mode="work"
       onClose={vi.fn()}
       onCustomizationChange={vi.fn()}
       pullRequestsPart
@@ -296,6 +303,18 @@ describe("Home's board", () => {
           automations: { client: automationClient(), onOpen: vi.fn(), onOpenAll: open },
         }),
     },
+    {
+      widget: "usage",
+      name: "Usage",
+      owner: "Settings › Usage",
+      sources: (open) => boardSources({ onOpenUsage: open }),
+    },
+    {
+      widget: "today",
+      name: "Today",
+      owner: "Settings › Usage",
+      sources: (open) => boardSources({ onOpenUsage: open }),
+    },
   ];
 
   it.each(seeAll)(
@@ -374,7 +393,7 @@ describe("Home's board", () => {
     });
     const both = renderBoard(
       [
-        // A widget whose read is not made yet stands first and stops none after it.
+        // A widget whose read this window cannot make stands first and stops none after it.
         { id: "usage", size: "small" },
         { id: "open-issues", size: "small" },
         { id: "new-issues", size: "small" },
@@ -603,7 +622,6 @@ describe("Home's board", () => {
       { id: "plugin:20000000-0000-4000-8000-000000000099:status", size: "wide" },
     ];
     const outline = homeBoardOutline({
-      activeMode: "work",
       codeClient: {} as never,
       counts: COUNTS,
       githubPluginEffective: true,
@@ -632,6 +650,172 @@ describe("Home's board", () => {
         expect(widget?.declaration.sizes, placement.id).toContain(placement.size);
       }
     }
+  });
+});
+
+describe("Home's figures and chart", () => {
+  const WEEK_STARTS_ON = 1;
+
+  function weekStart(): string {
+    const resolved = resolveActivityRange({
+      range: { kind: "this-week" },
+      nowMs: Date.now(),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      weekStartsOn: WEEK_STARTS_ON,
+    });
+    if (resolved.status !== "ready" || resolved.current.startMs === null) {
+      throw new Error("fixture range refused");
+    }
+    return new Date(resolved.current.startMs).toISOString();
+  }
+
+  /** Each figure's caption with what it says, in the order the tile draws them. */
+  function figures(widget: string): ReadonlyArray<string> {
+    return [...tile(widget).querySelectorAll<HTMLElement>(".home-figure")].map((figure) =>
+      [figure.getAttribute("aria-label"), figure.querySelector(".home-figure__value")?.textContent]
+        .filter((part) => part !== null && part !== undefined)
+        .join(" "),
+    );
+  }
+
+  it("shows plan usage from the window's one usage reading", async () => {
+    const usage = planUsage([
+      { name: "Personal", windows: { five_hour: 0.2, seven_day: 0.5 } },
+      { name: "Team", windows: { five_hour: 0.9 } },
+    ]);
+    render(
+      <PlanUsageProvider client={usage.client} instances={usage.instances}>
+        <RailUsage onOpenUsage={vi.fn()} />
+        <HomeBoard
+          counts={COUNTS}
+          generation={0}
+          placements={[{ id: "usage", size: "wide" }]}
+          pullRequestsPart={false}
+          sources={boardSources()}
+        />
+      </PlanUsageProvider>,
+    );
+
+    await waitFor(() => expect(tile("usage").dataset.state).toBe("ready"));
+    // Highest use first, each window named with its account while there are two.
+    expect(
+      within(tile("usage"))
+        .getAllByRole("meter")
+        .map(
+          (meter) => `${meter.getAttribute("aria-label")}: ${meter.getAttribute("aria-valuetext")}`,
+        ),
+    ).toEqual(["Team · 5h: 10% left", "Personal · Week: 50% left", "Personal · 5h: 80% left"]);
+    // The rail's rings and the tile read the one snapshot the window holds.
+    expect(usage.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws today's turns in the person's own hours", async () => {
+    const diagnostics = vi.fn(async () =>
+      turnsReport([
+        { at: todayAt(9, 10), stopReason: "end-of-turn" },
+        { at: todayAt(9, 40), stopReason: "failed" },
+        { at: todayAt(9, 50), stopReason: "end-of-turn" },
+        { at: todayAt(14, 5), stopReason: "end-of-turn" },
+      ]),
+    );
+    renderBoard([{ id: "today", size: "large" }], boardSources({ turns: { load: diagnostics } }));
+
+    const table = await within(tile("today")).findByRole("table", { name: "Turns today by hour" });
+    expect(diagnostics).toHaveBeenCalledTimes(1);
+    expect(diagnostics).toHaveBeenCalledWith({
+      filter: { from: todayAt(0).toISOString() },
+      bucket: "hour",
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    const hour = new Intl.DateTimeFormat(undefined, { hour: "numeric" });
+    const rows = within(table)
+      .getAllByRole("row")
+      .map((row) => row.textContent);
+    expect(rows).toHaveLength(25);
+    expect(rows).toContain(`${hour.format(todayAt(9))}3`);
+    expect(rows).toContain(`${hour.format(todayAt(14))}1`);
+    expect(rows).toContain(`${hour.format(todayAt(10))}0`);
+    expect(within(tile("today")).getByText("4", { selector: ".home-chart__total" })).toBeVisible();
+    expect(within(tile("today")).getByText("3 finished · 1 failed")).toBeVisible();
+  });
+
+  it("says no turns yet today over an axis that stays drawn", async () => {
+    const diagnostics = vi.fn(async () => turnsReport([]));
+    renderBoard([{ id: "today", size: "wide" }], boardSources({ turns: { load: diagnostics } }));
+
+    expect(await within(tile("today")).findByText("No turns yet today.")).toBeVisible();
+    expect(tile("today").querySelectorAll(".home-chart__tick")).toHaveLength(4);
+    expect(tile("today").dataset.state).toBe("empty");
+  });
+
+  it("shows the week's four figures for the board's timeframe and opens their records", async () => {
+    const user = userEvent.setup();
+    const calls: ActivityQuery[] = [];
+    const read = vi.fn(async (query: ActivityQuery) => {
+      calls.push(query);
+      return query.kind === "read" && query.card === "runs"
+        ? activityView({ source: "octant", count: 5, comparisonCount: undefined })
+        : activityView();
+    });
+    renderBoard(
+      [{ id: "activity", size: "wide" }],
+      boardSources({
+        activity: {
+          read,
+          choice: { sharedRange: { kind: "this-week" }, source: "github", pins: [] },
+          onOpenThread: vi.fn(),
+          weekStartsOn: WEEK_STARTS_ON,
+        },
+      }),
+    );
+
+    expect(within(tile("activity")).getByRole("heading", { name: "This week" })).toBeVisible();
+    await waitFor(() => expect(tile("activity").dataset.state).toBe("ready"));
+    expect(figures("activity")).toEqual([
+      "Pull requests merged 2",
+      "Issues closed 2",
+      "Releases published 2",
+      "Successful runs 5",
+    ]);
+    expect(calls.map((query) => (query.kind === "read" ? query.current.from : ""))).toEqual(
+      Array.from({ length: 4 }, () => weekStart()),
+    );
+    expect(within(tile("activity")).getAllByText("+1 vs last week")).toHaveLength(3);
+
+    await user.click(
+      within(tile("activity")).getByRole("button", {
+        name: "Pull requests merged: 2. Show records",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: /Pull requests merged/ });
+    expect(within(dialog).getByText("Ship the panel")).toBeVisible();
+  });
+
+  it("draws a figure not yet known as a bar at the figure's size", async () => {
+    const read = vi.fn((query: ActivityQuery) =>
+      query.kind === "read" && query.card === "runs"
+        ? never<never>()
+        : Promise.resolve(activityView()),
+    );
+    renderBoard(
+      [{ id: "activity", size: "wide" }],
+      boardSources({
+        activity: {
+          read,
+          choice: { sharedRange: { kind: "this-week" }, source: "github", pins: [] },
+          onOpenThread: vi.fn(),
+        },
+      }),
+    );
+    const runs = () => screen.getByRole("group", { name: "Successful runs" });
+    // Before any read answers every figure holds its bars, and the tile says it is busy.
+    expect(tile("activity")).toHaveAttribute("aria-busy", "true");
+    expect(runs().querySelector(".home-figure__value .skeleton--still")).not.toBeNull();
+
+    await waitFor(() => expect(figures("activity")[0]).toBe("Pull requests merged 2"));
+    expect(runs().querySelector(".home-figure__value .skeleton--still")).not.toBeNull();
+    expect(runs().querySelector(".home-figure__note .skeleton--still")).not.toBeNull();
+    expect(tile("activity").querySelector(".skeleton:not(.skeleton--still)")).toBeNull();
   });
 });
 

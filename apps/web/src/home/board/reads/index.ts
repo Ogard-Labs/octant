@@ -1,4 +1,7 @@
 import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
+import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
+import { activityRangeLabel } from "../../ActivityRangeField";
+import { useHomeActivityReading } from "../../CodeHomeActivity";
 import type { HomeTileAction, HomeWidgetReading } from "../reading";
 import { useAutomationsReading } from "./automations";
 import { useComputersReading } from "./computers";
@@ -9,27 +12,25 @@ import { useWaitingRequestsReading } from "./requests";
 import { useLocalServersReading } from "./services";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
 import { useRecentThreadsReading, useWorkingThreadsReading } from "./threads";
+import { useTurnsByHourReading } from "./turns";
+import { usePlanWindowsReading } from "./usage";
 
 export type HomeReadHook = (
   sources: HomeBoardSources,
   shared: HomeSharedReads,
 ) => HomeWidgetReading;
 
-/**
- * How each read is made, called as a hook by one component per read on the
- * board. The figures and the chart (plan usage, today's turns, the week's
- * activity) are not read yet: their tiles hold their placeholders.
- */
-export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook | undefined } = {
+/** How each read is made, called as a hook by one component per read on the board. */
+export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
   "waiting-requests": useWaitingRequestsReading,
   "working-threads": useWorkingThreadsReading,
-  "plan-usage": undefined,
+  "plan-usage": usePlanWindowsReading,
   "pull-requests": usePullRequestsReading,
-  "turns-by-hour": undefined,
+  "turns-by-hour": useTurnsByHourReading,
   "recent-threads": useRecentThreadsReading,
   "open-issues": useOpenIssuesReading,
   "new-issues": useNewIssuesReading,
-  activity: undefined,
+  activity: useHomeActivityReading,
   "local-servers": useLocalServersReading,
   computers: useComputersReading,
   automations: useAutomationsReading,
@@ -66,6 +67,7 @@ export function homeReadSeeAll(
         return sources.automations?.onOpenAll;
       case "plan-usage":
       case "turns-by-hour":
+        return sources.onOpenUsage;
       case "activity":
       case "local-servers":
       case "handovers":
@@ -73,4 +75,15 @@ export function homeReadSeeAll(
     }
   })();
   return open === undefined ? undefined : { label: "See all", onSelect: open };
+}
+
+/**
+ * What Octant's widget for a read is called while the board is open, where
+ * that follows the person's choice: This week names the board's timeframe,
+ * so its head reads "Today" once the person picks today. Known before the
+ * read answers, like See all.
+ */
+export function homeReadName(read: HomeWidgetRead, sources: HomeBoardSources): string | undefined {
+  if (read !== "activity") return undefined;
+  return activityRangeLabel((sources.activity?.choice ?? DEFAULT_HOME_ACTIVITY).sharedRange);
 }
