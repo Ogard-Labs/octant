@@ -3283,6 +3283,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             {...(props.canvasOpenLabel === undefined
                               ? {}
                               : { openLabel: props.canvasOpenLabel })}
+                            {...(messageQueue.client === undefined
+                              ? {}
+                              : {
+                                  thread: {
+                                    mode: "work",
+                                    threadId: String(props.threadId),
+                                    queueClient: messageQueue.client,
+                                  },
+                                })}
                           />
                         )}
                         {imageClient === undefined || imageProfiles === undefined ? null : (
@@ -3470,6 +3479,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             {...(props.canvasOpenLabel === undefined
                               ? {}
                               : { openLabel: props.canvasOpenLabel })}
+                            {...(messageQueue.client === undefined
+                              ? {}
+                              : {
+                                  thread: {
+                                    mode: "work",
+                                    threadId: String(props.threadId),
+                                    queueClient: messageQueue.client,
+                                  },
+                                })}
                           />
                         )}
                         {row.entry.text === "" ? null : (

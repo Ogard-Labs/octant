@@ -12,9 +12,11 @@ import {
   COMPARISON_MATRIX_GLYPH_LABEL,
   formatCanvasNumber,
   formatComparisonMatrixTotal,
+  formatMapCoordinate,
   heatmapRowTotals,
   layoutCanvasBarList,
   layoutCanvasComparisonMatrix,
+  layoutCanvasMap,
   treemapChildren,
   treemapRootId,
   treemapTotals,
@@ -656,6 +658,83 @@ function blockBody(block: Block, ctx: RenderContext): string {
       return `<p>${block.runs
         .map((run) => ("math" in run ? `<code>${e(run.math)}</code>` : e(run.text)))
         .join("")}</p>`;
+    case "map": {
+      const width = 640;
+      const height = Math.min(480, Math.max(200, block.height ?? 320));
+      const layout = layoutCanvasMap(block, { width, height });
+      const r = (n: number) => String(Math.round(n * 10) / 10);
+      const toneClass = (prefix: string, tone: string | undefined): string =>
+        tone === "success" || tone === "danger" || tone === "neutral"
+          ? `${prefix} ${prefix}-${tone}`
+          : prefix;
+      const svgParts: string[] = [];
+      for (const lat of layout.graticule.latitudes) {
+        svgParts.push(
+          `<line class="map-grid-line" x1="0" y1="${r(lat.position)}" x2="${r(width)}" y2="${r(lat.position)}"/>`,
+          `<text class="map-grid-label" x="6" y="${r(Math.max(12, lat.position - 3))}">${e(lat.label)}</text>`,
+        );
+      }
+      for (const lng of layout.graticule.longitudes) {
+        svgParts.push(
+          `<line class="map-grid-line" x1="${r(lng.position)}" y1="0" x2="${r(lng.position)}" y2="${r(height)}"/>`,
+          `<text class="map-grid-label" x="${r(Math.min(width - 6, lng.position + 4))}" y="${r(height - 6)}">${e(lng.label)}</text>`,
+        );
+      }
+      for (const route of layout.routes) {
+        if (route.points.length < 2) continue;
+        const pts = route.points.map((pt) => `${r(pt.x)},${r(pt.y)}`).join(" ");
+        svgParts.push(
+          `<polyline class="${toneClass("map-route", route.tone)}" points="${pts}"${route.style === "dashed" ? ' stroke-dasharray="6 4"' : ""}/>`,
+        );
+      }
+      for (const marker of layout.markers) {
+        if (!marker.inBounds) continue;
+        const badge = marker.order === undefined ? "•" : String(marker.order);
+        const anchor = marker.x > width - 120 ? "end" : "start";
+        const lx = anchor === "end" ? marker.x - 14 : marker.x + 14;
+        svgParts.push(
+          `<circle class="${toneClass("map-pin", marker.tone)}" cx="${r(marker.x)}" cy="${r(marker.y)}" r="10"/>`,
+          `<text class="map-pin-badge" x="${r(marker.x)}" y="${r(marker.y + 3.5)}">${e(badge)}</text>`,
+          `<text class="map-pin-label" x="${r(lx)}" y="${r(marker.y + 4)}" text-anchor="${anchor}">${e(marker.label)}</text>`,
+        );
+      }
+      const scaleX = 12;
+      const scaleY = height - 22;
+      const scaleW = Math.max(24, layout.scaleBar.widthPx);
+      svgParts.push(
+        `<rect class="map-scale-bg" x="${r(scaleX - 4)}" y="${r(scaleY - 12)}" width="${r(scaleW + 12)}" height="18" rx="4"/>`,
+        `<line class="map-scale-line" x1="${r(scaleX)}" y1="${r(scaleY)}" x2="${r(scaleX + scaleW)}" y2="${r(scaleY)}"/>`,
+        `<text class="map-scale-label" x="${r(scaleX + 2)}" y="${r(scaleY - 3)}">${e(layout.scaleBar.label)}</text>`,
+      );
+      const mapTitle = block.title ?? "Map";
+      const stopsTable = table(
+        ["#", "Stop", "Category", "Coordinates", "Note"],
+        layout.orderedStops.map((marker) => [
+          marker.order === undefined ? "" : e(String(marker.order)),
+          e(marker.label),
+          marker.category === undefined ? "" : e(marker.category),
+          e(formatMapCoordinate(marker.lat, marker.lng)),
+          marker.note === undefined ? "" : e(marker.note),
+        ]),
+        "Stops",
+      );
+      const routesTable =
+        layout.routes.length === 0
+          ? ""
+          : table(
+              ["Route", "Distance", "Duration", "Points"],
+              layout.routes.map((route) => [
+                e(route.label ?? route.routeId),
+                e(route.distanceLabel ?? `${route.computedDistanceKm.toFixed(1)} km`),
+                route.durationLabel === undefined ? "" : e(route.durationLabel),
+                e(String(route.coordinates.length)),
+              ]),
+              "Routes",
+            );
+      return `${block.title === undefined ? "" : heading(2, block.title)}${
+        block.subtitle === undefined ? "" : `<p class="note">${e(block.subtitle)}</p>`
+      }<figure class="map-figure"><svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" role="img" aria-label="${e(`${mapTitle} (${String(block.markers.length)} stops)`)}">${svgParts.join("")}</svg></figure>${stopsTable}${routesTable}`;
+    }
     case "code-excerpt":
       return `<pre><code class="language-${e(block.language)}">${e(block.code)}</code></pre>`;
     case "pseudocode":

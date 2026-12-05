@@ -1729,4 +1729,63 @@ describe("a Canvas that follows a design system", () => {
     expect(branded.body).toContain('fill="#1a73e8"');
     expect(branded.body).toContain("#0b8043");
   });
+
+  it("exports a map block as an offline SVG projection and disclosed stop/route tables without secrets or remote tile URLs", () => {
+    const mapBlock = {
+      blockId: "kyoto-map",
+      schemaVersion: 34,
+      kind: "map",
+      title: "Two days in Kyoto",
+      subtitle: "Walking loop",
+      markers: [
+        {
+          markerId: "fushimi",
+          label: "Fushimi Inari",
+          lat: 34.9671,
+          lng: 135.7727,
+          order: 1,
+          category: "Shrine",
+          note: "Start early; secret sk-proj-1234567890abcdef",
+          tone: "success",
+        },
+        {
+          markerId: "kiyomizu",
+          label: "Kiyomizu-dera",
+          lat: 34.9949,
+          lng: 135.785,
+          order: 2,
+          tone: "info",
+        },
+      ],
+      routes: [
+        {
+          routeId: "day-1",
+          label: "East Kyoto walk",
+          markerIds: ["fushimi", "kiyomizu"],
+          style: "solid",
+          tone: "success",
+          distanceLabel: "4.2 km",
+          durationLabel: "1h 10m",
+        },
+      ],
+    } as unknown as CanvasBlock;
+
+    const html = renderArtifactHtml(definition([mapBlock]));
+    expect(html.kind).toBe("rendered");
+    if (html.kind !== "rendered") return;
+    expect(html.body).toContain("<svg");
+    expect(html.body).toContain("<polyline");
+    expect(html.body).toContain("Fushimi Inari");
+    expect(html.body).toContain("East Kyoto walk");
+    expect(html.body).toContain("[redacted]");
+    expect(html.body).not.toContain("sk-proj-");
+    expect(html.body).not.toContain("openstreetmap.org");
+
+    const md = renderArtifactMarkdown(definition([mapBlock]));
+    expect(md.kind).toBe("rendered");
+    if (md.kind !== "rendered") return;
+    expect(md.body).toContain("Fushimi Inari");
+    expect(md.body).toContain("4.2 km");
+    expect(md.body).not.toContain("sk-proj-");
+  });
 });

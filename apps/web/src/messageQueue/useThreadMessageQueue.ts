@@ -57,6 +57,7 @@ interface PendingCommand {
   readonly recoveredRevision?: number;
 }
 export interface ThreadMessageQueue {
+  readonly client?: ThreadMessageQueueClient | undefined;
   readonly snapshot: ThreadMessageQueueSnapshot | undefined;
   readonly available: boolean;
   readonly busy: boolean;
@@ -462,6 +463,7 @@ export function useThreadMessageQueue(options: {
     [available, execute, host, scope],
   );
   return {
+    client,
     snapshot,
     available,
     busy,

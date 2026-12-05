@@ -21,6 +21,9 @@ import { CanvasView } from "./CanvasView";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
+import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
+import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
+import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 
@@ -110,6 +113,18 @@ function initialView(canvasId: string, inline: boolean): ThreadCanvasView {
   return inline && readCanvasesShownAsCard().has(canvasId) ? "card" : "rest";
 }
 
+export interface InlineCanvasThreadContext {
+  readonly mode: "chat" | "work" | "code";
+  readonly threadId: string;
+  readonly queueClient: ThreadMessageQueueClient;
+}
+
+const INLINE_CHOICE_MODE_NAMES: Record<InlineCanvasThreadContext["mode"], string> = {
+  chat: "Chat",
+  work: "Work",
+  code: "Code",
+};
+
 export interface InlineThreadCanvasProps {
   readonly client: CanvasClient;
   readonly card: CanvasThreadReferenceCard;
@@ -119,6 +134,12 @@ export interface InlineThreadCanvasProps {
    * Canvas tool beside the thread; Chat has no Canvas dock tool and opens a tab.
    */
   readonly openLabel?: string;
+  /**
+   * Owning thread context for interactive compact choice blocks inline. Absent,
+   * choices render read-only. Provenance is still verified against the Canvas's
+   * own mode and threadId before enabling Send.
+   */
+  readonly thread?: InlineCanvasThreadContext;
 }
 
 /**
@@ -343,6 +364,69 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
           }),
     [card.canvasId, client, loadedVersionId, network.allowed],
   );
+  const mapTileRuntime = useMemo<CanvasMapTileRuntime | undefined>(() => {
+    const fetchTile = client.mapTile;
+    if (fetchTile === undefined) return undefined;
+    return {
+      loadTile: ({ z, x, y, signal }) =>
+        fetchTile({
+          canvasId: card.canvasId,
+          z,
+          x,
+          y,
+          ...(signal === undefined ? {} : { signal }),
+        }),
+    };
+  }, [card.canvasId, client.mapTile]);
+  const unconfirmedChoiceSends = useRef<Map<string, string>>(new Map());
+  const choiceRuntime = useMemo<CanvasChoiceRuntime | undefined>(() => {
+    const thread = props.thread;
+    if (loaded.kind !== "ready" || thread === undefined) return undefined;
+    const { provenance } = loaded.definition;
+    if (
+      provenance.mode !== thread.mode ||
+      String(provenance.threadId) !== String(thread.threadId)
+    ) {
+      return undefined;
+    }
+    return {
+      kind: "can-send",
+      threadLabel: `the ${INLINE_CHOICE_MODE_NAMES[thread.mode]} thread`,
+      onSend: async (block, response) => {
+        const key = [String(card.canvasId), String(block.blockId), JSON.stringify(response)].join(
+          ":",
+        );
+        const id = unconfirmedChoiceSends.current.get(key) ?? crypto.randomUUID();
+        unconfirmedChoiceSends.current.set(key, id);
+        // Load message-formatting and turn-enqueue helpers only when a person
+        // sends an inline choice, keeping them out of the initial renderer chunk.
+        const [{ canvasChoiceMessage }, { enqueueCanvasCommentTurn }] = await Promise.all([
+          import("./canvasChoiceMessage"),
+          import("./canvasCommentAgentTurn"),
+        ]);
+        const sent = await enqueueCanvasCommentTurn(thread.queueClient, {
+          mode: thread.mode,
+          threadId: thread.threadId,
+          prompt: canvasChoiceMessage({
+            canvasTitle: loaded.definition.title,
+            canvasId: String(card.canvasId),
+            block,
+            response,
+          }),
+          attemptKey: `${key}:${id}`,
+          canvasSelection: {
+            canvasId: card.canvasId,
+            versionId: loaded.versionId,
+            sequence: loaded.sequence,
+            displayName: loaded.definition.title,
+            scope: "whole-canvas",
+          },
+        });
+        if (sent.status === "sent") unconfirmedChoiceSends.current.delete(key);
+        return sent;
+      },
+    };
+  }, [card.canvasId, loaded, props.thread]);
   const [clipped, setClipped] = useState(false);
   const [wheelInCanvas, setWheelInCanvas] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -557,7 +641,9 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
             <CanvasView
               input={loaded.definition}
               placement="thread"
+              {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
               {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+              {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
             />
           </div>
         </div>
@@ -571,7 +657,9 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
             <CanvasView
               input={loaded.definition}
               placement="thread"
+              {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
               {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+              {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
             />
           </div>
           {/* Outside the faded body, so the offer itself is never faded. A
@@ -620,6 +708,7 @@ export function ThreadCanvases(props: {
   readonly client: CanvasClient;
   readonly onOpen?: (card: CanvasThreadReferenceCard) => void;
   readonly openLabel?: string;
+  readonly thread?: InlineCanvasThreadContext;
 }) {
   if (props.cards === undefined || props.cards.length === 0) return null;
   return (
@@ -631,6 +720,7 @@ export function ThreadCanvases(props: {
           key={String(card.canvasId)}
           {...(props.onOpen === undefined ? {} : { onOpen: props.onOpen })}
           {...(props.openLabel === undefined ? {} : { openLabel: props.openLabel })}
+          {...(props.thread === undefined ? {} : { thread: props.thread })}
         />
       ))}
     </div>

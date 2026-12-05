@@ -51,6 +51,12 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
           ? { kind: "unavailable" as const, reason: "Video playback is unavailable." }
           : c.videoTicket(input),
       ),
+    mapTile: (input) =>
+      load().then((c) =>
+        c.mapTile === undefined
+          ? { kind: "unavailable" as const, reason: "Map tiles are unavailable." }
+          : c.mapTile(input),
+      ),
     runPublishedSnapshot: (input) =>
       load().then((c) =>
         c.runPublishedSnapshot === undefined

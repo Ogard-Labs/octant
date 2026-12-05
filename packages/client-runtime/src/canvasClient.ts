@@ -99,6 +99,15 @@ export type CanvasVideoTicketStart =
   | { readonly kind: "ready"; readonly url: string; readonly expiresAt: string }
   | { readonly kind: "unavailable"; readonly reason: string };
 
+/** One opt-in host-proxied raster tile for a Canvas `map` block. */
+export type CanvasMapTileOutcome =
+  | { readonly kind: "ready"; readonly blob: Blob }
+  | {
+      readonly kind: "unavailable";
+      readonly reason: string;
+      readonly retryable?: boolean;
+    };
+
 export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
@@ -153,6 +162,18 @@ export interface CanvasClient {
   downloadDesignFont?(
     request: CanvasDesignFontDownloadRequest,
   ): Promise<CanvasDesignFontDownloadOutcome>;
+  /**
+   * Fetches one opt-in OpenStreetMap raster tile through the host's filtering
+   * proxy for a Canvas that holds a `map` block. Absent on hosts or clients
+   * without map-tile access, which stay on the offline vector grid.
+   */
+  mapTile?(input: {
+    readonly canvasId: CanvasId;
+    readonly z: number;
+    readonly x: number;
+    readonly y: number;
+    readonly signal?: AbortSignal;
+  }): Promise<CanvasMapTileOutcome>;
   /** A read-only transport omits editing and creation rather than offering refused controls. */
   revise?(request: CanvasReviseRequest): Promise<CanvasReviseResult>;
   restoreVersion?(command: CanvasVersionRestoreCommand): Promise<CanvasVersionRestoreResult>;
@@ -895,6 +916,40 @@ export function createCanvasClient(
         },
         decodeHostAnswer(CanvasDesignFontDownloadOutcome),
       );
+    },
+    async mapTile(input) {
+      const url = new URL("/api/canvas/map-tile", options.baseUrl);
+      url.searchParams.set("canvasId", String(input.canvasId));
+      url.searchParams.set("z", String(input.z));
+      url.searchParams.set("x", String(input.x));
+      url.searchParams.set("y", String(input.y));
+      try {
+        const response = await options.fetch(url.toString(), {
+          method: "GET",
+          headers,
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
+        });
+        if (!response.ok) {
+          let message = "Map tile could not be loaded.";
+          try {
+            const payload = (await response.json()) as { readonly message?: unknown };
+            if (typeof payload.message === "string" && payload.message.length > 0) {
+              message = payload.message;
+            }
+          } catch {
+            // Fall back to the default message when the error body is not JSON.
+          }
+          return {
+            kind: "unavailable",
+            reason: message,
+            ...(response.status === 429 || response.status === 503 ? { retryable: true } : {}),
+          };
+        }
+        const blob = await response.blob();
+        return { kind: "ready", blob };
+      } catch {
+        return { kind: "unavailable", reason: "Map tile request was cancelled or unreachable." };
+      }
     },
     threadReferenceCards(input) {
       const url = new URL("/api/canvas/thread-reference-cards", options.baseUrl);

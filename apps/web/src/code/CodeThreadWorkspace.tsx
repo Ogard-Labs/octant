@@ -1447,6 +1447,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         client={canvasClient}
         {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
         {...(props.canvasOpenLabel === undefined ? {} : { openLabel: props.canvasOpenLabel })}
+        {...(messageQueue.client === undefined
+          ? {}
+          : {
+              thread: {
+                mode: "code",
+                threadId: String(props.threadId),
+                queueClient: messageQueue.client,
+              },
+            })}
       />
     );
   const canvasPlacement = placeThreadCanvases(

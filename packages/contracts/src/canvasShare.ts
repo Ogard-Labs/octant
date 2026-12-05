@@ -22,6 +22,17 @@ import {
   CANVAS_MAX_HEATMAP_COLUMNS,
   CANVAS_MAX_HEATMAP_DAYS,
   CANVAS_MAX_HEATMAP_ROWS,
+  CANVAS_MAX_MAP_HEIGHT,
+  CANVAS_MAX_MAP_LABEL_LENGTH,
+  CANVAS_MAX_MAP_LATITUDE,
+  CANVAS_MAX_MAP_MARKERS,
+  CANVAS_MAX_MAP_METRIC_LENGTH,
+  CANVAS_MAX_MAP_NOTE_LENGTH,
+  CANVAS_MAX_MAP_ROUTE_POINTS,
+  CANVAS_MAX_MAP_ROUTES,
+  CANVAS_MAX_MAP_ZOOM,
+  CANVAS_MIN_MAP_HEIGHT,
+  CANVAS_MIN_MAP_ZOOM,
   CANVAS_MAX_MATRIX_CELLS,
   CANVAS_MAX_MATRIX_CELL_TEXT_LENGTH,
   CANVAS_MAX_MATRIX_CRITERIA,
@@ -59,6 +70,8 @@ import {
   CanvasHeatmapDate,
   CanvasHeatmapScale,
   CanvasId,
+  CanvasMapCoordinate,
+  CanvasMapRouteStyle,
   CanvasMatrixGlyph,
   CanvasMatrixPreference,
   CanvasMockupBlock,
@@ -184,9 +197,12 @@ export const CANVAS_SHARE_IMAGES_SCHEMA_VERSION = 18;
 // Canvas schema version 31.
 export const CANVAS_SHARE_ARTIFACTS_WORKSPACE_SCHEMA_VERSION = 19;
 export const CANVAS_SHARE_DESIGN_STUDIO_SCHEMA_VERSION = 20;
-export const CANVAS_SHARE_SCHEMA_VERSION = 20 as const;
+// Version 21 carries the geographic map block: markers, routes, and bounds
+// drawn offline with deterministic Web Mercator projection (no remote tile fetches).
+export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
+export const CANVAS_SHARE_SCHEMA_VERSION = 21 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 32 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 34 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -207,6 +223,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   17,
   18,
   19,
+  20,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1325,6 +1342,83 @@ export const CanvasStaticExportBlock = Schema.Union([
       }),
     ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS)),
   }),
+  Schema.Struct({
+    ...exportBlockFields,
+    kind: Schema.Literal("map"),
+    title: Schema.optional(ExportNonEmptyText.check(Schema.isMaxLength(160))),
+    subtitle: Schema.optional(ExportNonEmptyText.check(Schema.isMaxLength(160))),
+    center: Schema.optional(CanvasMapCoordinate),
+    zoom: Schema.optional(
+      Schema.Int.check(
+        Schema.isBetween({ minimum: CANVAS_MIN_MAP_ZOOM, maximum: CANVAS_MAX_MAP_ZOOM }),
+      ),
+    ),
+    markers: Schema.Array(
+      Schema.Struct({
+        markerId: boundedToken("CanvasNodeId"),
+        label: ExportNonEmptyText.check(Schema.isMaxLength(CANVAS_MAX_MAP_LABEL_LENGTH)),
+        lat: Schema.Number.check(
+          Schema.makeFilter(
+            (value) =>
+              Number.isFinite(value) &&
+              value >= -CANVAS_MAX_MAP_LATITUDE &&
+              value <= CANVAS_MAX_MAP_LATITUDE,
+            { message: "Map marker latitude must be a finite Web Mercator coordinate." },
+          ),
+        ),
+        lng: Schema.Number.check(
+          Schema.makeFilter((value) => Number.isFinite(value) && value >= -180 && value <= 180, {
+            message: "Map marker longitude must be a finite coordinate between -180 and 180.",
+          }),
+        ),
+        order: Schema.optional(
+          Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_MAX_MAP_MARKERS })),
+        ),
+        note: Schema.optional(
+          ExportNonEmptyText.check(Schema.isMaxLength(CANVAS_MAX_MAP_NOTE_LENGTH)),
+        ),
+        tone: Schema.optional(Schema.Literals(["neutral", "info", "success", "warning", "danger"])),
+        category: Schema.optional(ExportNonEmptyText.check(Schema.isMaxLength(32))),
+      }),
+    ).check(Schema.isMaxLength(CANVAS_MAX_MAP_MARKERS)),
+    routes: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          routeId: boundedToken("CanvasEdgeId"),
+          label: Schema.optional(
+            ExportNonEmptyText.check(Schema.isMaxLength(CANVAS_MAX_MAP_LABEL_LENGTH)),
+          ),
+          points: Schema.optional(
+            Schema.Array(CanvasMapCoordinate).check(
+              Schema.isMinLength(2),
+              Schema.isMaxLength(CANVAS_MAX_MAP_ROUTE_POINTS),
+            ),
+          ),
+          markerIds: Schema.optional(
+            Schema.Array(boundedToken("CanvasNodeId")).check(
+              Schema.isMinLength(2),
+              Schema.isMaxLength(CANVAS_MAX_MAP_MARKERS),
+            ),
+          ),
+          style: Schema.optional(CanvasMapRouteStyle),
+          tone: Schema.optional(
+            Schema.Literals(["neutral", "info", "success", "warning", "danger"]),
+          ),
+          distanceLabel: Schema.optional(
+            ExportNonEmptyText.check(Schema.isMaxLength(CANVAS_MAX_MAP_METRIC_LENGTH)),
+          ),
+          durationLabel: Schema.optional(
+            ExportNonEmptyText.check(Schema.isMaxLength(CANVAS_MAX_MAP_METRIC_LENGTH)),
+          ),
+        }),
+      ).check(Schema.isMaxLength(CANVAS_MAX_MAP_ROUTES)),
+    ),
+    height: Schema.optional(
+      Schema.Int.check(
+        Schema.isBetween({ minimum: CANVAS_MIN_MAP_HEIGHT, maximum: CANVAS_MAX_MAP_HEIGHT }),
+      ),
+    ),
+  }),
 ]);
 export type CanvasStaticExportBlock = typeof CanvasStaticExportBlock.Type;
 
@@ -1464,10 +1558,14 @@ export const CanvasStaticExportDocument = Schema.Struct({
         (document.schemaVersion >= CANVAS_SHARE_DECISION_FORM_SCHEMA_VERSION ||
           !document.blocks.some((block) => canvasChoiceUsesDecisionForm(block))) &&
         (document.schemaVersion >= CANVAS_SHARE_ARTIFACTS_WORKSPACE_SCHEMA_VERSION ||
-          !document.blocks.some((block) => block.kind === "video" || block.kind === "spreadsheet")),
+          !document.blocks.some(
+            (block) => block.kind === "video" || block.kind === "spreadsheet",
+          )) &&
+        (document.schemaVersion >= CANVAS_SHARE_MAP_SCHEMA_VERSION ||
+          !document.blocks.some((block) => block.kind === "map")),
       {
         message:
-          "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, a decision form's sections and notes require Canvas share version 17, and video or spreadsheet blocks require Canvas share version 19.",
+          "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, a decision form's sections and notes require Canvas share version 17, video or spreadsheet blocks require Canvas share version 19, and map blocks require Canvas share version 21.",
       },
     ),
   );

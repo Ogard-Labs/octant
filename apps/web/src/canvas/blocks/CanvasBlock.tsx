@@ -22,6 +22,7 @@ import { HeatmapBlock } from "./HeatmapBlock";
 import { BarListBlock } from "./BarListBlock";
 import { ComparisonMatrixBlock } from "./ComparisonMatrixBlock";
 import { MathBlock } from "./MathBlock";
+import { MapBlock, type CanvasMapTileRuntime } from "./MapBlock";
 import type { CanvasActionRuntime } from "../canvasActionRuntime";
 import type { DesignAssetRuntime, DesignFontRuntime } from "./designDocument";
 import { ImageBlock } from "./ImageBlock";
@@ -57,6 +58,7 @@ export function CanvasBlockRenderer({
   designFontRuntime,
   designRunRuntime,
   videoRuntime,
+  mapTileRuntime,
   documentEditRuntime,
   agentEditing,
   inlineStudio,
@@ -65,6 +67,7 @@ export function CanvasBlockRenderer({
   onAttachElement,
   onQuickExport,
   choiceRuntime,
+  placement,
   rowComments,
   nodeComments,
 }: {
@@ -88,6 +91,8 @@ export function CanvasBlockRenderer({
   readonly designRunRuntime?: DesignRunRuntime;
   /** Reaches the host for a generated video's ranged clip ticket. */
   readonly videoRuntime?: CanvasVideoRuntime;
+  /** Reaches the host for opt-in proxied map tiles; absent, maps stay offline. */
+  readonly mapTileRuntime?: CanvasMapTileRuntime;
   /** Local-first document editing callbacks when editing head directly. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** True while an agent turn is actively updating this Canvas. */
@@ -104,6 +109,8 @@ export function CanvasBlockRenderer({
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
+  /** Where the document is drawn (`thread` uses compact quick-reply bars for inline choices). */
+  readonly placement?: "document" | "thread";
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
   readonly rowComments?: TableRowComments;
   /** Comment markers on a mockup's nodes; absent where comments are not journaled. */
@@ -189,6 +196,13 @@ export function CanvasBlockRenderer({
       return <ComparisonMatrixBlock block={block} />;
     case "math":
       return <MathBlock block={block} />;
+    case "map":
+      return (
+        <MapBlock
+          block={block}
+          {...(mapTileRuntime === undefined ? {} : { tileRuntime: mapTileRuntime })}
+        />
+      );
     case "code-excerpt":
     case "pseudocode":
     case "diff":
@@ -225,6 +239,7 @@ export function CanvasBlockRenderer({
         <ChoiceBlock
           block={block}
           {...(choiceRuntime === undefined ? {} : { runtime: choiceRuntime })}
+          {...(placement === undefined ? {} : { placement })}
         />
       );
     default:
