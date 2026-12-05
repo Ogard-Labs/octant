@@ -142,6 +142,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
+  // Home's tiles over a ground: flat on the sheet with their hairline.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
@@ -171,7 +172,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "message-queue",
     narrow: true,
   },
-  // The start screen's card grid: CI failures as list rows with their action.
+  // Home's board holding the gallery's widgets: CI failures with its rows, the
+  // others answered or saying in one sentence why they cannot read here.
   { id: "home-cards", narrow: true },
   // Home's own page: the header with its date and actions, the status line,
   // the board of fixed tiles and Code's Activity panel.

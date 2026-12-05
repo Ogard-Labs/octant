@@ -457,23 +457,18 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("heads a start screen section on its rows' glyph column and ends its count on their status chip", () => {
-    // The card's 4px and a row's 8px. At 8px the title and the count each
-    // stood 4px outside the rows they head.
-    const homeList = source("home/home-list.css");
-    expect(rule(homeList, ".home-list__head")).toContain("padding-inline: var(--oct-space-3);");
-    expect(rule(homeList, ".home-list__card.home-list__card")).toContain(
-      "padding: var(--oct-space-1);",
-    );
-    expect(rule(homeList, ".home-list__row.home-list__row")).toContain(
-      "padding: var(--oct-space-2);",
-    );
-  });
-
-  it("keeps one distance between every section under a start screen's composer", () => {
-    const home = source("home/home.css");
-    expect(rule(home, ".home-dashboard")).toContain("gap: var(--oct-space-6);");
-    expect(rule(source("home/home-list.css"), ".home-list")).toContain("gap: var(--oct-space-6);");
+  it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {
+    // The head and every slot share one inset, so the head's glyph stands over
+    // the rows' 16px glyph column and its count and See all end where the
+    // rows' chips and answers end.
+    const inset = "padding: 0 var(--oct-space-3);";
+    expect(rule(surface, ".home-tile__head")).toContain(inset);
+    const slot = rule(surface, ".home-tile__slot");
+    expect(slot).toContain(inset);
+    expect(slot).toContain("grid-template-columns: 16px minmax(0, 1fr) auto;");
+    // A row that opens is a bare button, and the button's own inline padding
+    // stood its glyph 8px inside the head's.
+    expect(rule(source("home/board/home-board.css"), ".home-tile__face")).toContain("padding: 0;");
   });
 
   it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {

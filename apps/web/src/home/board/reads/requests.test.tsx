@@ -5,7 +5,7 @@ import {
   type PendingRequestList,
   type WaitingAsk,
 } from "@octant/contracts/pending-requests";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -14,9 +14,9 @@ import {
   workChildApproval,
   workDecision,
   workLeadQuestion,
-} from "../palette/pendingRequests.test-fixtures";
-import { HomeDashboard } from "./HomeDashboard";
-import { createNeedsYouCard, type NeedsYouCardSource } from "./NeedsYouCard";
+} from "../../../palette/pendingRequests.test-fixtures";
+import { boardSources, findWidget, renderWidget } from "../HomeBoard.test-fixtures";
+import type { WaitingRequestsReadSource } from "./sources";
 
 const NOW = Date.parse("2026-10-06T10:00:00.000Z");
 
@@ -81,17 +81,6 @@ const chatQuestion = {
   },
 } as unknown as PendingRequest;
 
-const chatChoice = {
-  ...chatQuestion,
-  threadId: "chat-choice-thread",
-  threadTitle: "Pick a colour",
-  options: [{ label: "Red", description: "Warm" }, { label: "Blue" }],
-  answer: {
-    ...(chatQuestion as { readonly answer: object }).answer,
-    threadId: "chat-choice-thread",
-  },
-} as unknown as PendingRequest;
-
 function reader(...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>): PendingRequestClient {
   let index = 0;
   return {
@@ -116,11 +105,11 @@ function clients() {
 }
 
 function source(
-  overrides: Partial<NeedsYouCardSource> & { readonly answerClients?: unknown } = {},
-): NeedsYouCardSource {
+  overrides: Partial<WaitingRequestsReadSource> & { readonly answerClients?: unknown } = {},
+): WaitingRequestsReadSource {
   return {
     pendingRequestClient: reader([]),
-    answerClients: clients() as unknown as NeedsYouCardSource["answerClients"],
+    answerClients: clients() as unknown as WaitingRequestsReadSource["answerClients"],
     feedRevision: 0,
     settings: {},
     workspace: {},
@@ -134,24 +123,28 @@ function source(
     onOpenThread: vi.fn(),
     onOpenInbox: vi.fn(),
     ...overrides,
-  } as NeedsYouCardSource;
+  } as WaitingRequestsReadSource;
 }
 
-function renderCard(card: ReturnType<typeof createNeedsYouCard>) {
-  return render(
-    <HomeDashboard
-      cards={[card]}
-      customization={{ order: [], visibility: [] }}
-      onCustomizationChange={vi.fn()}
-    />,
-  );
+function renderNeedsYou(needsYou: WaitingRequestsReadSource) {
+  return renderWidget("needs-you", "large", boardSources({ needsYou }));
 }
 
 async function findCard() {
-  return await screen.findByRole("region", { name: "Needs you" });
+  return await findWidget("Needs you");
 }
 
-describe("the Needs you card", () => {
+/**
+ * Moves the pointer off the tile's list. A row answered here keeps its slot
+ * while the pointer is over the list, and pressing an answer leaves it there.
+ */
+async function leave(tile: HTMLElement) {
+  const user = userEvent.setup();
+  await user.hover(within(tile).getByRole("list"));
+  await user.unhover(within(tile).getByRole("list"));
+}
+
+describe("Needs you on Home", () => {
   it("finds an offer in its thread, then removes the row with a note after a restart", async () => {
     const ask = decodeWaitingAsk({
       kind: "service-offer",
@@ -175,50 +168,39 @@ describe("the Needs you card", () => {
     const beforeRecovery = { list };
     const afterRecovery = { list };
     const options = source({ onOpenAsk });
-    const dashboard = (feedRevision: number, modes: NeedsYouCardSource["modes"] = ["chat"]) => (
-      <HomeDashboard
-        cards={[
-          createNeedsYouCard({
-            ...options,
-            feedRevision,
-            modes,
-            pendingRequestClient: feedRevision === 0 ? beforeRecovery : afterRecovery,
-          }),
-        ]}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={vi.fn()}
-      />
-    );
-    const screenRender = render(dashboard(0));
+    const needsYou = (
+      feedRevision: number,
+      modes: WaitingRequestsReadSource["modes"] = ["chat"],
+    ): WaitingRequestsReadSource => ({
+      ...options,
+      feedRevision,
+      modes,
+      pendingRequestClient: feedRevision === 0 ? beforeRecovery : afterRecovery,
+    });
+    const view = renderNeedsYou(needsYou(0));
     const row = await screen.findByRole("group", { name: "Trip images is waiting for you" });
     expect(within(row).queryByRole("button", { name: "Generate" })).toBeNull();
-    await userEvent.click(within(row).getByRole("button", { name: "Open thread" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Answer…" }));
     expect(onOpenAsk).toHaveBeenCalledWith(ask);
-    screenRender.rerender(dashboard(1));
+    view.rerenderWidget(boardSources({ needsYou: needsYou(1) }));
     expect(await screen.findByText("A waiting offer ended when Octant restarted.")).toBeVisible();
     expect(screen.queryByText("Generate an image?")).toBeNull();
-    screenRender.rerender(dashboard(1, ["code"]));
+    view.rerenderWidget(boardSources({ needsYou: needsYou(1, ["code"]) }));
     expect(screen.queryByText("A waiting offer ended when Octant restarted.")).toBeNull();
   });
 
-  it("lists each waiting approval and question with its thread, Project, wait, and text", async () => {
-    renderCard(
-      createNeedsYouCard(
-        source({
-          pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
-          threadProviders: new Map([
-            ["code-thread", { displayName: "Codex", driverKind: "codex" }],
-          ]),
-        }),
-      ),
+  it("lists each waiting approval and question with its thread, Project and what it asks, oldest first", async () => {
+    renderNeedsYou(
+      source({
+        pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
+        threadProviders: new Map([["code-thread", { displayName: "Codex", driverKind: "codex" }]]),
+      }),
     );
     const card = await findCard();
     const approval = await within(card).findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
-    expect(within(approval).getByText("Run: bun run test")).toBeInTheDocument();
-    expect(within(approval).getByText("octant")).toBeInTheDocument();
-    expect(within(approval).getByText("Waiting 4m")).toBeInTheDocument();
+    expect(within(approval).getByText("octant · Run: bun run test")).toBeInTheDocument();
     expect(within(approval).getByRole("button", { name: "Approve" })).toBeInTheDocument();
     expect(within(approval).getByRole("button", { name: "Deny" })).toBeInTheDocument();
     expect(approval.querySelector(".provider-glyph")).not.toBeNull();
@@ -227,22 +209,21 @@ describe("the Needs you card", () => {
       name: "Pick a database is waiting for you",
     });
     expect(
-      within(question).getByText("Which database should the service use?"),
+      within(question).getByText("octant · Which database should the service use?"),
     ).toBeInTheDocument();
     expect(within(question).getByRole("button", { name: "SQLite" })).toBeInTheDocument();
     expect(within(question).getByRole("button", { name: "Postgres" })).toBeInTheDocument();
-    expect(within(question).getByRole("button", { name: "Reply…" })).toBeInTheDocument();
     // No provider is known for this thread, so the row draws its mode's glyph.
     expect(question.querySelector(".provider-glyph")).toBeNull();
     expect(question.querySelector(".pending-request__mark")).not.toBeNull();
 
-    // A question with no choices offers Reply… alone, and no project name.
+    // A question with no choices offers Answer… alone, which opens its thread.
     const typed = within(card).getByRole("group", { name: "Trip ideas is waiting for you" });
     expect(
       within(typed)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Trip ideas", "Reply…"]);
+    ).toEqual(["Trip ideas", "Answer…"]);
     expect(within(card).getByText("3")).toBeInTheDocument();
     // Oldest waiting first.
     expect(
@@ -261,27 +242,26 @@ describe("the Needs you card", () => {
     const answerClients = clients();
     const onOpenThread = vi.fn();
     const request = workChildApproval();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          onOpenThread,
-          pendingRequestClient: reader([request, codeChildQuestion(), codeApproval]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        onOpenThread,
+        pendingRequestClient: reader([request, codeChildQuestion(), codeApproval]),
+      }),
     );
     const card = await findCard();
     const row = await within(card).findByRole("group", {
       name: "Quarterly report has an agent waiting for you",
     });
-    expect(within(row).getByText("Research agent needs your approval")).toBeInTheDocument();
+    // The group's name says an agent asks; the line says what it asks.
+    expect(within(row).getByText(request.text)).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(
       within(card).getByRole("group", { name: "Fix the parser has an agent waiting for you" }),
     ).toBeInTheDocument();
 
-    await user.click(within(row).getByRole("button", { name: "Review request" }));
+    await user.click(within(row).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
     expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
     expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
@@ -292,49 +272,44 @@ describe("the Needs you card", () => {
     const answerClients = clients();
     const onOpenThread = vi.fn();
     const request = workLeadQuestion();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          onOpenThread,
-          pendingRequestClient: reader([request]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        onOpenThread,
+        pendingRequestClient: reader([request]),
+      }),
     );
     const card = await findCard();
     const row = await within(card).findByRole("group", {
       name: "Quarterly report is waiting for your answer",
     });
     expect(within(row).getByText("Which quarter should the summary cover?")).toBeInTheDocument();
-    await user.click(within(row).getByRole("button", { name: "Review request" }));
+    await user.click(within(row).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
     expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
   });
 
-  it("names a worker's coordinator beside it and answers Code and Work approvals through their own commands with the listed handle", async () => {
+  it("marks a worker with its coordinator and answers Code and Work approvals through their own commands with the listed handle", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          coordinatorTitles: new Map([["code-thread", "Release coordinator"]]),
-          pendingRequestClient: reader([codeApproval, workApproval]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        coordinatorTitles: new Map([["code-thread", "Release coordinator"]]),
+        pendingRequestClient: reader([codeApproval, workApproval]),
+      }),
     );
     const card = await findCard();
     const worker = await within(card).findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
-    expect(within(worker).getByText("via Release coordinator")).toBeInTheDocument();
     expect(
       within(worker).getByRole("img", { name: "Worker of Release coordinator" }),
     ).toBeVisible();
     expect(
       within(
         within(card).getByRole("group", { name: "Quarterly notes is waiting for you" }),
-      ).queryByText(/^via /),
+      ).queryByRole("img", { name: /^Worker of / }),
     ).toBeNull();
     await user.click(within(worker).getByRole("button", { name: "Approve" }));
     expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
@@ -372,14 +347,12 @@ describe("the Needs you card", () => {
       approves: undefined,
       answer: { threadId: "older-host-thread", checkoutId: "checkout-3", approvalId: "approval-3" },
     } as unknown as PendingRequest;
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          onOpenThread,
-          pendingRequestClient: reader([enterPlan, leavePlan, unnamed]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        onOpenThread,
+        pendingRequestClient: reader([enterPlan, leavePlan, unnamed]),
+      }),
     );
     const card = await findCard();
     for (const [title, request] of [
@@ -390,7 +363,7 @@ describe("the Needs you card", () => {
       const row = await within(card).findByRole("group", { name: `${title} is waiting for you` });
       expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
       expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
-      await user.click(within(row).getByRole("button", { name: "Review request" }));
+      await user.click(within(row).getByRole("button", { name: "Answer…" }));
       expect(onOpenThread).toHaveBeenLastCalledWith(request);
     }
     expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
@@ -400,13 +373,11 @@ describe("the Needs you card", () => {
   it("answers a Code question with a numbered choice and keeps the response as evidence first", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          pendingRequestClient: reader([codeQuestion]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        pendingRequestClient: reader([codeQuestion]),
+      }),
     );
     await user.click(await screen.findByRole("button", { name: "Postgres" }));
     expect(answerClients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
@@ -423,128 +394,44 @@ describe("the Needs you card", () => {
     });
   });
 
-  it("picks a choice with its number key while the row has focus", async () => {
+  it("opens the thread for a Code or Work decision and chooses nothing for the person", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          pendingRequestClient: reader([chatChoice]),
-        }),
-      ),
+    const onOpenThread = vi.fn();
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        onOpenThread,
+        pendingRequestClient: reader([codeDecision(), workDecision()]),
+      }),
     );
-    const blue = await screen.findByRole("button", { name: "Blue" });
-    blue.focus();
-    await user.keyboard("3");
-    expect(answerClients.chatClient.execute).not.toHaveBeenCalled();
-    await user.keyboard("1");
-    expect(answerClients.chatClient.execute).toHaveBeenCalledExactlyOnceWith({
-      kind: "answer-chat-turn-question",
-      threadId: "chat-choice-thread",
-      expectedVersion: 3,
-      turnId: "turn-1",
-      attemptId: "attempt-1",
-      requestId: "question-1",
-      answer: "Red",
-    });
+    const card = await findCard();
+    for (const decision of [codeDecision(), workDecision()]) {
+      const row = await within(card).findByRole("group", {
+        name: `${decision.threadTitle} asks you to decide`,
+      });
+      expect(
+        within(row)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual([decision.threadTitle, "Answer…"]);
+      await user.click(within(row).getByRole("button", { name: "Answer…" }));
+      expect(onOpenThread).toHaveBeenLastCalledWith(decision);
+    }
+    expect(answerClients.codeClient.putEvidence).not.toHaveBeenCalled();
+    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.workTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
-  it("sends a Code decision's option as the thread's next turn and drops it on the next read", async () => {
-    const user = userEvent.setup();
-    const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
-      kind: "provider-turn-state",
-      operationId: "operation-2",
-      state: "running",
-    } as never);
-    const client = reader([codeDecision()], []);
-    renderCard(
-      createNeedsYouCard(
-        source({ answerClients: answerClients as never, pendingRequestClient: client }),
-      ),
-    );
-    const row = await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
-    within(row)
-      .getByRole("button", { name: /Open it/ })
-      .focus();
-    await user.keyboard("1");
-    expect(answerClients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
-      codeDecision().threadId,
-      "Open it",
-    );
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
-      kind: "start-provider-turn",
-      operationId: expect.any(String),
-      threadId: codeDecision().threadId,
-      checkoutId: "55555555-5555-4555-8555-555555555555",
-      sessionId: expect.any(String),
-      prompt: { evidenceId: "evidence-1" },
-    });
-    // Nothing but the turn: no approval, question, or Work command goes out.
-    expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
-    expect(answerClients.chatClient.execute).not.toHaveBeenCalled();
-    await waitFor(() =>
-      expect(screen.queryByRole("group", { name: "Fix the parser asks you to decide" })).toBeNull(),
-    );
-  });
-
-  it("sends a Work decision's option through Work's send command with the listed authority", async () => {
-    const user = userEvent.setup();
-    const answerClients = clients();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          pendingRequestClient: reader([workDecision()]),
-        }),
-      ),
-    );
-    await user.click(await screen.findByRole("button", { name: /Headcount/ }));
-    expect(answerClients.workTurnClient.startFirstTurn).toHaveBeenCalledExactlyOnceWith({
-      kind: "start-work-thread-turn",
-      requestId: expect.any(String),
-      threadId: workDecision().threadId,
-      turnId: expect.any(String),
-      prompt: "Headcount",
-      authority: (workDecision() as { readonly answer: { readonly authority: unknown } }).answer
-        .authority,
-    });
-    expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
-  });
-
-  it("shows one quiet line when a decision's turn is refused and keeps the card", async () => {
-    const user = userEvent.setup();
-    const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
-      kind: "operation-failed",
-      operationId: "operation-2",
-      failure: { category: "invalid", message: "This thread is archived." },
-    } as never);
-    const client = reader([codeDecision()]);
-    renderCard(
-      createNeedsYouCard(
-        source({ answerClients: answerClients as never, pendingRequestClient: client }),
-      ),
-    );
-    const row = await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
-    await user.click(within(row).getByRole("button", { name: /Open it/ }));
-    expect(await within(row).findByRole("status")).toHaveTextContent("This thread is archived.");
-    await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
-    expect(within(row).getByRole("button", { name: /Open it/ })).toBeEnabled();
-  });
-
-  it("opens the thread from its title and from Reply…", async () => {
+  it("opens the thread from its title and from Answer…", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
-    renderCard(
-      createNeedsYouCard(
-        source({ onOpenThread, pendingRequestClient: reader([chatQuestion, workApproval]) }),
-      ),
+    renderNeedsYou(
+      source({ onOpenThread, pendingRequestClient: reader([chatQuestion, workApproval]) }),
     );
     const card = await findCard();
     await user.click(await within(card).findByRole("button", { name: "Trip ideas" }));
-    await user.click(within(card).getByRole("button", { name: "Reply…" }));
+    await user.click(within(card).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledTimes(2);
     expect(onOpenThread).toHaveBeenNthCalledWith(1, chatQuestion);
     expect(onOpenThread).toHaveBeenNthCalledWith(2, chatQuestion);
@@ -553,13 +440,15 @@ describe("the Needs you card", () => {
   it("drops an answered row on the next read", async () => {
     const user = userEvent.setup();
     const client = reader([codeApproval, workApproval], [workApproval]);
-    renderCard(createNeedsYouCard(source({ pendingRequestClient: client })));
+    renderNeedsYou(source({ pendingRequestClient: client }));
     const card = await findCard();
     await user.click(
       within(
         await within(card).findByRole("group", { name: "Fix the flaky build is waiting for you" }),
       ).getByRole("button", { name: "Approve" }),
     );
+    await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
+    await leave(card);
     await waitFor(() =>
       expect(
         within(card).queryByRole("group", { name: "Fix the flaky build is waiting for you" }),
@@ -575,11 +464,7 @@ describe("the Needs you card", () => {
     const answerClients = clients();
     answerClients.workRequestClient.execute.mockRejectedValueOnce(new Error("stale"));
     const client = reader([workApproval]);
-    renderCard(
-      createNeedsYouCard(
-        source({ answerClients: answerClients as never, pendingRequestClient: client }),
-      ),
-    );
+    renderNeedsYou(source({ answerClients: answerClients as never, pendingRequestClient: client }));
     const row = await screen.findByRole("group", { name: "Quarterly notes is waiting for you" });
     await user.click(within(row).getByRole("button", { name: "Approve" }));
     expect(await within(row).findByRole("status")).toHaveTextContent(
@@ -601,11 +486,7 @@ describe("the Needs you card", () => {
       state: "failed",
     } as never);
     const client = reader([codeApproval]);
-    renderCard(
-      createNeedsYouCard(
-        source({ answerClients: answerClients as never, pendingRequestClient: client }),
-      ),
-    );
+    renderNeedsYou(source({ answerClients: answerClients as never, pendingRequestClient: client }));
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
@@ -629,13 +510,11 @@ describe("the Needs you card", () => {
         message: "The turn that asked has ended. Send a new message to continue.",
       },
     } as never);
-    renderCard(
-      createNeedsYouCard(
-        source({
-          answerClients: answerClients as never,
-          pendingRequestClient: reader([codeQuestion]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        answerClients: answerClients as never,
+        pendingRequestClient: reader([codeQuestion]),
+      }),
     );
     const row = await screen.findByRole("group", { name: "Pick a database is waiting for you" });
     await user.click(within(row).getByRole("button", { name: /SQLite/ }));
@@ -651,10 +530,8 @@ describe("the Needs you card", () => {
       kind: "operation-failed",
     } as never);
     const client = reader([codeApproval], []);
-    const view = renderCard(
-      createNeedsYouCard(
-        source({ answerClients: answerClients as never, pendingRequestClient: client }),
-      ),
+    const view = renderNeedsYou(
+      source({ answerClients: answerClients as never, pendingRequestClient: client }),
     );
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build is waiting for you",
@@ -676,20 +553,15 @@ describe("the Needs you card", () => {
     } as never);
     const client = reader([codeApproval], []);
     const first = source({ answerClients: answerClients as never, pendingRequestClient: client });
-    const view = renderCard(createNeedsYouCard(first));
+    const view = renderNeedsYou(first);
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
     await user.click(within(row).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
     expect(await within(row).findByRole("status")).toBeVisible();
-    view.rerender(
-      <HomeDashboard
-        cards={[createNeedsYouCard({ ...first, now: NOW + 60_000 })]}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={vi.fn()}
-      />,
-    );
+    await leave(await findCard());
+    view.rerenderWidget(boardSources({ needsYou: { ...first, now: NOW + 60_000 } }));
     await waitFor(() =>
       expect(
         screen.queryByRole("group", { name: "Fix the flaky build is waiting for you" }),
@@ -698,7 +570,7 @@ describe("the Needs you card", () => {
     expect(client.list).toHaveBeenCalledTimes(2);
   });
 
-  it("shows three rows, counts them all, and opens the Inbox from See all", async () => {
+  it("fills its slots, counts every request, and opens the Inbox from See all", async () => {
     const user = userEvent.setup();
     const onOpenInbox = vi.fn();
     const many = [1, 2, 3, 4, 5, 6, 7].map(
@@ -711,24 +583,34 @@ describe("the Needs you card", () => {
           answer: { requestId: `request-${String(index)}`, expectedVersion: 1 },
         }) as unknown as PendingRequest,
     );
-    renderCard(createNeedsYouCard(source({ onOpenInbox, pendingRequestClient: reader(many) })));
+    renderWidget(
+      "needs-you",
+      "wide",
+      boardSources({ needsYou: source({ onOpenInbox, pendingRequestClient: reader(many) }) }),
+    );
     const card = await findCard();
     await within(card).findByText("Task 1");
-    expect(within(card).getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      within(card)
+        .getAllByRole("group")
+        .map((row) => row.getAttribute("aria-label")),
+    ).toEqual([
+      "Task 1 is waiting for you",
+      "Task 2 is waiting for you",
+      "Task 3 is waiting for you",
+    ]);
     expect(within(card).getByText("7")).toBeInTheDocument();
     expect(within(card).queryByText("Task 4")).toBeNull();
-    await user.click(within(card).getByRole("button", { name: "See all in Needs you" }));
+    await user.click(within(card).getByRole("button", { name: "See all of Needs you" }));
     expect(onOpenInbox).toHaveBeenCalledTimes(1);
   });
 
   it("speaks only for its own modes", async () => {
-    renderCard(
-      createNeedsYouCard(
-        source({
-          modes: ["code"],
-          pendingRequestClient: reader([codeApproval, workApproval, chatQuestion]),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        modes: ["code"],
+        pendingRequestClient: reader([codeApproval, workApproval, chatQuestion]),
+      }),
     );
     const card = await findCard();
     await within(card).findByText("Fix the flaky build");
@@ -739,24 +621,12 @@ describe("the Needs you card", () => {
   it("re-reads when the change feed moves, and not otherwise", async () => {
     const client = reader([codeApproval], []);
     const first = source({ pendingRequestClient: client });
-    const view = renderCard(createNeedsYouCard(first));
+    const view = renderNeedsYou(first);
     await screen.findByText("Fix the flaky build");
     expect(client.list).toHaveBeenCalledTimes(1);
-    view.rerender(
-      <HomeDashboard
-        cards={[createNeedsYouCard({ ...first, now: NOW + 60_000 })]}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={vi.fn()}
-      />,
-    );
+    view.rerenderWidget(boardSources({ needsYou: { ...first, now: NOW + 60_000 } }));
     expect(client.list).toHaveBeenCalledTimes(1);
-    view.rerender(
-      <HomeDashboard
-        cards={[createNeedsYouCard({ ...first, feedRevision: 1 })]}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={vi.fn()}
-      />,
-    );
+    view.rerenderWidget(boardSources({ needsYou: { ...first, feedRevision: 1 } }));
     await waitFor(() => expect(screen.queryByText("Fix the flaky build")).toBeNull());
     expect(client.list).toHaveBeenCalledTimes(2);
   });
@@ -772,17 +642,11 @@ describe("the Needs you card", () => {
       ),
     };
     const first = source({ pendingRequestClient: client });
-    const view = renderCard(createNeedsYouCard(first));
+    const view = renderNeedsYou(first);
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(1));
     // A streaming reply moves the navigation topic on every delta.
     for (const feedRevision of [1, 2, 3, 4]) {
-      view.rerender(
-        <HomeDashboard
-          cards={[createNeedsYouCard({ ...first, feedRevision })]}
-          customization={{ order: [], visibility: [] }}
-          onCustomizationChange={vi.fn()}
-        />,
-      );
+      view.rerenderWidget(boardSources({ needsYou: { ...first, feedRevision } }));
     }
     expect(client.list).toHaveBeenCalledTimes(1);
     resolvers[0]?.();
@@ -792,20 +656,16 @@ describe("the Needs you card", () => {
     expect(client.list).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves the grid while nothing is waiting", async () => {
-    renderCard(createNeedsYouCard(source({ pendingRequestClient: reader([]) })));
-    await screen.findByRole("region", { name: "Home cards" });
-    // Not even a loading line first: it would flash on every start screen.
-    expect(screen.queryByText("Looking…")).toBeNull();
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull());
-    expect(screen.queryByText("Nothing is waiting for you.")).toBeNull();
+  it("keeps its box while nothing is waiting and says so in one sentence", async () => {
+    renderNeedsYou(source({ pendingRequestClient: reader([]) }));
+    const card = await findCard();
+    expect(await within(card).findByText("Nothing is waiting for you.")).toBeVisible();
   });
 
-  it("is unavailable without a client and reads nothing", async () => {
-    const card = createNeedsYouCard(source({ pendingRequestClient: undefined }));
-    expect(card.available).toBe(false);
-    renderCard(card);
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull());
+  it("says in its box that this window cannot see what waits, and reads nothing", async () => {
+    renderWidget("needs-you", "large", boardSources({ needsYou: undefined }));
+    const card = await findCard();
+    expect(within(card).getByText("This window cannot see what waits for you.")).toBeVisible();
   });
 
   it("lists a waiting tool approval and a sign-in card, answers the first in place and opens the thread for the second", async () => {
@@ -840,27 +700,22 @@ describe("the Needs you card", () => {
     };
     const decideToolApproval = vi.fn(async () => true);
     const onOpenAsk = vi.fn();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          pendingRequestClient: client,
-          askClients: { extensionClient: { decideToolApproval } },
-          onOpenAsk,
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        pendingRequestClient: client,
+        askClients: { extensionClient: { decideToolApproval } },
+        onOpenAsk,
+      }),
     );
     const card = await findCard();
     const tool = await within(card).findByRole("group", {
       name: "Quarterly notes needs your approval",
     });
-    expect(within(tool).getByText("Run search_issues from Linear?")).toBeInTheDocument();
-    expect(within(tool).getByText('{"query":"renewals"}')).toBeInTheDocument();
-    expect(within(tool).getByText("Finance")).toBeInTheDocument();
-    expect(within(tool).getByText("Waiting 6m")).toBeInTheDocument();
+    expect(within(tool).getByText("Finance · Run search_issues from Linear?")).toBeInTheDocument();
 
     const signInRow = within(card).getByRole("group", { name: "Trip ideas is waiting for you" });
     expect(within(signInRow).queryByRole("button", { name: "Approve" })).toBeNull();
-    await userEvent.click(within(signInRow).getByRole("button", { name: "Open thread" }));
+    await userEvent.click(within(signInRow).getByRole("button", { name: "Answer…" }));
     expect(onOpenAsk).toHaveBeenCalledWith(signIn);
 
     await userEvent.click(within(tool).getByRole("button", { name: "Approve" }));
@@ -868,6 +723,8 @@ describe("the Needs you card", () => {
       approvalId: "ask-tool",
       decision: "approved",
     });
+    await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
+    await leave(card);
     await waitFor(() =>
       expect(
         within(card).queryByRole("group", { name: "Quarterly notes needs your approval" }),
@@ -891,13 +748,11 @@ describe("the Needs you card", () => {
       list: vi.fn(async () => ({ requests: [], truncated: false, asks: [ask] })),
     };
     const decideToolApproval = vi.fn(async () => false);
-    const { unmount } = renderCard(
-      createNeedsYouCard(
-        source({
-          pendingRequestClient: client,
-          askClients: { extensionClient: { decideToolApproval } },
-        }),
-      ),
+    const { unmount } = renderNeedsYou(
+      source({
+        pendingRequestClient: client,
+        askClients: { extensionClient: { decideToolApproval } },
+      }),
     );
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build needs your approval",
@@ -912,12 +767,12 @@ describe("the Needs you card", () => {
     );
     unmount();
 
-    renderCard(createNeedsYouCard(source({ pendingRequestClient: client })));
+    renderNeedsYou(source({ pendingRequestClient: client }));
     const plain = await screen.findByRole("group", {
       name: "Fix the flaky build needs your approval",
     });
     expect(within(plain).queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(within(plain).getByRole("button", { name: "Open thread" })).toBeInTheDocument();
+    expect(within(plain).getByRole("button", { name: "Answer…" })).toBeInTheDocument();
   });
 
   it("never answers a Browser ask from the row, even one a host marks answerable, and keeps who is asking", async () => {
@@ -935,68 +790,63 @@ describe("the Needs you card", () => {
     const client: PendingRequestClient = {
       list: vi.fn(async () => ({ requests: [], truncated: false, asks: [ask] })),
     };
-    renderCard(
-      createNeedsYouCard(
-        source({
-          pendingRequestClient: client,
-          askClients: { extensionClient: { decideToolApproval: vi.fn() } },
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        pendingRequestClient: client,
+        askClients: { extensionClient: { decideToolApproval: vi.fn() } },
+      }),
     );
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build needs your approval",
     });
-    expect(within(row).getByText(/A program in a terminal, not this thread's agent/)).toBeVisible();
+    expect(
+      within(row).getByText(/A program in a terminal, not this thread's agent/),
+    ).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
-    expect(within(row).getByRole("button", { name: "Open thread" })).toBeInTheDocument();
-  });
-
-  it("is on by default and gives its rows to the list, not a card", () => {
-    const card = createNeedsYouCard(source());
-    expect(card).toMatchObject({ id: "needs-you", defaultOn: true });
-    expect(card.useListRows).toBeTypeOf("function");
+    expect(within(row).getByRole("button", { name: "Answer…" })).toBeInTheDocument();
   });
 });
 
-describe("the Needs you card with other computers", () => {
+describe("Needs you on Home with other computers", () => {
   it("lists what another computer holds with its name and opens that thread there", async () => {
     const user = userEvent.setup();
     const onOpenOtherComputerAsk = vi.fn();
-    renderCard(
-      createNeedsYouCard(
-        source({
-          pendingRequestClient: reader([]),
-          otherComputerAsks: [
-            { hostId: "studio-host", computer: "Studio", request: codeApproval, readOnly: false },
-          ],
-          onOpenOtherComputerAsk,
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        pendingRequestClient: reader([]),
+        otherComputerAsks: [
+          { hostId: "studio-host", computer: "Studio", request: codeApproval, readOnly: false },
+        ],
+        onOpenOtherComputerAsk,
+      }),
     );
     const card = await findCard();
-    const row = await within(card).findByRole("button", { name: /Fix the flaky build/ });
+    const row = (await within(card).findByText("Fix the flaky build")).closest("button");
+    if (row === null) throw new Error("The row does not open its thread.");
     expect(row).toHaveTextContent("Studio");
     // Answered on its own computer: the row carries no answer buttons here.
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
     await user.click(row);
     expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "code-thread");
+    await user.click(
+      within(card).getByRole("button", { name: "Open Fix the flaky build on Studio" }),
+    );
+    expect(onOpenOtherComputerAsk).toHaveBeenCalledTimes(2);
   });
 
   it("marks a computer that is not connected and does not open its thread", async () => {
-    renderCard(
-      createNeedsYouCard(
-        source({
-          pendingRequestClient: reader([]),
-          otherComputerAsks: [
-            { hostId: "studio-host", computer: "Studio", request: codeApproval, readOnly: true },
-          ],
-          onOpenOtherComputerAsk: vi.fn(),
-        }),
-      ),
+    renderNeedsYou(
+      source({
+        pendingRequestClient: reader([]),
+        otherComputerAsks: [
+          { hostId: "studio-host", computer: "Studio", request: codeApproval, readOnly: true },
+        ],
+        onOpenOtherComputerAsk: vi.fn(),
+      }),
     );
     const card = await findCard();
-    expect(await within(card).findByText(/Studio · not connected/)).toBeInTheDocument();
+    expect(await within(card).findByText("Studio · Not connected")).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /Fix the flaky build/ })).toBeNull();
   });
 });

@@ -9,10 +9,13 @@ import {
   type TurnMetricsRecord,
 } from "@octant/contracts";
 import { decodeActivityView, type ActivityView } from "@octant/contracts/code-home-activity";
+import type { HomeWidgetSize } from "@octant/contracts/home-widgets";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
+import { render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import type { ChatThreadNavigationItem } from "../../shell/navigationModel";
 import type { WorkingNowThread } from "../workingNow";
+import { HomeBoard } from "./HomeBoard";
 import type { HomeBoardSources } from "./reads/sources";
 
 export const NOW = Date.parse("2026-12-04T10:00:00.000Z");
@@ -278,4 +281,31 @@ export function turnsReport(
     bucket: "hour",
     timeZone: "UTC",
   });
+}
+
+/**
+ * The board with one widget placed at `size`, for a read's own tests. A
+ * rerender keeps the placement and can hand new sources or count a Refresh.
+ */
+export function renderWidget(id: string, size: HomeWidgetSize, sources: HomeBoardSources) {
+  const board = (next: HomeBoardSources, generation: number) => (
+    <HomeBoard
+      counts={{ needYou: 0, working: 0 }}
+      generation={generation}
+      placements={[{ id, size }]}
+      pullRequestsPart={false}
+      sources={next}
+    />
+  );
+  const rendered = render(board(sources, 0));
+  return {
+    ...rendered,
+    rerenderWidget: (next: HomeBoardSources, generation = 0) =>
+      rendered.rerender(board(next, generation)),
+  };
+}
+
+/** A widget's tile, found by the name its head says. */
+export function findWidget(name: string): Promise<HTMLElement> {
+  return screen.findByRole("region", { name });
 }

@@ -4,9 +4,15 @@ import { scheduleVisibleInterval } from "../../../polling/documentVisibility";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { OctantMenu } from "../../../ui/base/OctantMenu";
 import type { ThreadMoveClient } from "../../../environment/threadMove/threadMoveClient";
-import { HANDOVERS_REFRESH_MS } from "../../HandoversCard";
 import { LOADING, readyReading, type HomeWidgetReading } from "../reading";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
+
+/**
+ * A notice only changes the host's state, and nothing tells an open Home, so
+ * the read looks again now and then and whenever the window comes back to
+ * the front.
+ */
+const HANDOVERS_REFRESH_MS = 30_000;
 
 type HandoverList =
   | { readonly status: "loading" }

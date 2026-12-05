@@ -103,14 +103,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/persistence/sqlitePort.conformance.ts",
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
-  [
-    "apps/web/src/home/PullRequestsCard.tsx",
-    "The start list's Pull requests card, which Home's board replaced with the pull-requests read; its tests still drive the start list. Remove when the start list retires.",
-  ],
-  [
-    "apps/web/src/home/NeedsYouCard.tsx",
-    "The start list's Needs you card, which Home's board replaced with the waiting-requests read; the board imports only its source types, and its tests still drive the start list. Remove when the start list retires.",
-  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",

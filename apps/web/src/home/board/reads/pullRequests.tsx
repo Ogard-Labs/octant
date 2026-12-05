@@ -39,12 +39,12 @@ export function usePullRequestsReading(
     const rows: ReadonlyArray<HomeBoardRow> = [
       ...model.everyWaiting.map((row) =>
         boardRowOf(
-          pullRequestListRow(row, "needs-you", now, () => onOpenRow(row)),
+          pullRequestListRow(row, now, () => onOpenRow(row)),
           REVIEW_REQUESTED_CHIP,
         ),
       ),
       ...model.everyYours.map((row) =>
-        boardRowOf(pullRequestListRow(row, "your-pull-requests", now, () => onOpenRow(row))),
+        boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
       ),
     ];
     const reach = pullRequestSnapshotReach(view);

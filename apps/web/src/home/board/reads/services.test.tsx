@@ -5,13 +5,13 @@ import type {
   RunningServiceCommand,
   RunningServiceCommandResult,
 } from "@octant/contracts";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HomeDashboard } from "./HomeDashboard";
-import { createRunningServicesCard, type RunningServicesCardSource } from "./RunningServicesCard";
-import { RUNNING_SERVICES_ROW_LIMIT } from "./runningServices";
-import { disconnectedRunningServicesClient } from "./remoteServerLiveOpener";
+import { disconnectedRunningServicesClient } from "../../remoteServerLiveOpener";
+import { REMOTE_OPEN_LIMITS } from "../../runningServices";
+import { boardSources, findWidget, renderWidget } from "../HomeBoard.test-fixtures";
+import type { LocalServersReadSource } from "./sources";
 
 const requestId = "00000000-0000-4000-8000-000000000904";
 const projectId = "00000000-0000-4000-8000-000000000902";
@@ -63,19 +63,13 @@ function fakeClient(
 
 function source(
   client: LocalServerClient | undefined,
-  overrides: Partial<RunningServicesCardSource> = {},
-): RunningServicesCardSource {
+  overrides: Partial<LocalServersReadSource> = {},
+): LocalServersReadSource {
   return { client, canOpen: () => true, onOpenTarget: vi.fn(), ...overrides };
 }
 
-function renderCard(card: ReturnType<typeof createRunningServicesCard>) {
-  return render(
-    <HomeDashboard
-      cards={[card]}
-      customization={{ order: [], visibility: [] }}
-      onCustomizationChange={vi.fn()}
-    />,
-  );
+function renderServers(services: LocalServersReadSource) {
+  return renderWidget("running-services", "large", boardSources({ services }));
 }
 
 function setVisibility(state: "visible" | "hidden") {
@@ -88,17 +82,18 @@ afterEach(() => {
   setVisibility("visible");
 });
 
-describe("the Running services card", () => {
-  it("is not offered when this window has no way to read the host", async () => {
-    renderCard(createRunningServicesCard(source(undefined)));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull());
+describe("Local servers on Home", () => {
+  it("says in its box that this window cannot list local servers when it has no way to read the host", async () => {
+    renderServers(source(undefined));
+    const tile = await findWidget("Local servers");
+    expect(within(tile).getByText("This window cannot list local servers.")).toBeVisible();
   });
 
-  it("draws no section while no server is running", async () => {
+  it("keeps its box while no server is running and says so in one sentence", async () => {
     const { client } = fakeClient(() => listed([]));
-    renderCard(createRunningServicesCard(source(client)));
-    expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "In progress" })).toBeNull();
+    renderServers(source(client));
+    const tile = await findWidget("Local servers");
+    expect(await within(tile).findByText("No local servers are running.")).toBeVisible();
   });
 
   it("lists a server with its port, Project, branch, runtime, and health", async () => {
@@ -111,8 +106,8 @@ describe("the Running services card", () => {
         }),
       ]),
     );
-    renderCard(createRunningServicesCard(source(client)));
-    const card = await screen.findByRole("region", { name: "In progress" });
+    renderServers(source(client));
+    const card = await findWidget("Local servers");
 
     expect(await within(card).findByText("vite")).toBeInTheDocument();
     expect(within(card).getByText(":5173")).toBeInTheDocument();
@@ -129,23 +124,21 @@ describe("the Running services card", () => {
         }),
       ]),
     );
-    renderCard(createRunningServicesCard(source(client, { host: "Studio" })));
-    const card = await screen.findByRole("region", { name: "In progress" });
+    renderServers(source(client, { host: "Studio" }));
+    const card = await findWidget("Local servers");
     expect(await within(card).findByText(/Not owned by Octant/)).toBeInTheDocument();
     expect(within(card).queryByText(/Left over from Octant/)).toBeNull();
     expect(within(card).getByText(/Studio/)).toBeInTheDocument();
   });
 
-  it("shows five rows", async () => {
-    const many = Array.from({ length: RUNNING_SERVICES_ROW_LIMIT + 3 }, (_, index) =>
-      service(index + 1),
-    );
+  it("fills a large tile's seven slots and counts every server in its head", async () => {
+    const many = Array.from({ length: 10 }, (_, index) => service(index + 1));
     const { client } = fakeClient(() => listed(many));
-    renderCard(createRunningServicesCard(source(client)));
-    const card = await screen.findByRole("region", { name: "In progress" });
+    renderServers(source(client));
+    const card = await findWidget("Local servers");
 
-    expect(await within(card).findByText("8")).toBeInTheDocument();
-    expect(within(card).getAllByRole("button", { name: /^Open / })).toHaveLength(5);
+    expect(await within(card).findByText("10")).toBeInTheDocument();
+    expect(within(card).getAllByRole("button", { name: /^Open / })).toHaveLength(7);
   });
 
   it("opens the page the host prepared and says so when it cannot place it", async () => {
@@ -168,7 +161,7 @@ describe("the Running services card", () => {
           } as unknown as RunningServiceCommandResult)
         : listed([service(1)]),
     );
-    renderCard(createRunningServicesCard(source(client, { onOpenTarget })));
+    renderServers(source(client, { onOpenTarget }));
     const user = userEvent.setup();
     const open = await screen.findByRole("button", { name: "Open vite on port 5171" });
 
@@ -178,14 +171,12 @@ describe("the Running services card", () => {
     expect(commands.some((command) => command.kind === "open-running-service")).toBe(true);
 
     await user.click(open);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Octant could not open this server.",
-    );
+    expect(await screen.findByText("Octant could not open this server.")).toBeVisible();
   });
 
   it("withholds Open where this window has nowhere to place the page", async () => {
     const { client } = fakeClient(() => listed([service(1)]));
-    renderCard(createRunningServicesCard(source(client, { canOpen: () => false })));
+    renderServers(source(client, { canOpen: () => false }));
     await screen.findByText("vite");
     expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
     expect(screen.getByRole("button", { name: "Stop vite on port 5171" })).toBeInTheDocument();
@@ -194,16 +185,14 @@ describe("the Running services card", () => {
   describe("on a window that can open another computer's server live", () => {
     const threaded = { thread: { threadId, title: "Fix login" } };
 
-    it("offers Open and Open in browser for an Octant-owned server in a thread, and states the limits", async () => {
+    it("offers Open and Open in browser for an Octant-owned server in a thread, and states the limits on them", async () => {
       const { client } = fakeClient(() => listed([service(1, threaded)]));
       const openLive = vi.fn(async (_service: RunningService, _mode: string) => ({
         kind: "opened" as const,
       }));
       const onOpenTarget = vi.fn();
-      renderCard(
-        createRunningServicesCard(
-          source(client, { host: "Studio", canOpen: () => false, openLive, onOpenTarget }),
-        ),
+      renderServers(
+        source(client, { host: "Studio", canOpen: () => false, openLive, onOpenTarget }),
       );
       await screen.findByText("vite");
       const user = userEvent.setup();
@@ -216,21 +205,22 @@ describe("the Running services card", () => {
         "default-browser",
       ]);
       expect(onOpenTarget).not.toHaveBeenCalled();
-      expect(screen.getByText(/Links to localhost inside the page won't load/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Open vite on port 5171" })).toHaveAttribute(
+        "title",
+        REMOTE_OPEN_LIMITS,
+      );
     });
 
     it("says why a server Octant does not own, or one outside a thread, opens only on its computer", async () => {
       const { client } = fakeClient(() =>
         listed([service(1, { ownership: "left-over", ...threaded }), service(2)]),
       );
-      renderCard(
-        createRunningServicesCard(
-          source(client, {
-            host: "Studio",
-            canOpen: () => false,
-            openLive: vi.fn(async () => ({ kind: "opened" as const })),
-          }),
-        ),
+      renderServers(
+        source(client, {
+          host: "Studio",
+          canOpen: () => false,
+          openLive: vi.fn(async () => ({ kind: "opened" as const })),
+        }),
       );
       await screen.findAllByText("vite");
       expect(
@@ -251,7 +241,7 @@ describe("the Running services card", () => {
           message: "The server on port 5171 stopped or changed. Open it again from Local servers.",
         })
         .mockResolvedValueOnce({ kind: "opened" });
-      renderCard(createRunningServicesCard(source(client, { host: "Studio", openLive })));
+      renderServers(source(client, { host: "Studio", openLive }));
       await screen.findByText("vite");
       const user = userEvent.setup();
       const open = screen.getByRole("button", { name: "Open vite on port 5171" });
@@ -267,15 +257,13 @@ describe("the Running services card", () => {
         kind: "forwarded" as const,
         localPort: 5171,
       }));
-      renderCard(
-        createRunningServicesCard(
-          source(client, {
-            host: "Studio",
-            canOpen: () => false,
-            openLive: vi.fn(async () => ({ kind: "opened" as const })),
-            forwardPort,
-          }),
-        ),
+      renderServers(
+        source(client, {
+          host: "Studio",
+          canOpen: () => false,
+          openLive: vi.fn(async () => ({ kind: "opened" as const })),
+          forwardPort,
+        }),
       );
       await screen.findByText("vite");
       await userEvent
@@ -297,13 +285,11 @@ describe("the Running services card", () => {
           service(3, { health: "unresponsive", framework: "astro", forwardable: false }),
         ]),
       );
-      renderCard(
-        createRunningServicesCard(
-          source(client, {
-            host: "Studio",
-            forwardPort: vi.fn(async () => ({ kind: "refused" as const, message: "" })),
-          }),
-        ),
+      renderServers(
+        source(client, {
+          host: "Studio",
+          forwardPort: vi.fn(async () => ({ kind: "refused" as const, message: "" })),
+        }),
       );
       await screen.findByText("next");
       expect(
@@ -328,10 +314,8 @@ describe("the Running services card", () => {
         kind: "forwarded" as const,
         localPort: 5171,
       }));
-      renderCard(
-        createRunningServicesCard(
-          source(client, { host: "Studio", forwardPort, forwardsThreadServersOnly: true }),
-        ),
+      renderServers(
+        source(client, { host: "Studio", forwardPort, forwardsThreadServersOnly: true }),
       );
       await screen.findByText("postgres");
       expect(
@@ -349,13 +333,11 @@ describe("the Running services card", () => {
       const { client } = fakeClient(() => listed([service(1)]));
       const message =
         "Only a device this computer's own person paired can forward one of its ports.";
-      renderCard(
-        createRunningServicesCard(
-          source(client, {
-            host: "Studio",
-            forwardPort: vi.fn(async () => ({ kind: "refused" as const, message })),
-          }),
-        ),
+      renderServers(
+        source(client, {
+          host: "Studio",
+          forwardPort: vi.fn(async () => ({ kind: "refused" as const, message })),
+        }),
       );
       await screen.findByText("vite");
       await userEvent
@@ -369,20 +351,18 @@ describe("the Running services card", () => {
       const notice =
         "Octant moved its local port, so pages opened before start with empty storage.";
       const openLive = vi.fn(async () => ({ kind: "opened" as const, notice }));
-      renderCard(createRunningServicesCard(source(client, { host: "Studio", openLive })));
+      renderServers(source(client, { host: "Studio", openLive }));
       await screen.findByText("vite");
       await userEvent.setup().click(screen.getByRole("button", { name: "Open vite on port 5171" }));
       expect(await screen.findByText(notice)).toBeInTheDocument();
     });
 
     it("says a selected computer that is not connected cannot be checked, and lists nothing", async () => {
-      renderCard(
-        createRunningServicesCard(
-          source(disconnectedRunningServicesClient("Studio"), {
-            host: "Studio",
-            canOpen: () => false,
-          }),
-        ),
+      renderServers(
+        source(disconnectedRunningServicesClient("Studio"), {
+          host: "Studio",
+          canOpen: () => false,
+        }),
       );
       expect(
         await screen.findByText("Studio isn't connected, so Octant can't check."),
@@ -392,9 +372,7 @@ describe("the Running services card", () => {
 
     it("keeps the picture of the page where this window cannot open it live", async () => {
       const { client } = fakeClient(() => listed([service(1, threaded)]));
-      renderCard(
-        createRunningServicesCard(source(client, { host: "Studio", canOpen: () => true })),
-      );
+      renderServers(source(client, { host: "Studio", canOpen: () => true }));
       await screen.findByText("vite");
       expect(screen.getByRole("button", { name: "Open vite on port 5171" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /in your browser/ })).toBeNull();
@@ -412,12 +390,12 @@ describe("the Running services card", () => {
           } as unknown as RunningServiceCommandResult)
         : listed([service(1)]),
     );
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Stop vite on port 5171" }));
 
-    expect(await screen.findByText("Nothing waiting on you.")).toBeInTheDocument();
+    expect(await screen.findByText("No local servers are running.")).toBeInTheDocument();
     const stop = commands.find((command) => command.kind === "stop-running-service");
     expect(stop).toBeDefined();
     expect(stop).not.toHaveProperty("confirmation");
@@ -440,7 +418,7 @@ describe("the Running services card", () => {
           } as unknown as RunningServiceCommandResult)
         : listed([leftover]),
     );
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Stop vite on port 3000" }));
@@ -481,7 +459,7 @@ describe("the Running services card", () => {
         }),
       ]),
     );
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     expect(await screen.findByText(/must happen on the host/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Stop / })).toBeNull();
   });
@@ -500,7 +478,7 @@ describe("the Running services card", () => {
           } as unknown as RunningServiceCommandResult)
         : listed([service(1)]),
     );
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Stop vite on port 5171" }));
     expect(await screen.findByText(/nothing was signalled/)).toBeInTheDocument();
@@ -520,9 +498,9 @@ describe("the Running services card", () => {
           },
         }) as unknown as RunningServiceCommandResult,
     );
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     expect(await screen.findByText(/could not check this computer/)).toBeInTheDocument();
-    expect(screen.queryByText(/Nothing waiting/)).toBeNull();
+    expect(screen.queryByText("No local servers are running.")).toBeNull();
   });
 
   it("keeps the last listing when a later refresh is refused", async () => {
@@ -537,7 +515,7 @@ describe("the Running services card", () => {
         failure: { category: "unavailable", message: "Octant could not check this computer." },
       } as unknown as RunningServiceCommandResult;
     });
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     await screen.findByText("vite");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
@@ -547,11 +525,11 @@ describe("the Running services card", () => {
   });
 });
 
-describe("the Running services refresh", () => {
+describe("how often Local servers reads", () => {
   it("reads once on mount, then no faster than every five seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { client, executeRunningServices } = fakeClient(() => listed([service(1)]));
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     await screen.findByText("vite");
     expect(executeRunningServices).toHaveBeenCalledTimes(1);
 
@@ -569,7 +547,7 @@ describe("the Running services refresh", () => {
   it("stops asking while the window is hidden and reads once when it returns", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { client, executeRunningServices } = fakeClient(() => listed([service(1)]));
-    renderCard(createRunningServicesCard(source(client)));
+    renderServers(source(client));
     await screen.findByText("vite");
     expect(executeRunningServices).toHaveBeenCalledTimes(1);
 
@@ -583,25 +561,12 @@ describe("the Running services refresh", () => {
     await waitFor(() => expect(executeRunningServices).toHaveBeenCalledTimes(2));
   });
 
-  it("stops reading when the card is turned off", async () => {
+  it("stops reading when the page closes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { client, executeRunningServices } = fakeClient(() => listed([service(1)]));
-    const card = createRunningServicesCard(source(client));
-    const view = render(
-      <HomeDashboard
-        cards={[card]}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={vi.fn()}
-      />,
-    );
+    const view = renderServers(source(client));
     await screen.findByText("vite");
-    view.rerender(
-      <HomeDashboard
-        cards={[card]}
-        customization={{ order: [], visibility: [{ id: card.id, visible: false }] }}
-        onCustomizationChange={vi.fn()}
-      />,
-    );
+    view.unmount();
     const before = executeRunningServices.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);

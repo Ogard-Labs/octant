@@ -4,11 +4,11 @@ import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { threadRowActivity } from "../../../shell/navigationModel";
 import { threadListId, workingNowListRow } from "../../homeListRows";
 import { continueBadge, continueListRow } from "../../useStartListRows";
-import { useWorkingNowRows } from "../../WorkingNowCard";
-import type { WorkingNowThread } from "../../workingNow";
+import { useActiveAgentRuns } from "../../useActiveAgentRuns";
+import { buildWorkingNowRows, type WorkingNowRow, type WorkingNowThread } from "../../workingNow";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import { boardRowOf } from "./rows";
-import type { HomeBoardSources } from "./sources";
+import type { HomeBoardSources, WorkingThreadsReadSource } from "./sources";
 
 /**
  * Threads that are running, then agent runs whose thread is resting, from the
@@ -32,6 +32,25 @@ export function useWorkingThreadsReading(sources: HomeBoardSources): HomeWidgetR
  * or waiting on the person (Needs you). Recent work leaves those out, judged
  * by the status the window's thread rows carry.
  */
+/** The threads and agent runs in progress, newest first. */
+function useWorkingNowRows(source: WorkingThreadsReadSource): ReadonlyArray<WorkingNowRow> {
+  const runs = useActiveAgentRuns(source.agentRunClient, source.runRevision);
+  const { threads, modes, projectNames, providers, boardFacts, host } = source;
+  return useMemo(
+    () =>
+      buildWorkingNowRows({
+        threads,
+        modes,
+        projectNames,
+        providers,
+        boardFacts,
+        runs,
+        ...(host === undefined ? {} : { host }),
+      }),
+    [boardFacts, host, modes, projectNames, providers, runs, threads],
+  );
+}
+
 function busyThreadIds(threads: ReadonlyArray<WorkingNowThread>): ReadonlySet<string> {
   return new Set(
     threads.flatMap(({ thread }) => {

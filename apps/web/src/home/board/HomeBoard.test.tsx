@@ -21,6 +21,8 @@ import { resolveActivityRange } from "@octant/domain/activity-range-policy";
 import { PlanUsageProvider } from "../../usage/PlanUsageContext";
 import { RailUsage } from "../../usage/RailUsage";
 import { HomeBoard } from "./HomeBoard";
+import { HomeTile } from "./HomeTile";
+import type { HomeBoardRow } from "./reading";
 import {
   activityView,
   boardSources,
@@ -180,6 +182,46 @@ describe("Home's board", () => {
 
     const slots = [...tile("recent-work").querySelectorAll(".home-tile__slot")];
     expect(slots.map((slot) => slot.textContent)).toEqual(["Nothing to continue yet.", "", ""]);
+  });
+
+  it("says where a row stands in a chip of the state's tone, and in a quiet chip for a state with none", () => {
+    const stands = (id: string, tone: HomeBoardRow["tone"], chip: string): HomeBoardRow => ({
+      id,
+      glyph: "thread",
+      tone,
+      label: chip,
+      title: `Thread ${id}`,
+      meta: [],
+      chip,
+    });
+    render(
+      <HomeTile
+        emptySentence="Nothing to continue yet."
+        id="recent-work"
+        name="Recent work"
+        reading={{
+          status: "ready",
+          rows: [
+            stands("a", "positive", "Passed"),
+            stands("b", "negative", "Failing"),
+            stands("c", "warning", "Waiting"),
+            stands("d", "running", "Running"),
+            stands("e", "neutral", "In progress"),
+          ],
+        }}
+        size="large"
+        view={{ piece: "list" }}
+      />,
+    );
+    const list = screen.getByRole("region", { name: "Recent work" });
+    const chip = (word: string) => within(list).getByText(word).closest("[data-slot='badge']");
+    expect(chip("Passed")).toHaveAttribute("data-variant", "success");
+    expect(chip("Failing")).toHaveAttribute("data-variant", "destructive");
+    expect(chip("Waiting")).toHaveAttribute("data-variant", "warning");
+    expect(chip("Running")).toHaveAttribute("data-variant", "secondary");
+    expect(chip("In progress")).toHaveAttribute("data-variant", "secondary");
+    // The state is on the chip as well as in its colour.
+    expect(chip("Failing")).toHaveAttribute("data-tone", "negative");
   });
 
   it("says in one sentence that a read failed, rather than that nothing is there", async () => {

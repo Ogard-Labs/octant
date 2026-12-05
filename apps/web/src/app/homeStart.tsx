@@ -25,11 +25,12 @@ import type {
   HomeBoardSources,
   HomeReadAvailability,
   IssuesReadSource,
+  OtherComputerAsk,
+  WorkingThreadsReadSource,
 } from "../home/board/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
 import { computerConnection, sameHostOrigin } from "../home/computers";
 import type { HomeThreadCounts } from "../home/HomeStatusLine";
-import type { OtherComputerAsk } from "../home/NeedsYouCard";
 import {
   isChildPendingRequest,
   type WaitingAskAnswerClients,
@@ -46,7 +47,6 @@ import type {
   RemoteOpenMode,
   RemoteOpenOutcome,
 } from "../home/runningServices";
-import type { WorkingNowCardSource } from "../home/WorkingNowCard";
 import type { WorkingNowThread } from "../home/workingNow";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
@@ -154,9 +154,9 @@ export interface HomeStartInput {
     | undefined;
   readonly serverUrl: string;
   readonly settings: ShellController["settings"];
-  readonly workingNowBoardFacts: WorkingNowCardSource["boardFacts"];
+  readonly workingNowBoardFacts: WorkingThreadsReadSource["boardFacts"];
   readonly workingNowHost: string | undefined;
-  readonly workingNowModes: WorkingNowCardSource["modes"];
+  readonly workingNowModes: WorkingThreadsReadSource["modes"];
   readonly workingNowProjectNames: ReadonlyMap<string, string>;
   readonly workingNowProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly workingNowThreads: ReadonlyArray<WorkingNowThread>;
@@ -220,9 +220,9 @@ function pullRequestAvailability(input: {
 
 /**
  * Home's sources for the active mode: each read's clients, the rows the
- * window holds, and the actions a row takes. Each read keeps the scope it had
- * as a start-screen card (Working now speaks for Code in Code, for Chat and
- * Work elsewhere), so what a tile's data means does not change.
+ * window holds, and the actions a row takes. Each read keeps the scope by mode
+ * it has always had (Working now speaks for Code in Code, for Chat and Work
+ * elsewhere), so what a tile's data means does not change.
  */
 function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
   const {
@@ -335,7 +335,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     actions.closeWorkspaceReaders();
     actions.openThreadBoard();
   };
-  const workingNow: WorkingNowCardSource = {
+  const workingNow: WorkingThreadsReadSource = {
     agentRunClient,
     boardFacts: workingNowBoardFacts,
     ...(workingNowHost === undefined ? {} : { host: workingNowHost }),

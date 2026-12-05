@@ -76,25 +76,32 @@ describe("window glass", () => {
     expect(shell.match(/--octant-veil-surface: var\(--octant-window-surface\);/g)).toHaveLength(1);
   });
 
-  it("draws Home's cards flat on the sheet under Glass, with nothing left that frosts a card", () => {
+  it("draws Home's tiles flat with a hairline and never frosted under Glass", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
     const surface = read("styles/surface.css").replace(/\s+/g, " ");
     const root = read("styles.css");
-    // Home's blocks are flat lists on the sheet (maintainer decision,
-    // 2026-12-03): no rule dresses a card on Home, and no frost is defined for
-    // any other rule to ask for.
-    for (const css of [shell, surface, root]) {
-      expect(css).not.toContain('.home-dashboard [data-slot="card"]');
+    const board = read("home/board/home-board.css");
+    // Home's tiles are flat on the sheet (maintainer decision, 2026-12-03): no
+    // rule dresses a tile, and no frost is defined for any other rule to ask for.
+    for (const css of [shell, surface, root, board]) {
       expect(css).not.toContain("--octant-frost");
+      expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*(backdrop-filter|box-shadow)/);
     }
-    expect(read("home/home.css")).not.toContain("--octant-frost");
-    expect(read("home/home-list.css")).not.toContain("--octant-frost");
+    // The tile's edge is a hairline that takes no room.
+    expect(surface).toMatch(
+      /\.home-tile \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
+    );
     // New thread's suggestions are the plain chips of every start screen,
     // flat on the sheet.
     expect(shell).not.toContain("code-home__suggestions");
     expect(surface).toContain(".start-suggestions {");
-    // Every card on Home is the ordinary one in the markup.
-    for (const component of ["HomeList.tsx", "HomeCard.tsx", "CodeHomeActivity.tsx"]) {
+    // Every tile on Home is the ordinary one in the markup.
+    for (const component of [
+      "board/HomeBoard.tsx",
+      "board/HomeTile.tsx",
+      "HomePage.tsx",
+      "CodeHomeActivity.tsx",
+    ]) {
       expect(read(`home/${component}`)).not.toContain('variant="glass"');
     }
   });
@@ -734,7 +741,7 @@ describe("the ground behind a thread and Home", () => {
     );
   });
 
-  it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's list, whose page hides the ground", () => {
+  it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's tiles, whose page hides the ground", () => {
     const surface = flat(read("styles/surface.css"));
     const glowed =
       /\.shell--app-backdrop\.shell-frame :is\(([^)]*(?:\([^)]*\))?[^)]*)\) \{ text-shadow:/.exec(
@@ -742,7 +749,7 @@ describe("the ground behind a thread and Home", () => {
       )?.[1] ?? "";
     expect(glowed).toContain(".welcome__question");
     expect(glowed).toContain(".new-thread-foot");
-    expect(glowed).not.toContain(".home-list__head");
+    expect(glowed).not.toContain(".home-tile");
   });
 
   it("keeps the ground at its own strength behind a thread and a start screen under Glass, and steps it down only under a destination page", () => {

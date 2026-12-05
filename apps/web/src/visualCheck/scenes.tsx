@@ -20,7 +20,6 @@ import { StartSuggestionChip } from "../composer/StartSuggestionChip";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
-import { HomeStart } from "../shell/HomeStart";
 import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { SettingsView } from "../shell/SettingsView";
 import { OctantSheet } from "../ui/base/OctantSheet";
@@ -82,7 +81,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { HomeCardsDashboard, SURFACE_RENDERERS } from "./surfaceScenes";
+import { HomeGalleryBoard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -209,11 +208,9 @@ const CODE_SUGGESTION_LABELS = [
  * New thread is a draft-thread surface of the whole app shell, so this draws
  * its heading and the shared composer frame the same way the shell does, with
  * a plain text message field and no host behind it. With `commands`, a "/" is
- * typed and the command menu is open over the page. With `cards`, Home's cards
- * stand under the suggestions, for the scenes that show how a card reads over
- * a ground.
+ * typed and the command menu is open over the page.
  */
-function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolean }) {
+function HomeScene(props: { readonly commands?: boolean }) {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const [draft, setDraft] = useState(props.commands === true ? "/" : "");
@@ -301,7 +298,6 @@ function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolea
               <StartSuggestionChip key={label}>{label}</StartSuggestionChip>
             ))}
           </div>
-          {props.cards === true ? <HomeStart dashboard={<HomeCardsDashboard />} /> : null}
           <NewThreadFoot needYou={2} onOpenHome={noop} working={2} />
         </div>
       </section>
@@ -833,7 +829,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "rail-beside", render: () => <RailBesideScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
-    start: (options) => <HomeScene cards={options.cards} />,
+    start: (options) => (options.cards ? <HomeGalleryBoard /> : <HomeScene />),
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),

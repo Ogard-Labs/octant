@@ -1,4 +1,5 @@
-import type { AutomationClient } from "@octant/client-runtime";
+import type { AutomationClient, LocalServerClient } from "@octant/client-runtime";
+import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
@@ -6,28 +7,36 @@ import {
   type AutomationSummary,
   type CodeBoardCard,
   type CodeProjectPullRequestView,
+  type LocalServerOpenTarget,
+  type RunningService,
   type TurnDiagnosticsReport,
   type UsageDiagnosticsRequest,
 } from "@octant/contracts";
 import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
+import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
+import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
+import type { ThreadMoveClient } from "../../../environment/threadMove/threadMoveClient";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
-import type { CiFailuresCardSource } from "../../CiFailuresCard";
+import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
+import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
+import type { CiFailureCardRow, CodeProjectCurrentBranch } from "../../ciFailures";
 import type { ActivityThreadTarget } from "../../CodeHomeActivity";
-import type { ComputersCardSource } from "../../ComputersCard";
-import type { HandoversCardSource } from "../../HandoversCard";
-import type { NeedsYouCardSource } from "../../NeedsYouCard";
+import type { ComputersCardHost } from "../../computers";
 import type { PullRequestCardRow } from "../../pullRequests";
-import type { RunningServicesCardSource } from "../../RunningServicesCard";
+import type {
+  RemoteForwardOutcome,
+  RemoteOpenMode,
+  RemoteOpenOutcome,
+} from "../../runningServices";
 import {
   readOpenGithubIssues,
   readOpenLinear,
   type HomeLinearIssueRow,
 } from "../../useStartListRows";
-import type { WorkingNowCardSource } from "../../WorkingNowCard";
-import type { WorkingNowThread } from "../../workingNow";
+import type { WorkingNowInput, WorkingNowRow, WorkingNowThread } from "../../workingNow";
 
 /**
  * Whether a read can be made in this window: known yes, known no with the
@@ -82,12 +91,139 @@ export interface AutomationsReadSource {
   readonly onOpenAll: () => void;
 }
 
-export interface FailingChecksReadSource extends Omit<
-  CiFailuresCardSource,
-  "available" | "load" | "routines" | "viewerLogin"
-> {
+/**
+ * The reader and answer clients come from {@link PendingRequestRowsSource}.
+ * Without a reader nothing is read and the tile says this window cannot see
+ * what waits.
+ */
+export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
+  readonly projectNames: ReadonlyMap<string, string>;
+  /** Each worker's coordinator title, by worker thread id, from the window's thread list. */
+  readonly coordinatorTitles?: ReadonlyMap<string, string>;
+  /** The provider of each thread the shell knows, by thread id. */
+  readonly threadProviders: ReadonlyMap<string, ThreadProviderIdentity>;
+  readonly onOpenThread: (request: PendingRequest) => void;
+  /** Opens the thread of an ask its own card answers; absent, an ask row has nowhere to go. */
+  readonly onOpenAsk?: ((ask: WaitingAsk) => void) | undefined;
+  /** Opens the Inbox, which holds every row a tile cannot fit. */
+  readonly onOpenInbox: () => void;
+  /**
+   * What the person's other computers hold for them. Each is answered on its
+   * own computer, in its thread there, so its row opens that thread and holds
+   * no answer here.
+   */
+  readonly otherComputerAsks?: ReadonlyArray<OtherComputerAsk>;
+  readonly onOpenOtherComputerAsk?: (hostId: string, threadId: string) => void;
+}
+
+export interface OtherComputerAsk {
+  readonly hostId: string;
+  readonly computer: string;
+  readonly request: PendingRequest | WaitingAsk;
+  /** True while that computer is not connected: listed, but not openable. */
+  readonly readOnly: boolean;
+}
+
+export interface WorkingThreadsReadSource extends Omit<WorkingNowInput, "runs"> {
+  /** This window's AgentRun reader; without one only threads are listed. */
+  readonly agentRunClient: AgentRunClient | undefined;
+  /** Bumps when the thread lists change, so the run read follows them. */
+  readonly runRevision: number;
+  /** The clock the age labels read, advanced once a minute by the shell. */
+  readonly now: number;
+  readonly onOpenRow: (row: WorkingNowRow) => void;
+  /** Opens the Running view, which lists every row a tile cannot fit. */
+  readonly onOpenRunning: () => void;
+}
+
+export interface LocalServersReadSource {
+  /** This window's Local servers reader; without one the tile says it cannot list them. */
+  readonly client: LocalServerClient | undefined;
+  /** Named only when the window is reading a computer that is not this one. */
+  readonly host?: string;
+  /**
+   * Whether this window has somewhere to put the page for a service. A page the
+   * host serves on its own loopback cannot be shown by another computer, so a
+   * window reading a remote host offers Open only where the host can show it.
+   */
+  readonly canOpen: (service: RunningService) => boolean;
+  /** Places a host-prepared target. May throw; the row then says Open failed. */
+  readonly onOpenTarget: (
+    service: RunningService,
+    target: LocalServerOpenTarget,
+  ) => void | Promise<void>;
+  /**
+   * Opens a server of another computer live on this one. Absent where this
+   * window cannot (a browser without the desktop app, the phone); rows then
+   * keep their picture of the page. The host judges every request again.
+   */
+  readonly openLive?: (service: RunningService, mode: RemoteOpenMode) => Promise<RemoteOpenOutcome>;
+  /**
+   * Forwards a server's port on another computer to this computer's loopback,
+   * as raw TCP, for tools that are not a browser. Absent where this window
+   * cannot; the host refuses a device its own person did not pair.
+   */
+  readonly forwardPort?: (service: RunningService) => Promise<RemoteForwardOutcome>;
+  /**
+   * Set where that computer admitted this device because the hub introduced
+   * it: it forwards only a running server of a thread, so a row without one
+   * offers no Forward port. That computer still checks its Act item.
+   */
+  readonly forwardsThreadServersOnly?: true;
+}
+
+export type HostResourceRead =
+  | { readonly status: "ready"; readonly snapshot: HostResourceSnapshot }
+  | { readonly status: "refused" }
+  | { readonly status: "unsupported" }
+  | { readonly status: "unavailable" };
+
+export interface ComputersReadSource {
+  readonly hosts: ReadonlyArray<ComputersCardHost>;
+  /**
+   * The host whose AgentRun projection this window already holds. Its running
+   * count is that read; every other host shows `runningAgents` only when the
+   * row carries one, and no count otherwise.
+   */
+  readonly launchHostId: string;
+  readonly agentRunClient: AgentRunClient | undefined;
+  readonly runRevision: number;
+  readonly now: number;
+  /**
+   * Read one host's load snapshot. Called only while the tile is on the page,
+   * about every 10 seconds, never while the window is hidden, and never while
+   * that host's last read is outstanding. `signal` aborts when the read is
+   * given up on (after five seconds) or the page closes.
+   */
+  readonly readResources: (hostId: string, signal: AbortSignal) => Promise<HostResourceRead>;
+  /** Opens Running with the environment filter set to this host. */
+  readonly onOpenRunning: (hostId: string) => void;
+  /** Opens Running across every computer, which See all leads to. */
+  readonly onOpenAll: () => void;
+  /** Test seam. Production waits ten seconds between reads. */
+  readonly pollMs?: number;
+}
+
+export interface HandoversReadSource {
+  /** The move routes; absent outside a local desktop window, where the tile says so. */
+  readonly client: ThreadMoveClient | undefined;
+  /** Opens the Code thread a continued handover became. */
+  readonly onOpenThread: (threadId: string) => void;
+}
+
+export interface FailingChecksReadSource {
   readonly availability: HomeReadAvailability;
   readonly viewerLogin: string;
+  /** Branches the window already holds. The read does not look them up. */
+  readonly currentBranches: ReadonlyArray<CodeProjectCurrentBranch>;
+  /** The clock the age labels read, advanced once a minute by the shell. */
+  readonly now: number;
+  /**
+   * Opens a Code task draft in the failure's Project and branch, with the
+   * prompt already written. Home never starts the turn.
+   */
+  readonly onStartFix: (row: CiFailureCardRow) => void;
+  readonly onOpenRoutine?: (automationId: string) => void;
 }
 
 export interface TurnsReadSource {
@@ -120,17 +256,17 @@ export interface HomeBoardSources {
   /** The clock ages read, advanced once a minute by the shell. */
   readonly now: number;
   /** Absent where this window cannot ask its host what waits on the person. */
-  readonly needsYou: NeedsYouCardSource | undefined;
-  readonly workingNow: WorkingNowCardSource;
+  readonly needsYou: WaitingRequestsReadSource | undefined;
+  readonly workingNow: WorkingThreadsReadSource;
   readonly pullRequests: PullRequestsReadSource;
   readonly recentWork: RecentWorkReadSource;
   /** Absent while neither GitHub nor Linear is on. */
   readonly issues: IssuesReadSource | undefined;
-  readonly services: RunningServicesCardSource;
-  readonly computers: ComputersCardSource & { readonly onOpenAll: () => void };
+  readonly services: LocalServersReadSource;
+  readonly computers: ComputersReadSource;
   /** Absent where this window has no automations client. */
   readonly automations: AutomationsReadSource | undefined;
-  readonly handovers: HandoversCardSource;
+  readonly handovers: HandoversReadSource;
   readonly failingChecks: FailingChecksReadSource;
   /** Absent where this window has no usage client. */
   readonly turns: TurnsReadSource | undefined;

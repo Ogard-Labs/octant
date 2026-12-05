@@ -10,6 +10,7 @@ import {
 } from "@octant/contracts";
 import type { CodeRelativePath } from "@octant/contracts/code";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
+import type { HomeBoardPlacements } from "@octant/contracts/shell";
 import { homeBoardOf } from "@octant/domain/home-board";
 import {
   decodeActivityView,
@@ -27,13 +28,11 @@ import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
-import { createCiFailuresCard } from "../home/CiFailuresCard";
-import { HomeDashboard } from "../home/HomeDashboard";
+import { HomeBoard } from "../home/board/HomeBoard";
 import type { HomeBoardSources } from "../home/board/reads/sources";
 import { HomePage } from "../home/HomePage";
 import type { WorkingNowThread } from "../home/workingNow";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
-import type { HomeListContributor } from "../home/homeCards";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -389,75 +388,6 @@ const CI_FAILURES_VIEW = decodeCodeProjectPullRequestView({
   generatedAt: VISUAL_NOW,
 });
 
-const CI_FAILURES_CARD = createCiFailuresCard({
-  available: true,
-  viewerLogin: "ada",
-  currentBranches: [],
-  load: async () => CI_FAILURES_VIEW,
-  now: Date.parse(VISUAL_NOW),
-  onStartFix: noop,
-});
-
-const HOME_LIST_ROWS: ReadonlyArray<HomeListContributor> = [
-  {
-    id: "visual-rows",
-    useRows: () => ({
-      status: "ready",
-      rows: [
-        {
-          id: "pull-request-12046",
-          section: "your-pull-requests",
-          glyph: "pull-request",
-          tone: "positive",
-          label: "Passed",
-          title: "Make the phone app fit foldables, tablets and short windows",
-          meta: ["octant", "#12046", "3h"],
-          trailing: "Passed",
-          onOpen: noop,
-        },
-        {
-          id: "pull-request-12045",
-          section: "your-pull-requests",
-          glyph: "pull-request",
-          tone: "negative",
-          label: "Failing",
-          title: "Use a Code thread's Simulator and cited files from the phone",
-          meta: ["octant", "#12045", "3h"],
-          trailing: "Failing",
-          onOpen: noop,
-        },
-        {
-          id: "thread-settings",
-          section: "continue",
-          glyph: "thread",
-          tone: "warning",
-          label: "Waiting",
-          title: "Tidy the settings pages",
-          meta: ["Octant", "main", "12m"],
-          trailing: "Waiting",
-          onOpen: noop,
-        },
-      ],
-    }),
-  },
-];
-
-/**
- * The area under a start screen's composer: two list sections, then CI
- * failures in the grid, each a heading line over its card.
- */
-export function HomeCardsDashboard() {
-  return (
-    <HomeDashboard
-      cacheStorage={{ getItem: () => null, setItem: noop }}
-      cards={[CI_FAILURES_CARD]}
-      customization={{ order: [], visibility: [] }}
-      extraRows={HOME_LIST_ROWS}
-      onCustomizationChange={noop}
-    />
-  );
-}
-
 /** Each of This week's counts: a count for the range, no rows to page. */
 async function homeActivityRead(query: ActivityQuery): Promise<ActivityView> {
   const counts = {
@@ -724,10 +654,35 @@ function HomeBoardOutlineScene() {
   );
 }
 
-function HomeCardsScene() {
+/**
+ * The widgets a person adds from the gallery beyond the default board, each
+ * read from the same fixtures as Home's page.
+ */
+const GALLERY_PLACEMENTS: HomeBoardPlacements = [
+  { id: "ci-failures", size: "wide" },
+  { id: "computers", size: "wide" },
+  { id: "open-issues", size: "wide" },
+  { id: "running-services", size: "wide" },
+  { id: "automations", size: "wide" },
+  { id: "handovers", size: "wide" },
+];
+
+/**
+ * Home's board holding the gallery's widgets: CI failures with its rows, and
+ * the others answered or saying in one sentence why they cannot read here.
+ * The ground scenes draw it too, to show a tile flat on the sheet with its
+ * hairline over each ground.
+ */
+export function HomeGalleryBoard() {
   return (
-    <div className="thread-column">
-      <HomeCardsDashboard />
+    <div className="visual-check__pane">
+      <HomeBoard
+        counts={{ needYou: 1, working: 2 }}
+        generation={0}
+        placements={GALLERY_PLACEMENTS}
+        pullRequestsPart
+        sources={homeBoardSources()}
+      />
     </div>
   );
 }
@@ -830,8 +785,8 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "message-queue", render: () => <MessageQueueScene /> },
   {
     id: "home-cards",
-    render: () => <HomeCardsScene />,
-    settled: drawn(".ci-failures-card__row"),
+    render: () => <HomeGalleryBoard />,
+    settled: drawn('.home-tile[data-widget="ci-failures"][data-state="ready"]'),
   },
   {
     id: "home-page",

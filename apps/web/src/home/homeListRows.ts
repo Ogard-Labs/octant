@@ -4,18 +4,18 @@ import { pullRequestCardStatus, type PullRequestCardRow } from "./pullRequests";
 import type { WorkingNowRow } from "./workingNow";
 
 /**
- * Rows for the start screen's list, one builder per kind of source. A row says
- * what a person needs to place it: where it lives, its number, how old it is.
- * It never says what the section already says ("Your pull request"), and it
- * names the author only when the author is someone else.
+ * Rows for Home's lists, one builder per kind of source. A row says what a
+ * person needs to place it: where it lives, its number, how old it is. It
+ * never says what the tile already says ("Your pull request"), and it names
+ * the author only when the author is someone else.
  */
 
-/** The id one pull request has wherever a contributor meets it. */
+/** The id one pull request has wherever a read meets it. */
 export function pullRequestListId(owner: string, name: string, number: number): string {
   return `pull-request:${owner.toLowerCase()}/${name.toLowerCase()}#${String(number)}`;
 }
 
-/** The id one thread has, whichever mode or contributor names it. */
+/** The id one thread has, whichever mode or read names it. */
 export function threadListId(threadId: string): string {
   return `thread:${threadId}`;
 }
@@ -28,20 +28,18 @@ const TONE_BY_STATUS: Readonly<Record<string, HomeListTone>> = {
 };
 
 /**
- * A pull request of the Pull requests read. The first group waits on the
- * person's review, so its author is somebody else and named; the second is the
- * person's own and never says so.
+ * A pull request of the Pull requests read. One waiting on the person's
+ * review is somebody else's, so its author is named; the person's own never
+ * says so.
  */
 export function pullRequestListRow(
   row: PullRequestCardRow,
-  section: "needs-you" | "your-pull-requests",
   now: number,
   onOpen: () => void,
 ): HomeListRow {
   const status = pullRequestCardStatus(row);
   return {
     id: pullRequestListId(row.repositoryOwner, row.repositoryName, row.number),
-    section,
     glyph: row.review === "draft" ? "pull-request-draft" : "pull-request",
     tone: TONE_BY_STATUS[status.tone] ?? "neutral",
     label: status.word,
@@ -49,7 +47,7 @@ export function pullRequestListRow(
     meta: [
       row.repositoryName,
       `#${String(row.number)}`,
-      ...(section === "needs-you" ? [row.author] : []),
+      ...(row.group === "waiting" ? [row.author] : []),
       compactRelativeTimeLabel(row.updatedAt, now),
     ],
     at: row.updatedAt,
@@ -72,7 +70,6 @@ export function workingNowListRow(
         : "";
   return {
     id: row.runId === undefined ? threadListId(row.threadId) : `run:${row.runId}`,
-    section: "in-progress",
     glyph: "running",
     tone: "running",
     label: "Running",
