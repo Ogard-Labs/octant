@@ -4640,3 +4640,84 @@ describe("deck slide design tiers", () => {
     );
   });
 });
+
+describe("map block validation", () => {
+  const kyotoMap = {
+    blockId: "kyoto-map",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "map" as const,
+    title: "Two days in Kyoto",
+    markers: [
+      { markerId: "m1", label: "Fushimi Inari", lat: 34.9671, lng: 135.7727, order: 1 },
+      { markerId: "m2", label: "Kiyomizu-dera", lat: 34.9949, lng: 135.785, order: 2 },
+    ],
+    routes: [{ routeId: "r1", label: "Day 1", markerIds: ["m1", "m2"], style: "solid" as const }],
+  };
+
+  it("accepts a valid map block with markers and marker-linked routes", () => {
+    expect(() => validateCanvasDefinition(withBlocks([kyotoMap]))).not.toThrow();
+  });
+
+  it("refuses an empty map with no markers, routes, or center", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            { blockId: "empty", schemaVersion: CANVAS_SCHEMA_VERSION, kind: "map", markers: [] },
+          ]),
+        ),
+      "map-empty",
+    );
+  });
+
+  it("refuses duplicate marker ids, duplicate route ids, dangling route markers, and routes without points", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            {
+              ...kyotoMap,
+              markers: [kyotoMap.markers[0], { ...kyotoMap.markers[1], markerId: "m1" }],
+            },
+          ]),
+        ),
+      "duplicate-map-marker-id",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            {
+              ...kyotoMap,
+              routes: [kyotoMap.routes[0], kyotoMap.routes[0]],
+            },
+          ]),
+        ),
+      "duplicate-map-route-id",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            {
+              ...kyotoMap,
+              routes: [{ routeId: "r1", markerIds: ["m1", "missing"] }],
+            },
+          ]),
+        ),
+      "dangling-map-route-marker",
+    );
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            {
+              ...kyotoMap,
+              routes: [{ routeId: "r1", label: "Empty route" }],
+            },
+          ]),
+        ),
+      "map-route-points-insufficient",
+    );
+  });
+});

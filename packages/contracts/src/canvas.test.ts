@@ -55,6 +55,7 @@ import {
   CANVAS_MAX_MINDMAP_NOTE_LENGTH,
   CANVAS_MAX_TABLE_ROWS,
   CANVAS_PRESENTATION_SCHEMA_VERSION,
+  CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
@@ -2379,7 +2380,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_DECISION_FORM_SCHEMA_VERSION).toBe(29);
     expect(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION).toBe(30);
     expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
-    expect(CANVAS_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
+    expect(CANVAS_SCHEMA_VERSION).toBe(34);
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {
@@ -3076,5 +3078,88 @@ describe("choice block", () => {
 
   it("refuses an answer or any field the block does not define", () => {
     expect(() => decodeCanvasBlock({ ...choice, answer: ["staged"] })).toThrow();
+  });
+});
+
+describe("map block at version 34", () => {
+  const mapBlock = {
+    blockId: "kyoto-route",
+    schemaVersion: CANVAS_MAP_SCHEMA_VERSION,
+    kind: "map" as const,
+    title: "Two days in Kyoto",
+    subtitle: "Six stops from Fushimi Inari to Arashiyama",
+    markers: [
+      {
+        markerId: "inari",
+        label: "Fushimi Inari Taisha",
+        lat: 34.9671,
+        lng: 135.7727,
+        order: 1,
+        note: "Start at 07:00 before the tour groups.",
+        tone: "success" as const,
+      },
+      {
+        markerId: "kiyomizu",
+        label: "Kiyomizu-dera",
+        lat: 34.9949,
+        lng: 135.785,
+        order: 2,
+        note: "Walk down Sannenzaka afterwards.",
+      },
+    ],
+    routes: [
+      {
+        routeId: "day-1",
+        label: "Day 1 walk",
+        markerIds: ["inari", "kiyomizu"],
+        style: "solid" as const,
+        tone: "success" as const,
+        distanceLabel: "11.4 km",
+        durationLabel: "2 days",
+      },
+    ],
+  };
+
+  const document = {
+    schemaVersion: CANVAS_MAP_SCHEMA_VERSION,
+    title: "Kyoto weekend",
+    provenance: {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      projectId: "22222222-2222-4222-8222-222222222222",
+      mode: "chat" as const,
+      threadId: "33333333-3333-4333-8333-333333333333",
+      providerInstanceId: "44444444-4444-4444-8444-444444444444",
+      modelId: "octant-test-model",
+      actor: { kind: "agent" as const, actorId: "55555555-5555-4555-8555-555555555555" },
+      createdAt: "2026-12-05T10:00:00.000Z",
+    },
+    sourceManifest: [],
+  };
+
+  it("decodes a map block at version 34 and refuses it at version 33", () => {
+    const decoded = decodeCanvasDefinition({ ...document, blocks: [mapBlock] });
+    expect(decoded.blocks).toEqual([mapBlock]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 33,
+        blocks: [{ ...mapBlock, schemaVersion: 33 }],
+      }),
+    ).toThrow(/34/);
+  });
+
+  it("refuses out-of-range Web Mercator coordinates and invalid zoom levels", () => {
+    expect(() =>
+      decodeCanvasBlock({
+        ...mapBlock,
+        markers: [{ ...mapBlock.markers[0], lat: 89.5 }],
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasBlock({
+        ...mapBlock,
+        zoom: 19,
+      }),
+    ).toThrow();
   });
 });

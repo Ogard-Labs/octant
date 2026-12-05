@@ -780,8 +780,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(20);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(32);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(21);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(34);
     const { assets: _assets, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {
@@ -1448,6 +1448,26 @@ describe("a public link's payload", () => {
       markupAcknowledged: false,
     });
     expect(payload.summary).toBe("We ship on Friday.");
+  });
+
+  it("carries a map block cleanly in a public share document", () => {
+    const map = {
+      blockId: "route-map",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "map" as const,
+      title: "Kyoto stops",
+      markers: [
+        { markerId: "m1", label: "Fushimi Inari", lat: 34.9671, lng: 135.7727, order: 1 },
+        { markerId: "m2", label: "Kiyomizu-dera", lat: 34.9949, lng: 135.785, order: 2 },
+      ],
+      routes: [{ routeId: "r1", markerIds: ["m1", "m2"], style: "solid" as const }],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([map]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.blocks).toEqual([map]);
   });
 });
 

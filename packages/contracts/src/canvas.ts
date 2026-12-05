@@ -331,6 +331,23 @@ export const CANVAS_DESIGN_STUDIO_SCHEMA_VERSION = 32;
 // labels (and callouts on grouped bars), a metric's target, and an image
 // block's kept copy, Browser capture, title, and badge.
 export const CANVAS_REVIEW_READINGS_SCHEMA_VERSION = 33;
+// Version 34 adds the first-party geographic map block: markers, routes,
+// zoom/pan, deterministic Web Mercator projection, and optional opt-in
+// host-proxied map tiles.
+export const CANVAS_MAP_SCHEMA_VERSION = 34;
+export const CANVAS_MAX_MAP_MARKERS = 64;
+export const CANVAS_MAX_MAP_ROUTES = 16;
+export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
+export const CANVAS_MAX_MAP_LABEL_LENGTH = 80;
+export const CANVAS_MAX_MAP_NOTE_LENGTH = 240;
+export const CANVAS_MAX_MAP_METRIC_LENGTH = 48;
+// Standard Web Mercator latitude limit (~85.051129 deg); poles project to infinity.
+export const CANVAS_MAX_MAP_LATITUDE = 85.051129;
+export const CANVAS_MIN_MAP_ZOOM = 1;
+export const CANVAS_MAX_MAP_ZOOM = 18;
+export const CANVAS_MIN_MAP_HEIGHT = 180;
+export const CANVAS_MAX_MAP_HEIGHT = 640;
+export const CANVAS_DEFAULT_MAP_HEIGHT = 320;
 // The metric's sparkline, goodDirection, and caption arrived with the bar list.
 export const CANVAS_METRIC_TREND_SCHEMA_VERSION = 7;
 
@@ -676,6 +693,7 @@ export const CanvasBlockKind = Schema.Literals([
   "flow",
   "deck",
   "choice",
+  "map",
 ]);
 export type CanvasBlockKind = typeof CanvasBlockKind.Type;
 
@@ -3930,6 +3948,75 @@ export function canvasLayoutGroupChildIds(
     : block.tracks.flatMap((track) => track.blockIds);
 }
 
+export const CanvasMapCoordinate = Schema.Struct({
+  lat: FiniteNumber.check(
+    Schema.isBetween({ minimum: -CANVAS_MAX_MAP_LATITUDE, maximum: CANVAS_MAX_MAP_LATITUDE }),
+  ),
+  lng: FiniteNumber.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
+});
+export type CanvasMapCoordinate = typeof CanvasMapCoordinate.Type;
+
+export const CanvasMapMarker = Schema.Struct({
+  markerId: CanvasNodeId,
+  label: boundedNonEmptyText(CANVAS_MAX_MAP_LABEL_LENGTH),
+  ...CanvasMapCoordinate.fields,
+  order: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_MAX_MAP_MARKERS })),
+  ),
+  note: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MAP_NOTE_LENGTH)),
+  tone: Schema.optional(CanvasStatusTone),
+  category: Schema.optional(boundedNonEmptyText(32)),
+});
+export type CanvasMapMarker = typeof CanvasMapMarker.Type;
+
+export const CanvasMapRouteStyle = Schema.Literals(["solid", "dashed"]);
+export type CanvasMapRouteStyle = typeof CanvasMapRouteStyle.Type;
+
+export const CanvasMapRoute = Schema.Struct({
+  routeId: CanvasEdgeId,
+  label: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MAP_LABEL_LENGTH)),
+  points: Schema.optional(
+    Schema.Array(CanvasMapCoordinate).check(
+      Schema.isMinLength(2),
+      Schema.isMaxLength(CANVAS_MAX_MAP_ROUTE_POINTS),
+    ),
+  ),
+  markerIds: Schema.optional(
+    Schema.Array(CanvasNodeId).check(
+      Schema.isMinLength(2),
+      Schema.isMaxLength(CANVAS_MAX_MAP_MARKERS),
+    ),
+  ),
+  style: Schema.optional(CanvasMapRouteStyle),
+  tone: Schema.optional(CanvasStatusTone),
+  distanceLabel: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MAP_METRIC_LENGTH)),
+  durationLabel: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MAP_METRIC_LENGTH)),
+});
+export type CanvasMapRoute = typeof CanvasMapRoute.Type;
+
+export const CanvasMapBlock = Schema.Struct({
+  ...CanvasBlockFields,
+  kind: Schema.Literal("map"),
+  title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
+  subtitle: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
+  center: Schema.optional(CanvasMapCoordinate),
+  zoom: Schema.optional(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: CANVAS_MIN_MAP_ZOOM, maximum: CANVAS_MAX_MAP_ZOOM }),
+    ),
+  ),
+  markers: Schema.Array(CanvasMapMarker).check(Schema.isMaxLength(CANVAS_MAX_MAP_MARKERS)),
+  routes: Schema.optional(
+    Schema.Array(CanvasMapRoute).check(Schema.isMaxLength(CANVAS_MAX_MAP_ROUTES)),
+  ),
+  height: Schema.optional(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: CANVAS_MIN_MAP_HEIGHT, maximum: CANVAS_MAX_MAP_HEIGHT }),
+    ),
+  ),
+});
+export type CanvasMapBlock = typeof CanvasMapBlock.Type;
+
 export const CanvasBlock = Schema.Union([
   CanvasHeadingBlock,
   CanvasRichTextBlock,
@@ -3984,6 +4071,7 @@ export const CanvasBlock = Schema.Union([
   CanvasFlowBlock,
   CanvasDeckBlock,
   CanvasChoiceBlock,
+  CanvasMapBlock,
 ]);
 export type CanvasBlock = typeof CanvasBlock.Type;
 
@@ -4213,6 +4301,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasBlockUsesReviewReadings),
     requirement: `A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require Canvas schema version ${String(CANVAS_REVIEW_READINGS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_MAP_SCHEMA_VERSION,
+    carries: ofKind("map"),
+    requirement: `Map blocks require Canvas schema version ${String(CANVAS_MAP_SCHEMA_VERSION)}.`,
   },
 ];
 

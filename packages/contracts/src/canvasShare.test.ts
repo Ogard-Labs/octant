@@ -6,6 +6,7 @@ import {
   CANVAS_SHARE_DESIGN_FIELDS_SCHEMA_VERSION,
   CANVAS_SHARE_FLOW_SCHEMA_VERSION,
   CANVAS_SHARE_FRAMES_SCHEMA_VERSION,
+  CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -1112,6 +1113,47 @@ describe("Canvas share contracts", () => {
       decodeCanvasStaticExportDocument({
         ...document,
         title: "See /Users/alice/project/.env for details",
+      }),
+    ).toThrow();
+  });
+
+  it("carries a map block from share version 21 and refuses it under version 20 or with secret-shaped notes", () => {
+    const map = {
+      blockId: "route-map",
+      schemaVersion: 34,
+      kind: "map" as const,
+      title: "Kyoto walk",
+      markers: [
+        { markerId: "m1", label: "Fushimi Inari", lat: 34.9671, lng: 135.7727, order: 1 },
+        { markerId: "m2", label: "Kiyomizu-dera", lat: 34.9949, lng: 135.785, order: 2 },
+      ],
+      routes: [{ routeId: "r1", markerIds: ["m1", "m2"], style: "solid" as const }],
+    };
+    expect(CANVAS_SHARE_MAP_SCHEMA_VERSION).toBe(21);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_MAP_SCHEMA_VERSION,
+      blocks: [map],
+    });
+    expect(shared.blocks).toEqual([map]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 20, blocks: [map] }),
+    ).toThrow(/21/);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_MAP_SCHEMA_VERSION,
+        blocks: [
+          {
+            ...map,
+            markers: [
+              {
+                ...map.markers[0],
+                note: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+              },
+            ],
+          },
+        ],
       }),
     ).toThrow();
   });
