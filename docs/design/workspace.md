@@ -4245,14 +4245,21 @@ View menu's **Show or hide the terminal** closes the Terminal tab in front the
 same way, so with an added Terminal in front its shell ends too. The
 thread's Terminal is the thread's shell, which keeps running when its tab
 closes, as when it moves below, so the + or the bottom panel brings it back with
-its output. An added shell is stopped once its start has been answered, under
-the checkout it started in, so a close right after the + or after the thread
-moved to another checkout still reaches it; a tab that started a second shell
-after such a move ends both. Where the host refuses the stop (Plan refuses
-every shell operation), the shell runs on, so its tab comes back with a notice
-that says why, and a close once the host allows it ends the shell. Every dock
-Terminal once showed that one shell, so a "new" Terminal was a second view of
-the first.
+its output. An added shell is stopped once its start has been answered, so a
+close right after the + still reaches it, and the stop names the thread's
+checkout now, the only one the host reaches a stop on; a tab that followed a
+new shell after the thread moved to another checkout ends that one too. Where
+the host refuses a stop a later close can get past (Plan refuses every shell
+operation, or this computer cannot be reached), the shell runs on, so its tab
+comes back with a notice that says why, and a close once the host allows it
+ends the shell. Any other refusal (the shell is held under a checkout the
+thread has left, or for another window, or the host could not resolve the
+checkout) closes the tab anyway, since no close from this window could get past
+it, with a notice that the shell could not be stopped from here and may still
+be running. Only the host's answer that it no longer has the shell counts as
+nothing left to stop. A shell a thread ran stays with the checkout it started
+in, so after a move it runs on until the host ends it. Every dock Terminal once
+showed that one shell, so a "new" Terminal was a second view of the first.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and

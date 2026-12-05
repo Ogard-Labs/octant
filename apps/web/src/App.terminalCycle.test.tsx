@@ -189,20 +189,19 @@ describe("cycling terminals from the keyboard in the shell", () => {
     expect(reached("stop-terminal")).toEqual(new Set([added]));
   }, 30_000);
 
-  it("brings an added Terminal's tab back, and says why, when the host refuses to stop its shell", async () => {
+  /** Two Terminals, the second added from the +, on a host that refuses every stop. */
+  async function addedTerminalWhoseStopIsRefused(failure: {
+    readonly category: string;
+    readonly message: string;
+  }) {
     window.localStorage.clear();
     const user = userEvent.setup();
     const running = runningShells();
-    // Plan refuses every shell operation, stopping one included.
     const codeApi = {
       ...running,
       executeOperation: vi.fn(async (command: Parameters<CodeClient["executeOperation"]>[0]) =>
         command.kind === "stop-terminal"
-          ? ({
-              kind: "operation-failed",
-              operationId: command.operationId,
-              failure: { category: "unauthorized", message: "Code operation is unauthorized." },
-            } as never)
+          ? ({ kind: "operation-failed", operationId: command.operationId, failure } as never)
           : running.executeOperation(command),
       ),
     } as CodeClient;
@@ -225,14 +224,34 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     const addedId = sessionTabs()[1]?.getAttribute("data-panel-tab");
     const addedLabel = sessionTabs()[1]?.textContent ?? "";
-
     await user.click(within(panelTabs()).getByRole("button", { name: `Close ${addedLabel}` }));
-    // The shell runs on, so its tab stays the way to reach it.
+    return { addedId };
+  }
+
+  it("brings an added Terminal's tab back, and says why, when Plan refuses to stop its shell", async () => {
+    const { addedId } = await addedTerminalWhoseStopIsRefused({
+      category: "unauthorized",
+      message: "Code operation is unauthorized.",
+    });
+    // A close after Plan can stop the shell, so its tab stays the way to reach it.
     expect(await screen.findByText(/could not be stopped/)).toHaveTextContent(
       "Code operation is unauthorized",
     );
     await waitFor(() =>
       expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).toContain(addedId),
     );
+  }, 30_000);
+
+  it("keeps an added Terminal's tab closed, and says its shell may run on, when no close can stop it", async () => {
+    // The shell is held under a checkout the thread has left, which no close
+    // from this window reaches: a tab that came back could never be closed.
+    const { addedId } = await addedTerminalWhoseStopIsRefused({
+      category: "invalid",
+      message: "Code thread or checkout is invalid.",
+    });
+    expect(await screen.findByText(/could not be stopped from here/)).toHaveTextContent(
+      "Code thread or checkout is invalid",
+    );
+    expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).not.toContain(addedId);
   }, 30_000);
 });

@@ -1728,7 +1728,6 @@ function TerminalWorkspaceSurface(
       const starting = props.client.executeOperation(command);
       noteShellStarted(props.terminalId, {
         terminalId: requestedTerminalId,
-        checkoutId: props.scope.checkoutId,
         started: starting,
       });
       const result = await starting;

@@ -5925,9 +5925,9 @@ function LaunchedShell(
     // A Terminal the + added runs a shell of its own that only its tab knows,
     // so closing the tab ends the shell, or it runs on with nothing able to
     // reach it. The thread's own Terminal is the thread's shell, which moves
-    // between the panels and keeps running when its tab closes. A stop the
-    // host refuses (Plan refuses every shell operation) brings the tab back,
-    // or the shell would run on with no tab to reach it.
+    // between the panels and keeps running when its tab closes. A stop a
+    // later close can get past (Plan refuses every shell operation) brings the
+    // tab back, or the shell would run on with no tab to reach it.
     if (
       closedTab?.surface === "terminal" &&
       closedTab.id !== "terminal" &&
@@ -5945,12 +5945,22 @@ function LaunchedShell(
           threadId: decodeCodeThreadId(dockThread.threadId),
           checkoutId: dockThread.checkoutId,
         }).then((stop) => {
-          if (stop.status !== "refused") return;
+          if (stop.status === "stopped") return;
+          const reason = stop.reason.replace(/\.$/, "");
+          // A tab that came back on a refusal no close can get past could
+          // never be closed, so only Plan's, or this computer out of reach,
+          // brings it back.
+          if (stop.status === "out-of-reach") {
+            setThreadExportNotice(
+              `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
+            );
+            return;
+          }
           setDockStatesByThread((current) =>
             addThreadUtilityTab(current, closedIn, "terminal", closedTab.id),
           );
           setThreadExportNotice(
-            `This Terminal's shell could not be stopped (${stop.reason.replace(/\.$/, "")}), so its tab is open again.`,
+            `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
           );
         });
       }
