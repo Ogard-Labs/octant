@@ -41,11 +41,14 @@ export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
 /**
  * The place that owns a read's whole list, which See all opens. It is known
  * before the read answers, so See all is drawn from the first frame and never
- * appears late; a read with no such place has none.
+ * appears late; a read with no such place has none. Handovers have no page:
+ * Home is the only place one is continued, so their whole list opens over
+ * Home (`openOnHome`), or one past the tile's slots could never be reached.
  */
 export function homeReadSeeAll(
   read: HomeWidgetRead,
   sources: HomeBoardSources,
+  openOnHome: () => void,
 ): HomeTileAction | undefined {
   const open = ((): (() => void) | undefined => {
     switch (read) {
@@ -68,9 +71,10 @@ export function homeReadSeeAll(
       case "plan-usage":
       case "turns-by-hour":
         return sources.onOpenUsage;
+      case "handovers":
+        return sources.handovers.client === undefined ? undefined : openOnHome;
       case "activity":
       case "local-servers":
-      case "handovers":
         return undefined;
     }
   })();

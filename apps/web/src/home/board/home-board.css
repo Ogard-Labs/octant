@@ -107,6 +107,24 @@
   gap: var(--oct-space-1);
 }
 
+/* See all for a list with no page of its own: every row, drawn as in a slot,
+   in a dialog over Home that scrolls past what fits. At the dialog's usual
+   420px a refusal on a handover's row was cut off mid-word. */
+.home-whole-list {
+  --octant-dialog-width: 560px;
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.home-whole-list__rows {
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+}
+
+.home-whole-list__sentence {
+  margin: 0;
+}
+
 /* A row that left its read while the tile held it keeps its slot, quietly. */
 .home-tile__slot[data-settled] {
   opacity: 0.55;

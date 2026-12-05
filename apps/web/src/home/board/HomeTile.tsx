@@ -10,6 +10,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } fr
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { OctantBadge, type OctantBadgeProps } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantDialog } from "../../ui/base/OctantDialog";
 import {
   Activity,
   BellRing,
@@ -618,6 +619,66 @@ function HomeListPiece(props: {
       ))}
       <BlankSlots count={props.slots - held.length} />
     </ul>
+  );
+}
+
+/**
+ * See all for a list with no page of its own (Handovers): every row the read
+ * has, drawn as it is in a slot, in a dialog over Home. The tile shows only
+ * as many rows as its slots hold, and the rest had nowhere else to be acted on.
+ */
+export function HomeWholeList(props: {
+  readonly name: string;
+  readonly reading: HomeWidgetReading;
+  readonly emptySentence: string;
+  readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  const { reading } = props;
+  const sentence =
+    reading.status === "loading"
+      ? "Loading…"
+      : reading.status === "ready"
+        ? (reading.empty?.sentence ?? props.emptySentence)
+        : reading.sentence;
+  return (
+    <OctantDialog
+      className="home-whole-list"
+      label={props.name}
+      labelledBy={titleId}
+      onClose={props.onClose}
+      open
+    >
+      <div className="octant-dialog__head">
+        <h2 className="octant-dialog__title" id={titleId}>
+          {props.name}
+        </h2>
+        <OctantButton
+          aria-label={`Close ${props.name}`}
+          onClick={props.onClose}
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
+          ×
+        </OctantButton>
+      </div>
+      {reading.status !== "ready" || reading.rows.length === 0 ? (
+        <p className="oct-row-detail home-whole-list__sentence">{sentence}</p>
+      ) : (
+        <ul aria-label={props.name} className="home-tile__slots home-whole-list__rows">
+          {reading.rows.map((row) => (
+            <li className="home-tile__slot" data-row-id={row.id} key={row.id}>
+              {row.custom === undefined ? (
+                <HomeTileRow row={row} />
+              ) : (
+                <div className="home-tile__custom">{row.custom(false)}</div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </OctantDialog>
   );
 }
 

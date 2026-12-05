@@ -16,7 +16,8 @@ import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { Plus } from "../../ui/icons";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
-import { HomeTile } from "./HomeTile";
+import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
+import { HomeTile, HomeWholeList } from "./HomeTile";
 import type { HomeActivitySourceChoice, HomeTileArrange } from "./HomeTileArrange";
 import { HOME_READ_EMPTY_SENTENCES, LOADING, type HomeWidgetReading } from "./reading";
 import { HOME_READS, homeReadName, homeReadSeeAll, type HomeReadHook } from "./reads";
@@ -171,6 +172,10 @@ export function HomeBoard(props: HomeBoardProps) {
   const shared = useHomeSharedReads(props.sources, props.generation);
   useAnswered(shared, reads, props.onAnswered);
   const arrangeOf = useTileArrange(props.placements, props.arranging);
+  // The read whose whole list is open over Home, for a list with no page.
+  const [wholeList, setWholeList] = useState<
+    { readonly read: HomeWidgetRead; readonly name: string } | undefined
+  >(undefined);
   return (
     <ReadingChain readings={NO_READINGS} reads={reads} shared={shared} sources={props.sources}>
       {(readings) => {
@@ -229,7 +234,9 @@ export function HomeBoard(props: HomeBoardProps) {
                       name={homeWidgetName(widget, props.sources)}
                       view={view}
                       reading={readings.get(read) ?? LOADING}
-                      seeAll={homeReadSeeAll(read, props.sources)}
+                      seeAll={homeReadSeeAll(read, props.sources, () =>
+                        setWholeList({ read, name: homeWidgetName(widget, props.sources) }),
+                      )}
                       size={placement.size}
                       {...(widget.section === "plugins" ? { pluginName: widget.pluginName } : {})}
                     />
@@ -250,6 +257,16 @@ export function HomeBoard(props: HomeBoardProps) {
                 )}
               </div>
             </section>
+            <OctantDialogPresence>
+              {wholeList === undefined ? null : (
+                <HomeWholeList
+                  emptySentence={HOME_READ_EMPTY_SENTENCES[wholeList.read]}
+                  name={wholeList.name}
+                  onClose={() => setWholeList(undefined)}
+                  reading={readings.get(wholeList.read) ?? LOADING}
+                />
+              )}
+            </OctantDialogPresence>
           </>
         );
       }}

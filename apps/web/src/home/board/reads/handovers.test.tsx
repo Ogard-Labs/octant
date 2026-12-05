@@ -10,11 +10,16 @@ const PROJECT = "44444444-4444-4444-8444-444444444444";
 const NEW_THREAD = "88888888-8888-4888-8888-888888888888";
 
 function handover(
-  overrides: Partial<{ projects: ReceivedHandoverView["projects"]; remote: string }> = {},
+  overrides: Partial<{
+    id: string;
+    title: string;
+    projects: ReceivedHandoverView["projects"];
+    remote: string;
+  }> = {},
 ): ReceivedHandoverView {
   return {
-    handoverId: HANDOVER as never,
-    title: "Fix the flaky test",
+    handoverId: (overrides.id ?? HANDOVER) as never,
+    title: overrides.title ?? "Fix the flaky test",
     branch: "feature/flaky",
     repositoryRemote: overrides.remote ?? "git@github.com:person/octant.git",
     originMemberId: "33333333-3333-4333-8333-333333333333" as never,
@@ -73,6 +78,48 @@ describe("Handovers on Home", () => {
 
     await waitFor(() => expect(opened).toHaveBeenCalledWith(NEW_THREAD));
     expect(continued).toEqual([{ handoverId: HANDOVER, projectId: PROJECT }]);
+  });
+
+  it("lists every handover from See all, so one past the tile's slots can still be continued", async () => {
+    const user = userEvent.setup();
+    const continued: Array<{ handoverId: string; projectId: string }> = [];
+    const opened = vi.fn();
+    const fourth = "12345678-1234-4234-8234-123456789016";
+    renderHandovers(
+      {
+        handoversList: async () => ({
+          status: "listed",
+          handovers: [
+            ...[1, 2, 3].map((n) =>
+              handover({
+                id: `12345678-1234-4234-8234-12345678901${String(n)}`,
+                title: `Stranded ${String(n)}`,
+                projects: [],
+              }),
+            ),
+            handover({ id: fourth, title: "Ship the release notes" }),
+          ],
+        }),
+        handoversContinue: async (request) => {
+          continued.push(request);
+          return { status: "continued", thread: { mode: "code", threadId: NEW_THREAD } };
+        },
+      },
+      opened,
+    );
+    const tile = await findWidget("Handovers");
+    expect(await within(tile).findByText("Stranded 3")).toBeVisible();
+    expect(within(tile).queryByText("Ship the release notes")).toBeNull();
+
+    await user.click(within(tile).getByRole("button", { name: "See all of Handovers" }));
+    const all = await screen.findByRole("dialog", { name: "Handovers" });
+    expect(within(all).getAllByRole("listitem")).toHaveLength(4);
+    await user.click(
+      within(all).getByRole("button", { name: "Continue handover Ship the release notes" }),
+    );
+
+    await waitFor(() => expect(opened).toHaveBeenCalledWith(NEW_THREAD));
+    expect(continued).toEqual([{ handoverId: fourth, projectId: PROJECT }]);
   });
 
   it("offers Continue once a Project that fits appears on a later read", async () => {

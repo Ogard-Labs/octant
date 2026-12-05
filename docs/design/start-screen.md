@@ -264,7 +264,9 @@ plugin's widget adds " · {plugin}" after it, so its controls never pass as
 Octant's); the count of what its read lists, three digits wide whatever it
 says and blank while loading; and **See all**, to the place that owns the whole
 list. See all is known before the read answers, so it is drawn from the first
-frame. Under the head, the body is one of three host-drawn pieces:
+frame. A list that has no page of its own and can only be acted on from Home
+(Handovers) opens its whole list in a dialog over Home, each row as it is in a
+slot, so a row past the tile's slots can still be reached. Under the head, the body is one of three host-drawn pieces:
 
 - **A list**: 48px slots, three in a Small or Wide tile and seven in a Large
   one. A row is a glyph, the title over one line of facts, and a chip or the
@@ -323,7 +325,7 @@ nor for 24 bars or the activity figures.
 | Recent work        | Small, Wide, Large | The workspace and its sidebar |
 | New issues         | Small, Wide, Large | Issues                        |
 | This week          | Wide, Large        | None                          |
-| Handovers          | Small, Wide, Large | None                          |
+| Handovers          | Small, Wide, Large | Every handover, over Home     |
 | Local servers      | Small, Wide, Large | None                          |
 | Computers          | Wide, Large        | Running                       |
 | Automations        | Small, Wide, Large | Automations                   |
@@ -583,8 +585,10 @@ it came from, with **Continue** at its end; with more than one eligible
 Project, Continue opens a menu of them, so choosing one never adds a line to
 the row, and a refusal takes the line under the title. A notice reaches no
 open page, so the list is read again now and then, when the window comes to the
-front, and on Refresh. Only the desktop app can continue a handover; anywhere
-else the tile says "Handovers continue in the desktop app."
+front, and on Refresh. See all opens every handover in a dialog over Home,
+since Home is the only place one is continued and the tile holds only its
+slots. Only the desktop app can continue a handover; anywhere else the tile
+says "Handovers continue in the desktop app." and offers no See all.
 
 #### Local servers
 

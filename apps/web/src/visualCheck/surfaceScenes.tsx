@@ -29,6 +29,7 @@ import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
+import type { ThreadMoveClient } from "../environment/threadMove/threadMoveClient";
 import { HomeBoard, homeWidgetName } from "../home/board/HomeBoard";
 import { HomeWidgetGallery } from "../home/board/HomeWidgetGallery";
 import type { HomeBoardSources } from "../home/board/reads/sources";
@@ -804,6 +805,54 @@ export function HomeGalleryBoard() {
   );
 }
 
+const HANDOVER_PROJECT = { projectId: "44444444-4444-4444-8444-444444444444", title: "octant" };
+
+/**
+ * Five handovers from two computers, more than a Wide tile's three slots: one
+ * no Project here can take, one that fits two Projects, the rest one each.
+ */
+const HOME_HANDOVERS = [
+  { title: "Fix the flaky login test", origin: "Laptop", branch: "fix/flaky-login", fits: 1 },
+  { title: "Move the updater to the new feed", origin: "Studio", branch: "feature/feed", fits: 2 },
+  { title: "Tidy the Settings copy", origin: "Laptop", branch: "docs/settings-copy", fits: 0 },
+  { title: "Profile the board's first paint", origin: "Studio", branch: "perf/board", fits: 1 },
+  { title: "Ship the release notes", origin: "Laptop", branch: "docs/release-notes", fits: 1 },
+].map((handover, index) => ({
+  handoverId: `12345678-1234-4234-8234-12345678901${String(index)}`,
+  title: handover.title,
+  branch: handover.branch,
+  repositoryRemote: "git@github.com:octant/octant.git",
+  originMemberId: "33333333-3333-4333-8333-333333333333",
+  originName: handover.origin,
+  projects: [HANDOVER_PROJECT, { ...HANDOVER_PROJECT, title: "octant-site" }].slice(
+    0,
+    handover.fits,
+  ),
+  receivedAt: VISUAL_NOW,
+}));
+
+/** Handovers in the desktop app, with more waiting than the tile has slots for. */
+function HomeHandoversScene() {
+  const client: Pick<ThreadMoveClient, "handoversList" | "handoversContinue"> = {
+    handoversList: async () => ({ status: "listed", handovers: HOME_HANDOVERS as never }),
+    handoversContinue: async () => ({ status: "refused", reason: "refused" }),
+  };
+  return (
+    <div className="visual-check__pane">
+      <HomeBoard
+        counts={{ needYou: 0, working: 0 }}
+        generation={0}
+        placements={[{ id: "handovers", size: "wide" }]}
+        pullRequestsPart={false}
+        sources={{
+          ...homeBoardSources(),
+          handovers: { client: client as ThreadMoveClient, onOpenThread: noop },
+        }}
+      />
+    </div>
+  );
+}
+
 /** A tool pane as the dock or the bottom panel holds it, filling the window. */
 function ToolPane(props: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -922,6 +971,11 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     settled: drawn('.home-tile[data-widget="pull-requests"][data-state="ready"]'),
   },
   { id: "home-widget-gallery", render: () => <HomeWidgetGalleryScene /> },
+  {
+    id: "home-handovers-all",
+    render: () => <HomeHandoversScene />,
+    settled: drawn('.home-tile[data-widget="handovers"][data-state="ready"]'),
+  },
   {
     id: "terminal-pane",
     render: () => <TerminalScene />,

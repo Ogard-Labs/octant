@@ -177,8 +177,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home's board holding the gallery's widgets: CI failures with its rows, the
   // others answered or saying in one sentence why they cannot read here.
   { id: "home-cards", narrow: true },
-  // Home's own page: the header with its date and actions, the status line,
-  // the board of fixed tiles and Code's Activity panel.
+  // Home's own page: the header with its date and actions, the status line
+  // and the board of fixed tiles.
   { id: "home-page", narrow: true },
   // Home while its page's code loads: the board's outline at the stored sizes.
   { id: "home-board-outline", narrow: true },
@@ -189,6 +189,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
   // The widget gallery: Octant's widgets, those plugins offer, search.
   { id: "home-widget-gallery" },
+  // Handovers' See all: every handover in a dialog over Home, past the slots.
+  {
+    id: "home-handovers-all",
+    open: "button[aria-label='See all of Handovers']",
+    waitFor: ".home-whole-list__rows",
+  },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",
