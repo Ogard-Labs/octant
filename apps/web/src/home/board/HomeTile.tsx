@@ -217,7 +217,9 @@ export function HomeTile(props: HomeTileProps) {
             </>
           )}
         </h2>
-        <span className="home-tile__count">
+        {/* While arranging, the head's end holds the sizes and Remove; a Small
+            tile's name read "Workin…" beside them with the count still there. */}
+        <span className="home-tile__count" hidden={arrange !== undefined}>
           {reading.status === "ready" && props.view?.piece === "list"
             ? String(reading.rows.length)
             : ""}

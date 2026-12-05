@@ -60,7 +60,11 @@
 
 /* Add stands at the board's end at a Small tile's box, drawn as a place
    rather than a tile. The focus edge keeps its own solid line. */
+/* The button recipe's own height would hold it to one control's line; the
+   tile's row sets its height. */
 .home-board__add {
+  height: auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
