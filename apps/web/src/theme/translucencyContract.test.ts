@@ -809,10 +809,14 @@ describe("the ground behind a thread and Home", () => {
 
   it("floats Home's widget gallery in Environment's place as the same float", () => {
     const components = flat(read("styles/components.css"));
-    const lists = components.match(/\.floating-environment, /g) ?? [];
-    expect(lists.length).toBeGreaterThanOrEqual(7);
-    expect(components.match(/\.floating-environment, \.home-gallery, /g) ?? []).toHaveLength(
-      lists.length,
-    );
+    expect(components.match(/\.floating-environment, /g)?.length ?? 0).toBeGreaterThanOrEqual(7);
+    // Every selector list names the gallery as often as Environment's card,
+    // wherever in the list: the cards that ask stand between them in some.
+    const lists = components.match(/[^{}]*\.floating-environment, [^{]*\{/g) ?? [];
+    for (const list of lists) {
+      expect(list.split(".home-gallery, ")).toHaveLength(
+        list.split(".floating-environment, ").length,
+      );
+    }
   });
 });
