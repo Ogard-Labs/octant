@@ -127,6 +127,22 @@ function sameDraftFiles(left: ReadonlyArray<File>, right: ReadonlyArray<File>): 
   return left.every((file, index) => file === right[index]);
 }
 
+function sameCodeCheckout(
+  left: NewTaskCodeCheckoutDraft | undefined,
+  right: NewTaskCodeCheckoutDraft | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return (
+    left.baseBranch === right.baseBranch &&
+    left.baseBranchChosen === right.baseBranchChosen &&
+    left.workspaceOverride === right.workspaceOverride &&
+    left.worktreeRemote === right.worktreeRemote &&
+    left.startFromOriginOverride === right.startFromOriginOverride &&
+    left.permissionMode === right.permissionMode &&
+    left.permissionPersistence === right.permissionPersistence
+  );
+}
+
 export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const drafts = new Map<string, string>();
   const images = new Map<string, ReadonlyArray<File>>();
@@ -162,9 +178,14 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       else createFrom.set(scope, selection);
     },
     readCodeCheckout: (scope) => codeCheckouts.get(scope),
+    // A draft's Environment card follows the Where choice as it changes, so a
+    // change is announced; the composer writes the same choice on every
+    // render of its own state, and that announces nothing.
     writeCodeCheckout: (scope, checkout) => {
+      if (sameCodeCheckout(codeCheckouts.get(scope), checkout)) return;
       if (checkout === undefined) codeCheckouts.delete(scope);
       else codeCheckouts.set(scope, checkout);
+      notify();
     },
     readMentionChips: (scope) => mentionChips.get(scope) ?? [],
     writeMentionChips: (scope, chips) => {
@@ -202,6 +223,40 @@ function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
       )
       .catch(() => undefined);
   }
+}
+
+/**
+ * The scope New thread's draft is kept under: one per mode in the window, not
+ * one per pane. The draft stays in the window until it is sent or discarded
+ * (maintainer decision, 2026-12-05); keyed by its pane, it was dropped as soon
+ * as that pane showed a thread, and pressing New thread again started empty.
+ */
+export function newThreadDraftScope(mode: "chat" | "work" | "code"): string {
+  return `${mode}:new-thread`;
+}
+
+/** Whether the window's New thread draft in this mode holds anything the person put there. */
+export function newThreadDraftHasContent(
+  drafts: NewTaskDrafts | undefined,
+  mode: "chat" | "work" | "code",
+): boolean {
+  if (drafts === undefined) return false;
+  const scope = newThreadDraftScope(mode);
+  return (
+    drafts.read(scope).trim().length > 0 ||
+    drafts.readImages(scope).length > 0 ||
+    drafts.readCreateFrom(scope) !== undefined ||
+    drafts.readMentionChips(scope).length > 0 ||
+    drafts.readExtensionReceipts(scope).length > 0
+  );
+}
+
+/** Drop the window's New thread draft in this mode: it was sent or discarded. */
+export function discardNewThreadDraft(
+  drafts: NewTaskDrafts | undefined,
+  mode: "chat" | "work" | "code",
+): void {
+  if (drafts !== undefined) discardNewTaskDraftScope(drafts, newThreadDraftScope(mode));
 }
 
 /**

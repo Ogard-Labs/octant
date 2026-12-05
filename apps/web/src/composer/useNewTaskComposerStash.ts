@@ -1,4 +1,4 @@
-import { useContext, type RefObject } from "react";
+import { useContext, useRef, type RefObject } from "react";
 import type { ComposerInputElement } from "./ComposerInput";
 import type { ComposerExtensionSelection } from "./composerExtensionSelection";
 import {
@@ -8,9 +8,11 @@ import {
   type ComposerStashTodo,
 } from "./composerStashDraft";
 import { applyComposerCaret, type ComposerDraftMode } from "./composerThreadDraftStore";
+import { NewThreadDraftContext } from "./newThreadDrafts";
 import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
 } from "./useNewTaskPrompt";
@@ -60,6 +62,14 @@ export function useNewTaskComposerStash(options: {
   // restore of the draft carry that note.
   const typedScope = useNewTaskTypedScope();
   const windowId = useContext(NewTaskDraftsContext)?.windowId;
+  // New thread's own draft, as opposed to a Project page's or a welcome's
+  // composer: it is the one Save draft keeps and the sidebar's Drafts list.
+  const newThread = useContext(NewThreadDraftContext);
+  const save = useRef<(() => void) | undefined>(undefined);
+  const newThreadDraft =
+    newThread !== undefined && draftScope === newThreadDraftScope(options.mode)
+      ? { ...newThread, save }
+      : undefined;
   const parts: ComposerStashContext[] = [
     ...(options.source?.current === undefined
       ? []
@@ -100,6 +110,7 @@ export function useNewTaskComposerStash(options: {
       context: parts,
     },
     readCaret: () => options.textarea.current?.selectionStart ?? undefined,
+    ...(newThreadDraft === undefined ? {} : { newThreadDraft }),
     unavailable: options.busy
       ? "Wait for the current composer action before moving the draft."
       : undefined,

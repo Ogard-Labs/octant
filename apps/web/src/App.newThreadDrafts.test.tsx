@@ -1,0 +1,430 @@
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { applyWorkspaceOperation } from "@octant/domain";
+import type { ShellBootstrap } from "@octant/contracts/shell";
+import { decodeWindowId } from "@octant/contracts/shell";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import {
+  bootstrap,
+  chatShellBootstrap,
+  chats,
+  client,
+  codes,
+  projectBootstrap,
+  projectWindowCapability,
+  projects,
+  providers,
+  windowId,
+} from "./App.test-fixtures";
+import type { ComposerStashDraft, ComposerStashLocation } from "./composer/composerStashDraft";
+import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
+
+/**
+ * The stash's IndexedDB as one in-memory copy that outlives a render, so
+ * closing a window and opening another reads what the first one kept, as a
+ * restart does. A window holds its records while it is open; once it closes,
+ * listing the saved drafts takes them in, as the browser's released lock lets
+ * the real store do.
+ */
+const disk = vi.hoisted(() => ({
+  saved: new Map<string, SavedComposerDraft>(),
+  recovered: new Map<string, ComposerDraftRecovery>(),
+  openWindows: new Set<string>(),
+  listeners: new Set<() => void>(),
+}));
+
+vi.mock("./composer/composerStashStore", async () => {
+  const { composerStashRecoveryKey, emptyComposerStashDraft, hasComposerStashContent } =
+    await vi.importActual<typeof import("./composer/composerStashDraft")>(
+      "./composer/composerStashDraft",
+    );
+  const changed = <Value,>(value: Value): Value => {
+    for (const listener of disk.listeners) listener();
+    return value;
+  };
+  const recovery = (
+    location: ComposerStashLocation,
+    beforeText: string,
+    draft: ComposerStashDraft,
+  ): ComposerDraftRecovery => ({
+    location,
+    revision: globalThis.crypto.randomUUID(),
+    updatedAt: Date.now(),
+    beforeText,
+    draft,
+  });
+  const save = (source: ComposerStashLocation, draft: ComposerStashDraft) => {
+    const entry: SavedComposerDraft = {
+      id: globalThis.crypto.randomUUID(),
+      source,
+      savedAt: Date.now(),
+      draft,
+    };
+    disk.saved.set(entry.id, entry);
+    return entry;
+  };
+  type Move = {
+    readonly location: ComposerStashLocation;
+    readonly expectedRevision: string | undefined;
+    readonly beforeText: string;
+    readonly stillCurrent: () => boolean;
+  };
+  const store = {
+    list: async (host: string) => {
+      for (const [key, record] of disk.recovered) {
+        const { location } = record;
+        if (
+          location.host !== host ||
+          location.threadId !== null ||
+          location.windowId === undefined ||
+          disk.openWindows.has(location.windowId) ||
+          !hasComposerStashContent(record.draft)
+        ) {
+          continue;
+        }
+        save(location, record.draft);
+        disk.recovered.delete(key);
+      }
+      return [...disk.saved.values()]
+        .filter((entry) => entry.source.host === host)
+        .sort((left, right) => right.savedAt - left.savedAt);
+    },
+    readRecovery: async (location: ComposerStashLocation) =>
+      disk.recovered.get(composerStashRecoveryKey(location)),
+    stash: async (move: Move, draft: ComposerStashDraft) => {
+      const key = composerStashRecoveryKey(move.location);
+      if (disk.recovered.get(key)?.revision !== move.expectedRevision || !move.stillCurrent()) {
+        return undefined;
+      }
+      const entry = save(move.location, draft);
+      const cleared = recovery(move.location, move.beforeText, emptyComposerStashDraft());
+      disk.recovered.set(key, cleared);
+      return changed({ ...cleared, savedDraftId: entry.id });
+    },
+    restore: async (id: string, move: Move, draft: ComposerStashDraft) => {
+      const key = composerStashRecoveryKey(move.location);
+      if (
+        disk.saved.get(id)?.source.host !== move.location.host ||
+        disk.recovered.get(key)?.revision !== move.expectedRevision ||
+        !move.stillCurrent()
+      ) {
+        return undefined;
+      }
+      const restored = recovery(move.location, move.beforeText, draft);
+      disk.recovered.set(key, restored);
+      disk.saved.delete(id);
+      return changed(restored);
+    },
+    revise: async (
+      previous: ComposerDraftRecovery,
+      draft: ComposerStashDraft,
+      beforeText: string,
+      location = previous.location,
+    ) => {
+      const key = composerStashRecoveryKey(previous.location);
+      if (disk.recovered.get(key)?.revision !== previous.revision) return undefined;
+      const revised = recovery(location, beforeText, draft);
+      disk.recovered.set(key, revised);
+      return revised;
+    },
+    retire: async (previous: ComposerDraftRecovery) => {
+      const key = composerStashRecoveryKey(previous.location);
+      if (disk.recovered.get(key)?.revision !== previous.revision) return false;
+      disk.recovered.delete(key);
+      return true;
+    },
+    discardNewTaskRecovery: async (composerId: string, windowId?: string) => {
+      for (const [key, { location }] of disk.recovered) {
+        if (
+          location.threadId === null &&
+          location.composerId === composerId &&
+          location.windowId === windowId
+        ) {
+          disk.recovered.delete(key);
+        }
+      }
+    },
+    discard: async (id: string, host: string) => {
+      if (disk.saved.get(id)?.source.host === host) disk.saved.delete(id);
+      changed(undefined);
+    },
+    keep: async (location: ComposerStashLocation, draft: ComposerStashDraft) => {
+      const entry = save(location, draft);
+      disk.recovered.delete(composerStashRecoveryKey(location));
+      return changed(entry);
+    },
+    track: async (location: ComposerStashLocation, draft: ComposerStashDraft) => {
+      const key = composerStashRecoveryKey(location);
+      const existing = disk.recovered.get(key);
+      if (existing !== undefined) return existing;
+      const tracked = recovery(location, "", draft);
+      disk.recovered.set(key, tracked);
+      return tracked;
+    },
+    removePurgedThreads: async () => undefined,
+  };
+  return {
+    createComposerStashStore: () => store,
+    subscribeSavedComposerDrafts: (listener: () => void) => {
+      disk.listeners.add(listener);
+      return () => {
+        disk.listeners.delete(listener);
+      };
+    },
+    removePurgedComposerDrafts: async () => undefined,
+    reconcileComposerStashPurges: async () => undefined,
+    connectComposerStashWindow: (id: string, _client: unknown, signal: AbortSignal) => {
+      disk.openWindows.add(id);
+      signal.addEventListener("abort", () => disk.openWindows.delete(id), { once: true });
+    },
+    discardComposerNewTaskRecovery: (composerId: string, id?: string) =>
+      store.discardNewTaskRecovery(composerId, id),
+  };
+});
+
+// The sidebar's Drafts load on demand. Loaded first from inside a render, the
+// module was handed the real store rather than this file's stand-in (seen with
+// vitest 4.1), and listed nothing; loading it here, before any render, binds
+// it to the stand-in like every other reader.
+beforeAll(async () => {
+  await import("./shell/SidebarDrafts");
+});
+
+beforeEach(() => {
+  vi.stubGlobal("indexedDB", {});
+});
+
+afterEach(() => {
+  cleanup();
+  disk.saved.clear();
+  disk.recovered.clear();
+  disk.openWindows.clear();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
+
+/** Code with nothing open: its start screen, where New thread lists the one Code Project. */
+function codeHomeShellBootstrap(): ShellBootstrap {
+  const value = bootstrap();
+  return {
+    ...value,
+    workspace: applyWorkspaceOperation(value.workspace, { kind: "set-active-mode", mode: "code" }),
+  };
+}
+
+function composeButton(name: string): HTMLElement {
+  const button = screen
+    .getAllByRole("button", { name })
+    .find((candidate) => candidate.classList.contains("sidebar__new-thread"));
+  if (button === undefined) throw new Error(`No header compose button named ${name}`);
+  return button;
+}
+
+function draftsSection(): HTMLElement | null {
+  return screen.queryByRole("region", { name: "Drafts" });
+}
+
+/** Every argument any client was handed, as one string the typed words must not be in. */
+function everythingSent(clients: ReadonlyArray<object>): string {
+  return JSON.stringify(
+    clients.flatMap((value) =>
+      Object.values(value).flatMap((member) =>
+        vi.isMockFunction(member) ? member.mock.calls : [],
+      ),
+    ),
+  );
+}
+
+describe("New thread's drafts", () => {
+  it("keeps a draft and lists it until it is sent", async () => {
+    const user = userEvent.setup();
+    const shell = client(chatShellBootstrap());
+    const chatApi = chats();
+    const first = render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shell}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await waitFor(() => composeButton("New chat")));
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Plan the offsite",
+    );
+    // The open draft is listed while it holds words.
+    expect(
+      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
+        name: "Draft: Plan the offsite",
+      }),
+    ).toBeVisible();
+
+    // The window closes and another opens: the draft is still listed there.
+    await waitFor(() => expect(disk.recovered.size).toBe(1));
+    first.unmount();
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{
+          serverUrl: "http://127.0.0.1:13773",
+          windowId: decodeWindowId("00000000-0000-4000-8000-000000000602"),
+        }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shell}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const kept = await within(await screen.findByRole("region", { name: "Drafts" })).findByRole(
+      "button",
+      { name: "Draft: Plan the offsite" },
+    );
+    await user.click(kept);
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() => expect(composer).toHaveValue("Plan the offsite"));
+
+    // Sent, it is a thread, and no longer a draft.
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        vi
+          .mocked(chatApi.execute)
+          .mock.calls.some(([command]) => command.kind === "create-chat-thread"),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(draftsSection()).toBeNull());
+    expect(disk.saved.size).toBe(0);
+  });
+
+  it("keeps the draft on Save draft and opens a new one in the same Project", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await waitFor(() => composeButton("New thread")));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(list).getByRole("option", { name: /Octant/ }));
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Fix the parser");
+
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(composer).toHaveValue(""));
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(
+      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
+        name: "Draft: Fix the parser, in Octant",
+      }),
+    ).toBeVisible();
+
+    // Mod+S in the new draft's composer keeps that one too.
+    await user.type(composer, "Tidy the README");
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(composer).toHaveValue(""));
+    const drafts = within(screen.getByRole("region", { name: "Drafts" }));
+    expect(
+      await drafts.findByRole("button", { name: "Draft: Tidy the README, in Octant" }),
+    ).toBeVisible();
+    expect(drafts.getByRole("button", { name: "Draft: Fix the parser, in Octant" })).toBeVisible();
+  });
+
+  it("returns to an unsent draft on New thread without listing Projects", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await waitFor(() => composeButton("New thread")));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Octant/,
+      }),
+    );
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Half a thought",
+    );
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
+
+    await user.click(composeButton("New thread"));
+
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Half a thought",
+    );
+    expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+  });
+
+  it("sends nothing to the host before Send: not the words, a thread or a worktree", async () => {
+    const user = userEvent.setup();
+    const shell = client(codeHomeShellBootstrap());
+    const projectApi = projects({ ...projectBootstrap(), availability: [] });
+    const codeApi = codes();
+    const chatApi = chats();
+    const providerApi = providers();
+    render(
+      <App
+        chatClient={chatApi}
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectApi}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providerApi}
+        shellClient={shell}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await waitFor(() => composeButton("New thread")));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Octant/,
+      }),
+    );
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Secret plan");
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(composer).toHaveValue(""));
+    await user.type(composer, "Another secret");
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await user.click(composeButton("New thread"));
+    await screen.findByRole("textbox", { name: "First message" });
+
+    const clients = [shell, projectApi, codeApi, chatApi, providerApi];
+    expect(everythingSent(clients)).not.toMatch(/Secret plan|Another secret/);
+    // No thread, worktree or checkout was asked for: Code was only read from
+    // (the branches and remotes the composer's Where offers).
+    for (const [command] of vi.mocked(codeApi.execute).mock.calls) {
+      expect(command.kind).toMatch(/^(list|get)-/);
+    }
+    expect(vi.mocked(chatApi.execute)).not.toHaveBeenCalled();
+    expect(vi.mocked(projectApi.executeProject)).not.toHaveBeenCalled();
+    // The window's own layout is the host's; it changed by opening panes alone.
+    for (const [command] of vi.mocked(shell.execute).mock.calls) {
+      expect(command.kind).toBe("apply-workspace-operation");
+    }
+  });
+});

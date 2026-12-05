@@ -25,12 +25,15 @@ import {
   discardNewTaskDraftForPane,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  discardNewThreadDraft,
+  newThreadDraftScope,
   paneDraftsToDiscard,
   projectOverviewDraftsToDiscard,
   type NewTaskDrafts,
   type PaneDraftRef,
   type ProjectOverviewDraftRef,
 } from "../composer/useNewTaskPrompt";
+import { NewThreadDraftContext, type NewThreadDraftBinding } from "../composer/newThreadDrafts";
 import { ComposerNoticeProvider } from "../composer/ComposerNotice";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
@@ -418,10 +421,13 @@ export interface WorkspaceViewProps {
    */
   readonly drag: WorkspaceSurfaceDragHandle;
   /**
-   * Remounts one already-open draft when New thread starts over in that pane.
-   * Other split drafts keep their local composer state.
+   * Remounts a mode's New thread draft when it starts over, keyed by its draft
+   * scope: a window holds one such draft per mode, so every pane showing it
+   * starts over together.
    */
   readonly draftResetRevisions?: Readonly<Record<string, number>>;
+  /** A Draft row's saved draft, for New thread's composer to take in once it is ready. */
+  readonly pendingSavedDraft?: NewThreadDraftBinding["restore"];
   /**
    * The Project each mode's unbound draft composer last targeted. The draft
    * unmounts while Settings covers the workspace; without this the composer
@@ -2459,11 +2465,30 @@ function renderNonCodeTab(
       tab.mode === "code" ? props.renderPairedComputerCodeStart?.() : undefined;
     if (pairedComputerStart !== undefined) return pairedComputerStart;
     const draftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
+    const draftScope = newThreadDraftScope(tab.mode);
+    // The draft goes with its words: once the thread is created, nothing of
+    // it waits in the window. A Code start that stays on the draft has
+    // already cleared it for the next one.
+    const dropOnceCreated = <Result,>(created: Result): Result => {
+      void Promise.resolve(created).then((accepted) => {
+        if (accepted !== false) discardNewThreadDraft(drafts, tab.mode);
+      });
+      return created;
+    };
+    const restore = props.pendingSavedDraft;
+    const binding: NewThreadDraftBinding = {
+      onDiscard: () => {
+        discardNewThreadDraft(drafts, tab.mode);
+        void props.onClosePane(paneId);
+      },
+      ...(restore === undefined || restore.entry.source.mode !== tab.mode ? {} : { restore }),
+    };
     return (
-      <NewTaskDraftScopeContext.Provider value={`${tab.mode}:${String(paneId)}`}>
+      <NewThreadDraftScope binding={binding} scope={draftScope}>
         <DraftThreadWorkspace
-          key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[String(paneId)] ?? 0)}`}
+          key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[draftScope] ?? 0)}`}
           mode={tab.mode}
+          focused={paneIsActive(props, paneId)}
           {...(props.onChangeCodeNewThreadWorkspace === undefined
             ? {}
             : { onChangeCodeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
@@ -2565,7 +2590,10 @@ function renderNonCodeTab(
           {...(props.onDraftCreateCodeThread === undefined
             ? {}
             : {
-                onCreateCodeThread: props.onDraftCreateCodeThread,
+                onCreateCodeThread: (input, projectId) => {
+                  const created = props.onDraftCreateCodeThread?.(input, projectId);
+                  return input.stay === undefined ? dropOnceCreated(created) : created;
+                },
                 // The window's own create path starts a thread without opening
                 // it and on a named model.
                 codeStartsInBackground: true,
@@ -2596,7 +2624,7 @@ function renderNonCodeTab(
             if (props.onDraftCreateThread === undefined) {
               throw new Error("Draft thread creation is not wired to this workspace.");
             }
-            return props.onDraftCreateThread(
+            const created = props.onDraftCreateThread(
               tab.mode,
               prompt,
               folderSelection,
@@ -2614,6 +2642,7 @@ function renderNonCodeTab(
               terminalSession,
               workingFolder,
             );
+            return dropOnceCreated(created);
           }}
           {...(props.onCreateProject === undefined
             ? {}
@@ -2629,12 +2658,9 @@ function renderNonCodeTab(
           {...(props.onEnsureDefaultProject === undefined
             ? {}
             : { onEnsureDefaultProject: props.onEnsureDefaultProject })}
-          onCancel={() => {
-            void Promise.resolve(props.onClosePane(paneId)).then((closed) => {
-              if (closed === false) return;
-              discardNewTaskDraftForPane(drafts, tab.mode, String(paneId));
-            });
-          }}
+          // Closing the draft keeps its words in the window's Drafts until
+          // they are sent or discarded.
+          onCancel={() => void props.onClosePane(paneId)}
           {...(props.onDraftCreating === undefined ? {} : { creating: props.onDraftCreating })}
           {...(props.onDraftError === undefined ? {} : { errorMessage: props.onDraftError })}
           {...(props.onDraftPendingMessage === undefined
@@ -2645,7 +2671,7 @@ function renderNonCodeTab(
             : { onCancelFirstTurn: props.onDraftCancelFirstTurn })}
           {...(props.onAttachFolder === undefined ? {} : { onAttachFolder: props.onAttachFolder })}
         />
-      </NewTaskDraftScopeContext.Provider>
+      </NewThreadDraftScope>
     );
   }
   if (tab.kind === "chat-thread") {
@@ -3660,6 +3686,21 @@ function threadMoveEnvironmentFor(
     ...(unlock === undefined ? {} : { unlock }),
     ...(props.onOpenSettings === undefined ? {} : { onOpenHubSettings: props.onOpenSettings }),
   };
+}
+
+/** The scope a New thread draft keeps its words under, and what its composer does beyond any new-task composer's. */
+function NewThreadDraftScope(props: {
+  readonly scope: string;
+  readonly binding: NewThreadDraftBinding;
+  readonly children: ReactNode;
+}) {
+  return (
+    <NewTaskDraftScopeContext.Provider value={props.scope}>
+      <NewThreadDraftContext.Provider value={props.binding}>
+        {props.children}
+      </NewThreadDraftContext.Provider>
+    </NewTaskDraftScopeContext.Provider>
+  );
 }
 
 function paneIsActive(props: WorkspaceViewProps, paneId: PaneId): boolean {

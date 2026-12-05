@@ -247,9 +247,25 @@ describe("starting a thread from a to-do", () => {
 
     draft = await startIntoChat();
     expect(within(draft).getByText("From to-do")).toBeVisible();
+    // New thread returns to an unsent draft as it stands, so the person
+    // leaves it for another by discarding it first.
     await user.click(await newChatButton());
     draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
-    expect(within(draft).queryByText("From to-do")).toBeNull();
+    expect(within(draft).getByText("From to-do")).toBeVisible();
+    await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Discard draft" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
+        "button",
+        { name: "Discard" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "New Octant Chat thread" })).toBeNull(),
+    );
+    await user.click(await newChatButton());
+    await act(() => vi.dynamicImportSettled());
+    draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unrelated");
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
 

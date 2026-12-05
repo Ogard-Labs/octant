@@ -35,9 +35,14 @@ import {
 import {
   createNewTaskDrafts,
   discardNewTaskDraftForPane,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
+  newThreadDraftHasContent,
+  newThreadDraftScope,
   type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
+import { keepNewThreadDraft } from "./composer/newThreadDrafts";
+import type { SavedComposerDraft } from "./composer/composerStashStore";
 import type { ComposerStashTodo } from "./composer/composerStashDraft";
 import { StreamRepliesContext } from "./transcript/streamReplies";
 import { useThreadTaskList } from "./transcript/threadTaskLists";
@@ -474,6 +479,15 @@ const TodoQuickAddDialog = lazy(() =>
     default: module.TodoQuickAddDialog,
   })),
 );
+const NewThreadProjectList = lazy(() =>
+  import("./shell/NewThreadProjectList").then((module) => ({
+    default: module.NewThreadProjectList,
+  })),
+);
+const SidebarDrafts = lazy(() =>
+  import("./shell/SidebarDrafts").then((module) => ({ default: module.SidebarDrafts })),
+);
+import type { NewThreadProjectChoice } from "./shell/NewThreadProjectList";
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
@@ -1296,16 +1310,35 @@ function LaunchedShell(
     () => createNewTaskDrafts(String(props.launch.windowId)),
     [props.launch.serverUrl, props.launch.windowId],
   );
-  function resetNewTaskDraft(mode: OctantMode, paneId?: PaneId): void {
+  /**
+   * Start the mode's New thread draft over. A draft that holds words is kept
+   * among the sidebar's Drafts first, since a draft stays until it is sent or
+   * discarded (maintainer decision, 2026-12-05); `sent` and `discarded` drop it.
+   */
+  function resetNewTaskDraft(
+    mode: OctantMode,
+    paneId?: PaneId,
+    outcome: "keep" | "sent" | "discarded" = "keep",
+  ): void {
     if (todoStartRef.current !== undefined) setTodoStart(undefined);
     const target = paneId ?? controller.workspace?.activePaneIds[mode];
-    if (target !== undefined) {
-      const paneKey = String(target);
-      discardNewTaskDraftForPane(newTaskDrafts, mode, paneKey);
-      setDraftResetRevisions((current) => ({
-        ...current,
-        [paneKey]: (current[paneKey] ?? 0) + 1,
-      }));
+    // Chat's welcome keeps its own text per pane.
+    if (target !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(target));
+    const scope = newThreadDraftScope(mode);
+    const clear = () => {
+      discardNewThreadDraft(newTaskDrafts, mode);
+      setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
+    };
+    if (outcome === "keep") {
+      void keepNewThreadDraft({
+        drafts: newTaskDrafts,
+        mode,
+        host: String(LOCAL_HOST_ID),
+        projectId: draftProjectSelectionRef.current[mode] ?? null,
+        clear,
+      });
+    } else {
+      clear();
     }
     if (mode === "code") {
       setDraftPermissionMode(undefined);
@@ -1332,6 +1365,12 @@ function LaunchedShell(
   const [draftProjectSelection, setDraftProjectSelection] = useState<
     Partial<Readonly<Record<OctantMode, ProjectId>>>
   >({});
+  const draftProjectSelectionRef = useRef(draftProjectSelection);
+  draftProjectSelectionRef.current = draftProjectSelection;
+  // New thread's list of Projects, open for this mode.
+  const [newThreadProjectList, setNewThreadProjectList] = useState<OctantMode>();
+  // A Draft row's saved draft, waiting for New thread's composer to take it in.
+  const [pendingSavedDraft, setPendingSavedDraft] = useState<SavedComposerDraft>();
   const [draftPendingMessage, setDraftPendingMessage] = useState<string>();
   const [railPlaceholder, setRailPlaceholder] = useState<{
     readonly title: string;
@@ -7046,6 +7085,7 @@ function LaunchedShell(
       openReviewForThread,
       openCitedFileForThread,
       openRunningService,
+      openSavedNewThreadDraft,
       openSelectedProject,
       openSettings: openSettingsVisible,
       openSideChat: controller.openSideChat,
@@ -7199,6 +7239,30 @@ function LaunchedShell(
       wakeChatThread: chatController.wakeThread,
       wakeCodeThread: codeController.wakeThread,
     }),
+  );
+
+  // The sidebar is memoized, so its Drafts keep one identity while the shell
+  // renders again for a streamed event.
+  const openDraftProjectId = draftProjectSelection[activeMode];
+  const allProjects = projectController.allProjects;
+  const sidebarDrafts = useMemo(
+    () => (
+      <Suspense fallback={null}>
+        <SidebarDrafts
+          drafts={newTaskDrafts}
+          host={String(LOCAL_HOST_ID)}
+          mode={activeMode}
+          onDiscardOpen={() => actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
+          onOpenDraft={() => actions.startNewThreadDraft(activeMode)}
+          onOpenSaved={actions.openSavedNewThreadDraft}
+          openProjectId={openDraftProjectId === undefined ? undefined : String(openDraftProjectId)}
+          projectName={(projectId) =>
+            allProjects.find((project) => String(project.id) === projectId)?.name
+          }
+        />
+      </Suspense>
+    ),
+    [actions, activeMode, allProjects, newTaskDrafts, openDraftProjectId],
   );
 
   const dockReferences = useDockReferences({
@@ -8389,13 +8453,75 @@ function LaunchedShell(
     void controller.openDraftThread(mode);
   }
 
-  // Every other way to ask for a new thread (the command palette, thread
-  // search, the menu bar's Start new agent) starts the same clean draft as the
-  // sidebar's New task. Opening the draft alone kept the last draft's text and
-  // a branch a Start a fix had handed it.
+  // Every way to ask for a new thread (the compose buttons, Mod+N, the
+  // command palette, thread search, the menu bar's Start new agent) asks for a
+  // Project first, from a list over the window (maintainer decision,
+  // 2026-12-05). A draft that already holds words is where the person was, so
+  // New thread returns to it instead. A mode with no Project to list opens the
+  // draft at once, where its own picker can add a folder.
   function startNewThreadDraft(mode: OctantMode) {
-    if (mode === "chat") createChat();
-    else openDraftInActiveProject(mode);
+    if (newThreadDraftHasContent(newTaskDrafts, mode)) {
+      closeWorkspaceReaders();
+      void controller.openDraftThread(mode, draftProjectSelection[mode]);
+      return;
+    }
+    if (newThreadProjectChoices(mode).length === 0) {
+      openNewThreadIn(mode, undefined);
+      return;
+    }
+    setNewThreadProjectList(mode);
+  }
+
+  /** The Projects New thread's list offers in a mode: the active ones of that mode. */
+  function newThreadProjectChoices(mode: OctantMode): ReadonlyArray<NewThreadProjectChoice> {
+    return projectController.allProjects.flatMap((project) =>
+      project.type !== mode || project.lifecycle !== "active"
+        ? []
+        : [
+            {
+              id: project.id,
+              name: project.name,
+              location: "Local",
+              folder: project.type === "chat" ? "" : project.binding.canonicalRoot,
+            },
+          ],
+    );
+  }
+
+  /** Opens a ready draft in the Project picked from New thread's list, or with none. */
+  function openNewThreadIn(mode: OctantMode, projectId: ProjectId | undefined) {
+    setNewThreadProjectList(undefined);
+    if (projectId !== undefined) {
+      setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
+      void openDraftInProject(projectId);
+      return;
+    }
+    closeWorkspaceReaders();
+    setDraftStartFrom(undefined);
+    setDraftError(undefined);
+    setDraftPendingMessage(undefined);
+    resetNewTaskDraft(mode);
+    setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+    void controller.openDraftThread(
+      mode,
+      undefined,
+      mode === "chat" ? { unfiled: true } : undefined,
+    );
+  }
+
+  /**
+   * A Draft row opens its draft in New thread, in the Project it was kept
+   * from. What the composer held is kept first, then the draft is taken in.
+   */
+  function openSavedNewThreadDraft(entry: SavedComposerDraft) {
+    const mode = entry.source.mode;
+    const projectId = entry.source.projectId;
+    const project =
+      projectId === null
+        ? undefined
+        : projectController.allProjects.find((candidate) => String(candidate.id) === projectId);
+    setPendingSavedDraft(entry);
+    openNewThreadIn(mode, project?.id);
   }
 
   function createChat(
@@ -9528,7 +9654,7 @@ function LaunchedShell(
         // Clear the pane that submitted this create. Welcome panes cannot
         // become active, and another Chat pane can be current by the time
         // create finishes, so the caller passes the submitting pane.
-        resetNewTaskDraft("chat", paneToReset);
+        resetNewTaskDraft("chat", paneToReset, "sent");
         let thread = result.thread;
         if (
           draftSelection !== undefined &&
@@ -10532,6 +10658,7 @@ function LaunchedShell(
                 source={sidebarPendingRequests}
               >
                 <SidebarContainer
+                  drafts={sidebarDrafts}
                   zenEnabled={zen.enabled}
                   threadSearchFocusRequest={threadSearchFocusRequest}
                   actions={actions}
@@ -10768,6 +10895,14 @@ function LaunchedShell(
                       draftProjectSelection={draftProjectSelection}
                       draftProviderGroups={draftProviderGroups}
                       draftResetRevisions={draftResetRevisions}
+                      {...(pendingSavedDraft === undefined
+                        ? {}
+                        : {
+                            pendingSavedDraft: {
+                              entry: pendingSavedDraft,
+                              onSettled: () => setPendingSavedDraft(undefined),
+                            },
+                          })}
                       {...(effectiveDraftModelId === undefined ? {} : { effectiveDraftModelId })}
                       {...(effectiveDraftProviderInstanceId === undefined
                         ? {}
@@ -10951,6 +11086,24 @@ function LaunchedShell(
             </ThreadNativeSetupProvider>
           }
         >
+          {newThreadProjectList === undefined ? null : (
+            <Suspense fallback={null}>
+              <NewThreadProjectList
+                currentProjectId={
+                  draftProjectSelection[newThreadProjectList] ??
+                  controller.workspace?.contextByMode[newThreadProjectList].projectId ??
+                  undefined
+                }
+                offersNoProject={
+                  newThreadProjectList !== "code" ||
+                  codeController.bootstrap?.settings.requireGitRepository === false
+                }
+                onClose={() => setNewThreadProjectList(undefined)}
+                onPick={(projectId) => openNewThreadIn(newThreadProjectList, projectId)}
+                projects={newThreadProjectChoices(newThreadProjectList)}
+              />
+            </Suspense>
+          )}
           <ShellDialogHost
             createOpen={createOpen}
             {...(projectCreateSource === undefined

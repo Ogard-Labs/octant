@@ -1,0 +1,25 @@
+/* A draft's Environment button: at the title bar's end in a wide window, as
+   a thread's tools stand there, and at the draft's own top corner where the
+   window has no slot in its bar. */
+.draft-environment__button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* Outside the bar it is placed against the pane, the nearest box that is. */
+.draft-environment__button[data-inline="true"] {
+  position: absolute;
+  z-index: var(--oct-z-sticky);
+  top: var(--oct-space-2);
+  right: var(--oct-space-2);
+}
+
+/* The card says where the thread will start, then one quiet line that
+   nothing has started yet. */
+.draft-environment__note {
+  margin: var(--oct-space-2) 0;
+  padding-inline: var(--environment-row-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}

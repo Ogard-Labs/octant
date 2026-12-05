@@ -231,6 +231,7 @@ export interface ThreadPaneContainerProps {
   readonly draftProjectSelection: Partial<Readonly<Record<OctantMode, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly draftResetRevisions: Readonly<Record<string, number>>;
+  readonly pendingSavedDraft?: WorkspaceViewProps["pendingSavedDraft"];
   readonly effectiveDraftModelId?: ProviderModelId;
   readonly effectiveDraftProviderInstanceId?: ProviderInstanceId;
   readonly environmentNames: ReadonlyMap<string, string>;
@@ -701,6 +702,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onCreated: openCreatedFollowUp,
                     }}
                     draftResetRevisions={draftResetRevisions}
+                    {...(props.pendingSavedDraft === undefined
+                      ? {}
+                      : { pendingSavedDraft: props.pendingSavedDraft })}
                     draftProjectSelection={draftProjectSelection}
                     onDraftSelectProject={(mode, projectId) => {
                       // Choosing a folder in the composer is the authority

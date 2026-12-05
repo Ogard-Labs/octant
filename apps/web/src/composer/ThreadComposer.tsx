@@ -31,6 +31,7 @@ import { ComposerMenuActionProvider } from "./ComposerMenuActions";
 import { sideWithRoom } from "../ui/base/popupSide";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ComposerStashControls } from "./ComposerStashControls";
+import { hasComposerStashContent } from "./composerStashDraft";
 import type { ComposerStashBinding } from "./useComposerStash";
 import {
   focusComposerThreadDrop,
@@ -445,6 +446,25 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           actions={props.row.actions}
           compactingNoteId={compacting ? compactingNoteId : undefined}
           dictate={props.row.dictate}
+          saveDraft={
+            props.stash?.newThreadDraft === undefined ? undefined : (
+              // New thread's Save draft, by Send: it keeps this draft in the
+              // sidebar's Drafts and leaves the composer as the next one.
+              <OctantButton
+                className="composer-field__save-draft"
+                disabled={
+                  !hasComposerStashContent(props.stash.draft) ||
+                  props.stash.unavailable !== undefined
+                }
+                onClick={() => props.stash?.newThreadDraft?.save.current?.()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Save draft
+              </OctantButton>
+            )
+          }
         />
       </div>
       {props.typeahead}
@@ -625,6 +645,7 @@ function ComposerSendCell(props: {
   /** Set while the session compacts: send is held, and this note says why. */
   readonly compactingNoteId: string | undefined;
   readonly dictate: ReactNode;
+  readonly saveDraft?: ReactNode;
 }) {
   const refused = sendRefused(props.actions.send, props.compactingNoteId);
   if (props.actions.kind === "send") {
@@ -632,6 +653,7 @@ function ComposerSendCell(props: {
     return (
       <div className="composer-field__actions">
         {props.dictate}
+        {props.saveDraft}
         <OctantButton
           aria-describedby={props.compactingNoteId}
           aria-label={send.ariaLabel}

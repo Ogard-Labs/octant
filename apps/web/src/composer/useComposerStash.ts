@@ -8,7 +8,7 @@ import {
   composerTextWasTyped,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import {
   composerStashLocationKey,
   composerStashRecoveryKey,
@@ -25,6 +25,7 @@ import {
   type ComposerStashStore,
   type SavedComposerDraft,
 } from "./composerStashStore";
+import type { NewThreadDraftBinding } from "./newThreadDrafts";
 
 export type PreparedComposerStash =
   | {
@@ -46,6 +47,13 @@ export interface ComposerStashBinding {
   readonly readCaret?: () => number | undefined;
   readonly unavailable?: string | undefined;
   readonly submission?: RefObject<ComposerStashSubmission | undefined>;
+  /**
+   * New thread's draft. Its words are followed from the first one, so they
+   * outlive a restart, and `save` (set by the stash's controls) is Save draft.
+   */
+  readonly newThreadDraft?:
+    | (NewThreadDraftBinding & { readonly save: MutableRefObject<(() => void) | undefined> })
+    | undefined;
   readonly prepare: (
     draft: ComposerStashDraft,
     current: ComposerStashDraft,
@@ -212,15 +220,30 @@ export function useComposerStash(
     };
   }, [extensionScope, locationKey, scopeKey, store]);
 
+  const followsFromFirstWord = binding.newThreadDraft !== undefined;
   useEffect(() => {
-    if (store === undefined || busy || !recoveryApplied.current || recovery.current === undefined) {
+    if (store === undefined || busy || !recoveryApplied.current) return;
+    if (recovery.current === undefined) {
+      if (!followsFromFirstWord || !hasComposerStashContent(binding.draft)) return;
+      write.current = write.current
+        .then(async () => {
+          if (recovery.current !== undefined || moving.current) return;
+          const { draft, target } = latest.current;
+          if (!hasComposerStashContent(draft)) return;
+          recovery.current = await store.track(target.location, draft);
+        })
+        .catch(() => report("This draft could not be kept on this client."));
       return;
     }
     const followEdits = async () => {
       const previous = recovery.current;
       if (previous === undefined || moving.current) return;
       const { draft, target } = latest.current;
-      const tracked = hasComposerStashContent(previous.draft);
+      // A New thread draft saved a moment ago left an empty record behind;
+      // the next words typed are the next draft, followed the same way.
+      const tracked =
+        hasComposerStashContent(previous.draft) ||
+        (followsFromFirstWord && previous.beforeText === "" && hasComposerStashContent(draft));
       const compatible = canRecoverContext(previous, target);
       const location = compatible ? target.location : previous.location;
       const next = compatible ? draft : { ...draft, context: previous.draft.context };
@@ -242,7 +265,7 @@ export function useComposerStash(
     write.current = write.current.then(followEdits).catch(() => {
       report("Changes to the restored draft could not be saved on this client.");
     });
-  }, [binding.draft, busy, store]);
+  }, [binding.draft, busy, followsFromFirstWord, store]);
 
   useEffect(() => {
     const submission = binding.submission;
@@ -388,6 +411,19 @@ export function useComposerStash(
       if (mounted.current) setBusy(false);
     }
   }
+
+  // A Draft row in the sidebar opens New thread with that draft to take in.
+  // The window kept what the composer held before it opened, so the draft is
+  // taken into an empty composer, once even when effects run twice.
+  const restoreRequest = binding.newThreadDraft?.restore;
+  const restoredEntries = useRef(new Set<string>());
+  useEffect(() => {
+    if (restoreRequest === undefined || restoredEntries.current.has(restoreRequest.entry.id)) {
+      return;
+    }
+    restoredEntries.current.add(restoreRequest.entry.id);
+    void move(restoreRequest.entry).finally(restoreRequest.onSettled);
+  }, [restoreRequest]);
 
   async function open(restoreSingle: boolean): Promise<void> {
     await hydration.current;
