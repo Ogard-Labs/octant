@@ -106,10 +106,27 @@ a host whose setting is off has memory on.
 New thread is where a thread starts, in Chat, Work and Code: the compose
 button, Cmd+N, the palette and a mode with nothing chosen open it. It holds
 only what starts a thread (maintainer decision, 2026-12-03: "Too much noise on
-new thread"). One column holds, top to bottom:
+new thread").
+
+**The list of Projects.** The compose button, Cmd+N and the palette first open
+a list of Projects over the window, in the palette's shape (maintainer
+decision, 2026-12-05): a search field, then the mode's active Projects, each
+with its computer and folder ("Local · ~/Dev/Repos/octant"). The current
+Project comes first and is marked; Cmd+1 to Cmd+9 pick the first nine. **No
+project** ends the list where the mode can start a thread with no folder:
+Chat, Work, and Code when it does not require a Git repository. Enter picks the
+highlighted row; Escape closes the list and changes nothing. A mode with no
+Project to list opens the draft at once, where the composer's Project control
+adds a folder. While the mode's draft holds words, New thread returns to it and
+shows no list.
+
+**The draft.** Picking opens a ready draft: one column holds, top to bottom:
 
 1. **The question**, on one line ([Welcome screen](#welcome-screen)). No quiet
-   line stands under it.
+   line stands under it. With a Project chosen it names it, "What should we
+   build in octant?", and the name is its own picker: it opens the same list,
+   and picking there changes the draft's Project in place. The composer never
+   remounts, so what it holds stays.
 2. **The composer**, with the row under its box: the Project, Where and
    Environment at its start and the model and the mode at its end
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
@@ -125,6 +142,37 @@ new thread"). One column holds, top to bottom:
 No list, card, tile or activity panel stands on New thread. What waits on the
 person and what is working are on [Home](#home), one press away on the foot
 line.
+
+**Environment.** A draft's one tool is Environment: its button ends the
+window's header where a thread's tools stand (at the pane's top corner in a
+narrow window), and its card floats over the stage's corner as a thread's
+does. The card says where the thread will start: the computer, the Project and
+its folder and, in Code, the branch and whether the thread starts on a new
+worktree or in the Project's folder, following the composer's Where. It is read
+from the draft alone; showing it starts no provider and makes no worktree. If
+it ever could not say where the thread starts without either, it would show
+nothing rather than start them.
+
+**Drafts.** A draft that holds words is kept until it is sent or discarded
+(maintainer decision, 2026-12-05). The sidebar lists the mode's drafts under
+**Drafts**, above its navigation: the open draft first, then the kept ones,
+newest first, each named by its first words and its Project. A row opens its
+draft in New thread, in the Project it was kept from.
+
+- **Save draft**, a button beside Send, and Cmd+S while focus is in the draft's
+  composer keep the draft and open a new one in the same Project. Cmd+S in any
+  other composer stashes its draft as before.
+- A draft left by any other way (a Project's New thread, a handover, a to-do
+  started as a thread) is kept the same way first.
+- **Discard draft** is in a Draft row's menu and in the draft's own menu. It
+  asks first, "Discard this draft?", unless the draft is empty.
+- Drafts survive a restart: the open draft is followed in this browser's draft
+  storage from its first word, and a window that closed hands its draft to the
+  list.
+- Nothing reaches the host before Send. A draft, kept or open, stays on the
+  client that typed it; keeping, listing and discarding drafts makes no thread,
+  worktree or journal event. A browser profile with no draft storage keeps the
+  open draft in the window instead.
 
 **Placement.** The column starts a fixed distance below the sheet's top
 (`max(min(8vh, 64px), 30vh - 48px)`), so the composer sits a little above the
@@ -835,17 +883,20 @@ above it at 22px and the question was 26px (24px approved, which the type
 scale has no step for); a logo over a large centred headline read as a web
 page's hero, and the app's mark is already in the Dock and the window
 (maintainer request).
-With a Project chosen the question names it, "What should we work on in
+With a Project chosen the question names it, "What should we build in
 {Project}?", on one line: a long name truncates with an ellipsis and the full
 name is its title, and choosing another Project changes the words in place
-without moving anything below.
+without moving anything below. In a [draft](#new-thread) the name is a picker
+of its own.
 No quiet line stands under it in any mode: "Pick a project, or just start
 typing" stood under it on Code and Work before (maintainer request,
 2026-12-03), and the composer's placeholder carries the sentence. The start
 screen names no time of day; its only counts are the foot line's, and what is
-running and what waits for review are listed on Home and in the sidebar. A start screen, with a Project chosen or not, has no tools of its own: no
-right dock, no bottom panel, no tool row and no uncommitted-changes count on the
-sheet's top row, and nothing opens them (no switch, shortcut or menu item). It stays
+running and what waits for review are listed on Home and in the sidebar. A start screen, with a Project chosen or not, has no tools of its own but
+Environment, which a draft shows as its one tool (see [New thread](#new-thread);
+maintainer decision, 2026-12-05): no right dock, no bottom panel, no tool row
+and no uncommitted-changes count on the sheet's top row, and nothing opens them
+(no switch, shortcut or menu item). It stays
 clean until a thread exists, and the tools come back with it (maintainer
 request, 2026-11-18; before, a Code start screen with a Project offered the
 Project's Terminal and Browser in the dock, and the top of the window showed the

@@ -19,6 +19,8 @@ import { ThreadComposer } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
+import { setEnvironmentCardHost } from "../shell/environmentCardHost";
+import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { SettingsView } from "../shell/SettingsView";
 import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
@@ -214,6 +216,60 @@ function NewThreadScene(props: { readonly prompt?: string }) {
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
       />
     </PlanUsageProvider>
+  );
+}
+
+/**
+ * New thread's list of Projects over the draft it opens from: the search
+ * field, the current Project first and marked, each with its computer and
+ * folder and its number, then No project.
+ */
+function NewThreadProjectsScene() {
+  return (
+    <>
+      <NewThreadScene />
+      <NewThreadProjectList
+        currentProjectId={CODE_PROJECT.id}
+        offersNoProject
+        onClose={noop}
+        onPick={noop}
+        projects={[
+          {
+            id: CODE_PROJECT.id,
+            name: "Octant",
+            location: "Local",
+            folder: "/Users/example/Dev/Repos/octant",
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000f0a2" as ProjectId,
+            name: "octant-site",
+            location: "Local",
+            folder: "/Users/example/Dev/Repos/octant-site",
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000f0a3" as ProjectId,
+            name: "Notes",
+            location: "Local",
+            folder: "/Users/example/Documents/Notes",
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+/**
+ * A draft with its one tool: Environment's button, pressed by the scene, and
+ * its card saying where the thread will start. A draft's pane holds no place
+ * for the card, so it floats where the shell puts it, over the stage's
+ * top-right corner.
+ */
+function NewThreadEnvironmentScene() {
+  return (
+    <div className="visual-check__pane visual-check__draft">
+      <NewThreadScene />
+      <div className="visual-check__environment" ref={setEnvironmentCardHost} />
+    </div>
   );
 }
 
@@ -456,6 +512,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
+  { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
   {
     id: "new-thread-commands",
