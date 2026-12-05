@@ -803,4 +803,39 @@ describe("createCanvasClient", () => {
     expect(JSON.parse(calls[1]?.body ?? "{}")).toEqual(revokeRequest);
     expect(JSON.parse(calls[3]?.body ?? "{}")).toEqual(command);
   });
+
+  it("fetches proxied map tiles with the window capability and surfaces typed unavailability", async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const calls: Array<{ readonly url: string; readonly capability: string | null }> = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      calls.push({ url, capability: headers.get("x-octant-window-capability") });
+      if (url.includes("z=12")) {
+        return new Response(pngBytes, { status: 200, headers: { "content-type": "image/png" } });
+      }
+      return new Response(JSON.stringify({ message: "Map tile rate limit reached." }), {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const client = createCanvasClient({
+      baseUrl: "http://127.0.0.1:8123",
+      fetch: fetchImpl as unknown as typeof globalThis.fetch,
+      windowCapability: "capability",
+    });
+
+    const ready = await client.mapTile!({ canvasId, z: 12, x: 3592, y: 1621 });
+    expect(ready.kind).toBe("ready");
+    if (ready.kind === "ready") {
+      expect(ready.blob.size).toBe(pngBytes.byteLength);
+    }
+
+    const limited = await client.mapTile!({ canvasId, z: 13, x: 0, y: 0 });
+    expect(limited).toEqual({ kind: "unavailable", reason: "Map tile rate limit reached." });
+    expect(calls[0]).toEqual({
+      url: `http://127.0.0.1:8123/api/canvas/map-tile?canvasId=${encodeURIComponent(String(canvasId))}&z=12&x=3592&y=1621`,
+      capability: "capability",
+    });
+  });
 });

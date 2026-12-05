@@ -39,6 +39,7 @@ import {
   canvasMockupFrames,
   type CanvasMockupBranch,
 } from "@octant/domain/canvas-mockup-outline";
+import { layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 
 /**
  * Drawing an artifact, once.
@@ -91,6 +92,7 @@ const DRAWN_KINDS = new Set<CanvasBlock["kind"]>([
   "image",
   "video",
   "spreadsheet",
+  "map",
 ]);
 
 export interface ArtifactThumbnailPalette {
@@ -286,6 +288,8 @@ function drawBlock(
       };
     case "math":
       return { markup: math(block, y, width, palette, canvasWidth), height: 20 };
+    case "map":
+      return { markup: mapThumbnail(block, y, width, palette), height: 56 };
     case "code-excerpt":
     case "pseudocode":
     case "diff":
@@ -1554,6 +1558,52 @@ function math(
     `<rect x="${String(PADDING + Math.round(width * 0.38))}" y="${String(y + 6)}" width="${String(Math.round(width * 0.18))}" height="5" rx="1.5" fill="${palette.accent}" opacity="0.7"/>` +
     `</g>`
   );
+}
+
+function mapThumbnail(
+  block: Extract<CanvasBlock, { readonly kind: "map" }>,
+  y: number,
+  width: number,
+  palette: ArtifactThumbnailPalette,
+): string {
+  const height = 56;
+  const layout = layoutCanvasMap(block, { width: Math.max(width, 240), height: 180 });
+  const sx = (px: number) => Math.round(PADDING + (px / layout.width) * width);
+  const sy = (py: number) => Math.round(y + (py / layout.height) * height);
+  const parts: string[] = [
+    `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="4" fill="${palette.muted}" opacity="0.16" stroke="${palette.muted}" stroke-width="1"/>`,
+  ];
+  for (const lat of layout.graticule.latitudes.slice(0, 3)) {
+    const py = sy(lat.position);
+    parts.push(
+      `<line x1="${String(PADDING)}" y1="${String(py)}" x2="${String(PADDING + width)}" y2="${String(py)}" stroke="${palette.muted}" stroke-width="0.6" opacity="0.45"/>`,
+    );
+  }
+  for (const lng of layout.graticule.longitudes.slice(0, 4)) {
+    const px = sx(lng.position);
+    parts.push(
+      `<line x1="${String(px)}" y1="${String(y)}" x2="${String(px)}" y2="${String(y + height)}" stroke="${palette.muted}" stroke-width="0.6" opacity="0.45"/>`,
+    );
+  }
+  for (const route of layout.routes.slice(0, 4)) {
+    if (route.points.length < 2) continue;
+    const pts = route.points
+      .slice(0, 24)
+      .map((pt) => `${String(sx(pt.x))},${String(sy(pt.y))}`)
+      .join(" ");
+    parts.push(
+      `<polyline points="${pts}" fill="none" stroke="${palette.accent}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${route.style === "dashed" ? ' stroke-dasharray="3 2"' : ""}/>`,
+    );
+  }
+  for (const marker of layout.markers.slice(0, 12)) {
+    if (!marker.inBounds) continue;
+    const cx = sx(marker.x);
+    const cy = sy(marker.y);
+    parts.push(
+      `<circle cx="${String(cx)}" cy="${String(cy)}" r="3.5" fill="${palette.accent}" stroke="${palette.background}" stroke-width="1"/>`,
+    );
+  }
+  return parts.join("");
 }
 
 function designFrames(

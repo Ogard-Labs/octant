@@ -781,14 +781,36 @@ describe("CanvasService", () => {
     expect(withBoard.result).toMatchObject({ presentation: "inline" });
     expect(withBoard.result).not.toHaveProperty("presentationNote");
 
-    // Until its blocks no longer fit the thread: a plan turns it into a sidebar Canvas.
-    const revised = await tools.execute({
+    // A read-only plan summary is admitted inline now, keeping inline presentation.
+    const withPlan = await tools.execute({
       name: CANVAS_TOOL_NAME,
       inputJson: JSON.stringify({
         operation: "revise",
         canvasId: inline.canvasId,
         expectedSequence: 2,
         blocks: [heading, plan],
+      }),
+    });
+    expect(withPlan.result).toMatchObject({ presentation: "inline" });
+    expect(withPlan.result).not.toHaveProperty("presentationNote");
+
+    // Until its blocks no longer fit the thread: a mockup turns it into a sidebar Canvas.
+    const mockup = {
+      blockId: "screen-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "mockup",
+      title: "Home wireframe",
+      device: "phone",
+      fidelity: "wireframe",
+      nodes: [{ nodeId: "root", component: "heading", label: "Home" }],
+    };
+    const revised = await tools.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "revise",
+        canvasId: inline.canvasId,
+        expectedSequence: 3,
+        blocks: [heading, mockup],
       }),
     });
     expect(revised.result).toMatchObject({
@@ -800,21 +822,21 @@ describe("CanvasService", () => {
       canvasCreatedAt: later,
     });
 
-    // Asking for inline with a plan says why it is a sidebar Canvas, and keeps
+    // Asking for inline with a mockup says why it is a sidebar Canvas, and keeps
     // the request so the thread can show it as a preview card.
     const refused = await tools.execute({
       name: CANVAS_TOOL_NAME,
       inputJson: JSON.stringify({
         operation: "create",
-        title: "Launch plan",
+        title: "Home wireframe",
         presentation: "inline",
-        blocks: [plan],
+        blocks: [mockup],
       }),
     });
     const sidebar = refused.result as { canvasId: string };
     expect(refused.result).toMatchObject({
       presentation: "sidebar",
-      presentationNote: expect.stringContaining("plan block"),
+      presentationNote: expect.stringContaining("mockup block"),
     });
     expect(card(sidebar.canvasId)).toMatchObject({ presentation: "sidebar" });
     expect(service.get(sidebar.canvasId as never, boardContext, boardProject)).toMatchObject({
