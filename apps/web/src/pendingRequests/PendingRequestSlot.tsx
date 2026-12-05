@@ -1,0 +1,141 @@
+import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ReactNode } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
+import {
+  approvedOnlyInThread,
+  isFindOnlyPendingRequest,
+  pendingRequestChoices,
+  type PendingRequestResponse,
+} from "./pendingRequests";
+
+/** One answer at a slot row's end: the way out has an edge, the answer that proceeds is the ink. */
+export interface SlotAnswer {
+  readonly words: string;
+  readonly tone: "way-out" | "proceed";
+  readonly select: () => void;
+}
+
+/** What a request that left the host's list says when this row did not answer it. */
+export const NO_LONGER_WAITING = "No longer waiting";
+
+/**
+ * The longest choice a slot offers as a button. A choice is offered at the
+ * row's end only when the whole label shows: a cut label would be a choice
+ * the person could not read before making it.
+ */
+const SLOT_CHOICE_LENGTH = 12;
+
+/**
+ * What a request in a slot offers. Only a tool call's approval and a plain
+ * question of at most two short choices are answered from the row; anything
+ * a slot cannot hold whole (a decision with its recommendation and second
+ * opinion, a set of questions, a request only its thread or the Agents tab
+ * answers, more choices than fit) offers one Answer… that opens the thread.
+ */
+export function requestSlotAnswers(
+  request: PendingRequest,
+  state: { readonly deferred: boolean; readonly questionnaire: boolean },
+  act: {
+    readonly answer: (response: PendingRequestResponse) => void;
+    readonly openThread: () => void;
+  },
+): ReadonlyArray<SlotAnswer> {
+  const choices = pendingRequestChoices(request);
+  const inThread =
+    state.deferred ||
+    state.questionnaire ||
+    isFindOnlyPendingRequest(request) ||
+    approvedOnlyInThread(request) ||
+    request.kind === "decision";
+  if (!inThread && request.kind === "approval") {
+    return [
+      { words: "Deny", tone: "way-out", select: () => act.answer({ kind: "deny" }) },
+      { words: "Approve", tone: "proceed", select: () => act.answer({ kind: "approve" }) },
+    ];
+  }
+  if (
+    !inThread &&
+    request.kind === "question" &&
+    choices.length > 0 &&
+    choices.length <= 2 &&
+    choices.every((choice) => choice.label.length <= SLOT_CHOICE_LENGTH)
+  ) {
+    return choices.map((choice) => ({
+      words: choice.label,
+      tone: "way-out",
+      select: () => act.answer({ kind: "choice", label: choice.label }),
+    }));
+  }
+  return [{ words: "Answer…", tone: "way-out", select: act.openThread }];
+}
+
+/**
+ * A waiting request or ask in one 48px slot of a Home tile: its mark, the
+ * thread over one line, and its answers at the row's end in a slot of fixed
+ * width, so every row's words end at one edge. The line says what is asked;
+ * a refusal or how the request left takes its place, so the row never grows
+ * a line. Answers are full 28px buttons at least 72px wide.
+ */
+export function PendingRequestSlot(props: {
+  readonly label: string;
+  readonly kind: string;
+  readonly mark: ReactNode;
+  readonly title: string;
+  readonly onOpenThread: () => void;
+  readonly line: string;
+  /** The line says a refusal or an outcome rather than what is asked. */
+  readonly lineIsStatus: boolean;
+  /** Empty once the request settled. */
+  readonly answers: ReadonlyArray<SlotAnswer>;
+  readonly busy: boolean;
+}) {
+  return (
+    <div
+      aria-label={props.label}
+      className="pending-request"
+      data-kind={props.kind}
+      data-presentation="slot"
+      role="group"
+    >
+      {props.mark}
+      <span className="pending-request__slot-text">
+        <OctantButton
+          className="oct-row-label pending-request__title window-no-drag"
+          onClick={props.onOpenThread}
+          title={props.title}
+          type="button"
+          variant="bare"
+        >
+          {props.title}
+        </OctantButton>
+        <span
+          className="oct-meta pending-request__slot-line"
+          title={props.line}
+          {...(props.lineIsStatus ? { role: "status" } : {})}
+        >
+          {props.line}
+        </span>
+      </span>
+      <span className="pending-request__slot-answers">
+        {props.answers.map((answer) => (
+          <OctantButton
+            disabled={props.busy}
+            key={answer.words}
+            onClick={answer.select}
+            type="button"
+            variant={answer.tone === "proceed" ? "solid" : "outline"}
+          >
+            {answer.words}
+          </OctantButton>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** What this row's own answer did, for the line once it is given. */
+export function answeredHereWords(response: PendingRequestResponse): string {
+  if (response.kind === "approve") return "Approved here";
+  if (response.kind === "deny") return "Denied here";
+  return `Answered here: ${response.label}`;
+}

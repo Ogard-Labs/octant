@@ -1,0 +1,93 @@
+import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
+import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
+import { activityRangeLabel } from "../../ActivityRangeField";
+import { useHomeActivityReading } from "../../CodeHomeActivity";
+import type { HomeTileAction, HomeWidgetReading } from "../reading";
+import { useAutomationsReading } from "./automations";
+import { useComputersReading } from "./computers";
+import { useHandoversReading } from "./handovers";
+import { useNewIssuesReading, useOpenIssuesReading } from "./issues";
+import { useFailingChecksReading, usePullRequestsReading } from "./pullRequests";
+import { useWaitingRequestsReading } from "./requests";
+import { useLocalServersReading } from "./services";
+import type { HomeBoardSources, HomeSharedReads } from "./sources";
+import { useRecentThreadsReading, useWorkingThreadsReading } from "./threads";
+import { useTurnsByHourReading } from "./turns";
+import { usePlanWindowsReading } from "./usage";
+
+export type HomeReadHook = (
+  sources: HomeBoardSources,
+  shared: HomeSharedReads,
+) => HomeWidgetReading;
+
+/** How each read is made, called as a hook by one component per read on the board. */
+export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
+  "waiting-requests": useWaitingRequestsReading,
+  "working-threads": useWorkingThreadsReading,
+  "plan-usage": usePlanWindowsReading,
+  "pull-requests": usePullRequestsReading,
+  "turns-by-hour": useTurnsByHourReading,
+  "recent-threads": useRecentThreadsReading,
+  "open-issues": useOpenIssuesReading,
+  "new-issues": useNewIssuesReading,
+  activity: useHomeActivityReading,
+  "local-servers": useLocalServersReading,
+  computers: useComputersReading,
+  automations: useAutomationsReading,
+  handovers: useHandoversReading,
+  "failing-checks": useFailingChecksReading,
+};
+
+/**
+ * The place that owns a read's whole list, which See all opens. It is known
+ * before the read answers, so See all is drawn from the first frame and never
+ * appears late; a read with no such place has none. Handovers have no page:
+ * Home is the only place one is continued, so their whole list opens over
+ * Home (`openOnHome`), or one past the tile's slots could never be reached.
+ */
+export function homeReadSeeAll(
+  read: HomeWidgetRead,
+  sources: HomeBoardSources,
+  openOnHome: () => void,
+): HomeTileAction | undefined {
+  const open = ((): (() => void) | undefined => {
+    switch (read) {
+      case "waiting-requests":
+        return sources.needsYou?.onOpenInbox;
+      case "working-threads":
+        return sources.workingNow.onOpenRunning;
+      case "pull-requests":
+      case "failing-checks":
+        return sources.pullRequests.onOpenAll;
+      case "recent-threads":
+        return sources.recentWork.onOpenList;
+      case "open-issues":
+      case "new-issues":
+        return sources.issues?.onOpenAll;
+      case "computers":
+        return sources.computers.onOpenAll;
+      case "automations":
+        return sources.automations?.onOpenAll;
+      case "plan-usage":
+      case "turns-by-hour":
+        return sources.onOpenUsage;
+      case "handovers":
+        return sources.handovers.client === undefined ? undefined : openOnHome;
+      case "activity":
+      case "local-servers":
+        return undefined;
+    }
+  })();
+  return open === undefined ? undefined : { label: "See all", onSelect: open };
+}
+
+/**
+ * What Octant's widget for a read is called while the board is open, where
+ * that follows the person's choice: This week names the board's timeframe,
+ * so its head reads "Today" once the person picks today. Known before the
+ * read answers, like See all.
+ */
+export function homeReadName(read: HomeWidgetRead, sources: HomeBoardSources): string | undefined {
+  if (read !== "activity") return undefined;
+  return activityRangeLabel((sources.activity?.choice ?? DEFAULT_HOME_ACTIVITY).sharedRange);
+}

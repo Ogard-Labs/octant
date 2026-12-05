@@ -20,6 +20,7 @@ import type { CanvasActionRuntime } from "./canvasActionRuntime";
 import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
+import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import "../styles/canvas.css";
@@ -53,6 +54,8 @@ export interface CanvasDocumentProps {
   readonly designRunRuntime?: DesignRunRuntime;
   /** Host-owned clip tickets for generated video blocks. */
   readonly videoRuntime?: CanvasVideoRuntime;
+  /** Host-owned opt-in map tile proxy; absent, maps draw offline only. */
+  readonly mapTileRuntime?: CanvasMapTileRuntime;
   /** Local-first document editing runtime for editable text/document blocks on head. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** True while an agent turn is actively revising this Canvas. */
@@ -120,6 +123,7 @@ export function CanvasDocument({
   designFontRuntime,
   designRunRuntime,
   videoRuntime,
+  mapTileRuntime,
   documentEditRuntime,
   agentEditing,
   inlineStudio = false,
@@ -171,6 +175,7 @@ export function CanvasDocument({
         {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
         {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
         {...(videoRuntime === undefined ? {} : { videoRuntime })}
+        {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
         {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
         {...(agentEditing === undefined ? {} : { agentEditing })}
         {...(inlineStudio ? { inlineStudio: true } : {})}
@@ -179,6 +184,7 @@ export function CanvasDocument({
         {...(onAttachElement === undefined ? {} : { onAttachElement })}
         {...(onQuickExport === undefined ? {} : { onQuickExport })}
         {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+        placement={placement}
         {...(comments === undefined || block.kind !== "table"
           ? {}
           : {

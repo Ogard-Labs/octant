@@ -76,6 +76,10 @@ describe("effective extension activation", () => {
     ["chat", "pull-request-guide-writer", [], false],
     ["work", "pull-request-guide-writer", [], false],
     ["code", "pull-request-guide-writer", [], true],
+    // Home is one board in every mode, and a widget is data the host draws.
+    ["chat", "home-widget", [], true],
+    ["work", "home-widget", [], true],
+    ["code", "home-widget", [], true],
   ] as const)(
     "maps %s %s mode safety from component kind and capabilities",
     (mode, kind, declaredCapabilities, expected) => {
@@ -104,6 +108,10 @@ describe("effective extension activation", () => {
     ["linux", "pull-request-guide-writer", false],
     ["win32", "pull-request-guide-writer", false],
     ["linux", "mcp-server", true],
+    // A widget runs no process, so every host may offer one.
+    ["darwin", "home-widget", true],
+    ["linux", "home-widget", true],
+    ["win32", "home-widget", true],
   ] as const)(
     "lets a %s host run a stored %s component only where it confines it or the person's driver runs labelled: %s",
     (platform, kind, expected) => {

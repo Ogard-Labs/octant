@@ -6,6 +6,7 @@ import { elapsedLabel } from "../lib/relativeTime";
 import { modeIcons } from "../shell/ModeSwitcher";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { PendingRequestAnswerResult, WaitingAskAnswer } from "./pendingRequests";
+import { NO_LONGER_WAITING, PendingRequestSlot } from "./PendingRequestSlot";
 import "./pendingRequestRow.css";
 
 export interface WaitingAskRowProps {
@@ -22,16 +23,43 @@ export interface WaitingAskRowProps {
     | undefined;
   /** Opens the ask's thread, where its own card shows and answers all of it. */
   readonly onOpenThread: (ask: WaitingAsk) => void;
+  /** Drawn in one 48px slot of a Home tile, as a waiting request's row is there. */
+  readonly presentation?: "slot";
+  /** The host no longer lists this ask; a slot keeps the row and offers no answer. */
+  readonly settled?: boolean;
 }
 
 export const OFFER_RESTART_NOTICE = "A waiting offer ended when Octant restarted.";
 
-/** The words of the two plain answers, as each ask's own card names them. */
+/**
+ * The words of the two plain answers, as each ask's own card names them, and
+ * what a slot's line says once one is given here.
+ */
 const ANSWER_LABELS: Readonly<
-  Partial<Record<WaitingAsk["kind"], { readonly approve: string; readonly decline: string }>>
+  Partial<
+    Record<
+      WaitingAsk["kind"],
+      {
+        readonly approve: string;
+        readonly decline: string;
+        readonly approved: string;
+        readonly declined: string;
+      }
+    >
+  >
 > = {
-  "tool-approval": { approve: "Approve", decline: "Deny" },
-  "memory-proposal": { approve: "Confirm", decline: "Decline" },
+  "tool-approval": {
+    approve: "Approve",
+    decline: "Deny",
+    approved: "Approved here",
+    declined: "Denied here",
+  },
+  "memory-proposal": {
+    approve: "Confirm",
+    decline: "Decline",
+    approved: "Confirmed here",
+    declined: "Declined here",
+  },
 };
 
 /**
@@ -48,6 +76,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
   const agentName = useAgentThreadName(ask.threadId);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [answered, setAnswered] = useState<WaitingAskAnswer | undefined>(undefined);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -68,7 +97,10 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
       if (!mounted.current) return;
       // An answered row stays disabled until the next read takes it away, so a
       // second click cannot answer it twice.
-      if (result.status === "answered") return;
+      if (result.status === "answered") {
+        setAnswered(choice);
+        return;
+      }
       setBusy(false);
       setNotice(result.message);
     } catch {
@@ -81,13 +113,49 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
   const threadLabel =
     agentName === undefined ? ask.threadTitle : `${agentName} · ${ask.threadTitle}`;
   const ModeIcon = modeIcons[ask.mode];
+  const groupLabel =
+    ask.kind === "tool-approval" || ask.kind === "browser-approval"
+      ? `${threadLabel} needs your approval`
+      : `${threadLabel} is waiting for you`;
+  if (props.presentation === "slot") {
+    const settledLine =
+      answered !== undefined && labels !== undefined
+        ? answered === "approve"
+          ? labels.approved
+          : labels.declined
+        : props.settled === true
+          ? NO_LONGER_WAITING
+          : undefined;
+    return (
+      <PendingRequestSlot
+        answers={
+          props.settled === true
+            ? []
+            : answerable
+              ? [
+                  { words: labels.decline, tone: "way-out", select: () => void answer("decline") },
+                  { words: labels.approve, tone: "proceed", select: () => void answer("approve") },
+                ]
+              : [{ words: "Answer…", tone: "way-out", select: () => props.onOpenThread(ask) }]
+        }
+        busy={busy}
+        kind={ask.kind}
+        label={groupLabel}
+        line={
+          notice ??
+          settledLine ??
+          [props.projectName, ask.text].filter((part) => part !== undefined).join(" · ")
+        }
+        lineIsStatus={notice !== undefined || settledLine !== undefined}
+        mark={<ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />}
+        onOpenThread={() => props.onOpenThread(ask)}
+        title={threadLabel}
+      />
+    );
+  }
   return (
     <div
-      aria-label={
-        ask.kind === "tool-approval" || ask.kind === "browser-approval"
-          ? `${threadLabel} needs your approval`
-          : `${threadLabel} is waiting for you`
-      }
+      aria-label={groupLabel}
       className="pending-request"
       data-embedded="false"
       data-kind={ask.kind}

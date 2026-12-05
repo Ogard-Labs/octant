@@ -376,6 +376,7 @@ describe("createCanvasAgentTools", () => {
 
   it.each([
     ["plan", "dependsOn"],
+    ["map", "markerIds"],
     ["sequence", "activations"],
     ["state", "initial and a final state"],
     ["er", "cardinality"],

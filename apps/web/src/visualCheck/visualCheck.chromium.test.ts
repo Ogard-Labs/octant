@@ -173,8 +173,8 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
     // list that outgrows it dies mid-shot as a closed browser, not a timeout.
     // The 74 pictures before the ground scenes took about 260 s on the CI
     // runner; at 232 pictures, half of them took 568 s and the other half ran
-    // out, so CI draws them in three shards. Add a shard, not time, when a
-    // shard nears it.
+    // out, and three shards of 228 took up to 428 s, so at 252 CI draws them
+    // in four shards. Add a shard, not time, when a shard nears it.
     const lifetime = setTimeout(stop, 600_000);
     const changed: string[] = [];
     const missing: string[] = [];
@@ -204,7 +204,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
         );
         const warmPage = await warm.newPage();
-        await warmPage.goto(`${origin}/visual-check.html?scene=home&scheme=dark`);
+        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`);
         await warmPage.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
         await verifyPairedDraftPurge(warmPage);
       } finally {

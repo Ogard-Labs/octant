@@ -1879,6 +1879,15 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                             ? {}
                             : { onOpen: props.onOpenCanvas })}
                           openLabel="Open Canvas"
+                          {...(messageQueue.client === undefined
+                            ? {}
+                            : {
+                                thread: {
+                                  mode: "chat",
+                                  threadId: String(thread.id),
+                                  queueClient: messageQueue.client,
+                                },
+                              })}
                         />
                       );
                     },
@@ -1898,6 +1907,15 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                               ? {}
                               : { onOpen: props.onOpenCanvas })}
                             openLabel="Open Canvas"
+                            {...(messageQueue.client === undefined
+                              ? {}
+                              : {
+                                  thread: {
+                                    mode: "chat",
+                                    threadId: String(thread.id),
+                                    queueClient: messageQueue.client,
+                                  },
+                                })}
                           />
                         )}
                         {imageClient === undefined ? null : (

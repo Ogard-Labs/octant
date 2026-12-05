@@ -38,7 +38,7 @@ export const RAIL_USAGE_LIMIT = 3;
  * provider can call every window exhausted when one ran out, so among spent
  * windows the fullest is the one that did.
  */
-function byRoom(a: ComposerLimitWindow, b: ComposerLimitWindow): number {
+export function byRoom(a: ComposerLimitWindow, b: ComposerLimitWindow): number {
   return Number(b.level === "spent") - Number(a.level === "spent") || a.percent - b.percent;
 }
 

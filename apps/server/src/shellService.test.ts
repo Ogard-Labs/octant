@@ -1767,6 +1767,48 @@ describe("ShellService", () => {
     );
   });
 
+  it("keeps the Home board when a paired device that predates it replaces the settings", () => {
+    const board = [
+      { id: "needs-you", size: "wide" },
+      { id: "usage", size: "small" },
+    ] as const;
+    const stored = decodeShellSettings({
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board },
+    });
+    const { persistence, append } = persistenceStub({
+      settings: { settings: stored, aggregateVersion: 1 as never },
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const deviceId = "00000000-0000-4000-8000-0000000002df";
+    const actor = { kind: "remote-device" as const, actorId: deviceId, deviceId } as never;
+    // A paired browser built before the board read the host's answer
+    // leniently, which dropped the board, and sends the rest back with the
+    // one choice it changed.
+    const fromOlderDevice = decodeShellSettings({
+      ...defaultShellSettings(),
+      threadReplyDetail: [{ mode: "code", threadId: "thread-1", level: "high" }],
+    });
+
+    expect(
+      service.replaceSettings({ settings: fromOlderDevice, expectedVersion: 1 as never, actor }),
+    ).toMatchObject({ kind: "settings-replaced", settings: { homeCards: { board } } });
+    expect(append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              settings: expect.objectContaining({
+                homeCards: expect.objectContaining({ board }),
+                threadReplyDetail: [{ mode: "code", threadId: "thread-1", level: "high" }],
+              }),
+            }),
+          }),
+        ],
+      }),
+    );
+  });
+
   it("replays pre-existing settings without the messaging and Browser wait limits to their defaults and persists updates from a local window", () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-shell-strict-limits-"));
     try {

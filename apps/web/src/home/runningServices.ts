@@ -1,8 +1,5 @@
 import type { LocalServerHealth, RunningService } from "@octant/contracts";
 
-/** More than a glance card holds; the rest are counted, not listed. */
-export const RUNNING_SERVICES_ROW_LIMIT = 5;
-
 /** The name a person knows the server by: its framework, else its runtime. */
 export function runningServiceName(service: RunningService): string {
   return service.framework ?? service.processName;

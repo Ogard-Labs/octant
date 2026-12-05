@@ -27,6 +27,7 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
+import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
@@ -38,6 +39,8 @@ import type { CodeController } from "../code/useCodeController";
 import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardGrouping";
 import { workerListingFor } from "../code/coordinatorWorkerListing";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
+import type { HomePageContainerProps, HomeThreadStart } from "./HomePageContainer";
+import type { HomeSources } from "./homeStart";
 import type { ShellActions } from "./shellActions";
 
 type ProjectController = ReturnType<typeof useProjectController>;
@@ -46,6 +49,8 @@ type ShellController = ReturnType<typeof useShellController>;
 export interface ReaderPagesContainerProps {
   readonly actions: Pick<
     ShellActions,
+    | "aimDraftAtThisComputer"
+    | "closeHome"
     | "closeWorkspaceReaders"
     | "completeChatThread"
     | "completeCodeThread"
@@ -58,6 +63,8 @@ export interface ReaderPagesContainerProps {
     | "openCodeThread"
     | "openDesignStudio"
     | "openDraftInActiveProject"
+    | "openDraftThread"
+    | "openInbox"
     | "openLinkedProjectPullRequestThread"
     | "openProjectPullRequestChat"
     | "openProject"
@@ -67,6 +74,7 @@ export interface ReaderPagesContainerProps {
     | "openSubagentRequest"
     | "openThreadBoard"
     | "openWorkThread"
+    | "resetNewTaskDraft"
     | "selectChatThread"
     | "startNewThreadDraft"
     | "selectCodeThread"
@@ -87,10 +95,15 @@ export interface ReaderPagesContainerProps {
     | "setCodeAgentDefaultBranchPush"
     | "setCodeIssueUpdates"
     | "setCodePullRequestsOpen"
+    | "setDraftError"
+    | "setDraftPendingMessage"
+    | "setDraftProjectSelection"
     | "setGithubIssuesOpen"
     | "setImageLibraryOpen"
     | "setInboxOpen"
     | "setLinearIssuesOpen"
+    | "setPendingCreateFrom"
+    | "setPendingDraftPrompt"
     | "setPendingIssue"
     | "setProjectsListOpen"
     | "setRailPlaceholder"
@@ -131,6 +144,18 @@ export interface ReaderPagesContainerProps {
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */
   readonly githubViewerLogin?: string;
   readonly githubIssuesReadAvailable: boolean;
+  /** Whether the person has the bundled GitHub plugin switched on; Home lists from it only then. */
+  readonly githubPluginEffective: boolean;
+  /** Home's page is open: what waits and what works, one board in every mode. */
+  readonly homeOpen: boolean;
+  /** What Home's reads read from and act through, handed over whole for the page to build them. */
+  readonly homeSources: HomeSources;
+  /** Open Linear issues nobody is assigned, for Home. */
+  readonly loadOpenLinearIssues: () => Promise<{
+    readonly rows: ReadonlyArray<HomeLinearIssueRow>;
+  }>;
+  /** Whether the person has the bundled Linear plugin switched on. */
+  readonly linearPluginEffective: boolean;
   readonly hostBridge?: OctantHostBridge;
   readonly imageLibraryOpen: boolean;
   readonly imageProfiles: WorkspaceRailLayersProps["imageProfiles"];
@@ -212,7 +237,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     githubClient,
     githubIssuesOpen,
     githubIssuesReadAvailable,
+    githubPluginEffective,
     githubViewerLogin,
+    homeOpen,
+    homeSources,
+    loadOpenLinearIssues,
+    linearPluginEffective,
     imageLibraryOpen,
     imageProfiles,
     inboxAttentionItems,
@@ -510,6 +540,93 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   // The pull-request destination reads a pull request beside its list. It is
   // the dock review's loader and commands on a query the page itself holds, so
   // nothing here widens what a pull request lets the person do.
+  const homeCodeProjects = useMemo(
+    () =>
+      allProjects.filter(
+        (project): project is Extract<typeof project, { readonly type: "code" }> =>
+          project.type === "code" &&
+          project.lifecycle === "active" &&
+          availabilityByProject.get(project.id)?.status !== "unavailable",
+      ),
+    [allProjects, availabilityByProject],
+  );
+  const homePage = useMemo((): HomePageContainerProps | undefined => {
+    if (!homeOpen) return undefined;
+    // A row hands its work to a clean New thread draft, as Start a fix does:
+    // the issue to attach, or the words with their Create from and Project.
+    // Nothing is sent; the person reads it over and sends it.
+    const startThread = (start: HomeThreadStart) => {
+      actions.aimDraftAtThisComputer();
+      // A pull request's review carries no Create from: one left from an
+      // earlier pick sent the review off with an unrelated issue attached.
+      actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
+      actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
+      if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
+      const projectId = start.kind === "prompt" ? start.projectId : undefined;
+      if (projectId === undefined) {
+        actions.openDraftInActiveProject("code");
+        return;
+      }
+      actions.closeWorkspaceReaders();
+      actions.setDraftError(undefined);
+      actions.setDraftPendingMessage(undefined);
+      actions.resetNewTaskDraft("code");
+      actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+      void actions.openDraftThread("code", projectId);
+    };
+    return {
+      sources: homeSources,
+      coordinatorTitles: workerCoordinatorTitles,
+      // Home is one board in every mode, so its issue rows read in Work too.
+      rows: {
+        ...(githubPluginEffective ? { githubClient } : {}),
+        ...(linearPluginEffective ? { loadOpenLinearIssues } : {}),
+        codeProjects: homeCodeProjects,
+        onOpenThread: (target) => {
+          const thread = codeThreads?.find(
+            (candidate) => String(candidate.id) === String(target.threadId),
+          );
+          // Home covers the workspace, and the thread opened under it
+          // was never seen: the click seemed to do nothing.
+          actions.closeWorkspaceReaders();
+          void actions.openCodeThread(
+            target.threadId,
+            thread?.title ?? "Code thread",
+            undefined,
+            target.projectId,
+          );
+        },
+        // See all opens the list the rows came from: with GitHub off, Linear's
+        // rows went to the GitHub Issues page, which cannot show them.
+        onOpenIssues: githubPluginEffective
+          ? () => {
+              actions.closeWorkspaceReaders();
+              actions.setGithubIssuesOpen(true);
+            }
+          : linearIssuesRead
+            ? () => {
+                actions.closeWorkspaceReaders();
+                actions.setLinearIssuesOpen(true);
+              }
+            : undefined,
+      },
+      onStartThread: startThread,
+      onClose: actions.closeHome,
+    };
+  }, [
+    actions,
+    codeThreads,
+    githubClient,
+    githubPluginEffective,
+    homeCodeProjects,
+    homeOpen,
+    homeSources,
+    linearIssuesRead,
+    linearPluginEffective,
+    loadOpenLinearIssues,
+    workerCoordinatorTitles,
+  ]);
+
   const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
     const query = {
       projectId: row.projectId,
@@ -585,6 +702,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ) : null}
       <WorkspaceRailLayers
         {...(railPlaceholder === undefined ? {} : { railPlaceholder })}
+        {...(homePage === undefined ? {} : { homePage })}
         onDismissRailPlaceholder={() => actions.setRailPlaceholder(undefined)}
         inboxOpen={inboxOpen}
         {...(todosPage === undefined ? {} : { todosPage })}
@@ -663,6 +781,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onCloseGithubIssues={() => actions.setGithubIssuesOpen(false)}
         onStartThreadFromIssue={(issue) => {
+          actions.aimDraftAtThisComputer();
           actions.setPendingIssue(issue);
           actions.setGithubIssuesOpen(false);
           actions.openDraftInActiveProject("code");

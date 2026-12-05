@@ -27,13 +27,6 @@
   background: var(--octant-app-background);
 }
 
-.chat-welcome__suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
 .chat-workspace__load-state {
   display: grid;
   width: min(100% - 40px, 420px);
@@ -941,10 +934,6 @@
 }
 
 @media (max-width: 680px) {
-  .chat-welcome__suggestions {
-    gap: var(--oct-space-1);
-  }
-
   .thread-work-shelf {
     padding-inline: 16px;
   }

@@ -103,6 +103,23 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .image { margin: 0 0 1rem; }
 .image img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
 .image figcaption { margin-top: 0.4rem; color: var(--muted); }
+.map-figure { margin: 0 0 1rem; }
+.map-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.map-grid-line { stroke: var(--line); stroke-width: 1; }
+.map-grid-label { fill: var(--muted); font-size: 10px; }
+.map-route { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.map-route-success { stroke: var(--diff-add); }
+.map-route-danger { stroke: var(--diff-remove); }
+.map-route-neutral { stroke: var(--muted); }
+.map-pin { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.map-pin-success { fill: var(--diff-add); }
+.map-pin-danger { fill: var(--diff-remove); }
+.map-pin-neutral { fill: var(--muted); }
+.map-pin-badge { fill: var(--bg); font-size: 10px; font-weight: 600; text-anchor: middle; }
+.map-pin-label { fill: var(--fg); font-size: 11px; font-weight: 500; }
+.map-scale-bg { fill: var(--bg); opacity: 0.9; }
+.map-scale-line { stroke: var(--fg); stroke-width: 1.5; }
+.map-scale-label { fill: var(--fg); font-size: 10px; }
 .design-frame { display: block; width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .design-frame-card { margin: 0 0 1rem; }
 .design-frame-card figcaption { color: var(--muted); font-size: 0.875rem; margin-bottom: 0.35rem; }

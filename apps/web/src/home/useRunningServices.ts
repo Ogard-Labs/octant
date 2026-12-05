@@ -42,6 +42,8 @@ export interface RunningServicesController {
 export function useRunningServices(options: {
   readonly client: LocalServerClient | undefined;
   readonly refreshIntervalMs?: number;
+  /** Counts the page's Refreshes: each one reads now, keeping the last answer until it lands. */
+  readonly refresh?: number;
 }): RunningServicesController {
   const { client } = options;
   const [status, setStatus] = useState<RunningServicesStatus>("loading");
@@ -97,7 +99,7 @@ export function useRunningServices(options: {
       options.refreshIntervalMs ?? LOCAL_SERVERS_REFRESH_INTERVAL_MS,
       { runImmediately: true },
     );
-  }, [client, options.refreshIntervalMs]);
+  }, [client, options.refreshIntervalMs, options.refresh]);
 
   const open = useCallback(
     async (service: RunningService): Promise<LocalServerOpenTarget | undefined> => {

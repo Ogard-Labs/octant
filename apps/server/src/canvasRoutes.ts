@@ -117,6 +117,8 @@ import type {
   CanvasDesignFontResolutionTarget,
   CanvasFontCatalogService,
 } from "./canvas/canvasFontCatalogService";
+import type { CanvasMapTileService } from "./canvas/canvasMapTileService";
+import { parseCanvasMapTileCoords } from "@octant/domain/canvas-map-tile-policy";
 import type { CanvasService } from "./canvas/canvasService";
 import type { CanvasChoiceAnswerService } from "./canvas/canvasChoiceAnswerService";
 import type { CanvasCommentService } from "./canvas/canvasCommentService";
@@ -195,6 +197,8 @@ export interface CanvasRouteDependencies {
   readonly canvasPublicShareService?: CanvasPublicShareService;
   /** Host-side Google Fonts catalog, download cache, and Project woff2 resolution. */
   readonly canvasFontCatalog?: CanvasFontCatalogService;
+  /** Host-controlled opt-in OpenStreetMap tile proxy for Canvas `map` blocks. */
+  readonly canvasMapTileService?: CanvasMapTileService;
   readonly resolveDesignFonts?: (
     block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
@@ -417,6 +421,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "thread-reference-cards" &&
       route !== "network-access" &&
       route !== "network-access/renew" &&
+      route !== "map-tile" &&
       !route.startsWith(NETWORK_PROXY_ROUTE_PREFIX)
     ) {
       return undefined;
@@ -605,6 +610,83 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         }
         const outcome = await dependencies.canvasFontCatalog.downloadGoogleFont(parsed);
         return jsonResponse(decodeCanvasDesignFontDownloadOutcome(outcome), 200, origin);
+      }
+
+      if (route === "map-tile" && request.method === "GET") {
+        if (!principalActsAsHostPerson(principal)) {
+          return failureResponse("Map tiles require host-person access.", 403, origin);
+        }
+        if (dependencies.canvasMapTileService === undefined) {
+          return failureResponse("Map tiles are unavailable on this host.", 404, origin);
+        }
+        const keys = [...url.searchParams.keys()];
+        const uniqueKeys = new Set(keys);
+        if (
+          uniqueKeys.size !== 4 ||
+          keys.length !== 4 ||
+          !url.searchParams.has("canvasId") ||
+          !url.searchParams.has("z") ||
+          !url.searchParams.has("x") ||
+          !url.searchParams.has("y")
+        ) {
+          return failureResponse("Canvas map tile request is invalid.", 400, origin);
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+        } catch {
+          return failureResponse("Canvas ID is invalid.", 400, origin);
+        }
+        const coords = parseCanvasMapTileCoords({
+          z: url.searchParams.get("z"),
+          x: url.searchParams.get("x"),
+          y: url.searchParams.get("y"),
+        });
+        if (coords.status === "invalid") {
+          return failureResponse(coords.reason, 400, origin);
+        }
+        const canvasOutcome = await resolveCanvasGet(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          canvasId,
+        );
+        if (canvasOutcome.kind === "unauthorized") {
+          return failureResponse(
+            "Canvas map tiles are not authorized in this workspace.",
+            403,
+            origin,
+          );
+        }
+        if (canvasOutcome.kind !== "ready") {
+          return failureResponse("Canvas could not be found.", 404, origin);
+        }
+        if (!canvasOutcome.version.definition.blocks.some((block) => block.kind === "map")) {
+          return failureResponse("This Canvas does not contain a map block.", 400, origin);
+        }
+        const tile = await dependencies.canvasMapTileService.fetchTile({
+          z: coords.z,
+          x: coords.x,
+          y: coords.y,
+        });
+        if (tile.status === "refused") {
+          const status =
+            tile.reason === "rate-limited" || tile.reason === "too-many-at-once"
+              ? 429
+              : tile.reason === "invalid-coords"
+                ? 400
+                : 502;
+          return failureResponse(tile.message, status, origin);
+        }
+        return new Response(tile.bytes, {
+          status: 200,
+          headers: {
+            "content-type": tile.mediaType,
+            "x-content-type-options": "nosniff",
+            "cache-control": "private, max-age=86400",
+            "content-security-policy": "sandbox; default-src 'none'",
+            ...corsHeaders(origin),
+          },
+        });
       }
 
       if (route === "design-run" && request.method === "POST") {

@@ -10,9 +10,10 @@ import {
   searchSpecExampleBlock,
 } from "./canvasDesignExamples";
 import { launchGanttExample } from "./canvasLayoutExamples";
+import { kyotoRouteMapExample } from "./canvasMapExamples";
 import { mathExampleBlocks } from "./canvasMathExamples";
 import { settingsScreenExampleBlock } from "./canvasMockupExamples";
-import { canvasInlineRefusal } from "./canvasPresentationPolicy";
+import { canvasInlineRefusal, isCompactInlineChoice } from "./canvasPresentationPolicy";
 
 const board = decodeCanvasBlock({
   blockId: "architecture",
@@ -75,27 +76,59 @@ describe("canvasInlineRefusal", () => {
     }
   });
 
-  it("keeps a plan and a mockup in the sidebar, even beside blocks the thread could draw", () => {
+  it("admits a map, a read-only plan summary, and a compact choice block in the thread", () => {
     const plan = decodeCanvasBlock(launchGanttExample);
-    expect(canvasInlineRefusal([table, plan])).toContain("plan block");
-    expect(canvasInlineRefusal([board, settingsScreenExampleBlock()])).toContain("mockup block");
-  });
-
-  it("keeps a choice in the sidebar, where its answer can be sent to the thread", () => {
-    const choice = decodeCanvasBlock({
+    const compactChoice = decodeCanvasBlock({
       blockId: "pick",
       schemaVersion: 27,
       kind: "choice",
-      prompt: "Which rollout?",
+      prompt: "Next step for the itinerary?",
       questions: [
         {
-          id: "rollout",
-          prompt: "Rollout",
+          id: "next-step",
+          prompt: "Adjust the route",
           selection: "single",
-          options: [{ id: "staged", label: "Staged" }],
+          options: [
+            { id: "tea", label: "Add a tea ceremony" },
+            { id: "nara", label: "Swap Kinkaku-ji for Nara" },
+            { id: "book", label: "Book the route", recommended: true },
+          ],
         },
       ],
     });
-    expect(canvasInlineRefusal([table, choice])).toContain("choice block");
+    expect(canvasInlineRefusal([kyotoRouteMapExample(), plan, compactChoice])).toBeUndefined();
+    expect(
+      isCompactInlineChoice(compactChoice as Extract<typeof compactChoice, { kind: "choice" }>),
+    ).toBe(true);
+  });
+
+  it("keeps a mockup in the sidebar, even beside blocks the thread could draw", () => {
+    expect(canvasInlineRefusal([board, settingsScreenExampleBlock()])).toContain("mockup block");
+  });
+
+  it("keeps a sectioned or long choice decision form in the sidebar", () => {
+    const makeQuestion = (id: string) => ({
+      id,
+      prompt: `Decision ${id}`,
+      selection: "single" as const,
+      options: [{ id: "yes", label: "Yes" }],
+    });
+    const sectioned = decodeCanvasBlock({
+      blockId: "form-sectioned",
+      schemaVersion: 29,
+      kind: "choice",
+      prompt: "Release checklist",
+      questions: [makeQuestion("q1")],
+      sections: [{ id: "s1", title: "Scope", questionIds: ["q1"] }],
+    });
+    const fiveQuestions = decodeCanvasBlock({
+      blockId: "form-long",
+      schemaVersion: 27,
+      kind: "choice",
+      prompt: "Five decisions",
+      questions: ["q1", "q2", "q3", "q4", "q5"].map(makeQuestion),
+    });
+    expect(canvasInlineRefusal([table, sectioned])).toContain("choice block");
+    expect(canvasInlineRefusal([table, fiveQuestions])).toContain("choice block");
   });
 });

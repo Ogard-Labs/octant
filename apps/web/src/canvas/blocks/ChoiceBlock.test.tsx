@@ -116,6 +116,94 @@ describe("ChoiceBlock", () => {
     expect(screen.getByText("This is a shared copy.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  it("renders a single-question compact inline choice as a quick-reply bar that sends only on explicit Send", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => ({ status: "sent" as const }));
+    const quickChoice = decodeCanvasBlock({
+      blockId: "next-step",
+      schemaVersion: 27,
+      kind: "choice",
+      prompt: "Adjust the route?",
+      questions: [
+        {
+          id: "adjust",
+          prompt: "Adjust the route?",
+          selection: "single",
+          options: [
+            { id: "tea", label: "Add a tea ceremony", recommended: true },
+            { id: "nara", label: "Swap Kinkaku-ji for Nara" },
+          ],
+        },
+      ],
+    }) as CanvasChoiceBlock;
+
+    render(
+      <ChoiceBlock
+        block={quickChoice}
+        placement="thread"
+        runtime={{ kind: "can-send", threadLabel: "the Chat thread", onSend }}
+      />,
+    );
+
+    expect(screen.getByTestId("canvas-choice-quick-reply")).toHaveAttribute(
+      "data-layout",
+      "quick-reply",
+    );
+    const send = screen.getByTestId("canvas-choice-send");
+    expect(send).toBeDisabled();
+
+    // Toggling an option pill updates local draft without sending.
+    const teaPill = screen.getByTestId("canvas-choice-option-tea");
+    await user.click(teaPill);
+    expect(teaPill).toHaveAttribute("aria-pressed", "true");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(send).toBeEnabled();
+
+    // Switching to Other… reveals the written-answer input and requires non-empty text.
+    await user.click(screen.getByTestId("canvas-choice-other"));
+    expect(send).toBeDisabled();
+    await user.type(screen.getByTestId("canvas-choice-custom-input"), "Add Uji tea house");
+    expect(send).toBeEnabled();
+
+    await user.click(send);
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend).toHaveBeenCalledWith(quickChoice, {
+      version: 1,
+      answers: [{ questionId: "adjust", selectedOptionIds: [], customAnswer: "Add Uji tea house" }],
+    });
+    expect(await screen.findByTestId("canvas-choice-sent")).toHaveTextContent("Add Uji tea house");
+  });
+
+  it("keeps a sectioned decision form read-only if viewed inside a thread placement", () => {
+    const onSend = vi.fn(async () => ({ status: "sent" as const }));
+    const sectioned = decodeCanvasBlock({
+      blockId: "long-form",
+      schemaVersion: 29,
+      kind: "choice",
+      prompt: "Architecture decisions",
+      questions: [
+        {
+          id: "q1",
+          prompt: "Storage engine",
+          selection: "single",
+          options: [{ id: "sqlite", label: "SQLite" }],
+        },
+      ],
+      sections: [{ id: "sec-1", title: "Data", questionIds: ["q1"] }],
+    }) as CanvasChoiceBlock;
+
+    render(
+      <ChoiceBlock
+        block={sectioned}
+        placement="thread"
+        runtime={{ kind: "can-send", threadLabel: "the Code thread", onSend }}
+      />,
+    );
+
+    expect(screen.getByText(CANVAS_CHOICE_DEFAULT_READ_ONLY_REASON)).toBeInTheDocument();
+    expect(screen.queryByTestId("canvas-choice-send")).not.toBeInTheDocument();
+  });
 });
 
 describe("canvasChoiceMessage", () => {

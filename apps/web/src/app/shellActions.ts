@@ -38,6 +38,7 @@ import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { ThreadRestRow } from "./threadRestRowActions";
+import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
@@ -103,6 +104,11 @@ export type ShellActions = {
     program?: "provider",
   ) => Promise<CodeTerminalId | undefined>;
   readonly addZenTerminal: (sourceContext: ZenSourceContext) => Promise<void>;
+  /**
+   * Points the next New thread at this computer, for a row that hands it this
+   * computer's work (an issue, a fix, a review).
+   */
+  readonly aimDraftAtThisComputer: () => void;
   readonly archiveCodeThread: CodeController["archiveThread"];
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
@@ -113,6 +119,8 @@ export type ShellActions = {
   readonly closeDock: () => void;
   readonly closeDockTab: (tabId: string) => void;
   readonly closePane: ShellController["closePane"];
+  /** Back from Home, with focus back where it was in the workspace. */
+  readonly closeHome: () => void;
   readonly closeWorkspaceReaders: () => void;
   readonly commitSplitResize: ShellController["commitSplitResize"];
   readonly completeChatThread: ChatController["completeThread"];
@@ -202,7 +210,7 @@ export type ShellActions = {
   readonly openDraftThread: ShellController["openDraftThread"];
   readonly openGithubIssues: () => void;
   readonly openImageLibrary: () => void;
-  /** Puts the active pane back on its mode's start screen. */
+  /** Opens Home's page over the workspace, the same board in every mode. */
   readonly openHome: () => void;
   readonly openInbox: () => void;
   readonly openTodos: () => void;
@@ -349,6 +357,8 @@ export type ShellActions = {
   readonly setPendingDraftBranch: Dispatch<SetStateAction<string | undefined>>;
   readonly setPendingDraftPrompt: Dispatch<SetStateAction<string | undefined>>;
   readonly setPendingIssue: Dispatch<SetStateAction<RepositoryIssueRow | undefined>>;
+  /** A Create from that Home handed to New thread with its words: a Linear issue. */
+  readonly setPendingCreateFrom: Dispatch<SetStateAction<NewTaskCreateFromSelection | undefined>>;
   readonly setPendingUsageFilter: Dispatch<SetStateAction<UsageQueryFilter | undefined>>;
   readonly setPreviewBottomPanelHeight: Dispatch<SetStateAction<number | undefined>>;
   readonly setPreviewContextWidth: Dispatch<SetStateAction<number | undefined>>;

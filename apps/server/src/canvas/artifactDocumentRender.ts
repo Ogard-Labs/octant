@@ -59,6 +59,7 @@ import {
 } from "@octant/domain/canvas-mockup-outline";
 import { layoutCanvasDiagram } from "@octant/domain/canvas-diagram-layout";
 import { layoutCanvasPlanGantt } from "@octant/domain/canvas-plan-gantt-layout";
+import { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
 import type { DesignFrameThemeValues } from "@octant/domain";
@@ -76,6 +77,7 @@ import {
   drawCanvasExportBarList,
   drawCanvasExportEr,
   drawCanvasExportHeatmap,
+  drawCanvasExportMap,
   drawCanvasExportMindmap,
   drawCanvasExportSequence,
   drawCanvasExportState,
@@ -1090,6 +1092,44 @@ function piecesFor(
       return comparisonMatrixPieces(block);
     case "math":
       return mathPieces(block);
+    case "map": {
+      const mapLayout = layoutCanvasMap(block, { width: 600, height: block.height ?? 320 });
+      const headerPieces: Piece[] = [];
+      if (block.title !== undefined) {
+        headerPieces.push({ kind: "heading", level: 2, text: reading(block.title) });
+      }
+      if (block.subtitle !== undefined) {
+        headerPieces.push({ kind: "paragraph", text: reading(block.subtitle) });
+      }
+      const dataPieces: Piece[] = [
+        {
+          kind: "table",
+          headers: ["#", "Stop", "Category", "Coordinates", "Note"],
+          rows: mapLayout.orderedStops.map((marker) => [
+            marker.order === undefined ? "" : String(marker.order),
+            reading(marker.label),
+            marker.category === undefined ? "" : reading(marker.category),
+            formatMapCoordinate(marker.lat, marker.lng),
+            marker.note === undefined ? "" : reading(marker.note),
+          ]),
+        },
+      ];
+      if (mapLayout.routes.length > 0) {
+        dataPieces.push({
+          kind: "table",
+          headers: ["Route", "Distance", "Duration", "Points"],
+          rows: mapLayout.routes.map((route) => [
+            route.label === undefined ? route.routeId : reading(route.label),
+            route.distanceLabel === undefined
+              ? `${route.computedDistanceKm.toFixed(1)} km`
+              : reading(route.distanceLabel),
+            route.durationLabel === undefined ? "" : reading(route.durationLabel),
+            String(route.coordinates.length),
+          ]),
+        });
+      }
+      return [...headerPieces, ...pictured(drawCanvasExportMap(block, reading), dataPieces)];
+    }
     case "plan": {
       const phases = new Map(
         block.phases.map((phase) => [String(phase.phaseId), reading(phase.title)]),

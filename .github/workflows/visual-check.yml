@@ -62,11 +62,13 @@ jobs:
           echo "draw=${draw}" >> "$GITHUB_OUTPUT"
           echo "Draw the key screens: ${draw}"
   visual:
-    # The pictures are drawn in three parts at once; the "Visual check" job
-    # below reports them as the one required check. Two halves of 232
-    # pictures took 568 s and ran out of the check's 600 s lifetime, which
-    # bounds a hung run and so is not the limit to raise.
-    name: Visual check (${{ matrix.shard }}/3)
+    # The pictures are drawn in four parts at once; the "Visual check" job
+    # below reports them as the one required check. Each part has to finish
+    # inside the check's 600 s lifetime, which bounds a hung run and so is not
+    # the limit to raise. Two halves of 232 pictures ran out of it, and three
+    # parts of 228 took up to 428 s, so 252 pictures would have put a third
+    # near 80% of it.
+    name: Visual check (${{ matrix.shard }}/4)
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.draw == 'true'
     runs-on: ubuntu-24.04
@@ -74,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       INTENDED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'design change') }}
     steps:
@@ -106,7 +108,7 @@ jobs:
           CI: "true"
           OCTANT_VISUAL_CHECK: "1"
           OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/visual-check
-          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/3
+          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/4
         run: |
           # Set only when writing: an empty value is still "set" to some readers.
           if [ "$INTENDED" = "true" ]; then export OCTANT_VISUAL_UPDATE=1; fi

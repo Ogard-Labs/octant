@@ -577,6 +577,55 @@ describe("shell bootstrap contracts", () => {
     ).toThrow();
   });
 
+  it("decodes a store written before the board to no board, and a null board as the default board", () => {
+    expect(decodeShellSettings(settings).homeCards.board).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, homeCards: { order: [], visibility: [], board: null } })
+        .homeCards.board,
+    ).toBeNull();
+  });
+
+  it("keeps a board's order and sizes through a round trip, including a plugin's widget and an id of a form no widget uses yet", () => {
+    const board = [
+      { id: "needs-you", size: "wide" },
+      { id: "working-now", size: "small" },
+      { id: "plugin:00000000-0000-4000-8000-000000000081:standup-notes", size: "large" },
+      { id: "mine:7f3c2a90-5b1e-4d2a-9c8e-0a1b2c3d4e5f", size: "small" },
+    ];
+    const decoded = decodeShellSettings({
+      ...settings,
+      homeCards: { order: [], visibility: [], board },
+    });
+    expect(decoded.homeCards.board).toEqual(board);
+    expect(decodeShellSettings(JSON.parse(JSON.stringify(decoded))).homeCards.board).toEqual(board);
+    // An empty board is the person's own choice, not the default board.
+    expect(
+      decodeShellSettings({ ...settings, homeCards: { order: [], visibility: [], board: [] } })
+        .homeCards.board,
+    ).toEqual([]);
+  });
+
+  it("refuses a board that places one widget twice, names an unknown size, holds more than 32 tiles, misnames an id or carries an unknown field", () => {
+    const decodeBoard = (board: unknown) =>
+      decodeShellSettings({ ...settings, homeCards: { order: [], visibility: [], board } })
+        .homeCards.board;
+    const tiles = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `widget-${index}`, size: "small" }));
+    expect(decodeBoard(tiles(32))).toHaveLength(32);
+    expect(() => decodeBoard(tiles(33))).toThrow();
+    expect(() =>
+      decodeBoard([
+        { id: "usage", size: "small" },
+        { id: "usage", size: "wide" },
+      ]),
+    ).toThrow();
+    expect(() => decodeBoard([{ id: "usage", size: "huge" }])).toThrow();
+    for (const id of ["Needs You", "plugin::standup", "a:b:c:d", ":usage", `w${"x".repeat(128)}`]) {
+      expect(() => decodeBoard([{ id, size: "small" }])).toThrow();
+    }
+    expect(() => decodeBoard([{ id: "usage", size: "small", column: 2 }])).toThrow();
+  });
+
   it("preserves an explicit choice to wait for finished replies", () => {
     expect(decodeShellSettings({ ...settings, streamReplies: false }).streamReplies).toBe(false);
     expect(decodeShellSettings(settings).streamReplies).toBeUndefined();

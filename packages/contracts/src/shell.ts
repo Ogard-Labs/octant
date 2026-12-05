@@ -27,6 +27,7 @@ import {
 } from "./browserCapture";
 import { StoredBrowserProfile } from "./browserProfiles";
 import { HomeActivityCustomization } from "./codeHomeActivity";
+import { HomeWidgetId, HomeWidgetSize } from "./homeWidgets";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
@@ -331,6 +332,29 @@ export type HomeCardPreference = typeof HomeCardPreference.Type;
 /** More than any registry will hold; keeps a hostile or corrupt store bounded. */
 export const MAX_HOME_CARDS = 32;
 
+/** One tile on the Home board: which widget, at which size. */
+export const HomeWidgetPlacement = Schema.Struct({ id: HomeWidgetId, size: HomeWidgetSize });
+export type HomeWidgetPlacement = typeof HomeWidgetPlacement.Type;
+
+/**
+ * The person's Home board: each widget once, in reading order, at its size.
+ * It holds no coordinates, so the same board packs at four, two and one
+ * columns from order and size alone.
+ *
+ * The cap of {@link MAX_HOME_CARDS} tiles is fixed for this wire version, like
+ * the sizes and the id's segments: a client refuses the whole settings answer
+ * when a known field is out of range, so a longer board written by a later
+ * client would leave every earlier one without its settings. A larger board
+ * needs a new field.
+ */
+export const HomeBoardPlacements = Schema.Array(HomeWidgetPlacement).check(
+  Schema.isMaxLength(MAX_HOME_CARDS),
+  Schema.makeFilter(
+    (placements) => new Set(placements.map((placement) => placement.id)).size === placements.length,
+  ),
+);
+export type HomeBoardPlacements = typeof HomeBoardPlacements.Type;
+
 /**
  * How the person reordered and switched the start-screen cards. `order` lists
  * cards in the requested order; cards it does not name follow in the
@@ -350,6 +374,14 @@ export const HomeCardCustomization = Schema.Struct({
    * `activity-runs` inside `order`/`visibility` like any other card.
    */
   activity: Schema.optional(HomeActivityCustomization),
+  /**
+   * The Home board the person arranged. Absent in a stored document is the
+   * default board, derived without rewriting the record; absent in a
+   * replacement keeps what is stored, since a client built before the board
+   * writes the document without it. `null` is the default board, explicitly,
+   * and is what Reset writes; `[]` is an empty board the person chose.
+   */
+  board: Schema.optional(Schema.NullOr(HomeBoardPlacements)),
 }).check(
   Schema.makeFilter(
     (customization) =>
@@ -1490,8 +1522,9 @@ export const ShellSettings = Schema.Struct({
    */
   showThreadStats: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /**
-   * Which start-screen cards show and in what order, per device. A store
-   * persisted before the cards shipped decodes to the registry's own defaults.
+   * Which start-screen cards show and in what order, per host, shared by its
+   * windows and paired browsers. A store persisted before the cards shipped
+   * decodes to the registry's own defaults.
    */
   homeCards: HomeCardCustomization.pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => ({ order: [], visibility: [] }))),

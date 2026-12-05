@@ -2298,22 +2298,17 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   transform: translateX(-100%);
   animation: oct-sheen 1.4s ease-in-out infinite;
 }
-.skeleton-text {
-  height: 12px;
-  margin-block: var(--oct-space-1);
-}
-.skeleton-title {
-  height: 22px;
-  border-radius: var(--oct-radius-sm);
+/* A still bar, for New thread's outline while its code loads: the place where
+   the question and the composer stand is meant to hold still, and the sheen ran
+   across it for as long as the code loaded. Home's placeholders keep the sheen,
+   so a tile that waits shows it is loading (maintainer request, 2026-12-05). */
+.skeleton--still::after {
+  content: none;
 }
 .skeleton-circle {
   border-radius: var(--oct-radius-pill);
   width: var(--oct-avatar-md);
   height: var(--oct-avatar-md);
-}
-.skeleton-block {
-  height: 96px;
-  border-radius: var(--oct-radius-md);
 }
 @keyframes oct-sheen {
   to {
@@ -5276,10 +5271,15 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   top: calc(100% + var(--oct-space-1));
   bottom: auto;
 }
+/* The surface's blur makes it a layer of its own, so the typeahead's z-index
+   counts only inside it; the row under the box comes later and painted
+   through a typeahead opened below (New thread's project and model over the
+   menu's first rows). Raised, the open box covers that row. */
 .thread-composer__surface:has(
   > :is(.thread-mention__typeahead, .chat-composer__command-typeahead)
 ) {
   position: relative;
+  z-index: 1;
 }
 /* The start screen's cards come after the composer and would paint over its
    open typeahead. */

@@ -25,17 +25,17 @@ const starterIdeas = [
 ] as const;
 
 /**
- * Chat's starter ideas, shown before its first thread on Chat home and on a
- * new chat alike. They once stood on home only, so pressing New chat took
- * them away and moved the list under them (seen 2026-11-16). Choosing one
- * fills the composer and sends nothing.
+ * Chat's starter ideas, on Chat's start and on every new chat, whether or not
+ * Chat has threads yet. They once stood on home only, and later only until a
+ * first thread existed, so the row came and went under the composer (seen
+ * 2026-11-16). Choosing one fills the composer and sends nothing.
  */
 export function ChatStarterIdeas(props: {
   readonly disabled: boolean;
   readonly onChoose: (prompt: string) => void;
 }) {
   return (
-    <div aria-label="Starter ideas" className="chat-welcome__suggestions" role="group">
+    <div aria-label="Starter ideas" className="start-suggestions" role="group">
       {starterIdeas.map((idea) => {
         const Icon = idea.icon;
         return (

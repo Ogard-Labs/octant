@@ -78,7 +78,7 @@ interface Ground {
    * a thread with the Environment section open beside it.
    */
   readonly column: "start" | "page" | "thread";
-  /** The start screen also shows its list and a grid card under the composer. */
+  /** The column shows Home's board of tiles in place of New thread. */
   readonly cards?: boolean;
   /** A thread's Environment section is open beside it. */
   readonly environment?: boolean;
@@ -288,9 +288,9 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
     modelPicker: true,
   },
-  // A start screen's cards under Glass: the frosted fill at each level's coat,
-  // over the field of characters, over a photo at the thinnest coat, and with
-  // no ground.
+  // Home's tiles under Glass: the ordinary card colour and hairline, flat on
+  // the sheet, over the field of characters, over a photo at the thinnest
+  // coat, and with no ground.
   {
     id: "cards-ground-characters-strong",
     background: { kind: "characters", ...welcome },
@@ -614,8 +614,10 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
         ground,
         resolvedGround(ground, window.matchMedia("(prefers-reduced-motion: reduce)").matches),
       );
-      // The grid card reads its rows after the first frames.
-      if (ground.cards === true) await drawn(".ci-failures-card__row");
+      // The tiles read their rows after the first frames.
+      if (ground.cards === true) {
+        await drawn('.home-tile[data-widget="ci-failures"][data-state="ready"]');
+      }
     },
   }));
 }

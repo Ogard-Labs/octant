@@ -9,8 +9,8 @@ import type { SidebarNavigationDescriptorId } from "./navigationModel";
  * window, not the host, and are never persisted: a window's back and forward
  * step through what that window opened since it started.
  */
-/** A sidebar destination, or one of the reader pages opened from elsewhere. */
-export type WindowPage = SidebarNavigationDescriptorId | "review" | "archive";
+/** A sidebar destination, or one of the reader pages opened from elsewhere: Home, Review, the archive. */
+export type WindowPage = SidebarNavigationDescriptorId | "home" | "review" | "archive";
 
 export type WindowPlace =
   | {

@@ -32,19 +32,18 @@ import type { CodeThreadControllerRegistry } from "../code/codeThreadControllers
 import type { CoordinatorWorkerRequestSource } from "../code/CoordinatorWorkerRequests";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
 import type { CodeController } from "../code/useCodeController";
-import type { useContinueCards } from "../code/useContinueCards";
 import { ComposerContextMeterShortcut } from "../context/composerContextMeterReading";
 import {
   ComposerContextMeterProvider,
   type ComposerCompaction,
 } from "../context/composerContextMeterScope";
 import type { useContextController } from "../context/useContextController";
+import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ProviderController } from "../providers/useProviderController";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
-import type { DraftThreadWorkspaceProps } from "../shell/DraftThreadWorkspace";
 import {
   SelectionThreadStarterContext,
   type SelectionThreadRequest,
@@ -119,7 +118,7 @@ export interface ThreadPaneContainerProps {
     | "openSelectedProject"
     | "openDraftInProject"
     | "requestMoveToProject"
-    | "openInbox"
+    | "openHome"
     | "openSettings"
     | "openSideChat"
     | "openSurface"
@@ -153,11 +152,11 @@ export interface ThreadPaneContainerProps {
     | "setDraftPermissionPersistence"
     | "setDraftProjectSelection"
     | "setDraftProviderInstanceId"
-    | "setGithubIssuesOpen"
     | "setPendingDraftBranch"
     | "cancelCoordinatorDraft"
     | "setCoordinatorDraftChoices"
     | "setPendingDraftPrompt"
+    | "setPendingCreateFrom"
     | "setPendingIssue"
     | "setPendingUsageFilter"
     | "setProjectArchived"
@@ -205,7 +204,6 @@ export interface ThreadPaneContainerProps {
   readonly chatController: ChatController;
   readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeBoardProjects: ReadonlyArray<{ readonly id: ProjectId; readonly name: string }>;
   /** Work's Strict default in Settings. */
   readonly workDefaultStrict?: boolean;
   readonly codeController: CodeController;
@@ -217,7 +215,6 @@ export interface ThreadPaneContainerProps {
   readonly contentTabs: ShellController["contentTabs"];
   readonly contextController: ReturnType<typeof useContextController>;
   readonly contextSubject: Parameters<typeof useContextController>[0]["subject"];
-  readonly continueCards: ReturnType<typeof useContinueCards>;
   readonly crossContextOffer: ShellController["crossContextOffer"];
   readonly createHostId: HostId;
   readonly createHostViewScope: CreateHostViewScope;
@@ -239,7 +236,10 @@ export interface ThreadPaneContainerProps {
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: NonNullable<WorkspaceViewProps["githubClient"]>;
   readonly hidden: boolean;
-  readonly homeStart?: DraftThreadWorkspaceProps["homeStart"];
+  /** How many threads need the person: the rail Inbox's count, for New thread's foot line. */
+  readonly threadsNeedingYou: number;
+  /** How many threads are working: the sidebar's Running tile, for New thread's foot line. */
+  readonly threadsWorking: number;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
@@ -248,12 +248,6 @@ export interface ThreadPaneContainerProps {
   readonly isNarrow: boolean;
   readonly lastSelectedHealthyHostId?: HostId;
   readonly linearClient: NonNullable<WorkspaceViewProps["linearClient"]>;
-  readonly loadAssignedLinearIssues: NonNullable<
-    NonNullable<WorkspaceViewProps["codeHome"]>["loadAssignedLinearIssues"]
-  >;
-  readonly loadOpenLinearIssues: NonNullable<
-    NonNullable<WorkspaceViewProps["codeHome"]>["loadOpenLinearIssues"]
-  >;
   readonly machineChanges: ReturnType<typeof useMachineChangeFeed>;
   readonly memoryRevision: number;
   readonly navigation: ShellNavigationModel;
@@ -267,6 +261,8 @@ export interface ThreadPaneContainerProps {
   readonly pendingDraftPrompt?: string;
   readonly draftTodoSource?: NonNullable<WorkspaceViewProps["draftTodoSource"]>;
   readonly pendingIssue?: RepositoryIssueRow;
+  /** A Linear issue Home handed to New thread; the draft takes it as its Create from once. */
+  readonly pendingCreateFrom?: NewTaskCreateFromSelection;
   readonly presentedLayout: NonNullable<ShellController["presentedLayout"]>;
   readonly projectClient: ProjectController["client"];
   readonly providerController: ProviderController;
@@ -315,7 +311,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     canvasRevisionsById,
     chatController,
     chatReadCursorStore,
-    codeBoardProjects,
     workDefaultStrict,
     codeController,
     codeDefaultPermissionMode,
@@ -326,7 +321,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     contentTabs,
     contextController,
     contextSubject,
-    continueCards,
     crossContextOffer,
     createHostId,
     createHostViewScope,
@@ -347,16 +341,15 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     environmentNames,
     githubClient,
     hidden,
-    homeStart,
     hosts,
     imageGenerationProfiles,
     isNarrow,
     lastSelectedHealthyHostId,
     linearClient,
-    loadAssignedLinearIssues,
-    loadOpenLinearIssues,
     machineChanges,
     memoryRevision,
+    threadsNeedingYou,
+    threadsWorking,
     navigation,
     pendingDraftBranch,
     pendingDraftCoordinator,
@@ -364,6 +357,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     pendingDraftPrompt,
     draftTodoSource,
     pendingIssue,
+    pendingCreateFrom,
     presentedLayout,
     projectClient,
     providerController,
@@ -415,7 +409,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openCrossContextInNewWindow,
     openDraftInProject,
     openDraftThread,
-    openInbox,
+    openHome,
     openLinkInApp,
     openProjectCreate,
     openRoutine,
@@ -449,11 +443,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setDraftPermissionPersistence,
     setDraftProjectSelection,
     setDraftProviderInstanceId,
-    setGithubIssuesOpen,
     setPendingDraftBranch,
     cancelCoordinatorDraft,
     setCoordinatorDraftChoices,
     setPendingDraftPrompt,
+    setPendingCreateFrom,
     setPendingIssue,
     setPendingUsageFilter,
     setProjectArchived,
@@ -483,6 +477,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     touchMemoryRevision,
     viewAllChatProjectThreads,
   } = actions;
+  // One object while the counts hold, so a quiet parent render leaves the
+  // pane's inputs as they were.
+  const newThreadFoot = useMemo(
+    () => ({ needYou: threadsNeedingYou, working: threadsWorking, onOpenHome: openHome }),
+    [threadsNeedingYou, threadsWorking, openHome],
+  );
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const coordinatorActions = codeThreadCoordinatorActions(actions);
@@ -1106,35 +1106,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       firstPartyPluginsEffective.get("github-integration") === true
                     }
                     linearClient={linearClient}
-                    {...(homeStart === undefined ? {} : { homeStart })}
+                    newThreadFoot={newThreadFoot}
                     codeHome={{
-                      continueCards,
                       ...(pendingIssue === undefined ? {} : { pendingIssue }),
                       onPendingIssueConsumed: () => setPendingIssue(undefined),
-                      loadAssignedLinearIssues,
-                      loadOpenLinearIssues,
-                      projectNames: new Map(
-                        codeBoardProjects.map((project) => [String(project.id), project.name]),
-                      ),
-                      providerLabels: new Map(
-                        codeProviderGroups.map((group) => [
-                          String(group.instance.id),
-                          group.instance.displayName,
-                        ]),
-                      ),
-                      onOpenThread: (target) => {
-                        const thread = codeController.bootstrap?.threads.find(
-                          (candidate) => String(candidate.id) === String(target.threadId),
-                        );
-                        void openCodeThread(
-                          target.threadId,
-                          thread?.title ?? "Code thread",
-                          undefined,
-                          target.projectId,
-                        );
-                      },
-                      onOpenInbox: openInbox,
-                      onOpenIssues: () => setGithubIssuesOpen(true),
+                      ...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom }),
+                      onPendingCreateFromConsumed: () => setPendingCreateFrom(undefined),
                     }}
                     linearPluginEnabled={
                       firstPartyPluginsEffective.get("linear-integration") === true

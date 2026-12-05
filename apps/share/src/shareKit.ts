@@ -53,6 +53,7 @@ export {
   type CanvasMockupBranch,
 } from "@octant/domain/canvas-mockup-outline";
 export { formatCanvasNumber } from "@octant/domain/canvas-number-format";
+export { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 export {
   treemapChildren,
   treemapRootId,

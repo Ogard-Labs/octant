@@ -1,0 +1,216 @@
+/* Arranging Home: each tile's grip, sizes and Remove, the Add tile at the
+   board's end, and the gallery that floats where Environment does. It loads
+   with the page and never sets a tile's box: a tile keeps its size's span
+   and height while it is arranged. */
+
+.home-tile__grip,
+.home-tile__remove {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+/* The grip takes the head's leading inset, so the glyph and name move by
+   less than the grip's width when arranging starts. */
+.home-tile__grip {
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+}
+
+/* A word tray of the sizes the widget offers, as a pane bar's view switch. */
+.home-tile__sizes {
+  display: inline-flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
+}
+
+.home-tile__size {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-tile__size[data-pressed] {
+  background: var(--octant-control);
+  color: var(--oct-fg);
+}
+
+/* The tile picked up stays in its place, quietly, until it is dropped; the
+   tile it would take the place of carries the accent edge. */
+.home-tile[data-dragging="true"] {
+  opacity: 0.5;
+}
+
+.home-tile[data-drop-target="true"] {
+  outline: 2px solid var(--oct-accent);
+  outline-offset: -2px;
+}
+
+/* Add stands at the board's end at a Small tile's box, drawn as a place
+   rather than a tile. The focus edge keeps its own solid line. */
+/* The button recipe's own height would hold it to one control's line; the
+   tile's row sets its height. */
+.home-board__add {
+  height: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--oct-space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--oct-meta);
+  font: inherit;
+  font-size: var(--oct-text-detail);
+}
+
+.home-board__add:not(:focus-visible) {
+  outline-style: dashed;
+}
+
+.home-board__add:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.home-board__add:active {
+  background: var(--oct-wash-pressed);
+}
+
+/* The gallery is a float (components.css) in Environment's place and at its
+   width and corner, with a head that names it, a search field and a body
+   that scrolls under them. */
+.home-gallery {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.shell-frame__environment > .home-gallery {
+  border-radius: var(--oct-radius-md);
+}
+
+.home-gallery__head {
+  display: flex;
+  height: var(--oct-pane-header-h);
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
+}
+
+.home-gallery__title {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-gallery__search {
+  position: relative;
+  flex: none;
+  margin: 0 var(--oct-space-3) var(--oct-space-2);
+}
+
+.home-gallery__search-glyph {
+  position: absolute;
+  top: 50%;
+  left: var(--oct-space-2);
+  color: var(--oct-meta);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+/* Past the 14px glyph at the field's 8px inset. */
+.home-gallery__search-field {
+  padding-inline-start: 28px;
+}
+
+.home-gallery__body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden auto;
+  padding-bottom: var(--oct-space-2);
+}
+
+.home-gallery__section-title {
+  margin: var(--oct-space-2) 0 var(--oct-space-1);
+  padding: 0 var(--oct-space-3);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-gallery__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-gallery__row {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+}
+
+.home-gallery__glyph {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.home-gallery__name,
+.home-gallery__plugin {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-gallery__name {
+  flex: 1 1 auto;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+}
+
+.home-gallery__plugin {
+  max-width: 40%;
+  flex: 0 1 auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.home-gallery__placed {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.home-gallery__add {
+  flex: none;
+}
+
+.home-gallery__note {
+  margin: var(--oct-space-1) 0;
+  padding: 0 var(--oct-space-3);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}

@@ -580,13 +580,22 @@
 }
 
 /* ── Welcome composer ──────────────────────────────────────────────────
-   Chat, Work, and Code start from the same column, top-anchored: the question,
-   the raised `.composer` directly under it, then that mode's list. One
-   definition serves all three and their drafts; the per-mode adapters only
-   decide which controls sit in the composer's tray. Once a thread exists the
-   composer is docked at the pane's foot, 12px above it, as before. */
+   New thread is one column in Chat, Work and Code alike: the question, the
+   raised `.composer` directly under it, that mode's suggestions, and the foot
+   line at the sheet's foot. One definition serves all three; the per-mode
+   adapters only decide which controls sit in the composer's tray. Once a
+   thread exists the composer is docked at the pane's foot, 12px above it, as
+   before. */
 
+/* The column stands from a fixed distance below the sheet's top, so the
+   composer sits a little above the middle on a tall window and nothing under
+   it can move it. The question once took the free height and put the composer
+   at the foot until a list under it arrived, then rode it up about 200px
+   (measured: 446px, 314px, 217px over 1.7s); with no list, a centred column
+   would still move whenever the window or the foot line changed. */
 .welcome {
+  --oct-welcome-top: max(min(8vh, 64px), 30vh - 48px);
+  container: new-thread / inline-size;
   display: flex;
   width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
   min-width: 0;
@@ -594,49 +603,119 @@
   align-items: stretch;
   justify-content: flex-start;
   min-height: 100%;
-  padding-block: min(8vh, 64px) 12px;
+  padding-block: var(--oct-welcome-top) 12px;
   margin: 0 auto;
   gap: var(--oct-space-4);
 }
 
 .welcome__heading {
   display: grid;
-  flex: 1 1 auto;
-  align-content: center;
+  flex: 0 0 auto;
   justify-items: center;
   gap: var(--oct-space-2);
   text-align: center;
 }
 
-/* With a list under the composer the question keeps its own height instead of
-   taking the free height. Taking it put the composer at the foot while the list
-   was still empty, then rode it up about 200px as the rows and cards arrived
-   (measured: 446px, 314px, 217px over 1.7s). The composer now sits where the
-   arrived list would leave it, so late data fills the space below and moves
-   nothing. */
-.welcome:has(> .home-start) > .welcome__heading {
-  flex: 0 0 auto;
-}
-
-/* Chat says its hint in the composer's placeholder, so its heading has no quiet
-   line; the line's room stays, so the composer sits on the same row in all
-   three modes. */
-.welcome:has(> .home-start) > .welcome__heading:not(:has(.welcome__status))::after {
-  content: "";
-  height: calc(1em * var(--oct-leading-detail));
-  font-size: var(--oct-text-detail);
-}
-
 /* A draft pane that has a title row (a draft beside another pane) starts at
    the sheet's top with that row over its first 36px; a pane without one, home
-   or a draft alone, starts under the sheet's top row. The home column starts one
+   or a draft alone, starts under the sheet's top row. The column starts one
    row lower under a title row, so the question and the composer stand at one
    height in every case. Measured in Code before the rule: both rose by a row
    when a Project was chosen. Keyed on the surface kind alone, it later pushed a
    draft that stands alone (every New task now) a row down instead. */
-.workspace-pane[data-surface-kind="draft-thread"]:has(> .workspace-pane__header)
-  .welcome:has(> .home-start) {
-  padding-top: calc(min(8vh, 64px) + var(--oct-pane-header-h));
+.workspace-pane[data-surface-kind="draft-thread"]:has(> .workspace-pane__header) .welcome {
+  padding-top: calc(var(--oct-welcome-top) + var(--oct-pane-header-h));
+}
+
+/* A mode's suggested first prompts: one row of plain chips under the box,
+   centred on it. Cards with a glyph and a line each were four more boxes under
+   the box (maintainer request, 2026-12-03). Typed into, the composer no longer
+   takes a suggestion: Code's chips go out of sight and keep their room, so the
+   foot line never moves. */
+.start-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--oct-space-2);
+}
+
+.start-suggestions[data-away="true"] {
+  visibility: hidden;
+}
+
+/* New thread's foot line: what needs the person, what is working, and Home.
+   One height whatever it says, at the column's foot, so a count that comes or
+   goes moves nothing above it. Home is placed by the column's width alone and
+   the counts end against it, so a count that changes never moves Home:
+   centred as one run of text, Home moved about 100px right when the window's
+   first counts arrived, and again whenever a thread started or stopped
+   working. Where two-digit counts of both kinds (211px at the default text
+   size, Home 46px) fit in half the line, Home holds the middle. On a narrower
+   column (a phone's 350px, or two panes side by side) half the line cut
+   "2 threads need you · 1 working" to "2 threads need you · 1…" and left the
+   right third empty, so there Home ends the line and the counts take the
+   rest. The step is in the column's em, so it follows the window's text size. */
+.new-thread-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  height: var(--oct-composer-cell);
+  margin: auto 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-composer-cell);
+  white-space: nowrap;
+}
+
+@container new-thread (width < 34em) {
+  .new-thread-foot {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.new-thread-foot__counts {
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+}
+
+/* The link is the line's one cell tall, its recipe's border inside it: at
+   its own height the line's 28px of text and that 1px border made it 30px in
+   the 28px line, which then clipped the bottom off its focus edge. The line
+   clips nothing now; only the counts shorten. The link's inline room keeps
+   its inset edge off the letters and stands for the space after the last
+   count's dot, which the line's end drops. */
+.new-thread-foot__home {
+  height: var(--oct-composer-cell);
+  padding: 0 var(--oct-space-1);
+  font: inherit;
+}
+
+/* While the composer loads, New thread is drawn in its own outline: a bar for
+   the question at its line's height, the box at its size (the composer's own
+   start-up classes), the scope row's two ends in the row's own parts and the
+   suggestions' chips. */
+.new-thread-loading__question {
+  width: min(100%, 280px);
+  height: calc(26 * var(--oct-text-step));
+}
+
+/* The plan usage line's room above the box, as the loaded composer keeps it. */
+.new-thread-loading__usage {
+  height: var(--oct-space-5);
+}
+
+/* Each end's bar stands in a cell of the row's height, as the controls it
+   stands for do, so the row's parts are as tall as the real ones: 12px and
+   8px above and below make the row's 28px cell. */
+.new-thread-loading__chip {
+  width: 72px;
+  height: 12px;
+  margin-block: var(--oct-space-2);
+}
+
+.new-thread-loading__pill {
+  width: 104px;
+  height: round(2rem, 2px);
 }
 
 .welcome__mark {
@@ -799,14 +878,6 @@
   }
 }
 
-.welcome__hint {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: 1.4;
-  text-align: center;
-}
-
 @media (max-width: 680px) {
   /* The two labels name the choice on their own; their icons cost about 40px,
      which is what pushed "This computer" off the end of a 390px card. */
@@ -825,7 +896,7 @@
    the accent, or a person's photo under it. The stage paints the page once
    and the surface inside goes transparent so the ground shows through; the
    ground is masked away behind the composer and fades out below it, so the
-   prompt and the recent-thread list keep the plain page. */
+   prompt and what stands under it keep the plain page. */
 .welcome-stage {
   position: relative;
   isolation: isolate;
@@ -842,8 +913,8 @@
    An unpositioned block paints below every positioned sibling however late it
    comes in the DOM, so naming the two screens that had been lifted left the
    Code and Work composers static and under the cloud: its dots landed inside
-   the suggestion cards and over the Continue list, which reads as the cards
-   being see-through even though their fill is fully opaque. Keying on "not
+   the cards that then stood under the composer, which read as the cards
+   being see-through even though their fill was fully opaque. Keying on "not
    the ground" also means a start screen added later arrives lifted. */
 .welcome-stage > :not(.app-backdrop) {
   position: relative;
@@ -871,11 +942,12 @@
 
    The ground stays under the start screen's content, which is lifted above it:
    sharing a level with the content painted its dots over the greeting and over
-   the suggestion cards, which read as the cards being see-through. */
+   the cards that then stood under the composer, which read as the cards being
+   see-through. */
 .app-backdrop[data-placement="welcome"] {
   /* The ground is at full strength down to 55% of the stage, then eases to
-     the stage's own colour over the lower 45%, so the composer and the lists
-     beneath the question always sit on a calm area. One ramp for dark and light
+     the stage's own colour over the lower 45%, so the composer and what
+     stands under it always sit on a calm area. One ramp for dark and light
      pages alike: the mask only reads alpha, so the page colour under it is what
      the ground fades into. */
   --oct-ground-fade: linear-gradient(
@@ -1458,25 +1530,26 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --octant-start-wash: var(--octant-workspace);
 }
 
-/* The ground runs through the question itself: Code Home's question sits
+/* The ground runs through the question itself: New thread's question sits
    high on the page, outside where a centred clearing would fall. A glow the
    width of a stroke in the page colour lifts the letters off the ground
    without the wash's dark stain on the glass.
 
    The same glow holds every line of text the start screen sets straight on
-   the ground, in either material: the hint, the row of controls under the
-   composer's box (Project, branch and Create from… through the model and the
-   mode), and the list's section headers. Under Glass Strong, Ridges'
-   full-strength dither ran straight under "Needs you", and in a 900px window
-   the characters ran behind "Just start typing" and the tray's chips
-   (maintainer request, 2026-11-29). Nothing else is covered, blurred or
-   recoloured: the ground keeps its strength around the letters. */
+   the ground, in either material: where to begin, the row of controls under
+   the composer's box (Project, branch and Create from… through the model and
+   the mode), and the foot line's counts and Home. Under Glass Strong, Ridges'
+   full-strength dither ran straight under the headers of the list that then
+   stood under the composer, and in a 900px window the characters ran behind
+   the tray's chips (maintainer request, 2026-11-29). Home's list now stands
+   on its own page, which hides the ground. Nothing else is covered, blurred
+   or recoloured: the ground keeps its strength around the letters. */
 .shell--app-backdrop.shell-frame
   :is(
     .welcome__question,
     .welcome__status,
     .composer-under:has(.composer-tray--start),
-    .home-list__head
+    .new-thread-foot
   ) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-stage-page),
@@ -1777,6 +1850,159 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .surface-loading__row:last-child {
   width: 34%;
+}
+
+/* ── Home board ────────────────────────────────────────────────────── */
+
+/* Start-up rules, so Home's outline has the board's shape before the page's
+   code arrives; the rows' own rules load with the page (home-board.css).
+   The header keeps one line: the date and "Updated …" end in an ellipsis
+   rather than wrapping, which grew the header by a line at 560px when the
+   board first answered and moved every tile under it (review, 2026-12-04). */
+.home-page .surface-header,
+.home-page .surface-header__copy {
+  flex-wrap: nowrap;
+}
+
+.home-page .surface-header__copy {
+  flex-basis: 0;
+}
+
+/* The title keeps its word; at 390px it read "H…" beside the timeframe. */
+.home-page .oct-page-title {
+  flex-shrink: 0;
+}
+
+.home-page__control {
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+}
+
+.home-page__timeframe,
+.home-page .activity-range-field__trigger {
+  width: 9rem;
+}
+
+.home-status {
+  overflow: hidden;
+  height: 20px;
+  margin: 0 0 var(--oct-space-3);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-status__count {
+  display: inline-block;
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.home-status__count > .skeleton {
+  display: inline-block;
+  width: 2ch;
+  height: 10px;
+}
+
+/* Columns follow the board's own width, never the window's: four from
+   1,080px, two from 576px, one below. A tile's box is its size's span and
+   one fixed height, whatever it holds. */
+.home-board {
+  container: home-board / inline-size;
+}
+
+.home-board__grid {
+  display: grid;
+  grid-auto-rows: 192px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Flat on the sheet: a hairline that takes no room, no frost, no shadow. */
+.home-tile {
+  display: grid;
+  overflow: hidden;
+  min-width: 0;
+  grid-template-rows: 40px minmax(0, 1fr);
+  border-radius: var(--oct-radius-md);
+  contain: layout paint;
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.home-tile[data-size="large"] {
+  grid-row: span 2;
+}
+
+@container home-board (width >= 36rem) {
+  .home-board__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Only here: one column has no second one to span. */
+  .home-tile:not([data-size="small"]) {
+    grid-column: span 2;
+  }
+}
+
+@container home-board (width >= 67.5rem) {
+  .home-board__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.home-tile__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+}
+
+.home-tile__slots {
+  display: grid;
+  grid-auto-rows: 48px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.home-tile__slot {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+}
+
+.home-tile__text {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.home-tile__bar-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.home-tile__bar-name {
+  width: 96px;
+  height: 12px;
+}
+
+.home-tile__bar-title {
+  width: 62%;
+  height: 10px;
+}
+
+.home-tile__bar-meta {
+  width: 34%;
+  height: 8px;
 }
 
 /* A terminal is a plate of its own: the engine paints the workspace ground

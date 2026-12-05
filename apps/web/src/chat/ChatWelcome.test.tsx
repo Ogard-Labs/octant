@@ -179,33 +179,24 @@ describe("ChatWelcome", () => {
     expect(onCreateChat).toHaveBeenCalledWith("Ship the preview");
   });
 
-  it("puts the question, the composer, the starter ideas and the list in one column", async () => {
-    const { container } = render(<ChatWelcome onCreateChat={vi.fn()} />);
+  it("puts the question, the composer, the starter ideas and the foot line in one column, and no list", async () => {
+    const { container } = render(
+      <ChatWelcome foot={{ needYou: 2, working: 0, onOpenHome: vi.fn() }} onCreateChat={vi.fn()} />,
+    );
     const column = container.querySelector(".welcome");
     const children = Array.from(column?.children ?? []);
-    expect(children[0]).toHaveClass("welcome__heading");
-    expect(children[0]).toContainElement(
-      screen.getByRole("heading", { name: "What are we building today?" }),
-    );
-    expect(children[1]).toHaveClass("composer-stack");
+    expect(children.map((child) => child.classList[0])).toEqual([
+      "welcome__heading",
+      "composer-stack",
+      "start-suggestions",
+      "new-thread-foot",
+    ]);
+    expect(children[0]).toHaveTextContent(/^What are we building today\?$/);
     expect(children[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(children[2]).toBe(screen.getByRole("group", { name: "Starter ideas" }));
-    expect(children[3]).toHaveClass("home-start");
-  });
-
-  it("lists the threads to continue under the composer and offers starter ideas only while there are none", async () => {
-    const first = render(<ChatWelcome onCreateChat={vi.fn()} />);
-    expect(screen.getByRole("group", { name: "Starter ideas" })).toBeVisible();
-    first.unmount();
-
-    render(
-      <ChatWelcome
-        onCreateChat={vi.fn()}
-        recentThreads={[{ id: "thread-a", title: "Latency telemetry", onOpen: vi.fn() }]}
-      />,
-    );
-    expect(await screen.findByText("Latency telemetry")).toBeVisible();
-    expect(screen.queryByRole("group", { name: "Starter ideas" })).not.toBeInTheDocument();
+    expect(children[3]).toHaveTextContent(/^2 threads need you · Home$/);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
   });
 
   it("keeps the first-message draft after the welcome remounts", async () => {

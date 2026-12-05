@@ -1,5 +1,5 @@
 import { ArrowLeft } from "../ui/icons";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { OctantIconButton } from "../ui/base/OctantButton";
 
 export interface SurfaceProps {
@@ -57,6 +57,11 @@ export interface SurfaceHeaderProps {
    */
   readonly detail?: string;
   readonly titleId?: string;
+  /**
+   * For a page that lands focus on its title when it opens. The title then
+   * takes focus from script only (tabindex -1), so Tab never stops on it.
+   */
+  readonly titleRef?: Ref<HTMLHeadingElement>;
   /** Primary actions for the whole surface, at the trailing edge. */
   readonly actions?: ReactNode;
   /**
@@ -88,6 +93,7 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
         <h1
           className="oct-page-title"
           {...(props.titleId === undefined ? {} : { id: props.titleId })}
+          {...(props.titleRef === undefined ? {} : { ref: props.titleRef, tabIndex: -1 })}
         >
           {props.title}
         </h1>

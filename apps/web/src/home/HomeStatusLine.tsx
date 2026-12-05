@@ -1,0 +1,53 @@
+import { Fragment } from "react";
+
+/** The two numbers New thread's foot line says, read from the rail's own counts. */
+export interface HomeThreadCounts {
+  /** Threads waiting on the person: the rail Inbox's own count of them. */
+  readonly needYou: number;
+  /** Threads working now: the count on the sidebar's Running tile. */
+  readonly working: number;
+}
+
+export interface HomeStatusLineProps {
+  readonly counts: HomeThreadCounts;
+  /**
+   * The person's open pull requests: absent where the line has no such part,
+   * `undefined` inside the object while the read has not answered.
+   */
+  readonly pullRequests?: { readonly total: number | undefined };
+}
+
+/**
+ * The one line under Home's header: how many threads need the person, how
+ * many are working and, where GitHub is on, how many pull requests are open.
+ * Each number has a slot two digits wide in tabular digits, and a placeholder bar
+ * stands in it until the number is known, so no word on the line moves when a
+ * number arrives. The thread numbers are the ones New thread's foot line
+ * shows, so the two screens never disagree.
+ */
+export function HomeStatusLine(props: HomeStatusLineProps) {
+  const parts: ReadonlyArray<{ readonly count: number | undefined; readonly words: string }> = [
+    { count: props.counts.needYou, words: "need you" },
+    { count: props.counts.working, words: "working" },
+    ...(props.pullRequests === undefined
+      ? []
+      : [{ count: props.pullRequests.total, words: "open pull requests" }]),
+  ];
+  return (
+    <p className="home-status">
+      {parts.map((part, index) => (
+        <Fragment key={part.words}>
+          {index === 0 ? null : <span aria-hidden="true"> · </span>}
+          <span className="home-status__count">
+            {part.count === undefined ? (
+              <span aria-hidden="true" className="skeleton" />
+            ) : (
+              String(part.count)
+            )}
+          </span>{" "}
+          {part.words}
+        </Fragment>
+      ))}
+    </p>
+  );
+}

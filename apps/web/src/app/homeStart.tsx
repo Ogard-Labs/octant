@@ -1,4 +1,3 @@
-import { createHandoversCard } from "../home/HandoversCard";
 import type { ThreadMoveClient } from "../environment/threadMove/threadMoveClient";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -6,41 +5,51 @@ import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
-import { decodeHostAnswer, type RunningService } from "@octant/contracts";
+import {
+  decodeHostAnswer,
+  type CodeBoardCard,
+  type CodeBoardQuery,
+  type CodeBoardView,
+  type RunningService,
+} from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PaneId } from "@octant/contracts/shell";
 import { localHostDisplayName, type createLocalServerClient } from "@octant/client-runtime";
 import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
-import { createCiFailuresCard } from "../home/CiFailuresCard";
+import type { ContinueCards } from "../code/useContinueCards";
+import type {
+  HomeBoardSources,
+  HomeReadAvailability,
+  IssuesReadSource,
+  OtherComputerAsk,
+  WorkingThreadsReadSource,
+} from "../home/board/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
-import { createComputersCard } from "../home/ComputersCard";
 import { computerConnection, sameHostOrigin } from "../home/computers";
-import { createNeedsYouCard, type OtherComputerAsk } from "../home/NeedsYouCard";
+import type { HomeThreadCounts } from "../home/HomeStatusLine";
 import {
   isChildPendingRequest,
   type WaitingAskAnswerClients,
 } from "../pendingRequests/pendingRequests";
+import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import {
   pullRequestCardAvailable,
   sharePullRequestRead,
   type PullRequestCardCapability,
   type PullRequestCardRow,
 } from "../home/pullRequests";
-import { createPullRequestsCard } from "../home/PullRequestsCard";
 import type {
   RemoteForwardOutcome,
   RemoteOpenMode,
   RemoteOpenOutcome,
 } from "../home/runningServices";
-import { createRunningServicesCard } from "../home/RunningServicesCard";
-import { createWorkingNowCard, type WorkingNowCardSource } from "../home/WorkingNowCard";
 import type { WorkingNowThread } from "../home/workingNow";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
-import type { DraftThreadWorkspaceProps } from "../shell/DraftThreadWorkspace";
 import type { useShellController } from "../shell/useShellController";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
@@ -56,10 +65,13 @@ export interface HomeStartInput {
   readonly threadMoveClient?: ThreadMoveClient;
   readonly actions: Pick<
     ShellActions,
+    | "aimDraftAtThisComputer"
     | "closeWorkspaceReaders"
+    | "openAutomationCenter"
     | "openDraftThread"
     | "openInbox"
     | "openRunningService"
+    | "openSettings"
     | "openSidebarList"
     | "openSubagentRequest"
     | "openThreadBoard"
@@ -90,7 +102,8 @@ export interface HomeStartInput {
   readonly codeThreads: ReadonlyArray<CodeThread>;
   /** The sum of every mode's navigation revision: when a turn starts or ends. */
   readonly feedRevision: number;
-  readonly githubPullRequestCapability: PullRequestCardCapability;
+  /** Not known until GitHub has answered whether its pull requests can be read. */
+  readonly githubPullRequestCapability: PullRequestCardCapability | undefined;
   /** Whether the person has the bundled GitHub plugin switched on. */
   readonly githubPluginEffective: boolean;
   /**
@@ -121,7 +134,14 @@ export interface HomeStartInput {
     | ((service: RunningService) => Promise<RemoteForwardOutcome>)
     | undefined;
   readonly pendingRequestClient: LaunchedShellClients["pendingRequestClient"];
+  /**
+   * The window's one pending-request read, which the Inbox badge and the
+   * sidebar list from: Needs you lists from it too rather than asking again.
+   */
+  readonly pendingRequestRead: SharedPendingRequestRead;
   readonly remoteRunningServicesClient: ReturnType<typeof createLocalServerClient> | undefined;
+  /** The host's usage reads, for today's turns; absent where the window has none. */
+  readonly usageClient?: LaunchedShellClients["usageClient"];
   readonly runningServicesClient: ReturnType<typeof createLocalServerClient> | undefined;
   readonly runningServicesRemoteHost:
     | { readonly status: "disconnected"; readonly hostName: string }
@@ -134,35 +154,77 @@ export interface HomeStartInput {
     | undefined;
   readonly serverUrl: string;
   readonly settings: ShellController["settings"];
-  readonly workingNowBoardFacts: WorkingNowCardSource["boardFacts"];
+  readonly workingNowBoardFacts: WorkingThreadsReadSource["boardFacts"];
   readonly workingNowHost: string | undefined;
-  readonly workingNowModes: WorkingNowCardSource["modes"];
+  readonly workingNowModes: WorkingThreadsReadSource["modes"];
   readonly workingNowProjectNames: ReadonlyMap<string, string>;
   readonly workingNowProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly workingNowThreads: ReadonlyArray<WorkingNowThread>;
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
   readonly workTurnClient: WorkTurnClient;
   readonly workspace: ShellController["workspace"];
+  /** Code's threads to pick back up, read from its board while Home is open. */
+  readonly continueCards?: ContinueCards;
+  readonly onOpenContinueCard?: (card: CodeBoardCard) => void;
+  /** The open issues' sources, while GitHub or Linear is on. */
+  readonly issues?: IssuesReadSource;
 }
 
 /**
- * The start screen model for the active mode, rebuilt only when one of its
- * inputs changes. The thread pane takes it as a prop and bails out of a shell
- * render that changed none of them, so a list rebuilt per render would undo
- * that for every pane.
+ * What the window hands Home's page: its clients, its actions and the rows it
+ * already holds. The page derives the rest of {@link HomeStartInput} itself and
+ * reads Code's board when it opens, so none of that runs while Home is closed.
  */
-export function useHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeStart"] {
+export type HomeSources = Omit<
+  HomeStartInput,
+  | "continueCards"
+  | "issues"
+  | "onOpenContinueCard"
+  | "loadHomePullRequests"
+  | "needsYouCoordinatorTitles"
+  | "needsYouThreadProviders"
+  | "workingNowBoardFacts"
+  | "workingNowModes"
+> & {
+  /** Code's own navigation revision: Recent work reads the board again when it moves. */
+  readonly codeNavigationRevision: number;
+  /** The counts New thread's foot line shows, for Home's status line. */
+  readonly counts: HomeThreadCounts;
+  readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+};
+
+/**
+ * What Home's reads read from for the active mode, rebuilt only when one of
+ * its inputs changes: a record rebuilt on every window render would make
+ * every read look again.
+ */
+export function useHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
   const retained = useRetainedRecord(input);
-  return useMemo(() => buildHomeStart(retained), [retained]);
+  return useMemo(() => buildHomeBoardSources(retained), [retained]);
+}
+
+/** Whether the pull-request snapshot can be read here; not known yet is loading. */
+function pullRequestAvailability(input: {
+  readonly pluginEffective: boolean;
+  readonly capability: PullRequestCardCapability | undefined;
+}): HomeReadAvailability {
+  if (!input.pluginEffective) return { status: "unavailable", sentence: "GitHub is off." };
+  if (input.capability === undefined) return { status: "loading" };
+  return pullRequestCardAvailable({
+    pluginEffective: input.pluginEffective,
+    capability: input.capability,
+  })
+    ? { status: "available" }
+    : { status: "unavailable", sentence: "Sign in to GitHub to see pull requests." };
 }
 
 /**
- * The start screen's cards for the active mode: Needs you, Working now,
- * Running services, Pull requests, CI failures and Computers. The card list
- * is rebuilt on each call and is cheap: each card's own rows are memoized from
- * the inputs, which keep their identity between renders.
+ * Home's sources for the active mode: each read's clients, the rows the
+ * window holds, and the actions a row takes. Each read keeps the scope by mode
+ * it has always had (Working now speaks for Code in Code, for Chat and Work
+ * elsewhere), so what a tile's data means does not change.
  */
-function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeStart"] {
+function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
   const {
     actions,
     activeMode,
@@ -191,6 +253,7 @@ function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeS
     openRunningServiceLive,
     forwardRunningServicePort,
     pendingRequestClient,
+    pendingRequestRead,
     remoteRunningServicesClient,
     runningServicesClient,
     runningServicesRemoteHost,
@@ -205,8 +268,9 @@ function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeS
     workRequestClient,
     workTurnClient,
     workspace,
+    usageClient,
   } = input;
-  // Before the shell has its settings and workspace there is no start screen to draw.
+  // Before the shell has its settings and workspace there is no Home to draw.
   if (settings === undefined || workspace === undefined) return undefined;
   const computerLaunchHostId = isDesktop
     ? String(LOCAL_HOST_ID)
@@ -255,103 +319,81 @@ function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeS
       return { status: "unavailable" as const };
     }
   };
-  // The card list is rebuilt each render and is cheap: each card's own rows are
-  // memoized from the inputs above, which keep their identity between renders.
-  const workingNowSource: WorkingNowCardSource = {
+  const openThread = (mode: OctantMode, threadId: string) => {
+    actions.closeWorkspaceReaders();
+    if (mode === "chat") actions.selectChatThread(threadId);
+    else if (mode === "work") actions.selectWorkThread(threadId);
+    else actions.selectCodeThread(threadId);
+  };
+  // The same place the sidebar's Running tile goes: Chat has no board, so
+  // its running threads lead the Activity feed instead.
+  const openRunning = () => {
+    if (activeMode === "chat" || !threadBoardAvailable) {
+      actions.openSidebarList("activity");
+      return;
+    }
+    actions.closeWorkspaceReaders();
+    actions.openThreadBoard();
+  };
+  const workingNow: WorkingThreadsReadSource = {
     agentRunClient,
     boardFacts: workingNowBoardFacts,
     ...(workingNowHost === undefined ? {} : { host: workingNowHost }),
     modes: workingNowModes,
-    now: now,
-    onOpenRow: (row) => {
-      actions.closeWorkspaceReaders();
-      if (row.mode === "chat") actions.selectChatThread(row.threadId);
-      else if (row.mode === "work") actions.selectWorkThread(row.threadId);
-      else actions.selectCodeThread(row.threadId);
-    },
-    // The same place the sidebar's Running tile goes: Chat has no board, so
-    // its running threads lead the Activity feed instead.
-    onOpenRunning: () => {
-      if (activeMode === "chat" || !threadBoardAvailable) {
-        actions.openSidebarList("activity");
-        return;
-      }
-      actions.closeWorkspaceReaders();
-      actions.openThreadBoard();
-    },
+    now,
+    onOpenRow: (row) => openThread(row.mode, row.threadId),
+    onOpenRunning: openRunning,
     projectNames: workingNowProjectNames,
     providers: workingNowProviders,
     runRevision: feedRevision,
     threads: workingNowThreads,
   };
-  const homeCards = [
-    createNeedsYouCard({
-      answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
-      askClients: needsYouAskClients,
-      onOpenAsk: (ask) => {
-        actions.closeWorkspaceReaders();
-        if (ask.mode === "chat") actions.selectChatThread(ask.threadId);
-        else if (ask.mode === "work") actions.selectWorkThread(ask.threadId);
-        else actions.selectCodeThread(ask.threadId);
-      },
-      coordinatorTitles: needsYouCoordinatorTitles,
-      feedRevision,
-      modes: workingNowModes,
-      now: now,
-      onOpenInbox: actions.openInbox,
-      ...(activeMode === "code" ? { otherComputerAsks, onOpenOtherComputerAsk } : {}),
-      onOpenThread: (request) => {
-        actions.closeWorkspaceReaders();
-        if (isChildPendingRequest(request)) actions.openSubagentRequest(request);
-        else if (request.mode === "chat") actions.selectChatThread(String(request.threadId));
-        else if (request.mode === "work") actions.selectWorkThread(String(request.threadId));
-        else actions.selectCodeThread(String(request.threadId));
-      },
-      pendingRequestClient,
-      projectNames: workingNowProjectNames,
-      settings: settings,
-      threadProviders: needsYouThreadProviders,
-      workspace: workspace,
-    }),
-    createWorkingNowCard(workingNowSource),
-    runningServicesRemoteHost === undefined || remoteRunningServicesClient === undefined
-      ? createRunningServicesCard({
-          client: runningServicesClient,
-          ...(workingNowHost === undefined ? {} : { host: workingNowHost }),
-          // A service on another computer opens only as that thread's Browser tab,
-          // which the host itself shows; this window's own browser cannot reach it.
-          canOpen: (service) =>
-            workingNowHost === undefined ||
-            (service.thread !== undefined &&
-              browserAutomationClient !== undefined &&
-              activePaneId !== undefined),
-          onOpenTarget: actions.openRunningService,
-        })
-      : createRunningServicesCard({
-          client: remoteRunningServicesClient,
-          host: runningServicesRemoteHost.hostName,
-          // This window's Browser tabs belong to its own host, so the other
-          // computer's servers open only live, through the desktop's forwarder.
-          canOpen: () => false,
-          onOpenTarget: actions.openRunningService,
-          ...(openRunningServiceLive === undefined ? {} : { openLive: openRunningServiceLive }),
-          ...(forwardRunningServicePort === undefined
-            ? {}
-            : { forwardPort: forwardRunningServicePort }),
-          ...(runningServicesRemoteHost.status === "ready" &&
-          runningServicesRemoteHost.throughHub === true
-            ? { forwardsThreadServersOnly: true }
-            : {}),
-        }),
-    createPullRequestsCard({
-      available: pullRequestCardAvailable({
-        mode: activeMode,
-        pluginEffective: githubPluginEffective,
-        capability: githubPullRequestCapability,
-      }),
-      viewerLogin: githubPullRequestCapability.login ?? "",
+  const pullRequests = pullRequestAvailability({
+    pluginEffective: githubPluginEffective,
+    capability: githubPullRequestCapability,
+  });
+  const viewerLogin = githubPullRequestCapability?.login ?? "";
+  const openPullRequests = () => {
+    actions.closeWorkspaceReaders();
+    actions.setCodePullRequestsOpen(true);
+  };
+  const readHomeActivity = codeClient.readHomeActivity;
+  return {
+    mode: activeMode,
+    now,
+    needsYou:
+      pendingRequestClient === undefined
+        ? undefined
+        : {
+            answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+            askClients: needsYouAskClients,
+            onOpenAsk: (ask) => openThread(ask.mode, String(ask.threadId)),
+            coordinatorTitles: needsYouCoordinatorTitles,
+            feedRevision,
+            modes: workingNowModes,
+            now,
+            onOpenInbox: actions.openInbox,
+            ...(activeMode === "code" ? { otherComputerAsks, onOpenOtherComputerAsk } : {}),
+            onOpenThread: (request) => {
+              if (isChildPendingRequest(request)) {
+                actions.closeWorkspaceReaders();
+                actions.openSubagentRequest(request);
+                return;
+              }
+              openThread(request.mode, String(request.threadId));
+            },
+            pendingRequestClient,
+            projectNames: workingNowProjectNames,
+            settings,
+            shared: pendingRequestRead,
+            threadProviders: needsYouThreadProviders,
+            workspace,
+          },
+    workingNow,
+    pullRequests: {
+      availability: pullRequests,
+      viewerLogin,
       load: loadHomePullRequests,
-      now: now,
       onOpenRow: (row: PullRequestCardRow) => {
         actions.closeWorkspaceReaders();
         actions.selectProjectPullRequestIdentity({
@@ -361,29 +403,98 @@ function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeS
           number: row.number,
         });
       },
-      onOpenAll: () => {
-        actions.closeWorkspaceReaders();
-        actions.setCodePullRequestsOpen(true);
+      onOpenAll: openPullRequests,
+    },
+    recentWork: {
+      ...(input.continueCards === undefined ? {} : { continueCards: input.continueCards }),
+      threads: workingNowThreads,
+      projectNames: workingNowProjectNames,
+      onOpenCard: (card) => input.onOpenContinueCard?.(card),
+      onOpenThread: ({ mode, thread }) => openThread(mode, thread.threadId),
+      onOpenList: actions.closeWorkspaceReaders,
+    },
+    issues: input.issues,
+    services:
+      runningServicesRemoteHost === undefined || remoteRunningServicesClient === undefined
+        ? {
+            client: runningServicesClient,
+            ...(workingNowHost === undefined ? {} : { host: workingNowHost }),
+            // A service on another computer opens only as that thread's Browser tab,
+            // which the host itself shows; this window's own browser cannot reach it.
+            canOpen: (service) =>
+              workingNowHost === undefined ||
+              (service.thread !== undefined &&
+                browserAutomationClient !== undefined &&
+                activePaneId !== undefined),
+            onOpenTarget: actions.openRunningService,
+          }
+        : {
+            client: remoteRunningServicesClient,
+            host: runningServicesRemoteHost.hostName,
+            // This window's Browser tabs belong to its own host, so the other
+            // computer's servers open only live, through the desktop's forwarder.
+            canOpen: () => false,
+            onOpenTarget: actions.openRunningService,
+            ...(openRunningServiceLive === undefined ? {} : { openLive: openRunningServiceLive }),
+            ...(forwardRunningServicePort === undefined
+              ? {}
+              : { forwardPort: forwardRunningServicePort }),
+            ...(runningServicesRemoteHost.status === "ready" &&
+            runningServicesRemoteHost.throughHub === true
+              ? { forwardsThreadServersOnly: true as const }
+              : {}),
+          },
+    computers: {
+      hosts: computerHosts,
+      launchHostId: computerLaunchHostId,
+      agentRunClient,
+      runRevision: feedRevision,
+      now,
+      readResources: readComputerResources,
+      onOpenRunning: (hostId) => {
+        actions.setEnvironmentSelection({ kind: "some", hostIds: new Set([hostId]) });
+        openRunning();
       },
-    }),
-    createCiFailuresCard({
-      ...(input.routineClient === undefined ? {} : { routines: input.routineClient }),
-      ...(input.onOpenRoutine === undefined ? {} : { onOpenRoutine: input.onOpenRoutine }),
-      available: pullRequestCardAvailable({
-        mode: activeMode,
-        pluginEffective: githubPluginEffective,
-        capability: githubPullRequestCapability,
-      }),
-      viewerLogin: githubPullRequestCapability.login ?? "",
+      onOpenAll: openRunning,
+    },
+    automations:
+      input.routineClient === undefined
+        ? undefined
+        : {
+            client: input.routineClient,
+            onOpen: (automationId) => {
+              actions.closeWorkspaceReaders();
+              input.onOpenRoutine?.(automationId);
+            },
+            onOpenAll: () => {
+              actions.closeWorkspaceReaders();
+              actions.openAutomationCenter();
+            },
+          },
+    handovers: {
+      client: input.threadMoveClient,
+      onOpenThread: (threadId) => openThread("code", threadId),
+    },
+    failingChecks: {
+      availability: pullRequests,
+      viewerLogin,
       currentBranches: currentCodeProjectBranches({
         threads: codeThreads,
         checkouts: codeCheckouts,
       }),
-      load: loadHomePullRequests,
-      now: now,
+      now,
+      ...(input.onOpenRoutine === undefined
+        ? {}
+        : {
+            onOpenRoutine: (automationId: string) => {
+              actions.closeWorkspaceReaders();
+              input.onOpenRoutine?.(automationId);
+            },
+          }),
       onStartFix: (fix) => {
         // A draft only. The person sends it; this never starts a turn.
         actions.closeWorkspaceReaders();
+        actions.aimDraftAtThisComputer();
         actions.setDraftError(undefined);
         actions.setDraftPendingMessage(undefined);
         actions.resetNewTaskDraft("code");
@@ -392,57 +503,22 @@ function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeS
         actions.setDraftProjectSelection((current) => ({ ...current, code: fix.projectId }));
         void actions.openDraftThread("code", fix.projectId);
       },
-    }),
-    createHandoversCard({
-      client: input.threadMoveClient,
-      onOpenThread: (threadId) => {
-        actions.closeWorkspaceReaders();
-        actions.selectCodeThread(threadId);
-      },
-    }),
-    createComputersCard({
-      hosts: computerHosts,
-      launchHostId: computerLaunchHostId,
-      agentRunClient,
-      runRevision: feedRevision,
-      now: now,
-      readResources: readComputerResources,
-      onOpenRunning: (hostId) => {
-        actions.setEnvironmentSelection({ kind: "some", hostIds: new Set([hostId]) });
-        if (activeMode === "chat" || !threadBoardAvailable) {
-          actions.openSidebarList("activity");
-          return;
-        }
-        actions.closeWorkspaceReaders();
-        actions.openThreadBoard();
-      },
-    }),
-  ];
-  const readHomeActivity = codeClient.readHomeActivity;
-  const homeStart: DraftThreadWorkspaceProps["homeStart"] =
-    activeMode === "chat" || activeMode === "code" || activeMode === "work"
-      ? {
-          cards: homeCards,
-          cardCustomization: settings.homeCards,
-          onCardCustomizationChange: (homeCardChoice) =>
-            void actions.updateSettings({ homeCards: homeCardChoice }),
-          // Only the Code Home welcome mounts the activity panel; every other
-          // surface the model reaches drops this source on the way down.
-          ...(activeMode === "code" && readHomeActivity !== undefined
-            ? {
-                codeActivity: {
-                  read: readHomeActivity,
-                  openThread: (target) => {
-                    actions.closeWorkspaceReaders();
-                    actions.openThreadRecord(target);
-                  },
-                  ...(input.onOpenExternal === undefined
-                    ? {}
-                    : { openExternal: input.onOpenExternal }),
-                },
-              }
-            : {}),
-        }
-      : undefined;
-  return homeStart;
+    },
+    turns: usageClient === undefined ? undefined : { client: usageClient },
+    // Home is one board in every mode (maintainer decision, 2026-12-04), so
+    // This week reads wherever the host can, no longer only in Code.
+    activity:
+      readHomeActivity === undefined
+        ? undefined
+        : {
+            read: readHomeActivity,
+            choice: settings.homeCards?.activity ?? DEFAULT_HOME_ACTIVITY,
+            onOpenThread: (target) => {
+              actions.closeWorkspaceReaders();
+              actions.openThreadRecord(target);
+            },
+            ...(input.onOpenExternal === undefined ? {} : { onOpenExternal: input.onOpenExternal }),
+          },
+    onOpenUsage: () => void actions.openSettings({ section: "usage" }),
+  };
 }

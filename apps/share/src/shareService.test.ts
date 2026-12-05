@@ -1859,6 +1859,40 @@ describe("design frame pages", () => {
     expect(readdirSync(join(dataDir, "reports")).length).toBeGreaterThanOrEqual(1);
     now += 91 * DAY_MS;
     store.sweep();
-    expect(readdirSync(join(dataDir, "reports"))).toEqual([]);
+    expect(readdirSync(join(dataDir, "reports")).length).toBe(0);
+  });
+
+  test("renders a shared map block as an offline SVG projection with stops and routes tables", async () => {
+    start();
+    const created = await create(
+      createBody([
+        {
+          blockId: "kyoto-map",
+          schemaVersion: 34,
+          kind: "map",
+          title: "Two days in Kyoto",
+          markers: [
+            { markerId: "m1", label: "Fushimi Inari", lat: 34.9671, lng: 135.7727, order: 1 },
+            { markerId: "m2", label: "Kiyomizu-dera", lat: 34.9949, lng: 135.785, order: 2 },
+          ],
+          routes: [
+            {
+              routeId: "r1",
+              label: "Day 1 walk",
+              markerIds: ["m1", "m2"],
+              distanceLabel: "4.2 km",
+            },
+          ],
+        },
+      ]),
+    );
+    const page = await fetch(`${service?.publicUrl}/s/${created.shareId}`);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="map-svg"');
+    expect(html).toContain("Fushimi Inari");
+    expect(html).toContain("Day 1 walk");
+    expect(html).toContain("4.2 km");
+    expect(html).not.toContain("openstreetmap.org");
   });
 });

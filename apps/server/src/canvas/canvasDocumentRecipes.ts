@@ -429,6 +429,32 @@ const inTreeCanvasDocumentRecipeDocuments = [
       },
     ],
   },
+  {
+    id: "route-itinerary",
+    title: "Route and itinerary",
+    summary:
+      "A geographic map with numbered stops and routes, key totals, an optional plan, and quick follow-up choices.",
+    whenToUse:
+      "When someone asks to plan a trip, route, directions, itinerary, or locations on a map.",
+    skeleton: [
+      {
+        kind: "map",
+        role: "Numbered stops with coordinates, short notes, and connecting routes.",
+      },
+      {
+        kind: "metric",
+        role: "Headline totals such as walking distance, transit cost, or duration.",
+      },
+      {
+        kind: "plan",
+        role: "Optional day-by-day or phase-by-phase schedule (read-only inline, editable in the sidebar).",
+      },
+      {
+        kind: "choice",
+        role: "Optional compact follow-up choices (at most 4 questions, no sections) the person can answer inline.",
+      },
+    ],
+  },
 ] as const;
 
 const inTreeRecipes = inTreeCanvasDocumentRecipeDocuments.map((recipe) =>

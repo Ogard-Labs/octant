@@ -36,6 +36,7 @@ import {
   createNewTaskDrafts,
   discardNewTaskDraftForPane,
   NewTaskDraftsContext,
+  type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
 import type { ComposerStashTodo } from "./composer/composerStashDraft";
 import { StreamRepliesContext } from "./transcript/streamReplies";
@@ -112,9 +113,14 @@ import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchai
 import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
-import { useHomeStart } from "./app/homeStart";
+import type { HomeSources } from "./app/homeStart";
+import { homeAtLaunch, launchThreadList } from "./home/homeAtLaunch";
+import { homeBoardOutline } from "./home/homeBoardOutline";
+import type { HomeThreadCounts } from "./home/HomeStatusLine";
+import { useRetainedRecord } from "./polling/useRetainedRecord";
 import { OctantSheet } from "./ui/base/OctantSheet";
 import { SurfaceLoading } from "./surface/SurfaceLoading";
+import { NewThreadLoading } from "./shell/NewThreadLoading";
 import { DockModuleBoundary } from "./shell/DockModuleBoundary";
 import { couldNotLoad, LazyPartBoundary, WindowNoticeContext } from "./shell/windowNotice";
 import type { ShellActions, ThreadMoveRequest } from "./app/shellActions";
@@ -251,6 +257,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import "./styles.css";
 import "./styles/shell.css";
 import "./styles/dock.css";
@@ -500,7 +507,7 @@ import type { ThreadSearchScope } from "./shell/threadSearchViewModel";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
 import { autoConfigureChatDefaults } from "./chat/autoConfigureChatDefaults";
 import { ShellFrame } from "./shell/ShellFrame";
-import { PluginContributionsProvider, useHostPluginGrounds } from "./theme/pluginGrounds";
+import { PluginContributionsProvider, useHostPluginContributions } from "./theme/pluginGrounds";
 import { useHostPluginThemes } from "./theme/pluginThemes";
 import { useRepositoryPullRequests } from "./environment/useRepositoryPullRequests";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
@@ -613,8 +620,6 @@ import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
-import { useContinueCards } from "./code/useContinueCards";
-import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
 import {
   CodeThreadControllerSlots,
@@ -658,17 +663,8 @@ import type {
 import { buildReviewEntries } from "./review/reviewModel";
 import { createReviewSource } from "./review/reviewSource";
 import type { ReviewActionOutcome } from "./review/ReviewPage";
-import {
-  pullRequestCardCapability,
-  sharePullRequestRead,
-  type PullRequestCardCapability,
-} from "./home/pullRequests";
-import {
-  boardFactsByThread,
-  remoteHostLabel,
-  threadProvider,
-  type WorkingNowThread,
-} from "./home/workingNow";
+import { pullRequestCardCapability, type PullRequestCardCapability } from "./home/pullRequests";
+import { remoteHostLabel, type WorkingNowThread } from "./home/workingNow";
 import { ComputerUseActivitySurface } from "./computerUse/ComputerUseActivitySurface";
 import {
   HostFederationStackContext,
@@ -1349,9 +1345,32 @@ function LaunchedShell(
   // moving between modes keeps the page; its list follows the active mode's
   // To review count.
   const [reviewOpen, setReviewOpen] = useState(false);
+  // Home is one page in every mode, opened over the workspace like the pages
+  // above, so New thread's unsent text waits under it; moving between modes
+  // keeps it, as it keeps the Inbox.
+  const [homeOpen, setHomeOpen] = useState(false);
+  // What had focus in the workspace when Home covered it, for Back to give back.
+  const homeReturnFocus = useRef<HTMLElement | null>(null);
+  // What last had focus in the workspace, whatever has it now. A press on the
+  // rail's Home moves focus to the rail before Home opens (Chromium focuses a
+  // pressed button), so Back returned to the pane, not to the composer the
+  // person had been typing in.
+  const lastWorkspaceFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("main.workspace") !== null) {
+        lastWorkspaceFocus.current = target;
+      }
+    };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, []);
   const [projectsListOpen, setProjectsListOpen] = useState(false);
   const [githubIssuesOpen, setGithubIssuesOpen] = useState(false);
   const [pendingIssue, setPendingIssue] = useState<RepositoryIssueRow>();
+  // A Linear issue a row on Home handed to New thread with its words.
+  const [pendingCreateFrom, setPendingCreateFrom] = useState<NewTaskCreateFromSelection>();
   // A Canvas plan task handed to a new thread: the draft opens with it written
   // in, and the person sends it like any new thread.
   const [pendingDraftPrompt, setPendingDraftPrompt] = useState<string>();
@@ -1371,8 +1390,11 @@ function LaunchedShell(
   const [pendingDraftCoordinatorChoices, setPendingDraftCoordinatorChoices] =
     useState<CoordinatorDraftChoices>({});
   const [githubIssuesReadAvailable, setGithubIssuesReadAvailable] = useState(false);
-  const [githubPullRequestCapability, setGithubPullRequestCapability] =
-    useState<PullRequestCardCapability>({ readable: false });
+  // Not known until GitHub answers: Home's pull-request tiles wait for that
+  // answer rather than saying GitHub cannot be read and then filling in.
+  const [githubPullRequestCapability, setGithubPullRequestCapability] = useState<
+    PullRequestCardCapability | undefined
+  >(undefined);
   const [linearIssuesOpen, setLinearIssuesOpen] = useState(false);
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
   const [linearAccounts, setLinearAccounts] = useState<ReadonlyArray<IntegrationAccountEntry>>([]);
@@ -2229,8 +2251,12 @@ function LaunchedShell(
   );
   // Themes the person's installed, trusted and enabled plugins contribute.
   const pluginThemes = useHostPluginThemes(extensionClient, machineChanges.extensions);
-  // Character grounds the same plugins offer, as data to copy.
-  const pluginGrounds = useHostPluginGrounds(extensionClient, machineChanges.extensions);
+  // Character grounds and Home widgets the same plugins offer, as data, from
+  // one read of the host's extension snapshot.
+  const pluginContributions = useHostPluginContributions(
+    extensionClient,
+    machineChanges.extensions,
+  );
   const zenSwitchedOn = firstPartyPluginsEffective.get("zen") === true;
   // Switching the Board plugin off hides the board layers and every opener;
   // the request flags keep their value so a board that was open closes with
@@ -2586,25 +2612,13 @@ function LaunchedShell(
     }
     return fetchAssignedLinearIssues((input) => linearClient.listIssues(input));
   }, [linearClient, readyLinearAccountList]);
-  // The Code home reads the board when this identity changes. An inline
-  // callback changes on every App render, and a streaming turn renders often,
-  // so the board would be re-queried for reasons that have nothing to do with
-  // it.
+  // Home reads the board when this identity changes. An inline callback
+  // changes on every App render, and a streaming turn renders often, so the
+  // board would be re-queried for reasons that have nothing to do with it.
   const loadCodeBoard = useCallback(
     (query: CodeBoardQuery) => codeClient.queryBoard(query),
     [codeClient],
   );
-  // Pull requests and CI failures mount together and read the same snapshot;
-  // sharing the read in flight makes that one host query, not two.
-  const loadHomePullRequests = useMemo(
-    () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
-    [codeClient],
-  );
-  // Continue names the window's own threads, so the window reads them. The
-  // draft screen that shows them is remounted whenever a new task starts, and
-  // a read held down there began again — and emptied the section — on every
-  // New task. The board is re-read on the same signal the thread list follows.
-  const continueCards = useContinueCards(loadCodeBoard, machineChanges.codeNavigation);
   const loadOpenLinearIssues = useCallback(async () => {
     if (readyLinearAccountList.length > 1) {
       const settled = await Promise.allSettled(
@@ -2650,7 +2664,8 @@ function LaunchedShell(
   useEffect(() => {
     if (!githubPluginEffective) {
       setGithubIssuesReadAvailable(false);
-      setGithubPullRequestCapability({ readable: false });
+      // Switched back on, GitHub is not known again until it answers.
+      setGithubPullRequestCapability(undefined);
       setGithubIssuesOpen(false);
       return;
     }
@@ -3152,7 +3167,11 @@ function LaunchedShell(
       ? undefined
       : () => (
           <DockModuleBoundary>
-            <Suspense fallback={<SurfaceLoading label="Opening computer" />}>
+            <Suspense
+              fallback={
+                <NewThreadLoading className="draft-thread" label="Opening computer" mode="code" />
+              }
+            >
               <PairedComputerCodeSurface
                 key={String(createHostId)}
                 bridge={pairedComputerCodeBridge}
@@ -3366,6 +3385,7 @@ function LaunchedShell(
     automationCenterOpen && (activeMode === "code" || activeMode === "work");
   const agentsCenterVisible = agentsCenterOpen;
   const workspaceHidden =
+    homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
     codeBoardOpen ||
@@ -4831,8 +4851,16 @@ function LaunchedShell(
   });
   useEffect(() => {
     if (controller.status !== "ready" || chatController.status !== "ready" || draftCreating) return;
-    return traceLaunchControl(firstRunController.visible ? "setup" : "composer");
-  }, [controller.status, chatController.status, draftCreating, firstRunController.visible]);
+    return traceLaunchControl(
+      firstRunController.visible ? "setup" : homeOpen ? "home" : "composer",
+    );
+  }, [
+    controller.status,
+    chatController.status,
+    draftCreating,
+    firstRunController.visible,
+    homeOpen,
+  ]);
   const whatsNew = useWhatsNewAfterUpdate({
     hostBridge: props.hostBridge,
     firstRunVisible: firstRunController.visible,
@@ -6015,7 +6043,13 @@ function LaunchedShell(
         ...(target.acceptsLocalCertificate ? { acceptsLocalCertificate: true } : {}),
       });
       const adopted = await controller.openSurfaceInSplit("browser", paneId, contextId);
-      if (adopted) return;
+      if (adopted) {
+        // Home is a page over the workspace and the split opened under it, so
+        // the tab was nowhere to be seen. Only an adopted tab closes Home: a
+        // failed Open stays on the row that says so.
+        closeWorkspaceReaders();
+        return;
+      }
       await releaseBrowserContext(client, threadId, contextId);
       throw new Error("No Browser tab adopted the context opened for this server.");
     }
@@ -6669,10 +6703,6 @@ function LaunchedShell(
           ],
     [activeMode, chatController.status, navigationModel],
   );
-  const workingNowModes = useMemo(
-    () => (activeMode === "code" ? (["code"] as const) : (["chat", "work"] as const)),
-    [activeMode],
-  );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () =>
@@ -6730,28 +6760,6 @@ function LaunchedShell(
       ),
     [providerController.instances],
   );
-  // The provider of every thread this start screen could name, by thread id,
-  // for the Needs you card: a waiting request carries a thread, not a provider.
-  const needsYouThreadProviders = useMemo(() => {
-    const byThread = new Map<string, ThreadProviderIdentity>();
-    for (const { thread } of workingNowThreads) {
-      const provider = threadProvider(thread, workingNowProviders);
-      if (provider !== undefined) byThread.set(thread.threadId, provider);
-    }
-    return byThread;
-  }, [workingNowProviders, workingNowThreads]);
-  // Needs you names a worker's coordinator beside it, from the window's thread list.
-  const needsYouCoordinatorTitles = useMemo(
-    () => coordinatorTitleByWorker(codeController.navigation),
-    [codeController.navigation],
-  );
-  const workingNowBoardFacts = useMemo(
-    () =>
-      continueCards.kind === "ready" && activeMode === "code"
-        ? boardFactsByThread(continueCards.running)
-        : new Map(),
-    [activeMode, continueCards],
-  );
   const workKindChoice: WorkKindChoice | undefined =
     activeMode === "code" || controller.settings === undefined
       ? undefined
@@ -6807,6 +6815,7 @@ function LaunchedShell(
           )?.surface.id ?? "",
         ),
     searchOpen,
+    homeOpen,
     projectsListOpen,
     selectedProjectTabId ?? "",
     inboxOpen,
@@ -6913,6 +6922,7 @@ function LaunchedShell(
       addZenBrowser,
       addZenProjectTerminal,
       addZenTerminal,
+      aimDraftAtThisComputer,
       archiveCodeThread: codeController.archiveThread,
       clearFocus: controller.clearFocus,
       closeBottomPanel,
@@ -6923,6 +6933,7 @@ function LaunchedShell(
       closeDock,
       closeDockTab,
       closePane: controller.closePane,
+      closeHome,
       closeWorkspaceReaders,
       commitSplitResize: controller.commitSplitResize,
       completeChatThread: chatController.completeThread,
@@ -7094,6 +7105,7 @@ function LaunchedShell(
       setPendingDraftBranch,
       setPendingDraftPrompt,
       setPendingIssue,
+      setPendingCreateFrom,
       setPendingUsageFilter,
       setPreviewBottomPanelHeight,
       setPreviewContextWidth,
@@ -7214,7 +7226,18 @@ function LaunchedShell(
     ],
   );
   const homeStartHub = hubAdministrationOf(props.hostBridge);
-  const homeStart = useHomeStart({
+  // Held by identity, so the reader pages bail out of a window render that
+  // changed nothing Home reads; Home builds its cards from it only while open.
+  // New thread's foot line and Home's status line say the same two numbers,
+  // the rail's own, so the two never disagree.
+  const threadCounts = useMemo(
+    (): HomeThreadCounts => ({
+      needYou: threadsNeedingYouCount,
+      working: sidebarTileCounts.running,
+    }),
+    [sidebarTileCounts.running, threadsNeedingYouCount],
+  );
+  const homeSources = useRetainedRecord<HomeSources>({
     ...(homeStartHub === undefined || props.hostBridge === undefined
       ? {}
       : { threadMoveClient: threadMoveClientForBridge(props.hostBridge, homeStartHub) }),
@@ -7229,7 +7252,9 @@ function LaunchedShell(
     chatClient,
     codeCheckouts: codeController.bootstrap?.checkouts ?? NO_CODE_CHECKOUTS,
     codeClient,
+    codeNavigationRevision: machineChanges.codeNavigation,
     codeThreads: codeController.bootstrap?.threads ?? NO_CODE_THREADS,
+    counts: threadCounts,
     feedRevision: pendingRequestFeedRevision,
     computerSnapshots,
     githubPullRequestCapability,
@@ -7237,9 +7262,7 @@ function LaunchedShell(
     hostFederationTransports,
     hostResourceClient,
     isDesktop: props.hostBridge !== undefined,
-    loadHomePullRequests,
-    needsYouCoordinatorTitles,
-    needsYouThreadProviders,
+    loadCodeBoard,
     needsYouAskClients,
     otherComputerAsks,
     onOpenOtherComputerAsk: openPairedComputerThreadLatest,
@@ -7248,14 +7271,14 @@ function LaunchedShell(
     openRunningServiceLive,
     forwardRunningServicePort,
     pendingRequestClient,
+    pendingRequestRead: windowPendingRequestRead,
     remoteRunningServicesClient,
     runningServicesClient,
     runningServicesRemoteHost,
     serverUrl: props.launch.serverUrl,
     settings: controller.settings,
-    workingNowBoardFacts,
+    usageClient,
     workingNowHost,
-    workingNowModes,
     workingNowProjectNames,
     workingNowProviders,
     workingNowThreads,
@@ -7271,6 +7294,7 @@ function LaunchedShell(
   // is up the dock steps aside so the page gets the pane. With the dock kept
   // open the Board's four columns squeezed to about 90px each.
   const readerOpen =
+    homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
     inboxOpen ||
@@ -7289,6 +7313,7 @@ function LaunchedShell(
   // Names the open reader, so a failed reader boundary clears when the sidebar
   // switches readers: that switch never renders with none open.
   const readerKey = [
+    homeOpen,
     projectsListOpen,
     railPlaceholder !== undefined,
     inboxOpen,
@@ -7506,13 +7531,6 @@ function LaunchedShell(
       ) ?? document.activeElement;
     if (opener instanceof HTMLElement) toggleDock(opener);
   });
-  const homeActive =
-    !readerOpen &&
-    controller.workspace !== undefined &&
-    findWorkspacePane(
-      controller.workspace.layouts[activeMode],
-      controller.workspace.activePaneIds[activeMode],
-    )?.surface.kind === "welcome";
   const projectsDestinationActive =
     projectsListOpen || (selectedProjectTabId !== undefined && !readerOpen);
   const activeSidebarDestination: SidebarNavigationDescriptorId | undefined =
@@ -7580,13 +7598,15 @@ function LaunchedShell(
     }
     if (frontDraft !== start.draft || activeMode !== start.mode) setTodoStart(undefined);
   }, [frontPlace, todoStart]);
-  // Review and the archive are reader pages too, opened from elsewhere than the
-  // sidebar; without their own place, Back skipped straight past them.
-  const historyPage: WindowPage | undefined = reviewOpen
-    ? "review"
-    : archiveOpen
-      ? "archive"
-      : activeSidebarDestination;
+  // Home, Review and the archive are reader pages too, opened from elsewhere
+  // than the sidebar; without their own place, Back skipped straight past them.
+  const historyPage: WindowPage | undefined = homeOpen
+    ? "home"
+    : reviewOpen
+      ? "review"
+      : archiveOpen
+        ? "archive"
+        : activeSidebarDestination;
   const currentWindowPlace = useMemo<WindowPlace | undefined>(
     () =>
       historyPage !== undefined
@@ -7639,6 +7659,10 @@ function LaunchedShell(
     if (place.kind === "page") {
       const open = windowPageOpeners()[place.destination];
       if (open === undefined) return false;
+      // Not every opener closes the page in front (the Board's and the issue
+      // lists' do not), and a step back from Home to one of them left Home
+      // drawn over it.
+      closeWorkspaceReaders();
       open();
       return true;
     }
@@ -7683,6 +7707,46 @@ function LaunchedShell(
     }),
     [launchedClients.benchmarksClient, projectController.allProjects],
   );
+
+  // What the window opens on, decided once: Home when it puts back no thread
+  // and the host has threads, New thread when it has none. Decided before
+  // paint once the lists are read, so New thread is not drawn and then
+  // covered; while a list still loads, a person who presses or types keeps
+  // what they are using rather than having Home put over it.
+  const launchDecided = useRef(false);
+  useEffect(() => {
+    if (launchDecided.current) return;
+    const acted = () => {
+      launchDecided.current = true;
+    };
+    window.addEventListener("pointerdown", acted, { capture: true, once: true });
+    window.addEventListener("keydown", acted, { capture: true, once: true });
+    return () => {
+      window.removeEventListener("pointerdown", acted, { capture: true });
+      window.removeEventListener("keydown", acted, { capture: true });
+    };
+  }, []);
+  const launchSurface =
+    controller.workspace === undefined || activePaneId === undefined
+      ? undefined
+      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface.kind;
+  useLayoutEffect(() => {
+    if (launchDecided.current) return;
+    if (controller.status !== "ready" || launchSurface === undefined) return;
+    const opens = homeAtLaunch({
+      restored:
+        launchSurface === "welcome" || launchSurface === "draft-thread" ? "new-thread" : "other",
+      setupShown: firstRunController.visible,
+      lists: [
+        launchThreadList(chatController.status, chatController.navigation.length),
+        launchThreadList(codeController.status, codeController.navigation.length),
+        launchThreadList(workNavigation.status, workNavigation.navigation.length),
+      ],
+    });
+    if (opens === "wait") return;
+    launchDecided.current = true;
+    if (opens === "home") openHome();
+  });
 
   if (controller.status === "loading") {
     return (
@@ -7838,6 +7902,7 @@ function LaunchedShell(
   const visibleComputerUseSessions =
     controller.settingsOpen ||
     zen.active ||
+    homeOpen ||
     railPlaceholder !== undefined ||
     codeBoardOpen ||
     codePullRequestsOpen ||
@@ -8199,6 +8264,7 @@ function LaunchedShell(
   /** The pages back and forward can return to, by the destination that opens them. */
   function windowPageOpeners(): Partial<Record<WindowPage, () => void>> {
     return {
+      home: openHome,
       review: openReview,
       archive: openArchive,
       inbox: openInbox,
@@ -8222,6 +8288,7 @@ function LaunchedShell(
    * invisibly behind it.
    */
   function closeWorkspaceReaders() {
+    setHomeOpen(false);
     setProjectsListOpen(false);
     setRailPlaceholder(undefined);
     setAutomationCenterOpen(false);
@@ -8322,6 +8389,15 @@ function LaunchedShell(
     }));
     closeWorkspaceReaders();
     void controller.openDraftThread("code");
+  }
+
+  // Home's rows and the Issues page hand this computer's work to New thread.
+  // With a paired computer left in the picker, that computer's start screen
+  // took the draft's place, nothing took the handoff, and the next draft to
+  // open on this computer took it instead.
+  function aimDraftAtThisComputer() {
+    if (String(createHostId) !== String(LOCAL_HOST_ID)) handleSelectCreateHost(LOCAL_HOST_ID);
+    setDraftStartFrom(undefined);
   }
 
   function openDraftInActiveProject(mode: "work" | "code") {
@@ -8575,29 +8651,38 @@ function LaunchedShell(
     }
   }
 
-  // Home puts the active pane back on its mode's start screen — Code Home in
-  // Code — after a reader, a thread, or Settings took it. Nothing else led
-  // back once a person left it. A New task draft shares the start screen's
-  // composer scope, so its unsent text comes back with it.
+  // Home is its own page over the workspace in every mode: what waits and
+  // what works, with no composer. New thread is a different screen (Chat's is
+  // its welcome), and its unsent text waits under the page for Back.
   function openHome() {
     closeWorkspaceReaders();
-    const workspace = controller.workspace;
-    if (workspace === undefined) return;
-    const paneId = workspace.activePaneIds[activeMode];
-    const surface = findWorkspacePane(workspace.layouts[activeMode], paneId)?.surface;
-    if (surface?.kind === "welcome") return;
-    void controller.replacePaneSurface(
-      paneId,
-      workspaceWelcomeSurface(activeMode, decodeWorkspaceTabId(crypto.randomUUID())),
-    );
+    // Asked for again over Home, the first answer stands.
+    if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
+    setHomeOpen(true);
   }
 
-  // Code lands on Code Home with nothing chosen. Code's welcome tab already
+  // Back from Home. Focus was on the page, which unmounting dropped on the
+  // body, and the composer whose unsent text waited under the page never had
+  // it back: its own focus runs only when it mounts. It goes back to what had
+  // it in the workspace, else to the active pane.
+  function closeHome() {
+    flushSync(closeWorkspaceReaders);
+    const returning = homeReturnFocus.current;
+    homeReturnFocus.current = null;
+    const target =
+      returning?.isConnected === true && returning.closest("[hidden]") === null
+        ? returning
+        : document.querySelector<HTMLElement>('main.workspace .workspace-pane[data-active="true"]');
+    target?.focus({ preventScroll: true });
+  }
+
+  // Code lands on New thread with nothing chosen; the name is older than
+  // Home's own page, which this never opens. Code's welcome tab already
   // renders the composer, so switching to Code opens no draft of its own; a
   // New task draft left without text or images counts as nothing chosen and
   // gives its pane back to the welcome tab. Without this, the first New task
   // or a first visit with no Code Project kept a draft as Code's surface and
-  // Code Home was never shown again.
+  // Code's start screen was never shown again.
   function landCodeOnHome() {
     const workspace = controller.workspace;
     if (workspace === undefined) return;
@@ -10466,7 +10551,7 @@ function LaunchedShell(
                   activeMode={activeMode}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={homeActive}
+                  homeActive={homeOpen}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   archivedProjects={projectController.archivedProjects}
@@ -10545,7 +10630,15 @@ function LaunchedShell(
                 <div className="primary-workspace-layer">
                   {readerOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
-                      <Suspense fallback={<SurfaceLoading label="Opening page" />}>
+                      <Suspense
+                        fallback={
+                          homeOpen ? (
+                            <SurfaceLoading variant="board" {...homeBoardOutline(homeSources)} />
+                          ) : (
+                            <SurfaceLoading label="Opening page" />
+                          )
+                        }
+                      >
                         <ReaderPagesContainer
                           actions={actions}
                           activeMode={activeMode}
@@ -10576,7 +10669,12 @@ function LaunchedShell(
                           githubClient={githubClient}
                           githubIssuesOpen={githubIssuesOpen}
                           githubIssuesReadAvailable={githubIssuesReadAvailable}
-                          {...(githubPullRequestCapability.login === undefined
+                          githubPluginEffective={githubPluginEffective}
+                          homeOpen={homeOpen}
+                          homeSources={homeSources}
+                          loadOpenLinearIssues={loadOpenLinearIssues}
+                          linearPluginEffective={linearPluginEffective}
+                          {...(githubPullRequestCapability?.login === undefined
                             ? {}
                             : { githubViewerLogin: githubPullRequestCapability.login })}
                           {...(props.hostBridge === undefined
@@ -10642,7 +10740,6 @@ function LaunchedShell(
                       chatController={chatController}
                       chatReadCursorStore={chatReadCursorStore}
                       clients={launchedClients}
-                      codeBoardProjects={codeBoardProjects}
                       {...(workSettings.settings?.defaultStrict === true
                         ? { workDefaultStrict: true }
                         : {})}
@@ -10654,7 +10751,6 @@ function LaunchedShell(
                       composerCompaction={composerCompaction}
                       contextController={contextController}
                       contextSubject={contextSubject}
-                      continueCards={continueCards}
                       canOpenCrossContextInNewWindow={controller.canOpenCrossContextInNewWindow}
                       contentTabs={controller.contentTabs}
                       crossContextOffer={controller.crossContextOffer}
@@ -10690,7 +10786,6 @@ function LaunchedShell(
                       environmentNames={environmentNames}
                       githubClient={githubClient}
                       hidden={workspaceHidden}
-                      {...(homeStart === undefined ? {} : { homeStart })}
                       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                       hosts={hosts}
                       {...(imageGenerationProfiles === undefined
@@ -10701,10 +10796,10 @@ function LaunchedShell(
                         ? {}
                         : { lastSelectedHealthyHostId })}
                       linearClient={linearClient}
-                      loadAssignedLinearIssues={loadAssignedLinearIssues}
-                      loadOpenLinearIssues={loadOpenLinearIssues}
                       machineChanges={machineChanges}
                       navigation={navigationModel}
+                      threadsNeedingYou={threadCounts.needYou}
+                      threadsWorking={threadCounts.working}
                       {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
                       {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
                       {...(pendingDraftCoordinator === undefined
@@ -10743,6 +10838,7 @@ function LaunchedShell(
                             },
                           })}
                       {...(pendingIssue === undefined ? {} : { pendingIssue })}
+                      {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
                       presentedLayout={controller.presentedLayout}
                       activeProject={projectController.activeProject}
                       allProjects={projectController.allProjects}
@@ -11298,7 +11394,11 @@ function LaunchedShell(
         >
           <GuardrailDefaultsContext.Provider value={guardrailDefaults}>
             <FirstPartyPluginsEffectiveContext.Provider value={firstPartyPluginsEffective}>
-              <PluginContributionsProvider grounds={pluginGrounds} themes={pluginThemes}>
+              <PluginContributionsProvider
+                grounds={pluginContributions.grounds}
+                homeWidgets={pluginContributions.homeWidgets}
+                themes={pluginThemes}
+              >
                 <ImageJobChangeRevisionContext.Provider value={machineChanges.imageJobs}>
                   <CanvasChoiceAnswersChangeRevisionContext.Provider
                     value={machineChanges.canvasChoiceAnswers}

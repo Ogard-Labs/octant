@@ -161,6 +161,7 @@ function createRevisionRoute(
     readonly canvasExportService?: CanvasRouteDependencies["canvasExportService"];
     readonly resolveShareImages?: CanvasRouteDependencies["resolveShareImages"];
     readonly shareImages?: CanvasRouteDependencies["shareImages"];
+    readonly canvasMapTileService?: CanvasRouteDependencies["canvasMapTileService"];
   } = {},
 ) {
   const canvasProjectId = options.threadOwned === true ? null : projectId;
@@ -444,6 +445,9 @@ function createRevisionRoute(
     ...(options.canvasExportService === undefined
       ? {}
       : { canvasExportService: options.canvasExportService }),
+    ...(options.canvasMapTileService === undefined
+      ? {}
+      : { canvasMapTileService: options.canvasMapTileService }),
     canvasShareService,
     canvasPublicShareService: new CanvasPublicShareService({
       journal,
@@ -5195,5 +5199,74 @@ describe("canvas network routes", () => {
       kind: "canvas-network-access",
       allowed: true,
     });
+  });
+
+  it("proxies map tiles only for the host person on a Canvas that holds a map block", async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const fetchTile = vi.fn(async () => ({
+      status: "ready" as const,
+      mediaType: "image/png" as const,
+      bytes: pngBytes,
+      cached: false,
+    }));
+
+    // A Canvas without a map block refuses tile fetches before touching the tile service.
+    const withoutMap = createRevisionRoute(new CanvasProjection(), {
+      canvasMapTileService: { fetchTile },
+    });
+    const noMapRes = await answer(
+      withoutMap,
+      new Request(
+        `http://127.0.0.1/api/canvas/map-tile?canvasId=${String(canvasId)}&z=12&x=3592&y=1621`,
+        { headers: { "x-octant-window-capability": windowCapability } },
+      ),
+    );
+    expect(noMapRes.status).toBe(400);
+    expect(fetchTile).not.toHaveBeenCalled();
+
+    // A Canvas with a map block serves tiles to the local host window and a person-paired device,
+    // while refusing a hub-introduced remote browser.
+    const mapBlock = {
+      blockId: "map-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "map",
+      markers: [{ markerId: "m1", label: "Kyoto", lat: 35.0116, lng: 135.7681 }],
+    };
+    const withMap = createRevisionRoute(new CanvasProjection(), {
+      extraBlocks: [mapBlock],
+      canvasMapTileService: { fetchTile },
+    });
+
+    const localRes = await answer(
+      withMap,
+      new Request(
+        `http://127.0.0.1/api/canvas/map-tile?canvasId=${String(canvasId)}&z=12&x=3592&y=1621`,
+        { headers: { "x-octant-window-capability": windowCapability } },
+      ),
+    );
+    expect(localRes.status).toBe(200);
+    expect(localRes.headers.get("content-type")).toBe("image/png");
+    expect(localRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(fetchTile).toHaveBeenCalledWith({ z: 12, x: 3592, y: 1621 });
+
+    const hubRequest = new Request(
+      `http://127.0.0.1/api/canvas/map-tile?canvasId=${String(canvasId)}&z=12&x=3592&y=1621`,
+    );
+    bindPrincipalRouteContext(hubRequest, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: remoteDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "17171717-1717-4171-8171-171717171717" as never,
+        admittedBy: "hub-roster",
+      }),
+      scopeId: remoteDeviceId as never,
+    });
+    expect((await answer(withMap, hubRequest)).status).toBe(403);
   });
 });

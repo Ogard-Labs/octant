@@ -60,7 +60,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
 | [Workspace](#workspace)                                                               | 24        | 20      | 4            | 0                   |
-| [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
+| [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
 | [Browser](#browser)                                                                   | 10        | 7       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **331**   | **234** | **94**       | **3**               |
+| **All areas**                                                                         | **331**   | **233** | **95**       | **3**               |
 
 ## Principles and hard lines
 
@@ -131,7 +131,7 @@ Status: Partly built. Since: 2026-11-12. Detail: [Architecture: Security and aut
 Everything a person cares about stays on the host. Octant makes only a short, switchable list of host-initiated calls.
 
 - No Octant account, relay or telemetry is required; there is no Octant relay (maintainer decision, 2026-11-14). The person's own hub may act as their relay through its [public entrance](#hub-public-entrance), which takes inbound requests through a front the person controls and adds no outbound call (maintainer decision, 2026-11-26; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet).
-- The outside calls (signed update checks, managed device-tool update checks, marketplace fetches the person starts, public Canvas link calls, a hub's push delivery) each have an off switch. Optional [thread titles](model-endpoints.md#thread-titles) go only to the endpoint the person selects.
+- The outside calls (signed update checks, managed device-tool update checks, marketplace fetches the person starts, public Canvas link calls, opt-in host-proxied OpenStreetMap map tiles toggled on by the person on a Canvas `map` block, a hub's push delivery) each have an off switch (map tiles default off). Optional [thread titles](model-endpoints.md#thread-titles) go only to the endpoint the person selects.
 - Traffic among a person's own devices is not a third-party call, and is always authenticated and encrypted.
 - A new outside call, credential exposure or cloud dependency needs an explicit request and a documented boundary in the owner.
 
@@ -3349,24 +3349,21 @@ Status: Built. Since: 2026-11-30. Detail: [Workspace: Zen](workspace.md#zen).
 
 ## Start screen
 
-### Start-screen cards
+### New thread
 
-Every start screen shows one question, its composer, and one calm list under them. Rows and cards add no authority.
+New thread holds only what starts a thread: the question, the composer, the mode's suggestions and a foot line of counts with the way to Home (maintainer decision, 2026-12-03).
 
-- The composer paints first. Cards read only what the window's own authority returns, and never show fake rows.
-- Answers, Open, Stop and Start a fix use the commands the open thread uses; Start a fix only opens a draft.
-- Chat, Work and Code share one top-anchored start screen, so New thread, choosing a Project or switching mode moves nothing (maintainer request, 2026-11-16).
-- The list is laid out from its first frame and nothing above a section moves while it loads (maintainer request, 2026-11-15).
-- Everything under the composer is one kind of section: a heading line on the rows' glyph column, then the ordinary card, 24px apart. A grid card and the Activity section follow it too (maintainer request, 2026-11-30).
-- Under window Glass every card under the composer is a frosted pane that follows the transparency settings: three fifths of the Glass level's coat, moved by Tint, two fifths more over the bold Ridges ground, and the ordinary card under Reduce transparency, increased contrast or with Glass off (maintainer request, 2026-11-30; [DESIGN.md: Translucency](../../DESIGN.md#translucency)).
-- A row says where it stands in a chip at its title's edge, in the tones the Pull requests page's chips use (maintainer request, 2026-11-30).
+- No list, card, tile or activity panel stands on it; what waits and what is working are on Home.
+- Chat, Work and Code share one column that starts a fixed distance below the sheet's top, so New thread, choosing a Project, switching mode or anything under the composer moves nothing (maintainer request, 2026-11-16).
+- Suggestions are one row of plain chips that keep their room once the person types (maintainer request, 2026-12-03). The foot line keeps one height and Home one place whatever the counts say.
+- While the composer loads, New thread draws its own outline from start-up styles.
 - A start screen has no dock ([Right dock and thread tools](#right-dock-and-thread-tools)).
 
-Status: Built. Detail: [Workspace: Start-screen cards](workspace.md#start-screen-cards), [Start screen: The list](start-screen.md#the-list) and [Card registry](start-screen.md#card-registry).
+Status: Built. Detail: [Workspace: New thread and Home](workspace.md#new-thread-and-home) and [Start screen: New thread](start-screen.md#new-thread).
 
 ### Needs you across surfaces
 
-Waiting requests appear on several surfaces from one host list, at a local window or on a device the host's own person paired (maintainer decision, 2026-11-12). The start-screen card, the Inbox and the phone list every waiting ask (maintainer decision, 2026-11-13; maintainer request, 2026-11-22).
+Waiting requests appear on several surfaces from one host list, at a local window or on a device the host's own person paired (maintainer decision, 2026-11-12). Home's Needs you, the Inbox and the phone list every waiting ask (maintainer decision, 2026-11-13; maintainer request, 2026-11-22).
 
 - Every surface answers through the mode's own command; the desktop menu bar only opens threads.
 - The phone answers memory and routine asks only from a device [Paired devices act as the person](#paired-devices-act-as-the-person) covers (maintainer request, 2026-11-22); any other session sees no buttons.
@@ -3374,15 +3371,23 @@ Waiting requests appear on several surfaces from one host list, at a local windo
 
 Status: Built. Detail: [Start screen: Needs you across surfaces](start-screen.md#needs-you-across-surfaces) and [Workspace: Inbox page](workspace.md#inbox-page).
 
-### Code agent home
+### Home board
 
-Under the Code composer, the start screen is an agent home of work to pick up.
+Home is a page of its own, a board of widgets the person arranges, the same in Chat, Work and Code; it only reads (maintainer decisions, 2026-12-03 and 2026-12-04).
 
-- Picking an item fills the prompt and attaches the issue as the thread's Create-from context.
-- Code Home's activity cards count from journaled facts or the signed-in GitHub account's bounded history, name their source, and say when a read is partial.
-- Each section of the start screen's list holds its rows on one card under its header (maintainer decision, 2026-11-28).
+- A tile's box follows from its size (Small, Wide, Large) and the board's width alone, so it is the same while loading, empty and full; nothing is added or removed while the page is open but by the person.
+- No frosted or glass cards: tiles are flat on the veil. Every state is drawn in place, and failed is never drawn as empty.
+- A widget names one read from a closed list Octant owns; Home adds no authority, write path, read or polling cadence. Answers, Stop, Continue and Start a fix use the existing commands; a row that starts work only opens New thread.
+- A window that puts back no thread opens Home when the host has threads, New thread when it has none (maintainer decision, 2026-12-04).
+- Customize arranges in place; the gallery offers Octant's widgets and enabled plugins' data-only `home-widget` components. The board is `homeCards.board`.
+- This week counts from journaled facts or the GitHub account's bounded history and names its source.
 
-Status: Built. Detail: [Start screen: Code agent home](start-screen.md#code-agent-home), [The list](start-screen.md#the-list) and [Activity timeframes](start-screen.md#activity-timeframes).
+Not built yet:
+
+- A person's own widgets, made with **Make a widget** or pinned from a Canvas block, and the gallery's Yours section: a follow-up to the board (maintainer decision, 2026-12-04).
+- Stating a plugin widget's read when the person trusts the plugin.
+
+Status: Partly built. Detail: [Start screen: Home](start-screen.md#home), [Workspace: New thread and Home](workspace.md#new-thread-and-home) and [Plugin boundaries](plugin-boundaries.md).
 
 ### First-run setup
 
@@ -3420,6 +3425,7 @@ An agent delivers anything the person will keep, share or return to as a Canvas,
 - A bounded Mermaid subset becomes typed blocks with no new dependency and no Mermaid renderer; styling is dropped, and a diagram outside the subset is refused with a typed reason and keeps its source as a code block (maintainer decisions, 2026-11-12 and 2026-11-13).
 - At schema version 31, the catalogue adds `video` and `spreadsheet` blocks (deterministic zero-eval formulas, linked charts, bounded CSV/TSV/XLSX IO with outside-content marking), safe Markdown in `rich-text`/`callout` with inline editing, heading outline, DOCX/PDF export, targeted `blockEdits`/`spreadsheetEdits`/`mockupEdits` (three-way merge), stateful `FlowPlayer` scenarios, and persistent named `CanvasDirection` branching with selective adoption (maintainer request, 2026-11-28).
 - At schema version 32 (share schema version 20), static `design` blocks add per-frame `customSize`, `fonts` declarations (Work/Code Project `.woff2` files and host-cached Google Fonts, stripped from shares), atomic `designEdits.frameEdits` layer patching, bounded preview geometry measurements, lazy-loaded Design Studio artboard editing, live Agent editing presence, and one-click conflict-previewed Restore before this turn on thread cards (maintainer request, 2026-11-29).
+- At schema version 34 (share schema version 21), the catalogue adds the typed `map` block (bounded markers, polylines/routes, zoom/pan, deterministic offline Web Mercator vector projection, stop list, disclosed Data table, and opt-in host-proxied OpenStreetMap tiles via `/api/canvas/map-tile` for host-person sessions only), adds the `route-itinerary` recipe, and admits `map`, read-only `plan` summaries (editing and Start stay in the sidebar), and compact `choice` blocks inline in threads (maintainer request, 2026-12-05).
 
 Status: Built. Detail: [Canvas: Agent tool and recipes](canvas.md#agent-tool-and-recipes), [Presentation and schema versions](canvas.md#presentation-and-schema-versions), [Diagram boards and comments](canvas.md#diagram-boards-and-comments) and [Unified Artifacts, rich documents, spreadsheets, and interactive design](canvas.md#unified-artifacts-rich-documents-spreadsheets-and-interactive-design).
 
@@ -3470,6 +3476,7 @@ A `choice` block asks the person a question inside a Canvas, and their answer go
 
 - The block has no question limit; only the inline `ask-user` questionnaire keeps its four-question ceiling, and agents are told to use a choice block whenever they need more than four answers.
 - Only an explicit Send enqueues the answer on the owning thread's message queue, under its existing authority. It is never a host-initiated turn or an approval.
+- Compact choices (at most 4 questions, no sections, at most 8 options per question) may also render and answer inline in their owning thread — single-question choices without option descriptions as a compact quick-reply pill bar beside explicit Send — verified against the Canvas's provenance, while longer or sectioned decision forms stay in the sidebar (maintainer request, 2026-12-05).
 - Where no thread can take the answer (a paired client, a share, an export, an older version and the like) the block reads only, with a reason. HTML design frames gain no submission ability.
 
 Status: Built. Since: 2026-11-11. Detail: [Canvas: Choice block](canvas.md#choice-block).
