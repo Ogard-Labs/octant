@@ -146,7 +146,7 @@ export interface ReaderPagesContainerProps {
   readonly githubIssuesReadAvailable: boolean;
   /** Whether the person has the bundled GitHub plugin switched on; Home lists from it only then. */
   readonly githubPluginEffective: boolean;
-  /** Home's page is open: what waits and what works, in Work and Code. */
+  /** Home's page is open: what waits and what works, one board in every mode. */
   readonly homeOpen: boolean;
   /** What Home's reads read from and act through, handed over whole for the page to build them. */
   readonly homeSources: HomeSources;
@@ -551,7 +551,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     [allProjects, availabilityByProject],
   );
   const homePage = useMemo((): HomePageContainerProps | undefined => {
-    if (!homeOpen || activeMode === "chat") return undefined;
+    if (!homeOpen) return undefined;
     // A row hands its work to a clean New thread draft, as Start a fix does:
     // the issue to attach, or the words with their Create from and Project.
     // Nothing is sent; the person reads it over and sends it.
@@ -606,7 +606,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     };
   }, [
     actions,
-    activeMode,
     codeThreads,
     githubClient,
     githubPluginEffective,

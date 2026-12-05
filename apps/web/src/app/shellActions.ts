@@ -210,7 +210,7 @@ export type ShellActions = {
   readonly openDraftThread: ShellController["openDraftThread"];
   readonly openGithubIssues: () => void;
   readonly openImageLibrary: () => void;
-  /** Puts the active pane back on its mode's start screen. */
+  /** Opens Home's page over the workspace, the same board in every mode. */
   readonly openHome: () => void;
   readonly openInbox: () => void;
   readonly openTodos: () => void;

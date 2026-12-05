@@ -1359,10 +1359,10 @@ function LaunchedShell(
   // moving between modes keeps the page; its list follows the active mode's
   // To review count.
   const [reviewOpen, setReviewOpen] = useState(false);
-  // Home is a page of Work and Code, opened over the workspace like the pages
-  // above, so New thread's unsent text waits under it. Chat's Home stays its
-  // welcome, so the page is never open there.
-  const [homeRequested, setHomeOpen] = useState(false);
+  // Home is one page in every mode, opened over the workspace like the pages
+  // above, so New thread's unsent text waits under it; moving between modes
+  // keeps it, as it keeps the Inbox.
+  const [homeOpen, setHomeOpen] = useState(false);
   // What had focus in the workspace when Home covered it, for Back to give back.
   const homeReturnFocus = useRef<HTMLElement | null>(null);
   // What last had focus in the workspace, whatever has it now. A press on the
@@ -1826,12 +1826,6 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
-  const homeOpen = homeRequested && activeMode !== "chat";
-  // However the window reached Chat (its mode switch, Back, a Chat thread), the
-  // page closes rather than waiting to reappear on the way back to Work.
-  useEffect(() => {
-    if (activeMode === "chat") setHomeOpen(false);
-  }, [activeMode]);
   useNewThreadShortcut(() => startNewThreadDraft(activeMode));
   // Opening a Chat or Work thread from anywhere also counts as using that kind.
   useEffect(() => {
@@ -7496,16 +7490,6 @@ function LaunchedShell(
           },
     [actions, dockReferences, dockStatesByThread, dockToolButtons, isNarrow],
   );
-  // Work's and Code's Home is its page; Chat's is still its welcome.
-  const homeActive =
-    homeOpen ||
-    (activeMode === "chat" &&
-      !readerOpen &&
-      controller.workspace !== undefined &&
-      findWorkspacePane(
-        controller.workspace.layouts[activeMode],
-        controller.workspace.activePaneIds[activeMode],
-      )?.surface.kind === "welcome");
   const projectsDestinationActive =
     projectsListOpen || (selectedProjectTabId !== undefined && !readerOpen);
   const activeSidebarDestination: SidebarNavigationDescriptorId | undefined =
@@ -8596,28 +8580,14 @@ function LaunchedShell(
     }
   }
 
-  // Home in Work and Code is its own page over the workspace: what waits and
-  // what works, with no composer. New thread is a different screen, and its
-  // unsent text waits under the page for Back. Chat's Home is still its
-  // welcome, which Home puts back on the active pane after a reader, a thread
-  // or Settings took it.
+  // Home is its own page over the workspace in every mode: what waits and
+  // what works, with no composer. New thread is a different screen (Chat's is
+  // its welcome), and its unsent text waits under the page for Back.
   function openHome() {
     closeWorkspaceReaders();
-    if (activeMode !== "chat") {
-      // Asked for again over Home, the first answer stands.
-      if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
-      setHomeOpen(true);
-      return;
-    }
-    const workspace = controller.workspace;
-    if (workspace === undefined) return;
-    const paneId = workspace.activePaneIds[activeMode];
-    const surface = findWorkspacePane(workspace.layouts[activeMode], paneId)?.surface;
-    if (surface?.kind === "welcome") return;
-    void controller.replacePaneSurface(
-      paneId,
-      workspaceWelcomeSurface(activeMode, decodeWorkspaceTabId(crypto.randomUUID())),
-    );
+    // Asked for again over Home, the first answer stands.
+    if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
+    setHomeOpen(true);
   }
 
   // Back from Home. Focus was on the page, which unmounting dropped on the
@@ -10520,7 +10490,7 @@ function LaunchedShell(
                   activeMode={activeMode}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={homeActive}
+                  homeActive={homeOpen}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   archivedProjects={projectController.archivedProjects}

@@ -5721,11 +5721,12 @@ describe("App", () => {
   });
 
   it.each([
-    ["Work", workHomeShellBootstrap],
-    ["Code", codeHomeShellBootstrap],
+    ["Chat", chatShellBootstrap, "New chat"],
+    ["Work", workHomeShellBootstrap, "New thread"],
+    ["Code", codeHomeShellBootstrap, "New thread"],
   ] as const)(
     "opens Home from the rail and New thread from the compose button as two different screens in %s",
-    async (_mode, bootstrapFor) => {
+    async (_mode, bootstrapFor, compose) => {
       const user = userEvent.setup();
       render(
         <App
@@ -5746,12 +5747,61 @@ describe("App", () => {
       // Home lists what waits and what works; it holds no composer.
       expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
-      await user.click(composeButton("New thread"));
+      await user.click(composeButton(compose));
       expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
       expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
       expect(home()).not.toHaveAttribute("aria-current");
     },
   );
+
+  it("draws the same board in Chat, Work and Code", async () => {
+    const user = userEvent.setup();
+    const boards: Array<ReadonlyArray<string>> = [];
+    for (const bootstrapFor of [
+      chatShellBootstrap,
+      workHomeShellBootstrap,
+      codeHomeShellBootstrap,
+    ]) {
+      const view = render(
+        <App
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects({ ...projectBootstrap(), availability: [] })}
+          projectWindowCapability={projectWindowCapability}
+          shellClient={client(bootstrapFor())}
+        />,
+      );
+      await screen.findByRole("textbox", { name: "First message" });
+      await user.click(screen.getByRole("button", { name: "Home" }));
+      const board = await screen.findByRole("region", { name: "Home board" });
+      // Each tile's widget, size and name: its box and what its head says.
+      boards.push(
+        within(board)
+          .getAllByRole("region")
+          .map((tile) => {
+            const name = document.getElementById(tile.getAttribute("aria-labelledby") ?? "");
+            return `${tile.dataset.widget ?? ""} ${tile.dataset.size ?? ""} ${name?.textContent ?? ""}`;
+          }),
+      );
+      view.unmount();
+    }
+
+    const [chat, work, code] = boards;
+    // A browser window cannot continue a handover, so Octant's default board
+    // there is these eight tiles.
+    expect(chat).toEqual([
+      "needs-you wide Needs you",
+      "working-now small Working now",
+      "usage small Usage",
+      "pull-requests wide Your pull requests",
+      "today wide Today",
+      "recent-work small Recent work",
+      "new-issues small New issues",
+      "activity wide This week",
+    ]);
+    expect(work).toEqual(chat);
+    expect(code).toEqual(chat);
+  }, 30_000);
 
   it("opens Home on Mod+Shift+H and New thread on Mod+N", async () => {
     render(
@@ -5796,7 +5846,7 @@ describe("App", () => {
     expect(home()).toHaveAttribute("aria-current", "page");
   });
 
-  it("closes Home when the window moves to Chat, whose Home stays its welcome", async () => {
+  it("keeps Home open while the window moves to Chat, and Back finds Chat's New thread under it", async () => {
     const user = userEvent.setup();
     writePreferredWorkKind("chat", window.localStorage);
     render(
@@ -5816,9 +5866,15 @@ describe("App", () => {
 
     await user.click(modes().getByRole("button", { name: "Work" }));
 
+    // Home is one board in every mode: moving to Chat leaves the page up.
+    expect(await screen.findByRole("region", { name: "Home board" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Chat welcome" })).toBeNull();
+    expect(home()).toHaveAttribute("aria-current", "page");
+
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
     expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
-    expect(home()).toHaveAttribute("aria-current", "page");
+    expect(home()).not.toHaveAttribute("aria-current");
   });
 
   it("keeps Home open while the window moves between Work and Code", async () => {
