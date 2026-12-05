@@ -44,7 +44,7 @@ function failedAnswer(
   if (typeof answer !== "object" || answer === null) return undefined;
   if (!("kind" in answer) || answer.kind !== "operation-failed") return undefined;
   if (!("failure" in answer) || typeof answer.failure !== "object" || answer.failure === null) {
-    return { category: "failed", message: "The host refused it" };
+    return { category: "failed", message: "This computer refused it" };
   }
   const failure = answer.failure;
   return {
@@ -53,7 +53,7 @@ function failedAnswer(
     message:
       "message" in failure && typeof failure.message === "string"
         ? failure.message
-        : "The host refused it",
+        : "This computer refused it",
   };
 }
 
