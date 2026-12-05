@@ -201,6 +201,21 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
 }
 
 /**
+ * The composer's lazily loaded parts, fetched before anything mounts. The
+ * draft stash registers its actions once its chunk arrives, and that turns
+ * the box's + from a button into a menu; on a loaded CI runner the chunk came
+ * after the picture, and ground-characters-dark-1280 drew the plain button
+ * (2026-12-05). Once these modules are loaded, React's lazy resolves them at
+ * once, well inside the frames the scene waits.
+ */
+function loadComposerParts(): Promise<unknown> {
+  return Promise.all([
+    import("../composer/ComposerStashActions"),
+    import("../context/ComposerContextMeter"),
+  ]);
+}
+
+/**
  * A fixed stand-in for `Math.random` (mulberry32), so a scene that asks for it
  * draws the same random choices on every run.
  */
@@ -237,14 +252,16 @@ if (import.meta.env.DEV) {
   // characters once, as it opens, so a monospace face still loading set its
   // rows' spacing from a fallback: terminal-pane-dark-760 differed only in its
   // line height, now and then (2026-11-29). A face that fails to load is
-  // reported by the scene's own check above.
-  void loadBundledFaces()
-    .catch(() => undefined)
-    .then(() =>
-      createRoot(root).render(
-        <StrictMode>
-          <Scene id={id} scheme={query.get("scheme") === "light" ? "light" : "dark"} />
-        </StrictMode>,
-      ),
-    );
+  // reported by the scene's own check above, and a part that fails to load by
+  // the component that loads it again.
+  void Promise.all([
+    loadBundledFaces().catch(() => undefined),
+    loadComposerParts().catch(() => undefined),
+  ]).then(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <Scene id={id} scheme={query.get("scheme") === "light" ? "light" : "dark"} />
+      </StrictMode>,
+    ),
+  );
 }
