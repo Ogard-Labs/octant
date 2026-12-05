@@ -2912,6 +2912,37 @@ describe("home card activity preservation", () => {
     expect(replaceShellSettings(current, replacement).homeCards.activity).toBeUndefined();
   });
 
+  const board: NonNullable<ShellSettings["homeCards"]["board"]> = [
+    { id: "needs-you", size: "wide" },
+    { id: "plugin:00000000-0000-4000-8000-000000000081:standup-notes", size: "small" },
+  ];
+
+  it("keeps the board a newer window arranged when an older client replaces the settings without it", () => {
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board },
+    };
+    const replacement: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: ["working-now"], visibility: [] },
+    };
+    const next = replaceShellSettings(current, replacement);
+    expect(next.homeCards.order).toEqual(["working-now"]);
+    expect(next.homeCards.board).toEqual(board);
+  });
+
+  it("lets Reset bring back the default board by writing null", () => {
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board },
+    };
+    const replacement: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board: null },
+    };
+    expect(replaceShellSettings(current, replacement).homeCards.board).toBeNull();
+  });
+
   it("keeps saved sidebarRowLayouts when an older client rewrites the settings document", () => {
     const savedLayouts = {
       projects: {

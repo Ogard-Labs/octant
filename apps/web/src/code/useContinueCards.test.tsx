@@ -2,7 +2,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
 import { useContinueCards } from "./useContinueCards";
-import { useContinueRows } from "../home/useStartListRows";
+import { boardSources } from "../home/board/HomeBoard.test-fixtures";
+import { useRecentThreadsReading } from "../home/board/reads/threads";
 
 function card(title: string, lastMeaningfulActivityAt: string): CodeBoardCard {
   return { title, lastMeaningfulActivityAt } as unknown as CodeBoardCard;
@@ -22,7 +23,7 @@ function titles(cards: ReadonlyArray<CodeBoardCard>): ReadonlyArray<string> {
 }
 
 describe("the threads a Code start screen offers to continue", () => {
-  it("holds the section as loading on every frame until the board's answer lands, never as an empty section", async () => {
+  it("holds Recent work as loading on every frame until the board's answer lands, never as empty", async () => {
     let resolve: (value: CodeBoardView) => void = () => undefined;
     const loadBoard = vi.fn(
       () =>
@@ -31,9 +32,13 @@ describe("the threads a Code start screen offers to continue", () => {
         }),
     );
     const frames: Array<string> = [];
+    const sources = boardSources();
     const { result } = renderHook(() => {
       const cards = useContinueCards(loadBoard, 0);
-      const read = useContinueRows({ continueCards: cards });
+      const read = useRecentThreadsReading({
+        ...sources,
+        recentWork: { ...sources.recentWork, continueCards: cards },
+      });
       frames.push(read.status === "ready" ? `ready:${String(read.rows.length)}` : read.status);
       return read;
     });

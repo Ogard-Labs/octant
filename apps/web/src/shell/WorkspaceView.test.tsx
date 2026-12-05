@@ -11,12 +11,10 @@ import {
 } from "@octant/contracts/shell";
 import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
 import { decodeCodeBoardView } from "@octant/contracts";
-import { decodeActivityView } from "@octant/contracts/code-home-activity";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNewTaskDrafts, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
-import { Activity } from "../ui/icons";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
@@ -530,83 +528,96 @@ describe("WorkspaceView welcome", () => {
   });
 });
 
-describe("Code Home activity", () => {
+describe("WorkspaceView New thread", () => {
   const codeWelcome = {
     id: decodeWorkspaceTabId(ids.tab),
     kind: "welcome",
     mode: "code",
     title: "Welcome to Code",
   } as WorkspaceTab;
-  const activityRead = () =>
-    vi.fn(async () =>
-      decodeActivityView({
-        status: "ready",
-        source: "github",
-        count: 3,
-        checkedAt: "2026-11-04T09:00:00.000Z",
-        snapshotId: "20000000-0000-4000-8000-000000000001",
-        records: [],
-      }),
-    );
-
-  const homeStart = (
-    read: ReturnType<typeof activityRead>,
-  ): NonNullable<WorkspaceViewProps["homeStart"]> => ({
-    cards: [
+  it("draws no list, card or activity panel on Code's start, a New thread or the Work start", async () => {
+    const tabs = [
+      codeWelcome,
       {
-        id: "stub-card",
-        title: "Stub card",
-        icon: Activity,
-        defaultOn: true,
-        available: true,
-        emptyLabel: "quiet",
-        useContent: () => ({ status: "ready", count: 0, body: null }),
+        id: decodeWorkspaceTabId(ids.tab),
+        kind: "draft-thread",
+        mode: "code",
+        title: "New Code thread",
       },
-    ],
-    cardCustomization: { order: [], visibility: [] },
-    onCardCustomizationChange: vi.fn(),
-    codeActivity: { read, openThread: vi.fn() },
+      {
+        id: decodeWorkspaceTabId(ids.tab),
+        kind: "welcome",
+        mode: "work",
+        title: "Welcome to Work",
+      },
+    ] as ReadonlyArray<WorkspaceTab>;
+    for (const tab of tabs) {
+      const { unmount } = render(<WorkspaceView {...propsFor(tab)} />);
+      await screen.findByRole("textbox", { name: "First message" });
+      await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+      expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+      unmount();
+    }
   });
 
-  it("mounts the activity panel on Code Home's start", async () => {
-    const read = activityRead();
-    render(<WorkspaceView {...propsFor(codeWelcome)} homeStart={homeStart(read)} />);
-
-    const panel = await screen.findByRole("region", { name: "Activity" });
-    expect(
-      await within(panel).findByRole("region", { name: "Pull requests merged" }),
-    ).toBeInTheDocument();
-    expect(read).toHaveBeenCalled();
-  });
-
-  it("keeps the same start model's panel off a New task draft", async () => {
-    const read = activityRead();
-    const draft = {
-      id: decodeWorkspaceTabId(ids.tab),
-      kind: "draft-thread",
-      mode: "code",
-      title: "New Code thread",
-    } as WorkspaceTab;
-    render(<WorkspaceView {...propsFor(draft)} homeStart={homeStart(read)} />);
-
-    await screen.findByRole("region", { name: "Home cards" });
-    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it("keeps the same start model's panel off the Work start", async () => {
-    const read = activityRead();
-    const tab = {
+  it("keeps the suggestions' row when a person starts typing and when recent threads arrive", async () => {
+    const user = userEvent.setup();
+    const chatWelcome = {
       id: decodeWorkspaceTabId(ids.tab),
       kind: "welcome",
-      mode: "work",
-      title: "Welcome to Work",
+      mode: "chat",
+      title: "New Chat",
     } as WorkspaceTab;
-    render(<WorkspaceView {...propsFor(tab)} homeStart={homeStart(read)} />);
+    const chatProps = (threads: ReadonlyArray<unknown>) => {
+      const props = propsFor(chatWelcome);
+      return {
+        ...props,
+        chatController: {
+          ...props.chatController,
+          bootstrap: { threads },
+          status: "ready",
+        } as never,
+        mode: "chat" as const,
+        onOpenChatThread: vi.fn(),
+      };
+    };
+    const chat = render(<WorkspaceView {...chatProps([])} />);
+    const ideas = await screen.findByRole("group", { name: "Starter ideas" });
+    // Chat's first thread arrives: the ideas keep their row.
+    chat.rerender(
+      <WorkspaceView
+        {...chatProps([
+          {
+            id: "00000000-0000-4000-8000-000000000921",
+            title: "Latency telemetry",
+            lifecycle: "active",
+          },
+        ])}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Starter ideas" })).toBe(ideas);
+    expect(screen.queryByText("Latency telemetry")).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Plan the launch");
+    expect(screen.getByRole("group", { name: "Starter ideas" })).toBe(ideas);
+    chat.unmount();
 
-    await screen.findByRole("region", { name: "Home cards" });
-    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
-    expect(read).not.toHaveBeenCalled();
+    render(
+      <WorkspaceView
+        {...propsFor({
+          id: decodeWorkspaceTabId(ids.tab),
+          kind: "draft-thread",
+          mode: "code",
+          title: "New Code thread",
+        } as WorkspaceTab)}
+      />,
+    );
+    const prompts = await screen.findByRole("group", { name: "Suggested prompts" });
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix the parser");
+    // Typed into, Code's prompts step out of sight and out of reach, and keep their room.
+    expect(document.querySelector('[aria-label="Suggested prompts"]')).toBe(prompts);
+    expect(prompts).toHaveAttribute("data-away", "true");
+    expect(within(prompts).getAllByRole("button", { hidden: true })).toHaveLength(4);
   });
 });
 
@@ -3284,7 +3295,7 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(within(quickStart).getByRole("button", { name: "Start thread" })).toBeDisabled();
   });
 
-  it("offers starter ideas while only archived and deleted Chat threads exist, and lists no threads", async () => {
+  it("offers starter ideas on Chat's start and lists none of Chat's threads there", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000917",
       type: "chat",

@@ -6,7 +6,9 @@ import {
   decodeLinearIssueListInput,
   decodeLinearIssueListPage,
   linearIssueBrowseAvailable,
+  LinearIssueListPage,
 } from "./linearIssues";
+import { decodeHostAnswer } from "./hostAnswer";
 
 const row = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -27,6 +29,21 @@ describe("Linear issue contracts", () => {
     expect(decoded.rows).toHaveLength(1);
     expect(decoded.rows[0]?.identifier).toBe("ENG-12");
     expect(decoded.hasNextPage).toBe(true);
+  });
+
+  it("carries when an issue was opened, and still reads a page from a host that predates it", () => {
+    const opened = decodeLinearIssueListPage({
+      rows: [{ ...row, createdAt: "2026-12-01T08:15:00.000Z" }],
+      hasNextPage: false,
+    });
+    expect(opened.rows[0]?.createdAt).toBe("2026-12-01T08:15:00.000Z");
+    expect(() =>
+      decodeLinearIssueListPage({ rows: [{ ...row, createdAt: "yesterday" }], hasNextPage: false }),
+    ).toThrow();
+
+    const older = decodeHostAnswer(LinearIssueListPage)({ rows: [row], hasNextPage: false });
+    expect(older.rows[0]).toMatchObject({ identifier: "ENG-12" });
+    expect(older.rows[0]).not.toHaveProperty("createdAt");
   });
 
   it("accepts the reserved viewer assignee so a client can ask for its own issues", () => {

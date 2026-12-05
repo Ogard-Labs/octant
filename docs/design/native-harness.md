@@ -1087,7 +1087,7 @@ the model at another size.
      `leadApprovalAttention.test.ts` the Work lead question's row (listed
      until answered, cancelled, or expired; never a subagent's, one a restart
      left behind, or a Code or Chat lead's), `fleetActivityRoutes.test.ts`
-     both rows in the menu bar, `NeedsYouCard.test.tsx`,
+     both rows in the menu bar, `requests.test.tsx` (Home's Needs you),
      `needsYouCommands.test.ts`, and `InboxView.test.tsx` that Home, the
      palette, and the Inbox list them once,
      `collectThreadAttention.test.ts` the sidebar mark and Inbox entry for an

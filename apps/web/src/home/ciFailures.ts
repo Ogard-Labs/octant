@@ -10,8 +10,6 @@ import { buildCiFailureFollowUpDraft } from "@octant/domain/code-follow-up-polic
 /** Rows the card lists. Further failures stay off the start screen. */
 export const CI_FAILURES_CARD_ROW_LIMIT = 5;
 
-export const CI_FAILURES_CARD_ID = "ci-failures";
-
 export interface CodeProjectCurrentBranch {
   readonly projectId: ProjectId;
   readonly branch: string;

@@ -1456,81 +1456,65 @@ desktop's external open are not offered. The host judges each read, so a
 device that can open the thread reads its folder, and only the person reads
 a cited file outside it.
 
-## Start-screen cards
+## New thread and Home
 
-Every start screen is one column in every mode: the question, its composer
-directly under it, then the mode's prompt suggestions (Code's four cards, on one
-line; Chat's starter chips before its first thread) and one calm list. Home,
-where a mode lands with nothing chosen, and New thread, which is Home with the
-Project named, put the question and the composer in the same place. No start
-screen has tabs or action tiles. These are the rules; each card's rows,
-wording, and reads are specified in [Start screen](start-screen.md).
+A person starts from two screens, in every mode (maintainer decisions,
+2026-12-03 and 2026-12-04). These are the rules; each widget's rows, wording
+and reads are specified in [Start screen](start-screen.md).
 
-- **Paint order.** The composer paints first. The card area mounts on the frame
-  after the first commit and each card begins its reads only then, so a start
-  screen never waits on a card. A card that is off or unavailable is never
-  mounted and reads nothing.
-- **One list.** Needs you, In progress, Your pull requests, Continue, and on
-  Code Open issues, in that order, each drawn only while it has rows and
-  separated by space; each section's rows sit on one card under its header, so
-  they read on the card rather than on a ground (v7, maintainer decision
-  2026-11-28). Each item shows
-  once (Needs you wins), at most five rows per section with a **See all** link to
-  the full page, and one quiet line with a next step when everything is empty.
-  The list draws once every source has answered, so nothing moves when a late
-  one lands. Cards that give it rows: Needs you, Working now, Running services
-  and Pull requests. Other cards (CI failures, Handovers, Computers) are
-  sections of the same kind in a grid under it: a heading line, then the list's
-  card. Customize is a **…** menu in the first section's
-  header. The ground behind the column keeps a fifth of its strength. See
-  [Start screen: The list](start-screen.md#the-list).
-- **Cards, in default order.** Needs you, Working now, Running services, Pull
-  requests, CI failures, and Computers, each on by default, on every mode's
-  home.
-- **Unavailable is hidden.** A card this window cannot read is hidden and left
-  out of Customize rather than shown broken: Needs you without a
-  pending-request reader (a remote window); Pull requests and CI failures
-  without a GitHub connection, with insecure token storage, or without the
-  pull-request capability (the gate that refuses the Pull requests
-  destination's read). Working now is never unavailable.
-- **Empty states.** Needs you and CI failures leave the grid while they have
-  nothing to show. Computers leaves the grid while the only computer is this
-  one and no agent is running on it (or while that count is still landing, so
-  the gauges do not flash). It comes back when a second computer is connected
-  or an agent is running. Working now leaves the grid while nothing runs. Pull requests
-  says "Nothing is waiting on you." only after a successful read that a refresh
-  has carried to every connected Project; otherwise it says it could not read or
-  has not checked yet. Running services says it could not check rather than that
-  nothing runs. Any other empty card shows one quiet line, never fake rows. A
-  lone card spans the row.
-- **Row limits.** Each list section shows at most five rows, then **See all**
-  (Needs you opens the Inbox, In progress the Running view, Your pull requests
-  the Pull requests page, Open issues the Issues page); CI failures five, most
-  recently failed first; Computers four, then **+N more**.
-- **Reads.** A card reads only what the window's own authority returns. Needs
-  you and Working now read on mount and on change signals and add no timer;
-  signals that arrive during a read become one more read once it lands. Pull
-  requests and CI failures read the cached pull-request snapshot once on mount
-  and never poll; only an explicit refresh, the Pull requests page's
-  first-visit fetch ([Boards and integrations](#boards-and-integrations)) or a
-  Project's opt-in cadence moves that snapshot. Running services (every five
-  seconds) and Computers (about every ten) poll only while mounted and the
-  window is visible.
-- **No authority.** Answers, Open, Stop, and Start a fix go through the commands
-  and confirmations the open thread or Environment already uses. An option is
-  words sent as the thread's next turn, never an action. Start a fix opens a
-  draft and never sends.
-- **Customize.** One switch, drag handle, and up and down buttons per available
-  card, each change stored at once in the `homeCards` shell setting, and
-  **Reset to default**. An id the registry does not know is ignored, and a card
-  shipped later arrives with its own default.
+- **New thread** holds only what starts a thread: the question, the composer
+  and the row under its box, the mode's suggestions as one row of plain chips,
+  and a foot line ("2 threads need you · 3 working · Home"). No list, card,
+  tile or activity panel stands on it. The column starts a fixed distance below
+  the sheet's top, so nothing under it can move it, and while the composer loads
+  New thread draws its own outline. See
+  [Start screen: New thread](start-screen.md#new-thread).
+- **Home** is a page of its own over the workspace, like the Inbox: the rail's
+  Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
+  and Back returns to the workspace. Chat, Work and Code open the same board. It
+  has no frosted or glass cards; its tiles are flat on the veil. See
+  [Start screen: Home](start-screen.md#home).
+- **What opens at launch.** A window that puts back no thread opens Home when
+  the host has threads and New thread when it has none; a restored thread or
+  page, and first-run setup, stay as they are. A person who presses or types
+  while the thread lists still load keeps what they are using.
+- **The board.** Widgets in reading order on four columns from 1,080px of board
+  width, two from 576px and one below, each Small, Wide or Large. A tile's box
+  follows from its size and the board's width alone: it is the same while it
+  loads, when it is empty and when it is full, and no tile comes or goes while
+  the page is open except by the person arranging it. The default board is
+  Needs you, Working now, Usage, Your pull requests, Today, Recent work, New
+  issues and This week, then Handovers in the desktop app.
+- **States.** Loading is still bars in a tile's slots; empty is the read's one
+  sentence in the first slot; unavailable and failed are one sentence with at
+  most one button. A tile is never hidden because its read is unavailable or
+  empty, and failed is never drawn as empty.
+- **Reads.** Home only reads: no new authority, write path, server read, event
+  or polling cadence. Each widget names one read from a closed list Octant owns;
+  each distinct read is made once per open and per Refresh and keeps its last
+  answer while it reads again. Local servers (every five seconds) and Computers
+  (about every ten) poll only while Home is open and the window is visible. A
+  read returns only what the window's own authority returns.
+- **No authority.** Answers, Open, Stop, Continue and Start a fix go through the
+  commands and confirmations the open thread, the Environment or the handover
+  already uses. An option is words sent as the thread's next turn, never an
+  action. A row that starts work opens New thread on this computer and never
+  sends.
+- **Customize Home** arranges the board in place: a grip to drag a tile or move
+  it from its menu, the sizes the widget offers, Remove, and an Add tile that
+  opens the widget gallery, which floats where Environment does. Each change is
+  stored at once in the `homeCards` shell setting's `board`; Reset brings back
+  Octant's default board.
+- **Widgets from plugins** are data-only `home-widget` components through
+  install, trust and enable, drawn by the host from the same reads
+  ([Plugin boundaries](plugin-boundaries.md)).
 - **Needs you elsewhere.** Board cards, the command palette, the Inbox, and the
-  Review page read the same host list and answer in place through the same
-  commands. Every one of them, and the Needs you card, answers an approval only
-  when the host says it approves one tool call; an approval to enter or leave
-  Plan, or one whose host does not say, offers Review request (in the palette,
-  only the thread's row), which opens the thread. The desktop menu bar lists the same waiting threads but only opens
-  a thread; it answers nothing. See
+  Review page read the same host list as Home's Needs you and answer in place
+  through the same commands. Every one of them answers an approval only when
+  the host says it approves one tool call; an approval to enter or leave Plan,
+  or one whose host does not say, offers Review request (in the palette, only
+  the thread's row), which opens the thread. The desktop menu bar lists the
+  same waiting threads but only opens a thread; it answers nothing. See
   [Needs you across surfaces](start-screen.md#needs-you-across-surfaces).
 
 **Inbox GitHub rows.** An assigned pull request or issue wears the state glyph

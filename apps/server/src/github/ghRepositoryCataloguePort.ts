@@ -62,6 +62,8 @@ export interface GhIssueObservationRow {
   readonly state: "open" | "closed";
   readonly stateReason?: GithubIssueClosedReason;
   readonly author: string;
+  /** Absent when GitHub gave no date this host can read; the row still lists. */
+  readonly createdAt?: string;
   readonly updatedAt: string;
   readonly url: string;
 }
@@ -919,7 +921,18 @@ function decodeIssueItem(item: unknown): GhIssueObservationRow | "skip" | undefi
   const shared = decodeSharedItemFacts(item);
   if (shared === undefined) return undefined;
   if (item.state !== "open" && item.state !== "closed") return undefined;
-  return { ...shared, ...decodeIssueState(item.state, item.state_reason) };
+  // Both the issue list and issue search answer with each issue's opening
+  // date, so it costs no read of its own. An issue whose date is missing or
+  // malformed still lists, as every issue did before the date was read.
+  const createdAt =
+    typeof item.created_at === "string" && ISO_PATTERN.test(item.created_at)
+      ? item.created_at
+      : undefined;
+  return {
+    ...shared,
+    ...decodeIssueState(item.state, item.state_reason),
+    ...(createdAt === undefined ? {} : { createdAt }),
+  };
 }
 
 /**

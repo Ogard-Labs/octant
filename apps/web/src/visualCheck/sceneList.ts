@@ -76,9 +76,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "qa-device-self-read-only", narrow: true },
   { id: "qa-device-self-full", narrow: true },
-  { id: "home", narrow: true },
-  { id: "home-commands" },
-  { id: "home-model-picker", open: ".composer-model-picker__trigger" },
+  // New thread, from its own component; Home is a page of its own.
+  { id: "new-thread", narrow: true },
+  // "/" waits in the box; a press in it opens the command menu.
+  { id: "new-thread-commands", open: ".composer-input" },
+  { id: "new-thread-model-picker", open: ".composer-model-picker__trigger" },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   { id: "settings-appearance" },
@@ -142,6 +144,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
+  // Home's tiles over a ground: flat on the sheet with their hairline.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
@@ -185,8 +188,27 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "message-queue",
     narrow: true,
   },
-  // The start screen's card grid: CI failures as list rows with their action.
+  // Home's board holding the gallery's widgets: CI failures with its rows, the
+  // others answered or saying in one sentence why they cannot read here.
   { id: "home-cards", narrow: true },
+  // Home's own page: the header with its date and actions, the status line
+  // and the board of fixed tiles.
+  { id: "home-page", narrow: true },
+  // Home while its page's code loads: the board's outline at the stored sizes.
+  { id: "home-board-outline", narrow: true },
+  // Home on a host where every read answered with nothing: each tile its one
+  // sentence in the first slot, at the same boxes as full.
+  { id: "home-empty", narrow: true },
+  // Home arranged: each tile's grip, sizes and Remove, and Add at the end.
+  { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
+  // The widget gallery: Octant's widgets, those plugins offer, search.
+  { id: "home-widget-gallery" },
+  // Handovers' See all: every handover in a dialog over Home, past the slots.
+  {
+    id: "home-handovers-all",
+    open: "button[aria-label='See all of Handovers']",
+    waitFor: ".home-whole-list__rows",
+  },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

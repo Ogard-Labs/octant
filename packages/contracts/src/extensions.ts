@@ -4,6 +4,13 @@ import { CanvasExportContribution } from "./canvasExportContribution";
 import { CodeToolContribution } from "./codeToolContribution";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
+import {
+  HomeWidgetGlyph,
+  HomeWidgetRead,
+  HomeWidgetSize,
+  HomeWidgetView,
+  homeWidgetFitsItsRead,
+} from "./homeWidgets";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ToolExtensionId } from "./toolActions";
@@ -313,6 +320,7 @@ export const ExtensionComponentKind = Schema.Literals([
   "pull-request-guide-writer",
   "theme",
   "ground",
+  "home-widget",
 ]);
 export type ExtensionComponentKind = typeof ExtensionComponentKind.Type;
 export const ExtensionSkillName = Schema.Trimmed.check(
@@ -600,6 +608,27 @@ export const ExtensionGroundDeclaration = Schema.Struct({
 export type ExtensionGroundDeclaration = typeof ExtensionGroundDeclaration.Type;
 
 /**
+ * A Home widget as data only: the host's glyph for its head, the sizes it can
+ * take and the one it starts at, one read from the list Octant owns, and the
+ * host-drawn piece that read fills. Its name is the component's own. It carries
+ * no markup, text, address or code: the host draws the piece and every control
+ * in it, and a field it does not name is refused rather than ignored, as is a
+ * piece, figure, series or size its read cannot offer.
+ */
+export const ExtensionHomeWidgetDeclaration = Schema.Struct({
+  glyph: HomeWidgetGlyph,
+  sizes: Schema.Array(HomeWidgetSize).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(3),
+    Schema.makeFilter((sizes) => new Set(sizes).size === sizes.length),
+  ),
+  defaultSize: HomeWidgetSize,
+  read: HomeWidgetRead,
+  view: HomeWidgetView,
+}).check(Schema.makeFilter(homeWidgetFitsItsRead));
+export type ExtensionHomeWidgetDeclaration = typeof ExtensionHomeWidgetDeclaration.Type;
+
+/**
  * The largest per-image price a media driver may declare: 100 US dollars, in
  * micro-dollars. A larger figure is far above any published rate and reads
  * as a mistake, so the package is refused rather than reserved against.
@@ -752,6 +781,8 @@ export const ExtensionComponent = Schema.Struct({
   theme: Schema.optional(ExtensionThemeDeclaration),
   /** Present exactly when `kind` is `ground`: character-field values as data, never code. */
   ground: Schema.optional(ExtensionGroundDeclaration),
+  /** Present exactly when `kind` is `home-widget`: what a Home tile shows, as data, never code. */
+  homeWidget: Schema.optional(ExtensionHomeWidgetDeclaration),
   /** Present only on a `provider-driver` that generates media: its models and prices, as data. */
   mediaGeneration: Schema.optional(ExtensionMediaGenerationDeclaration),
 });
@@ -961,6 +992,10 @@ export const ExtensionPackageManifest = Schema.Struct({
         return false;
       }
       if (component.kind === "ground" && component.declaredCapabilities.length > 0) return false;
+      if ((component.kind === "home-widget") !== (component.homeWidget !== undefined)) return false;
+      if (component.kind === "home-widget" && component.declaredCapabilities.length > 0) {
+        return false;
+      }
       if (
         component.kind === "code-tool" &&
         (component.declaredCapabilities.length !== 1 ||

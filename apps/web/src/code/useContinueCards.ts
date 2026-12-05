@@ -24,13 +24,12 @@ export type ContinueCards =
     };
 
 /**
- * The threads the Code start screen offers to continue, read from the board.
+ * The threads Code's Home offers to continue, read from the board.
  *
- * This read belongs to the window, not to the draft it is shown under. The
- * draft subtree is deliberately remounted to give a new task a clean composer,
- * and while the read lived inside it the Continue section unmounted and came
- * back on every New task, which reads as a flash. Held above that remount, the
- * cards survive it.
+ * Home's page holds this read, so the board is read only while Home is open.
+ * The window held it while the list stood under the New thread draft, which
+ * remounts for every new task, and it then read the board on every Code
+ * navigation change for a list nothing showed.
  *
  * A later read keeps the cards already on screen until fresh ones land, so
  * neither a slow board nor a refused one blanks the section.

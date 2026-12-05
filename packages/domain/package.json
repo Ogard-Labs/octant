@@ -11,6 +11,7 @@
     "./agent-run-workspace-policy": "./src/agentRunWorkspacePolicy.ts",
     "./agent-run-forest": "./src/agentRunForest.ts",
     "./activity-range-policy": "./src/activityRangePolicy.ts",
+    "./home-board": "./src/homeBoardPolicy.ts",
     "./automatic-model-policy": "./src/automaticModelPolicy.ts",
     "./automation-policy": "./src/automationPolicy.ts",
     "./outside-driver-publisher-policy": "./src/outsideDriverPublisherPolicy.ts",

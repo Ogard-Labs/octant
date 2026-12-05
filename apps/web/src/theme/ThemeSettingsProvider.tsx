@@ -134,21 +134,6 @@ function glassLayers(
   return { ground: Math.round(ground * 100) / 100, sheet };
 }
 
-/**
- * A start screen's cards are frosted panes on the glass: the frost tone at
- * this share of the level's own coat, so Glass and Tint move the cards with
- * the window (maintainer request, 2026-11-30). At the coat itself (74% dark
- * Subtle) and at the dense float's 96% a card was a grey slab that hid the
- * window's glow; at three fifths the glow shows through and the rows still
- * read over the field of characters and over a photo (DESIGN.md:
- * Translucency).
- */
-const FROST_COAT_SHARE = 0.6;
-
-function frostKeep(coat: number): number {
-  return Math.round(coat * FROST_COAT_SHARE);
-}
-
 const IncreasedContrastContext = createContext<boolean | undefined>(undefined);
 
 // Settings renders its own provider inside the window's. Closing Settings used
@@ -295,10 +280,6 @@ export function ThemeSettingsProvider(props: {
           }
         }
       }
-      const coat = glassCoat(resolved.mode, accessible.glassTint);
-      for (const level of ["subtle", "strong"] as const) {
-        root.style.setProperty(`--octant-frost-keep-${level}`, `${frostKeep(coat[level])}%`);
-      }
       root.dataset.octantThemeMode = resolved.mode;
       const thin = thinGlassLevels(resolved.mode, accessible.glassTint);
       if (thin === "") delete root.dataset.octantGlassThin;
@@ -363,8 +344,6 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-ground-strong");
       root.style.removeProperty("--octant-workspace-sheet-veil-subtle");
       root.style.removeProperty("--octant-workspace-sheet-veil-strong");
-      root.style.removeProperty("--octant-frost-keep-subtle");
-      root.style.removeProperty("--octant-frost-keep-strong");
       delete root.dataset.octantThemeMode;
       delete root.dataset.octantGlassThin;
       delete root.dataset.octantDensity;

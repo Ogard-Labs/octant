@@ -1,9 +1,17 @@
-export interface SurfaceLoadingProps {
-  /** What is opening, as assistive technology hears it: "Opening Inbox". */
-  readonly label: string;
-  /** The measure of the page that is on its way; most destinations are wide. */
-  readonly measure?: "reading" | "wide";
-}
+import type { HomeBoardPlacements } from "@octant/contracts/shell";
+import { homeDateLabel } from "../home/homeDate";
+import { HomeStatusLine, type HomeThreadCounts } from "../home/HomeStatusLine";
+import { HomeTileSkeletonSlots } from "../home/HomeTileSkeleton";
+
+export type SurfaceLoadingProps =
+  | {
+      readonly variant?: "page";
+      /** What is opening, as assistive technology hears it: "Opening Inbox". */
+      readonly label: string;
+      /** The measure of the page that is on its way; most destinations are wide. */
+      readonly measure?: "reading" | "wide";
+    }
+  | ({ readonly variant: "board" } & HomeBoardOutlineProps);
 
 const ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
 
@@ -15,6 +23,7 @@ const ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
  * see the shape.
  */
 export function SurfaceLoading(props: SurfaceLoadingProps) {
+  if (props.variant === "board") return <HomeBoardOutline {...props} />;
   return (
     <div
       aria-label={props.label}
@@ -34,6 +43,75 @@ export function SurfaceLoading(props: SurfaceLoadingProps) {
           {ROWS.map((row) => (
             <span className="skeleton surface-loading__row" key={row} />
           ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface HomeBoardOutlineProps {
+  /** The board's tiles in reading order, at their stored sizes. */
+  readonly placements: HomeBoardPlacements;
+  readonly counts: HomeThreadCounts;
+  /** Whether the status line has its pull requests part, as the page will draw it. */
+  readonly pullRequests: boolean;
+  /** Whether the header holds the activity timeframe, as the page will draw it. */
+  readonly timeframe: boolean;
+}
+
+/**
+ * Home while its code loads: the header and the status line as the page
+ * draws them, and one outlined tile per placement at its stored size, with
+ * placeholder bars in its slots. Its rules are start-up CSS, so it is the first
+ * thing seen even before the reader pages' code arrives. A generic page
+ * outline stood there first, then Home's list outline, then the page: three
+ * shapes in a row on Home's first open (review, 2026-12-04).
+ */
+function HomeBoardOutline(props: HomeBoardOutlineProps) {
+  return (
+    <div
+      aria-label="Opening Home"
+      className="surface surface--wide surface--headed home-page"
+      role="status"
+    >
+      <span className="sr-only">Opening Home…</span>
+      <div aria-hidden="true" className="surface__head">
+        <div className="surface__inner">
+          <div className="surface-header">
+            {/* Back's place, so the title starts where the page puts it. */}
+            <span className="surface-header__back" />
+            <div className="surface-header__copy">
+              <p className="oct-page-title">Home</p>
+              <p className="oct-meta surface-header__detail">{homeDateLabel(Date.now())}</p>
+            </div>
+            <div className="surface-header__actions">
+              {props.timeframe ? <span className="home-page__timeframe" /> : null}
+              {/* Refresh's and Customize's places. */}
+              <span className="home-page__control" />
+              <span className="home-page__control" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div aria-hidden="true" className="surface__body">
+        <div className="surface__inner">
+          <HomeStatusLine
+            counts={props.counts}
+            {...(props.pullRequests ? { pullRequests: { total: undefined } } : {})}
+          />
+          <div className="home-board">
+            <div className="home-board__grid">
+              {props.placements.map((placement) => (
+                <div className="home-tile" data-size={placement.size} key={placement.id}>
+                  <div className="home-tile__head">
+                    <span className="skeleton home-tile__bar-glyph" />
+                    <span className="skeleton home-tile__bar-name" />
+                  </div>
+                  <HomeTileSkeletonSlots size={placement.size} />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

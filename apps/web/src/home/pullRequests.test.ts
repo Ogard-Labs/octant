@@ -128,7 +128,7 @@ describe("pull request card grouping", () => {
 });
 
 describe("pull request card capability", () => {
-  it("hides the card without a connection, with insecure storage, or outside Code", () => {
+  it("reads pull requests in every mode, but not without a connection, with insecure storage, or with GitHub off", () => {
     expect(pullRequestCardCapability(undefined).readable).toBe(false);
     expect(pullRequestCardCapability({ state: "unauthorized", capabilities: [] }).readable).toBe(
       false,
@@ -146,15 +146,8 @@ describe("pull request card capability", () => {
 
     const capability = pullRequestCardCapability(readySnapshot);
     expect(capability).toEqual({ readable: true, login: "ada" });
-    expect(pullRequestCardAvailable({ mode: "code", pluginEffective: true, capability })).toBe(
-      true,
-    );
-    expect(pullRequestCardAvailable({ mode: "work", pluginEffective: true, capability })).toBe(
-      false,
-    );
-    expect(pullRequestCardAvailable({ mode: "code", pluginEffective: false, capability })).toBe(
-      false,
-    );
+    expect(pullRequestCardAvailable({ pluginEffective: true, capability })).toBe(true);
+    expect(pullRequestCardAvailable({ pluginEffective: false, capability })).toBe(false);
   });
 
   it("keeps a row's project so a click can open that project's pull request", () => {

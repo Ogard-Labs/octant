@@ -1,9 +1,6 @@
 import type { FederatedHostLifecycleState } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 
-/** How many hosts the card lists before it says "+N more". */
-export const COMPUTERS_ROW_LIMIT = 4;
-
 export type ComputerConnection = "connected" | "reconnecting" | "offline";
 
 export interface ComputersCardHost {

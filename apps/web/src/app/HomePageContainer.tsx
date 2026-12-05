@@ -1,0 +1,186 @@
+import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { CodeBoardCard, CodeThreadId } from "@octant/contracts";
+import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
+import type { HomeCardCustomization } from "@octant/contracts/shell";
+import { matchProjectForLinearIssue } from "@octant/domain";
+import { useCallback, useMemo, useRef } from "react";
+import { useContinueCards } from "../code/useContinueCards";
+import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
+import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
+import type { IssuesReadSource } from "../home/board/reads/sources";
+import { continuesHandoversIn, homeBoardOutline, homeChoicesOf } from "../home/homeBoardOutline";
+import { HomePage } from "../home/HomePage";
+import { sharePullRequestRead } from "../home/pullRequests";
+import type { HomeLinearIssueRow } from "../home/useStartListRows";
+import { boardFactsByThread, threadProvider, type WorkingNowBoardFacts } from "../home/workingNow";
+import type { ThreadProviderIdentity } from "../shell/navigationModel";
+import { SurfaceLoading } from "../surface/SurfaceLoading";
+import { useHomeBoardSources, type HomeSources, type HomeStartInput } from "./homeStart";
+
+/**
+ * What a row on Home hands to New thread. Home holds no composer: an issue
+ * goes over whole, for the draft to attach and write in, and anything else
+ * goes as the words to start from, with the Create from and Project they
+ * belong to.
+ */
+export type HomeThreadStart =
+  | { readonly kind: "issue"; readonly issue: RepositoryIssueRow }
+  | {
+      readonly kind: "prompt";
+      readonly prompt: string;
+      readonly createFrom?: NewTaskCreateFromSelection;
+      readonly projectId?: ProjectId;
+    };
+
+type CodeProject = Extract<ProjectSummary, { readonly type: "code" }>;
+
+/** What Home's issue and Code thread rows read from and open, beside the window's sources. */
+export interface HomePageRows {
+  /** Present while GitHub is on. */
+  readonly githubClient?: GithubClient | undefined;
+  /** Open Linear issues nobody is assigned, while Linear is on. */
+  readonly loadOpenLinearIssues?:
+    | (() => Promise<{ readonly rows: ReadonlyArray<HomeLinearIssueRow> }>)
+    | undefined;
+  /** Code Projects a Linear issue may belong to, by the team or project each is bound to. */
+  readonly codeProjects?: ReadonlyArray<CodeProject> | undefined;
+  readonly onOpenThread?:
+    | ((target: { readonly threadId: CodeThreadId; readonly projectId: ProjectId }) => void)
+    | undefined;
+  readonly onOpenIssues?: (() => void) | undefined;
+}
+
+export interface HomePageContainerProps {
+  readonly sources: HomeSources;
+  /** Each worker's coordinator by title, as the window's thread list names it. */
+  readonly coordinatorTitles: ReadonlyMap<string, string>;
+  readonly rows: HomePageRows;
+  readonly onStartThread: (start: HomeThreadStart) => void;
+  readonly onClose: () => void;
+}
+
+const CODE_MODES: HomeStartInput["workingNowModes"] = ["code"];
+const CHAT_AND_WORK_MODES: HomeStartInput["workingNowModes"] = ["chat", "work"];
+const NO_BOARD_FACTS: ReadonlyMap<string, WorkingNowBoardFacts> = new Map();
+
+/**
+ * Home's page and its reads, built from what the window hands it. The
+ * board's code loads with this page rather than with the window, and Code's
+ * board is read while Home is open: the window read it on every Code
+ * navigation change for a list that only Home shows.
+ */
+export function HomePageContainer({
+  sources,
+  coordinatorTitles,
+  rows,
+  onStartThread,
+  onClose,
+}: HomePageContainerProps) {
+  const { codeNavigationRevision, counts, loadCodeBoard, ...boardSources } = sources;
+  const code = boardSources.activeMode === "code";
+  const continueCards = useContinueCards(code ? loadCodeBoard : undefined, codeNavigationRevision);
+  const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
+  // Your pull requests, CI failures and the status line read the same
+  // snapshot; sharing the read in flight makes that one host query.
+  const loadHomePullRequests = useMemo(
+    () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
+    [codeClient],
+  );
+  const workingNowBoardFacts = useMemo(
+    () =>
+      continueCards.kind === "ready" ? boardFactsByThread(continueCards.running) : NO_BOARD_FACTS,
+    [continueCards],
+  );
+  // The provider of every thread Home could name, by thread id, for Needs
+  // you: a waiting request carries a thread, not a provider.
+  const needsYouThreadProviders = useMemo(() => {
+    const byThread = new Map<string, ThreadProviderIdentity>();
+    for (const { thread } of workingNowThreads) {
+      const provider = threadProvider(thread, workingNowProviders);
+      if (provider !== undefined) byThread.set(thread.threadId, provider);
+    }
+    return byThread;
+  }, [workingNowProviders, workingNowThreads]);
+  const issues = useHomeIssues(rows, onStartThread);
+  const { onOpenThread } = rows;
+  const openContinueCard = useCallback(
+    (card: CodeBoardCard) => onOpenThread?.({ threadId: card.threadId, projectId: card.projectId }),
+    [onOpenThread],
+  );
+  const board = useHomeBoardSources({
+    ...boardSources,
+    ...(code ? { continueCards, onOpenContinueCard: openContinueCard } : {}),
+    ...(issues === undefined ? {} : { issues }),
+    loadHomePullRequests,
+    needsYouCoordinatorTitles: coordinatorTitles,
+    needsYouThreadProviders,
+    workingNowBoardFacts,
+    workingNowModes: code ? CODE_MODES : CHAT_AND_WORK_MODES,
+  });
+  const customization = homeChoicesOf(boardSources);
+  const { updateSettings } = actions;
+  const changeCustomization = useCallback(
+    (next: HomeCardCustomization) => void updateSettings({ homeCards: next }),
+    [updateSettings],
+  );
+  // Before the window has its settings and workspace there is nothing to
+  // read yet; the board's outline holds the page's shape until there is.
+  if (board === undefined) return <SurfaceLoading variant="board" {...homeBoardOutline(sources)} />;
+  return (
+    <HomePage
+      continuesHandovers={continuesHandoversIn(boardSources)}
+      counts={counts}
+      customization={customization}
+      onClose={onClose}
+      onCustomizationChange={changeCustomization}
+      pullRequestsPart={boardSources.githubPluginEffective}
+      sources={board}
+    />
+  );
+}
+
+/**
+ * Open issues' sources while GitHub or Linear is on. Picking an issue hands
+ * it to New thread whole; a Linear issue goes as words with its Create from,
+ * in the Code Project bound to its team or project when one is.
+ */
+export function useHomeIssues(
+  rows: HomePageRows,
+  onStartThread: HomePageContainerProps["onStartThread"],
+): IssuesReadSource | undefined {
+  // Read through a ref, so a page given a new callback keeps its reads.
+  const start = useRef(onStartThread);
+  start.current = onStartThread;
+  const { codeProjects, githubClient, loadOpenLinearIssues, onOpenIssues } = rows;
+  return useMemo(() => {
+    if (githubClient === undefined && loadOpenLinearIssues === undefined) return undefined;
+    return {
+      githubClient,
+      loadOpenLinearIssues,
+      onPickIssue: (issue) => start.current({ kind: "issue", issue }),
+      onPickLinear: (row) => {
+        const project = matchProjectForLinearIssue(
+          codeProjects ?? [],
+          row,
+          row.isLegacyAccount === true && row.accountRef !== undefined
+            ? { legacyAccountRef: row.accountRef }
+            : {},
+        );
+        start.current({
+          kind: "prompt",
+          prompt: `Work on ${row.identifier}: ${row.title}`,
+          createFrom: {
+            kind: "linear",
+            request: {
+              id: row.id,
+              ...(row.accountRef === undefined ? {} : { accountRef: row.accountRef }),
+            },
+            label: row.identifier,
+          },
+          ...(project === undefined ? {} : { projectId: project.id }),
+        });
+      },
+      onOpenAll: onOpenIssues,
+    };
+  }, [codeProjects, githubClient, loadOpenLinearIssues, onOpenIssues]);
+}

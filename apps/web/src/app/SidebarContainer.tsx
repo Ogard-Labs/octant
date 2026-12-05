@@ -9,7 +9,7 @@ import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type {
   ChatController,
   ChatThreadRestOutcome,
@@ -167,7 +167,7 @@ export interface SidebarContainerProps {
   readonly activeMode: OctantMode;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
-  /** Whether the active pane shows its mode's start screen with no reader over it. */
+  /** Whether Home's page is open over the workspace. */
   readonly homeActive: boolean;
   readonly activeWorkThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];

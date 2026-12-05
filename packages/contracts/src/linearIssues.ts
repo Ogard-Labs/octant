@@ -90,6 +90,10 @@ export const LinearIssueUrl = Schema.String.check(
   ),
 );
 
+const isoTimestamp = Schema.String.check(
+  Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)),
+);
+
 export const LinearIssueState = Schema.Struct({
   name: safeText(64),
   type: safeText(32),
@@ -106,6 +110,12 @@ export const LinearIssueRow = Schema.Struct({
   teamKey: Schema.optional(safeText(16)),
   projectId: Schema.optional(LinearNodeId),
   url: LinearIssueUrl,
+  /**
+   * When the issue was opened, read in the issue list only. Absent from a
+   * host that predates it and where Linear gave no date the host could read,
+   * so a reader treats it as unknown rather than refusing the page.
+   */
+  createdAt: Schema.optional(isoTimestamp),
 });
 export type LinearIssueRow = typeof LinearIssueRow.Type;
 

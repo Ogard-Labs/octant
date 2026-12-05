@@ -183,18 +183,6 @@ html[data-octant-theme-mode="light"] .shell {
   --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
-  /* A frosted pane on the glass: the frost tone at a share of the level's own
-     coat, which the theme provider writes per level (three fifths; this
-     fallback is the default dark Subtle value), so Glass and Tint move it with
-     the window. The share is multiplied once here, so a ground that needs a
-     thicker pane says so with one number and both levels still follow. */
-  --octant-frost-thicken: 1;
-  --octant-frost: color-mix(
-    in srgb,
-    var(--octant-frost-tone)
-      calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken)),
-    transparent
-  );
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"] {
@@ -211,12 +199,6 @@ html[data-octant-theme-mode="light"] .shell {
     color-mix(in srgb, var(--octant-workspace) 14%, transparent)
   );
   --octant-veil-surface: var(--octant-workspace-translucent-strong);
-  --octant-frost: color-mix(
-    in srgb,
-    var(--octant-frost-tone)
-      calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken)),
-    transparent
-  );
 }
 
 /* A destination page is read on a veil of its own where a picture runs behind
@@ -235,20 +217,6 @@ html[data-octant-theme-mode="light"] .shell {
   }
 }
 
-/* Ridges is the bold scene: its bands keep their strength behind the start
-   screen's column, where every other ground is dimmed, and at the plain share
-   they crossed a card's rows as sharp lines. Over it a pane keeps two fifths
-   more (49% at Strong and 62% at Subtle in dark), which leaves the bands as
-   soft shapes behind the glass. Drawn at 35%, 50%, 60% and 70%: 50% was the
-   least that kept the lines out of the text (maintainer request, 2026-11-30:
-   what looks best). A photo, Burst, Drift and the field of characters stay at
-   the plain share. */
-.shell.shell--material-translucent:has(
-  .app-backdrop[data-octant-app-backdrop="pixels"][data-scene="ridges"]
-) {
-  --octant-frost-thicken: 1.4;
-}
-
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
    4% ink wash let the field of characters read through the text on it, and the
    packaged window has no blur to calm it, full screen included. The card keeps
@@ -265,29 +233,6 @@ html[data-octant-desktop-window="true"]:not(
   );
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
-}
-
-/* Under Glass a start screen's cards (a list section's, a grid card's and an
-   Activity tile; Code's suggestion cards take the same fill in their own
-   rule) are frosted panes: the frost fill, the glass stroke for an edge and
-   the float's lit top line, with no blur, which the packaged window does not
-   draw. The window's glow shows through them, and Glass, Tint and
-   Reduce transparency move them with it. The dense float a grid card wore
-   (96%) was a grey slab that hid the glow, and the card step above (ink 4%,
-   or the card colour at 94% over a ground) left a card the colour of its pane
-   (maintainer request, 2026-11-30). The ground is already dimmed behind this
-   column and faded at the stage's foot, which is what lets the fill be this
-   thin. Reduced transparency, increased contrast and a window with Glass off
-   keep the ordinary card. */
-@media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell.shell--material-translucent
-    .home-dashboard
-    [data-slot="card"] {
-    background: var(--octant-frost);
-    outline-color: var(--oct-glass-stroke);
-    box-shadow: var(--octant-float-rim);
-  }
 }
 
 /* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
@@ -344,8 +289,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-card: inherit;
   --card: inherit;
   --octant-outline-rest: initial;
-  /* No frost: what asks for it falls back to the card colour. */
-  --octant-frost: initial;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -366,7 +309,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-card: inherit;
     --card: inherit;
     --octant-outline-rest: initial;
-    --octant-frost: initial;
   }
 }
 
@@ -4108,127 +4050,6 @@ form > .work-composer-adapter__attachments {
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
-}
-
-/* ── Code home ─────────────────────────────────────────────────────────
-   Under the Code composer: suggested prompts as a row of chips, then the
-   sections that say what is waiting (Up next), what nobody has picked up
-   (Start something new), and where the latest threads stand (Continue).
-   Sections are a label, a note, and a hairline panel; Continue's cards lead
-   with a tile that names the thread's delivery state. */
-/* Code's prompts are suggestion cards: a hairline card on the card fill, a
-   13px title and a 12px line saying what it fills in, with a glyph on top, four on
-   one line on the composer's edges. As label-only chips they were four grey
-   words, and what each would do was only in a tooltip. Under 664px of column
-   (four 160px cards and their gaps) they stand two by two, never three and
-   one: below that width the clamp's middle term is a huge length, so a card's
-   least width becomes half the row; above it the term is negative and the
-   least width is a quarter. */
-.code-home__suggestions {
-  display: grid;
-  flex: 0 0 auto;
-  gap: var(--oct-space-2);
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(
-      clamp(
-        (100% - 3 * var(--oct-space-2)) / 4,
-        (664px - 100%) * 999,
-        (100% - var(--oct-space-2)) / 2
-      ),
-      1fr
-    )
-  );
-  width: 100%;
-  margin: var(--oct-space-4) auto 0;
-}
-
-/* Typed into, the composer no longer takes a suggestion: the cards go out of
-   sight and keep their room, so the list under them stays where it is. */
-.code-home__suggestions[data-away="true"] {
-  visibility: hidden;
-}
-
-/* The glyph is the secondary ink: in the accent, four coloured marks under
-   the composer competed with its send and read as four calls to action
-   (maintainer request, 2026-11-29). */
-.code-home__suggestion-icon {
-  margin-bottom: var(--oct-space-1);
-  color: var(--oct-fg-2);
-}
-
-.code-home__suggestions .draft-thread__intent-label {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Two lines at most. The cards of one row are one height because the grid
-   stretches them, whatever their words. */
-.code-home__suggestions .draft-thread__intent-description {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.code-home__suggestions > button {
-  display: grid;
-  height: auto;
-  min-height: 0;
-  align-content: start;
-  justify-content: start;
-  justify-items: start;
-  gap: 4px;
-  padding: 12px var(--oct-space-4);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  color: var(--oct-fg);
-  /* Under Glass the frost the sections below wear, so every card under the
-     composer is one pane of glass; elsewhere the card colour. */
-  background: var(--octant-frost, var(--octant-card));
-  text-align: left;
-  white-space: normal;
-}
-
-.code-home__suggestions > button:hover:not(:disabled) {
-  border-color: var(--octant-border-strong);
-  background: var(--octant-frost, var(--octant-card));
-}
-.code-home__suggestions > button:active:not(:disabled) {
-  background: var(--oct-wash-pressed);
-}
-
-/* After the shared card paint, whose wider side padding it replaces: four
-   cards share 800px, and a card may shrink to its column. */
-.code-home__suggestions > button {
-  min-width: 0;
-  padding: var(--oct-space-3);
-}
-
-.draft-thread__intent-label {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.draft-thread__intent-description {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-  line-height: 1.45;
-}
-
-/* ── Start-screen cards ───────────────────────────────────────────────────
-   The card area sits on the composer's measure, close under the docked
-   composer. The cards live in home/home.css. */
-
-.home-start {
-  display: grid;
-  width: 100%;
-  gap: var(--oct-space-6);
-  margin: var(--oct-space-3) auto 0;
 }
 
 /* One pull-request mark wherever a request is named (home list, pane title,
