@@ -83,7 +83,7 @@ interface CataloguePort {
     request: {
       readonly owner: string;
       readonly name: string;
-      readonly query: string;
+      readonly query?: string;
       readonly pageSize: number;
       readonly cursor?: string;
       readonly state: "open" | "closed" | "all";
@@ -529,7 +529,7 @@ export class GithubCatalogueService {
         {
           owner: request.owner,
           name: request.name,
-          query: request.query,
+          ...(request.query === undefined ? {} : { query: request.query }),
           pageSize: request.pageSize,
           ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
           state: request.state ?? DEFAULT_ISSUE_STATE,
