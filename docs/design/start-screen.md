@@ -240,7 +240,8 @@ give their rows to the list instead of drawing a frame.
 Needs you rows keep the answer controls specified for the card before the list
 existed: the provider mark or the mode's glyph, the thread title, "Waiting 4m"
 at the 12px step, the Project as meta text and the request text clamped to two
-lines, with small buttons below (Approve filled, Deny ghost; a question's choices
+lines, with the answers below (Deny with an edge, then Approve in the ink, as
+a card that asks answers; a question's choices
 as outline buttons with a leading number, then a ghost Reply…; a decision's
 options as full-width buttons with the recommended one first, a trailing
 "Recommended" in meta text rather than a hue, and the option's detail as a second
@@ -369,7 +370,9 @@ surfaces) shows the provider mark when the shell knows the thread's provider and
 its mode's glyph when it does not, the thread title (which opens the thread),
 the Project, how long it has waited (minute resolution from the shell's
 once-a-minute clock), and the text clamped to two lines. An approval offers
-**Approve** and **Deny**. A question offers one numbered button per choice (the
+**Deny** and then **Approve**, answered as a card that asks is (maintainer
+decision, 2026-12-03): Deny has an edge, Approve is the ink, each 28px and at
+least 72px wide. A question offers one numbered button per choice (the
 matching number key picks it while the row has focus) and **Reply…**, which
 opens the thread so the answer is typed in its composer; a question without
 choices offers Reply… alone. A decision is the ask a finished turn closed with:
@@ -938,8 +941,8 @@ First-run setup asks only what a first task needs — a usable provider, a
 Project folder, a model, and the
 [mode](../architecture.md#security-and-authority) new threads start in
 (Auto pre-selected and marked Recommended, then Ask first, Accept edits, Plan,
-and Full access, in that order; Full access reads "No sandbox, no prompts"
-and is never pre-selected; Auto uses the provider's own reviewer or
+and Full access, in that order, each with the mode menu's line; Full access
+reads "No sandbox or prompts, still recorded" and is never pre-selected; Auto uses the provider's own reviewer or
 [Octant Shield](shield.md#octant-shield-1), so it is listed for every
 runtime, and where no reviewer can run the picker shows it unavailable with
 the reason; the pick becomes the default for every new Work and Code thread

@@ -6,13 +6,16 @@ import {
   type RepoLessonPreview,
   type RepoLessonRequest,
 } from "@octant/contracts";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantInput } from "../ui/base/OctantInput";
-import { Pencil } from "../ui/icons";
 import { strictOfferCard, type OfferCardProps } from "./strictOfferCard";
 
-function RepoLessonCard({ offer, repoLesson, onAnswered }: OfferCardProps<RepoLessonOffer>) {
+function RepoLessonCard({
+  offer,
+  repoLesson,
+  onAnswered,
+  error: refused,
+}: OfferCardProps<RepoLessonOffer>) {
   const [rule, setRule] = useState(offer.rule ?? "");
   const [preview, setPreview] = useState<RepoLessonPreview>();
   const [busy, setBusy] = useState(false);
@@ -48,10 +51,10 @@ function RepoLessonCard({ offer, repoLesson, onAnswered }: OfferCardProps<RepoLe
   return (
     <OctantApprovalCard
       label="Review repository lesson"
-      icon={Pencil}
+      kind="proposal"
       summary={`Add to ${destination.path} › ${destination.section}`}
-      detail={destination.branch === undefined ? undefined : `Branch ${destination.branch}`}
-      error={error}
+      {...(destination.branch === undefined ? {} : { detail: `Branch ${destination.branch}` })}
+      error={error ?? refused}
       context={
         <>
           <p>{destination.reading}</p>
@@ -77,37 +80,34 @@ function RepoLessonCard({ offer, repoLesson, onAnswered }: OfferCardProps<RepoLe
         </>
       }
       actions={
+        // Before a diff is seen, previewing it is the step forward; once one
+        // is, applying it is. Either is the answer that proceeds.
         <>
-          <OctantButton
-            type="button"
-            variant="ghost"
-            size="sm"
+          <AskAnswer
             disabled={busy}
             onClick={() => void send({ kind: "dismiss", offerId: offer.offerId })}
+            tone="way-out"
           >
             Dismiss
-          </OctantButton>
+          </AskAnswer>
           {preview === undefined ? (
-            <OctantButton
-              type="button"
-              variant="secondary"
-              size="sm"
+            <AskAnswer
               disabled={busy || rule.trim() === ""}
               onClick={() => void send({ kind: "preview", offerId: offer.offerId, rule })}
+              tone="proceed"
             >
               Preview changes
-            </OctantButton>
+            </AskAnswer>
           ) : (
-            <OctantButton
-              type="button"
-              size="sm"
+            <AskAnswer
               disabled={busy}
               onClick={() =>
                 void send({ kind: "apply", offerId: offer.offerId, previewId: preview.previewId })
               }
+              tone="proceed"
             >
               Apply
-            </OctantButton>
+            </AskAnswer>
           )}
         </>
       }

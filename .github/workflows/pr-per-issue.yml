@@ -53,7 +53,7 @@ jobs:
           }
           mine=$(printf '%s\n' "$BODY" | delivered)
           if [ -z "$mine" ]; then
-            echo "::warning::Add a description line 'Delivers: Fixes OCT-123' (or 'Part of OCT-123' for one layer of a stack) naming the issue this pull request delivers."
+            echo "No Linear issue referenced on Delivers: (ad-hoc fix or docs PR)."
             exit 0
           fi
           echo "Delivers: $(echo $mine)"

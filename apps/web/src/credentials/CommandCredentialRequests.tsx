@@ -11,6 +11,7 @@ import {
   type CommandCredentialReceipt,
   type CommandCredentialView,
 } from "@octant/contracts/command-credentials";
+import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import "./credentialRequests.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -201,30 +202,34 @@ export function CommandCredentialRequests(props: {
             expires at {new Date(request.expiresAt).toLocaleTimeString()} if the process has not
             started. A fresh request does not mean an earlier process stopped.
           </p>
+          {/* The answers of every card that asks: the ways out first, and the
+              one that proceeds last in the ink. Cancelling stays first, and
+              stays put, once the run is approved and only it is left. */}
           <div className="credential-request-card__actions command-credential-actions">
-            {request.state === "pending" ? (
-              <>
-                <OctantButton
-                  disabled={busy}
-                  onClick={() => void send({ kind: "approve", requestId: request.requestId })}
-                >
-                  Approve one run
-                </OctantButton>
-                <OctantButton
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => void send({ kind: "deny", requestId: request.requestId })}
-                >
-                  Deny
-                </OctantButton>
-              </>
-            ) : null}
-            <OctantButton
-              variant="secondary"
+            <AskAnswer
               onClick={() => void send({ kind: "cancel", requestId: request.requestId })}
+              tone="way-out"
             >
               Cancel command
-            </OctantButton>
+            </AskAnswer>
+            {request.state === "pending" ? (
+              <>
+                <AskAnswer
+                  disabled={busy}
+                  onClick={() => void send({ kind: "deny", requestId: request.requestId })}
+                  tone="way-out"
+                >
+                  Deny
+                </AskAnswer>
+                <AskAnswer
+                  disabled={busy}
+                  onClick={() => void send({ kind: "approve", requestId: request.requestId })}
+                  tone="proceed"
+                >
+                  Approve one run
+                </AskAnswer>
+              </>
+            ) : null}
           </div>
         </section>
       ))}

@@ -5,6 +5,7 @@ import { startLinuxControlRelay } from "./linuxControlRelay";
 import { ToolEgressLaunch } from "@octant/contracts";
 import { startToolEgressProxy } from "../harness/nativeHarnessEgressProxy";
 import { configureSandboxRestrictionsAuthority, trackSandboxChild } from "./sandboxRuntimePolicy";
+import { pidNamespacesEnded, pidNamespacesStartedBy } from "./linuxPidNamespaces";
 import { execFileSync, spawnSync, spawn } from "node:child_process";
 import { createServer, connect as netConnect } from "node:net";
 import {
@@ -517,8 +518,9 @@ if cat "$3/outside"; then exit 35; fi
     async () => {
       const f = fixture();
       const heartbeat = join(f.project, "heartbeat");
+      // The writer never sleeps, so any moment it outlives the revoke shows.
       const prepared = f.launch(
-        "setsid /bin/sh -c 'while :; do echo tick >> heartbeat; sleep 0.02; done' & while :; do sleep 1; done",
+        "setsid /bin/sh -c 'while :; do echo tick >> heartbeat; done' & while :; do sleep 1; done",
       );
       const cleanups: Array<() => Promise<void>> = [];
       configureSandboxRestrictionsAuthority({
@@ -541,9 +543,52 @@ if cat "$3/outside"; then exit 35; fi
         trackSandboxChild(f.sandboxPolicy, child);
         await waitUntil(() => existsSync(heartbeat) && readFileSync(heartbeat).length > 8);
         await Promise.all(cleanups.map((cleanup) => cleanup()));
-        const after = readFileSync(heartbeat, "utf8");
+        const after = statSync(heartbeat).size;
         await new Promise((resolve) => setTimeout(resolve, 150));
-        expect(readFileSync(heartbeat, "utf8")).toBe(after);
+        expect(statSync(heartbeat).size).toBe(after);
+      } finally {
+        child.kill("SIGKILL");
+        configureSandboxRestrictionsAuthority(undefined);
+      }
+    },
+  );
+  it.skipIf(process.platform !== "linux")(
+    "ends a sandbox's PID namespace before its revoke resolves, even right after launch",
+    async () => {
+      const f = fixture();
+      const prepared = f.launch("while :; do sleep 1; done");
+      const cleanups: Array<() => Promise<void>> = [];
+      configureSandboxRestrictionsAuthority({
+        validateSelection: () => true,
+        registerCleanup: (_id, cleanup) => {
+          cleanups.push(cleanup);
+          return () => undefined;
+        },
+        active: () => f.sandboxPolicy,
+        beginTurn: () => ({ status: "refused", message: "unused" }),
+        storageDirectory: () => undefined,
+        deny: () => undefined,
+      });
+      const child = spawn(prepared.command, [...prepared.args], {
+        cwd: f.project,
+        env: { PATH: "/usr/bin:/bin", HOME: f.scratch },
+        stdio: "ignore",
+      });
+      try {
+        trackSandboxChild(f.sandboxPolicy, child);
+        const pid = child.pid;
+        if (pid === undefined) throw new Error("The sandbox did not start.");
+        // Revoked as soon as the namespace exists, before Bubblewrap may have
+        // asked for its first process to die with the outer one.
+        await waitUntil(() => pidNamespacesStartedBy(pid).length > 0);
+        const namespaces = pidNamespacesStartedBy(pid);
+        expect(namespaces).toHaveLength(1);
+        expect(await pidNamespacesEnded(namespaces, 50)).toEqual({
+          status: "outlived",
+          pids: namespaces.map((namespace) => namespace.pid),
+        });
+        await Promise.all(cleanups.map((cleanup) => cleanup()));
+        expect(await pidNamespacesEnded(namespaces, 0)).toEqual({ status: "ended" });
       } finally {
         child.kill("SIGKILL");
         configureSandboxRestrictionsAuthority(undefined);

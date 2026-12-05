@@ -16,14 +16,12 @@ import {
   type ComponentType,
   type LazyExoticComponent,
 } from "react";
-import "../followUps/follow-up-suggestions.css";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import type { ListedOfferCardProps } from "./strictOfferCard";
 
 const ACTIVE_OFFER_POLL_MS = 500;
@@ -87,7 +85,6 @@ export function ServiceOfferPrompt(props: {
   readonly keptIn: "project" | "thread";
   readonly profiles: ReadonlyArray<ImageGenerationProfileView>;
   readonly turnActive: boolean;
-  readonly className?: string;
 }) {
   const { client, scopeId, threadKind, turnActive } = props;
   const [listed, setListed] = useState<ServiceOfferEnvelopes>();
@@ -183,29 +180,22 @@ export function ServiceOfferPrompt(props: {
     }
   }
 
+  // Each kind's card is one of the cards that ask, standing in the stack
+  // above the composer; a refused answer is said on the card, which stays open.
   return (
     <Suspense fallback={null}>
-      <section
-        aria-label={pending.kind === "repo-lesson" ? "Repository lesson" : "Asked by the agent"}
-        className={`follow-up-cards ${props.className ?? ""}`}
-      >
-        <Card
-          key={pending.offerId}
-          offer={pending}
-          profiles={listed?.imageProfiles ?? props.profiles}
-          keptIn={props.keptIn}
-          busy={busy}
-          decide={(answer) => void decide(answer)}
-          refuse={refuse}
-          repoLesson={client.repoLesson}
-          onAnswered={forget}
-        />
-        {message === undefined ? null : (
-          <OctantAlert className="follow-up-cards__error" tone="danger">
-            {message}
-          </OctantAlert>
-        )}
-      </section>
+      <Card
+        key={pending.offerId}
+        offer={pending}
+        profiles={listed?.imageProfiles ?? props.profiles}
+        keptIn={props.keptIn}
+        busy={busy}
+        decide={(answer) => void decide(answer)}
+        refuse={refuse}
+        repoLesson={client.repoLesson}
+        onAnswered={forget}
+        {...(message === undefined ? {} : { error: message })}
+      />
     </Suspense>
   );
 }

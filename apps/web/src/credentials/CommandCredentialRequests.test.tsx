@@ -63,6 +63,25 @@ describe("named command review", () => {
     ).toBeVisible();
     expect(screen.queryByText(/with ordinary Full access/)).not.toBeInTheDocument();
   });
+  it("sets its answers as every card that asks does: the ways out first, Approve one run last in the ink", async () => {
+    render(
+      <CommandCredentialRequests
+        threadId={id(4)}
+        projectId={id(2)}
+        client={{ read: vi.fn(async () => view), execute: vi.fn() }}
+      />,
+    );
+    await userEvent.click(screen.getByText(/Credential commands/));
+    const review = await screen.findByRole("region", { name: "Review Account status" });
+    const answers = Array.from(review.querySelectorAll("[data-ask-answer]"));
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Cancel command", "outline"],
+      ["Deny", "outline"],
+      ["Approve one run", "solid"],
+    ]);
+  });
   it("shows the fixed recipient and account, and discards an old execution response after switching task", async () => {
     let finish: ((value: CommandCredentialResult) => void) | undefined;
     const execute = vi.fn(

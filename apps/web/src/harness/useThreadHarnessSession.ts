@@ -14,10 +14,11 @@ export interface ThreadHarnessSessionRead {
 }
 
 /**
- * One reader of a thread's harness session for everything beside its
- * composer. Each card used to read the session on its own, so an open Work
- * thread asked the host the same question three times on open and kept a
- * refresh timer per card while it waited on the person.
+ * One reader of a thread's harness session for everything that shows it in
+ * its pane: the cards in the stack above the composer and the notes inside it.
+ * Each card used to read the session on its own, so an open Work thread asked
+ * the host the same question three times on open and kept a refresh timer per
+ * card while it waited on the person.
  */
 export function useThreadHarnessSession(input: {
   readonly client: Pick<NativeHarnessClient, "session">;
@@ -26,8 +27,13 @@ export function useThreadHarnessSession(input: {
   readonly readAgainOn: string;
   /** How long to wait before reading again, given what was last read; `undefined` stops. */
   readonly refreshEvery: (view: NativeHarnessSessionView | null | undefined) => number | undefined;
+  /**
+   * False while nothing that shows the session is on screen, such as a thread
+   * still loading or one a move holds: then nothing is read.
+   */
+  readonly shown: boolean;
 }): ThreadHarnessSessionRead {
-  const { client, threadId, readAgainOn } = input;
+  const { client, threadId, readAgainOn, shown } = input;
   const [read, setRead] = useState<{
     readonly threadId: string;
     readonly view: NativeHarnessSessionView | null;
@@ -63,15 +69,27 @@ export function useThreadHarnessSession(input: {
     [],
   );
 
+  // What was read before nothing showed the session is let go: once a move's
+  // hold lifted, the lead's approval came back from the read taken before the
+  // hold, with Allow live, although it may have been settled meanwhile. A
+  // card that reappears waits for a fresh read, as it did when it lived in
+  // the composer and unmounted with it.
+  useEffect(() => {
+    if (shown) return;
+    generation.current += 1;
+    inFlight.current = undefined;
+    setRead(undefined);
+  }, [shown]);
+
   const view = read?.threadId === threadId ? read.view : undefined;
   useEffect(() => {
-    void reload();
-  }, [reload, readAgainOn]);
+    if (shown) void reload();
+  }, [reload, readAgainOn, shown]);
   const every = input.refreshEvery(view);
   useEffect(() => {
-    if (every === undefined) return;
+    if (every === undefined || !shown) return;
     return scheduleVisibleInterval(() => void reload(), every);
-  }, [reload, every]);
+  }, [reload, every, shown]);
 
   return { view, reload };
 }

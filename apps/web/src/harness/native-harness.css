@@ -215,10 +215,18 @@
   background: color-mix(in srgb, var(--oct-surface) 92%, var(--oct-fg) 8%);
 }
 
-/* The agent's own approval, or a Work agent's own question, above a thread's
-   composer, where a provider question would sit. */
-.thread-harness-approval,
+/* A Work agent's own question in the stack above the composer, with the
+   host's refusal under it; the stack sets the room between cards. */
 .thread-harness-question {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+/* Inside the composer, above the box: the notice after a restart and the
+   questionnaires already answered. Neither asks, so neither is a card. */
+.thread-harness-recovery,
+.thread-harness-answers {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
@@ -226,14 +234,7 @@
   margin-bottom: var(--oct-space-2);
 }
 
-/* Inside the composer the question spans it, as the approval card does; the
-   72ch cap is for a card standing alone in a thread column, and here it left
-   the card's edge floating partway across the composer. */
-.thread-harness-question .provider-question-card {
-  max-width: none;
-}
-
-/* Notes for the lead of a running turn, above the composer beside an approval. */
+/* Notes for the lead of a running turn, inside the composer above the box. */
 .thread-harness-steering {
   display: flex;
   flex-direction: column;

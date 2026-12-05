@@ -697,12 +697,12 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   tell "not read" from "handed off nothing". When the host refuses the read, the
   rows stay and the section says the workers' subagents cannot be read here
   ([Coordinator threads: Seeing workers' subagents](coordinator-threads.md#seeing-workers-subagents)).
-- **Requests.** A coordinator's composer lists its workers' pending approvals
-  and questions in the same bounded region as its child runs' requests, each
-  naming its worker, with an Open worker action. The rows come from the
-  window's pending-requests read filtered to the coordinator's workers in the
-  window's thread list, one request at a time with a choice between them; a
-  finished turn's decision is not listed there. The same requests also show as
+- **Requests.** A coordinator's workers' pending approvals and questions are
+  one card in the stack of cards that ask above its composer, beside its child
+  runs' requests, naming the worker with an Open worker action at the foot's
+  start. The card reads the window's pending-requests read filtered to the
+  coordinator's workers in the window's thread list, one request at a time with
+  a choice between them; a finished turn's decision is not listed there. The same requests also show as
   rows at the end of the coordinator's transcript, one per request, answered in
   place
   ([Coordinator threads: Questions and approvals](coordinator-threads.md#questions-and-approvals)).
@@ -1728,7 +1728,8 @@ takes the drag, and it is placed at the final bounds when the divider is let
 go. A tab is dragged only along the bar, so no drag takes the page out of the
 window.
 A menu, popover, toast or panel takes the page out of the window only while its rectangle meets
-the page's; a dialog's or sheet's backdrop always does. Taken out for any menu anywhere, a page
+the page's, the rectangle it settles into rather than the 98% it arrives at on its first frame; a
+dialog's or sheet's backdrop always does. Taken out for any menu anywhere, a page
 went blank whenever More tools opened in the thread's header, nowhere near it (maintainer report,
 2026-12-05). While an overlay holds it out, the pane shows the page's last picture instead of an
 empty area: a display-only picture the window asks its own host for (at most one every two
@@ -3150,10 +3151,11 @@ one card answered once, in every app: the desktop and remote browser thread,
 and the phone (maintainer decision, 2026-11-28; the per-provider mapping is in
 [Provider question sets](provider-runtimes.md#provider-question-sets)).
 
-A pending question or approval, the `ask-user` card or a provider's own, is
-docked directly above the composer in Chat, Work and Code, outside the
-transcript, so a long reply never carries it out of view and the answer sits
-where the person types (maintainer decision, 2026-11-24). The reply that asked
+A pending question or approval, the `ask-user` card or a provider's own,
+stands in the stack of cards that ask directly above the composer in Chat,
+Work and Code, outside the transcript, so a long reply never carries it out of
+view and the answer sits where the person types (maintainer decision,
+2026-11-24). The reply that asked
 keeps its waiting status in the transcript, and an answered question's summary
 stays there. The composer is not the answer field: the card keeps its own
 written-answer field and Submit, and the composer keeps queueing messages.
@@ -3164,12 +3166,15 @@ field stay text. It creates no Canvas.
 More than four decisions belong in a Canvas [choice block](canvas.md#choice-block),
 which has no question limit; the tool's description tells agents so.
 The card is one of the [cards above the composer](../../DESIGN.md#cards-above-the-composer):
-its header is a question-mark tile, its title, and its progress on the line
-under the title, and its answers sit at the trailing edge, **Dismiss** before
-**Send answers** (maintainer request, 2026-11-29). The title names the set: the
-agent's own prompt, or "3 questions" when the prompt only lists the questions'
-headers, since each question shows its own. A lone question's line says "Your
-input". The card is compact (maintainer request, 2026-11-29). Each question
+its head names it a **Question** (a provider's single question that offers no
+choices an **Input**, one that asks for a secret a **Sign-in**), then its title
+with where the set
+stands beside it, and its answers sit at the foot's end, **Dismiss** with an
+edge before **Send answers** in the ink (maintainer decision, 2026-12-03). The
+title names the set: the agent's own prompt, or "3 questions" when the prompt
+only lists the questions' headers, since each question shows its own. A lone
+question whose prompt is the title shows its short header beside it instead,
+and says its prompt once. The card is compact (maintainer request, 2026-11-29). Each question
 shows its short header above its prompt, then its options as one quiet row
 each: the radio or check mark, the words, the description in the secondary
 ink beside them when it fits and under them when it does not, and its number
@@ -3185,15 +3190,16 @@ add?** row that opens the same way.
 
 A set of several questions is answered **one at a time** or **all at once**
 (maintainer request, 2026-11-29). One at a time shows a single question with
-"1 of 3" as the progress, **Back** from the second question on, and **Next**,
-which on the last question is **Send answers**. All at once stacks every
-question, says how many are answered, and ends with **Send answers**; the
-questions scroll inside the card and fade at the edge they continue past, so
-Send stays in view. A quiet switch in the card's header changes between the
+"Question 1 of 3" as the progress, so it is not read as the card's place in
+the stack, **Back** (quiet) from the second question on, and **Next**, which on
+the last question is **Send answers**. All at once stacks every question, says
+how many are answered, and ends with **Send answers**; the questions scroll
+inside the card and fade at the edge they continue past, so Send stays in
+view. A quiet switch at the end of the card's title line changes between the
 two, and the choice is remembered on the device. Until the person chooses, the
 card shows one at a time for more than two questions, in a phone-width window,
 or when the stacked card would pass 45% of the window's height, and all at
-once otherwise. A row of step dots beside the answers marks each question
+once otherwise. A row of step dots at the foot's start marks each question
 answered (filled) or not (a ring), the shown one drawn wider; each dot steps
 to its question, and all at once scrolls to it. Answers are kept across Back,
 Next and a change of layout, and Send answers is enabled only when every

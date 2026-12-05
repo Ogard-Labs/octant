@@ -158,7 +158,6 @@ describe("the public-block visual language", () => {
 
   it("gives the controls at a thread header's end one shape and no accent on a pressed divider", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
-    const dock = readFileSync(join(webRoot, "styles/dock.css"), "utf8");
     // A label, a chip with a chevron, and a square icon sat side by side as
     // three shapes at 24px and 28px: they are the 28px rail button's shape.
     expect(shell).toMatch(
@@ -598,6 +597,7 @@ describe("the public-block visual language", () => {
       ".turn-user .bubble",
       ".approval-row",
       ".provider-question-card",
+      ".canvas-choice .ask-card",
       ".octant-chip",
     ]) {
       expect(forced, `${selector} keeps an edge in forced colours`).toContain(selector);
@@ -687,7 +687,7 @@ describe("the public-block visual language", () => {
     expect(styles).not.toMatch(/\.code-thread-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
   });
 
-  it("draws the composer as a calm rounded rectangle at every height, with a faint hairline and a soft resting shadow", () => {
+  it("draws the composer as a calm rounded rectangle at every height, flat on the sheet with the standard hairline", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const frame = system.match(/^\.composer \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
     const surface = system.match(/^\.thread-composer__surface \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
@@ -696,8 +696,10 @@ describe("the public-block visual language", () => {
     expect(frame).toMatch(/box-shadow:\s*none/);
     expect(frame).toMatch(/outline:\s*1px solid var\(--oct-border\)/);
     expect(surface).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
-    expect(surface).toMatch(/box-shadow:\s*var\(--oct-shadow-rest\)/);
-    expect(surface).toMatch(/outline:\s*1px solid var\(--oct-border-faint\)/);
+    // Flat: a card that asks floats over it with the floating shadow, and two
+    // lifted surfaces one on the other read as one (maintainer, 2026-12-04).
+    expect(surface).toMatch(/box-shadow:\s*none/);
+    expect(surface).toMatch(/outline:\s*1px solid var\(--oct-hairline\)/);
     expect(surface).toMatch(/outline-offset:\s*-1px/);
     // One row is the same 16px corner as a grown box: no pill at any height.
     expect(system).not.toMatch(/\.thread-composer__surface\[data-shape="pill"\] \{[^}]*radius/);
@@ -736,8 +738,11 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("lays the cards above the composer out as one family: a header with its tile, the call in a quiet well, then the answers at the trailing edge", () => {
+  it("draws every card that asks as one floating panel: a head naming the kind, the question, the call in a quiet well, then a foot with the answers at its end", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    // The card's layout loads with the card; the answer's width is the
+    // system's, since a waiting request's row answers with it too.
+    const cards = readFileSync(join(webRoot, "styles/ask-cards.css"), "utf8");
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     const block = (css: string, selector: string) =>
       css.match(
@@ -746,58 +751,59 @@ describe("the public-block visual language", () => {
           "m",
         ),
       )?.[0] ?? "";
-    const card = block(system, ".composer-card");
-    expect(card).toMatch(/display:\s*grid/);
-    expect(card).toMatch(/padding:\s*var\(--oct-space-3\) var\(--oct-space-4\)/);
-    // The header: a 28px tile on the small radius and an ink wash, then the title.
-    expect(block(system, ".composer-card__header")).toMatch(
-      /grid-template-columns:\s*auto minmax\(0, 1fr\)/,
+    expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
+    // The head is a row as Environment's is, under a hairline, in the waiting
+    // colour, with the card's place at its trailing edge.
+    const head = block(cards, ".ask-card__head");
+    expect(head).toContain("height: var(--oct-pane-header-h)");
+    expect(head).toContain("border-bottom: 1px solid var(--oct-hairline)");
+    expect(head).toContain("color: var(--oct-warn-fg)");
+    expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
+    // The question in the strong ink; why it is asked in the quiet one, at the
+    // question's end while both fit.
+    expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
+    expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");
+    expect(block(cards, ".ask-card__question")).toMatch(/flex-wrap:\s*wrap/);
+    // The foot: where it applies at the start, the answers from the trailing
+    // edge, each answer a real button at least 72px wide.
+    const answers = block(cards, ".ask-card__answers");
+    expect(answers).toMatch(/justify-content:\s*flex-end/);
+    expect(answers).toMatch(/margin-inline-start:\s*auto/);
+    expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
+      "min-width: 72px",
     );
-    const tile = block(system, ".composer-card__tile");
-    expect(tile).toMatch(/width:\s*28px/);
-    expect(tile).toMatch(/height:\s*28px/);
-    expect(tile).toContain("border-radius: var(--oct-radius-sm)");
-    expect(tile).toContain("background: var(--oct-fill-2)");
-    expect(block(system, ".composer-card__title")).toContain("color: var(--oct-fg)");
-    expect(block(system, ".composer-card__detail")).toContain("color: var(--oct-fg-2)");
-    // The answers: one row from the trailing edge.
-    const actions = system.match(
-      /\.composer-card \.approval-row__actions,\s*\.composer-card \.provider-question-card__actions\s*\{([^}]*)\}/,
-    )?.[1];
-    expect(actions).toMatch(/justify-content:\s*flex-end/);
     // The call sits in a quiet ink wash, not the dark well a tray uses: the
     // small radius, mono, wrapped, and three lines before Show all.
-    const well = block(system, ".approval-row__well");
+    const well = block(cards, ".approval-row__well");
     expect(well).toContain("background: var(--oct-fill-3)");
     expect(well).not.toContain("--octant-well");
     expect(well).toContain("border-radius: var(--oct-radius-sm)");
-    const code = block(system, ".approval-row__well > code");
+    const code = block(cards, ".approval-row__well > code");
     expect(code).toContain("font-family: var(--oct-font-mono)");
     expect(code).toMatch(/overflow-wrap:\s*anywhere/);
     expect(code).toMatch(/-webkit-line-clamp:\s*3/);
-    // The material: the float's fill and backdrop token, the large corner, a
-    // faint outline, the rim slot before the soft float shadow, and a short rise.
-    const shell = components.match(/\n\.composer-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1];
-    expect(shell).toContain("background: var(--octant-float-glass)");
-    expect(shell).toContain("backdrop-filter: var(--octant-float-blur)");
-    expect(shell).toContain("border-radius: var(--oct-radius-lg)");
-    expect(shell).toContain("outline: 1px solid var(--oct-border-faint)");
-    expect(shell).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float)");
-    // Under Glass with no ground the family is the composer box's step of ink
-    // in the workspace colour at half strength, so the glass shows through;
-    // over a ground it keeps the dense float.
+    // The material is the Environment card's: the float fill and its frost,
+    // the 12px corner and the pop shadow, whose ring is the card's only edge;
+    // and a short rise.
+    const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1];
+    expect(panel).toContain("background: var(--octant-float-glass)");
+    expect(panel).toContain("backdrop-filter: var(--octant-float-blur)");
+    expect(panel).toContain("border-radius: var(--oct-radius-md)");
+    expect(panel).toContain("box-shadow: var(--octant-shadow-pop)");
+    expect(panel).not.toMatch(/outline/);
+    expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
+    // A card takes the floats' own roles, so an answer with an edge rests clear
+    // on it and its lines are the float's.
     const flat = components.replace(/\s+/g, " ");
-    const family =
-      ":is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout)";
-    expect(flat).toContain(
-      `html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) ${family} { background: color-mix( in srgb, color-mix(in srgb, var(--octant-text-strong) 7%, var(--octant-workspace)) 50%, transparent ); --oct-fg-2: var(--octant-text-primary); --octant-text-muted: var(--octant-text-primary); --oct-meta: var(--octant-text-primary); }`,
+    expect(flat).toMatch(
+      /\.floating-environment, \.ask-card:not\(\.canvas-choice \*\),[^{]*\{ \/\*[^*]*\*\/ --oct-surface: var\(--octant-float\); --octant-outline-rest: transparent;/,
     );
-    // Reduced transparency and increased contrast make the whole family,
-    // notices included, the opaque float with the strong edge, like every
-    // other float: a card once stayed at 66% over the blur because the
+    // Reduced transparency and increased contrast make it the opaque float,
+    // increased contrast and forced colours give it the strong edge, like
+    // every other float; a card once stayed at 66% over the blur because the
     // fallback lists never named it.
     const members =
-      "\\.toast, \\.composer-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
+      "\\.ask-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
     expect(flat).toMatch(
       new RegExp(
         `html\\[data-octant-reduced-transparency="true"\\] :is\\([^)]*${members}, html\\[data-octant-increased-contrast="true"\\] :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
@@ -808,19 +814,27 @@ describe("the public-block visual language", () => {
         `@media \\(prefers-reduced-transparency: reduce\\) \\{ :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
       ),
     );
-    expect(flat).toContain(
-      `html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) ${family} { outline-color: var(--octant-border-strong); }`,
+    expect(flat).toMatch(
+      /@media \(forced-colors: active\) \{ :is\([^)]*\.ask-card:not\(\.canvas-choice \*\)[^{]*\{ border: 1px solid CanvasText;/,
     );
-    expect(flat).toContain(
-      `@media (prefers-reduced-transparency: reduce) { ${family} { outline-color: var(--octant-border-strong); } }`,
+    expect(flat).toMatch(
+      /html\[data-octant-increased-contrast="true"\] :is\([^)]*\.ask-card:not\(\.canvas-choice \*\)[^{]*\{ border: 1px solid var\(--octant-border-strong\);/,
     );
-    expect(shell).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
+    // The stilled rise names the card as the material does, so it outweighs it.
     expect(components).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.composer-card\s*\{\s*animation:\s*none/,
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ask-card:not\(\.canvas-choice \*\)\s*\{\s*animation:\s*none/,
     );
     expect(components).toMatch(
-      /html\[data-octant-reduced-motion="true"\] \.composer-card\s*\{\s*animation:\s*none/,
+      /html\[data-octant-reduced-motion="true"\] \.ask-card:not\(\.canvas-choice \*\)\s*\{\s*animation:\s*none/,
     );
+    // A Canvas form is a card on the page, not a float: a card's fill and edge.
+    expect(flat).toMatch(
+      /\.provider-question-card, \.canvas-choice \.ask-card \{ border: 0; background: var\(--octant-card\); outline: 1px solid var\(--oct-hairline\);/,
+    );
+    // Every card that asks is drawn on this one card: the question cards'
+    // older header and their own card class are gone.
+    expect(system).not.toMatch(/\.composer-card\b/);
+    expect(components).not.toMatch(/\.composer-card\b/);
   });
 
   it("keeps the composer prompt frameless so the shadcn textarea cannot paint a second field", () => {
@@ -909,10 +923,10 @@ describe("the public-block visual language", () => {
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-pill\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
-    // On a dark page the box keeps the standard 10% hairline, not the 5% one
-    // that all but vanishes against the pane.
-    expect(css).toMatch(
-      /:root\[data-octant-theme-mode="dark"\] \.thread-composer__surface\s*\{[^}]*outline-color:\s*var\(--oct-hairline\)/,
+    // The box keeps the standard 10% hairline in both schemes, not the 5% one
+    // that all but vanishes against a dark pane.
+    expect(/^\.thread-composer__surface \{[^}]*\}/m.exec(css)?.[0]).toMatch(
+      /outline:\s*1px solid var\(--oct-hairline\)/,
     );
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??

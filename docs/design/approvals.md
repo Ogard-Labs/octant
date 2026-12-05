@@ -593,6 +593,20 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     person did not pair cannot pick Full access for it. A routine or
     benchmark run in a Project whose start mode is Plan asks first. A Work thread
     moves to Plan from its own mode picker, as a Code thread does.
+  - **How the picker shows them.** The composer's mode menu lists the modes
+    under an **Approvals** caption, one row each with what it does on the same
+    line: Auto by who reviews it, Ask first "Asks before commands and edits",
+    Accept edits "Edits freely, asks before commands", Plan "Read-only: no
+    commands or edits", and Full access "No sandbox or prompts, still
+    recorded"; first run uses the same words. Strict stands under them as a
+    switch whose one line says where the thread's value comes from, as the host
+    resolves it (Set for this thread, From this Project, From Settings, Off by
+    default), or that the other value takes over from the next message while a
+    running turn keeps the one it started with. The menu offers the same modes,
+    in the same order and with the same ones enabled as the thread allows, and
+    Strict still writes on, off, or the Project's preference (`inherit`); the
+    host decides each, never the menu
+    ([Thread view: Mode menu](thread-view.md#mode-menu)).
   - **Computer asks below Full access (and under Strict at Full access):**
     outside Strict, Full access requires no first-action approval (maintainer
     decision, 2026-11-19). Below Full access (and under Strict), it asks at
@@ -1710,6 +1724,27 @@ approval-gated` command that undoes it. The terminal shows no one-time
 
 ## Pending requests and turn decisions
 
+- **The cards that ask.** Every request and ask a thread waits on (a
+  provider's approval or question, a Browser ask, a sign-in, a tool approval,
+  a proposal or offer, a harness lead's approval or question, a coordinator's
+  workers' and the thread's children's requests) is a card in one stack above
+  that thread's composer, never inside the composer or in the conversation
+  ([Thread view](thread-view.md#transcript),
+  [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)).
+  A card decides nothing: each answer goes through the ask's own route, which
+  checks the window or device and the request before anything runs, and a card
+  never takes focus when it appears, so a keystroke meant for the composer
+  never answers it. Answers stand in a dialog's order: the way out first, a
+  further choice quiet between (Remember for this Project, Allow for this
+  session, Always allow), and the answer that proceeds last; for a provider
+  approval that can be remembered, Deny, Remember for this Project, Allow once.
+  The drawing put Remember first; the earlier order was kept so the answer
+  that proceeds stays at the trailing edge, where the eye and Tab meet it last.
+  Allow once never remembers, and remembering is never the default. A row that
+  answers in place (Needs you, the Inbox, a board card, the sidebar's hover
+  card) offers Deny and the approving answer with the same buttons and never
+  remembers. No card adds a key of its own to answer it, and Enter never
+  grants access.
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

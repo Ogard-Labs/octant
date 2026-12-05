@@ -1,15 +1,17 @@
 import type { NativeHarnessSessionReadView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { HarnessApprovalPanel } from "../harness/HarnessApprovalPanel";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
+import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   isActiveAgentHierarchyStatus,
   type AgentHierarchyInputEntry,
 } from "./buildAgentHierarchyModel";
+import { ThreadSubagentsContext } from "./threadSubagents";
 
 export type ChildRunInteractionsClient = Pick<
   NativeHarnessClient,
@@ -110,10 +112,15 @@ export function ChildRunRequests(props: {
       setBusy(false);
     }
   };
-  return (
-    <section aria-label="Child requests" className="composer-child-requests">
-      <div className="composer-subagents__head">
-        <strong>An agent needs your input</strong>
+  // Which child asks, and the way to it; with several requests waiting, which
+  // one this card answers.
+  const asker = (
+    <>
+      <p className="oct-row-detail child-requests__asker">
+        <span>
+          {entry?.task} · {source.providerName ?? String(source.providerInstanceId)} ·{" "}
+          {source.modelId}
+        </span>
         {props.onOpenSubagent === undefined ? null : (
           <OctantButton
             size="xs"
@@ -123,20 +130,9 @@ export function ChildRunRequests(props: {
             Open child
           </OctantButton>
         )}
-      </div>
-      <p>
-        {entry?.task} · {source.providerName ?? String(source.providerInstanceId)} ·{" "}
-        {source.modelId}
-      </p>
-      <p className="composer-subagents__meta">
-        Connection: {source.providerInstanceId} · {source.targetFolder ?? "No folder reported"}
       </p>
       {requests.length < 2 ? null : (
-        <div
-          className="composer-child-requests__choices"
-          role="group"
-          aria-label="Pending child requests"
-        >
+        <div className="child-requests__choices" role="group" aria-label="Pending child requests">
           {requests.map((item, index) => (
             <OctantButton
               key={String(item.id)}
@@ -154,10 +150,20 @@ export function ChildRunRequests(props: {
       {stale || props.disconnected ? (
         <OctantAlert tone="warning">Reconnect to answer this request.</OctantAlert>
       ) : null}
+    </>
+  );
+  const connection = (
+    <span>
+      Connection: {source.providerInstanceId} · {source.targetFolder ?? "No folder reported"}
+    </span>
+  );
+  return (
+    <section aria-label="Child requests" className="child-requests">
       {"toolName" in request ? (
         <HarnessApprovalPanel
           approval={request}
           busy={disabled}
+          error={notice}
           onDecide={(decision, commandHosts) => {
             if (decision === "approve-always") return;
             void respond(() =>
@@ -168,30 +174,68 @@ export function ChildRunRequests(props: {
               }),
             );
           }}
-        />
+          where={connection}
+        >
+          {asker}
+        </HarnessApprovalPanel>
       ) : (
-        <fieldset disabled={disabled} className="composer-child-requests__question">
-          <ProviderQuestionCard
-            key={String(request.id)}
-            prompt={request.prompt}
-            questionnaire={request.questionnaire}
-            options={request.options.map((label) => ({ label }))}
-            secret={request.secret === true}
-            onAnswer={(answer) =>
-              respond(() =>
-                props.client.answerQuestion(
-                  props.threadId,
-                  // A secret question's answer rides as `secretAnswer`, never kept.
-                  request.secret === true
-                    ? { questionId: String(request.id), secretAnswer: answer }
-                    : { questionId: String(request.id), answer },
-                ),
-              )
-            }
-          />
-        </fieldset>
+        // The question card has no room for who asks yet, so the child's line
+        // and its connection stand over it.
+        <>
+          {asker}
+          <p className="oct-meta">{connection}</p>
+          <fieldset disabled={disabled} className="child-requests__question">
+            <ProviderQuestionCard
+              key={String(request.id)}
+              prompt={request.prompt}
+              questionnaire={request.questionnaire}
+              options={request.options.map((label) => ({ label }))}
+              secret={request.secret === true}
+              onAnswer={(answer) =>
+                respond(() =>
+                  props.client.answerQuestion(
+                    props.threadId,
+                    // A secret question's answer rides as `secretAnswer`, never kept.
+                    request.secret === true
+                      ? { questionId: String(request.id), secretAnswer: answer }
+                      : { questionId: String(request.id), answer },
+                  ),
+                )
+              }
+            />
+          </fieldset>
+          {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+        </>
       )}
-      {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
     </section>
+  );
+}
+
+/**
+ * A thread's children's requests, in the stack above its composer, from the
+ * pane's one read of its subagents: only a child still at work can wait on
+ * the person, so a thread with none reads no requests. Outside a pane that
+ * holds that read it shows nothing.
+ */
+export function ThreadChildRunRequests(props: {
+  readonly client: ChildRunInteractionsClient;
+  readonly threadId: string;
+  readonly onOpenSubagent?: (runId?: string) => void;
+}) {
+  const subagents = useContext(ThreadSubagentsContext);
+  // The thread already says its host connection is lost; the card keeps the
+  // request in view and offers no answer.
+  const connectionLost = useContext(ThreadConnectionLostContext);
+  if (subagents?.status !== "ready") return null;
+  if (!subagents.entries.some((entry) => isActiveAgentHierarchyStatus(entry.lifecycleStatus)))
+    return null;
+  return (
+    <ChildRunRequests
+      client={props.client}
+      disconnected={connectionLost || subagents.reconnecting}
+      entries={subagents.entries}
+      threadId={props.threadId}
+      {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
+    />
   );
 }

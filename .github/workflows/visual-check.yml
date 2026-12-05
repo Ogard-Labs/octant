@@ -1,7 +1,7 @@
 name: Visual check
 # Draws the key screens in a pinned Chromium and fails when one changed visibly.
 # A pull request with the `design change` label is an intended change: the run
-# draws the new pictures, uploads them as `visual-check-<half>` artifacts and
+# draws the new pictures, uploads them as `visual-check-<part>` artifacts and
 # passes. It pushes nothing; a person commits the pictures with
 # scripts/visual-baselines-from-ci.ts.
 #
@@ -62,9 +62,11 @@ jobs:
           echo "draw=${draw}" >> "$GITHUB_OUTPUT"
           echo "Draw the key screens: ${draw}"
   visual:
-    # The pictures are drawn in two halves at once; the "Visual check" job
-    # below reports them as the one required check.
-    name: Visual check (${{ matrix.shard }}/2)
+    # The pictures are drawn in three parts at once; the "Visual check" job
+    # below reports them as the one required check. Two halves of 232
+    # pictures took 568 s and ran out of the check's 600 s lifetime, which
+    # bounds a hung run and so is not the limit to raise.
+    name: Visual check (${{ matrix.shard }}/3)
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.draw == 'true'
     runs-on: ubuntu-24.04
@@ -72,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     env:
       INTENDED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'design change') }}
     steps:
@@ -104,7 +106,7 @@ jobs:
           CI: "true"
           OCTANT_VISUAL_CHECK: "1"
           OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/visual-check
-          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/2
+          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/3
         run: |
           # Set only when writing: an empty value is still "set" to some readers.
           if [ "$INTENDED" = "true" ]; then export OCTANT_VISUAL_UPDATE=1; fi
@@ -149,23 +151,23 @@ jobs:
           path: ${{ runner.temp }}/visual-check
           if-no-files-found: ignore
   result:
-    # The required check. Skipped halves (a pull request that cannot change
+    # The required check. Skipped parts (a pull request that cannot change
     # the screens, or a draft) pass, as the single job's skip did before.
     name: Visual check
     needs: [scope, visual]
     # A draft runs nothing, as the single job did; ready_for_review starts it.
-    # It runs after a failed or skipped half (the default `success()` would
+    # It runs after a failed or skipped part (the default `success()` would
     # skip it after a failure, and a skipped required check passes), but not
     # once the run is cancelled, which `always()` would still run it for: a push that supersedes this run cancels it, and the check then
-    # ends cancelled, not with a red X for a half nobody let finish. A
+    # ends cancelled, not with a red X for a part nobody let finish. A
     # cancelled check does not satisfy the requirement, so it never lets a
-    # change through either. A half cancelled while the run goes on is still a
+    # change through either. A part cancelled while the run goes on is still a
     # failure below.
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Report both halves
+      - name: Report every part
         env:
           SCOPE: ${{ needs.scope.result }}
           VISUAL: ${{ needs.visual.result }}

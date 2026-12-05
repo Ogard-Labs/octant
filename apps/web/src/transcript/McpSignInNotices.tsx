@@ -116,7 +116,7 @@ export function McpSignInNotices(
   const shown = servers.filter((server) => !dismissed.has(`${threadId}/${serverKey(server)}`));
   if (shown.length === 0 && signedIn === undefined) return null;
   return (
-    <div className={`mcp-sign-in-notices ${props.className}`}>
+    <div className={`mcp-sign-in-notices ${props.className ?? ""}`}>
       {shown.map((server) => {
         const label = serverLabel(server);
         return (
