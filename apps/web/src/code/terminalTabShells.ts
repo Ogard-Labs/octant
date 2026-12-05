@@ -86,37 +86,81 @@ export async function stopTabShells(input: {
           started: Promise.resolve(undefined),
         },
       ];
-  const running: Array<StartedShell> = [];
+  const ended: Array<StartedShell> = [];
   let reason: string | undefined;
   for (const shell of shells) {
-    // A start that was refused left nothing to stop.
-    if (failedAnswer(await shell.started.catch(() => undefined)) !== undefined) continue;
-    let answer: unknown;
-    try {
-      answer = await input.client.executeOperation({
-        kind: "stop-terminal",
-        operationId: decodeCodeOperationId(crypto.randomUUID()),
-        terminalId: shell.terminalId,
-        threadId: input.threadId,
-        checkoutId: shell.checkoutId,
-      });
-    } catch {
-      running.push(shell);
-      reason ??= "Octant could not reach this computer";
-      continue;
-    }
-    const failure = failedAnswer(answer);
-    if (
-      failure === undefined ||
-      failure.category === "unavailable" ||
-      failure.message === SHELL_HELD_ELSEWHERE
-    ) {
-      continue;
-    }
-    running.push(shell);
-    reason ??= failure.message;
+    const refusal = await stopShell(input.client, input.threadId, shell);
+    if (refusal === undefined) ended.push(shell);
+    else reason ??= refusal;
   }
-  if (running.length === 0) shellsByTab.delete(key);
-  else shellsByTab.set(key, running);
+  forget(key, ended);
   return reason === undefined ? { status: "stopped" } : { status: "refused", reason };
+}
+
+/**
+ * Ends the shell a Terminal pane leaves behind when the thread moves to
+ * another checkout. The host holds a shell for the checkout it started in, so
+ * from the new one the pane cannot reach it and follows a new shell, and the
+ * first ran on with nothing able to reach it. Only a shell this window started
+ * under another checkout is ended: under the same checkout the shell is
+ * another window's, and one this window did not start (before a reload, say)
+ * is not known to be left behind, so both run on.
+ */
+export async function stopShellLeftBehind(input: {
+  readonly client: Pick<CodeClient, "executeOperation">;
+  readonly tabTerminalId: CodeTerminalId;
+  /** The shell the pane stops following. */
+  readonly terminalId: CodeTerminalId;
+  readonly threadId: CodeThreadId;
+  /** The thread's checkout now. */
+  readonly checkoutId: CodeCheckoutId;
+}): Promise<void> {
+  const key = String(input.tabTerminalId);
+  const shell = (shellsByTab.get(key) ?? []).find(
+    (noted) => String(noted.terminalId) === String(input.terminalId),
+  );
+  if (shell === undefined || String(shell.checkoutId) === String(input.checkoutId)) return;
+  // A refusal keeps the shell noted, so closing an added tab tries again.
+  if ((await stopShell(input.client, input.threadId, shell)) === undefined) forget(key, [shell]);
+}
+
+/**
+ * Stops one shell, once its start has been answered. Returns why the host
+ * refused, or nothing when no shell is left to stop: its start was refused, it
+ * stopped, it is gone, or another window holds it.
+ */
+async function stopShell(
+  client: Pick<CodeClient, "executeOperation">,
+  threadId: CodeThreadId,
+  shell: StartedShell,
+): Promise<string | undefined> {
+  if (failedAnswer(await shell.started.catch(() => undefined)) !== undefined) return undefined;
+  let answer: unknown;
+  try {
+    answer = await client.executeOperation({
+      kind: "stop-terminal",
+      operationId: decodeCodeOperationId(crypto.randomUUID()),
+      terminalId: shell.terminalId,
+      threadId,
+      checkoutId: shell.checkoutId,
+    });
+  } catch {
+    return "Octant could not reach this computer";
+  }
+  const failure = failedAnswer(answer);
+  if (
+    failure === undefined ||
+    failure.category === "unavailable" ||
+    failure.message === SHELL_HELD_ELSEWHERE
+  ) {
+    return undefined;
+  }
+  return failure.message;
+}
+
+/** Drops the shells that ended, and keeps any the tab started meanwhile. */
+function forget(key: string, ended: ReadonlyArray<StartedShell>): void {
+  const left = (shellsByTab.get(key) ?? []).filter((shell) => !ended.includes(shell));
+  if (left.length === 0) shellsByTab.delete(key);
+  else shellsByTab.set(key, left);
 }
