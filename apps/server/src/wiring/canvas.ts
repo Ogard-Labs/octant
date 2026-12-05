@@ -84,6 +84,7 @@ import {
   resolveCanvasShareImages,
 } from "../canvas/canvasDesignAssets";
 import { createCanvasFontCatalogService } from "../canvas/canvasFontCatalogService";
+import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
   createCanvasSkillContributionLookup,
@@ -1002,6 +1003,9 @@ export function wireCanvas(deps: CanvasDependencies) {
   const canvasFontCatalog = createCanvasFontCatalogService({
     cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
   });
+  const canvasMapTileService = createCanvasMapTileService({
+    cacheDir: join(persistence.dataDirectory, "canvas-map-tiles"),
+  });
   const resolveDesignFonts = (
     block: Pick<CanvasDesignBlock, "fonts"> &
       Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
@@ -1558,6 +1562,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasProjection: persistence.canvasProjection,
     canvasService,
     canvasFontCatalog,
+    canvasMapTileService,
     resolveDesignFonts,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },
     ...(options.desktopBridgeSecret === undefined

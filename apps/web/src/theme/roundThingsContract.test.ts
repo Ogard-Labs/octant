@@ -121,6 +121,10 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".add-provider-wizard__steps li > span",
   ".canvas-flow-board__callout",
   ".canvas-mockup__callout-mark",
+  // Map route legend dots and numbered pin/stop marks.
+  ".canvas-map__pin-badge",
+  ".canvas-map__stop-index",
+  ".canvas-map__route-chip-dot",
   ".settings-app-background__preset-mark",
   // A touch on the device's screen.
   ".device-touch",

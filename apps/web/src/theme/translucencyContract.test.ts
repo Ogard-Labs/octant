@@ -809,14 +809,19 @@ describe("the ground behind a thread and Home", () => {
 
   it("floats Home's widget gallery in Environment's place as the same float", () => {
     const components = flat(read("styles/components.css"));
-    expect(components.match(/\.floating-environment, /g)?.length ?? 0).toBeGreaterThanOrEqual(7);
-    // Every selector list names the gallery as often as Environment's card,
-    // wherever in the list: the cards that ask stand between them in some.
-    const lists = components.match(/[^{}]*\.floating-environment, [^{]*\{/g) ?? [];
-    for (const list of lists) {
-      expect(list.split(".home-gallery, ")).toHaveLength(
-        list.split(".floating-environment, ").length,
-      );
-    }
+    // Every selector list that floats Environment's card floats the gallery
+    // too. Other floats share these lists (the cards that ask stand right
+    // after Environment's card), so where the gallery stands in one says
+    // nothing. One rule joins two :is() lists, so each part between braces
+    // holds as many galleries as Environment cards.
+    const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+    const parts = components
+      .split(/[{}]/)
+      .filter((part) => part.includes(".floating-environment, "));
+    const environments = (part: string) => count(part, /\.floating-environment, /g);
+    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(7);
+    expect(parts.filter((part) => count(part, /\.home-gallery,/g) !== environments(part))).toEqual(
+      [],
+    );
   });
 });

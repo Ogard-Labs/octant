@@ -70,6 +70,21 @@ export function canvasDigest(definition: CanvasDefinition): CanvasDigest {
   if (metrics > 0 && metrics * 2 >= blocks.length) {
     return { kind: "numbers", label: "Numbers", facts: [`${String(metrics)} figures`] };
   }
+  const map = blocks.find(
+    (block): block is Extract<Block, { kind: "map" }> => block.kind === "map",
+  );
+  if (map !== undefined) {
+    const stops = map.markers.length;
+    const routes = map.routes?.length ?? 0;
+    return {
+      kind: "diagram",
+      label: "Map",
+      facts: [
+        `${String(stops)} ${stops === 1 ? "stop" : "stops"}`,
+        ...(routes > 0 ? [`${String(routes)} ${routes === 1 ? "route" : "routes"}`] : []),
+      ],
+    };
+  }
   if (
     blocks.some(
       (block) =>

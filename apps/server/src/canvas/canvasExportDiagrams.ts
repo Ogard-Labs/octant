@@ -1,4 +1,4 @@
-import type { CanvasBlock } from "@octant/contracts/canvas";
+import type { CanvasBlock, CanvasStatusTone } from "@octant/contracts/canvas";
 import {
   layoutCanvasEr,
   layoutCanvasMindmap,
@@ -18,6 +18,7 @@ import {
   treemapLeafReading,
   treemapMeasureDomain,
 } from "@octant/domain/canvas-treemap-layout";
+import { layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import { chartScaleRoleId, chartScaleStep, DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import {
   EXPORT_INK,
@@ -521,6 +522,106 @@ export function drawCanvasExportBarList(
     label: "Bar list",
     width,
     height: Math.max(row, layout.rows.length * row),
+    markup: parts.join(""),
+  };
+}
+
+function mapToneColor(tone: CanvasStatusTone | undefined): string {
+  switch (tone) {
+    case "success":
+      return DEFAULT_LIGHT_TOKENS["success-text"] ?? EXPORT_INK;
+    case "warning":
+      return DEFAULT_LIGHT_TOKENS["warning-text"] ?? EXPORT_INK;
+    case "danger":
+      return DEFAULT_LIGHT_TOKENS["danger-text"] ?? EXPORT_INK;
+    case "neutral":
+      return EXPORT_MUTED;
+    case "info":
+    default:
+      return DEFAULT_LIGHT_TOKENS["accent-text"] ?? EXPORT_INK;
+  }
+}
+
+/**
+ * A geographic map as a self-contained offline vector projection: graticule
+ * lines and degree labels, routes, numbered pins, and a scale bar, using zero
+ * network tiles or external references.
+ */
+export function drawCanvasExportMap(block: Block<"map">, label: Label): CanvasExportDrawing {
+  const width = 600;
+  const height = Math.min(480, Math.max(200, block.height ?? 320));
+  const layout = layoutCanvasMap(block, { width, height });
+  const parts: string[] = [
+    `<rect x="0" y="0" width="${round(width)}" height="${round(height)}" rx="8" fill="${FILL}" stroke="${EDGE}" stroke-width="1"/>`,
+  ];
+
+  for (const lat of layout.graticule.latitudes) {
+    parts.push(
+      `<line x1="0" y1="${round(lat.position)}" x2="${round(width)}" y2="${round(lat.position)}" stroke="${RULE}" stroke-width="1"/>`,
+      svgText(6, Math.max(12, lat.position - 3), lat.label, { fill: EXPORT_SECONDARY, size: 10 }),
+    );
+  }
+  for (const lng of layout.graticule.longitudes) {
+    parts.push(
+      `<line x1="${round(lng.position)}" y1="0" x2="${round(lng.position)}" y2="${round(height)}" stroke="${RULE}" stroke-width="1"/>`,
+      svgText(Math.min(width - 6, lng.position + 4), height - 6, lng.label, {
+        fill: EXPORT_SECONDARY,
+        size: 10,
+      }),
+    );
+  }
+
+  for (const route of layout.routes) {
+    if (route.points.length < 2) continue;
+    const stroke = mapToneColor(route.tone);
+    const pts = route.points.map((pt) => `${round(pt.x)},${round(pt.y)}`).join(" ");
+    parts.push(
+      `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"${route.style === "dashed" ? ' stroke-dasharray="6 4"' : ""}/>`,
+    );
+  }
+
+  for (const marker of layout.markers) {
+    if (!marker.inBounds) continue;
+    const fill = mapToneColor(marker.tone);
+    const badge = marker.order === undefined ? "•" : String(marker.order);
+    parts.push(
+      `<circle cx="${round(marker.x)}" cy="${round(marker.y)}" r="10" fill="${fill}" stroke="${SURFACE}" stroke-width="2"/>`,
+      svgText(marker.x, marker.y + 3.5, badge, {
+        anchor: "middle",
+        fill: SURFACE,
+        size: 10,
+        weight: 600,
+      }),
+    );
+    const labelText = fit(label(marker.label), 24);
+    const anchor = marker.x > width - 120 ? "end" : "start";
+    const labelX = anchor === "end" ? marker.x - 14 : marker.x + 14;
+    parts.push(
+      svgText(labelX, marker.y + 4, labelText, {
+        anchor,
+        fill: EXPORT_INK,
+        size: 11,
+        weight: 500,
+      }),
+    );
+  }
+
+  const scaleX = 12;
+  const scaleY = height - 22;
+  const scaleW = Math.max(24, layout.scaleBar.widthPx);
+  parts.push(
+    `<rect x="${round(scaleX - 4)}" y="${round(scaleY - 12)}" width="${round(scaleW + 12)}" height="18" rx="4" fill="${SURFACE}" opacity="0.9"/>`,
+    `<line x1="${round(scaleX)}" y1="${round(scaleY)}" x2="${round(scaleX + scaleW)}" y2="${round(scaleY)}" stroke="${EXPORT_INK}" stroke-width="1.5"/>`,
+    `<line x1="${round(scaleX)}" y1="${round(scaleY - 3)}" x2="${round(scaleX)}" y2="${round(scaleY + 1)}" stroke="${EXPORT_INK}" stroke-width="1.5"/>`,
+    `<line x1="${round(scaleX + scaleW)}" y1="${round(scaleY - 3)}" x2="${round(scaleX + scaleW)}" y2="${round(scaleY + 1)}" stroke="${EXPORT_INK}" stroke-width="1.5"/>`,
+    svgText(scaleX + 2, scaleY - 3, layout.scaleBar.label, { fill: EXPORT_INK, size: 10 }),
+  );
+
+  const title = block.title === undefined ? "Map" : label(block.title);
+  return {
+    label: `${title} (${String(block.markers.length)} stops)`,
+    width,
+    height,
     markup: parts.join(""),
   };
 }

@@ -1,6 +1,11 @@
 import type { CanvasChoiceBlock } from "@octant/contracts/canvas";
 import type { CanvasChoiceAnswer, QuestionnaireResponse } from "@octant/contracts";
-import { validateCanvasChoiceAnswer } from "@octant/domain";
+import { isCompactInlineChoice, validateCanvasChoiceAnswer } from "@octant/domain";
+import { useState } from "react";
+import { Check } from "../../ui/icons";
+import { OctantAlert } from "../../ui/base/OctantAlert";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
 import { QuestionnaireCard } from "../../transcript/QuestionnaireCard";
 import { DecisionForm } from "./DecisionForm";
 import { useCanvasChoiceAnswers, type CanvasChoiceAnswersPort } from "./useCanvasChoiceAnswers";
@@ -54,8 +59,9 @@ export const CANVAS_CHOICE_DEFAULT_READ_ONLY_REASON =
 export function ChoiceBlock(props: {
   readonly block: CanvasChoiceBlock;
   readonly runtime?: CanvasChoiceRuntime;
+  readonly placement?: "document" | "thread";
 }) {
-  const { block, runtime } = props;
+  const { block, runtime, placement = "document" } = props;
   if (runtime?.answers !== undefined) {
     return <SavedChoiceForm block={block} runtime={runtime} port={runtime.answers} />;
   }
@@ -66,6 +72,22 @@ export function ChoiceBlock(props: {
         reason={runtime?.reason ?? CANVAS_CHOICE_DEFAULT_READ_ONLY_REASON}
       />
     );
+  }
+  // Long or sectioned decision forms save progress as the person goes in the sidebar;
+  // if expanded in place inside a thread, keep them read-only rather than dropping saves.
+  if (placement === "thread" && !isCompactInlineChoice(block)) {
+    return <CanvasChoiceReadOnly block={block} reason={CANVAS_CHOICE_DEFAULT_READ_ONLY_REASON} />;
+  }
+  const singleQuestion =
+    placement === "thread" &&
+    block.sections === undefined &&
+    block.questions.length === 1 &&
+    block.questions[0] !== undefined &&
+    block.questions[0].options.every((option) => option.description === undefined)
+      ? block.questions[0]
+      : undefined;
+  if (singleQuestion !== undefined) {
+    return <InlineQuickReplyChoice block={block} question={singleQuestion} runtime={runtime} />;
   }
   const questionnaire = { allowComment: false, questions: block.questions };
   return (
@@ -84,6 +106,194 @@ export function ChoiceBlock(props: {
           return result.status === "sent" ? true : { refused: result.message };
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * Compact horizontal quick-reply bar for single-question choices rendered inline
+ * inside a thread. Selecting options updates local draft state only; nothing
+ * reaches the agent until the person explicitly presses Send.
+ */
+function InlineQuickReplyChoice(props: {
+  readonly block: CanvasChoiceBlock;
+  readonly question: CanvasChoiceBlock["questions"][number];
+  readonly runtime: Extract<CanvasChoiceRuntime, { readonly kind: "can-send" }>;
+}) {
+  const { block, question, runtime } = props;
+  const [selectedIds, setSelectedIds] = useState<ReadonlyArray<string>>([]);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customText, setCustomText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sentSummary, setSentSummary] = useState<string | undefined>(undefined);
+  const [refusedMessage, setRefusedMessage] = useState<string | undefined>(undefined);
+
+  const allowCustom = question.allowCustom !== false;
+  const minSelections = question.minSelections ?? 1;
+  const maxSelections =
+    question.selection === "single" ? 1 : (question.maxSelections ?? question.options.length);
+
+  const toggleOption = (optionId: string) => {
+    if (busy || sentSummary !== undefined) return;
+    setRefusedMessage(undefined);
+    setCustomOpen(false);
+    setCustomText("");
+    setSelectedIds((current) => {
+      const exists = current.includes(optionId);
+      if (question.selection === "single") {
+        if (exists) return minSelections === 0 ? [] : current;
+        return [optionId];
+      }
+      if (exists) return current.filter((id) => id !== optionId);
+      if (current.length >= maxSelections) return current;
+      return [...current, optionId];
+    });
+  };
+
+  const toggleCustom = () => {
+    if (busy || sentSummary !== undefined) return;
+    setRefusedMessage(undefined);
+    setCustomOpen((open) => {
+      const next = !open;
+      if (next) setSelectedIds([]);
+      else setCustomText("");
+      return next;
+    });
+  };
+
+  const trimmedCustom = customText.trim();
+  const canSend =
+    !busy &&
+    sentSummary === undefined &&
+    (customOpen
+      ? trimmedCustom.length > 0
+      : selectedIds.length >= minSelections && selectedIds.length <= maxSelections);
+
+  const handleSend = async () => {
+    if (!canSend) return;
+    const questionnaire = { allowComment: false, questions: block.questions };
+    const response: QuestionnaireResponse = {
+      version: 1,
+      answers: [
+        customOpen
+          ? { questionId: question.id, selectedOptionIds: [], customAnswer: trimmedCustom }
+          : { questionId: question.id, selectedOptionIds: [...selectedIds] },
+      ],
+    };
+    const validated = validateCanvasChoiceAnswer(questionnaire, JSON.stringify(response));
+    if (validated.status === "invalid") {
+      setRefusedMessage(validated.message);
+      return;
+    }
+    setBusy(true);
+    setRefusedMessage(undefined);
+    try {
+      const result = await runtime.onSend(block, validated.response);
+      if (result.status === "sent") {
+        const chosenLabels = customOpen
+          ? trimmedCustom
+          : question.options
+              .filter((option) => selectedIds.includes(option.id))
+              .map((option) => option.label)
+              .join(", ");
+        setSentSummary(chosenLabels || "Sent");
+      } else {
+        setRefusedMessage(result.message);
+      }
+    } catch {
+      setRefusedMessage("Could not send your answer. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showQuestionPrompt =
+    question.prompt.trim().toLowerCase() !== block.prompt.trim().toLowerCase();
+
+  return (
+    <div
+      className="canvas-choice canvas-choice--quick-reply"
+      data-layout="quick-reply"
+      data-state={sentSummary !== undefined ? "sent" : "can-send"}
+      data-testid="canvas-choice-quick-reply"
+    >
+      <div className="canvas-choice__quick-header">
+        <p className="canvas-choice__quick-prompt">{block.prompt}</p>
+        {showQuestionPrompt ? (
+          <p className="canvas-choice__quick-subprompt">{question.prompt}</p>
+        ) : null}
+      </div>
+      <div className="canvas-choice__quick-row" role="group" aria-label={question.prompt}>
+        {question.options.map((option) => {
+          const selected = !customOpen && selectedIds.includes(option.id);
+          return (
+            <OctantButton
+              key={option.id}
+              type="button"
+              size="sm"
+              variant={selected ? "secondary" : "ghost"}
+              aria-pressed={selected}
+              disabled={busy || sentSummary !== undefined}
+              data-recommended={option.recommended === true ? "true" : undefined}
+              data-testid={`canvas-choice-option-${option.id}`}
+              className="canvas-choice__pill"
+              onClick={() => toggleOption(option.id)}
+            >
+              {selected ? <Check aria-hidden="true" size={14} /> : null}
+              <span>{option.label}</span>
+            </OctantButton>
+          );
+        })}
+        {allowCustom ? (
+          <OctantButton
+            type="button"
+            size="sm"
+            variant={customOpen ? "secondary" : "ghost"}
+            aria-pressed={customOpen}
+            disabled={busy || sentSummary !== undefined}
+            data-testid="canvas-choice-other"
+            className="canvas-choice__pill"
+            onClick={toggleCustom}
+          >
+            Other…
+          </OctantButton>
+        ) : null}
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="solid"
+          disabled={!canSend}
+          aria-label={`Send to ${runtime.threadLabel}`}
+          data-testid="canvas-choice-send"
+          className="canvas-choice__send"
+          onClick={() => void handleSend()}
+        >
+          {busy ? "Sending…" : sentSummary !== undefined ? "Sent" : "Send"}
+        </OctantButton>
+      </div>
+      {customOpen && sentSummary === undefined ? (
+        <div className="canvas-choice__custom-row">
+          <OctantInput
+            aria-label={`Written answer for ${question.prompt}`}
+            data-testid="canvas-choice-custom-input"
+            disabled={busy}
+            placeholder="Write another option…"
+            value={customText}
+            onChange={(event) => {
+              setRefusedMessage(undefined);
+              setCustomText(event.target.value);
+            }}
+          />
+        </div>
+      ) : null}
+      {sentSummary === undefined ? null : (
+        <p className="canvas-choice__sent-note" role="status" data-testid="canvas-choice-sent">
+          Sent to {runtime.threadLabel}: {sentSummary}
+        </p>
+      )}
+      {refusedMessage === undefined ? null : (
+        <OctantAlert tone="warning">{refusedMessage}</OctantAlert>
+      )}
     </div>
   );
 }

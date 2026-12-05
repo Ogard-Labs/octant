@@ -17,6 +17,10 @@ import {
   CANVAS_MAX_HEATMAP_DAYS,
   CANVAS_MAX_HEATMAP_NOTE_LENGTH,
   CANVAS_MAX_HEATMAP_ROWS,
+  CANVAS_MAX_MAP_LATITUDE,
+  CANVAS_MAX_MAP_MARKERS,
+  CANVAS_MAX_MAP_ROUTE_POINTS,
+  CANVAS_MAX_MAP_ROUTES,
   CANVAS_MAX_DESIGN_FRAMES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   CANVAS_MAX_IMAGES,
@@ -241,7 +245,15 @@ export type CanvasPolicyRejectionCode =
   | "deck-slide-frame-missing"
   | "deck-slide-variant-missing"
   | "deck-slide-design-refused"
-  | "block-placed-twice";
+  | "block-placed-twice"
+  | "map-empty"
+  | "map-markers-budget-exceeded"
+  | "map-routes-budget-exceeded"
+  | "map-route-points-budget-exceeded"
+  | "duplicate-map-marker-id"
+  | "duplicate-map-route-id"
+  | "dangling-map-route-marker"
+  | "map-route-points-insufficient";
 
 export class CanvasPolicyRejected extends Error {
   override readonly name = "CanvasPolicyRejected";
@@ -553,6 +565,8 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
       runs?: unknown;
       chartType?: unknown;
       links?: unknown;
+      markers?: unknown;
+      routes?: unknown;
     };
     if (block.kind === "image") imageCount += 1;
     if (block.kind === "video") videoCount += 1;
@@ -608,6 +622,23 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
           const html = (frame as { html?: unknown }).html;
           if (typeof html === "string" && html.length > CANVAS_MAX_DESIGN_MARKUP_LENGTH) {
             return "design-markup-budget-exceeded";
+          }
+        }
+      }
+    }
+    if (block.kind === "map") {
+      if (Array.isArray(block.markers) && block.markers.length > CANVAS_MAX_MAP_MARKERS) {
+        return "map-markers-budget-exceeded";
+      }
+      if (Array.isArray(block.routes) && block.routes.length > CANVAS_MAX_MAP_ROUTES) {
+        return "map-routes-budget-exceeded";
+      }
+      if (Array.isArray(block.routes)) {
+        for (const route of block.routes) {
+          if (typeof route !== "object" || route === null) continue;
+          const points = (route as { points?: unknown }).points;
+          if (Array.isArray(points) && points.length > CANVAS_MAX_MAP_ROUTE_POINTS) {
+            return "map-route-points-budget-exceeded";
           }
         }
       }
@@ -1061,6 +1092,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "comparison-matrix") validateComparisonMatrix(block);
     if (block.kind === "math") validateMath(block);
     if (block.kind === "metric") validateMetric(block);
+    if (block.kind === "map") validateMap(block);
   }
   validateDashboards(definition);
   validateLayoutGroups(definition);
@@ -2803,6 +2835,83 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
       "metric-sparkline-budget-exceeded",
       `Canvas metric ${block.blockId} has a sparkline longer than ${String(CANVAS_MAX_METRIC_SPARKLINE_POINTS)} points.`,
     );
+  }
+}
+
+/**
+ * A map names geographic markers and routes. Marker and route ids must be
+ * unique within the block, every route must resolve to at least two points
+ * (either explicit coordinates or markers the block declares), and a map with
+ * no markers, routes, or center is refused so it never draws an empty ocean.
+ */
+function validateMap(block: Extract<CanvasBlock, { readonly kind: "map" }>): void {
+  const routes = block.routes ?? [];
+  if (block.markers.length === 0 && routes.length === 0 && block.center === undefined) {
+    reject(
+      "map-empty",
+      `Canvas map ${block.blockId} needs at least one marker, route, or explicit center.`,
+    );
+  }
+  if (block.markers.length > CANVAS_MAX_MAP_MARKERS) {
+    reject(
+      "map-markers-budget-exceeded",
+      `Canvas map ${block.blockId} has more than ${String(CANVAS_MAX_MAP_MARKERS)} markers.`,
+    );
+  }
+  if (routes.length > CANVAS_MAX_MAP_ROUTES) {
+    reject(
+      "map-routes-budget-exceeded",
+      `Canvas map ${block.blockId} has more than ${String(CANVAS_MAX_MAP_ROUTES)} routes.`,
+    );
+  }
+  const markerIds = new Set<string>();
+  for (const marker of block.markers) {
+    const id = String(marker.markerId);
+    if (markerIds.has(id)) {
+      reject("duplicate-map-marker-id", `Canvas map ${block.blockId} repeats marker ${id}.`);
+    }
+    markerIds.add(id);
+    if (
+      !Number.isFinite(marker.lat) ||
+      marker.lat < -CANVAS_MAX_MAP_LATITUDE ||
+      marker.lat > CANVAS_MAX_MAP_LATITUDE ||
+      !Number.isFinite(marker.lng) ||
+      marker.lng < -180 ||
+      marker.lng > 180
+    ) {
+      reject("unsafe-payload", `Canvas map ${block.blockId} marker ${id} has invalid coordinates.`);
+    }
+  }
+  const routeIds = new Set<string>();
+  for (const route of routes) {
+    const id = String(route.routeId);
+    if (routeIds.has(id)) {
+      reject("duplicate-map-route-id", `Canvas map ${block.blockId} repeats route ${id}.`);
+    }
+    routeIds.add(id);
+    if (route.points !== undefined && route.points.length > CANVAS_MAX_MAP_ROUTE_POINTS) {
+      reject(
+        "map-route-points-budget-exceeded",
+        `Canvas map ${block.blockId} route ${id} has more than ${String(CANVAS_MAX_MAP_ROUTE_POINTS)} points.`,
+      );
+    }
+    if (route.markerIds !== undefined) {
+      for (const refId of route.markerIds) {
+        if (!markerIds.has(String(refId))) {
+          reject(
+            "dangling-map-route-marker",
+            `Canvas map ${block.blockId} route ${id} references unknown marker ${String(refId)}.`,
+          );
+        }
+      }
+    }
+    const resolvedPointCount = route.points?.length ?? route.markerIds?.length ?? 0;
+    if (resolvedPointCount < 2) {
+      reject(
+        "map-route-points-insufficient",
+        `Canvas map ${block.blockId} route ${id} needs at least two points or markerIds.`,
+      );
+    }
   }
 }
 

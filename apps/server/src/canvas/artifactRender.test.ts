@@ -640,4 +640,31 @@ describe("drawing a preview of an artifact", () => {
       0,
     );
   });
+
+  it("draws a map block as an inert self-contained SVG thumbnail", () => {
+    const mapBlock = {
+      blockId: "map-1",
+      schemaVersion: 34,
+      kind: "map",
+      title: "Kyoto",
+      markers: [
+        { markerId: "m1", label: "Fushimi Inari", lat: 34.9671, lng: 135.7727, order: 1 },
+        { markerId: "m2", label: "Kiyomizu-dera", lat: 34.9949, lng: 135.785, order: 2 },
+      ],
+      routes: [{ routeId: "r1", markerIds: ["m1", "m2"], style: "dashed" }],
+    } as unknown as CanvasBlock;
+    const thumbnail = renderArtifactThumbnail(definition([mapBlock]));
+    expect(thumbnail).toContain("<svg");
+    expect(thumbnail).toContain("<polyline");
+    expect(thumbnail).toContain("<circle");
+    expect(thumbnail).not.toContain("openstreetmap");
+    expect(thumbnail).not.toContain("https://");
+    // Every projected pin stays inside the 56px map box (y=38..94).
+    const circleYs = [...thumbnail.matchAll(/<circle[^>]*\scy="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(circleYs.length).toBe(2);
+    for (const cy of circleYs) {
+      expect(cy).toBeGreaterThanOrEqual(38);
+      expect(cy).toBeLessThanOrEqual(94);
+    }
+  });
 });

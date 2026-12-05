@@ -152,6 +152,7 @@ const PERSON_CANVAS_CONTROLS = [
   "setPublicLinkSettings",
   "comments",
   "comment",
+  "mapTile",
   "listDesignSystems",
   "applyDesignSystem",
 ] as const;

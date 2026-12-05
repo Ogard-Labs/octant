@@ -11,7 +11,9 @@ import { CanvasCreatePanel } from "./CanvasCreatePanel";
 import { CanvasThreadReferenceCardList } from "./CanvasThreadReferenceCardList";
 import { InlineThreadCanvas, ThreadCanvases } from "./InlineThreadCanvas";
 import { useThreadCanvasCards } from "./useThreadCanvasCards";
+import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
 const projectId = "22222222-2222-4222-8222-222222222222";
@@ -1069,11 +1071,16 @@ describe("Canvas create panel and card list", () => {
           get: vi.fn().mockResolvedValue({
             kind: "ready",
             version: {
-              schemaVersion: 18,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
               canvasId: "20000000-0000-4000-8000-000000000002",
               versionId: "20000000-0000-4000-8000-000000000003",
               sequence: 1,
-              definition: { ...definition, schemaVersion: 18, presentation, blocks },
+              definition: {
+                ...definition,
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                presentation,
+                blocks,
+              },
               createdBy: definition.provenance.actor,
               createdAt: "2026-08-01T21:00:00.000Z",
             },
@@ -1394,6 +1401,134 @@ describe("Canvas create panel and card list", () => {
             acknowledgeConflicts: false,
           }),
         );
+      });
+
+      it("renders a map, read-only plan, and interactive compact choice inline and sends only to the owning thread", async () => {
+        const user = userEvent.setup();
+        localStorage.clear();
+        const mapBlock = {
+          blockId: "kyoto-map",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "map",
+          title: "Two days in Kyoto",
+          markers: [
+            {
+              markerId: "fushimi",
+              label: "Fushimi Inari Taisha",
+              lat: 34.9671,
+              lng: 135.7727,
+              order: 1,
+            },
+          ],
+        };
+        const planBlock = {
+          blockId: "kyoto-plan",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "plan",
+          title: "Weekend schedule",
+          phases: [{ phaseId: "day-1", title: "Day 1" }],
+          tasks: [
+            {
+              taskId: "t1",
+              phaseId: "day-1",
+              title: "Walk Fushimi Inari",
+              status: "todo",
+            },
+          ],
+        };
+        const choiceBlock = {
+          blockId: "kyoto-choice",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "choice",
+          prompt: "Next action",
+          questions: [
+            {
+              id: "action",
+              prompt: "Next action",
+              selection: "single",
+              options: [
+                { id: "tea", label: "Add a tea ceremony" },
+                { id: "book", label: "Book the route" },
+              ],
+            },
+          ],
+        };
+
+        const mapTile = vi.fn(async () => ({
+          kind: "unavailable" as const,
+          reason: "offline",
+        }));
+        const client = {
+          ...clientShowing([mapBlock, planBlock, choiceBlock]).client,
+          mapTile,
+        } as unknown as CanvasClient;
+
+        const execute = vi.fn(async () => ({
+          status: "accepted" as const,
+          snapshot: {
+            schemaVersion: 1,
+            scope: { mode: "chat" as const, threadId },
+            version: 1,
+            entries: [],
+          },
+        }));
+        const queueClient: ThreadMessageQueueClient = {
+          read: vi.fn(async () => ({
+            schemaVersion: 1,
+            scope: { mode: "chat" as const, threadId },
+            version: 0,
+            entries: [],
+          })) as unknown as ThreadMessageQueueClient["read"],
+          execute: execute as unknown as ThreadMessageQueueClient["execute"],
+        };
+
+        // Foreign thread provenance keeps the inline choice read-only.
+        const foreignView = render(
+          <ThreadCanvases
+            cards={[inlineCard()]}
+            client={client}
+            thread={{
+              mode: "chat",
+              threadId: "99999999-9999-4999-8999-999999999999",
+              queueClient,
+            }}
+          />,
+        );
+        expect(await screen.findByTestId("canvas-map")).toBeInTheDocument();
+        expect(screen.getByText("Walk Fushimi Inari")).toBeInTheDocument();
+        expect(screen.queryByTestId("canvas-choice-send")).not.toBeInTheDocument();
+        // Plan renders read-only inline (no Start action button).
+        expect(screen.queryByRole("button", { name: /^Start\b/ })).not.toBeInTheDocument();
+        expect(mapTile).not.toHaveBeenCalled();
+        foreignView.unmount();
+
+        // Owning thread enables interactive inline quick-reply choice send onto the thread queue.
+        render(
+          <ThreadCanvases
+            cards={[inlineCard()]}
+            client={client}
+            thread={{ mode: "chat", threadId, queueClient }}
+          />,
+        );
+        const send = await screen.findByTestId("canvas-choice-send");
+        expect(send).toBeDisabled();
+        await user.click(screen.getByTestId("canvas-choice-option-tea"));
+        expect(execute).not.toHaveBeenCalled();
+        await user.click(send);
+        await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+        expect(execute).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: "enqueue",
+            scope: { mode: "chat", threadId },
+            payload: expect.objectContaining({
+              prompt: expect.stringContaining("Add a tea ceremony"),
+            }),
+          }),
+        );
+        expect(await screen.findByTestId("canvas-choice-sent")).toHaveTextContent(
+          "Add a tea ceremony",
+        );
+        localStorage.clear();
       });
     });
   });

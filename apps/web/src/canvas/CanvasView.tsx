@@ -16,6 +16,7 @@ import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
+import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasPreviewStressState } from "./canvasPreviewState";
@@ -92,6 +93,8 @@ export interface CanvasViewProps {
   readonly designRunRuntime?: DesignRunRuntime;
   /** Host-owned clip tickets for generated video blocks. */
   readonly videoRuntime?: CanvasVideoRuntime;
+  /** Host-owned opt-in map tile proxy; absent, maps draw offline only. */
+  readonly mapTileRuntime?: CanvasMapTileRuntime;
   /** Local-first document editing callbacks when editing head directly. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** True while an agent turn is actively revising this Canvas. */
@@ -121,6 +124,7 @@ export function CanvasView({
   designFontRuntime,
   designRunRuntime,
   videoRuntime,
+  mapTileRuntime,
   documentEditRuntime,
   agentEditing,
   inlineStudio,
@@ -162,6 +166,7 @@ export function CanvasView({
           {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
           {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
           {...(videoRuntime === undefined ? {} : { videoRuntime })}
+          {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
           {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
           {...(agentEditing === undefined ? {} : { agentEditing })}
           {...(inlineStudio === undefined ? {} : { inlineStudio })}

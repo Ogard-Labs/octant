@@ -320,17 +320,27 @@ describe("Canvas create version projection", () => {
       presentation: "inline",
       canvasCreatedAt: "2026-08-01T21:00:00.000Z",
     });
-    // A board is drawn in the thread read-only; a plan is worked on in the
-    // sidebar, so asking for inline does not put it in the thread.
+    // A board and a read-only plan summary are drawn in the thread; a mockup
+    // stays in the sidebar, so asking for inline does not put it in the thread.
+    const mockup = {
+      blockId: "screen-1",
+      schemaVersion: 12,
+      kind: "mockup",
+      title: "Home",
+      device: "phone",
+      fidelity: "wireframe",
+      nodes: [{ nodeId: "root", component: "heading", label: "Home" }],
+    };
     expect(cardFor([heading, board]).presentation).toBe("inline");
-    expect(cardFor([heading, plan]).presentation).toBe("sidebar");
+    expect(cardFor([heading, plan]).presentation).toBe("inline");
+    expect(cardFor([heading, mockup]).presentation).toBe("sidebar");
     // A long reading document is no longer cut to a teaser's block count.
     const longDocument = Array.from({ length: 40 }, (_, index) => ({
       ...heading,
       blockId: `heading-${String(index)}`,
     }));
     expect(cardFor(longDocument).presentation).toBe("inline");
-    expect(cardFor([...longDocument, plan]).presentation).toBe("sidebar");
+    expect(cardFor([...longDocument, mockup]).presentation).toBe("sidebar");
   });
 
   it("rejects a create request bound to another active Project", () => {
