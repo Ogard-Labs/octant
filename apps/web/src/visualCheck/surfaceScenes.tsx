@@ -604,7 +604,7 @@ function homeBoardSources(): HomeBoardSources {
       now,
       onStartFix: noop,
     },
-    turns: { load: homeTurnsRead },
+    turns: { client: { diagnostics: homeTurnsRead } },
     activity: {
       read: homeActivityRead,
       choice: { sharedRange: { kind: "this-week" }, source: "github", pins: [] },
@@ -666,12 +666,14 @@ function homeEmptySources(): HomeBoardSources {
       onOpenAll: noop,
     },
     turns: {
-      load: async () =>
-        buildTurnDiagnosticsReport([], {
-          generatedAt: VISUAL_NOW,
-          bucket: "hour",
-          timeZone: "UTC",
-        }),
+      client: {
+        diagnostics: async () =>
+          buildTurnDiagnosticsReport([], {
+            generatedAt: VISUAL_NOW,
+            bucket: "hour",
+            timeZone: "UTC",
+          }),
+      },
     },
     ...(full.activity === undefined
       ? {}

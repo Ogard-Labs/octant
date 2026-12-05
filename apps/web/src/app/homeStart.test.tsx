@@ -1,7 +1,8 @@
-import { render, renderHook, screen } from "@testing-library/react";
+import { render, renderHook, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
 import { HomeBoard } from "../home/board/HomeBoard";
+import { turnsReport } from "../home/board/HomeBoard.test-fixtures";
 import { workApproval } from "../palette/pendingRequests.test-fixtures";
 import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { useHomeBoardSources, type HomeStartInput } from "./homeStart";
@@ -145,6 +146,39 @@ describe("Home's board sources", () => {
       await screen.findByRole("group", { name: "Quarterly report is waiting for you" }),
     ).toBeVisible();
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("reads today's turns once while Home's sources are rebuilt around the same usage client", async () => {
+    const diagnostics = vi.fn(async () => turnsReport([]));
+    const usageClient = { diagnostics } as never;
+    const { result, rerender } = renderHook(
+      ({ feedRevision }: { readonly feedRevision: number }) =>
+        useHomeBoardSources({ ...input(none), feedRevision, usageClient }),
+      { initialProps: { feedRevision: 0 } },
+    );
+    const board = (sources: ReturnType<typeof useHomeBoardSources>) => {
+      if (sources === undefined) throw new Error("Home had no sources.");
+      return (
+        <HomeBoard
+          counts={{ needYou: 0, working: 0 }}
+          generation={0}
+          placements={[{ id: "today", size: "wide" }]}
+          pullRequestsPart={false}
+          sources={sources}
+        />
+      );
+    };
+    const view = render(board(result.current));
+    const today = await screen.findByRole("region", { name: "Today" });
+    expect(await within(today).findByText("No turns yet today.")).toBeVisible();
+
+    // A run's progress rebuilds the sources; the turns have not changed.
+    const before = result.current;
+    rerender({ feedRevision: 1 });
+    expect(result.current).not.toBe(before);
+    view.rerender(board(result.current));
+
+    expect(diagnostics).toHaveBeenCalledTimes(1);
   });
 
   it("waits for GitHub's answer before saying whether pull requests can be read, in any mode", () => {

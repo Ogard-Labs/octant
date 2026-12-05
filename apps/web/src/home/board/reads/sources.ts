@@ -2,6 +2,7 @@ import type { AutomationClient, LocalServerClient } from "@octant/client-runtime
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { UsageClient } from "@octant/client-runtime/usage-client";
 import {
   decodeUtcTimestamp,
   type AutomationSummary,
@@ -10,7 +11,6 @@ import {
   type LocalServerOpenTarget,
   type RunningService,
   type TurnDiagnosticsReport,
-  type UsageDiagnosticsRequest,
 } from "@octant/contracts";
 import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
@@ -227,8 +227,13 @@ export interface FailingChecksReadSource {
 }
 
 export interface TurnsReadSource {
-  /** The host's turn diagnostics, which the Usage settings read; Home asks once per Refresh. */
-  readonly load: (request: UsageDiagnosticsRequest) => Promise<TurnDiagnosticsReport>;
+  /**
+   * The host's turn diagnostics, which the Usage settings read; Home asks once
+   * per Refresh. The client itself, not a loader made from it: a loader made
+   * afresh each time the sources were rebuilt (a run's progress, a request's
+   * answer) made every fetch on the board run again.
+   */
+  readonly client: Pick<UsageClient, "diagnostics">;
 }
 
 export interface ActivityReadSource {
@@ -318,7 +323,7 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
   const githubClient = sources.issues?.githubClient;
   const loadOpenLinearIssues = sources.issues?.loadOpenLinearIssues;
   const issuesReadable = sources.issues !== undefined;
-  const loadTurns = sources.turns?.load;
+  const turnsClient = sources.turns?.client;
   return useMemo(
     () => ({
       generation,
@@ -337,12 +342,12 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
           })
         : undefined,
       turns:
-        loadTurns === undefined
+        turnsClient === undefined
           ? undefined
           : once(async () => {
               const midnight = new Date();
               midnight.setHours(0, 0, 0, 0);
-              const report = await loadTurns({
+              const report = await turnsClient.diagnostics({
                 filter: { from: decodeUtcTimestamp(midnight.toISOString()) },
                 bucket: "hour",
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -357,8 +362,8 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
       issuesReadable,
       load,
       loadOpenLinearIssues,
-      loadTurns,
       pullRequestsReadable,
+      turnsClient,
     ],
   );
 }

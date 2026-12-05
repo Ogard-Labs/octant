@@ -760,7 +760,10 @@ describe("Home's figures and chart", () => {
         { at: todayAt(14, 5), stopReason: "end-of-turn" },
       ]),
     );
-    renderBoard([{ id: "today", size: "large" }], boardSources({ turns: { load: diagnostics } }));
+    renderBoard(
+      [{ id: "today", size: "large" }],
+      boardSources({ turns: { client: { diagnostics } } }),
+    );
 
     const table = await within(tile("today")).findByRole("table", { name: "Turns today by hour" });
     expect(diagnostics).toHaveBeenCalledTimes(1);
@@ -783,7 +786,10 @@ describe("Home's figures and chart", () => {
 
   it("says no turns yet today over an axis that stays drawn", async () => {
     const diagnostics = vi.fn(async () => turnsReport([]));
-    renderBoard([{ id: "today", size: "wide" }], boardSources({ turns: { load: diagnostics } }));
+    renderBoard(
+      [{ id: "today", size: "wide" }],
+      boardSources({ turns: { client: { diagnostics } } }),
+    );
 
     expect(await within(tile("today")).findByText("No turns yet today.")).toBeVisible();
     expect(tile("today").querySelectorAll(".home-chart__tick")).toHaveLength(4);

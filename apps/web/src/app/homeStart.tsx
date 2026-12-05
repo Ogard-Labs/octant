@@ -504,10 +504,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
         void actions.openDraftThread("code", fix.projectId);
       },
     },
-    turns:
-      usageClient === undefined
-        ? undefined
-        : { load: (request) => usageClient.diagnostics(request) },
+    turns: usageClient === undefined ? undefined : { client: usageClient },
     // Home is one board in every mode (maintainer decision, 2026-12-04), so
     // This week reads wherever the host can, no longer only in Code.
     activity:
