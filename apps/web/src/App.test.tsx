@@ -447,6 +447,12 @@ function openIssueOnHome(url: string, init?: RequestInit): Response | undefined 
 describe("App", () => {
   it("keeps thread-pane inputs stable when only its parent renders again", async () => {
     paneBoundary.observing = true;
+    // Navigator's read answers from memory and records the pane's render count
+    // when it does. Left to the launch's own client, it is a request to a
+    // closed port whose refusal could land after the wait below and rebuild
+    // Zen's callbacks on the first re-render, which failed this test on CI.
+    const navigator = navigatorAssistantClient({ count: 0 });
+    const navigatorAnswer = { rendersBefore: -1 };
     try {
       const props = {
         shellClient: client(bootstrap()),
@@ -459,6 +465,14 @@ describe("App", () => {
         isNarrow: false,
         launch: { serverUrl: "http://127.0.0.1:13773", windowId },
         projectWindowCapability,
+        navigatorAssistantClient: {
+          ...navigator,
+          snapshot: async () => {
+            const snapshot = await navigator.snapshot();
+            navigatorAnswer.rendersBefore = paneBoundary.renders;
+            return snapshot;
+          },
+        },
       };
       const view = render(<App {...props} />);
       await waitFor(() => {
@@ -467,6 +481,9 @@ describe("App", () => {
         // Bootstrap readiness precedes its follow-up batch. Include that real
         // data arrival before measuring an otherwise quiet parent update.
         expect(paneBoundary.latest?.codeController.followUps.has(String(codeThreadId))).toBe(true);
+        // So is Navigator's first answer, which the pane draws after it.
+        expect(navigatorAnswer.rendersBefore).toBeGreaterThanOrEqual(0);
+        expect(paneBoundary.renders).toBeGreaterThan(navigatorAnswer.rendersBefore);
       });
       const previous = paneBoundary.latest;
       if (previous === undefined) throw new Error("The pane must be mounted");
