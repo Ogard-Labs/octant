@@ -14,7 +14,7 @@ function button(
     label,
     pressed: false,
     open: false,
-    press: { kind: "open-beside" },
+    press: { kind: "open" },
     tabIds: [],
     menu: [],
     ...overrides,
@@ -64,30 +64,6 @@ describe("the tool buttons at the sheet's corner", () => {
     const terminal = screen.getByRole("button", { name: "Terminal" });
     await userEvent.click(terminal);
     expect(onPress).toHaveBeenCalledWith("terminal", terminal);
-  });
-
-  it("says a tool shows in the focused tile's place at the tile caps, and stays pressable", async () => {
-    const onPress = vi.fn();
-    render(
-      <DockToolButtons
-        model={model({
-          buttons: [
-            button("files", "Files", {
-              open: true,
-              note: "Shows in place of Review",
-              press: { kind: "select", tabId: "files" },
-            }),
-          ],
-          more: [],
-        })}
-        onPress={onPress}
-      />,
-    );
-    const files = screen.getByRole("button", { name: "Files" });
-    expect(files).toHaveAttribute("aria-description", "Shows in place of Review");
-    expect(files).not.toHaveAttribute("aria-disabled");
-    await userEvent.click(files);
-    expect(onPress).toHaveBeenCalledWith("files", files);
   });
 
   it("keeps a disabled button focusable, says why, and ignores a press", async () => {

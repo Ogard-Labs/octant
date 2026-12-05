@@ -482,7 +482,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // no bar: search and count share the one row.
   const placement = useDockBarPlacement();
   const countInBar =
-    dock && (placement === "tiled" || placement === "bottom") && countCopy !== undefined;
+    dock && (placement === "side" || placement === "bottom") && countCopy !== undefined;
   useDockBarControls(countInBar ? [{ kind: "text", id: "count", text: countCopy }] : []);
 
   const searchField = (

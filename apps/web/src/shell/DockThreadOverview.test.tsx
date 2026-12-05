@@ -6,6 +6,7 @@ import { DockThreadOverview } from "./DockThreadOverview";
 import { runningNowThreads } from "./dockThreadOverviewModel";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 import { RightUtilityDockSurface } from "./RightUtilityDockSurface";
+import { quietPanel } from "./sidePanel.test-support";
 
 describe("the thread dock overview", () => {
   it("stacks a card per fact group and routes each card's action", async () => {
@@ -120,11 +121,10 @@ describe("the thread dock overview", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows the overview with no tool buttons of its own, leaving the tools to the buttons at the sheet's corner", () => {
+  it("shows the overview with no tool buttons of its own, leaving the tools to the panel's +", () => {
     render(
       <RightUtilityDockSurface
         onCloseTab={vi.fn()}
-        onOpenTab={vi.fn()}
         onSelectSurface={vi.fn()}
         overview={
           <DockThreadOverview
@@ -134,6 +134,7 @@ describe("the thread dock overview", () => {
             running={[]}
           />
         }
+        panel={quietPanel()}
         resolution={{ kind: "closed", reason: "no-surface" }}
         tabs={[]}
       />,

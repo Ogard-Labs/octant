@@ -322,7 +322,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   // its own filter, so only the primary tree (`barControls`) hands its Refresh
   // to the bar; an extra folder keeps its own beside its own filter.
   const refreshInBar =
-    props.barControls !== false && (placement === "tiled" || placement === "bottom");
+    props.barControls !== false && (placement === "side" || placement === "bottom");
   useDockBarControls(
     props.onRefresh === undefined || !refreshInBar
       ? []

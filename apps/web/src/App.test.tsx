@@ -289,6 +289,21 @@ function bandTool(tool: string): HTMLElement {
   });
 }
 
+/** The side panel's tab bar: every tool open beside the thread is a tab in it. */
+function panelTabs(): HTMLElement {
+  return screen.getByRole("tablist", { name: "Side panel" });
+}
+
+/** Opens a tool from the + at the end of the side panel's tab bar. */
+async function openFromPanelAdd(
+  user: ReturnType<typeof userEvent.setup>,
+  tool: string,
+): Promise<void> {
+  await user.click(screen.getByRole("button", { name: "Open a tool" }));
+  const menu = await screen.findByRole("menu", { name: "Open a tool" });
+  await user.click(within(menu).getByRole("menuitem", { name: new RegExp(`^${tool}`) }));
+}
+
 /** A tool with a button of its own: Environment, or one in the pane header's tool row. */
 async function openQuickDockTool(
   user: ReturnType<typeof userEvent.setup>,
@@ -5131,7 +5146,9 @@ describe("App", () => {
       expect(review).toHaveBeenNthCalledWith(1, packet.runId, 1);
       expect(review).toHaveBeenLastCalledWith(packet.runId, 2);
       expect(
-        within(dock).queryByRole("button", { name: /^(Open|Discard|Stage|Commit|Working tree)/ }),
+        within(dock).queryByRole("button", {
+          name: /^(Open(?! a tool)|Discard|Stage|Commit|Working tree)/,
+        }),
       ).not.toBeInTheDocument();
       expect(executeOperation).not.toHaveBeenCalled();
       expect(agentRunClient.acknowledge).not.toHaveBeenCalled();
@@ -6033,14 +6050,14 @@ describe("App", () => {
     await user.click(overflow);
     await showRightUtilityDock(user);
 
-    expect(await screen.findByRole("dialog", { name: "Right sidebar" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Side panel" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
     expect(document.querySelectorAll(".octant-dialog__backdrop")).toHaveLength(1);
     expect(document.querySelectorAll(".octant-dialog__viewport")).toHaveLength(1);
     expect(document.querySelectorAll(".octant-dialog__popup")).toHaveLength(1);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(overflow).toHaveFocus());
-    expect(screen.queryByRole("dialog", { name: "Right sidebar" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
   });
 
   it("opens the pinned conversation by keyboard and keeps the ordinary Project's Overview choice", async () => {
@@ -8510,7 +8527,7 @@ describe("App", () => {
     expect(bandTool("Terminal")).toHaveAttribute("aria-description", "Open");
   });
 
-  it("adds independent Browser tabs from the right sidebar launcher", async () => {
+  it("opens every Browser page as a tab of its own from the side panel's +", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -8530,12 +8547,10 @@ describe("App", () => {
     await showRightUtilityDock(user);
     const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
     await openQuickDockTool(user, dock, "Browser");
-    await user.pointer({ target: bandTool("Browser"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "New Browser page" }));
+    await openFromPanelAdd(user, "Browser");
 
-    const pages = within(dock).getByRole("tablist", { name: "Browser pages" });
     // A page that has loaded nothing is "New tab"; the new one is in front.
-    const tabs = within(pages).getAllByRole("tab", { name: "New tab" });
+    const tabs = within(panelTabs()).getAllByRole("tab", { name: "New tab" });
     expect(tabs).toHaveLength(2);
     expect(tabs[0]).toBeVisible();
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
@@ -8603,53 +8618,6 @@ describe("App", () => {
     expect(terminal).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("minimises a pressed Browser button to a card on the shelf and restores it on the next press", async () => {
-    window.localStorage.clear();
-    const user = userEvent.setup();
-    render(
-      <App
-        codeClient={codes()}
-        contextClient={contextClient()}
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
-      />,
-    );
-
-    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await user.click(
-      await within(await findToolRow()).findByRole("button", {
-        name: "Files",
-      }),
-    );
-    await user.click(bandTool("Browser"));
-    await screen.findByRole("region", { name: "Browser" });
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true");
-
-    await user.click(bandTool("Browser"));
-    const shelf = await screen.findByRole("group", { name: "Minimised tools" });
-    expect(within(shelf).getByRole("region", { name: "Minimised Browser" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Browser" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "false");
-    expect(bandTool("Browser")).toHaveAttribute("aria-description", "Minimised to a card");
-
-    await user.click(bandTool("Browser"));
-    await screen.findByRole("region", { name: "Browser" });
-    expect(screen.queryByRole("group", { name: "Minimised tools" })).toBeNull();
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true");
-    const [filesTile, browserTile] = [
-      screen.getByRole("region", { name: "Files" }),
-      screen.getByRole("region", { name: "Browser" }),
-    ];
-    expect(
-      filesTile.compareDocumentPosition(browserTile) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
   it("arranges and closes a tool from its button's context menu", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
@@ -8688,7 +8656,7 @@ describe("App", () => {
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
   });
 
-  it("stacks every tool a press opens and keeps Environment a card apart from them", async () => {
+  it("opens each tool as a tab and shows the one in front, with Environment a card apart from them", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -8706,30 +8674,34 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await findToolRow();
-    // Environment does not count toward the tiles, so three tools and the
-    // section leave room for a fourth tool, and nothing is replaced.
-    for (const tool of ["Files", "Browser", "Environment", "Terminal"]) {
+    // Every tool opens as a tab, however many there are: none is replaced.
+    for (const tool of ["Files", "Browser", "Environment", "Terminal", "Review"]) {
       await user.click(bandTool(tool));
     }
-    for (const tool of ["Files", "Browser", "Environment", "Terminal"]) {
-      await waitFor(() => expect(bandTool(tool)).toHaveAttribute("aria-pressed", "true"));
-    }
-
-    const review = bandTool("Review");
-    expect(review).not.toHaveAttribute("aria-disabled");
-    expect(review).not.toHaveAttribute("aria-description", "Shows in place of Terminal");
-    await user.click(review);
 
     await screen.findByRole("region", { name: "Review" });
+    await waitFor(() =>
+      expect(
+        within(panelTabs())
+          .getAllByRole("tab")
+          .map((tab) => tab.textContent),
+      ).toEqual(["Files", "New tab", "Terminal", "Review"]),
+    );
+    // The last one opened is in front, and it is the one shown.
+    expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     for (const tool of ["Files", "Browser", "Terminal"]) {
-      expect(bandTool(tool)).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByRole("region", { name: tool })).toBeVisible();
+      expect(screen.queryByRole("region", { name: tool })).toBeNull();
     }
+    await user.click(within(panelTabs()).getByRole("tab", { name: "Files" }));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
+    // Environment is a card over the thread, never a tab, and keeps its
+    // content whatever the panel shows.
     const section = screen.getByRole("region", { name: "Environment" });
     expect(section).toBeVisible();
-    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
-    // The section keeps its content beside the tools: it is on screen though
-    // it is never a tile, and drew empty when only tiles counted as shown.
     expect(
       await within(section).findByRole("region", { name: "Environment details" }),
     ).toBeInTheDocument();
@@ -8850,7 +8822,7 @@ describe("App", () => {
     expect(bandTool("Terminal")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("moves a shown tool to the bottom panel from its button's menu and back to the side", async () => {
+  it("moves a tool to the bottom panel from its tab's menu and back to the side panel", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -8871,21 +8843,79 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Files" });
     expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull();
 
-    await user.pointer({ target: bandTool("Files"), keys: "[MouseRight]" });
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
     await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
     const panel = await screen.findByRole("region", { name: "Bottom panel" });
     expect(within(panel).getByRole("tab", { name: "Files" })).toBeVisible();
+    // One tool stands in one place: its tab left the side panel.
+    expect(document.querySelector('[data-side-panel-tab="files"]')).toBeNull();
 
-    // Another tool is shown beside the thread while Files is below.
+    // Another tool is shown in the side panel while Files is below.
     await user.click(bandTool("Review"));
     await screen.findByRole("region", { name: "Review" });
 
-    await user.pointer({ target: bandTool("Files"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "Move to the side" }));
+    await user.pointer({
+      target: within(panel).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to side panel" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    // It comes back as the tab in front, and Review keeps its tab.
     expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
-    // Files joins the tools already shown: it does not take Review's place.
+    expect(within(panelTabs()).getByRole("tab", { name: "Files" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toBeVisible();
+  });
+
+  it("splits the side panel in two from a tab's menu, one tab on each side, and shows one alone again", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(bandTool("Files"));
+    await user.click(bandTool("Review"));
+    await screen.findByRole("region", { name: "Review" });
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Open to the side" }));
+    // The tab in front keeps its side and the chosen one takes the other.
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Review" })).toBeVisible();
+    expect(screen.getByRole("separator", { name: "Resize Review and Files" })).toBeVisible();
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Show alone" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review" })).toBeNull());
+    expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
+    expect(
+      within(panelTabs())
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Files", "Review"]);
   });
 
   it("retains the restored Terminal tab when another bottom tool opens", async () => {
@@ -9465,8 +9495,9 @@ describe("App", () => {
     const overflow = screen.getByRole("button", { name: "More window actions" });
     await user.click(overflow);
     await showRightUtilityDock(user);
-    const drawer = await screen.findByRole("dialog", { name: "Right sidebar" });
-    await openQuickDockTool(user, drawer, "Review");
+    await screen.findByRole("dialog", { name: "Side panel" });
+    // The sheet holds the same tab bar as the docked panel, + and all.
+    await openFromPanelAdd(user, "Review");
     expect(await screen.findByRole("dialog", { name: "Review" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
     await user.keyboard("{Escape}");

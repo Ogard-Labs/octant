@@ -160,15 +160,12 @@ describe("the shell's edges and gaps", () => {
     expect(line).toContain("top: var(--oct-space-1);");
   });
 
-  it("keeps the dock bar's content box at the dock's width less 16px, from the 280px minimum up", () => {
-    const toolbar = rule(dock, ".right-utility-dock__toolbar");
-    // The bar never reserves the corner controls' room: that left a 0px content box
-    // at 300px (349px of padding) and a clipped column.
-    expect(toolbar).not.toContain("--octant-window-chrome-reserved-width");
-    const padding = /padding:\s*4px (\S+) \S+ (\S+);/.exec(toolbar);
+  it("keeps the side panel bar's content box at the panel's width less 16px, from the 280px minimum up", () => {
+    const bar = rule(dock, ".side-panel-bar");
+    const padding = /padding:\s*0 (\S+);/.exec(bar);
     expect(padding).not.toBeNull();
     const inset = (value: string | undefined) => (value === "var(--oct-space-2)" ? 8 : Number.NaN);
-    const horizontal = inset(padding?.[1]) + inset(padding?.[2]);
+    const horizontal = 2 * inset(padding?.[1]);
     for (const width of [280, 300, 330, 360, 640]) {
       expect(width - horizontal, `content box at ${width}px`).toBe(width - 16);
     }

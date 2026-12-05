@@ -52,7 +52,6 @@ describe("the terminals open for a thread", () => {
       { id: "terminal", surface: "terminal" },
       { id: "terminal:2", surface: "terminal" },
     ],
-    minimised: [],
   };
 
   it("lists panes in layout order, then the bottom panel, then the dock's sessions", () => {
@@ -66,12 +65,6 @@ describe("the terminals open for a thread", () => {
       "pane left",
       "other pane foreign",
       "dock terminal",
-      "dock terminal:2",
-    ]);
-  });
-
-  it("leaves out the dock's sessions that are standing as a card", () => {
-    expect(keys(listThreadTerminals({ dock: { ...dock, minimised: ["terminal"] } }))).toEqual([
       "dock terminal:2",
     ]);
   });
@@ -97,7 +90,7 @@ function Workbench(props: {
   shell.current = {
     layout: props.layout,
     narrow: false,
-    dock: { threadId: THREAD, open: true, tabs, minimised: [] },
+    dock: { threadId: THREAD, open: true, tabs },
     bottom: { open: false, tabs: [], shown: undefined },
     activatePane: () => props.onShow?.(),
     selectDockTab: (tabId) => {
@@ -108,7 +101,7 @@ function Workbench(props: {
   };
   const places = listThreadTerminals({
     layout: props.layout,
-    dock: { threadId: THREAD, tabs, minimised: [] },
+    dock: { threadId: THREAD, tabs },
   });
   return (
     <TerminalShellContext.Provider value={shell}>
@@ -230,7 +223,6 @@ describe("cycling between open terminals", () => {
               { id: "a", surface: "terminal" },
               { id: "b", surface: "terminal" },
             ],
-            minimised: [],
           },
         }),
         show: () => undefined,
@@ -275,7 +267,6 @@ describe("cycling between open terminals", () => {
             { id: "a", surface: "terminal" },
             { id: "b", surface: "terminal" },
           ],
-          minimised: [],
         },
       }),
       show: () => undefined,
@@ -312,7 +303,6 @@ describe("cycling between open terminals", () => {
             { id: "terminal", surface: "terminal" },
             { id: "terminal:2", surface: "terminal" },
           ],
-          minimised: [],
         },
       }),
       show: () => undefined,

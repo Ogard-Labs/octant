@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  environmentApart,
-  splitEnvironmentCard,
-  withEnvironmentOpen,
-  storedColumnShares,
-  storedTileShares,
-} from "./dockEnvironmentCard";
+import { environmentApart, splitEnvironmentCard, withEnvironmentOpen } from "./dockEnvironmentCard";
 import type { ThreadUtilityDockState } from "./rightUtilityDockSelection";
 
 const tabs = [
@@ -14,15 +8,14 @@ const tabs = [
   { id: "terminal", surface: "terminal" },
 ] as const;
 
-describe("how the dock divides between the Environment card and the tools", () => {
-  it("shows no tool columns while only Environment is open", () => {
+describe("how the side panel divides between the Environment card and the tools", () => {
+  it("shows no tool while only Environment is open", () => {
     const split = splitEnvironmentCard({ tabs: [tabs[0]], active: "env" });
     expect(split.environmentTabId).toBe("env");
     expect(split.toolTabIds).toEqual([]);
-    expect(split.toolLayout).toBeUndefined();
   });
 
-  it("puts a Browser in the tool columns, never in the card", () => {
+  it("puts a Browser in the panel, never in the card", () => {
     const split = splitEnvironmentCard({ tabs: [tabs[0], tabs[1]], active: "browser" });
     expect(split.toolTabIds).toEqual(["browser"]);
   });
@@ -32,102 +25,18 @@ describe("how the dock divides between the Environment card and the tools", () =
     expect(split.toolTabIds).toEqual(["browser"]);
   });
 
-  it("does not bring a minimised tool back as a column", () => {
+  it("shows both sides of a split beside the card", () => {
     const split = splitEnvironmentCard({
-      tabs: [tabs[0], tabs[1]],
-      active: "env",
-      minimised: ["browser"],
-    });
-    expect(split.toolTabIds).toEqual([]);
-  });
-
-  it("takes Environment out of a stored layout and keeps the other columns", () => {
-    const state: ThreadUtilityDockState = {
       tabs: [...tabs],
       active: "terminal",
-      layout: {
-        columns: [
-          { share: 0.4, tiles: [{ tabId: "env", share: 1 }] },
-          {
-            share: 0.6,
-            tiles: [
-              { tabId: "terminal", share: 0.5 },
-              { tabId: "browser", share: 0.5 },
-            ],
-          },
-        ],
-      },
-    };
-    const split = splitEnvironmentCard(state);
-    expect(split.toolTabIds).toEqual(["terminal", "browser"]);
-    expect(split.toolLayout?.columns).toHaveLength(1);
-    expect(split.toolLayout?.columns[0]?.share).toBe(1);
-    expect(split.columnOrigins).toEqual([1]);
-    expect(storedColumnShares(state, split, [1])).toEqual([0.4, 0.6]);
-  });
-
-  it("puts a tile resize back with Environment's share kept in its column", () => {
-    const state: ThreadUtilityDockState = {
-      tabs: [...tabs],
-      active: "browser",
-      layout: {
-        columns: [
-          {
-            share: 1,
-            tiles: [
-              { tabId: "env", share: 0.2 },
-              { tabId: "browser", share: 0.4 },
-              { tabId: "terminal", share: 0.4 },
-            ],
-          },
-        ],
-      },
-    };
-    const split = splitEnvironmentCard(state);
-    const stored = storedTileShares(state, split, 0, [0.75, 0.25]);
-    expect(stored?.column).toBe(0);
-    expect(stored?.shares[0]).toBeCloseTo(0.2);
-    expect(stored?.shares[1]).toBeCloseTo(0.6);
-    expect(stored?.shares[2]).toBeCloseTo(0.2);
-  });
-});
-
-describe("Environment kept apart from the tool tiles", () => {
-  it("takes Environment out of the layout, so one tool beside it is one column", () => {
-    const apart = environmentApart({
-      tabs: [...tabs],
-      active: "browser",
-      layout: {
-        columns: [
-          { share: 0.5, tiles: [{ tabId: "env", share: 1 }] },
-          { share: 0.5, tiles: [{ tabId: "browser", share: 1 }] },
-        ],
-      },
+      split: { start: "browser", end: "terminal", share: 0.5 },
     });
-    expect(apart.layout?.columns).toEqual([{ share: 1, tiles: [{ tabId: "browser", share: 1 }] }]);
-    expect(apart.tabs.map((tab) => tab.id)).toEqual(["env", "browser", "terminal"]);
+    expect(split.toolTabIds).toEqual(["browser", "terminal"]);
   });
 
-  it("moves the front from Environment to a shown tool, and leaves Environment in front alone", () => {
-    const shared: ThreadUtilityDockState = {
-      tabs: [...tabs],
-      active: "env",
-      layout: {
-        columns: [
-          {
-            share: 1,
-            tiles: [
-              { tabId: "env", share: 0.5 },
-              { tabId: "terminal", share: 0.5 },
-            ],
-          },
-        ],
-      },
-    };
-    expect(environmentApart(shared).active).toBe("terminal");
-    const alone = environmentApart({ tabs: [tabs[0]] });
-    expect(alone.active).toBe("env");
-    expect(alone.layout).toBeUndefined();
+  it("moves the front from Environment to a tool, and leaves Environment in front alone", () => {
+    expect(environmentApart({ tabs: [...tabs], active: "env" }).active).toBe("terminal");
+    expect(environmentApart({ tabs: [tabs[0]] }).active).toBe("env");
   });
 
   it("returns the same state when Environment is already apart, or not open", () => {
@@ -137,25 +46,15 @@ describe("Environment kept apart from the tool tiles", () => {
     expect(environmentApart(apart)).toBe(apart);
   });
 
-  it("opens the section without changing the tools shown or the tool in front", () => {
+  it("opens the card without changing the tabs, the tab in front or a split", () => {
     const state: ThreadUtilityDockState = {
       tabs: [tabs[1], tabs[2]],
       active: "terminal",
-      layout: {
-        columns: [
-          {
-            share: 1,
-            tiles: [
-              { tabId: "browser", share: 0.5 },
-              { tabId: "terminal", share: 0.5 },
-            ],
-          },
-        ],
-      },
+      split: { start: "browser", end: "terminal", share: 0.5 },
     };
     const opened = withEnvironmentOpen(state);
     expect(opened.tabs.at(-1)).toEqual({ id: "environment", surface: "environment" });
-    expect(opened.layout).toBe(state.layout);
+    expect(opened.split).toBe(state.split);
     expect(opened.active).toBe("terminal");
     expect(withEnvironmentOpen(opened)).toBe(opened);
     expect(withEnvironmentOpen({ tabs: [] }).active).toBe("environment");

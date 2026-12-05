@@ -214,6 +214,36 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     longInbox: true,
     glass: true,
   },
+  {
+    // The side panel with several tools open: every tool a tab in one bar,
+    // the one in front shown, and the + at the bar's end.
+    id: "shell-panel-tabs",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "tabs",
+    projectAction: false,
+  },
+  {
+    // The + menu open over the panel: the tools in their groups, each of the
+    // tools reached for most with its letter.
+    id: "shell-panel-menu",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "tabs",
+    projectAction: false,
+  },
+  {
+    // The panel split in two, one tab on each side. At 1600 wide each side
+    // keeps its floor beside the thread.
+    id: "shell-panel-split",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "split",
+    projectAction: false,
+  },
 ];
 
 // One client each for the life of the page: a new one on every render would
@@ -421,14 +451,11 @@ function ShellWindowScene(props: {
           ...dock.tabs.filter((tab) => tab.surface === "environment").map((tab) => tab.id),
         ]),
       ],
-      shelfDrawn: true,
       activeTabId: dock.active,
       dockOpen: true,
-      layout: dock.layout,
       dockPresentedOpen: dockOnScreen,
       bottomHeld: [],
       bottomPresentedOpen: false,
-      capsFull: false,
       environmentSection: true,
     }),
     onMenuAction: noop,
@@ -633,26 +660,24 @@ function ShellWindowScene(props: {
                   onClose={noop}
                   onCloseTab={noop}
                   onCommitWidth={noop}
-                  onOpenTab={noop}
                   onPreviewWidth={noop}
                   onSelectSurface={noop}
                   open={dockOnScreen}
                   renderTab={(tab) => tool(tab.surface.id)}
                   resolution={resolveTool(dock.tabs.find((tab) => tab.id === dock.active)?.surface)}
-                  shelf={{ entries: [], onHide: noop, onShow: noop, renderCard: () => null }}
                   tabs={tabs}
-                  tiles={{
+                  panel={{
+                    ...(dock.split === undefined ? {} : { split: dock.split }),
                     narrow: false,
-                    onHideTile: noop,
-                    onMinimise: noop,
-                    onMove: noop,
-                    onPlace: noop,
-                    onResizeColumn: noop,
-                    onResizeColumns: noop,
-                    onShowAlone: noop,
-                    onShowBelow: noop,
+                    onMoveTab: noop,
                     onShowBeside: noop,
+                    onShowAlone: noop,
+                    onResizeSplit: noop,
                     resolveSurface: resolveTool,
+                    add: {
+                      tools: [...paneTools.model.buttons, ...paneTools.model.more],
+                      onChoose: noop,
+                    },
                   }}
                   width={dockWidth}
                 />

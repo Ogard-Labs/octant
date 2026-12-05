@@ -32,10 +32,6 @@ const CONTROL = 24;
 const GAP = 4;
 /** The bar's own inset: 12 leading, 8 trailing. */
 const INSETS = 20;
-/** Close with the gap before it. */
-export const TILE_CONTROLS = CONTROL + GAP;
-/** A pane that can become a card has one more: Minimise, before Close. */
-export const TILE_MINIMISE_CONTROL = CONTROL + GAP;
 
 /**
  * How much of a tool's controls a bar shows: every control as it is (`full`);

@@ -2976,8 +2976,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-left: -4px;
   }
 
-  /* Tool tiles are panes of their own (see dock.css). Before any tool is
-     open the dock shows its overview cards, and those sit on one pane. */
+  /* The panel's tools are panes of their own (see dock.css). Before any tool
+     is open the panel shows its overview cards, and those sit on one pane. */
   .shell-frame .right-utility-dock:not(:has(.dock-tiles))::before {
     position: absolute;
     z-index: -1;

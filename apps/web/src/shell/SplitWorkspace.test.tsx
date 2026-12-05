@@ -43,9 +43,7 @@ function paneTools() {
     label,
     pressed,
     open: false,
-    press: pressed
-      ? ({ kind: "close", tabIds: [id] } as const)
-      : ({ kind: "open-beside" } as const),
+    press: pressed ? ({ kind: "close", tabIds: [id] } as const) : ({ kind: "open" } as const),
     tabIds: pressed ? [id] : [],
     menu: [],
   });

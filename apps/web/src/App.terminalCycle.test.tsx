@@ -38,9 +38,9 @@ vi.mock("./code/xtermRuntime", () => ({
 }));
 
 /**
- * Cycling terminals rendered through the whole shell: the dock keeps one
- * Terminal session on screen, so moving to another means bringing it forward
- * and waiting for it to attach before the caret can go there.
+ * Cycling terminals rendered through the whole shell: every Terminal is a tab
+ * of the side panel and one is in front, so moving to another means bringing
+ * its tab forward and waiting for it to attach before the caret can go there.
  */
 describe("cycling terminals from the keyboard in the shell", () => {
   function runningShells(): CodeClient {
@@ -64,10 +64,12 @@ describe("cycling terminals from the keyboard in the shell", () => {
       name: "Repository terminal",
     });
 
-  const sessionTab = (name: string): HTMLElement =>
-    within(screen.getByRole("tablist", { name: "Terminal sessions" })).getByRole("tab", {
-      name,
-    });
+  const panelTabs = (): HTMLElement => screen.getByRole("tablist", { name: "Side panel" });
+  const sessionTab = (name: string): HTMLElement => within(panelTabs()).getByRole("tab", { name });
+  const sessionTabs = (): ReadonlyArray<HTMLElement> =>
+    within(panelTabs())
+      .getAllByRole("tab")
+      .filter((tab) => (tab.textContent ?? "").startsWith("Terminal"));
 
   function press(key: "ArrowDown" | "ArrowUp"): void {
     const terminal = document.activeElement?.closest("section");
@@ -113,15 +115,11 @@ describe("cycling terminals from the keyboard in the shell", () => {
     press("ArrowDown");
     expect(within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" })).toHaveFocus();
 
-    await user.click(screen.getByRole("button", { name: "New terminal" }));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("tablist", { name: "Terminal sessions" })).getAllByRole("tab"),
-      ).toHaveLength(2),
-    );
-    const [first, second] = within(screen.getByRole("tablist", { name: "Terminal sessions" }))
-      .getAllByRole("tab")
-      .map((tab) => tab.textContent ?? "");
+    // Another shell opens from the panel's +, as a tab of its own.
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    const [first, second] = sessionTabs().map((tab) => tab.textContent ?? "");
     await waitFor(() => expect(shownTerminal()).toBeVisible());
     act(() => within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" }).focus());
 

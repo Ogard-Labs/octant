@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FLEXIBLE_DOCK_MIN_WIDTH, RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { RightUtilityDock, type RightUtilityDockProps } from "./RightUtilityDock";
+import { quietPanel } from "./sidePanel.test-support";
 
 function dockSurface(
   id: (typeof RIGHT_UTILITY_DOCK_SURFACES)[number]["id"],
@@ -21,15 +22,16 @@ const browser = dockSurface("browser");
 
 function props(overrides: Partial<RightUtilityDockProps> = {}): RightUtilityDockProps {
   return {
+    activeTabId: "browser",
     isNarrow: false,
     onClose: vi.fn(),
     onCloseTab: vi.fn(),
     onCancelWidthPreview: vi.fn(),
     onCommitWidth: vi.fn(),
-    onOpenTab: vi.fn(),
     onPreviewWidth: vi.fn(),
     onSelectSurface: vi.fn(),
     open: true,
+    panel: quietPanel(),
     sideChat: <p>Thread side chat</p>,
     resolution: {
       kind: "surface",
@@ -149,7 +151,7 @@ describe("RightUtilityDock", () => {
     expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Close right sidebar" })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: "Close side panel" })).toHaveFocus(),
     );
 
     await user.keyboard("{Escape}");
@@ -226,38 +228,21 @@ describe("RightUtilityDock", () => {
       expect(splitter).toHaveAttribute("aria-valuemax", "590");
       unmount();
 
-      const layout = {
-        columns: [
-          { share: 0.5, tiles: [{ tabId: "browser", share: 1 }] },
-          { share: 0.5, tiles: [{ tabId: "terminal", share: 1 }] },
-        ],
-      };
       render(
         <div>
           <RightUtilityDock
             {...props({
-              tiles: {
-                layout,
-                narrow: false,
-                onHideTile: vi.fn(),
-                onMinimise: vi.fn(),
-                onMove: vi.fn(),
-                onPlace: vi.fn(),
-                onResizeColumn: vi.fn(),
-                onResizeColumns: vi.fn(),
-                onShowAlone: vi.fn(),
-                onShowBelow: vi.fn(),
-                onShowBeside: vi.fn(),
-                resolveSurface: (id) => ({ kind: "surface", surface: dockSurface(id) }),
-              },
+              activeTabId: "browser",
+              panel: quietPanel({ split: { start: "browser", end: "terminal", share: 0.5 } }),
+              tabs: [browser, dockSurface("terminal")],
               width: 530,
             })}
           />
         </div>,
       );
       splitter = screen.getByRole("separator", { name: "Resize utility dock" });
-      // The thread keeps its 560px beside two columns too; only the half-of-the-
-      // workspace stop is lifted for them.
+      // The thread keeps its 560px beside the two sides of a split too; only
+      // the half-of-the-workspace stop is lifted for them.
       expect(splitter).toHaveAttribute("aria-valuemax", "620");
     } finally {
       client.mockRestore();
@@ -269,19 +254,6 @@ describe("RightUtilityDock", () => {
 
 describe("RightUtilityDock beside the Environment card", () => {
   const environment = dockSurface("environment");
-  const tiles: NonNullable<RightUtilityDockProps["tiles"]> = {
-    narrow: false,
-    resolveSurface: (id) => ({ kind: "surface", surface: dockSurface(id) }),
-    onHideTile: vi.fn(),
-    onMinimise: vi.fn(),
-    onMove: vi.fn(),
-    onPlace: vi.fn(),
-    onResizeColumn: vi.fn(),
-    onResizeColumns: vi.fn(),
-    onShowAlone: vi.fn(),
-    onShowBelow: vi.fn(),
-    onShowBeside: vi.fn(),
-  };
 
   /** The shell's place for the card, standing where the stage's corner is. */
   function withCardPlace() {
@@ -303,7 +275,6 @@ describe("RightUtilityDock beside the Environment card", () => {
           activeTabId: "environment",
           resolution: { kind: "surface", surface: environment },
           tabs: [environment],
-          tiles,
         })}
       />,
     );
@@ -316,7 +287,7 @@ describe("RightUtilityDock beside the Environment card", () => {
     release();
   });
 
-  it("reserves exactly the tool columns beside a tool, with the handle on the dock's own edge", () => {
+  it("reserves exactly the panel's width beside a tool, with the handle on the dock's own edge", () => {
     const release = withCardPlace();
     render(
       <RightUtilityDock
@@ -324,7 +295,6 @@ describe("RightUtilityDock beside the Environment card", () => {
           activeTabId: "browser",
           resolution: { kind: "surface", surface: browser },
           tabs: [environment, browser],
-          tiles,
         })}
       />,
     );

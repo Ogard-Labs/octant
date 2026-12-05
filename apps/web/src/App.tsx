@@ -516,39 +516,22 @@ import {
 import {
   addThreadUtilityTab,
   addUtilityTabState,
+  announcedBrowserSessionsHeld,
   changeDisplayedUtilityState,
   closeUtilityTabState,
-  hideUtilityCard,
-  hideUtilityTile,
-  minimisedUtilityTabIds,
-  minimiseUtilityTool,
-  previewUtilityCardPage,
-  MAX_DOCK_TILE_COLUMNS,
-  MAX_DOCK_TILES_PER_COLUMN,
-  announcedBrowserSessionsHeld,
-  offeredBrowserStaysMinimised,
-  restoreUtilityTool,
-  moveUtilityTile,
-  placeUtilityTile,
+  moveUtilityTab,
   openThreadUtilityTab,
-  openUtilityTabBesideState,
   openUtilityTabState,
   removeUtilityTabs,
-  resizeUtilityTileColumn,
-  resizeUtilityTileColumns,
+  resizeUtilityTabSplit,
   retainAvailableUtilityTabs,
   selectUtilityTabState,
-  shownTileColumns,
   shownUtilityTabIds,
   showUtilityTabAlone,
-  showUtilityTabBelow,
   showUtilityTabBeside,
-  showUtilityTabStacked,
   threadUtilityDockState,
   threadUtilityDockKey,
-  withoutTileLayout,
-  type DockTileEdge,
-  type DockTileMove,
+  withoutSplit,
   type ThreadUtilityDockKey,
   type ThreadUtilityDockState,
 } from "./shell/rightUtilityDockSelection";
@@ -1116,8 +1099,7 @@ function LaunchedShell(
     isNarrow,
     ...(nativeHost === undefined ? {} : { nativeHost }),
     openDockBrowser: ({ threadId, offered, sessionIds }) => {
-      const placed = placeDockBrowser(threadId, offered);
-      if (placed !== "opens") return placed === "stays-minimised";
+      if (!placeDockBrowser(threadId)) return false;
       if (!offered) {
         openDockTab("browser");
         return true;
@@ -1133,8 +1115,7 @@ function LaunchedShell(
         sessionIds,
         held: () => announcedBrowserSessionsHeld(latestDockState.current, sessionIds),
         wants: () =>
-          dockThreadKeyRef.current === offeredKey &&
-          latestPlaceDockBrowser.current(threadId, true) === "opens",
+          dockThreadKeyRef.current === offeredKey && latestPlaceDockBrowser.current(threadId),
         open: () => latestOpenDockTab.current("browser"),
       });
       return true;
@@ -1933,31 +1914,17 @@ function LaunchedShell(
   const latestPlaceDockBrowser = useRef(placeDockBrowser);
   latestPlaceDockBrowser.current = placeDockBrowser;
   /**
-   * Where a thread's Browser goes when it is offered or asked for: nowhere in
-   * this dock, left as a minimised card, or opened in the dock.
+   * Whether a thread's Browser, offered or asked for, opens in this side
+   * panel. The panel is thread-scoped: a Browser session belongs in it only
+   * when the announcing thread is the subject the panel already describes.
    */
-  function placeDockBrowser(
-    threadId: string,
-    offered: boolean,
-  ): "elsewhere" | "stays-minimised" | "opens" {
-    // The dock is thread-scoped: a Browser session belongs in it only when
-    // the announcing thread is the subject the dock already describes.
-    if (
-      activeMode === "chat" ||
-      dockThreadId === undefined ||
-      String(dockThreadId) !== threadId ||
-      !dockAvailable
-    ) {
-      return "elsewhere";
-    }
-    // A session announced while the person has the Browser minimised leaves
-    // it minimised: its card at the dock's foot is the sign. What the person
-    // asked for, such as the page handed over to sign in, restores it. The
-    // narrow window's modal dock draws no card, so there it just opens.
-    if (offeredBrowserStaysMinimised(displayedDockState, { offered, shelfDrawn: !isNarrow })) {
-      return "stays-minimised";
-    }
-    return "opens";
+  function placeDockBrowser(threadId: string): boolean {
+    return (
+      activeMode !== "chat" &&
+      dockThreadId !== undefined &&
+      String(dockThreadId) === threadId &&
+      dockAvailable
+    );
   }
   // Every tab the thread holds, in the dock and in the bottom panel, for the
   // dock to forget the names of closed Browser tabs; absent until a state exists.
@@ -4465,9 +4432,9 @@ function LaunchedShell(
         ? [surface]
         : [];
     });
-    // The panel shows one tool at a time, so a tile layout is never drawn there
-    // even if a state carrying one were handed to it.
-    const bottomPanelState = withoutTileLayout(
+    // The panel shows one tool at a time, so a split is never drawn there even
+    // if a state carrying one were handed to it.
+    const bottomPanelState = withoutSplit(
       dockThreadKey === undefined
         ? fallbackBottomPanelState
         : threadUtilityDockState(bottomPanelStatesByThread, dockThreadKey),
@@ -4506,9 +4473,9 @@ function LaunchedShell(
       dockThreadKey === undefined || bottomPanelStatesByThread.has(dockThreadKey);
     const bottomPanelOpen =
       bottomPanelPresentation.open && bottomPanelOpenedHere && bottomPanelAvailable && !isNarrow;
-    // What the dock draws of a stored state: tools the panel holds and tools
-    // that cannot open are left out. Tile changes are made on this view, so a
-    // divider's shares and the caps always address the tiles on screen.
+    // What the side panel draws of a stored state: tools the bottom panel holds
+    // and tools that cannot open are left out. Tab changes are made on this
+    // view, so a split always names tabs on screen.
     const displayDockState = (stored: ThreadUtilityDockState) => {
       const retained = retainAvailableUtilityTabs(stored, openableDockSurfaces);
       const held = bottomPanelOpen
@@ -4517,8 +4484,8 @@ function LaunchedShell(
             new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface)),
           )
         : retained;
-      // Over the stage Environment is a card of its own, never a tile; the
-      // drawer has no card and shows it as any tool.
+      // Over the thread Environment is a card of its own, never a tab in front;
+      // the narrow window's sheet has no card and shows it as any tool.
       return isNarrow ? held : environmentApart(held);
     };
     const displayedDockState = displayDockState(dockState);
@@ -4526,13 +4493,13 @@ function LaunchedShell(
       (tab) => tab.id === displayedDockState.active,
     )?.surface;
     const dockResolution = resolveDockSurface(dockSurface);
-    // The modal dock has room for one tool, so a stored layout is not drawn
-    // there and only the focused tool is on screen.
-    // Over the stage the Environment card is on screen whenever its tab is
-    // open, though it is never a tile: left out of the shown tabs, the card
-    // was drawn with nothing in it.
+    // The narrow window's sheet has room for one tool, so a stored split is not
+    // drawn there and only the tab in front is on screen.
+    // Over the thread the Environment card is on screen whenever its tab is
+    // open, though it is never a tab in front: left out of the shown tabs, the
+    // card was drawn with nothing in it.
     const dockShownTabIds = isNarrow
-      ? shownUtilityTabIds(withoutTileLayout(displayedDockState))
+      ? shownUtilityTabIds(withoutSplit(displayedDockState))
       : [
           ...new Set([
             ...shownUtilityTabIds(displayedDockState),
@@ -4545,7 +4512,7 @@ function LaunchedShell(
       (tab) =>
         dockShownTabIds.includes(tab.id) && resolveDockSurface(tab.surface).kind === "surface",
     );
-    const dockTileColumns = isNarrow ? 1 : (displayedDockState.layout?.columns.length ?? 1);
+    const dockTileColumns = isNarrow || displayedDockState.split === undefined ? 1 : 2;
     const bottomPanelSurfaceIds = new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface));
     const launchableDockSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
@@ -4561,8 +4528,8 @@ function LaunchedShell(
           !bottomPanelOpen ||
           !bottomPanelSurfaceIds.has(surface.id)),
     );
-    // The tools with a button at the sheet's corner: every tool this thread can use
-    // or already has open, including one the bottom panel holds.
+    // The tools the + menu lists: every tool this thread can use or already has
+    // open, including one the bottom panel holds.
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
@@ -4571,16 +4538,10 @@ function LaunchedShell(
           displayedDockState.tabs.some((tab) => tab.surface === surface.id) ||
           bottomHeldSurfaces.includes(surface.id)),
     ).map((surface) => ({ id: surface.id, label: surface.label }));
-    const lastDockColumn = displayedDockState.layout?.columns.at(-1);
-    const dockCapsFull =
-      displayedDockState.layout !== undefined &&
-      displayedDockState.layout.columns.length >= MAX_DOCK_TILE_COLUMNS &&
-      (lastDockColumn?.tiles.length ?? 0) >= MAX_DOCK_TILES_PER_COLUMN;
     return {
       activeBottomSurface,
       activeBottomTab,
       bottomHeldSurfaces,
-      dockCapsFull,
       dockToolSurfaces,
       bottomPanelAvailable,
       bottomPanelOpen,
@@ -4615,7 +4576,6 @@ function LaunchedShell(
     activeBottomSurface,
     activeBottomTab,
     bottomHeldSurfaces,
-    dockCapsFull,
     dockToolSurfaces,
     bottomPanelAvailable,
     bottomPanelOpen,
@@ -5796,12 +5756,14 @@ function LaunchedShell(
     }
   }
   /**
-   * A second column asks for width the way a Browser or Terminal does: it
-   * clears the person's own sizing so the dock widens, and a drag afterwards
-   * holds as before. A tile below or in a column that exists asks for nothing.
+   * A split asks for width the way a Browser or Terminal does: it clears the
+   * person's own sizing so the panel widens, and a drag afterwards holds as
+   * before.
    */
-  function widenDockForColumns(next: ThreadUtilityDockState) {
-    if (shownTileColumns(next) > shownTileColumns(displayedDockState)) setDockWidthChosen(false);
+  function widenDockForSplit(next: ThreadUtilityDockState) {
+    if (next.split !== undefined && displayedDockState.split === undefined) {
+      setDockWidthChosen(false);
+    }
   }
   function noteTerminalShown(tabId: string) {
     if (dockState.tabs.some((tab) => tab.id === tabId && tab.surface === "terminal")) {
@@ -5810,71 +5772,46 @@ function LaunchedShell(
   }
   function showDockTabBeside(tabId: string) {
     noteTerminalShown(tabId);
-    widenDockForColumns(showUtilityTabBeside(displayedDockState, tabId));
+    widenDockForSplit(showUtilityTabBeside(displayedDockState, tabId));
     changeDockTiles((state) => showUtilityTabBeside(state, tabId));
-  }
-  function openDockTabBeside(surface: RightUtilityDockSurfaceId) {
-    openDockTabPlaced(surface, "beside");
-  }
-  /** A tool button's press: the tool opens under the focused tile, in its column. */
-  function openDockTabStacked(surface: RightUtilityDockSurfaceId) {
-    openDockTabPlaced(surface, "stacked");
-  }
-  function openDockTabPlaced(surface: RightUtilityDockSurfaceId, direction: "beside" | "stacked") {
-    const descriptor = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === surface);
-    if (descriptor === undefined || !descriptor.modes.some((mode) => mode === activeMode)) return;
-    if (surface === "review") setRequestedAgentReview(undefined);
-    closeBottomPanelHolding(surface);
-    const instanceId = crypto.randomUUID();
-    if (surface === "terminal") {
-      dockTabActivation.noteActivated(workspaceDockTabId(instanceId, "terminal"));
-    }
-    widenDockForColumns(
-      openUtilityTabBesideState(displayedDockState, surface, instanceId, direction),
-    );
-    setActivePaneDockVisible(true);
-    changeDockTiles((state) => openUtilityTabBesideState(state, surface, instanceId, direction));
-  }
-  function showDockTabBelow(tabId: string) {
-    noteTerminalShown(tabId);
-    changeDockTiles((state) => showUtilityTabBelow(state, tabId));
   }
   function showDockTabAlone(tabId: string) {
     noteTerminalShown(tabId);
     changeDockTiles((state) => showUtilityTabAlone(state, tabId));
   }
-  function hideDockTile(tabId: string) {
-    changeDockTiles((state) => hideUtilityTile(state, tabId));
+  function moveDockTab(tabId: string, toIndex: number) {
+    changeDockTiles((state) => moveUtilityTab(state, tabId, toIndex));
   }
-  function hideDockCard(tabId: string) {
-    changeDockTiles((state) => hideUtilityCard(state, tabId));
+  function resizeDockSplit(share: number) {
+    changeDockTiles((state) => resizeUtilityTabSplit(state, share));
   }
-  function previewDockCardPage(tabId: string) {
-    changeDockTiles((state) => previewUtilityCardPage(state, tabId));
-  }
-  function restoreDockTool(tabId: string) {
-    changeDockTiles((state) => restoreUtilityTool(state, tabId));
-  }
-  function minimiseDockTool(tabId: string) {
-    changeDockTiles((state) => {
-      const next = minimiseUtilityTool(state, tabId);
-      // The minimised tool's card stands in the Environment card, so a tool
-      // minimised while Environment is closed opens it: at the foot of an empty
-      // dock the card read as the tool having gone.
-      return next === state || isNarrow ? next : withEnvironmentOpen(next);
-    });
-  }
-  function moveDockTile(tabId: string, direction: DockTileMove) {
-    changeDockTiles((state) => moveUtilityTile(state, tabId, direction));
-  }
-  function placeDockTile(tabId: string, targetTabId: string, edge: DockTileEdge) {
-    changeDockTiles((state) => placeUtilityTile(state, tabId, targetTabId, edge));
-  }
-  function resizeDockTileColumns(shares: ReadonlyArray<number>) {
-    changeDockTiles((state) => resizeUtilityTileColumns(state, shares));
-  }
-  function resizeDockTileColumn(columnIndex: number, shares: ReadonlyArray<number>) {
-    changeDockTiles((state) => resizeUtilityTileColumn(state, columnIndex, shares));
+  /**
+   * A tool chosen from the + at the end of the side panel's tab bar. A Browser
+   * or a Terminal opens a new page or shell, as a + in a bar of pages does;
+   * any other tool comes to the front, opening if it is not open. A tool the
+   * bottom panel holds is shown there, where it is.
+   */
+  function chooseDockTool(surface: RightUtilityDockSurfaceId) {
+    const button = allDockToolButtons(dockToolButtons).find(
+      (candidate) => candidate.id === surface,
+    );
+    if (button === undefined || button.press.kind === "refused") return;
+    if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
+    if (button.press.kind === "select-bottom") {
+      openBottomTool(surface);
+      return;
+    }
+    if (button.press.kind === "reveal" || button.press.kind === "close-bottom") {
+      if (!bottomPanelPresentation.open) {
+        persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+      }
+      return;
+    }
+    if (surface === "browser" || surface === "terminal") {
+      addDockTab(surface);
+      return;
+    }
+    openDockTab(surface);
   }
   /**
    * Close a dock or bottom-panel tool tab, asking the Files close coordinator
@@ -6134,10 +6071,10 @@ function LaunchedShell(
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
   /**
-   * A tool's button at the sheet's corner: opens the tool beside the focused tile,
-   * or closes it when it is shown. What a press does is decided by the same
-   * model that draws the button, so the two cannot disagree. Focus stays on the
-   * button: nothing here asks the dock to take it.
+   * A tool's button: opens the tool as a tab in front, or closes it when it is
+   * shown. What a press does is decided by the same model that draws the
+   * button, so the two cannot disagree. Focus stays on the button: nothing here
+   * asks the panel to take it.
    */
   function toggleDockTool(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
     const button = allDockToolButtons(dockToolButtons).find(
@@ -6157,9 +6094,6 @@ function LaunchedShell(
           setActivePaneDockVisible(true);
         }
         return;
-      case "open-beside":
-        openDockTabStacked(surface);
-        return;
       case "open-section":
         if (!dockOpen) setActivePaneDockVisible(true);
         changeDockTiles(withEnvironmentOpen);
@@ -6171,23 +6105,10 @@ function LaunchedShell(
         if (!dockOpen) setActivePaneDockVisible(true);
         selectDockTab(press.tabId);
         return;
-      case "show-beside":
-        if (!dockOpen) setActivePaneDockVisible(true);
-        noteTerminalShown(press.tabId);
-        changeDockTiles((state) => showUtilityTabStacked(state, press.tabId));
-        return;
       case "close":
         closeToolTab(surface, () => {
           for (const tabId of press.tabIds) closeDockTab(tabId);
         });
-        return;
-      case "minimise":
-        // The tool keeps running, now as a card on the shelf.
-        minimiseDockTool(press.tabId);
-        return;
-      case "restore":
-        if (!dockOpen) setActivePaneDockVisible(true);
-        restoreDockTool(press.tabId);
         return;
       case "close-bottom":
         // The panel's own close sends focus to its toggle; this press came
@@ -6216,35 +6137,31 @@ function LaunchedShell(
     }
   }
   /**
-   * A tool button's context-menu choice: arranging the tool among the tiles,
-   * a new shell or page, or closing it. The tab it acts on comes from the same
+   * A tool button's context-menu choice: moving the tool to the bottom panel
+   * and back, a new shell or page, or closing it. The tab it acts on comes from the same
    * model that drew the menu.
    */
+  /**
+   * The reverse of Move to bottom panel. The tool leaves the panel's own tabs,
+   * so the panel stays for the tools still in it (and closes when this was its
+   * last) and a later move below does not bring a forgotten copy back; in the
+   * side panel it opens as the same tool, not a second one.
+   */
+  function moveBottomToolToSide(surface: RightUtilityDockSurfaceId) {
+    closeBottomPanelTab(surface, false);
+    // It comes back as a tab in front, as the tool was before it moved.
+    if (surface === "review") setRequestedAgentReview(undefined);
+    if (surface === "terminal") {
+      dockTabActivation.noteActivated(workspaceDockTabId(undefined, "terminal"));
+    }
+    // A Browser or Terminal asks for its width again wherever it opens.
+    widenDockFor(surface);
+    setActivePaneDockVisible(true);
+    changeDockTiles((state) => openUtilityTabState(state, surface));
+  }
   function runDockToolMenu(surface: RightUtilityDockSurfaceId, value: string) {
     if (value === "to-side") {
-      // The reverse of the drag to the thread's foot. The tool leaves the
-      // panel's own tabs, so the panel stays for the tools still in it (and
-      // closes when this was its last) and a later move below does not bring
-      // a forgotten copy back; beside, it opens as the same tool, not a
-      // second one.
-      closeBottomPanelTab(surface, false);
-      // Under the tools already shown beside the thread, as a tool button's
-      // press places a tool. Opened the plain way it took the focused tile's
-      // place, and the tool that stood there left the view (seen in the real
-      // window: Files gone when Review came back from the panel).
-      if (surface === "review") setRequestedAgentReview(undefined);
-      if (surface === "terminal") {
-        dockTabActivation.noteActivated(workspaceDockTabId(undefined, "terminal"));
-      }
-      const placed = (state: ThreadUtilityDockState) =>
-        state.tabs.some((tab) => tab.id === surface)
-          ? showUtilityTabStacked(state, surface)
-          : openUtilityTabBesideState(state, surface, surface, "stacked");
-      // A Browser or Terminal asks for its width again wherever it opens.
-      widenDockFor(surface);
-      widenDockForColumns(placed(displayedDockState));
-      setActivePaneDockVisible(true);
-      changeDockTiles(placed);
+      moveBottomToolToSide(surface);
       return;
     }
     const button = allDockToolButtons(dockToolButtons).find(
@@ -6260,21 +6177,11 @@ function LaunchedShell(
     if (tabId === undefined) return;
     if (value === "close") {
       closeToolTab(surface, () => {
-        for (const id of surface === "browser" ? button.tabIds : [tabId]) closeDockTab(id);
+        closeDockTab(tabId);
       });
       return;
     }
     if (value === "to-bottom") openBottomTool(surface);
-    else if (value === "minimise") minimiseDockTool(tabId);
-    else if (value === "below") {
-      if (!dockOpen) setActivePaneDockVisible(true);
-      showDockTabBelow(tabId);
-    } else if (value === "alone") showDockTabAlone(tabId);
-    else if (value === "hide") hideDockTile(tabId);
-    else if (value === "move-left") moveDockTile(tabId, "left");
-    else if (value === "move-right") moveDockTile(tabId, "right");
-    else if (value === "move-up") moveDockTile(tabId, "up");
-    else if (value === "move-down") moveDockTile(tabId, "down");
   }
   useViewMenuCommands(props.hostBridge, {
     toggleSidebar: toggleSidebarFromKeyboard,
@@ -7079,19 +6986,11 @@ function LaunchedShell(
       selectChatThread,
       selectCodeThread,
       selectDockTab,
-      hideDockCard,
-      hideDockTile,
-      restoreDockTool,
-      previewDockCardPage,
-      minimiseDockTool,
-      moveDockTile,
-      placeDockTile,
-      openDockTabBeside,
-      resizeDockTileColumn,
-      resizeDockTileColumns,
+      moveDockTab,
       showDockTabAlone,
-      showDockTabBelow,
       showDockTabBeside,
+      resizeDockSplit,
+      chooseDockTool,
       selectMode: handleSelectMode,
       selectProjectPullRequest,
       selectProjectPullRequestIdentity,
@@ -7179,6 +7078,7 @@ function LaunchedShell(
       pressPaneDockTool,
       showDockToolFromRest,
       runDockToolMenu,
+      moveBottomToolToSide,
       touchMemoryRevision: projectController.touchMemoryRevision,
       threadRestRow,
       tryWorkRestCommand,
@@ -7355,7 +7255,6 @@ function LaunchedShell(
   // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
-  const dockShelfDrawn = !isNarrow && activeMode !== "chat" && dockThreadId !== undefined;
   // A Chat thread showing a task list offers its tools so the person can open
   // Tasks; the dock itself opens only once they pick one, which keeps its tab.
   const dockOffersChatTasks =
@@ -7379,15 +7278,9 @@ function LaunchedShell(
           ),
           tabs: displayedDockState.tabs.map((tab) => ({ id: tab.id, surface: tab.surface })),
           shownTabIds: dockShownTabs.map((tab) => tab.id),
-          // The modal dock draws no shelf, so there a minimised tool is an
-          // ordinary open one; so is a thread with no shelf (Chat has none).
-          minimised: dockShelfDrawn ? minimisedUtilityTabIds(displayedDockState) : [],
-          shelfDrawn: dockShelfDrawn,
           activeTabId: displayedDockState.active,
-          lastBrowserTabId: displayedDockState.lastBrowser,
           dockOpen,
           narrow: isNarrow,
-          layout: displayedDockState.layout,
           dockPresentedOpen,
           bottomHeld: bottomHeldSurfaces,
           ...(bottomPanelAvailable && !isNarrow
@@ -7395,7 +7288,6 @@ function LaunchedShell(
             : {}),
           bottomPresentedOpen: bottomPanelPresentedOpen,
           bottomActive: activeBottomSurface?.id,
-          capsFull: dockCapsFull,
           environmentSection: !isNarrow,
         })
       : NO_DOCK_TOOL_BUTTONS,
@@ -8144,23 +8036,21 @@ function LaunchedShell(
     }));
   }
 
-  // Environment is a card over the stage, so the stored and the presented
-  // widths are the tool columns' and the dock is exactly them.
+  // Environment is a card over the thread, so the stored and the presented
+  // widths are the side panel's tools' and the panel is exactly them.
   const dockSplit = splitEnvironmentCard(displayedDockState);
   const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
-  // The dock takes a column of the stage only for its tools: with nothing but
+  // The panel takes a column of the stage only for its tools: with nothing but
   // Environment open, the card floats and the thread keeps the whole sheet.
   const dockColumnOpen =
     dockPresentedOpen && !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0);
-  const dockToolColumns = dockEnvironmentOpen
-    ? (dockSplit.toolLayout?.columns.length ?? 1)
-    : dockTileColumns;
+  const dockToolColumns = dockTileColumns;
   const dockPresentationWidth = resolveDockPresentationWidth({
     storedWidth: contextSidebarWidth,
     widthChosen: dockWidthChosen || previewContextWidth !== undefined,
     tabSurfaces: dockTabs.map((tab) => tab.surface.id),
   });
-  // Two columns ask for more only where the window has it; the stylesheet
+  // A split asks for more only where the window has it; the stylesheet
   // chooses between the two widths, since it knows the room.
   const dockTwoColumnWidth =
     dockToolColumns >= 2
@@ -8169,8 +8059,8 @@ function LaunchedShell(
           widthChosen: dockWidthChosen || previewContextWidth !== undefined,
         })
       : undefined;
-  // The panes of a split keep 440px each beside the dock; the tool columns
-  // give first.
+  // The thread panes of a split keep 440px each beside the side panel; the
+  // side panel gives first.
   const dockSplitPrimaryMinimum = isNarrow
     ? undefined
     : splitPrimaryMinimum(controller.presentedLayout);
@@ -10054,7 +9944,6 @@ function LaunchedShell(
       threadId: dockThread?.mode === "code" ? dockThread.threadId : undefined,
       open: dockPresentedOpen,
       tabs: displayedDockState.tabs,
-      minimised: dockShelfDrawn ? minimisedUtilityTabIds(displayedDockState) : [],
     },
     bottom: {
       open: bottomPanelPresentedOpen,

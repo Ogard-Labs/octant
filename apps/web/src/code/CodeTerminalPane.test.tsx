@@ -60,7 +60,7 @@ describe("CodeTerminalPane", () => {
       scope,
     };
     const { rerender } = render(
-      <DockBarTestHost placement="tiled" toolLabel="Terminal">
+      <DockBarTestHost placement="side" toolLabel="Terminal">
         <CodeTerminalPane {...props} result={terminalResult} />
       </DockBarTestHost>,
     );
@@ -70,7 +70,7 @@ describe("CodeTerminalPane", () => {
     expect(await screen.findByRole("menuitem", { name: "Stop terminal" })).toBeVisible();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     rerender(
-      <DockBarTestHost placement="tiled" toolLabel="Terminal">
+      <DockBarTestHost placement="side" toolLabel="Terminal">
         <CodeTerminalPane
           {...props}
           restart={{

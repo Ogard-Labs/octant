@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DockTiles, type DockTileContent } from "./DockTiles";
+import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
 import { AgentHierarchyPanel } from "../agents/AgentHierarchyPanel";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { SideChatPanel } from "../chat/SideChatPanel";
@@ -11,7 +11,7 @@ import { DeviceToolbar } from "../device/DeviceToolbar";
 import { DockBarTestHost } from "./dockBarHost.test-support";
 import { DockBarContext, type DockBarItem, type DockBarPlacement } from "./dockBarControls";
 
-const placements: ReadonlyArray<DockBarPlacement> = ["tiled", "bottom"];
+const placements: ReadonlyArray<DockBarPlacement> = ["side", "bottom"];
 
 function hosted(placement: DockBarPlacement, node: React.ReactNode) {
   const handed: (ReadonlyArray<DockBarItem> | undefined)[] = [];
@@ -146,7 +146,7 @@ describe("a device's state kept visible in a bar", () => {
 
   it("names each device's system and state under it in the device menu", () => {
     const items = hosted(
-      "tiled",
+      "side",
       <DeviceToolbar
         controls={deviceControls}
         currentId="a"
@@ -188,7 +188,8 @@ describe("a device's state kept visible in a bar", () => {
     );
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
       function (this: HTMLElement) {
-        return this.classList.contains("dock-tile__name") ? 40 : 0;
+        // The tool's own tabs at the bar's start.
+        return this.classList.contains("dock-tile__lead") ? 92 : 0;
       },
     );
     const onShowApproval = vi.fn();
@@ -209,36 +210,24 @@ describe("a device's state kept visible in a bar", () => {
         wide
       />
     );
-    const content: DockTileContent = {
+    const content: SidePanelPaneContent = {
       key: "one",
       label: "Simulator",
       surface: "ios-simulator",
-      barLeading: <span className="dock-tile__name">Simulator</span>,
-      moves: { left: false, right: false, up: false, down: false },
       bodyClassName: "right-utility-dock__tool",
       inset: false,
       children: tool,
     };
     render(
-      <DockTiles
+      <SidePanelPanes
         focusedTabId="one"
-        layout={{
-          columns: [
-            { share: 0.5, tiles: [{ tabId: "one", share: 1 }] },
-            { share: 0.5, tiles: [{ tabId: "two", share: 1 }] },
-          ],
-        }}
-        onCloseTile={() => {}}
-        onFocusTile={() => {}}
-        onHideTile={() => {}}
-        onMoveTile={() => {}}
-        onPlaceTile={() => {}}
-        onResizeColumn={() => {}}
-        onResizeColumns={() => {}}
-        onShowTileAlone={() => {}}
-        renderTile={(tabId) =>
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) =>
           tabId === "one" ? content : { ...content, key: "two", label: "two", children: null }
         }
+        share={0.5}
+        shownTabIds={["one", "two"]}
       />,
     );
     const toolbar = screen.getByRole("toolbar", { name: "Simulator controls" });
@@ -284,7 +273,7 @@ describe("a desktop's controls under the fold", () => {
     const onExtend = vi.fn();
     const onRelease = vi.fn();
     render(
-      <DockBarTestHost fold="menu" placement="tiled" toolLabel="Desktop">
+      <DockBarTestHost fold="menu" placement="side" toolLabel="Desktop">
         <DesktopToolbar
           describe={() => "This host"}
           leases={[lease]}

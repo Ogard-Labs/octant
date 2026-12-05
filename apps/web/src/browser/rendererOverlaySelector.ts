@@ -12,8 +12,6 @@
  */
 export const RENDERER_OVERLAY_SELECTOR = [
   ".code-board-layer",
-  // A divider being dragged across a tile, or a tab being dragged onto the dock.
-  ".dock-tiles__drag-shield",
   // A shell or split divider mid-drag: the native page would swallow the pointer.
   ".shell-resize-shield",
   ".rail-placeholder",
@@ -64,7 +62,6 @@ export const RENDERER_OVERLAY_SELECTOR = [
  * holds the pointer, which a native page under it would swallow.
  */
 const WINDOW_OVERLAY_SELECTOR = [
-  ".dock-tiles__drag-shield",
   ".shell-resize-shield",
   ".workspace-drag-preview",
   ".workspace-drop-overlay",

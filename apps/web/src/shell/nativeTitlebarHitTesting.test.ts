@@ -99,7 +99,8 @@ describe("native titlebar hit-test boundary", () => {
     "src/shell/DockToolButtons.tsx",
     "src/shell/RightUtilityDock.tsx",
     "src/shell/RightUtilityDockSurface.tsx",
-    "src/shell/DockTiles.tsx",
+    "src/shell/SidePanelTabBar.tsx",
+    "src/shell/SidePanelPanes.tsx",
     "src/shell/DockBarRow.tsx",
     "src/shell/DockToolStrip.tsx",
     "src/shell/DockUtilityLauncher.tsx",
@@ -115,7 +116,7 @@ describe("native titlebar hit-test boundary", () => {
 
   it("drags the window by the empty run of a top-row header and never by a control", () => {
     // What a header's markup holds is read here, for every component that draws
-    // in the top row; the pane's and the tile's are also rendered and held to
+    // in the top row; the pane's and the side panel's are also rendered and held to
     // it control by control, in their own suites.
     for (const file of HEADER_FILES) {
       const source = readFileSync(resolve(process.cwd(), file), "utf8");
@@ -147,7 +148,7 @@ describe("native titlebar hit-test boundary", () => {
       ["src/shell/ShellFrame.tsx", "shell-frame__sidebar-resize"],
       ["src/shell/SplitWorkspace.tsx", "workspace-split__resize"],
       ["src/shell/RightUtilityDock.tsx", "right-utility-dock__resize"],
-      ["src/shell/DockTiles.tsx", "dock-tiles__divider"],
+      ["src/shell/SidePanelPanes.tsx", "dock-tiles__divider"],
     ] as const) {
       const source = readFileSync(resolve(process.cwd(), file), "utf8");
       expect(source, name).toContain(`className="${name} window-no-drag"`);

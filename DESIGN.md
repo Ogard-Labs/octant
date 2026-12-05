@@ -20,7 +20,7 @@ palette, type scale, radius or control.
 
 | Screen or tool                                                                                                                            | Owner                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Shell grid, tool row, content tabs, sidebar, icon rail, right dock, tool tiles, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace.md#presentation)        |
+| Shell grid, tool row, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace.md#presentation)        |
 | Turn header, transcript, composer behaviour, model picker, mode picker, context meter, message queue                                      | [Thread view](docs/design/thread-view.md)                               |
 | Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
 | Settings sheet, groups and pages, Appearance, Permissions, Usage                                                                          | [Settings](docs/design/settings.md)                                     |
@@ -903,7 +903,8 @@ were split:
 - Linear issues: bulleted list (`ListTodo`), apart from the plan's tick list.
 - File tree toggle: indented tree list (`ListTree`, filled while the tree
   shows), apart from the panel glyphs beside it.
-- Arrange (a tool's tile layout) has no icon: it is a pane bar's context menu.
+- A side panel tab's moves (Open to the side, Move to bottom panel) have no
+  icon: they are the tab's context menu.
 - Goal: crosshair (`Target`), apart from the concentric issue dot.
 - Environment dock tool: a tower (`HostTower`, the computer the thread runs
   on), apart from the sliders of Settings and the composer's options.
@@ -1319,8 +1320,8 @@ opts out with `window-no-drag` on its own box. No container that spans empty spa
 in the row (the sidebar, the Projects pane, the rail's column, the dock, a header,
 either cluster's root) is `window-no-drag`, and nothing after the layer is a drag
 region over it: either left empty stretches undraggable. So an empty run of a
-top-row header drags the window; a tile there is picked up by its name or a tab's
-label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
+top-row header drags the window; a side panel tab there is dragged along its bar
+by its label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
 by its empty run too. Test the row's controls in the packaged app.
 
 **Icon rail.** `--oct-rail-w`, 44px, from y 34 to the window's bottom edge, with no
@@ -1473,25 +1474,25 @@ Reduced motion is immediate. The window's drag layer and the window's controls a
 placed by the window and not by the sidebar's column, so they stay where they are
 through the slide.
 
-**Docks.** The right dock's tiles and the bottom panel are panes on the
+**Docks.** The side panel's panes and the bottom panel are panes on the
 sheet: flat, touching, one line between neighbours, no corner or gap of their
-own. The tiles start at the sheet's top edge, and their bars are its top row beside
-the thread's header; with no tool open the dock's own header is an empty spacer of
-the same height. The tool row stands at the sheet's corner. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
+own. The side panel's tab bar is the sheet's top row beside the thread's header,
+on its line and as tall, and its panes start under it; with no tool open the bar
+holds only its +. The tool row stands at the sheet's corner. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.
 **Fixed** tools (panel tools such as Vitals, Plan,
 Agents and Delivery at 360px) always have that width and no resize handle,
 whatever opens or closes beside them. **Flexible** tools (Browser, Terminal,
 device and simulator, desktop, Canvas, Review, Document, Files) open at 640px
 and resize between 480px and the dock's ceiling (half the workspace, or what
-the thread's minimum leaves for two columns); the handle stands only on a
-flexible column's edge. A flexible tool beside a fixed one gives the column the
+the thread's minimum leaves for a split); the handle stands only on a
+flexible tool's edge. A flexible tool beside a fixed one gives the column the
 flexible rules. Environment is not a pane and takes no column: it floats as one
 card over the focused thread's top-right corner, 308px wide, its right edge 10px
 inside the thread pane's right edge and its top 8px under the pane's header. The
 card is as tall as its content, down to 12px above the pane's foot, and its body
 scrolls under a head that stays. It lies over the thread it describes, never over
-a tool column, above the thread's content and below every menu, popover, tooltip
+a tool beside it, above the thread's content and below every menu, popover, tooltip
 and dialog, so the thread keeps its width and nothing moves when the card opens
 or closes. The head is one 32px row: the word "Environment"
 (13px, the muted ink, 12px from the card's edge) as the card's only heading, and
@@ -1502,8 +1503,7 @@ focus is inside it; a press in the thread leaves it open, and opening it moves n
 is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
 and a right-aligned muted plain-text detail (28px tall, filled only by the
 pointer, a chevron only on hover), and a hairline between sections and none
-between rows. A minimised Browser or terminal flows after the last section as a
-live preview: its head has no box, only the 16:10 picture is rounded.
+between rows.
 
 **Narrow windows.**
 
@@ -2195,38 +2195,39 @@ window buttons, so the desktop reports the change, no room is reserved for them
 and the sheet has no notch. Behaviour of the tool row is
 in [Workspace: Shell grid and tool row](docs/design/workspace.md#shell-grid-and-tool-row).
 
-### One tile bar
+### One pane bar
 
-Every pane in the dock has one bar as tall as the thread's
-header (32px, `--oct-pane-header-h`), the same whether the tool is shown alone or
-among tiles: its name (a 16px icon and a 14px medium label) or its own tabs, its
-controls, then Minimise (a Browser, a Terminal) and Close, on insets of 12px
-leading and 8px trailing, 4px between controls, on the bar surface (the
-sheet a step toward the ground) with its hairline drawn inside it. The
-dock has no head of its own over its panes: a top pane's bar is the sheet's top
-row in its column, on the thread header's line, with no fill or
-rule of its own, and the pane's fill starts at the sheet's top edge under it; the
-last column's top bar ends 12px before the room the tray at the sheet's corner keeps (its measured
-width, `--octant-window-chrome-reserved-width`), which puts Close 24px before the first of them. Controls are 24px with 16px glyphs; a view
-choice is a 28px word tray of 24px segments; an action everyone knows is an icon
-button with a tooltip. A bar carries no Arrange button: a pane is arranged by
-dragging its bar, and the same moves are the bar's context menu (right click,
-the menu key, or Shift+F10 on any control of the bar). The bar is a Tab stop
-where there is something to arrange, and Enter or Space on it opens that menu. At most one 32px secondary row
+The side panel has one tab bar as tall as the thread's header (32px,
+`--oct-pane-header-h`): the sheet's top row over the panel, on the thread
+header's line, with no fill or rule of its own, its tabs drawn with the panel
+tab recipe below and the + at its end; it ends 12px before the room the tray at
+the sheet's corner keeps (its measured width,
+`--octant-window-chrome-reserved-width`). Under it every pane has one bar of
+the same height that holds the tool's own controls and names nothing, since the
+tab names the tool and closes it; a tool with no controls has no bar. The bar
+has insets of 12px leading and 8px trailing, 4px between controls, on the bar
+surface (the sheet a step toward the ground) with its hairline drawn inside it.
+Controls are 24px with 16px glyphs; a view choice is a 28px word tray of 24px
+segments; an action everyone knows is an icon button with a tooltip. The bar
+carries no Arrange, Minimise or Close: a tool is moved and closed from its tab
+(its context menu, or dragging it along the tab bar). At most one 32px secondary row
 holds content (a filter, a status line) on the bar's insets, and a pane's
 content starts on the same 12px. When the controls do not fit, word switches
 fold to a named control, then every named control — word buttons, view
 switches, icon actions and menu buttons — folds into the one More menu before
 any state the tool reports about itself does. Status text and must-read cues
 fold last, into that menu's first rows and whole, and the More button then
-carries a badge in the worst tone any folded state reports; the tool's name is
-cut after state folds, and only then may a control the tool draws itself take
-the one secondary row under the bar, which nothing else may share. A tool alone used to have a 36px tab row inset 8px,
+carries a badge in the worst tone any folded state reports; only then may a
+control the tool draws itself take the one secondary row under the bar, which
+nothing else may share. A tool alone used to have a 36px tab row inset 8px,
 a 32px control row or no bar, and a tiled one a 32px bar inset 12px, so a
-second tool moved every tab and control of the first (measured 2026-11-15).
+second tool moved every tab and control of the first (measured 2026-11-15);
+tiles then gave every pane a bar that named its tool beside the tool's own
+tabs, which the side panel's one tab bar replaced (2026-12-05).
 The bottom panel's toolbar is the same bar: the same height, its tabs 28px and
 every control 24px (Add tool and Hide included), centred on the row.
-The folding order is in [Workspace: Tool tiles](docs/design/workspace.md#tool-tiles).
+The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
+[Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
 
 Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a

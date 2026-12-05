@@ -35,22 +35,17 @@ import { modelDisplayName } from "../providers/providerModelLabel";
 import type { ProviderController } from "../providers/useProviderController";
 import { BottomUtilityPanel } from "../shell/BottomUtilityPanel";
 import { FocusedDockToolContext, type FocusedDockTool } from "../shell/dockBarControls";
-import { DockBrowserCard } from "../shell/DockBrowserCard";
 import {
   browserTabName,
   browserTabPageOf,
   forgetClosedBrowserTabs,
   useBrowserTabPages,
 } from "../browser/browserTabPages";
-import { PageFavicon, type PageIconState } from "../shell/PageFavicon";
-import { dockShelfEntries, type DockShelfEntry } from "../shell/DockShelf";
-import type { DockCardControls } from "../shell/RightUtilityDockSurface";
-import { DockTerminalCard } from "../shell/DockTerminalCard";
-import { dismissLiveBrowserCard, useAgentBrowserCard } from "../threadActivity/browserCardActivity";
+import type { PageIconState } from "../shell/PageFavicon";
 import { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
 import { runningNowThreads } from "../shell/dockThreadOverviewModel";
 import { remoteAccessAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
-import type { DockToolButtonsModel } from "../shell/dockToolButtonsModel";
+import { allDockToolButtons, type DockToolButtonsModel } from "../shell/dockToolButtonsModel";
 import type { DockUtilityLauncherReference } from "../shell/DockUtilityLauncher";
 import { RightUtilityDock } from "../shell/RightUtilityDock";
 import type {
@@ -59,7 +54,6 @@ import type {
   RightUtilityDockSurfaceId,
 } from "../shell/rightUtilityDockModel";
 import {
-  minimisedUtilityTabIds,
   updateThreadUtilityTabBrowserContext,
   updateUtilityTabBrowserContext,
   type ThreadUtilityDockKey,
@@ -90,23 +84,14 @@ export interface DockContainerProps {
     | "closeBottomPanelTab"
     | "closeDock"
     | "closeDockTab"
-    | "hideDockCard"
-    | "hideDockTile"
-    | "minimiseDockTool"
-    | "restoreDockTool"
-    | "previewDockCardPage"
-    | "runDockToolMenu"
-    | "toggleDockTool"
-    | "moveDockTile"
-    | "placeDockTile"
-    | "openDockTabBeside"
+    | "chooseDockTool"
+    | "moveDockTab"
+    | "moveBottomToolToSide"
     | "loadCodeBoard"
     | "mergeProjectPullRequest"
     | "openBottomTool"
-    | "resizeDockTileColumn"
-    | "resizeDockTileColumns"
+    | "resizeDockSplit"
     | "showDockTabAlone"
-    | "showDockTabBelow"
     | "showDockTabBeside"
     | "openCodeSurface"
     | "openDockTab"
@@ -607,22 +592,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     );
   })();
 
-  // The shelf: a card for each minimised tool, and for the agent's live Browser
-  // while it is out of sight. A Browser card is only a preview: it never counts
-  // as the Browser being in sight, which is the pane's and the tiles' to say.
-  const agentBrowserContext = useAgentBrowserCard(
-    activeMode === "chat" ? undefined : dockThread?.threadId,
-  );
-  const agentBrowserLive = agentBrowserContext !== undefined;
-  const shelfEntries = useMemo(
-    () =>
-      dockShelfEntries(displayedDockState, {
-        agentBrowserLive,
-        terminalPossible: activeMode === "code",
-      }),
-    [activeMode, agentBrowserLive, displayedDockState],
-  );
-
   // The pages' icons for the tab row, read from what the host already holds
   // (no new picture, so next to free). A page the read does not list keeps the globe.
   const browserTabCount = displayedDockState.tabs.filter((tab) => tab.surface === "browser").length;
@@ -711,21 +680,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       pageObservation(tabId),
     );
 
-  /** The Browser context of the page a card stands for, when that page has one of its own. */
-  function contextOf(entry: DockShelfEntry): string | undefined {
-    return displayedDockState.tabs.find((tab) => tab.id === entry.tabId)?.browserContextId;
-  }
-
-  function hideCard(entry: DockShelfEntry) {
-    // The card goes and nothing else: the tool stays open, its button in the row,
-    // and no page or shell is closed or stopped. A card that showed because the
-    // agent's session is live is also dismissed for that session.
-    actions.hideDockCard(entry.tabId);
-    if (entry.surface === "browser" && dockThread !== undefined) {
-      dismissLiveBrowserCard(dockThread.threadId);
-    }
-  }
-
   return (
     <>
       <RightUtilityDock
@@ -801,25 +755,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             : threadUtility("artifacts")
         }
         tasks={threadUtility("tasks")}
-        {...(isNarrow
-          ? {
-              toolRow: {
-                dragSource: false,
-                model: dockToolButtons,
-                onMenuAction: actions.runDockToolMenu,
-                onPress: actions.toggleDockTool,
-                references: dockReferences,
-              },
-            }
-          : {})}
         onClose={actions.closeDock}
         onCloseTab={(tabId) => {
-          // Closing the Browser tab dismisses the live session's card too, so
-          // reopening the tab and hiding it again does not bring the card back.
           const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
-          if (closed?.surface === "browser" && dockThread !== undefined) {
-            dismissLiveBrowserCard(dockThread.threadId);
-          }
           if (closed?.surface === "files") {
             // A Files tool with unsaved edits asks per file before it goes.
             if (dockThread === undefined) {
@@ -843,7 +781,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }}
         onCancelWidthPreview={() => actions.setPreviewContextWidth(undefined)}
         onPreviewWidth={actions.setPreviewContextWidth}
-        onOpenTab={actions.addDockTab}
         onSelectSurface={actions.selectDockTab}
         open={dockPresentedOpen}
         overview={dockOverview}
@@ -851,71 +788,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           bottomPanelOpen && activeBottomSurface?.id === "plan" ? undefined : threadUtility("plan")
         }
         resolution={dockResolution}
-        {...(dockThread === undefined || activeMode === "chat"
-          ? {}
-          : {
-              shelf: {
-                entries: shelfEntries,
-                onHide: (tabId: string) => {
-                  const entry = shelfEntries.find((candidate) => candidate.tabId === tabId);
-                  if (entry !== undefined) hideCard(entry);
-                },
-                onShow: actions.restoreDockTool,
-                // Keyed by thread and checkout: a card belongs to one shell and
-                // never shows another thread's under its own name.
-                renderCard: (entry: DockShelfEntry, controls: DockCardControls) => {
-                  const contextId = contextOf(entry);
-                  return entry.surface === "browser" ? (
-                    <DockBrowserCard
-                      client={browserAutomationClient}
-                      {...(contextId === undefined ? {} : { contextId })}
-                      {...(hostBridge === undefined ? {} : { hostBridge })}
-                      key={`browser:${dockThread.threadId}:${contextId ?? ""}`}
-                      onClose={controls.onClose}
-                      onExpand={controls.onShow}
-                      pageName={pageTitle(entry.tabId)}
-                      pages={{
-                        label: "Browser pages",
-                        items: displayedDockState.tabs
-                          .filter((tab) => tab.surface === "browser")
-                          .map((tab) => ({
-                            id: tab.id,
-                            label: pageTitle(tab.id),
-                            icon: <PageFavicon {...(pageIcon(tab.id) ?? {})} />,
-                            current: tab.id === entry.tabId,
-                          })),
-                        onChoose: actions.previewDockCardPage,
-                      }}
-                      threadId={decodeBrowserThreadId(dockThread.threadId)}
-                    />
-                  ) : dockThread.mode === "code" ? (
-                    <DockTerminalCard
-                      checkoutId={dockThread.checkoutId}
-                      client={codeClient}
-                      key={`terminal:${dockThread.threadId}:${String(dockThread.checkoutId)}`}
-                      onExpand={controls.onShow}
-                      onHide={controls.onHide}
-                      sessions={{
-                        label: "Terminal sessions",
-                        items: displayedDockState.tabs
-                          .filter((tab) => tab.surface === "terminal")
-                          .map((tab, index) => ({
-                            id: tab.id,
-                            label:
-                              dockTabs.find((candidate) => candidate.id === tab.id)?.label ??
-                              "Terminal",
-                            current: index === 0,
-                          })),
-                        // The card follows the thread's first shell; another
-                        // session is shown in its pane, not in the card.
-                        onChoose: actions.selectDockTab,
-                      }}
-                      threadId={decodeCodeThreadId(dockThread.threadId)}
-                    />
-                  ) : null;
-                },
-              },
-            })}
         renderTab={(descriptor) => {
           const utilityTab = displayedDockState.tabs.find((tab) => tab.id === descriptor.id);
           if (utilityTab === undefined) return null;
@@ -970,22 +842,25 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         pageIcon={pageIcon}
         pageTitle={pageTitle}
         tabs={dockTabs}
-        tiles={{
-          ...(displayedDockState.layout === undefined ? {} : { layout: displayedDockState.layout }),
-          minimised: minimisedUtilityTabIds(displayedDockState),
+        panel={{
+          ...(displayedDockState.split === undefined ? {} : { split: displayedDockState.split }),
           narrow: isNarrow,
-          onHideTile: actions.hideDockTile,
-          onMinimise: actions.minimiseDockTool,
-          onMove: actions.moveDockTile,
-          onPlace: actions.placeDockTile,
-          onResizeColumn: actions.resizeDockTileColumn,
-          onResizeColumns: actions.resizeDockTileColumns,
-          onShowAlone: actions.showDockTabAlone,
-          onShowBelow: actions.showDockTabBelow,
+          onMoveTab: actions.moveDockTab,
           onShowBeside: actions.showDockTabBeside,
+          onShowAlone: actions.showDockTabAlone,
+          onResizeSplit: actions.resizeDockSplit,
           bottomSurfaces: bottomPanelSurfaces.map((surface) => surface.id),
           onMoveToBottom: actions.openBottomTool,
           resolveSurface: dockResolveSurface,
+          add: {
+            // Environment has its own button in the thread's header, apart
+            // from the tools; the narrow window's sheet lists it with them.
+            tools: allDockToolButtons(dockToolButtons).filter(
+              (tool) => tool !== dockToolButtons.environment,
+            ),
+            references: dockReferences,
+            onChoose: actions.chooseDockTool,
+          },
         }}
         width={dockPresentationWidth}
       />
@@ -1020,6 +895,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               open: true,
             });
           }}
+          onMoveToSide={actions.moveBottomToolToSide}
           onOpenTool={actions.openBottomTool}
           onPreviewHeight={actions.setPreviewBottomPanelHeight}
           tabs={bottomPanelTabs}
