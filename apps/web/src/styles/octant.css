@@ -1524,6 +1524,22 @@ input.switch:checked::after {
   box-shadow: none;
   translate: 18px 0;
 }
+/* Forced colours paint both fills Canvas and drop the knob's ring, which left
+   an empty outline that looked the same on and off: the mode menu's Strict
+   row lost the check that used to show its state. The knob takes the system
+   ink, and the on track the system highlight, as a checked box does. */
+@media (forced-colors: active) {
+  .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
+    background: CanvasText;
+  }
+  .octant-switch[data-slot="switch"][data-checked] {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .octant-switch[data-slot="switch"][data-checked] > [data-slot="switch-thumb"] {
+    background: HighlightText;
+  }
+}
 
 /* ─── table ───────────────────────────────────────────────────────────
    Wrap every table in .table-scroll. Body sets overflow-x: hidden, so an
@@ -2891,10 +2907,10 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   margin-bottom: 0;
 }
 
-/* A turn paused on the person — an approval, a question — is a card row in
-   the thread column: one icon, one sentence, the answer controls at the end.
-   The semantic colour is a 2px tick inside the hairline, not a bar down the
-   side, so the row still reads as part of the transcript. */
+/* A question read in the conversation rather than answered there: what a
+   viewer who cannot answer sees of a waiting question, and the line a question
+   leaves once answered. It is a row of the transcript, not a card that asks;
+   those float in the stack above the composer (`.ask-card`). */
 .approval-row {
   position: relative;
   display: flex;
@@ -2935,36 +2951,9 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
-.approval-row__error {
-  flex: 1 1 100%;
-  margin: 0;
-  color: var(--oct-danger-fg);
-  font-size: var(--oct-text-detail);
-  overflow-wrap: anywhere;
-}
-.approval-row__code {
-  flex: 1 1 100%;
-  min-width: 0;
-  color: var(--oct-muted);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-detail);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.approval-row__actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-1);
-  max-width: 100%;
-  margin-inline-start: auto;
-}
 
-/* Provider and extension requests are waiting state, not a decorative brass
-   accent. Keep the actionable row in the same neutral surface language as the
-   composer; semantic warning colour remains available to real warnings. */
+/* A question's row is waiting or settled state, not a warning: it keeps the
+   neutral card fill and drops the warning tick. */
 .approval-row--request {
   padding-left: 12px;
   background: var(--octant-card);
@@ -2976,12 +2965,12 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-muted);
 }
 
-/* ─── provider question card ──────────────────────────────────────────
-   A question the turn is blocked on, laid out so it can be answered
-   without guessing: the question first, then each offered answer with
-   what it means, a text field for answers no option covers, and the two
-   ways out — dismiss the turn, or send this answer. Radio-card semantics
-   match the rest of the system: one choice, marked, keyboard reachable. */
+/* ─── a Canvas choice's questions ─────────────────────────────────────
+   The read-only choice block and the saved decision form lay a question out
+   as boxed options, each with what it means. A question a turn is blocked on
+   is drawn on the card that asks (`.ask-card`) instead, with the quiet
+   option rows of `.questionnaire__option`; the single question's written
+   answer is the one part of it here. */
 .provider-question-card {
   display: grid;
   gap: var(--oct-space-2);
@@ -3024,17 +3013,18 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   text-align: start;
   white-space: normal;
 }
-.provider-question-card__custom {
-  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--oct-space-3);
-}
-.provider-question-card__secret {
+/* A single question's written answer opens under "Type your own answer", on
+   the options' text edge (the row's inset, its mark and the gap after it), with
+   the button that reveals a secret beside it. */
+.provider-question-card__written {
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
-  padding-inline-end: var(--oct-space-2);
+  padding-inline-start: calc(var(--oct-space-2) * 2 + var(--oct-icon-sm));
 }
-.provider-question-card__secret .provider-question-card__custom {
-  flex: 1;
+.provider-question-card__written > input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .provider-question-card__option-label {
   font-weight: var(--oct-weight-medium);
@@ -3043,116 +3033,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
-.provider-question-card__actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-1);
-}
 
-/* ─── the cards above the composer ─────────────────────────────────────
-   An approval, a question and a composer notice are one family: a panel
-   attached to the composer, as wide as the box, read down one column like a
-   dialog. A header names the subject (a 28px tile whose glyph says what the
-   card is about, the title in the primary ink, one line under it in the
-   secondary ink), then what to read before answering in the well, then the
-   answers in one row at the trailing edge, the one that proceeds last. The
-   material (the dense float, its rim, its shadow) is in components.css with
-   the other surfaces; this is the layout. The approval card had a loose
-   14px circle beside the question, a near-black command slab and its
-   answers from the leading edge in three paints, bare text among them
-   (maintainer request, 2026-11-29: native, glass, prettier). */
-.composer-card {
-  display: grid;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  line-height: 1.45;
-}
-.composer-card__header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-/* The subject's glyph on a small square of the theme's ink: a mark, not a
-   status, so it never takes a tone a request does not have. */
-.composer-card__tile {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-2);
-  color: var(--oct-fg-2);
-}
-.composer-card__title {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
-}
-.composer-card__detail {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-}
-/* The answers: one row at the trailing edge, as a dialog sets them, wrapping
-   onto a second row from that edge when the pane is narrow. */
-.composer-card .approval-row__actions,
-.composer-card .provider-question-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: 0;
-}
-.approval-card {
-  align-items: start;
-}
-/* The call an approval gates, in a quiet well: a wash of the theme's own ink
-   at 6% in both schemes. The system's `--octant-well` is black at 34% in
-   dark, a tray's recess, and drawn here it was the near-black slab that
-   outweighed the question; the ask stays the first thing read. A
-   command's line or a file's name wraps rather than cuts, because it is what
-   the person is saying yes to; past three lines it folds behind Show all. */
-.approval-row__well {
-  display: grid;
-  justify-items: start;
-  gap: var(--oct-space-1);
-  min-width: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-3);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  line-height: var(--oct-line-detail);
-}
-.approval-row__well > code {
-  display: -webkit-box;
-  max-width: 100%;
-  overflow: hidden;
-  font-family: var(--oct-font-mono);
-  font-size: inherit;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-.approval-row__well[data-open="true"] > code {
-  display: block;
-  -webkit-line-clamp: none;
-}
-.approval-row__well > .approval-row__well-toggle {
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+/* An answer to an ask, wherever it is met (a card above the composer, a
+   waiting request's row in Needs you or Inbox): at least 72px wide, so it
+   reads as a button and not a tag. The cards' own layout is in
+   ask-cards.css, which loads with the first card. */
+.ask-card__answer:not([data-ask-answer="quiet"]) {
+  min-width: 72px;
 }
 
 @media (max-width: 680px) {
@@ -5415,10 +5302,11 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
    narrowest pane's room (SplitWorkspace publishes it), so composers side by
    side are the same size rather than each filling its own pane. A start
    screen's column takes it too, so its cards and suggestions end on the
-   composer's edges. It is declared on each element that uses it because the
+   composer's edges, and so does the stack of cards that ask above it. It is declared on each element that uses it because the
    split's width is published below the shell. */
 .composer.thread-composer,
 .composer-stack,
+.ask-stack,
 .welcome {
   --oct-composer-width: min(
     var(--oct-thread-measure, 680px),
@@ -5458,9 +5346,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 }
 /* The composer's surface: a calm rounded rectangle at the large radius, one
    row tall or grown (ThreadComposer sets data-shape from the prompt's height,
-   for the grown layout below, not for the corner). It is the one resting
-   object that casts a shadow, so it carries the soft resting shadow and a
-   faint hairline. A full pill at one row read as a search field, and its
+   for the grown layout below, not for the corner). It lies flat with the
+   standard hairline, on a start screen as at a thread's foot: the cards that
+   ask are what floats. A full pill at one row read as a search field, and its
    corner jumped from round to 16px the moment the prompt wrapped. */
 .thread-composer__surface {
   min-width: 0;
@@ -5472,15 +5360,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   -webkit-backdrop-filter: var(--octant-float-blur);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  box-shadow: var(--oct-shadow-rest);
-  outline: 1px solid var(--oct-border-faint);
+  /* Flat on the sheet, with the standard hairline and no shadow: a card that
+     asks floats over it with the floating shadow, and two lifted surfaces one
+     on the other read as one (maintainer decision, 2026-12-04). */
+  box-shadow: none;
+  outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
-}
-
-/* On a dark page the 5% hairline all but vanishes against the pane, so the box
-   keeps the standard hairline (ink at 10%): faint, but there. */
-:root[data-octant-theme-mode="dark"] .thread-composer__surface {
-  outline-color: var(--oct-hairline);
 }
 /* Grown past one line, the prompt takes the box's full width on top and the
    controls stand in one row along the bottom: attach at the leading edge, the
@@ -10376,7 +10261,7 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
   display: none;
 }
 
-/* Thread decisions share the question card's typography and neutral ground.
+/* The questions a turn asks, one alone or a set, on the card that asks.
    The card is compact (maintainer request, 2026-11-29): each option is one
    quiet row (a mark, its words, its description beside them when it fits,
    its number at the trailing edge), a written answer waits behind an
@@ -10413,19 +10298,6 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
   padding: 0;
   margin-bottom: var(--oct-space-1);
   font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
-}
-/* A lone question's short header ("Layout") follows what the card needs on
-   the line under its title, in that line's ink and face. */
-.composer-card__detail > .questionnaire__header {
-  display: inline;
-  color: inherit;
-  font-size: inherit;
-}
-.composer-card__detail > .questionnaire__header::before {
-  content: " · ";
-}
-.questionnaire__title {
   overflow-wrap: anywhere;
 }
 /* A question's short header ("Layout") and a limit on its choices: the UI
@@ -10562,6 +10434,15 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 .questionnaire__opener .questionnaire__option-text {
   color: var(--oct-fg-2);
 }
+/* A lit row's quiet words take the row's own ink: on the dark float a card
+   that asks is drawn on, the secondary ink read 4.4:1 under the pointer's wash
+   and 3.9:1 on the chosen row's step of ink. At rest it reads 4.8:1. */
+.questionnaire__option:not(.questionnaire__field, [data-disabled]):hover
+  .questionnaire__option-description,
+.questionnaire__option[data-checked] .questionnaire__option-description,
+.questionnaire__opener:hover .questionnaire__option-text {
+  color: var(--oct-fg);
+}
 .questionnaire__option[data-plain] > :first-child {
   grid-column: 2;
 }
@@ -10644,9 +10525,6 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 }
 .questionnaire__step[aria-current="step"] > span {
   inline-size: 14px;
-}
-.questionnaire .provider-question-card__actions {
-  flex-wrap: wrap;
 }
 html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
   box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);

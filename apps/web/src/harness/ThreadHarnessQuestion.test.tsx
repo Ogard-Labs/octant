@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeHarnessSessionView } from "@octant/contracts";
-import { ThreadHarnessCards } from "./ThreadHarnessCards";
+import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
 const question = {
@@ -169,7 +169,7 @@ describe("the agent's question card in a Work thread", () => {
       />,
     );
     await screen.findByRole("region", { name: "Provider question" });
-    await screen.findByRole("region", { name: "Approval requested" });
+    await screen.findByRole("group", { name: "Approval requested" });
     const before = client.session.mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 300));
     // One timer reads about twelve times in 300 ms; a reader per card would

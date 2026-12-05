@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProviderQuestionCard } from "./ProviderQuestionCard";
@@ -15,6 +15,8 @@ describe("a provider question asking for a secret", () => {
         secret
       />,
     );
+    // A secret is a sign-in's ask, and what becomes of it is said beside the answers.
+    expect(screen.getByRole("region", { name: "Provider question" })).toHaveTextContent(/^Sign-in/);
     const field = screen.getByLabelText("Your secret answer");
     expect(field).toHaveAttribute("type", "password");
     expect(field).toHaveAttribute("autocomplete", "off");
@@ -41,12 +43,43 @@ describe("a provider question asking for a secret", () => {
   });
 });
 
-describe("choosing a provider question's option by number", () => {
-  const options = [
-    { label: "Allow isolated test pairing" },
-    { label: "Keep existing pairings only" },
-  ];
+const options = [
+  { label: "Allow isolated test pairing" },
+  { label: "Keep existing pairings only" },
+];
 
+describe("a provider question's card", () => {
+  it("names a choice a question and words alone an input, with Dismiss first and the answer that sends last in the ink", () => {
+    const { unmount } = render(
+      <ProviderQuestionCard
+        onAnswer={vi.fn()}
+        onDismiss={vi.fn()}
+        options={options}
+        prompt="May I pair?"
+        questionCount={2}
+        questionIndex={1}
+      />,
+    );
+    const card = screen.getByRole("region", { name: "Provider question" });
+    expect(card).toHaveTextContent(/^QuestionMay I pair\?Question 1 of 2/);
+    // The choices are named by the question, so a person who tabs into them
+    // hears what they choose between.
+    expect(within(card).getByRole("radiogroup", { name: "May I pair?" })).toBeInTheDocument();
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((answer) => [answer.textContent, answer.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Dismiss", "outline"],
+      ["Next", "solid"],
+    ]);
+    unmount();
+    render(<ProviderQuestionCard onAnswer={vi.fn()} options={[]} prompt="Name the branch?" />);
+    expect(screen.getByRole("region", { name: "Provider question" })).toHaveTextContent(/^Input/);
+  });
+});
+
+describe("choosing a provider question's option by number", () => {
   it("picks the option whose number is pressed inside the card, and sends nothing until Submit", async () => {
     const user = userEvent.setup();
     const onAnswer = vi.fn();

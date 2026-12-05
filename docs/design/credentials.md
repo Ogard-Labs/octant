@@ -226,6 +226,10 @@
   an idempotent release function. The tool lists only the currently effective
   registrations and rechecks that the same registration still exists at use. The bundled consumer registers from its plugin factory through this same port;
   server startup does not import its descriptor or name its operation.
+  - The card is a Sign-in card in the stack of cards that ask above the Code
+    thread's composer, never in the conversation; once the host settles the
+    request, one quiet line with its outcome stays at the end of the
+    conversation ([Thread view: Credential requests](thread-view.md#credential-requests)).
   - The card submits privately to `/api/credential-requests`, authenticated to
     its originating window or paired device (maintainer decision, 2026-11-12; not
     built yet: today paired clients are refused). It neither submits a
@@ -297,7 +301,8 @@
     line, whose approval appears only on this computer's screen. This is
     guidance: nothing refuses, blocks or rewrites such a command (maintainer
     decisions, 2026-12-01 and 2026-12-04).
-  - **Where it is answered.** The [card](thread-view.md#secret-cards)
+  - **Where it is answered.** The [card](thread-view.md#secret-cards), a
+    Sign-in card in the stack of cards that ask above the thread's composer,
     submits to `/api/thread-secrets`, which the private listener never forwards
     and which takes a local window alone: the window that raised it, or, for a
     paired device's card, a window that could drive its thread. A device that

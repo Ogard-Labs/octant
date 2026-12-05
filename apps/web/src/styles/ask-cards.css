@@ -1,0 +1,151 @@
+/* The cards that ask, above the composer: their layout and the well that
+   shows what an ask is about. Loaded with the card (`OctantApprovalCard`), so
+   a window that opens with nothing asking does not carry it; the floating
+   material and its fallbacks stay in components.css beside the other floats. */
+
+/* ─── the cards that ask ───────────────────────────────────────────────
+   The card every ask is drawn on (`OctantApprovalCard`, and the question
+   cards that keep their own form or section root): a head that names the
+   kind of ask in the waiting colour, the question, what it is about, and a
+   foot with where it applies at its start and the answers at its end. Its
+   floating material is in components.css. */
+.ask-card {
+  display: grid;
+  min-width: 0;
+  color: var(--oct-fg);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-sm);
+  line-height: 1.45;
+}
+/* The head is a row as Environment's is, parted from the card by a hairline:
+   the kind and its glyph in the waiting colour, the card's place in the stack
+   at the trailing edge. */
+.ask-card__head {
+  display: flex;
+  min-width: 0;
+  height: var(--oct-pane-header-h);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
+  color: var(--oct-warn-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+.ask-card__glyph {
+  flex: none;
+}
+.ask-card__place {
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-regular);
+}
+.ask-card__body {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
+}
+.ask-card__body:last-child {
+  padding-bottom: var(--oct-space-3);
+}
+/* The question and why it is asked share a line while both fit: the reason
+   stands at the line's end, and a reason too long for that takes its own line
+   under the question, from the start. */
+.ask-card__question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--oct-space-1) var(--oct-space-4);
+  min-width: 0;
+}
+.ask-card__title {
+  flex: 1 1 12em;
+  min-width: 0;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  overflow-wrap: anywhere;
+}
+.ask-card__reason {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+.ask-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+.ask-card__where {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+/* The answers: one row at the trailing edge, as a dialog sets them, wrapping
+   onto a second row from that edge when the pane is narrow. */
+.ask-card__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+}
+.ask-card__error {
+  margin: 0;
+  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  color: var(--oct-danger-fg);
+  font-size: var(--oct-text-detail);
+}
+/* A Canvas form is a page and not a float: the card sits on the page at a
+   reading measure, with a card's corner, and its fill and edge are a card's
+   on a panel (components.css). */
+.canvas-choice .ask-card {
+  max-width: 72ch;
+  border-radius: var(--oct-radius-md);
+}
+/* The call an approval gates, in a quiet well: a wash of the theme's own ink
+   at 6% in both schemes. The system's `--octant-well` is black at 34% in
+   dark, a tray's recess, and drawn here it was the near-black slab that
+   outweighed the question; the ask stays the first thing read. A
+   command's line or a file's name wraps rather than cuts, because it is what
+   the person is saying yes to; past three lines it folds behind Show all. */
+.approval-row__well {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-3);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+.approval-row__well > code {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--oct-font-mono);
+  font-size: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.approval-row__well[data-open="true"] > code {
+  display: block;
+  -webkit-line-clamp: none;
+}
+.approval-row__well > .approval-row__well-toggle {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}

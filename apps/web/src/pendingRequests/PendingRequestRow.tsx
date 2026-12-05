@@ -8,6 +8,7 @@ import { elapsedLabel } from "../lib/relativeTime";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { modeIcons } from "../shell/ModeSwitcher";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
+import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -448,23 +449,22 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
             </OctantButton>
           ) : request.kind === "approval" ? (
             <>
-              <OctantButton
+              {/* Answered as on every card that asks: the way out has an edge,
+                  the answer that proceeds is the ink and comes last. */}
+              <AskAnswer
                 disabled={busy}
                 onClick={() => void answer({ kind: "deny" })}
-                size="sm"
-                type="button"
-                variant="secondary"
+                tone="way-out"
               >
                 Deny
-              </OctantButton>
-              <OctantButton
+              </AskAnswer>
+              <AskAnswer
                 disabled={busy}
                 onClick={() => void answer({ kind: "approve" })}
-                size="sm"
-                type="button"
+                tone="proceed"
               >
                 Approve
-              </OctantButton>
+              </AskAnswer>
             </>
           ) : (
             <>

@@ -604,7 +604,7 @@ personal terminals. When those sessions use different admitted policies the
 panel says so, rather than presenting one saved default as already active.
 Scope changes retain drafts; stale-version refusals preserve them, Reload discards only
 the current draft, and denial refreshes never replace it. One grouped composer
-card explains the exact resource, operation and scope before **Allow for this
+notice explains the exact resource, operation and scope before **Allow for this
 session**, **Remember for this Project**, or **Keep blocked**. Only supported
 grantable dimensions offer those actions. Mandatory denials and per-command
 native escapes do not offer remembered bypasses. The host checks and journals a

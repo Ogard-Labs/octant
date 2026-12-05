@@ -532,9 +532,15 @@ describe("WorkThreadWorkspace", () => {
     );
 
     const row = await screen.findByRole("group", { name: "Browser sign-in" });
+    expect(within(row).getByText("Sign-in")).toBeVisible();
     expect(row).toHaveTextContent("The agent asks you to sign in on https://example.com");
     expect(row).toHaveTextContent("The dashboard needs your account.");
     expect(within(row).queryByRole("button", { name: "Always allow" })).toBeNull();
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("data-ask-answer")),
+    ).toEqual(["way-out", "proceed"]);
     await user.click(within(row).getByRole("button", { name: "Continue" }));
     expect(browserAutomationClient.decideApproval).toHaveBeenCalledWith(
       expect.objectContaining({ approvalId: approval.approvalId, decision: "approved" }),
@@ -771,6 +777,9 @@ describe("WorkThreadWorkspace", () => {
       { timeout: 10_000 },
     );
     expect(await within(notice).findByRole("button", { name: "Sign in" })).toBeEnabled();
+    // Nothing waits on the sign-in, so it is a notice beside the cards that
+    // ask, not one of them.
+    expect(notice.closest(".ask-stack")).toBeNull();
     expect(awaiting).toHaveBeenCalledWith(
       { mode: "work", threadId: String(threadId), selections: [], references: [] },
       expect.any(AbortSignal),
@@ -2201,6 +2210,48 @@ describe("WorkThreadWorkspace", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("tells a window that may only read that the thread has started waiting", async () => {
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    };
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            status: "pending",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save notes.md in the Project root.",
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(),
+    };
+    render(
+      <WorkThreadWorkspace
+        readOnly
+        requestClient={requestClient as never}
+        threadClient={threadClient as never}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={{ transcript: vi.fn(async () => ({ threadId, turns: [] })) } as never}
+      />,
+    );
+    const summary = await screen.findByText(
+      "Approval required — write-file: Save notes.md in the Project root.",
+    );
+    const waiting = summary.closest<HTMLElement>('[role="status"]');
+    expect(waiting).not.toBeNull();
+    expect(within(waiting ?? document.body).queryByRole("button")).toBeNull();
   });
 
   it("renders the durable transcript and pending request projection", async () => {

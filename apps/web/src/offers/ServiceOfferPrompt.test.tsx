@@ -15,7 +15,7 @@ import type {
   ImageGenerationScopeId,
 } from "@octant/contracts";
 import { decodeVideoGenerateOffer } from "@octant/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ServiceOfferPrompt } from "./ServiceOfferPrompt";
@@ -200,8 +200,8 @@ describe("ServiceOfferPrompt", () => {
         { ...payload, offerId: "cc000000-0000-4000-8000-000000000021" },
       ]);
       renderPrompt(unknown.client);
-      const card = await screen.findByRole("article", { name });
-      expect(screen.getAllByRole("article")).toEqual([card]);
+      const card = await screen.findByRole("group", { name });
+      expect(screen.getAllByRole("group", { name: / request$/ })).toEqual([card]);
       const decline = screen.getByRole("button", {
         name: /^(Let the agent draw it|Don't (save|transcribe|narrate|make it))$/,
       });
@@ -229,8 +229,7 @@ describe("ServiceOfferPrompt", () => {
     });
     // The card's lazy chunk settles after the list does.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByRole("article")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Asked by the agent" })).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     expect(decided).not.toHaveBeenCalled();
   });
@@ -252,7 +251,7 @@ describe("ServiceOfferPrompt", () => {
         }),
       ]);
       renderPrompt(fake);
-      const card = await screen.findByRole("article", { name: "Transcription request" });
+      const card = await screen.findByRole("group", { name: "Transcription request" });
       expect(card).toHaveTextContent("meetings/notes.m4a (2,048 bytes)");
       expect(card).toHaveTextContent("Studio (speech-model)");
       await userEvent.click(
@@ -289,7 +288,7 @@ describe("ServiceOfferPrompt", () => {
         }),
       ]);
       renderPrompt(fake);
-      const card = await screen.findByRole("article", { name: "Narration request" });
+      const card = await screen.findByRole("group", { name: "Narration request" });
       expect(card).toHaveTextContent("Welcome to the product tour…");
       expect(card).toHaveTextContent("narration/intro.mp3");
       expect(card).toHaveTextContent("420 characters");
@@ -327,7 +326,7 @@ describe("ServiceOfferPrompt", () => {
       }),
     ]);
     renderPrompt(fake);
-    await screen.findByRole("article", { name: "Narration request" });
+    await screen.findByRole("group", { name: "Narration request" });
     expect(
       screen.queryByRole("checkbox", { name: "Don't ask again in this thread" }),
     ).not.toBeInTheDocument();
@@ -374,7 +373,7 @@ describe("ServiceOfferPrompt", () => {
     });
     const fake = client([videoOffer]);
     renderPrompt(fake);
-    const card = await screen.findByRole("article", { name: "Video generation request" });
+    const card = await screen.findByRole("group", { name: "Video generation request" });
     expect(card).toHaveTextContent("Make this video clip?");
     expect(card).toHaveTextContent("About $0.56 for 8 s at 720p, billed by Google.");
     await user.click(screen.getByRole("combobox", { name: "Resolution" }));
@@ -392,13 +391,34 @@ describe("ServiceOfferPrompt", () => {
 
   it("asks whether to generate the agent's picture with an image model, the suggested model chosen", async () => {
     renderPrompt(client([offer()]));
-    const card = await screen.findByRole("article", { name: "Image generation request" });
+    const card = await screen.findByRole("group", { name: "Image generation request" });
     expect(card).toHaveTextContent("Generate this image?");
-    expect(card).toHaveTextContent("A lighthouse at dusk, oil painting");
+    expect(within(card).getByRole("group", { name: "The picture it asks for" })).toHaveTextContent(
+      "A lighthouse at dusk, oil painting",
+    );
     expect(card).toHaveTextContent("better picture than one the agent draws as SVG");
     expect(screen.getByRole("combobox", { name: "Image model" })).toHaveTextContent(
       "OpenAI Image · gpt-image-2",
     );
+    // Cancelling is the way out, letting the agent draw it a further choice,
+    // and generating proceeds, last.
+    expect(
+      within(card)
+        .getAllByRole("button", { name: /Cancel image generation|Let the agent|Generate/ })
+        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Cancel", "outline"],
+      ["Let the agent draw it", "ghost"],
+      ["Generate", "solid"],
+    ]);
+  });
+
+  it("cancels the picture on Cancel, neither generating it nor letting the agent draw it", async () => {
+    const user = userEvent.setup();
+    const fake = client([offer()]);
+    renderPrompt(fake);
+    await user.click(await screen.findByRole("button", { name: "Cancel image generation" }));
+    expect(fake.decide).toHaveBeenCalledExactlyOnceWith({ offerId, decision: "cancel" });
   });
 
   it("says the choice is kept for the thread alone on a thread outside a Project", async () => {
@@ -455,7 +475,7 @@ describe("ServiceOfferPrompt", () => {
         turnActive={false}
       />,
     );
-    const card = await screen.findByRole("article", { name: "Image generation request" });
+    const card = await screen.findByRole("group", { name: "Image generation request" });
     expect(card).toHaveTextContent("These images will be sent to the selected image provider");
     expect(card).toHaveTextContent("Browser screenshot of example.com (signed-in page)");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
@@ -516,14 +536,14 @@ describe("ServiceOfferPrompt", () => {
     expect(
       await screen.findByText("That image model is not available. Choose another one."),
     ).toBeVisible();
-    expect(screen.getByRole("article", { name: "Image generation request" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Image generation request" })).toBeVisible();
   });
 
   it("says nothing when the agent is not waiting on an image", async () => {
     const fake = client([]);
     renderPrompt(fake);
     await waitFor(() => expect(fake.offers).toHaveBeenCalled());
-    expect(screen.queryByRole("article", { name: "Image generation request" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Image generation request" })).toBeNull();
   });
 
   it("asks to save an image under the path the agent named, and saves on one click", async () => {
@@ -541,7 +561,7 @@ describe("ServiceOfferPrompt", () => {
       } as ImageGenerationOffer,
     ]);
     renderPrompt(fake);
-    const card = await screen.findByRole("article", { name: "Image save request" });
+    const card = await screen.findByRole("group", { name: "Image save request" });
     expect(card).toHaveTextContent("public/hero.png");
     expect(card).toHaveTextContent("never replaced");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -565,7 +585,7 @@ describe("ServiceOfferPrompt", () => {
       } as ImageGenerationOffer,
     ]);
     renderPrompt(fake);
-    const card = await screen.findByRole("article", { name: "Icon set save request" });
+    const card = await screen.findByRole("group", { name: "Icon set save request" });
     expect(card).toHaveTextContent("11 new files");
     expect(card).toHaveTextContent("App/Assets.xcassets");
     expect(card).toHaveTextContent("nothing is written");

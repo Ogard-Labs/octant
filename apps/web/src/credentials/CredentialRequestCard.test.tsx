@@ -1,8 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CredentialRequestCard as Card } from "@octant/contracts/credential-request";
+import { AskStack } from "../ui/base/OctantApprovalCard";
 import { CredentialRequestCard } from "./CredentialRequestCard";
+import { CredentialRequestResults, CredentialRequests } from "./CredentialRequests";
 
 const card: Card = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -15,6 +17,19 @@ const card: Card = {
   state: "pending",
 };
 describe("credential card", () => {
+  it("asks as a sign-in, with where it goes and Decline before its action, which comes last in the ink", () => {
+    render(<CredentialRequestCard card={card} answer={async () => true} />);
+    const form = screen.getByRole("form", { name: "Linear API token" });
+    expect(form).toHaveTextContent(/^Sign-in/);
+    expect(within(form).getByText("https://api.linear.app · One use")).toBeInTheDocument();
+    const answers = Array.from(form.querySelectorAll("[data-ask-answer]"));
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Decline", "outline"],
+      ["Check access", "solid"],
+    ]);
+  });
   it("submits from the keyboard once and clears the masked input", async () => {
     const user = userEvent.setup();
     const answer = vi.fn(async () => true);
@@ -112,4 +127,67 @@ it("explains a locked store without showing a value or replaying the request", (
   );
   expect(screen.getByRole("status")).toHaveTextContent("Unlock 1Password");
   expect(answer).not.toHaveBeenCalled();
+});
+
+describe("a thread's credential requests", () => {
+  const place = { threadId: "thread", serverUrl: "http://127.0.0.1:1", windowCapability: "cap" };
+  const used: Card = { ...card, id: "00000000-0000-4000-8000-000000000002", state: "used" };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("stands the waiting card above the composer and leaves what became of an answered one in the conversation", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ requests: [used, card] })),
+    );
+    render(
+      <>
+        <section aria-label="Conversation">
+          <CredentialRequestResults {...place} />
+        </section>
+        <AskStack>
+          <CredentialRequests {...place} />
+        </AskStack>
+      </>,
+    );
+    const stack = screen.getByRole("group", { name: "Waiting on you" });
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    expect(await within(stack).findByRole("form", { name: "Linear API token" })).toBeVisible();
+    expect(within(stack).queryByRole("status")).not.toBeInTheDocument();
+    expect(await within(conversation).findByRole("status")).toHaveTextContent("Token not saved");
+    expect(within(conversation).queryByRole("form")).not.toBeInTheDocument();
+  });
+
+  it("asks this computer's host once for both, and offers no card while it cannot be reached", async () => {
+    vi.useFakeTimers();
+    try {
+      let reachable = true;
+      const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+        reachable ? Response.json({ requests: [used, card] }) : new Response(null, { status: 503 }),
+      );
+      vi.stubGlobal("fetch", fetch);
+      render(
+        <>
+          <CredentialRequestResults {...place} />
+          <CredentialRequests {...place} />
+        </>,
+      );
+      await vi.advanceTimersByTimeAsync(2_500);
+      // Once a second for the two of them, not twice.
+      expect(fetch.mock.calls.map(([url, init]) => [url, init?.headers])).toEqual(
+        Array.from({ length: 3 }, () => [
+          "http://127.0.0.1:1/api/credential-requests?threadId=thread",
+          { "x-octant-window-capability": "cap" },
+        ]),
+      );
+      expect(screen.getByRole("form", { name: "Linear API token" })).toBeInTheDocument();
+      reachable = false;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(screen.queryByRole("form")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Credential request status is unavailable. Reconnecting…",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

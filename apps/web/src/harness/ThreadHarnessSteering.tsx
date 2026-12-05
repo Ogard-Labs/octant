@@ -16,7 +16,7 @@ export interface ThreadHarnessSteeringProps {
   readonly threadId: string;
   /** The thread list says a turn is running. */
   readonly running: boolean;
-  /** The thread's session as `ThreadHarnessCards` last read it. */
+  /** The thread's session as `ThreadHarnessSession` last read it. */
   readonly view: NativeHarnessSessionView | null | undefined;
   readonly reload: () => Promise<unknown>;
   readonly queue: ThreadMessageQueueClient | undefined;

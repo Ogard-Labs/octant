@@ -1,12 +1,18 @@
 import type { QuestionnaireDraftIdentity } from "./questionnaireDrafts";
 import type { Questionnaire } from "@octant/contracts";
 import { QuestionnaireCard } from "./QuestionnaireCard";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { CircleHelp, Eye, EyeOff } from "../ui/icons";
-import { OctantAlert } from "../ui/base/OctantAlert";
-import { ComposerCardHeader } from "../ui/base/OctantApprovalCard";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Eye, EyeOff } from "../ui/icons";
+import {
+  AskAnswer,
+  AskCardError,
+  AskCardHead,
+  AskCardQuestion,
+  useAskPlace,
+  type AskKind,
+} from "../ui/base/OctantApprovalCard";
+import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { chooseByNumber } from "../ui/base/radioGroupKeys";
@@ -64,6 +70,9 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const customInputRef = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const place = useAskPlace(root);
+  const questionId = useId();
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -86,6 +95,9 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
     : (props.options.find((o) => o.label === selected)?.label ?? "");
   const blank = custom ? customAnswer.trim().length === 0 : answer.length === 0;
   const last = index >= count;
+  // A secret is a sign-in's own ask; a question with nothing to pick from asks
+  // only for words; any other is a choice.
+  const kind: AskKind = secret ? "sign-in" : props.options.length === 0 ? "input" : "question";
   const submit = async () => {
     if (blank || inFlight.current) return;
     inFlight.current = true;
@@ -108,139 +120,125 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       if (mounted.current) setBusy(false);
     }
   };
+  const submitOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit();
+    }
+  };
   return (
     <section
       aria-label="Provider question"
+      className={`ask-card${props.className === undefined ? "" : ` ${props.className}`}`}
+      data-ask-kind={kind}
       // Numbers pick from anywhere in the card, Submit included; arrows stay
       // on the choice group.
       onKeyDown={chooseByNumber}
-      className={`provider-question-card composer-card${props.className === undefined ? "" : ` ${props.className}`}`}
+      ref={root}
     >
-      <ComposerCardHeader
-        {...(count > 1 ? { detail: `Question ${String(index)} of ${String(count)}` } : {})}
-        icon={CircleHelp}
-        title={props.prompt}
-        titleClassName="provider-question-card__prompt"
-      />
-      <OctantRadioGroup
-        className="provider-question-card__choices"
-        onValueChange={setSelected}
-        value={selected ?? ""}
-      >
-        {props.options.map((option, index) => (
-          <div
-            className="provider-question-card__choice"
-            {...(selected === option.label ? { "data-checked": "" } : {})}
-            key={option.label}
-          >
+      <AskCardHead kind={kind} place={place} />
+      <div className="ask-card__body">
+        <AskCardQuestion
+          question={props.prompt}
+          questionId={questionId}
+          {...(count > 1 ? { reason: `Question ${String(index)} of ${String(count)}` } : {})}
+        />
+        <OctantRadioGroup
+          aria-labelledby={questionId}
+          className="questionnaire__choices"
+          onValueChange={setSelected}
+          value={selected ?? ""}
+        >
+          {props.options.map((option, index) => (
             <OctantRadioGroupItem
-              className="provider-question-card__option"
+              className="questionnaire__option"
+              key={option.label}
               size={null}
               value={option.label}
-              variant="ghost"
+              variant="bare"
             >
-              <span className="provider-question-card__option-label">
-                {option.label}
-                <OptionKey index={index} />
+              <span aria-hidden="true" className="questionnaire__mark" />
+              <span className="questionnaire__option-text">
+                <span className="provider-question-card__option-label">{option.label}</span>
+                {option.description === undefined ? null : (
+                  <span className="questionnaire__option-description">{option.description}</span>
+                )}
               </span>
-              {option.description === undefined ? null : (
-                <span className="provider-question-card__option-description">
-                  {option.description}
-                </span>
-              )}
+              <OptionKey index={index} />
             </OctantRadioGroupItem>
-          </div>
-        ))}
-        <div className="provider-question-card__choice" {...(custom ? { "data-checked": "" } : {})}>
+          ))}
           <OctantRadioGroupItem
-            className="provider-question-card__option"
+            className="questionnaire__option"
             size={null}
             value={CUSTOM}
-            variant="ghost"
+            variant="bare"
           >
-            <span className="provider-question-card__option-label">
-              Type your own answer
-              <OptionKey index={props.options.length} />
-            </span>
+            <span aria-hidden="true" className="questionnaire__mark" />
+            <span className="questionnaire__option-text">Type your own answer</span>
+            <OptionKey index={props.options.length} />
           </OctantRadioGroupItem>
-          {custom && !secret ? (
-            <OctantInput
-              aria-label="Your answer"
-              className="provider-question-card__custom"
-              disabled={busy}
-              onChange={(event) => setCustomAnswer(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void submit();
-                }
-              }}
-              placeholder="Type your answer…"
-              ref={customInputRef}
-              value={customAnswer}
-            />
-          ) : null}
-          {custom && secret ? (
-            <div className="provider-question-card__secret">
-              <OctantInput
-                aria-label="Your secret answer"
-                autoCapitalize="off"
-                autoComplete="off"
-                className="provider-question-card__custom"
-                disabled={busy}
-                onChange={(event) => setCustomAnswer(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    void submit();
-                  }
-                }}
-                placeholder="Type the secret…"
-                ref={customInputRef}
-                spellCheck={false}
-                type={revealed ? "text" : "password"}
-                value={customAnswer}
-              />
-              <OctantIconButton
-                aria-pressed={revealed}
-                disabled={busy || customAnswer.length === 0}
-                label={revealed ? "Hide answer" : "Show answer"}
-                onClick={() => setRevealed(!revealed)}
-                type="button"
-              >
-                {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
-              </OctantIconButton>
+          {!custom ? null : (
+            <div className="provider-question-card__written">
+              {secret ? (
+                <>
+                  <OctantInput
+                    aria-label="Your secret answer"
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    disabled={busy}
+                    onChange={(event) => setCustomAnswer(event.target.value)}
+                    onKeyDown={submitOnEnter}
+                    placeholder="Type the secret…"
+                    ref={customInputRef}
+                    spellCheck={false}
+                    type={revealed ? "text" : "password"}
+                    value={customAnswer}
+                  />
+                  <OctantIconButton
+                    aria-pressed={revealed}
+                    disabled={busy || customAnswer.length === 0}
+                    label={revealed ? "Hide answer" : "Show answer"}
+                    onClick={() => setRevealed(!revealed)}
+                    type="button"
+                  >
+                    {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </OctantIconButton>
+                </>
+              ) : (
+                <OctantInput
+                  aria-label="Your answer"
+                  disabled={busy}
+                  onChange={(event) => setCustomAnswer(event.target.value)}
+                  onKeyDown={submitOnEnter}
+                  placeholder="Type your answer…"
+                  ref={customInputRef}
+                  value={customAnswer}
+                />
+              )}
             </div>
-          ) : null}
+          )}
+        </OctantRadioGroup>
+      </div>
+      <div className="ask-card__foot">
+        {/* What becomes of a secret is context the ask itself carries, so it
+            stands at the foot's start, beside the answers. */}
+        {secret ? (
+          <div className="ask-card__where">
+            Sent only to the agent. Octant does not save it or add it to the thread.
+          </div>
+        ) : null}
+        <div className="ask-card__answers">
+          {props.onDismiss === undefined ? null : (
+            <AskAnswer disabled={busy} onClick={props.onDismiss} tone="way-out">
+              Dismiss
+            </AskAnswer>
+          )}
+          <AskAnswer disabled={blank || busy} onClick={() => void submit()} tone="proceed">
+            {busy ? "Sending…" : last ? "Submit" : "Next"}
+          </AskAnswer>
         </div>
-      </OctantRadioGroup>
-      {secret ? (
-        <p className="provider-question-card__progress">
-          Sent only to the agent. Octant does not save it or add it to the thread.
-        </p>
-      ) : null}
-      {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
-      <footer className="provider-question-card__actions">
-        {props.onDismiss === undefined ? null : (
-          <OctantButton
-            disabled={busy}
-            onClick={props.onDismiss}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Dismiss
-          </OctantButton>
-        )}
-        <OctantButton
-          disabled={blank || busy}
-          onClick={() => void submit()}
-          size="sm"
-          type="button"
-        >
-          {busy ? "Sending…" : last ? "Submit" : "Next"}
-        </OctantButton>
-      </footer>
+      </div>
+      {error === undefined ? null : <AskCardError>{error}</AskCardError>}
     </section>
   );
 }

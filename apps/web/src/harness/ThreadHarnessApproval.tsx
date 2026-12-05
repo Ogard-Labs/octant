@@ -1,28 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { HarnessApprovalLostPanel, HarnessApprovalPanel } from "./HarnessApprovalPanel";
+import { leadApproval, resumeAfterRestart } from "./ThreadHarnessRecovery";
 import "./native-harness.css";
 
 export interface ThreadHarnessApprovalProps {
   readonly client: Pick<NativeHarnessClient, "decideApproval" | "command">;
   readonly threadId: string;
-  /** The thread's session as `ThreadHarnessCards` last read it. */
+  /** The thread's session as `ThreadHarnessSession` last read it. */
   readonly view: NativeHarnessSessionView | null | undefined;
   readonly reload: () => Promise<unknown>;
 }
 
-/** The lead's own pending approval; a subagent's is the Agents tab's to answer. */
-export function leadApproval(view: NativeHarnessSessionView | null | undefined) {
-  return view?.approvals?.find((entry) => entry.status === "pending" && entry.source === undefined);
-}
-
 /**
- * The agent's own harness approval, shown in the thread it blocks, beside the
- * composer, the way a question is. Anyone reading the thread sees that it
- * needs them without opening the Agents tab.
+ * The agent's own harness approval, in the stack above the composer of the
+ * thread it blocks, the way a question is. Anyone reading the thread sees that
+ * it needs them without opening the Agents tab.
  *
  * The card decides nothing. A decision goes to the thread's session route,
  * which checks the window and the principal on the host before anything runs,
@@ -66,60 +61,32 @@ export function ThreadHarnessApproval(props: ThreadHarnessApprovalProps) {
     if (view === null || view === undefined || busy) return;
     setBusy(true);
     try {
-      const result = await client.command(threadId, {
-        kind: "resume-native-harness-session",
-        sessionId: view.session.id,
-        expectedVersion: view.session.version,
-        continueInterrupted: true,
-      });
-      setNotice(result.kind === "native-harness-session-refused" ? result.message : undefined);
-    } catch {
-      setNotice(
-        "Resume could not be confirmed. Refresh the thread and check its message queue before trying again.",
-      );
+      setNotice(await resumeAfterRestart(client, threadId, view));
     } finally {
       setBusy(false);
       await reload();
     }
   }, [view, busy, client, threadId, reload]);
 
-  if (view === null || view === undefined) return null;
+  if (view === null || view === undefined || approval === undefined) return null;
   // An approval the journal still holds as pending after a restart has no turn
   // waiting on it any more: nothing can run for it, so the card offers no way
   // to approve it, only the Resume that settles it.
-  const lostInRestart = view.session.status === "recovery-required";
-  if (approval === undefined && !lostInRestart) return null;
-  const resumeButton = (
-    <OctantButton
-      disabled={busy}
-      onClick={() => void resume()}
-      size="sm"
-      type="button"
-      variant="default"
-    >
-      {busy ? "Resuming…" : "Resume"}
-    </OctantButton>
-  );
+  if (view.session.status === "recovery-required") {
+    return (
+      <HarnessApprovalLostPanel approval={approval} error={notice}>
+        <AskAnswer disabled={busy} onClick={() => void resume()} tone="proceed">
+          {busy ? "Resuming…" : "Resume"}
+        </AskAnswer>
+      </HarnessApprovalLostPanel>
+    );
+  }
   return (
-    <div className="thread-harness-approval">
-      {approval === undefined ? (
-        <OctantAlert tone="warning" role="status" action={resumeButton}>
-          <p>Octant restarted before this turn finished. Review any changes before continuing.</p>
-        </OctantAlert>
-      ) : lostInRestart ? (
-        <HarnessApprovalLostPanel approval={approval}>{resumeButton}</HarnessApprovalLostPanel>
-      ) : (
-        <HarnessApprovalPanel
-          approval={approval}
-          busy={busy}
-          onDecide={(decision, commandHosts) => void decide(decision, commandHosts)}
-        />
-      )}
-      {notice === undefined ? null : (
-        <OctantAlert className="native-harness-panel__error" tone="warning">
-          {notice}
-        </OctantAlert>
-      )}
-    </div>
+    <HarnessApprovalPanel
+      approval={approval}
+      busy={busy}
+      error={notice}
+      onDecide={(decision, commandHosts) => void decide(decision, commandHosts)}
+    />
   );
 }

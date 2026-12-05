@@ -229,17 +229,18 @@ the app can point a CLI at `octant mcp`.
   client renders no thread terminal. The host admits a start with a grant from
   a device the host's own person paired at Full, as from a window, and refuses
   every other device's (`not-local-window`) before any terminal starts.
-- **The approval card.** The Code thread column lists the host's Browser
-  approvals for that thread (mode `code`) and shows the first as an approval
-  card labelled **Browser request from a terminal**: it names the origin and the
-  thread and says a program in the thread's terminal asked, not the thread's
-  agent. In Code only a terminal grant asks through the host's Browser approval
+- **The approval card.** The Code thread lists the host's Browser approvals
+  for that thread (mode `code`) and shows the first as a Permission card in the
+  stack above its composer, labelled **Browser request from a terminal**: it
+  asks whether to let the terminal open the origin in the Browser, and says a
+  program in a terminal of the named thread asked, not the thread's agent. In Code only a terminal grant asks through the host's Browser approval
   service, because a managed Code turn asks through its own operation approval,
   so every Code entry there came from a terminal. If that ever changes, the
   approval view must carry who asked before this card may keep its wording. The
-  card offers **Approve once**, **Always allow** (the host's remembered origin,
-  the same one Work offers), and **Deny**; an answer the host no longer accepts
-  is reported as an ended request, never as a silent no-op.
+  card answers, in a dialog's order, **Deny** with an edge, **Always allow**
+  quiet (the host's remembered origin, the same one Work offers), and **Approve
+  once** last in the ink; an answer the host no longer accepts is reported as an
+  ended request, never as a silent no-op.
 
 ## Lifecycle
 

@@ -183,6 +183,7 @@ One setting says how much a thread's tool calls are guarded: Ask first, Accept e
 - A level is set globally, per Project or per thread; the narrowest wins, and every lowering is journaled with who, when, scope and old level.
 - In Work, Plan is the thread's own level and may be a default (maintainer decision, 2026-11-21).
 - Strict, inherited thread, Project, Settings, restores Octant's own asks and sandbox ([Providers run in their own sandbox](#providers-run-in-their-own-sandbox)).
+- The composer's mode menu lists the levels under an Approvals caption, each with what it does on one line, and Strict as a switch whose line says where the thread's value comes from, or that the other value takes over from the next message. The levels offered, their order and which are enabled, and Strict's on, off and inherit values are unchanged ([Thread view: Mode menu](thread-view.md#mode-menu)).
 - A live Codex turn under `fullAccessSandbox` is a maintainer check still owed.
 
 Not built yet:
@@ -2186,6 +2187,7 @@ Every launch Octant confines goes through one shared confinement port. A launch 
 
 - Outside Strict, providers run in their own sandbox ([Providers run in their own sandbox](#providers-run-in-their-own-sandbox)), the Project terminal runs unconfined ([Project terminals](#project-terminals)), and Windows follows [Windows below Full access](#windows-below-full-access).
 - macOS uses deny-default Seatbelt profiles; Linux uses Bubblewrap with all capabilities dropped, and Plan and Chat on Linux fail closed where the no-process-creation filter cannot load.
+- On Linux, a turn's revoke of a still-running confined launch kills the first process of its PID namespace as well as Bubblewrap, waits until the namespace has ended, and fails the turn's cleanup if it has not within 30 s; a launch that already exited is not waited for ([Sandbox](provider-confinement.md#sandbox-and-confinement-matrix)).
 - Path checks alone are never the boundary: confined reads verify the opened handle's identity.
 - Escape probes fail closed as a release gate, on macOS, Linux and the packaged Work confinement gate.
 - Strict is set apart from the level, inherited thread → Project → Settings. Under Strict, Claude's every native sandbox escape asks the person, Full access included, and bypasses reviewers and remembered answers.
@@ -2737,7 +2739,9 @@ Status: Built. Since: 2026-11-18. Detail: [Architecture: Extensions and skills](
 
 ### One-use credential cards
 
-A person can enter a token, or pick a linked 1Password field reference, in a conversation card for one fixed integration operation, without sending it to the model or saving a sign-in.
+A person can enter a token, or pick a linked 1Password field reference, in a card above the composer for one fixed integration operation, without sending it to the model or saving a sign-in.
+
+- The card is a Sign-in card in the stack of cards that ask above the Code thread's composer; once the host settles the request, one quiet line with its outcome stays at the end of the conversation (maintainer decision, 2026-12-03).
 
 - The host supplies purpose, destination and action; an agent picks no URL or command, and gets back no response content or raw error.
 - A request is consumed once; a token already sent cannot be recalled.
@@ -2747,13 +2751,14 @@ Not built yet:
 
 - Answering a card or approving a saved-command run from a paired device (maintainer decision, 2026-11-12): today only the owning local window can.
 
-Status: Partly built. Since: 2026-11-03. Detail: [Architecture: Security and authority](credentials.md#provider-keys-and-the-credential-broker).
+Status: Partly built. Since: 2026-11-03. Detail: [Architecture: Security and authority](credentials.md#provider-keys-and-the-credential-broker) and [Thread view: Credential requests](thread-view.md#credential-requests).
 
 ### Thread secrets
 
 An agent in a Code or Work thread can ask the person for a secret in a private card, kept as long as the person chooses (maintainer decisions, 2026-11-24).
 
 - The standalone `octant_request_secret` tool (always listed, never deferred) opens the card directly for logins, tokens, PINs, pairing codes, or `sudo` passwords instead of asking in chat or handing live testing off, defaulting `delivery` to `file` and `kind` to `token` (maintainer decision, 2026-12-04).
+- The card is a Sign-in card in the stack of cards that ask above the thread's composer; once answered, one line with its title and Saved securely or Declined stays at the end of the conversation until its turn ends (maintainer decision, 2026-12-03).
 - A value is entered only in the card: an agent cannot pass one, and one pasted in chat is ignored. Chat is refused.
 - Strict offers neither 24 hours nor Remember, and an account password never offers Remember.
 - A handle is used once by a registered consumer (Computer use on this Mac for `type-secret` into verified password fields, maintainer decisions 2026-11-24 and 2026-11-28; and `octant_browser` `type-secret` into verified inputs on desktop and headless pages, maintainer decision 2026-12-04), never by a command. `run-with-secret` on `octant_credential` runs under the thread's level, Shield and sandbox; Plan refuses it.
@@ -2900,15 +2905,17 @@ Status: Partly built. Detail: [DESIGN.md: Product character](../../DESIGN.md#pro
 
 ### The composer
 
-A composer's box holds only attach, the prompt, the microphone and send, on a start screen and under a thread alike. It is one line tall until the person types more and is the composer's one raised surface.
+A composer's box holds only attach, the prompt, the microphone and send, on a start screen and under a thread alike. It is one line tall until the person types more.
 
 - How the next message runs is one row under the box (model, mode, context ring). On a start screen the same row starts with where the thread runs (Project, branch, Environment, then "Create from…"), and the plan usage is one worded line above the box at its right (maintainer request, 2026-11-29). Full access alone keeps its words, in the warning ink.
 - The composer's `/`, `@` and `#` typeaheads float as menus 4px from the box (above it, or below it when the box stands in the upper half of the window) and never grow the box; the `/` menu names each group once as a label (maintainer request, 2026-11-29).
-- A card above the box is only for something the person must read or act on that stays until resolved, most severe first. What passes by itself is one quiet line that takes no layout room, so the transcript never jumps.
+- Everything the thread waits on the person to answer is a card in one stack above the composer, and no card or dialog is drawn inside the composer; the Agents tray, the steering notes and the restart notice stay in it (maintainer decision, 2026-12-03).
+- A notice above the box is only for something the person must read or act on that stays until resolved, most severe first. What passes by itself is one quiet line that takes no layout room, so the transcript never jumps.
 - One always-mounted polite status region describes the prompt; refusal and offer cards are alerts.
 - The thread's place, info and turn figures live in Environment and [Thread info](#thread-info), not in the composer.
 - Anything about steering, sending or the queue stands on the page above the box and above any notice card, never inside the box: each waiting message is a dashed bubble where it will be sent, with Send now, Edit and Remove under it, and the thread's waiting line and saved-session row stand above them (maintainer request, 2026-11-30).
-- The box is a calm rounded rectangle at the large radius (16px) at every height, not a pill, with a soft resting shadow; the row under it is regular weight in the meta ink (maintainer decision, 2026-11-28).
+- The box is a calm rounded rectangle at the large radius (16px) at every height, not a pill; the row under it is regular weight in the meta ink (maintainer decision, 2026-11-28).
+- The box rests flat, with the standard hairline and no shadow: a card that asks floats over it, and two lifted surfaces one on the other read as one (maintainer decision, 2026-12-04).
 
 Status: Built. Detail: [DESIGN.md: Composer row](../../DESIGN.md#composer-row) and [Thread view: Draft continuity and composer notices](thread-view.md#draft-continuity-and-composer-notices).
 
@@ -2919,7 +2926,7 @@ There is one runtime theme authority and one owned control layer. Feature code p
 - Feature stylesheets add no raw colour, radius, shadow or control recipe, and feature code composes controls only through the Octant adapters; repository checks hold both, ratcheting existing violations.
 - Removing an existing repaint is its own batch per pull request, with before and after screenshots, and the maintainer approves the visual change.
 - There is one interaction primitive backend, and the `--octant-*` roles stay the theme source.
-- Menus share one row recipe and a 360px maximum (maintainer request, 2026-11-16); desktop context and dropdown menus are native.
+- Menus share one row recipe and a 360px maximum (maintainer request, 2026-11-16); the composer's mode menu may be as wide as its composer, and draws its modes as one-line choice rows and Strict as a switch row. Desktop context and dropdown menus are native.
 - The spinner, keyboard hint and status dot are one adapter each, and list pages with several facts per row draw one shared table, each held by a contract test (maintainer requests, 2026-11-25).
 - Radio groups, listboxes, and comboboxes share one keyboard and roving-tabindex model through `OctantRadioGroup`, `OctantListbox`, and `OctantCombobox`, held by `ui:check`.
 - A visual check in CI fails a pull request that changes a key screen; the `design change` label passes it, and a person commits the new pictures; CI never pushes (maintainer request, 2026-11-18).
@@ -2961,13 +2968,16 @@ Status: Built. Detail: [Settings: Optional Settings details](settings.md#optiona
 
 Approval and confirmation dialogs default to the safe answer, and the host decides whether an action may proceed, never the card.
 
-- The safe action receives initial focus. Escape, Cancel and backdrop dismissal never change data. Destructive actions opt into the danger treatment.
+- In a dialog the safe action receives initial focus. Escape, Cancel and backdrop dismissal never change data. Destructive actions opt into the danger treatment.
 - An extension tool request names the plugin, its server and the tool, and offers only the choices the host says an approval covers (maintainer decision, 2026-11-12).
 - Native Code approvals are isolated host documents. Shared renderer components never grant Code authority, and Enter never implicitly grants access.
 - A provider approval card reads as a plain question: the ask, one line saying why the thread asks, derived from its mode, and the call it gates in a well when that call's start named what it runs, kept apart from the row's progress text (maintainer decision, 2026-11-28).
-- The cards above the composer (an approval, a question, a composer notice) are one family: a panel attached to the composer in the dense float material (slightly see-through under Glass with no ground behind the thread, where it is the composer's step of ink in the workspace colour at half strength; maintainer decision, 2026-11-29), as wide as the box, with a header tile whose glyph names the subject, the call in a quiet ink well that folds a long command after three lines behind Show all, and the answers as real buttons in one row at the trailing edge in a dialog's order, the way out first and the answer that proceeds last (Deny, Remember for this Project, Allow once). This replaces the answers from the leading edge with Deny as bare text (maintainer request, 2026-11-29).
+- Cards that ask (an approval, a question, a sign-in or token card, a proposal) are one family of floating panels in the Environment card's material: the float fill and frost, the 12px corner and the pop shadow whose ring is its only edge, in one stack 8px in from the composer's sides and 16px above it (maintainer decision, 2026-12-04). A head row names the kind (Permission, Question, Input, Sign-in, Proposal) with its glyph in the waiting colour and its place ("1 of 3") over a hairline; then what is asked about; then one foot, where it applies at its start and the answers at its end (maintainer decision, 2026-12-03). A composer notice is not an ask and keeps its own look beside the stack.
+- Answers are one set of buttons wherever an ask is answered, rows that answer in place included: the way out in outline, the answer that proceeds in solid ink, a further choice as a ghost between them, 28px tall, the first two at least 72px wide, never in the accent (maintainer decision, 2026-12-03). The order is a dialog's: Deny, Remember for this Project, Allow once. A card never takes focus when it appears.
+- Choices made while building, not yet reviewed by the maintainer: Remember for this Project stands between Deny and Allow once, where the drawing put it first, so the answer that proceeds stays last; a card's root is a group, and a question card keeps its section or form; Google Workspace's own answers stand declining first, its standing answers quiet and allowing once last; Canvas export draws the family's parts on its own dialog without the floating material; a paged question reads "Question 2 of 3"; an option's description takes its row's ink when lit; a worker's request is answered in the card above the coordinator's composer or in its transcript's rows.
+- Proposed, not built: no key answers a card, so a question card would lose its number keys. The maintainer has not confirmed it, so the question card keeps them (1 to 9 choose an option and never send), and Enter never grants access.
 
-Status: Built. Detail: [DESIGN.md: Dialogs and sheets](../../DESIGN.md#dialogs-and-sheets), [OctantConfirmDialog](../../DESIGN.md#octantconfirmdialog), [OctantApprovalCard](../../DESIGN.md#octantapprovalcard), [Cards above the composer](../../DESIGN.md#cards-above-the-composer), [Settings: Permissions](settings.md#permissions) and [Thread view: Native Code approvals](thread-view.md#native-code-approvals).
+Status: Built. Detail: [DESIGN.md: Dialogs and sheets](../../DESIGN.md#dialogs-and-sheets), [OctantConfirmDialog](../../DESIGN.md#octantconfirmdialog), [OctantApprovalCard](../../DESIGN.md#octantapprovalcard), [Cards above the composer](../../DESIGN.md#cards-above-the-composer), [Approvals: Pending requests and turn decisions](approvals.md#pending-requests-and-turn-decisions), [Settings: Permissions](settings.md#permissions) and [Thread view: Native Code approvals](thread-view.md#native-code-approvals).
 
 ### Accessibility baseline
 

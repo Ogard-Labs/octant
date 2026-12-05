@@ -58,7 +58,7 @@ describe("provider approval prompt", () => {
     expect(well.compareDocumentPosition(answers[0] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("sets its answers as a dialog does: every one a real button, the one that proceeds last and filled", () => {
+  it("sets its answers as a dialog does: the way out with an edge first, the quiet choice next, the one that proceeds last in the ink", () => {
     render(
       <ProviderApprovalPrompt
         onAnswer={vi.fn()}
@@ -72,10 +72,13 @@ describe("provider approval prompt", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Deny", "secondary"],
-      ["Remember for this Project", "secondary"],
-      ["Allow once", "default"],
+      ["Deny", "outline"],
+      ["Remember for this Project", "ghost"],
+      ["Allow once", "solid"],
     ]);
+    // Every answer is a full button, never the compact tag size, and none is
+    // in the accent.
+    for (const answer of answers) expect(answer).toHaveAttribute("data-size", "default");
   });
 
   it("folds a command longer than its well behind Show all, and shows it whole on request", async () => {

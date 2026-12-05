@@ -1611,7 +1611,7 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    const card = await screen.findByRole("article", { name: "Follow-up proposal" });
+    const card = await screen.findByRole("group", { name: "Follow-up proposal" });
     expect(card).toHaveTextContent("Check for the reply");
     expect(card).not.toHaveTextContent("asks before it changes anything");
     expect(automation.decideProposal).not.toHaveBeenCalled();

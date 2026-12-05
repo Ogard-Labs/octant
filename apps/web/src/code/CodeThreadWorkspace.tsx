@@ -23,9 +23,13 @@ import { useContinuationInputPolicy } from "../continuity/useContinuationInputPo
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
-import { ActiveThreadSecrets, ThreadSecrets } from "../credentials/threadSecretSurfaces";
+import {
+  ActiveThreadSecrets,
+  ThreadSecretResults,
+  ThreadSecrets,
+} from "../credentials/threadSecretSurfaces";
 import { CommandCredentialRequests } from "../credentials/CommandCredentialRequests";
-import { CredentialRequests } from "../credentials/CredentialRequests";
+import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
@@ -2405,7 +2409,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   <>
                     {pendingMessage}
                     {firstUserMessage === undefined ? launchProgress : null}
-                    <CredentialRequests
+                    <CredentialRequestResults
                       key={String(props.threadId)}
                       threadId={String(props.threadId)}
                       serverUrl={props.serverUrl}
@@ -2420,7 +2424,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         readOnly={readOnly}
                       />
                     ) : null}
-                    <ThreadSecrets
+                    <ThreadSecretResults
                       key={`secrets-${String(props.threadId)}`}
                       threadId={String(props.threadId)}
                       serverUrl={props.serverUrl}
@@ -3183,74 +3187,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               threadId={decodeBrowserThreadId(String(thread.id))}
             />
           )}
-          {readOnly || props.controller.providerRequests.length === 0 ? null : (
-            <PendingRequests>
-              {props.controller.providerRequests.map((request) =>
-                request.kind === "approval" ? (
-                  <ProviderApprovalPrompt
-                    key={String(request.approvalId)}
-                    onAnswer={(decision) =>
-                      void props.controller.answerProviderRequest({
-                        kind: "approval",
-                        approvalId: request.approvalId,
-                        decision,
-                      })
-                    }
-                    {...(request.canRememberForProject === true
-                      ? {
-                          onRememberForProject: () =>
-                            void props.controller.answerProviderRequest({
-                              kind: "approval",
-                              approvalId: request.approvalId,
-                              decision: "approved",
-                              rememberForProject: true,
-                            }),
-                        }
-                      : {})}
-                    summary={request.summary}
-                    {...(request.levelChange === undefined
-                      ? {}
-                      : { levelChange: request.levelChange })}
-                    reason={approvalReason(permissionModeOf(thread))}
-                    {...gatedCall(
-                      approvalCallPreview(props.controller.turnActivity, request.toolCallId),
-                      approvalCallKind(props.controller.turnActivity, request.toolCallId),
-                    )}
-                  />
-                ) : (
-                  <ProviderQuestionCard
-                    key={request.requestId}
-                    className="code-thread-workspace__provider-request"
-                    draftIdentity={{
-                      scope: `code:${String(thread.id)}`,
-                      requestId: request.requestId,
-                    }}
-                    questionnaire={request.questionnaire}
-                    // A refused answer keeps a questionnaire's draft on screen.
-                    onAnswer={(response) =>
-                      props.controller.answerProviderRequest({
-                        kind: "input",
-                        requestId: request.requestId,
-                        response,
-                        ...(request.secret === true ? { secret: true } : {}),
-                      })
-                    }
-                    options={request.options.map((label) => ({ label }))}
-                    prompt={request.prompt}
-                    secret={request.secret === true}
-                  />
-                ),
-              )}
-            </PendingRequests>
-          )}
-          {props.browserAutomationClient === undefined ? null : (
-            <TerminalBrowserApprovalPrompt
-              className="thread-column"
-              client={props.browserAutomationClient}
-              threadId={String(thread.id)}
-              threadTitle={thread.title}
-            />
-          )}
+          <ThreadVideoClips
+            className="thread-column"
+            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+            threadKind="code-thread"
+          />
+          {/* A server's sign-in is a notice beside the stack, not a card in it:
+              nothing waits on the answer, and dismissing it asks the host
+              nothing. */}
           <McpSignInNotice
             className="thread-column"
             client={readOnly || serverCheckout ? undefined : props.extensionClient}
@@ -3262,25 +3206,113 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             threadId={String(props.threadId)}
             turnActive={busy}
           />
-          <ExtensionToolApprovalPrompt
-            className="thread-column"
-            client={readOnly ? undefined : props.extensionClient}
-            threadId={String(props.threadId)}
-            turnActive={busy}
-          />
-          <RoutineProposalPrompt
-            className="thread-column"
-            client={props.automationClient}
-            threadId={String(props.threadId)}
-            turnActive={busy}
-          />
-          <ProjectMemoryProposalPrompt
-            className="thread-column"
-            client={props.memoryProposalClient}
-            threadId={String(props.threadId)}
-            turnActive={busy}
-          />
-          {props.coordinatorProposals}
+          {/* Every card that asks stands in the one stack above the composer, in
+              one order: the provider's own asks, then the tool, sign-in and
+              proposal cards. It draws nothing while nothing asks. */}
+          <PendingRequests>
+            {readOnly
+              ? null
+              : props.controller.providerRequests.map((request) =>
+                  request.kind === "approval" ? (
+                    <ProviderApprovalPrompt
+                      key={String(request.approvalId)}
+                      onAnswer={(decision) =>
+                        void props.controller.answerProviderRequest({
+                          kind: "approval",
+                          approvalId: request.approvalId,
+                          decision,
+                        })
+                      }
+                      {...(request.canRememberForProject === true
+                        ? {
+                            onRememberForProject: () =>
+                              void props.controller.answerProviderRequest({
+                                kind: "approval",
+                                approvalId: request.approvalId,
+                                decision: "approved",
+                                rememberForProject: true,
+                              }),
+                          }
+                        : {})}
+                      summary={request.summary}
+                      {...(request.levelChange === undefined
+                        ? {}
+                        : { levelChange: request.levelChange })}
+                      reason={approvalReason(permissionModeOf(thread))}
+                      {...gatedCall(
+                        approvalCallPreview(props.controller.turnActivity, request.toolCallId),
+                        approvalCallKind(props.controller.turnActivity, request.toolCallId),
+                      )}
+                    />
+                  ) : (
+                    <ProviderQuestionCard
+                      key={request.requestId}
+                      className="code-thread-workspace__provider-request"
+                      draftIdentity={{
+                        scope: `code:${String(thread.id)}`,
+                        requestId: request.requestId,
+                      }}
+                      questionnaire={request.questionnaire}
+                      // A refused answer keeps a questionnaire's draft on screen.
+                      onAnswer={(response) =>
+                        props.controller.answerProviderRequest({
+                          kind: "input",
+                          requestId: request.requestId,
+                          response,
+                          ...(request.secret === true ? { secret: true } : {}),
+                        })
+                      }
+                      options={request.options.map((label) => ({ label }))}
+                      prompt={request.prompt}
+                      secret={request.secret === true}
+                    />
+                  ),
+                )}
+            {props.browserAutomationClient === undefined ? null : (
+              <TerminalBrowserApprovalPrompt
+                client={props.browserAutomationClient}
+                threadId={String(thread.id)}
+                threadTitle={thread.title}
+              />
+            )}
+            <ThreadSecrets
+              key={`secrets-${String(props.threadId)}`}
+              threadId={String(props.threadId)}
+              serverUrl={props.serverUrl}
+              windowCapability={props.windowCapability}
+              paired={props.pairedThreadSecrets}
+            />
+            <CredentialRequests
+              key={`credentials-${String(props.threadId)}`}
+              threadId={String(props.threadId)}
+              serverUrl={props.serverUrl}
+              windowCapability={props.windowCapability}
+            />
+            <ExtensionToolApprovalPrompt
+              client={readOnly ? undefined : props.extensionClient}
+              threadId={String(props.threadId)}
+              turnActive={busy}
+            />
+            <RoutineProposalPrompt
+              client={props.automationClient}
+              threadId={String(props.threadId)}
+              turnActive={busy}
+            />
+            <ProjectMemoryProposalPrompt
+              client={props.memoryProposalClient}
+              threadId={String(props.threadId)}
+              turnActive={busy}
+            />
+            {props.coordinatorProposals}
+            <ServiceOfferPrompt
+              client={props.serviceOfferClient}
+              keptIn="project"
+              profiles={props.imageGenerationProfiles ?? []}
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+              threadKind="code-thread"
+              turnActive={busy}
+            />
+          </PendingRequests>
           {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
             <TeachRepoDialog
               client={repoLesson}
@@ -3290,20 +3322,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
-          <ServiceOfferPrompt
-            className="thread-column"
-            client={props.serviceOfferClient}
-            keptIn="project"
-            profiles={props.imageGenerationProfiles ?? []}
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="code-thread"
-            turnActive={busy}
-          />
-          <ThreadVideoClips
-            className="thread-column"
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="code-thread"
-          />
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}

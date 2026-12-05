@@ -860,27 +860,34 @@
   mask-image: linear-gradient(to bottom, var(--oct-fg) 70%, transparent);
 }
 
-.composer-child-requests {
+/* A child's request in the stack above the composer. The stack scrolls and
+   spaces its cards, so this only groups the card with what stands over it. */
+.child-requests {
   display: grid;
   gap: var(--oct-space-2);
-  max-height: 40vh;
-  min-height: min(12rem, 40vh);
-  flex-shrink: 0;
-  overflow: auto;
   min-width: 0;
-  padding: var(--oct-space-2);
   overflow-wrap: anywhere;
 }
 
-.composer-child-requests p {
-  margin: 0;
+/* Which child asks, with the way to it at the line's end. */
+.child-requests__asker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  min-width: 0;
 }
-.composer-child-requests__choices {
+
+/* Over a question card the lines start where the card's words do. */
+.child-requests > :is(.child-requests__asker, .oct-meta) {
+  padding-inline: var(--oct-space-4);
+}
+.child-requests__choices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
 }
-.composer-child-requests__question {
+.child-requests__question {
   margin: 0;
   padding: 0;
   border: 0;
