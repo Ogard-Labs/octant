@@ -753,6 +753,11 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
+      // The search results come in a chunk of their own, which can arrive
+      // after the rest of the window: the scene then found no row to hover
+      // and never settled, in light on one run and dark on the next (2026-12-05).
+      if (window.search === true)
+        await drawn(".sidebar-search-results__list > .sidebar-search-result:nth-child(2)")();
       if (window.reader === true || window.panelHidden === true) return;
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment"))
