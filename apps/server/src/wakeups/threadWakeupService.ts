@@ -23,6 +23,7 @@ import {
   decodeThreadWakeupChanged,
   decodeThreadWakeupId,
   EventId,
+  MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
   THREAD_RETENTION_EVENT_NAMES,
   THREAD_WAKEUP_AGGREGATE,
   THREAD_WAKEUP_CHANGED,
@@ -72,6 +73,8 @@ export interface ThreadWakeupModePort {
   readonly startTurn: (
     threadId: string,
     prompt: string,
+    submissionId?: string,
+    current?: () => boolean,
   ) => Promise<
     | { readonly status: "started"; readonly turnId: string }
     | { readonly status: "busy" }
@@ -90,7 +93,44 @@ export interface ThreadWakeupHolder {
   service: ThreadWakeupService | undefined;
 }
 
+export type PullRequestMergeObservation =
+  | {
+      readonly status: "open" | "closed";
+      readonly pullRequestId: string;
+      readonly bindingKey: string;
+    }
+  | {
+      readonly status: "merged";
+      readonly pullRequestId: string;
+      readonly bindingKey: string;
+      readonly baseBranch: string;
+      readonly mergeCommit: string;
+    }
+  | { readonly status: "unavailable" | "refused"; readonly reason: string };
+
+interface MergeRequest {
+  readonly mode: ThreadWakeupMode;
+  readonly threadId: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly baseBranch?: string;
+  readonly prompt: string;
+  readonly signal?: AbortSignal;
+  readonly current?: () => boolean;
+}
+
 export interface ThreadWakeupServiceOptions {
+  readonly readPullRequest?: (
+    mode: ThreadWakeupMode,
+    threadId: string,
+    repository: string,
+    number: number,
+  ) => Promise<PullRequestMergeObservation>;
+  readonly bindingCurrent?: (
+    mode: ThreadWakeupMode,
+    threadId: string,
+    bindingKey: string,
+  ) => boolean;
   readonly journal: Pick<Journal, "append" | "replayAggregateType">;
   readonly clock: () => Date;
   readonly uuid: () => string;
@@ -126,6 +166,7 @@ export interface ThreadWakeupLimits {
 /** `setTimeout` clamps a delay above 2^31-1 ms to one; a later time is armed in chunks. */
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const BUSY_RETRY_MS = 15_000;
+const MERGE_CHECK_MS = 60_000;
 const REPLAY_PAGE = 1_000;
 
 /**
@@ -151,6 +192,7 @@ export class ThreadWakeupService {
   readonly #options: ThreadWakeupServiceOptions;
   readonly #held = new Map<string, Held>();
   readonly #hostStartedAt: Date;
+  #lifetime: symbol | undefined;
 
   constructor(options: ThreadWakeupServiceOptions) {
     this.#options = options;
@@ -163,6 +205,8 @@ export class ThreadWakeupService {
    * missed here, before anything could fire it.
    */
   start(): void {
+    if (this.#lifetime !== undefined) return;
+    this.#lifetime = Symbol();
     let afterSequence = 0;
     for (;;) {
       const page = this.#options.journal.replayAggregateType({
@@ -192,6 +236,7 @@ export class ThreadWakeupService {
   }
 
   stop(): void {
+    this.#lifetime = undefined;
     for (const held of this.#held.values()) this.#clearTimer(held);
     this.#held.clear();
   }
@@ -200,7 +245,12 @@ export class ThreadWakeupService {
   forSession(mode: ThreadWakeupMode, threadId: string): ProviderWakeupSchedule {
     return {
       schedule: async (request) => this.#schedule(mode, threadId, request),
-      list: async () => this.list(mode, threadId).map(providerWakeup),
+      list: async () =>
+        this.list(mode, threadId).flatMap((wakeup) =>
+          wakeup.schedule.kind === "pull-request-merged"
+            ? []
+            : [providerWakeup(wakeup, wakeup.schedule)],
+        ),
       cancel: async (id) => {
         const held = this.#heldFor(mode, threadId, id);
         if (held === undefined) {
@@ -321,6 +371,109 @@ export class ThreadWakeupService {
     }
   }
 
+  /** An explicit assignment against this Project's repository, independent of the thread which owns the PR. */
+  async schedulePullRequestMerge(
+    request: MergeRequest,
+  ): Promise<
+    | { readonly status: "scheduled"; readonly wakeup: ThreadWakeup }
+    | { readonly status: "refused"; readonly reason: string }
+  > {
+    const { mode, threadId, repository, number, baseBranch } = request;
+    const prompt = request.prompt.trim();
+    const unavailable = {
+      status: "refused",
+      reason: "This thread can no longer arm this pull-request watch.",
+    } as const;
+    const lifetime = this.#lifetime;
+    const current = () =>
+      lifetime !== undefined &&
+      this.#lifetime === lifetime &&
+      !request.signal?.aborted &&
+      request.current?.() !== false &&
+      this.#portFor(mode).threadOpen(threadId);
+    if (!current()) return unavailable;
+    if (!prompt || prompt.length > MAX_THREAD_WAKEUP_PROMPT_CHARACTERS) {
+      return {
+        status: "refused",
+        reason: "Give the merge watch a follow-up of up to 4,096 characters.",
+      };
+    }
+    const observed = await this.#readPullRequest(mode, threadId, repository, number);
+    if (!current()) return unavailable;
+    if ("reason" in observed) {
+      return { status: "refused", reason: observed.reason };
+    }
+    if (observed.status === "closed")
+      return { status: "refused", reason: "The pull request closed without merging." };
+    if (!this.#options.bindingCurrent?.(mode, threadId, observed.bindingKey)) return unavailable;
+    if (
+      observed.status === "merged" &&
+      baseBranch !== undefined &&
+      baseBranch !== observed.baseBranch
+    ) {
+      return { status: "refused", reason: "The pull request merged into another branch." };
+    }
+    const waiting = this.#waitingIn(mode, threadId);
+    const existing = waiting.find(
+      ({ wakeup }) =>
+        wakeup.schedule.kind === "pull-request-merged" &&
+        wakeup.schedule.pullRequestId === observed.pullRequestId &&
+        wakeup.schedule.bindingKey === observed.bindingKey &&
+        wakeup.schedule.baseBranch === baseBranch &&
+        wakeup.prompt === prompt,
+    );
+    if (existing) return { status: "scheduled", wakeup: existing.wakeup };
+    const admitted = admitThreadWakeup({
+      waitingCount: waiting.length,
+      waitingLimit: this.#limits().waitingPerThread,
+    });
+    if (admitted.status === "refused") return admitted;
+    const now = this.#options.clock();
+    const wakeup: ThreadWakeup = {
+      id: decodeThreadWakeupId(this.#options.uuid()),
+      mode,
+      threadId,
+      providerToolName: mode === "code" ? "octant_pull_request" : "octant_routines",
+      prompt,
+      schedule: {
+        kind: "pull-request-merged",
+        repository,
+        number,
+        pullRequestId: observed.pullRequestId,
+        bindingKey: observed.bindingKey,
+        ...(baseBranch === undefined ? {} : { baseBranch }),
+      },
+      humanSchedule:
+        `When ${repository}#${number} merges${baseBranch === undefined ? "" : ` into ${baseBranch}`}`.slice(
+          0,
+          256,
+        ),
+      createdAt: decodeTimestamp(now.toISOString()),
+      nextFireAt: decodeTimestamp(
+        new Date(now.getTime() + (observed.status === "merged" ? 0 : MERGE_CHECK_MS)).toISOString(),
+      ),
+      status: "pending",
+    };
+    if (!this.#record(wakeup))
+      return { status: "refused", reason: "Octant could not record the merge watch." };
+    return { status: "scheduled", wakeup };
+  }
+
+  async #readPullRequest(
+    mode: ThreadWakeupMode,
+    threadId: string,
+    repository: string,
+    number: number,
+  ): Promise<PullRequestMergeObservation> {
+    if (!this.#options.readPullRequest)
+      return { status: "refused", reason: "Pull-request watches are unavailable on this host." };
+    try {
+      return await this.#options.readPullRequest(mode, threadId, repository, number);
+    } catch {
+      return { status: "unavailable", reason: "The host could not check the pull request." };
+    }
+  }
+
   async #schedule(
     mode: ThreadWakeupMode,
     threadId: string,
@@ -366,20 +519,24 @@ export class ThreadWakeupService {
         : { expiresAt: decodeTimestamp(planned.expiresAt.toISOString()) }),
       status: "pending",
     };
-    const held: Held = { wakeup, version: 0, timer: undefined, firing: false };
-    if (!this.#append(held, wakeup, "scheduled")) {
+    if (!this.#record(wakeup))
       return { status: "refused", reason: "Octant could not record the wake-up." };
-    }
-    this.#held.set(String(wakeup.id), held);
-    this.#arm(held);
     return {
       status: "scheduled",
-      wakeup: providerWakeup(held.wakeup),
+      wakeup: providerWakeup(wakeup, schedule),
       ...(planned.clampedDelaySeconds === undefined
         ? {}
         : { clampedDelaySeconds: planned.clampedDelaySeconds }),
       ...(planned.wasClamped === undefined ? {} : { wasClamped: planned.wasClamped }),
     };
+  }
+
+  #record(wakeup: ThreadWakeup): boolean {
+    const held: Held = { wakeup, version: 0, timer: undefined, firing: false };
+    if (!this.#append(held, wakeup, "scheduled")) return false;
+    this.#held.set(String(wakeup.id), held);
+    this.#arm(held);
+    return true;
   }
 
   #fold(event: EventEnvelope): void {
@@ -409,27 +566,21 @@ export class ThreadWakeupService {
     const at = Date.parse(held.wakeup.nextFireAt);
     const now = this.#options.clock().getTime();
     if (at <= now) {
-      queueMicrotask(() => void this.#evaluate(String(held.wakeup.id)));
+      queueMicrotask(() => void this.#evaluate(held));
       return;
     }
     const schedule =
       this.#options.schedule ??
       ((when: number, fire: () => void) => setTimeout(fire, Math.max(0, when - Date.now())));
-    held.timer = schedule(
-      Math.min(at, now + MAX_TIMER_DELAY_MS),
-      () => void this.#evaluate(String(held.wakeup.id)),
-    );
+    held.timer = schedule(Math.min(at, now + MAX_TIMER_DELAY_MS), () => void this.#evaluate(held));
   }
 
-  #armRetry(held: Held): void {
+  #armRetry(held: Held, delay = this.#options.busyRetryMs ?? BUSY_RETRY_MS): void {
     this.#clearTimer(held);
     const schedule =
       this.#options.schedule ??
       ((when: number, fire: () => void) => setTimeout(fire, Math.max(0, when - Date.now())));
-    held.timer = schedule(
-      this.#options.clock().getTime() + (this.#options.busyRetryMs ?? BUSY_RETRY_MS),
-      () => void this.#evaluate(String(held.wakeup.id)),
-    );
+    held.timer = schedule(this.#options.clock().getTime() + delay, () => void this.#evaluate(held));
   }
 
   #clearTimer(held: Held): void {
@@ -441,10 +592,13 @@ export class ThreadWakeupService {
     held.timer = undefined;
   }
 
-  async #evaluate(key: string): Promise<void> {
-    const held = this.#held.get(key);
-    if (held === undefined || held.wakeup.status !== "pending") return;
+  async #evaluate(held: Held): Promise<void> {
+    if (this.#held.get(String(held.wakeup.id)) !== held || held.wakeup.status !== "pending") return;
     held.timer = undefined;
+    if (held.wakeup.schedule.kind === "pull-request-merged") {
+      await this.#checkMerge(held, held.wakeup.schedule);
+      return;
+    }
     if (!held.firing) {
       const due = threadWakeupDue({
         nextFireAt: new Date(held.wakeup.nextFireAt),
@@ -467,8 +621,81 @@ export class ThreadWakeupService {
     if (outcome === "busy") this.#armRetry(held);
   }
 
+  async #checkMerge(
+    held: Held,
+    target: Extract<ThreadWakeup["schedule"], { kind: "pull-request-merged" }>,
+  ): Promise<void> {
+    const { mode, threadId, id } = held.wakeup;
+    if (!this.#portFor(mode).threadOpen(threadId)) {
+      this.#end(held, "thread-closed", undefined);
+      return;
+    }
+    const stillHeld = () => this.#held.get(String(id)) === held && waiting(held.wakeup);
+    const bindingCurrent = () =>
+      this.#options.bindingCurrent?.(mode, threadId, target.bindingKey) === true;
+    if (!bindingCurrent()) {
+      this.#end(
+        held,
+        "refused",
+        "The thread no longer has access to this pull request in its original Project and checkout.",
+      );
+      return;
+    }
+    const observation = await this.#readPullRequest(
+      mode,
+      threadId,
+      target.repository,
+      target.number,
+    );
+    if (!stillHeld()) return;
+    if ("reason" in observation) {
+      if (observation.status === "unavailable") this.#armRetry(held, MERGE_CHECK_MS);
+      else this.#end(held, "refused", observation.reason);
+      return;
+    }
+    if (
+      observation.pullRequestId !== target.pullRequestId ||
+      observation.bindingKey !== target.bindingKey ||
+      !bindingCurrent()
+    ) {
+      this.#end(held, "refused", "The pull request or the thread’s Project binding changed.");
+      return;
+    }
+    if (observation.status === "open") {
+      this.#armRetry(held, MERGE_CHECK_MS);
+      return;
+    }
+    if (
+      observation.status !== "merged" ||
+      (target.baseBranch !== undefined && target.baseBranch !== observation.baseBranch)
+    ) {
+      this.#end(
+        held,
+        "refused",
+        observation.status === "closed"
+          ? "The pull request closed without merging."
+          : "The pull request merged into another branch.",
+      );
+      return;
+    }
+    const evidence = `${target.repository}#${target.number} merged at commit ${observation.mergeCommit}.`;
+    const lifetime = this.#lifetime;
+    // Work accepts a turn before its provider finishes starting. Its fired receipt
+    // consumes the watch, but the same host, thread and binding must still authorize launch.
+    const current = () =>
+      this.#lifetime === lifetime &&
+      (stillHeld() || held.wakeup.endedReason === "fired") &&
+      bindingCurrent() &&
+      this.#portFor(mode).threadOpen(threadId);
+    if ((await this.#startTurn(held, { evidence, current })) === "busy" && stillHeld())
+      this.#armRetry(held);
+  }
+
   /** Starts the wake-up's turn and journals what came of it. */
-  async #startTurn(held: Held): Promise<"started" | "busy" | "ended"> {
+  async #startTurn(
+    held: Held,
+    merge?: { readonly evidence: string; readonly current: () => boolean },
+  ): Promise<"started" | "busy" | "ended"> {
     const port = this.#portFor(held.wakeup.mode);
     if (!port.threadOpen(held.wakeup.threadId)) {
       this.#end(held, "thread-closed", undefined);
@@ -495,10 +722,16 @@ export class ThreadWakeupService {
     }
     let result: Awaited<ReturnType<ThreadWakeupModePort["startTurn"]>>;
     try {
-      result = await port.startTurn(
-        held.wakeup.threadId,
-        threadWakeupTurnPrompt(held.wakeup.prompt),
-      );
+      const prompt = threadWakeupTurnPrompt(held.wakeup.prompt);
+      result =
+        merge === undefined
+          ? await port.startTurn(held.wakeup.threadId, prompt)
+          : await port.startTurn(
+              held.wakeup.threadId,
+              `${merge.evidence}\n\n${prompt}`,
+              String(held.wakeup.id),
+              merge.current,
+            );
     } catch (error) {
       result = {
         status: "refused",
@@ -546,7 +779,11 @@ export class ThreadWakeupService {
       return "started";
     }
     const recurring = held.wakeup.schedule.kind === "cron" && held.wakeup.schedule.recurring;
-    this.#end(held, recurring ? "expired" : "fired", undefined, undefined, fired);
+    if (
+      !this.#end(held, recurring ? "expired" : "fired", merge?.evidence, undefined, fired) &&
+      merge !== undefined
+    )
+      return "busy";
     return "started";
   }
 
@@ -627,10 +864,13 @@ export class ThreadWakeupService {
   }
 }
 
-function providerWakeup(wakeup: ThreadWakeup): ProviderWakeup {
+function providerWakeup(
+  wakeup: ThreadWakeup,
+  schedule: ProviderWakeup["schedule"],
+): ProviderWakeup {
   return {
     id: String(wakeup.id),
-    schedule: wakeup.schedule,
+    schedule,
     prompt: wakeup.prompt,
     humanSchedule: wakeup.humanSchedule,
     nextFireAt: wakeup.nextFireAt,

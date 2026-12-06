@@ -577,6 +577,51 @@ export class GhPullRequestSwitchPort {
     };
   }
 
+  /** Only forge identity and merge facts cross into a scheduled continuation. */
+  async readPullRequestMerge(request: GhPullRequestSwitchRequest, signal: AbortSignal) {
+    const repository = `${request.owner}/${request.name}`;
+    const unavailable = { status: "unavailable" } as const;
+    if (!validRepository(repository) || !validNumber(request.number)) return unavailable;
+    const view = await this.#run(
+      [
+        "pr",
+        "view",
+        String(request.number),
+        "--repo",
+        `github.com/${repository}`,
+        "--json",
+        "number,url,id,state,baseRefName,mergeCommit",
+      ],
+      signal,
+    );
+    if (view?.exitCode !== 0) return unavailable;
+    const pr = parseJson(view.stdout);
+    if (
+      !isRecord(pr) ||
+      pr.number !== request.number ||
+      typeof pr.url !== "string" ||
+      pr.url.toLowerCase() !==
+        `https://github.com/${repository.toLowerCase()}/pull/${request.number}` ||
+      typeof pr.id !== "string" ||
+      !/^[A-Za-z0-9+/=_-]{1,128}$/.test(pr.id) ||
+      typeof pr.baseRefName !== "string" ||
+      pr.baseRefName.length === 0 ||
+      pr.baseRefName.length > 255
+    )
+      return unavailable;
+    const status = normalizeState(pr.state);
+    const identity = { pullRequestId: pr.id, baseBranch: pr.baseRefName };
+    if (status === "open" || status === "closed") return { status, ...identity };
+    if (
+      status !== "merged" ||
+      !isRecord(pr.mergeCommit) ||
+      typeof pr.mergeCommit.oid !== "string" ||
+      !/^[0-9a-f]{40}$/i.test(pr.mergeCommit.oid)
+    )
+      return unavailable;
+    return { status, ...identity, mergeCommit: pr.mergeCommit.oid };
+  }
+
   /**
    * Closed-set read for a coordinator's done-when condition: only merge state
    * and (when requested) required checks status, never PR titles, comments, or

@@ -28,6 +28,7 @@ import {
   type PullRequestWatchUntil,
 } from "./pullRequestExtendedPort";
 import type { PullRequestLinkRecorder, PullRequestLinkReader } from "./pullRequestLinkService";
+import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
 import type { PullRequestWatchOutcome } from "./pullRequestWatchPort";
 
 const decodeOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
@@ -87,6 +88,10 @@ export interface PullRequestExtendedServiceDeps {
     target: { readonly owner: string; readonly repository: string; readonly number: number },
   ) => Promise<boolean>;
   readonly guides: () => PullRequestGuideService | undefined;
+  readonly mergeWatch?: {
+    readonly resolveRepository: PullRequestExtendedServiceDeps["resolveRepository"];
+    readonly schedule: SchedulePullRequestMerge;
+  };
   readonly watchPullRequest?: (input: {
     readonly windowId: WindowId;
     readonly threadId: CodeThreadId;
@@ -132,6 +137,7 @@ export function createPullRequestExtendedPort(
   const resolveTarget = async (
     thread: CodeThread,
     explicitNumber: number | undefined,
+    resolveRepository = deps.resolveRepository,
   ): Promise<
     | {
         readonly owner: string;
@@ -141,7 +147,7 @@ export function createPullRequestExtendedPort(
       }
     | { readonly error: string; readonly message: string }
   > => {
-    const repo = await deps.resolveRepository(thread);
+    const repo = await resolveRepository(thread);
     if (repo === undefined) {
       return {
         error: "pull-request-repository-unavailable",
@@ -1146,6 +1152,37 @@ export function createPullRequestExtendedPort(
             if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
             const thread = deps.readThread(input.threadId);
             if (thread === undefined) return fail("thread-not-found");
+            if (input.prompt !== undefined) {
+              if (input.until !== "merged" || deps.mergeWatch === undefined) {
+                return fail("pull-request-merge-follow-up-unavailable");
+              }
+              const target = await resolveTarget(
+                thread,
+                input.number,
+                deps.mergeWatch.resolveRepository,
+              );
+              if ("error" in target) return fail(target.error, target.message);
+              const repository = `${target.owner}/${target.name}`;
+              const outcome = await deps.mergeWatch.schedule({
+                mode: "code",
+                threadId: String(thread.id),
+                repository,
+                number: target.number,
+                prompt: input.prompt,
+                ...(input.current === undefined ? {} : { current: input.current }),
+                ...(input.base === undefined ? {} : { baseBranch: input.base }),
+                ...(signal === undefined ? {} : { signal }),
+              });
+              return outcome.status === "scheduled"
+                ? ok({
+                    status: "watching",
+                    repository,
+                    number: target.number,
+                    untilMode: "merged",
+                    wakeupId: outcome.wakeup.id,
+                  })
+                : fail("pull-request-merge-follow-up-refused", outcome.reason);
+            }
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
             if (input.number !== undefined) {
               const target = await resolveTarget(thread, input.number);

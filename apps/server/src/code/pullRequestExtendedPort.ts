@@ -150,6 +150,9 @@ export interface CodePullRequestExtendedPort {
       readonly threadId: CodeThreadId;
       readonly number?: number;
       readonly until?: PullRequestWatchUntil;
+      readonly current?: () => boolean;
+      readonly prompt?: string;
+      readonly base?: string;
     },
     signal?: AbortSignal,
   ) => Promise<PullRequestExtendedOutcome>;

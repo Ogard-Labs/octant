@@ -239,6 +239,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
   const routines = (
     turn: {
       readonly hostStarted?: boolean;
+      readonly scheduleMerge?: Parameters<typeof createRoutineTools>[0]["scheduleMerge"];
       readonly posture?: ProviderExecutionPolicy;
       readonly routineRun?: AutomationRunReference;
     } = {},
@@ -248,6 +249,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       thread: { id: THREAD, mode, projectId: PROJECT },
       ...(turn.posture === undefined ? {} : { readPosture: () => turn.posture }),
       isAutomationOrigin: turn.hostStarted ?? false,
+      ...(turn.scheduleMerge === undefined ? {} : { scheduleMerge: turn.scheduleMerge }),
       ...(turn.routineRun === undefined ? {} : { routineRun: turn.routineRun }),
       routines: { hostId: LOCAL_HOST_ID, projection, store, changes: proposals },
       recordExternalContentIngestion: ingestion.record,
@@ -317,6 +319,47 @@ async function propose(h: ReturnType<typeof harness>, input = weeklyInput) {
 }
 
 describe("routine proposals from a thread", () => {
+  it("waits for a named Project pull request and resumes only the calling Work thread", async () => {
+    const h = harness();
+    const scheduleMerge = vi.fn(async () => ({
+      status: "scheduled" as const,
+      wakeup: { id: "one" },
+    }));
+    const call = {
+      name: "octant_routines",
+      inputJson: JSON.stringify({
+        operation: "watch-merge",
+        repository: "octant/core",
+        number: 42,
+        base: "main",
+        prompt: "Review the release.",
+      }),
+    };
+    for (const turn of [
+      { hostStarted: true, posture: "full-access" },
+      { posture: "approval-gated" },
+    ] as const) {
+      expect(await h.routines({ ...turn, scheduleMerge }).execute(call)).toMatchObject({
+        isError: true,
+      });
+    }
+    expect(scheduleMerge).not.toHaveBeenCalled();
+    expect(await h.routines({ posture: "full-access", scheduleMerge }).execute(call)).toMatchObject(
+      {
+        result: { status: "watching", wakeupId: "one" },
+      },
+    );
+    expect(scheduleMerge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "work",
+        threadId: THREAD,
+        repository: "octant/core",
+        number: 42,
+        baseBranch: "main",
+        prompt: "Review the release.",
+      }),
+    );
+  });
   it("refuses a routine's own run with automation-recursion and shows the person nothing", async () => {
     const h = harness();
     const outcome = await h

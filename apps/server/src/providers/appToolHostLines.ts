@@ -73,7 +73,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_propose_routine:
     "When something should run on a schedule or webhook, set up a routine with octant_propose_routine rather than a cron job or a loop.",
   octant_pull_request:
-    "Use octant_pull_request to read, list, create, review, comment, update, merge, link, watch, inspect CI, or write review guides for pull requests.",
+    "Use octant_pull_request to manage or watch PRs, resume after merge, inspect CI, and write review guides.",
   octant_remember_person:
     "When the person asks you to remember something about themself or how they work, save their exact words with octant_remember_person.",
   octant_report_finished:
@@ -81,7 +81,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_request_secret:
     "For a login, token, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
   octant_routines:
-    "Use octant_routines to list, inspect, pause, resume, update, delete, run now, or report results for Project routines.",
+    "Use octant_routines to manage Project routines and runs, or in Work to resume after a PR merges.",
   octant_send_to_user:
     "Show a verbatim Markdown message mid-turn (draft, code, or question context) with octant_send_to_user; do not repeat it later.",
   octant_side_chat_list_files:

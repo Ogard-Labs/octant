@@ -1,3 +1,4 @@
+import type { ThreadWakeup } from "@octant/contracts/thread-wakeups";
 import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 
 const DOING = {
@@ -19,12 +20,14 @@ export function waitRepository(wait: CodeThreadPullRequestWait): string {
   return `${wait.target.repositoryOwner}/${wait.target.repositoryName}`;
 }
 
-export function wakeupFireTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
+export function wakeupLabel(wakeup: ThreadWakeup): string {
+  if (wakeup.schedule.kind === "pull-request-merged") return wakeup.humanSchedule;
+  const time = new Date(wakeup.nextFireAt).toLocaleString(undefined, {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
   });
+  return wakeup.status === "missed" ? `Missed ${time}` : `Wakes ${time}`;
 }
 
 export function firstLineText(raw: string): string {

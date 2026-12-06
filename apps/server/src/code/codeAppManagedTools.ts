@@ -3,6 +3,7 @@ import { browserAgentAvailability, browserProfileFromChoice } from "@octant/doma
 import { browserProfileKey, storedBrowserProfile } from "@octant/domain";
 import {
   MAX_CODE_OPERATION_SUMMARY_BYTES,
+  MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
   type ProviderExecutionPolicy,
   type StoredBrowserProfile,
   type BrowserDownloadSource,
@@ -242,6 +243,12 @@ export const pullRequestDefinition = {
       auto: { type: "boolean" },
       stack: { type: "boolean" },
       until: { type: "string", enum: ["checks", "merged"] },
+      prompt: {
+        type: "string",
+        minLength: 1,
+        maxLength: MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
+        description: "Instruction to run once after merge.",
+      },
       check: { type: "string" },
       tailLines: { type: "integer", minimum: 1, maximum: MAX_CI_LOG_LINES },
     },
@@ -376,7 +383,7 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (required for approve; refuses if head moved). merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops it. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (required for approve; refuses if head moved). merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
@@ -1073,6 +1080,8 @@ type PullRequestToolInput =
       readonly operation: "watch";
       readonly number?: number;
       readonly until?: PullRequestWatchUntil;
+      readonly prompt?: string;
+      readonly base?: string;
     }
   | { readonly operation: "unwatch"; readonly number?: number }
   | { readonly operation: "ci-logs"; readonly check?: string; readonly tailLines: number }
@@ -1151,12 +1160,34 @@ async function pullRequestTool(
           "A turn Octant started on its own, such as a watch wake or a routine's run, cannot start a watch.",
         );
       }
+      if (input.prompt !== undefined && posture !== "full-access") {
+        const target =
+          input.number === undefined
+            ? "this thread’s pull request"
+            : `pull request #${input.number}`;
+        const base = input.base === undefined ? "" : ` into ${input.base}`;
+        const gate = await askExtendedPullRequestApproval(
+          options,
+          `Resume this thread when ${target} merges${base}?\n${input.prompt}`,
+          signal,
+        );
+        if (!gate.approved) return gate.response;
+      }
       return options.pullRequestExtended.watchExtended(
         {
           windowId: options.windowId,
           threadId: options.thread.id,
           ...(input.number === undefined ? {} : { number: input.number }),
           ...(input.until === undefined ? {} : { until: input.until }),
+          ...(input.prompt === undefined
+            ? {}
+            : {
+                prompt: input.prompt,
+                current: () =>
+                  currentThreadIdentityFailure(options) === undefined &&
+                  currentPosture(options) === posture,
+              }),
+          ...(input.base === undefined ? {} : { base: input.base }),
         },
         signal,
       );
@@ -4223,6 +4254,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
       "auto",
       "stack",
       "until",
+      "prompt",
       "check",
       "tailLines",
     ]),
@@ -4260,6 +4292,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
     auto,
     stack,
     until,
+    prompt,
     check,
     tailLines,
   } = parsed;
@@ -4532,14 +4565,29 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
   }
 
   if (operation === "watch") {
-    if (!onlyAllowedKeys(["number", "until"])) return undefined;
+    if (!onlyAllowedKeys(["number", "until", "prompt", "base"])) return undefined;
+    if (
+      prompt !== undefined &&
+      (until !== "merged" ||
+        typeof prompt !== "string" ||
+        prompt.trim().length === 0 ||
+        prompt.length > MAX_THREAD_WAKEUP_PROMPT_CHARACTERS)
+    )
+      return undefined;
+    if (
+      base !== undefined &&
+      (prompt === undefined || typeof base !== "string" || base.trim().length === 0)
+    )
+      return undefined;
     const prNumber = number === undefined ? undefined : positiveInt(number);
     if (number !== undefined && prNumber === undefined) return undefined;
     if (until !== undefined && until !== "checks" && until !== "merged") return undefined;
     return {
       operation,
       ...(prNumber === undefined ? {} : { number: prNumber }),
-      ...(until === undefined ? {} : { until: until as PullRequestWatchUntil }),
+      ...(until === undefined ? {} : { until }),
+      ...(typeof prompt === "string" ? { prompt: prompt.trim() } : {}),
+      ...(typeof base === "string" ? { base: base.trim() } : {}),
     };
   }
 

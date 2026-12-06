@@ -594,6 +594,54 @@ describe("extended pull-request forge actions", () => {
     );
   });
 
+  it("arms the calling thread's follow-up for a numbered PR in its Project repository", async () => {
+    const thread = makeThread();
+    const resolveObservedRepository = vi.fn(async () => ({ owner: "octant", name: "core" }));
+    const scheduleMerge = vi.fn(async () => ({
+      status: "scheduled" as const,
+      wakeup: { id: "wait-1" },
+    }));
+    const watchPullRequest = vi.fn();
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => undefined,
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      actions: undefined,
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      watchPullRequest,
+      mergeWatch: { resolveRepository: resolveObservedRepository, schedule: scheduleMerge },
+    });
+    const result = await service.watchExtended?.({
+      windowId,
+      threadId: thread.id,
+      number: 41,
+      until: "merged",
+      prompt: "Run the release checks.",
+      base: "main",
+    });
+    expect(result).toMatchObject({
+      isError: false,
+      result: { status: "watching", wakeupId: "wait-1" },
+    });
+    expect(scheduleMerge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "code",
+        threadId: thread.id,
+        repository: "octant/core",
+        number: 41,
+        baseBranch: "main",
+        prompt: "Run the release checks.",
+      }),
+    );
+    expect(watchPullRequest).not.toHaveBeenCalled();
+  });
+
   it("preserves review-comment startLine ranges and refuses inverted ranges", async () => {
     const thread = makeThread();
     const headSha = "e".repeat(40);
@@ -904,6 +952,10 @@ describe("extended octant_pull_request tool operations", () => {
         result: { status: "auto-merge-enabled", number: 42 },
         isError: false,
       })),
+      watchExtended: vi.fn(async () => ({
+        result: { status: "watching", wakeupId: "wait-1" },
+        isError: false,
+      })),
       link: vi.fn(async () => ({ result: { status: "linked", linked: [] }, isError: false })),
       unlink: vi.fn(async () => ({
         result: { status: "unlinked", wasLinked: true, unlinked: [] },
@@ -954,6 +1006,33 @@ describe("extended octant_pull_request tool operations", () => {
       result: { error: "plan-mode-read-only" },
     });
     expect(extended.link).not.toHaveBeenCalled();
+  });
+
+  it("passes the confirmed merge condition and continuation from the agent tool", async () => {
+    const input = {
+      operation: "watch",
+      until: "merged",
+      number: 42,
+      base: "main",
+      prompt: "Continue the assessment.",
+    };
+    const { run, extended, askExtended } = setup("approval-gated");
+    expect(await run({ ...input, until: "checks" })).toMatchObject({ isError: true });
+    expect(extended.watchExtended).not.toHaveBeenCalled();
+    expect(await run(input)).toMatchObject({ isError: false, result: { wakeupId: "wait-1" } });
+    expect(askExtended).toHaveBeenCalledWith(
+      expect.stringContaining("Continue the assessment."),
+      undefined,
+    );
+    expect(extended.watchExtended).toHaveBeenCalledWith(
+      expect.objectContaining({
+        until: "merged",
+        number: 42,
+        base: "main",
+        prompt: "Continue the assessment.",
+      }),
+      undefined,
+    );
   });
 
   it("supports review, thread resolution, reviewer updates, auto/stack/ff merge, link/unlink, and batch guides", async () => {
