@@ -28,6 +28,7 @@ const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
   browser: Globe2,
   review: GitCompareArrows,
   "pull-requests": GitPullRequest,
+  "pull-request": GitPullRequest,
   delivery: Truck,
   agents: Bot,
   files: Files,

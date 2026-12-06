@@ -42,8 +42,8 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly refresh: (
     command: CodeProjectPullRequestDetailRefreshCommand,
   ) => Promise<CodeProjectPullRequestDetailView>;
-  /** `page` is the destination's reading pane; the dock keeps its one column. */
-  readonly layout?: "dock" | "page";
+  /** `page` is the wide reading pane; `side-panel` is the same reading view in one column. */
+  readonly layout?: "dock" | "page" | "side-panel";
   readonly updatedAt?: string;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
   readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
@@ -298,7 +298,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       {text}
     </p>
   );
-  const page = props.layout === "page";
+  const page = props.layout === "page" || props.layout === "side-panel";
 
   if (workspace.status === "loading") {
     return page ? (
@@ -362,17 +362,15 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       ) : null}
       <ProjectPullRequestReviewPane
         detail={view.detail}
+        pullRequestTarget={{
+          projectId: props.query.projectId,
+          repositoryOwner: props.query.repositoryOwner,
+          repositoryName: props.query.repositoryName,
+          number: props.query.number,
+        }}
         {...(props.pullRequestReviewClient === undefined
           ? {}
-          : {
-              pullRequestReviewClient: props.pullRequestReviewClient,
-              pullRequestTarget: {
-                projectId: props.query.projectId,
-                repositoryOwner: props.query.repositoryOwner,
-                repositoryName: props.query.repositoryName,
-                number: props.query.number,
-              },
-            })}
+          : { pullRequestReviewClient: props.pullRequestReviewClient })}
         {...(props.layout === undefined ? {} : { layout: props.layout })}
         {...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt })}
         {...(layers === undefined

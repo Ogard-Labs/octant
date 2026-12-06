@@ -1,5 +1,10 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import { decodeBrowserContextId, decodeWorkspaceTabId } from "@octant/contracts";
+import {
+  decodeBrowserContextId,
+  decodeThreadBoardPullRequestIdentity,
+  decodeWorkspaceTabId,
+  type ThreadBoardPullRequestIdentity,
+} from "@octant/contracts";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
   type RightUtilityDockSurfaceId,
@@ -16,6 +21,8 @@ export interface ThreadUtilityDockTab {
   readonly id: string;
   readonly surface: RightUtilityDockSurfaceId;
   readonly browserContextId?: string;
+  readonly pullRequest?: ThreadBoardPullRequestIdentity;
+  readonly pullRequestTitle?: string;
 }
 
 /**
@@ -67,6 +74,45 @@ export function openThreadUtilityTab(
 ): ThreadUtilityDockStates {
   const current = threadUtilityDockState(states, key);
   return replace(states, key, openUtilityTabState(current, surface));
+}
+
+export function pullRequestUtilityTabId(identity: ThreadBoardPullRequestIdentity): string {
+  return `pull-request:${String(identity.projectId)}:${identity.repositoryOwner.toLowerCase()}/${identity.repositoryName.toLowerCase()}#${String(identity.number)}`;
+}
+
+export function openPullRequestUtilityTabState(
+  state: ThreadUtilityDockState,
+  pullRequest: ThreadBoardPullRequestIdentity,
+  title?: string,
+): ThreadUtilityDockState {
+  const id = pullRequestUtilityTabId(pullRequest);
+  const existing = state.tabs.find((tab) => tab.id === id);
+  if (existing !== undefined) {
+    if (title !== undefined && existing.pullRequestTitle !== title) {
+      const tabs = state.tabs.map((tab) =>
+        tab.id === id ? { ...tab, pullRequestTitle: title } : tab,
+      );
+      return focusTab({ ...state, tabs }, id);
+    }
+    return focusTab(state, id);
+  }
+  const tab: ThreadUtilityDockTab = {
+    id,
+    surface: "pull-request",
+    pullRequest,
+    ...(title === undefined ? {} : { pullRequestTitle: title }),
+  };
+  return focusTab({ ...state, tabs: [...state.tabs, tab] }, id);
+}
+
+export function openThreadPullRequestUtilityTab(
+  states: ThreadUtilityDockStates,
+  key: ThreadUtilityDockKey,
+  pullRequest: ThreadBoardPullRequestIdentity,
+  title?: string,
+): ThreadUtilityDockStates {
+  const current = threadUtilityDockState(states, key);
+  return replace(states, key, openPullRequestUtilityTabState(current, pullRequest, title));
 }
 
 export function addThreadUtilityTab(
@@ -121,6 +167,7 @@ export function openUtilityTabState(
   state: ThreadUtilityDockState,
   surface: RightUtilityDockSurfaceId,
 ): ThreadUtilityDockState {
+  if (surface === "pull-request") return state;
   // Repeatable surfaces keep every instance, so "open" names the singleton
   // identity rather than whichever instance happens to be first: an agent
   // session announced for the thread must land on the shared Browser tab,
@@ -686,7 +733,9 @@ function splitFromColumns(
 function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
   // v1 stored only surface ids. Preserve them as stable singleton identities.
   const legacySurface = decodeDockSurfaceId(value);
-  if (legacySurface !== undefined) return singletonUtilityTab(legacySurface);
+  if (legacySurface !== undefined && legacySurface !== "pull-request") {
+    return singletonUtilityTab(legacySurface);
+  }
   if (!isRecord(value) || typeof value.id !== "string") return undefined;
   const surface = decodeDockSurfaceId(value.surface);
   if (surface === undefined) return undefined;
@@ -704,6 +753,24 @@ function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
     } catch {
       browserContextId = undefined;
     }
+  }
+  if (surface === "pull-request") {
+    let pullRequest: ThreadBoardPullRequestIdentity;
+    try {
+      pullRequest = decodeThreadBoardPullRequestIdentity(value.pullRequest);
+    } catch {
+      return undefined;
+    }
+    const pullRequestTitle =
+      typeof value.pullRequestTitle === "string" && value.pullRequestTitle.trim().length > 0
+        ? value.pullRequestTitle.trim()
+        : undefined;
+    return {
+      id: pullRequestUtilityTabId(pullRequest),
+      surface,
+      pullRequest,
+      ...(pullRequestTitle === undefined ? {} : { pullRequestTitle }),
+    };
   }
   const canonicalId = canonicalizePersistedTabId(value.id);
   return {

@@ -1447,7 +1447,7 @@ describe("ProjectThreadRows", () => {
     expect(merged.querySelector("[data-pr-state]")).toHaveAttribute("data-pr-state", "merged");
     expect(merged).toHaveAttribute(
       "title",
-      "#2 Sidebar pull request 2\noctant/octant · Merged · Checks passing · Approved\nOpens in Review. Cmd-click opens on GitHub.",
+      "#2 Sidebar pull request 2\noctant/octant · Merged · Checks passing · Approved\nOpens in side panel. Cmd-click opens in system browser.",
     );
     // One repository: the line spends its width on the title instead.
     expect(merged).not.toHaveTextContent("octant/octant");

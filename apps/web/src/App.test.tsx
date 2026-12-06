@@ -8670,9 +8670,9 @@ describe("App", () => {
         number: 12,
       }),
     );
-    // The row opens the existing Review tool in this dock, and the list keeps
-    // its tab so the reader can pick another request.
-    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
+    // The row opens its own pull-request tab in this dock, and the list keeps
+    // its tab so the reader can pick another request without taking over Review.
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
     const more = await openAddToolMenu(user, dock);
     expect(within(more).getByRole("menuitem", { name: /^Pull requests/ })).toHaveAttribute(
       "aria-description",
@@ -8733,7 +8733,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
 
     await screen.findByRole("complementary", { name: "Side panel" });
-    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
       expect(codeApi.refreshProjectPullRequestDetail).toHaveBeenCalledWith({
         projectId,
@@ -8742,6 +8742,87 @@ describe("App", () => {
         number: 12,
       }),
     );
+  });
+
+  it("opens a pull request in the side panel from Environment, from the header's chip and from the hover card", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const pr12 = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 12,
+      },
+      title: "Named on the pane tab",
+      state: "open",
+      checks: "passing",
+      review: "approved",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: true,
+    });
+    const pr13 = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 13,
+      },
+      title: "Second thread pull request",
+      state: "draft",
+      checks: "pending",
+      review: "none",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: false,
+    });
+    const runtime = {
+      threadId: codeThreadId,
+      executing: false,
+      pullRequestSummaries: {
+        items: [pr12, pr13],
+        hiddenCount: 0,
+      },
+    };
+    const bootstrap = await codeApi.bootstrap();
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...bootstrap, runtime: [runtime] });
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime: [runtime] });
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // 1. From the thread header chip -> opens #12 as its own side-panel tab.
+    await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
+
+    // 2. From Environment -> opens #13 as a second side-panel tab beside #12.
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const environment = await screen.findByRole("region", { name: "Environment" });
+    const envPr13 = await within(environment).findByRole("button", {
+      name: /Pull request 13, Second thread pull request/,
+    });
+    await user.click(envPr13);
+    await waitFor(() => expect(toolTab("#13")).toHaveAttribute("aria-selected", "true"));
+    expect(within(dock).getByRole("tab", { name: "#12" })).toBeVisible();
+
+    // 3. From the sidebar hover card -> focuses #12's existing side-panel tab.
+    await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+    const card = await screen.findByRole("group", { name: "Thread details" });
+    await user.click(within(card).getByRole("button", { name: /Open pull request #12:/ }));
+    await waitFor(() => expect(toolTab("#12")).toHaveAttribute("aria-selected", "true"));
   });
 
   it("hands the pane to the Board and gives the dock back afterwards, toggle included", async () => {

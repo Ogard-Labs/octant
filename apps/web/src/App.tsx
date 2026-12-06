@@ -308,6 +308,8 @@ import {
   releaseBrowserContext,
 } from "./browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
+import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
+import { githubPullRequestUrl } from "./threadBoard/githubPullRequestUrl";
 import { useDesktopWindowAuthority } from "./shell/useDesktopWindowAuthority";
 import { buildInboxAttentionItems, inboxWaitingThreadIds } from "./inbox/inboxModel";
 import {
@@ -549,6 +551,8 @@ import {
   changeDisplayedUtilityState,
   closeUtilityTabState,
   moveUtilityTab,
+  openPullRequestUtilityTabState,
+  openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
   openUtilityTabState,
   removeUtilityTabs,
@@ -4665,6 +4669,7 @@ function LaunchedShell(
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
+        surface.id !== "pull-request" &&
         resolveDockSurface(surface.id).kind === "surface" &&
         (isDockToolLaunchable(surface.id, dockToolCapabilities) ||
           displayedDockState.tabs.some((tab) => tab.surface === surface.id) ||
@@ -4754,20 +4759,25 @@ function LaunchedShell(
   );
   const dockThreadShowsTasks =
     useThreadTaskList(dockThreadId === undefined ? "" : String(dockThreadId)) !== undefined;
+  const dockHasPullRequestTab = displayedDockState.tabs.some(
+    (tab) => tab.surface === "pull-request",
+  );
   // A Chat thread shows its side panel only for its agents or an open tool,
   // or when the panel's toggle in its header asks for it: the + there is the
-  // only way to its tools.
+  // only way to its tools. An open pull-request tab keeps the side panel
+  // available in every mode and even beside a start screen.
   const dockAvailable =
-    (activeMode !== "chat" ||
+    dockHasPullRequestTab ||
+    ((activeMode !== "chat" ||
       dockHasChildRuns === true ||
       dockAddAgentInvoked ||
       dockTabs.length > 0 ||
       emptyPanelAsked) &&
-    (dockThreadId !== undefined ||
-      projectPullRequestReviewOpen ||
-      dockTabs.length > 0 ||
-      launchableDockSurfaces.length > 0) &&
-    !startScreenActive;
+      (dockThreadId !== undefined ||
+        projectPullRequestReviewOpen ||
+        dockTabs.length > 0 ||
+        launchableDockSurfaces.length > 0) &&
+      !startScreenActive);
   const dockOpen =
     dockVisible && dockAvailable && !(emptyDockDismissed && dockState.tabs.length === 0);
   // A Browser tab bound to one host-opened context (a link or a local server)
@@ -6481,24 +6491,132 @@ function LaunchedShell(
     if (isNarrow) setPreviewSidebarWidth(undefined);
   }, [isNarrow]);
 
-  function selectProjectPullRequestIdentity(identity: ThreadBoardPullRequestIdentity): void {
+  function selectProjectPullRequestIdentity(
+    identity: ThreadBoardPullRequestIdentity,
+    title?: string,
+  ): void {
+    closeWorkspaceReaders();
     setSelectedProjectPullRequest({
       projectId: identity.projectId,
       repositoryOwner: identity.repositoryOwner,
       repositoryName: identity.repositoryName,
       number: identity.number,
     });
-    openDockTab("review");
+    markInteraction("renderer", "dock-open-requested");
+    markInteractionAfterPaint("dock-open");
+    setActivePaneDockVisible(true);
+    if (dockThreadKey === undefined) {
+      setFallbackDockState((current) => openPullRequestUtilityTabState(current, identity, title));
+    } else {
+      setDockStatesByThread((current) =>
+        openThreadPullRequestUtilityTab(current, dockThreadKey, identity, title),
+      );
+    }
   }
 
   function selectProjectPullRequest(row: CodeProjectPullRequestRow): void {
-    selectProjectPullRequestIdentity({
-      projectId: row.projectId,
-      repositoryOwner: row.repositoryOwner,
-      repositoryName: row.repositoryName,
-      number: row.number,
+    selectProjectPullRequestIdentity(
+      {
+        projectId: row.projectId,
+        repositoryOwner: row.repositoryOwner,
+        repositoryName: row.repositoryName,
+        number: row.number,
+      },
+      row.title,
+    );
+  }
+
+  function openPullRequestAsTab(
+    identity: ThreadBoardPullRequestIdentity,
+    title?: string,
+    explicitThreadId?: CodeThreadId,
+  ): void {
+    closeWorkspaceReaders();
+    const tabTitle =
+      title !== undefined && title.trim().length > 0
+        ? `#${String(identity.number)} ${title.trim()}`
+        : `#${String(identity.number)}`;
+    void controller.openCodeSurface({
+      kind: "code-pr",
+      title: tabTitle,
+      pullRequest: identity,
+      ...(explicitThreadId === undefined ? {} : { threadId: explicitThreadId }),
     });
   }
+
+  function openPullRequestInBrowser(
+    identity: ThreadBoardPullRequestIdentity,
+    explicitThreadId?: CodeThreadId,
+  ): void {
+    const url = githubPullRequestUrl(identity);
+    if (url === undefined) return;
+    if (activeMode === "chat") return;
+    closeWorkspaceReaders();
+    const fallbackCodeThread =
+      codeController.navigation.find((row) =>
+        row.pullRequestSummaries?.items.some(
+          (item) =>
+            String(item.identity.projectId) === String(identity.projectId) &&
+            item.identity.repositoryOwner.toLowerCase() ===
+              identity.repositoryOwner.toLowerCase() &&
+            item.identity.repositoryName.toLowerCase() === identity.repositoryName.toLowerCase() &&
+            item.identity.number === identity.number,
+        ),
+      ) ??
+      codeController.navigation.find(
+        (row) => String(row.projectId) === String(identity.projectId),
+      ) ??
+      codeController.navigation[0];
+    const targetMode: "work" | "code" =
+      explicitThreadId !== undefined
+        ? "code"
+        : dockThread?.mode === "work"
+          ? "work"
+          : dockThread?.mode === "code"
+            ? "code"
+            : fallbackCodeThread !== undefined
+              ? "code"
+              : activeMode;
+    const targetThreadId =
+      explicitThreadId !== undefined
+        ? String(explicitThreadId)
+        : dockThread?.mode === "code" || dockThread?.mode === "work"
+          ? dockThread.threadId
+          : fallbackCodeThread !== undefined
+            ? String(fallbackCodeThread.threadId)
+            : workNavigation.navigation[0] !== undefined
+              ? String(workNavigation.navigation[0].threadId)
+              : undefined;
+    if (targetThreadId === undefined || activePaneId === undefined) {
+      openExternalUrl(props.hostBridge, url);
+      return;
+    }
+    void openLinkInApp({
+      threadId: targetThreadId,
+      mode: targetMode,
+      paneId: activePaneId,
+      url,
+    });
+  }
+
+  function copyPullRequestLink(identity: ThreadBoardPullRequestIdentity): void {
+    const url = githubPullRequestUrl(identity);
+    if (url === undefined) return;
+    void navigator.clipboard?.writeText(url).catch(() => undefined);
+  }
+
+  const pullRequestActions: PullRequestActions = {
+    activeMode,
+    openInSidePanel: selectProjectPullRequestIdentity,
+    openAsTab: openPullRequestAsTab,
+    ...(activeMode === "chat" ? {} : { openInBrowser: openPullRequestInBrowser }),
+    openInSystemBrowser: (identity) => {
+      const url = githubPullRequestUrl(identity);
+      if (url !== undefined) openExternalUrl(props.hostBridge, url);
+    },
+    copyLink: copyPullRequestLink,
+    unlinkFromThread: codeController.unlinkPullRequest,
+  };
 
   function openLinkedProjectPullRequestThread(
     thread: CodeProjectPullRequestRow["linkedThreads"][number],
@@ -7199,6 +7317,7 @@ function LaunchedShell(
       selectMode: handleSelectMode,
       selectProjectPullRequest,
       selectProjectPullRequestIdentity,
+      unlinkThreadPullRequest: codeController.unlinkPullRequest,
       selectWorkThread,
       sendBackChatTurn: chatController.sendBackTurn,
       sendBackCodeTurn: codeController.sendBackTurn,
@@ -11928,83 +12047,87 @@ function LaunchedShell(
                                                     <MarkdownLinkActionsContext.Provider
                                                       value={rootLinkActions}
                                                     >
-                                                      <WorkKindChoiceContext.Provider
-                                                        value={workKindChoice}
+                                                      <PullRequestActionsContext.Provider
+                                                        value={pullRequestActions}
                                                       >
-                                                        <ModelToolVerificationContext.Provider
-                                                          value={
-                                                            providerController.verifyModelTools
-                                                          }
+                                                        <WorkKindChoiceContext.Provider
+                                                          value={workKindChoice}
                                                         >
-                                                          <HostFederationStackContext.Provider
-                                                            value={federation}
+                                                          <ModelToolVerificationContext.Provider
+                                                            value={
+                                                              providerController.verifyModelTools
+                                                            }
                                                           >
-                                                            <PlanUsageProvider
-                                                              client={
-                                                                launchedClients.providerUsageLimitsClient
-                                                              }
-                                                              instances={
-                                                                providerController.instances
-                                                              }
-                                                              order={
-                                                                providerController.defaults
-                                                                  .providerOrder
-                                                              }
+                                                            <HostFederationStackContext.Provider
+                                                              value={federation}
                                                             >
-                                                              <HostPlatformContext.Provider
-                                                                value={hostPlatform}
+                                                              <PlanUsageProvider
+                                                                client={
+                                                                  launchedClients.providerUsageLimitsClient
+                                                                }
+                                                                instances={
+                                                                  providerController.instances
+                                                                }
+                                                                order={
+                                                                  providerController.defaults
+                                                                    .providerOrder
+                                                                }
                                                               >
-                                                                <ServerCodeProjectsContext.Provider
-                                                                  value={serverCodeProjects}
+                                                                <HostPlatformContext.Provider
+                                                                  value={hostPlatform}
                                                                 >
-                                                                  <CodeDebugWindowProvider
-                                                                    origin={
-                                                                      new URL(
-                                                                        props.launch.serverUrl,
-                                                                      ).origin
-                                                                    }
-                                                                    windowId={String(
-                                                                      props.launch.windowId,
-                                                                    )}
+                                                                  <ServerCodeProjectsContext.Provider
+                                                                    value={serverCodeProjects}
                                                                   >
-                                                                    <QuestionnaireDraftsProvider
-                                                                      serverUrl={
-                                                                        props.launch.serverUrl
+                                                                    <CodeDebugWindowProvider
+                                                                      origin={
+                                                                        new URL(
+                                                                          props.launch.serverUrl,
+                                                                        ).origin
                                                                       }
-                                                                      windowId={
-                                                                        props.launch.windowId
-                                                                      }
+                                                                      windowId={String(
+                                                                        props.launch.windowId,
+                                                                      )}
                                                                     >
-                                                                      <PaneDockToolsContext.Provider
-                                                                        value={paneDockTools}
+                                                                      <QuestionnaireDraftsProvider
+                                                                        serverUrl={
+                                                                          props.launch.serverUrl
+                                                                        }
+                                                                        windowId={
+                                                                          props.launch.windowId
+                                                                        }
                                                                       >
-                                                                        <BenchmarkAdviceContext.Provider
-                                                                          value={
-                                                                            benchmarkAdviceValue
-                                                                          }
+                                                                        <PaneDockToolsContext.Provider
+                                                                          value={paneDockTools}
                                                                         >
-                                                                          <TerminalShellContext.Provider
-                                                                            value={terminalShell}
+                                                                          <BenchmarkAdviceContext.Provider
+                                                                            value={
+                                                                              benchmarkAdviceValue
+                                                                            }
                                                                           >
-                                                                            <CodeTurnAttributionRevealContext.Provider
-                                                                              value={
-                                                                                codeTurnAttributionReveal
-                                                                              }
+                                                                            <TerminalShellContext.Provider
+                                                                              value={terminalShell}
                                                                             >
-                                                                              {shell}
-                                                                            </CodeTurnAttributionRevealContext.Provider>
-                                                                            {rootNotices}
-                                                                          </TerminalShellContext.Provider>
-                                                                        </BenchmarkAdviceContext.Provider>
-                                                                      </PaneDockToolsContext.Provider>
-                                                                    </QuestionnaireDraftsProvider>
-                                                                  </CodeDebugWindowProvider>
-                                                                </ServerCodeProjectsContext.Provider>
-                                                              </HostPlatformContext.Provider>
-                                                            </PlanUsageProvider>
-                                                          </HostFederationStackContext.Provider>
-                                                        </ModelToolVerificationContext.Provider>
-                                                      </WorkKindChoiceContext.Provider>
+                                                                              <CodeTurnAttributionRevealContext.Provider
+                                                                                value={
+                                                                                  codeTurnAttributionReveal
+                                                                                }
+                                                                              >
+                                                                                {shell}
+                                                                              </CodeTurnAttributionRevealContext.Provider>
+                                                                              {rootNotices}
+                                                                            </TerminalShellContext.Provider>
+                                                                          </BenchmarkAdviceContext.Provider>
+                                                                        </PaneDockToolsContext.Provider>
+                                                                      </QuestionnaireDraftsProvider>
+                                                                    </CodeDebugWindowProvider>
+                                                                  </ServerCodeProjectsContext.Provider>
+                                                                </HostPlatformContext.Provider>
+                                                              </PlanUsageProvider>
+                                                            </HostFederationStackContext.Provider>
+                                                          </ModelToolVerificationContext.Provider>
+                                                        </WorkKindChoiceContext.Provider>
+                                                      </PullRequestActionsContext.Provider>
                                                     </MarkdownLinkActionsContext.Provider>
                                                   </ReplyDetailContext.Provider>
                                                 </ReplyDetailSourceContext.Provider>

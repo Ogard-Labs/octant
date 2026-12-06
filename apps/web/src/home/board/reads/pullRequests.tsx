@@ -37,14 +37,36 @@ export function usePullRequestsReading(
     const view = loaded.value;
     const model = buildPullRequestCard({ rows: view.rows, viewerLogin });
     const rows: ReadonlyArray<HomeBoardRow> = [
-      ...model.everyWaiting.map((row) =>
-        boardRowOf(
-          pullRequestListRow(row, now, () => onOpenRow(row)),
-          REVIEW_REQUESTED_CHIP,
-        ),
+      ...model.everyWaiting.map(
+        (row): HomeBoardRow => ({
+          ...boardRowOf(
+            pullRequestListRow(row, now, () => onOpenRow(row)),
+            REVIEW_REQUESTED_CHIP,
+          ),
+          pullRequest: {
+            identity: {
+              projectId: row.projectId,
+              repositoryOwner: row.repositoryOwner,
+              repositoryName: row.repositoryName,
+              number: row.number,
+            },
+            title: row.title,
+          },
+        }),
       ),
-      ...model.everyYours.map((row) =>
-        boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
+      ...model.everyYours.map(
+        (row): HomeBoardRow => ({
+          ...boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
+          pullRequest: {
+            identity: {
+              projectId: row.projectId,
+              repositoryOwner: row.repositoryOwner,
+              repositoryName: row.repositoryName,
+              number: row.number,
+            },
+            title: row.title,
+          },
+        }),
       ),
     ];
     const reach = pullRequestSnapshotReach(view);

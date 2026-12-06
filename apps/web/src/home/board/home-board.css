@@ -107,6 +107,39 @@
   gap: var(--oct-space-1);
 }
 
+.home-tile__more {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: var(--oct-meta);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.home-tile__more:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.home-tile__slot:hover .home-tile__more,
+.home-tile__slot:focus-within .home-tile__more,
+.home-tile__more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .home-tile__more {
+    opacity: 1;
+  }
+}
+
 /* See all for a list with no page of its own: every row, drawn as in a slot,
    in a dialog over Home that scrolls past what fits. At the dialog's usual
    420px a refusal on a handover's row was cut off mid-word. */

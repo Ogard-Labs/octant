@@ -13,9 +13,11 @@ import type {
   WorkspacePane,
   WorkspaceTab,
 } from "@octant/contracts/shell";
-import type {
-  ThreadBoardPullRequestIdentity,
-  ThreadBoardPullRequestSummary,
+import {
+  decodeCodeThreadId,
+  type CodeThreadId,
+  type ThreadBoardPullRequestIdentity,
+  type ThreadBoardPullRequestSummary,
 } from "@octant/contracts";
 import { GripVertical, X } from "../ui/icons";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -595,7 +597,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   };
   const environment = paneEnvironment(surface, props.environmentNames);
   const facts =
-    "threadId" in surface ? props.paneFactsByThreadId?.get(String(surface.threadId)) : undefined;
+    "threadId" in surface && surface.threadId !== undefined
+      ? props.paneFactsByThreadId?.get(String(surface.threadId))
+      : undefined;
   const pullRequest = facts?.pullRequest;
   const selectPullRequest = props.onSelectPullRequest;
   // In a window showing several Projects every pane names its own, so the
@@ -609,7 +613,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
         ? undefined
         : props.projectNamesById?.get(String(pane.context.projectId));
   const projectName =
-    "threadId" in surface
+    "threadId" in surface && surface.threadId !== undefined
       ? (facts?.projectName ?? paneProjectName)
       : mixedProjects && surface.kind !== "welcome"
         ? paneProjectName
@@ -623,7 +627,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const projectId =
     projectName === undefined
       ? undefined
-      : "threadId" in surface && facts?.projectName !== undefined
+      : "threadId" in surface && surface.threadId !== undefined && facts?.projectName !== undefined
         ? facts.projectId
         : paneProjectId;
   const running =
@@ -682,12 +686,24 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
       // this handle empty and the pane with nothing to drag it by.
       <GripVertical aria-hidden="true" size={14} />
     ) : null;
+  let codePaneThreadId: CodeThreadId | undefined;
+  if (surface.mode === "code" && "threadId" in surface && surface.threadId !== undefined) {
+    try {
+      codePaneThreadId = decodeCodeThreadId(String(surface.threadId));
+    } catch {
+      codePaneThreadId = undefined;
+    }
+  }
   const pullRequestChip =
     pullRequest === undefined ? null : (
       <PullRequestChip
         className="workspace-pane__pull-request"
+        linkedToThread={codePaneThreadId !== undefined}
         number={pullRequest.identity.number}
+        pullRequest={pullRequest.identity}
         state={pullRequest.state}
+        stopContextMenuPropagation
+        {...(codePaneThreadId === undefined ? {} : { threadId: codePaneThreadId })}
         {...(pullRequest.checks === undefined ? {} : { checks: pullRequest.checks })}
         {...(selectPullRequest === undefined
           ? {}
@@ -853,7 +869,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               }
                             }}
                             onDoubleClick={() => {
-                              if ("threadId" in entry && entry.threadId !== null) {
+                              if (
+                                "threadId" in entry &&
+                                entry.threadId !== null &&
+                                entry.threadId !== undefined
+                              ) {
                                 props.onKeepContentTab?.(String(entry.threadId));
                               }
                             }}
@@ -873,7 +893,8 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               !["chat-thread", "work-thread", "code-overview"].includes(
                                 entry.kind,
                               ) ||
-                              !("threadId" in entry) ? null : (
+                              !("threadId" in entry) ||
+                              entry.threadId === undefined ? null : (
                               <PaneProviderMark
                                 provider={props.providerByThreadId?.get(String(entry.threadId))}
                               />

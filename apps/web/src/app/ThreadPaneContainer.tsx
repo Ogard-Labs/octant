@@ -953,7 +953,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                         }
                         onSendLineNotes={sendPullRequestLineNotes}
-                        onUnlinkFromThread={onUnlink}
+                        {...(onUnlink === undefined ? {} : { onUnlinkFromThread: onUnlink })}
                         pullRequestReviewClient={pullRequestReviewClient}
                         query={pullRequest}
                       />

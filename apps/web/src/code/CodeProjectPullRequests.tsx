@@ -76,6 +76,11 @@ import { relativeTimeLabel } from "../lib/relativeTime";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
+  PullRequestContextMenu,
+  PullRequestMoreMenu,
+  usePullRequestActions,
+} from "./PullRequestActionsMenu";
+import {
   NO_PULL_REQUEST_FILTERS,
   PULL_REQUEST_CHECKS_OPTIONS,
   PULL_REQUEST_INVOLVEMENT_OPTIONS,
@@ -1449,6 +1454,7 @@ function PullRequestRows(props: {
   /** Name the owner too: the list spans repositories and no group head says it. */
   readonly qualifyRepository: boolean;
 }) {
+  const pullRequestActions = usePullRequestActions();
   // One callback for every row, so a parent render with the same rows does not
   // hand each of them a new function and render them all again.
   const latest = useRef(props);
@@ -1467,12 +1473,15 @@ function PullRequestRows(props: {
     <WorkList>
       {props.rows.map((row, index) => {
         const rowKey = projectPullRequestKey(row);
-        return (
-          <li
-            key={rowKey}
-            className={props.onBabysit ? "pr-page__watch-row" : undefined}
-            data-stack-join={stackJoin(stackItems, index)}
-          >
+        const identity = {
+          projectId: row.projectId,
+          repositoryOwner: row.repositoryOwner,
+          repositoryName: row.repositoryName,
+          number: row.number,
+        };
+        const hasEndControls = props.onBabysit !== undefined || pullRequestActions !== undefined;
+        const rowBody = (
+          <>
             <PullRequestRow
               onSelect={select}
               qualifyRepository={props.qualifyRepository}
@@ -1481,12 +1490,45 @@ function PullRequestRows(props: {
               selected={props.selectedRowKey === rowKey}
               stack={props.stackPlaces.get(row)}
             />
-            {props.onBabysit &&
-              row.state !== "closed" &&
-              row.state !== "merged" &&
-              props.onBabysit(row)}
+            {hasEndControls ? (
+              <div className="pr-page__row-controls">
+                {props.onBabysit &&
+                  row.state !== "closed" &&
+                  row.state !== "merged" &&
+                  props.onBabysit(row)}
+                {pullRequestActions === undefined ? null : (
+                  <PullRequestMoreMenu
+                    pullRequest={identity}
+                    title={row.title}
+                    triggerClassName="pr-page__row-more"
+                    triggerLabel={`More for pull request #${String(row.number)}`}
+                  />
+                )}
+              </div>
+            ) : null}
             {row.babysit && <p className="pr-page__watch-progress">{babysitProgress(row)}</p>}
-          </li>
+          </>
+        );
+        const liProps = {
+          className: hasEndControls ? "pr-page__watch-row" : undefined,
+          "data-stack-join": stackJoin(stackItems, index),
+        };
+        if (pullRequestActions === undefined) {
+          return (
+            <li {...liProps} key={rowKey}>
+              {rowBody}
+            </li>
+          );
+        }
+        return (
+          <PullRequestContextMenu
+            key={rowKey}
+            pullRequest={identity}
+            render={<li {...liProps} />}
+            title={row.title}
+          >
+            {rowBody}
+          </PullRequestContextMenu>
         );
       })}
     </WorkList>

@@ -1,9 +1,15 @@
 import "../styles/environment-details.css";
 import { useId, useState } from "react";
 import type {
+  CodeThreadId,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
+import {
+  PullRequestContextMenu,
+  PullRequestMoreMenu,
+  usePullRequestActions,
+} from "../code/PullRequestActionsMenu";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackJoin, stackPlaceSentence, stackPlaceWords, type StackJoin } from "../code/stackPlace";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
@@ -29,6 +35,8 @@ export interface EnvironmentThreadPullRequestsProps {
   readonly onOpenExternal?: ((url: string) => void) | undefined;
   /** Omits the inner "Pull requests" caption when rendered inside the Pull requests group. */
   readonly hideCaption?: boolean | undefined;
+  /** The Code thread this Environment belongs to, enabling Unlink from thread in row menus. */
+  readonly threadId?: CodeThreadId | undefined;
 }
 
 /**
@@ -195,7 +203,9 @@ function RowMeta(props: { readonly summary: Summary }) {
   const stackParent =
     summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`;
   const words = [
-    summary.state === "open" && checksLabel !== undefined ? mergingWord(summary) : stateWord(summary),
+    summary.state === "open" && checksLabel !== undefined
+      ? mergingWord(summary)
+      : stateWord(summary),
     checksLabel,
     reviewWord(summary),
     summary.readyToMerge ? "Ready to merge" : undefined,
@@ -208,11 +218,7 @@ function RowMeta(props: { readonly summary: Summary }) {
   return (
     <span className="environment-thread-pr__meta">
       {checks === undefined ? null : (
-        <span
-          aria-hidden="true"
-          className="environment-thread-pr__meta-dot"
-          data-checks={checks}
-        />
+        <span aria-hidden="true" className="environment-thread-pr__meta-dot" data-checks={checks} />
       )}
       <span className="environment-thread-pr__words">{words}</span>
       {lines === undefined ? null : (
@@ -276,6 +282,7 @@ export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullReques
             onOpenOnGithub={props.onOpenOnGithub}
             stackJoin={stackJoin(shown, index)}
             summary={summary}
+            threadId={props.threadId}
           />
         ))}
       </ul>
@@ -309,7 +316,9 @@ function ThreadPullRequestRow(props: {
   readonly onOpen: EnvironmentThreadPullRequestsProps["onOpen"];
   readonly onOpenOnGithub: EnvironmentThreadPullRequestsProps["onOpenOnGithub"];
   readonly onOpenExternal: EnvironmentThreadPullRequestsProps["onOpenExternal"];
+  readonly threadId: CodeThreadId | undefined;
 }) {
+  const pullRequestActions = usePullRequestActions();
   const summary = props.summary;
   const number = String(summary.identity.number);
   const { Icon, tone } = leadingMark(summary);
@@ -317,7 +326,11 @@ function ThreadPullRequestRow(props: {
   const counts = checkCountWords(summary);
   const url = githubPullRequestUrl(summary.identity);
   const openOnGithub = props.onOpenOnGithub;
-  const onOpen = props.onOpen;
+  const onOpen =
+    pullRequestActions !== undefined
+      ? (identity: ThreadBoardPullRequestIdentity) =>
+          pullRequestActions.openInSidePanel(identity, summary.title)
+      : props.onOpen;
   const step = threadPullRequestNextStep(summary);
   const menu = [
     ...(openOnGithub === undefined || url === undefined
@@ -370,20 +383,8 @@ function ThreadPullRequestRow(props: {
       </span>
     </>
   );
-  return (
-    <li
-      className="environment-thread-pr"
-      data-stack-child={summary.stack?.parent === undefined ? undefined : "true"}
-      data-stacked={summary.stack === undefined ? undefined : "true"}
-      data-stack-join={props.stackJoin}
-      data-step={
-        step === undefined ||
-        (step.kind !== "merge" && props.onOpenExternal === undefined) ||
-        (step.kind === "merge" && onOpen === undefined)
-          ? undefined
-          : step.kind
-      }
-    >
+  const rowChildren = (
+    <>
       {onOpen === undefined ? (
         <div aria-label={rowName(summary)} className="environment-thread-pr__open" role="group">
           {content}
@@ -429,7 +430,16 @@ function ThreadPullRequestRow(props: {
       {/* A sibling of the row, never inside it: a control inside a button is
           not reachable as its own control. It keeps its room at rest. */}
       <span className="environment-thread-pr__more">
-        {menu.length === 0 ? null : (
+        {pullRequestActions !== undefined ? (
+          <PullRequestMoreMenu
+            linkedToThread={props.threadId !== undefined}
+            pullRequest={summary.identity}
+            {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+            title={summary.title}
+            triggerClassName="environment-menu-trigger"
+            triggerLabel={`More for pull request #${number}`}
+          />
+        ) : menu.length === 0 ? null : (
           <OctantMenu
             items={menu}
             onValueChange={(value) => {
@@ -444,6 +454,32 @@ function ThreadPullRequestRow(props: {
           />
         )}
       </span>
-    </li>
+    </>
+  );
+  const liProps = {
+    className: "environment-thread-pr",
+    "data-stack-child": summary.stack?.parent === undefined ? undefined : "true",
+    "data-stacked": summary.stack === undefined ? undefined : "true",
+    "data-stack-join": props.stackJoin,
+    "data-step":
+      step === undefined ||
+      (step.kind !== "merge" && props.onOpenExternal === undefined) ||
+      (step.kind === "merge" && onOpen === undefined)
+        ? undefined
+        : step.kind,
+  };
+  if (pullRequestActions === undefined) {
+    return <li {...liProps}>{rowChildren}</li>;
+  }
+  return (
+    <PullRequestContextMenu
+      linkedToThread={props.threadId !== undefined}
+      pullRequest={summary.identity}
+      render={<li {...liProps} />}
+      {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+      title={summary.title}
+    >
+      {rowChildren}
+    </PullRequestContextMenu>
   );
 }

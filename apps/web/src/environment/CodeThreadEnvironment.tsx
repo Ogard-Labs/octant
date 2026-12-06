@@ -926,6 +926,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   onOpenExternal={props.onOpenThreadPage}
                   onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
                   summaries={props.threadPullRequests}
+                  threadId={props.tab.threadId}
                 />
               )}
             </EnvironmentCard>

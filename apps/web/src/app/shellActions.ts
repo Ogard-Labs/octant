@@ -323,7 +323,11 @@ export type ShellActions = {
   readonly chooseDockTool: (surface: RightUtilityDockSurfaceId) => void;
   readonly selectMode: (mode: OctantMode) => void;
   readonly selectProjectPullRequest: (row: CodeProjectPullRequestRow) => void;
-  readonly selectProjectPullRequestIdentity: (identity: ThreadBoardPullRequestIdentity) => void;
+  readonly selectProjectPullRequestIdentity: (
+    identity: ThreadBoardPullRequestIdentity,
+    title?: string,
+  ) => void;
+  readonly unlinkThreadPullRequest: CodeController["unlinkPullRequest"];
   readonly selectWorkThread: (threadId: string) => void;
   readonly sendBackChatTurn: ChatController["sendBackTurn"];
   readonly sendBackCodeTurn: CodeController["sendBackTurn"];

@@ -2707,6 +2707,7 @@ function boundThreadId(surface: WorkspaceTab): BrowserThreadId | undefined {
   ) {
     return undefined;
   }
+  if (surface.threadId === undefined) return undefined;
   return surface.threadId as unknown as BrowserThreadId;
 }
 
@@ -2729,6 +2730,7 @@ function sideChatSource(surface: WorkspaceTab): SideChatSource | undefined {
   ) {
     return undefined;
   }
+  if (surface.threadId === undefined) return undefined;
   let threadId: MentionableThreadId;
   try {
     threadId = decodeMentionableThreadId(String(surface.threadId));
