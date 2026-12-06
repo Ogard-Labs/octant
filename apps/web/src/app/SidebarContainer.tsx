@@ -9,7 +9,7 @@ import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import type {
   ChatController,
   ChatThreadRestOutcome,
@@ -82,6 +82,8 @@ import type { ShellNavigationModel } from "./shellNavigationModel";
 type ProjectController = ReturnType<typeof useProjectController>;
 
 export interface SidebarContainerProps {
+  /** New thread's kept drafts, for the sidebar to list. */
+  readonly drafts?: ReactNode;
   /** False when the Zen plugin is off: the profile menu offers no Zen row. */
   readonly zenEnabled: boolean;
   readonly actions: Pick<
@@ -91,7 +93,6 @@ export interface SidebarContainerProps {
     | "completeChatThread"
     | "completeCodeFollowUp"
     | "completeCodeThread"
-    | "createChat"
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "handleSelectVisibleMode"
@@ -106,7 +107,7 @@ export interface SidebarContainerProps {
     | "openArtifactLibrary"
     | "openAutomationCenter"
     | "openCoordinatorDraftInProject"
-    | "openDraftInActiveProject"
+    | "startNewThreadDraft"
     | "openDraftInProject"
     | "openGithubIssues"
     | "openHome"
@@ -299,16 +300,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     workspace,
   } = props;
   const {
-    createChat,
     enterZen,
     handleSelectVisibleMode,
     openAgentsCenter,
     openArchive,
     openArtifactLibrary,
     openAutomationCenter,
-    openDraftInActiveProject,
     openDraftInProject,
     openImageLibrary,
+    startNewThreadDraft,
     openHome,
     openInbox,
     openTodos,
@@ -780,6 +780,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         }}
       />
       <ShellSidebar
+        drafts={props.drafts}
         {...(hostBridge?.applicationIdentity === undefined
           ? {}
           : { applicationIdentity: hostBridge.applicationIdentity })}
@@ -807,7 +808,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               chatNavigation: {
                 actions: {
-                  "new-chat": createChat,
+                  "new-chat": () => startNewThreadDraft("chat"),
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -823,7 +824,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               codeNavigation: {
                 actions: {
-                  "new-code-thread": () => openDraftInActiveProject("code"),
+                  "new-code-thread": () => startNewThreadDraft("code"),
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -841,7 +842,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               workNavigation: {
                 actions: {
-                  "new-work-thread": () => openDraftInActiveProject("work"),
+                  "new-work-thread": () => startNewThreadDraft("work"),
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,

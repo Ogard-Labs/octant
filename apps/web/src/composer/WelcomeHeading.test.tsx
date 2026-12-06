@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { WelcomeHeading } from "./WelcomeHeading";
+import userEvent from "@testing-library/user-event";
+import { WelcomeHeading, WelcomeProjectPickerContext } from "./WelcomeHeading";
 
 afterEach(cleanup);
 
@@ -25,9 +26,7 @@ describe("WelcomeHeading", () => {
 
   it("names the chosen Project in the question and keeps the full name available", () => {
     render(<WelcomeHeading projectName="Octant" />);
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in Octant?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
     expect(screen.getByTitle("Octant")).toHaveTextContent("Octant");
     expect(screen.queryByText("What are we building today?")).toBeNull();
   });
@@ -44,7 +43,20 @@ describe("WelcomeHeading", () => {
     const heading = screen.getByRole("heading");
     rerender(<WelcomeHeading projectName="Two" />);
     expect(screen.getByRole("heading")).toBe(heading);
-    expect(heading).toHaveTextContent("What should we work on in Two?");
+    expect(heading).toHaveTextContent("What should we build in Two?");
+  });
+
+  it("makes the Project's name a picker of its own in a draft's question", async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    render(
+      <WelcomeProjectPickerContext.Provider value={pick}>
+        <WelcomeHeading projectName="Octant" />
+      </WelcomeProjectPickerContext.Provider>,
+    );
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Start in another Project, now Octant" }));
+    expect(pick).toHaveBeenCalledOnce();
   });
 
   it("draws no mark above the question: the heading comes first", () => {

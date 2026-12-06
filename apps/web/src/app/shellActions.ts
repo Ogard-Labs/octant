@@ -16,6 +16,8 @@ import type {
   WorkThread,
   WorkThreadCommand,
 } from "@octant/contracts";
+import type { SavedComposerDraft } from "../composer/composerStashStore";
+import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
@@ -194,7 +196,7 @@ export type ShellActions = {
   >;
   readonly openCrossContextInNewWindow: ShellController["openCrossContextInNewWindow"];
   readonly openDockTab: (surface: RightUtilityDockSurfaceId, opener?: HTMLElement) => void;
-  readonly openDraftInActiveProject: (mode: "work" | "code") => void;
+  readonly openDraftInActiveProject: (mode: "work" | "code") => boolean | Promise<boolean>;
   readonly openDraftInProject: (
     projectId: ProjectId,
     options?: { readonly startFrom?: boolean | undefined },
@@ -242,6 +244,8 @@ export type ShellActions = {
     target: LocalServerOpenTarget,
   ) => Promise<void>;
   readonly openCodeWorkerBeside: ShellController["openCodeWorkerBeside"];
+  /** A Draft row's kept draft, opened in New thread in the Project it was kept from. */
+  readonly openSavedNewThreadDraft: (entry: SavedComposerDraft) => void;
   readonly openSelectedProject: (
     project: ProjectSummary,
     destination?: "conversation" | "overview",
@@ -287,7 +291,11 @@ export type ShellActions = {
   readonly reopenChatThread: ChatController["reopenThread"];
   readonly markCodeThreadDone: CodeController["markThreadDone"];
   readonly reopenCodeThread: CodeController["reopenThread"];
-  readonly resetNewTaskDraft: (mode: OctantMode, paneId?: PaneId) => void;
+  readonly resetNewTaskDraft: (
+    mode: OctantMode,
+    paneId?: PaneId,
+    outcome?: "keep" | "sent" | "discarded",
+  ) => KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>;
   readonly retryActiveModeThreads: () => void;
   readonly retryChat: () => void;
   readonly retryProjects: () => void;

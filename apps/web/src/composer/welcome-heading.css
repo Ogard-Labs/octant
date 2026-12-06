@@ -42,6 +42,37 @@
   white-space: nowrap;
 }
 
+/* In a draft the name is its own picker: the question's words at the
+   question's size, with a chevron after them and a fill on hover, so it reads
+   as the sentence and still as a control. It gives way to an ellipsis like
+   the plain name; the chevron never does. Trimming the chevron glyph's empty
+   side inset and dropping the button recipe's transparent border pulls the
+   chevron closer to the question mark and stops the hover fill before it. */
+.welcome__project-picker {
+  display: inline-flex;
+  min-width: 0;
+  height: auto;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  margin: 0 0 0 -4px;
+  padding: 0 4px;
+  border-radius: var(--oct-radius-sm);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.welcome__project-picker:hover {
+  background: var(--octant-control-hover);
+}
+
+.welcome__project-chevron {
+  flex: none;
+  margin: 0 -4px 0 -2px;
+  color: var(--oct-meta);
+}
+
 /* A caller's own mark (a coordinator's) sits two pixels nearer its heading
    than the heading's usual gap. */
 svg.welcome__mark {

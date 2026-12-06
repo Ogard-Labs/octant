@@ -151,6 +151,12 @@ describe("thread rest from the sidebar", () => {
 
     await screen.findByRole("navigation", { name: "Projects" });
     await userEvent.keyboard("{Control>}n{/Control}");
+    // New thread asks for a Project first.
+    await act(() => vi.dynamicImportSettled());
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await userEvent.click(within(list).getAllByRole("option")[0] as HTMLElement);
+    await act(() => vi.dynamicImportSettled());
+    await screen.findByRole("region", { name: "New Code thread" });
     await userEvent.keyboard("{Control>}k{/Control}");
     await screen.findByRole("combobox", { name: "Search commands" });
 

@@ -82,6 +82,7 @@ import {
 } from "@octant/domain";
 import { FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
 import {
+  lazy,
   Suspense,
   useCallback,
   useContext,
@@ -119,7 +120,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
-import { WelcomeHeading } from "../composer/WelcomeHeading";
+import { WelcomeHeading, WelcomeProjectPickerContext } from "../composer/WelcomeHeading";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -132,9 +133,19 @@ import { createTerminalSessionClient } from "@octant/client-runtime/terminal-ses
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
+import { DraftEnvironment } from "./DraftEnvironment";
+import type { NewThreadProjectChoice } from "./NewThreadProjectList";
+
+const NewThreadProjectList = lazy(() =>
+  import("./NewThreadProjectList").then((module) => ({
+    default: module.NewThreadProjectList,
+  })),
+);
 
 export interface DraftThreadWorkspaceProps {
   readonly mode: OctantMode;
+  /** Whether the draft's pane has the focus; only then does it show Environment. Absent counts as focused. */
+  readonly focused?: boolean;
   /** Records a Code Project's remembered new-thread workspace; absent where it cannot be recorded. */
   readonly onChangeCodeNewThreadWorkspace?: (
     projectId: ProjectId,
@@ -330,6 +341,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     readonly choice: ThreadWorkingFolderChoice;
   }>();
   const [localProjectId, setLocalProjectId] = useState<ProjectId | undefined>(props.projectId);
+  // The question's Project name opens the same list New thread starts from.
+  const [projectListOpen, setProjectListOpen] = useState(false);
+  const openProjectList = useCallback(() => setProjectListOpen(true), []);
   // The shell owns a persisted selection when supplied; refused transitions
   // must keep its former Project without replacing the composer's draft.
   const selectedProjectId = props.onSelectProject === undefined ? localProjectId : props.projectId;
@@ -690,6 +704,86 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // the current checkout, which creates no worktree the user did not ask for.
   const newThreadWorkspace = resolveCodeNewThreadWorkspace(selectedProject);
 
+  // Where the thread will start, for the draft's Environment. It is read from
+  // the draft alone, so showing it starts nothing on the host.
+  const draftHostId = String(
+    projectFixedHostId ?? props.selectedHostId ?? props.hostId ?? LOCAL_HOST_ID,
+  );
+  const environment = (
+    <DraftEnvironment
+      computer={
+        selectedServerProject === undefined
+          ? {
+              name:
+                props.hosts?.find((host) => String(host.hostId) === draftHostId)?.displayName ??
+                (draftHostId === String(LOCAL_HOST_ID) ? "This computer" : draftHostId),
+              thisComputer: draftHostId === String(LOCAL_HOST_ID),
+            }
+          : {
+              name: selectedServerProject.serverName ?? selectedServerProject.location,
+              thisComputer: false,
+            }
+      }
+      focused={props.focused !== false}
+      {...(selectedProjectName === undefined
+        ? {}
+        : {
+            project: {
+              name: selectedProjectName,
+              folder: selectedServerProject?.folder ?? selectedProjectRoot,
+            },
+          })}
+      {...(props.mode === "code" && selectedProjectId !== undefined
+        ? {
+            codeStart: {
+              // As the composer's Where decides it: a server thread starts in
+              // its folder, and a draft opened for a branch starts a worktree.
+              workspace:
+                selectedServerProject !== undefined
+                  ? "current-checkout"
+                  : props.branchName !== undefined || props.startFromOpen === true
+                    ? "managed-worktree"
+                    : newThreadWorkspace,
+              branch: props.branchName,
+            },
+          }
+        : {})}
+    />
+  );
+  const projectChoices: ReadonlyArray<NewThreadProjectChoice> = compatibleProjects.map(
+    (project) => ({
+      id: project.id,
+      name: project.name,
+      location: "Local",
+      folder: project.type === "chat" ? "" : project.binding.canonicalRoot,
+    }),
+  );
+  // Picking here changes the draft's Project in place, and what the composer
+  // holds stays. In the window the pick moves it to that Project and its
+  // panes mount again, so what the draft holds is kept with the window's
+  // draft, not in this component.
+  const projectList = projectListOpen ? (
+    <Suspense fallback={null}>
+      <NewThreadProjectList
+        currentProjectId={selectedProjectId}
+        offersNoProject={props.mode !== "code" || props.codeDefaultFolderThreads === true}
+        onClose={() => setProjectListOpen(false)}
+        onPick={(projectId) => {
+          setProjectListOpen(false);
+          if (projectId === undefined) {
+            selectUnfiled();
+            return;
+          }
+          selectProject(projectId);
+          setSelectedProjectLabel(
+            projectChoices.find((choice) => String(choice.id) === String(projectId))?.name,
+          );
+        }}
+        projects={projectChoices}
+      />
+    </Suspense>
+  ) : null;
+
   // D3: fetch server-authoritative remote facts for the selected Code Project
   // so the composer can decide whether "Start from origin" is available.
   const { remoteFacts: worktreeRemoteFacts } = useWorktreeRemoteFacts({
@@ -997,10 +1091,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       />
     );
     return (
-      <>
+      <WelcomeProjectPickerContext.Provider value={openProjectList}>
         {composer}
         {addFolderDialog}
-      </>
+        {environment}
+        {projectList}
+      </WelcomeProjectPickerContext.Provider>
     );
   }
 
@@ -1009,7 +1105,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     // this host: no extension, and no issue or terminal session to start from.
     const onServer = selectedServerProject !== undefined;
     return (
-      <>
+      <WelcomeProjectPickerContext.Provider value={openProjectList}>
         <WorkComposerAdapter
           {...(promptRequest === undefined ? {} : { promptRequest })}
           {...(footNode === null ? {} : { foot: footNode })}
@@ -1117,7 +1213,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(props.pendingMessage === undefined ? {} : { pendingMessage: props.pendingMessage })}
         />
         {addFolderDialog}
-      </>
+        {environment}
+        {projectList}
+      </WelcomeProjectPickerContext.Provider>
     );
   }
 
@@ -1279,9 +1377,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     <section aria-label={`New ${presentation.eyebrow} thread`} className="draft-thread">
       <div className="welcome">
         <div className="welcome__heading">
-          <WelcomeHeading
-            {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
-          />
+          <WelcomeProjectPickerContext.Provider value={openProjectList}>
+            <WelcomeHeading
+              {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
+            />
+          </WelcomeProjectPickerContext.Provider>
         </div>
         <div className="composer-stack">
           <ThreadComposer
@@ -1443,6 +1543,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         />
         {footNode}
       </div>
+      {environment}
+      {projectList}
     </section>
   );
 }

@@ -1469,6 +1469,19 @@ and reads are specified in [Start screen](start-screen.md).
   the sheet's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
+- **New thread starts from a list of Projects.** The compose button, Mod+N and
+  the palette open a palette-shaped list of the mode's Projects (search, each
+  with its computer and folder, the current one first and marked, Mod+1 to
+  Mod+9, No project where the mode allows it); Enter picks and Escape changes
+  nothing. Picking opens a ready draft whose question names the Project as its
+  own picker, and whose one tool is Environment. New thread returns to an
+  unsent draft instead of listing.
+- **Drafts.** A draft with words is kept, on this client only, until it is sent
+  or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
+  Save draft (beside Send, or Mod+S in the draft's composer) keeps it and opens
+  a new one; Discard is in a Draft row's menu and the draft's own menu. Nothing
+  reaches the host before Send. See
+  [Start screen: New thread](start-screen.md#new-thread).
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
   and Back returns to the workspace. Chat, Work and Code open the same board. It
@@ -1950,7 +1963,11 @@ no controls for them in its header and no change count, with a Project chosen as
 well, and nothing opens them; a request made there is dropped, so it cannot
 surface when a thread appears. They return once the task has a thread
 (maintainer request, 2026-11-18; see
-[Start screen: Welcome screen](start-screen.md#welcome-screen)). An available empty panel opens on a stack of fact cards (Environment with
+[Start screen: Welcome screen](start-screen.md#welcome-screen)). The one
+exception is a draft's Environment, its button and its card, which say where
+the thread will start and are drawn by the draft itself, not the side panel
+(maintainer decision, 2026-12-05; see
+[Start screen: New thread](start-screen.md#new-thread)). An available empty panel opens on a stack of fact cards (Environment with
 the local window's Remote access switch, Local servers, Context, Changes,
 Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel))
 under its tab bar, which then holds only the **+**, and every tool opens from
@@ -1979,8 +1996,9 @@ its own thread's mode (a Chat thread beside a Code thread has no Environment and
 no bottom panel toggle). A pane at rest reads both panels as hidden, because the
 panels on screen hold the focused thread's tools, and a press there focuses that
 pane and only ever shows, never hides. A start screen has no title, so its
-header is these controls alone, laid over the sheet's top row, and it has none
-of them (above).
+header is its controls alone, laid over the sheet's top row: a draft's header
+ends with Environment and holds nothing else, the same button a thread's ends
+with, and any other start screen's holds none (above).
 
 A row of tool buttons stood at the sheet's top-right corner until 2026-12-05,
 one tray of segments for Terminal, Review, Browser and Files with **More tools**

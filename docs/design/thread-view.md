@@ -1224,6 +1224,11 @@ draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
 list offers removal of an individual saved draft.
 
+On New thread the stash's save is **Save draft**, a button beside Send as well
+as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
+the composer is the next draft at once. The same menu offers **Discard draft**
+there. See [Start screen: New thread](start-screen.md#new-thread).
+
 ## Image preview
 
 An image attached in a composer, and an image on a sent message, is a button

@@ -1,13 +1,18 @@
 import { chordFromEvent, isShadowedKeybinding, sameChord } from "@octant/domain";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { Archive, Plus, Trash2 } from "../ui/icons";
-import { composerStashRecoveryKey, hasComposerStashContent } from "./composerStashDraft";
+import {
+  composerStashRecoveryKey,
+  emptyComposerStashDraft,
+  hasComposerStashContent,
+} from "./composerStashDraft";
 import { planComposerStashRestore } from "./composerStashRestore";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { useComposerNoticeSink } from "./ComposerNotice";
@@ -74,12 +79,42 @@ function BoundComposerStashActions(
     return () => element.removeEventListener("keydown", onKeyDown, true);
   }, [chord, keybindings, surface]);
 
+  // On New thread the stash's move is Save draft: the draft is kept in the
+  // sidebar's Drafts and the composer is the next draft at once.
+  const newThread = binding.newThreadDraft;
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  useEffect(() => {
+    if (newThread === undefined) return;
+    newThread.save.current = () => void stash.move();
+    return () => {
+      newThread.save.current = undefined;
+    };
+  });
   const save = {
-    label: "Stash draft",
+    label: newThread === undefined ? "Stash draft" : "Save draft",
     icon: <Archive size={14} />,
     disabled: !hasContent || stash.busy || binding.unavailable !== undefined,
     onSelect: () => void stash.move(),
   };
+  const discardNow = () => {
+    void Promise.resolve(binding.prepare(emptyComposerStashDraft(), binding.draft)).then(
+      (prepared) => {
+        if (prepared.kind === "ready") prepared.apply();
+        newThread?.onDiscard();
+      },
+    );
+  };
+  // An empty draft is closed without a question; one with words asks first.
+  const discard =
+    newThread === undefined
+      ? undefined
+      : {
+          label: "Discard draft",
+          icon: <Trash2 size={14} />,
+          disabled: stash.busy,
+          onSelect: () => (hasContent ? setConfirmingDiscard(true) : newThread.onDiscard()),
+        };
+  useRegisterComposerMenuAction("composer-discard-draft", discard);
   const browse = {
     label: "Saved drafts",
     icon: <Archive size={14} />,
@@ -94,7 +129,10 @@ function BoundComposerStashActions(
       ? undefined
       : {
           key: "composer-stash",
-          text: stash.notice.text,
+          text:
+            newThread !== undefined && stash.notice.text === "Draft stashed"
+              ? "Draft saved. It waits in the sidebar's Drafts."
+              : stash.notice.text,
           tone: stash.notice.tone === "success" ? "neutral" : "warning",
           ...(stash.notice.tone === "success" ? { transient: true } : {}),
         },
@@ -110,7 +148,7 @@ function BoundComposerStashActions(
       {usesAttachMenu ? null : (
         <div className="composer-field__attach">
           <OctantMenu
-            actions={[save, browse]}
+            actions={discard === undefined ? [save, browse] : [save, browse, discard]}
             items={[]}
             onValueChange={() => {}}
             selectionMode="action"
@@ -121,6 +159,20 @@ function BoundComposerStashActions(
           />
         </div>
       )}
+      {confirmingDiscard ? (
+        <OctantConfirmDialog
+          confirmLabel="Discard"
+          destructive
+          onCancel={() => setConfirmingDiscard(false)}
+          onConfirm={() => {
+            setConfirmingDiscard(false);
+            discardNow();
+          }}
+          title="Discard this draft?"
+        >
+          Its words and attachments are removed from this computer.
+        </OctantConfirmDialog>
+      ) : null}
       {stash.entries === undefined ? null : (
         <OctantDialog label="Saved drafts" onClose={stash.close} open>
           <h2 className="oct-title">Saved drafts</h2>

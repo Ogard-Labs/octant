@@ -167,6 +167,25 @@ interface ComposerDraftMove {
   readonly stillCurrent: () => boolean;
 }
 
+const savedDraftListeners = new Set<() => void>();
+
+/**
+ * Hears when this window saves, restores or discards a draft, so a list of
+ * saved drafts (the sidebar's Drafts) reads them again. Another window's
+ * change is read when this window next takes focus.
+ */
+export function subscribeSavedComposerDrafts(listener: () => void): () => void {
+  savedDraftListeners.add(listener);
+  return () => {
+    savedDraftListeners.delete(listener);
+  };
+}
+
+function savedDraftsChanged<Value>(value: Value): Value {
+  for (const listener of savedDraftListeners) listener();
+  return value;
+}
+
 /** IndexedDB keeps the exact file bytes and serializes a move across renderer windows. */
 export function createComposerStashStore(factory: IDBFactory) {
   return {
@@ -196,7 +215,7 @@ export function createComposerStashStore(factory: IDBFactory) {
         saved.add(entry);
         recovered.put(cleared, key);
         return { ...cleared, savedDraftId: entry.id };
-      }),
+      }).then(savedDraftsChanged),
     restore: (id: string, move: ComposerDraftMove, draft: ComposerStashDraft) =>
       inDraftStorage(factory, "readwrite", async (saved, recovered) => {
         const key = composerStashRecoveryKey(move.location);
@@ -215,7 +234,7 @@ export function createComposerStashStore(factory: IDBFactory) {
         recovered.put(restored, key);
         saved.delete(id);
         return restored;
-      }),
+      }).then(savedDraftsChanged),
     revise: (
       previous: ComposerDraftRecovery,
       draft: ComposerStashDraft,
@@ -253,6 +272,43 @@ export function createComposerStashStore(factory: IDBFactory) {
       inDraftStorage(factory, "readwrite", async (saved) => {
         const entry = (await result(saved.get(id))) as SavedComposerDraft | undefined;
         if (entry?.source.host === host) saved.delete(id);
+      }).then(savedDraftsChanged),
+    /**
+     * Keep a New thread draft that is leaving its composer unsent, as a saved
+     * draft, and drop the record that followed it while it was open. When
+     * `stillCurrent` is given and returns false before the write commits,
+     * nothing is written and `undefined` is returned so newer edits stay open.
+     */
+    keep: (
+      location: ComposerStashLocation,
+      draft: ComposerStashDraft,
+      stillCurrent?: () => boolean,
+    ) =>
+      inDraftStorage(factory, "readwrite", async (saved, recovered) => {
+        if (stillCurrent !== undefined && !stillCurrent()) return undefined;
+        const entry: SavedComposerDraft = {
+          id: globalThis.crypto.randomUUID(),
+          source: location,
+          savedAt: Date.now(),
+          draft,
+        };
+        saved.add(entry);
+        recovered.delete(composerStashRecoveryKey(location));
+        return entry;
+      }).then((entry) => (entry === undefined ? undefined : savedDraftsChanged(entry))),
+    /**
+     * Start following an open draft that no move has touched yet, so it
+     * outlives a restart: a closed window's record becomes a saved draft
+     * (`recoverClosedWindows`). A record already there is followed instead.
+     */
+    track: (location: ComposerStashLocation, draft: ComposerStashDraft) =>
+      inDraftStorage(factory, "readwrite", async (_, recovered) => {
+        const key = composerStashRecoveryKey(location);
+        const existing = await readRecovery(recovered, key);
+        if (existing !== undefined) return existing;
+        const tracked = recovery(location, "", draft);
+        recovered.put(tracked, key);
+        return tracked;
       }),
     removePurgedThreads: (host: string, threads: ReadonlyArray<PurgedThread>) =>
       inDraftStorage(factory, "readwrite", async (saved, recovered) => {

@@ -116,6 +116,15 @@ const paneBoundary = vi.hoisted(() => ({
   renders: 0,
   latest: undefined as import("./app/ThreadPaneContainer").ThreadPaneContainerProps | undefined,
 }));
+// A reply's code block colours its code through Monaco, whose theme service
+// reads matchMedia, which jsdom lacks. Monaco reported that from a timer of its
+// own, past the code block's catch: "mainWindow.matchMedia is not a function",
+// twice a run, failing the file although every test passed. The code stays
+// plain text here; colouring has its own tests.
+vi.mock("./code/monacoRuntime", async (original) => ({
+  ...(await original<typeof import("./code/monacoRuntime")>()),
+  colorizeCode: async () => undefined,
+}));
 vi.mock("./app/ThreadPaneContainer", async (original) => {
   const actual = await original<typeof import("./app/ThreadPaneContainer")>();
   const { createElement } = await import("react");
@@ -409,6 +418,20 @@ function composeButton(name: string): HTMLElement {
 
 async function findComposeButton(name: string): Promise<HTMLElement> {
   return waitFor(() => composeButton(name));
+}
+
+/**
+ * New thread opens the list of Projects in a mode that has any, and picking
+ * one opens its draft. `project` is undefined where the mode lists none and
+ * New thread opens the draft at once.
+ */
+async function pickNewThreadProject(
+  user: ReturnType<typeof userEvent.setup>,
+  project: RegExp | undefined,
+): Promise<void> {
+  if (project === undefined) return;
+  const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+  await user.click(within(list).getByRole("option", { name: project }));
 }
 
 /**
@@ -5736,27 +5759,48 @@ describe("App", () => {
     expect(within(lead).queryByText(/Allow read_file from/)).toBeNull();
   });
 
-  it("starts the global New thread action without carrying the previous Code Project", async () => {
+  it("opens a list of Projects and starts a draft in the one picked", async () => {
     const user = userEvent.setup();
-    const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
       <App
+        chatClient={chats()}
+        codeClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projectApi}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
         shellClient={client(codeShellBootstrap())}
       />,
     );
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+    ).toBeVisible();
 
     await user.click(await findComposeButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(await screen.findByRole("option", { name: /Octant/ }));
-    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
-    await user.click(composeButton("New thread"));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    const rows = within(within(list).getByRole("listbox", { name: "Projects" })).getAllByRole(
+      "option",
+    );
+    expect(rows.map((row) => row.querySelector(".new-thread-projects__name")?.textContent)).toEqual(
+      ["Octant"],
+    );
+    expect(rows[0]).toHaveTextContent("Local · ~/Dev/Repos/octant");
 
-    expect(await screen.findByRole("button", { name: "Project: Choose a Project" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
+    // Escape closes the list and leaves the window where it was.
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull(),
+    );
+    expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+    await user.click(composeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
+
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
   it("opens on Home when the window puts back no thread and the host has threads", async () => {
@@ -5799,12 +5843,12 @@ describe("App", () => {
   });
 
   it.each([
-    ["Chat", chatShellBootstrap, "New chat"],
-    ["Work", workHomeShellBootstrap, "New thread"],
-    ["Code", codeHomeShellBootstrap, "New thread"],
+    ["Chat", chatShellBootstrap, "New chat", undefined],
+    ["Work", workHomeShellBootstrap, "New thread", undefined],
+    ["Code", codeHomeShellBootstrap, "New thread", /Octant/],
   ] as const)(
     "opens Home from the rail and New thread from the compose button as two different screens in %s",
-    async (_mode, bootstrapFor, compose) => {
+    async (_mode, bootstrapFor, compose, project) => {
       const user = userEvent.setup();
       render(
         <App
@@ -5826,6 +5870,7 @@ describe("App", () => {
       expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
       await user.click(composeButton(compose));
+      await pickNewThreadProject(user, project);
       expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
       expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
       expect(home()).not.toHaveAttribute("aria-current");
@@ -5898,6 +5943,11 @@ describe("App", () => {
     expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
     fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    fireEvent.keyDown(within(list).getByRole("combobox", { name: "Search Projects" }), {
+      key: "1",
+      ctrlKey: true,
+    });
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
   });
@@ -5916,6 +5966,7 @@ describe("App", () => {
     const home = () => screen.getByRole("button", { name: "Home" });
 
     await user.click(await findComposeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
     // New thread holds no list of Home's: what waits and what works is one line at its foot.
     expect(screen.queryByRole("region", { name: "Continue" })).toBeNull();
 
@@ -6308,12 +6359,12 @@ describe("App", () => {
   }, 15_000);
 
   it.each([
-    ["Chat", chatShellBootstrap, "New chat"],
-    ["Work", workHomeShellBootstrap, "New thread"],
-    ["Code", codeHomeShellBootstrap, "New thread"],
+    ["Chat", chatShellBootstrap, "New chat", undefined],
+    ["Work", workHomeShellBootstrap, "New thread", undefined],
+    ["Code", codeHomeShellBootstrap, "New thread", /Octant/],
   ] as const)(
     "keeps the %s question and composer in the same column when New thread opens over the mode's start",
-    async (_mode, bootstrapFor, compose) => {
+    async (_mode, bootstrapFor, compose, project) => {
       const user = userEvent.setup();
       render(
         <App
@@ -6327,7 +6378,9 @@ describe("App", () => {
       // The question and the composer are the column's first two children, so
       // the one stylesheet rule that places the column places both screens alike.
       const columnHead = () => {
-        const heading = screen.getByRole("heading", { name: "What are we building today?" });
+        const heading = screen.getByRole("heading", {
+          name: /^(What are we building today\?|What should we build in .+\?)$/,
+        });
         const column = heading.closest(".welcome");
         return Array.from(column?.children ?? [])
           .slice(0, 2)
@@ -6338,6 +6391,7 @@ describe("App", () => {
       expect(onStart).toEqual(["welcome__heading", "composer-stack"]);
 
       await user.click(await findComposeButton(compose));
+      await pickNewThreadProject(user, project);
       await waitFor(() =>
         expect(screen.getByRole("region", { name: /Workspace pane: New / })).toBeVisible(),
       );
@@ -6358,6 +6412,7 @@ describe("App", () => {
     );
 
     await user.click(await findComposeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Half a thought",
@@ -6444,9 +6499,8 @@ describe("App", () => {
     );
 
     await user.click(await findComposeButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(await screen.findByRole("option", { name: /Octant/ }));
-    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await pickNewThreadProject(user, /Octant/);
+    expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
 
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
@@ -6458,7 +6512,7 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps unsent Code text across navigation until New task explicitly clears it", async () => {
+  it("keeps unsent Code text across navigation, and New thread returns to it", async () => {
     const user = userEvent.setup();
     const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
@@ -6472,9 +6526,8 @@ describe("App", () => {
     );
 
     await user.click(await findComposeButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(await screen.findByRole("option", { name: /Octant/ }));
-    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await pickNewThreadProject(user, /Octant/);
+    expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep my unsent draft");
     await openSettingsFromSidebar(user);
@@ -6499,12 +6552,17 @@ describe("App", () => {
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Keep my unsent draft",
     );
+    // A draft stays until it is sent or discarded, so New thread goes back to
+    // it rather than asking for a Project again.
     await user.click(composeButton("New thread"));
-    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue("");
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Keep my unsent draft",
+    );
+    expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
   });
 
   it.each(["command palette", "thread search", "menu-bar Start new agent"] as const)(
-    "starts a clean Code draft from the %s, as the sidebar's New task does",
+    "returns to the unsent Code draft from the %s, as the sidebar's New thread does",
     async (entry) => {
       const user = userEvent.setup();
       let startNewAgent: (() => void) | undefined;
@@ -6540,6 +6598,8 @@ describe("App", () => {
         await screen.findByRole("textbox", { name: "First message" }),
         "Left over from an earlier task",
       );
+      await user.click(screen.getByRole("button", { name: "Home" }));
+      await screen.findByRole("region", { name: "Home" });
       if (entry === "command palette") {
         await user.keyboard("{Control>}k{/Control}");
         const search = await screen.findByRole("combobox", { name: "Search commands" });
@@ -6556,9 +6616,12 @@ describe("App", () => {
       }
 
       await waitFor(() =>
-        expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
+        expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+          "Left over from an earlier task",
+        ),
       );
-      // A draft of its own, not the start's composer emptied in place, and not Home.
+      // The draft itself, without the list of Projects, and not Home.
+      expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     },
   );
@@ -9795,16 +9858,24 @@ describe("App", () => {
     );
 
     // A start screen has no tools of its own (maintainer request,
-    // 2026-11-18): no side panel, no toggle for it or Environment in the
-    // pane's header and no uncommitted-changes count, with a Project chosen
-    // as well.
+    // 2026-11-18): no side panel, no toggle for it in the pane's header and
+    // no uncommitted-changes count, with a Project chosen as well. A draft's
+    // header holds its Environment alone (maintainer decision, 2026-12-05).
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Uncommitted changes/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project terminal" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project browser" })).toBeNull();
     const draftPane = screen.getByRole("region", { name: "Workspace pane: New Code thread" });
-    expect(draftPane.querySelector(".workspace-pane__header-tools")).toBeNull();
-    expect(within(draftPane).queryByRole("button", { name: /side panel/ })).toBeNull();
+    const draftTools = await waitFor(() => {
+      const found = draftPane.querySelector<HTMLElement>(".workspace-pane__header-tools");
+      if (found === null) throw new Error("The draft's header has no Environment");
+      within(found).getByRole("button", { name: "Environment" });
+      return found;
+    });
+    expect(within(draftTools).getAllByRole("button")).toEqual([
+      within(draftTools).getByRole("button", { name: "Environment" }),
+    ]);
+    expect(within(draftPane).queryByRole("button", { name: /(side|bottom) panel/ })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Start here");

@@ -9,8 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   createNewTaskDrafts,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
@@ -374,9 +376,7 @@ describe("DraftThreadWorkspace", () => {
           projects={projects}
         />,
       );
-      expect(
-        screen.getByRole("heading", { name: /^What should we work on in .+\?$/ }),
-      ).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^What should we build in .+\?$/ })).toBeVisible();
       expect(screen.getByRole("textbox", { name: /message|prompt|describe/i })).toBeVisible();
       expect(screen.queryByRole("group", { name: "Quick actions" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Add a folder|Open terminal/ })).toBeNull();
@@ -403,7 +403,7 @@ describe("DraftThreadWorkspace", () => {
       "new-thread-foot",
     ]);
     // The heading is the question alone: no quiet line under it.
-    expect(column[0]).toHaveTextContent(/^What should we work on in Octant\?$/);
+    expect(column[0]).toHaveTextContent(/^What should we build in Octant\?$/);
     expect(column[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(column[1]).toContainElement(
       screen.getByRole("group", { name: "Where the thread runs" }),
@@ -567,6 +567,86 @@ describe("DraftThreadWorkspace", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  it("asks in its Project, takes another from the question in place, and offers Environment alone", async () => {
+    const user = userEvent.setup();
+    const site = {
+      ...projects[0],
+      id: "00000000-0000-4000-8000-000000000114" as ProjectId,
+      name: "Site",
+      binding: { canonicalRoot: "/Users/example/Dev/Repos/site" },
+    } as ProjectSummary;
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        branchName="feature/test"
+        mode="code"
+        projectId={codeProjectId}
+        projectName="Octant"
+        projects={[...projects, site]}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    const composer = screen.getByRole("textbox", { name: "First message" });
+    await user.type(composer, "Half a thought");
+
+    // Environment is the draft's one tool, and says where the thread will start.
+    expect(
+      Array.from(document.querySelectorAll("[data-dock-tool]"), (tool) =>
+        tool.getAttribute("data-dock-tool"),
+      ),
+    ).toEqual(["environment"]);
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const card = screen.getByRole("region", { name: "Environment details" });
+    expect(within(card).getByText("This computer")).toBeVisible();
+    expect(within(card).getByText("Octant")).toBeVisible();
+    expect(within(card).getByText("~/Dev/Repos/octant")).toBeVisible();
+    expect(within(card).getByText("feature/test")).toBeVisible();
+    expect(within(card).getByText("New worktree")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Start in another Project, now Octant" }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(list).getByRole("option", { name: /Site/ }));
+    expect(
+      await screen.findByRole("heading", { name: "What should we build in Site?" }),
+    ).toBeVisible();
+    // The composer stayed: the same box, holding the same words.
+    expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
+    expect(composer).toHaveValue("Half a thought");
+    expect(within(card).getByText("~/Dev/Repos/site")).toBeVisible();
+  });
+
+  it("keeps Environment open when the window's draft mounts again in another Project, until the draft goes", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const draft = (projectId: ProjectId, projectName: string) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+          <DraftThreadWorkspace
+            {...baseProps}
+            mode="code"
+            projectId={projectId}
+            projectName={projectName}
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(draft(codeProjectId, "Octant"));
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
+    first.unmount();
+
+    // A Project chosen from the question moves the window, and every pane in
+    // it mounts again.
+    const second = render(draft("00000000-0000-4000-8000-000000000114" as ProjectId, "Site"));
+    expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
+    second.unmount();
+
+    // Kept, discarded or sent, the draft goes, and the next one starts closed.
+    discardNewThreadDraft(drafts, "code");
+    render(draft(codeProjectId, "Octant"));
+    expect(screen.queryByRole("region", { name: "Environment details" })).toBeNull();
+  });
+
   it("shows project context in the context strip", async () => {
     const user = userEvent.setup();
     render(
@@ -580,9 +660,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     expect(screen.getAllByText("my-repo").length).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in my-repo?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in my-repo?" })).toBeVisible();
     // A draft opened for a branch starts a worktree from it, and the Where chip says so.
     await user.click(screen.getByRole("button", { name: /^Where this thread works/ }));
     expect(screen.getByRole("button", { name: /^Start from/ })).toHaveTextContent("feature/test");

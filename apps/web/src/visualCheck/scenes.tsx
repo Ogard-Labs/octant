@@ -2,7 +2,7 @@ import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { askRenderers } from "./askScenes";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { ProjectId } from "@octant/contracts/projects";
-import { decodeWindowId } from "@octant/contracts/shell";
+import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
@@ -19,7 +19,11 @@ import { ThreadComposer } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
+import { setEnvironmentCardHost } from "../shell/environmentCardHost";
+import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { SettingsView } from "../shell/SettingsView";
+import { SplitWorkspace } from "../shell/SplitWorkspace";
+import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
@@ -214,6 +218,93 @@ function NewThreadScene(props: { readonly prompt?: string }) {
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
       />
     </PlanUsageProvider>
+  );
+}
+
+/**
+ * New thread's list of Projects over the draft it opens from: the search
+ * field, the current Project first and marked, each with its computer and
+ * folder and its number, then No project.
+ */
+function NewThreadProjectsScene() {
+  return (
+    <>
+      <NewThreadScene />
+      <NewThreadProjectList
+        currentProjectId={CODE_PROJECT.id}
+        offersNoProject
+        onClose={noop}
+        onPick={noop}
+        projects={[
+          {
+            id: CODE_PROJECT.id,
+            name: "Octant",
+            location: "Local",
+            folder: "/Users/example/Dev/Repos/octant",
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000f0a2" as ProjectId,
+            name: "octant-site",
+            location: "Local",
+            folder: "/Users/example/Dev/Repos/octant-site",
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000f0a3" as ProjectId,
+            name: "Notes",
+            location: "Local",
+            folder: "/Users/example/Documents/Notes",
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+const DRAFT_PANE_ID = decodePaneId("00000000-0000-4000-8000-000000000621");
+const DRAFT_LAYOUT = decodeWorkspaceLayoutNode({
+  kind: "pane",
+  nodeId: "00000000-0000-4000-8000-000000000622",
+  paneId: String(DRAFT_PANE_ID),
+  surface: {
+    kind: "draft-thread",
+    id: "00000000-0000-4000-8000-000000000623",
+    mode: "code",
+    title: "New Code thread",
+    projectId: String(CODE_PROJECT.id),
+  },
+});
+
+/**
+ * A draft with its one tool: Environment's button at the end of the draft
+ * pane's header, pressed by the scene, and its card saying where the thread
+ * will start. A draft's pane holds no place for the card, so it floats where
+ * the shell puts it, over the stage's top-right corner under the top row.
+ */
+function NewThreadEnvironmentScene() {
+  const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
+  return (
+    <div className="visual-check__pane visual-check__draft">
+      <main className="workspace">
+        <SplitWorkspace
+          activePaneId={DRAFT_PANE_ID}
+          contextLabel={CODE_PROJECT.name}
+          drag={drag}
+          layout={DRAFT_LAYOUT}
+          mode="code"
+          onActivatePane={noop}
+          onClearFocus={noop}
+          onClosePane={noop}
+          onCommitResize={noop}
+          onFocus={noop}
+          onPreviewResize={noop}
+          onSplitPane={noop}
+          renderSurface={() => <NewThreadScene />}
+          showSinglePaneHeader={false}
+          totalWorkspacePaneCount={1}
+        />
+      </main>
+      <div className="visual-check__environment" ref={setEnvironmentCardHost} />
+    </div>
   );
 }
 
@@ -456,6 +547,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
+  { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
   {
     id: "new-thread-commands",

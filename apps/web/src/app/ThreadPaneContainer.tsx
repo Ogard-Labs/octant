@@ -1,4 +1,5 @@
 import { VideoClientContext } from "../video/ThreadVideoClips";
+import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import type { HostId } from "@octant/contracts/host";
@@ -231,6 +232,7 @@ export interface ThreadPaneContainerProps {
   readonly draftProjectSelection: Partial<Readonly<Record<OctantMode, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly draftResetRevisions: Readonly<Record<string, number>>;
+  readonly pendingSavedDraft?: WorkspaceViewProps["pendingSavedDraft"];
   readonly effectiveDraftModelId?: ProviderModelId;
   readonly effectiveDraftProviderInstanceId?: ProviderInstanceId;
   readonly environmentNames: ReadonlyMap<string, string>;
@@ -633,12 +635,14 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const startThreadFromSelection = (request: SelectionThreadRequest) => {
     const project = allProjects.find((candidate) => candidate.id === request.projectId);
     if (project === undefined || project.lifecycle !== "active") return;
-    closeWorkspaceReaders();
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    resetNewTaskDraft(request.mode);
-    setPendingDraftPrompt(request.prompt);
-    void openDraftThread(request.mode, request.projectId);
+    void afterDraftKept(resetNewTaskDraft(request.mode), () => {
+      closeWorkspaceReaders();
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setPendingDraftPrompt(request.prompt);
+      setDraftProjectSelection((current) => ({ ...current, [request.mode]: request.projectId }));
+      void openDraftThread(request.mode, request.projectId);
+    });
   };
   return (
     <VideoClientContext.Provider value={videoGenerationClient}>
@@ -701,6 +705,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onCreated: openCreatedFollowUp,
                     }}
                     draftResetRevisions={draftResetRevisions}
+                    {...(props.pendingSavedDraft === undefined
+                      ? {}
+                      : { pendingSavedDraft: props.pendingSavedDraft })}
                     draftProjectSelection={draftProjectSelection}
                     onDraftSelectProject={(mode, projectId) => {
                       // Choosing a folder in the composer is the authority
@@ -727,14 +734,19 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       void binding.catch(() => undefined);
                     }}
                     onDraftSelectUnfiled={(mode) => {
-                      if (mode !== "chat") return;
-                      const binding = openDraftThread("chat", undefined, { unfiled: true }).then(
-                        (accepted) => {
-                          if (accepted) {
-                            setDraftProjectSelection(({ chat: _drop, ...rest }) => rest);
-                          }
-                        },
-                      );
+                      // No project from the question works in every mode that
+                      // offers it, as it does in New thread's own list: the
+                      // draft keeps its words and names no Project. Only a
+                      // Chat draft leaves the window's Project as well.
+                      const binding = openDraftThread(
+                        mode,
+                        undefined,
+                        mode === "chat" ? { unfiled: true } : undefined,
+                      ).then((accepted) => {
+                        if (accepted) {
+                          setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
+                        }
+                      });
                       draftProjectBinding.current = binding;
                       void binding.catch(() => undefined);
                     }}
@@ -781,12 +793,17 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         }
                       : {})}
                     onStartPlanTask={(request) => {
-                      closeWorkspaceReaders();
-                      setDraftError(undefined);
-                      setDraftPendingMessage(undefined);
-                      resetNewTaskDraft(request.mode);
-                      setPendingDraftPrompt(request.prompt);
-                      void openDraftThread(request.mode, request.projectId);
+                      void afterDraftKept(resetNewTaskDraft(request.mode), () => {
+                        closeWorkspaceReaders();
+                        setDraftError(undefined);
+                        setDraftPendingMessage(undefined);
+                        setPendingDraftPrompt(request.prompt);
+                        setDraftProjectSelection((current) => ({
+                          ...current,
+                          [request.mode]: request.projectId,
+                        }));
+                        void openDraftThread(request.mode, request.projectId);
+                      });
                     }}
                     {...(pendingDraftPrompt === undefined
                       ? {}

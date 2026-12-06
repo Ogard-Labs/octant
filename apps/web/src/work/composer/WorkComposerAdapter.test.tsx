@@ -128,7 +128,7 @@ describe("WorkComposerAdapter", () => {
         projectRoot="/home/user/docs"
       />,
     );
-    expect(html).toContain("What should we work on in ");
+    expect(html).toContain("What should we build in ");
     expect(html).not.toContain("What are we working on?");
     expect(html).toContain("My Docs");
     expect(html).not.toContain("Octant Work");

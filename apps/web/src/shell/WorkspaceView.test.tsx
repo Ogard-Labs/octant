@@ -14,7 +14,11 @@ import { decodeCodeBoardView } from "@octant/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createNewTaskDrafts, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
+import {
+  createNewTaskDrafts,
+  NewTaskDraftsContext,
+  newThreadDraftScope,
+} from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
@@ -233,7 +237,7 @@ describe("WorkspaceView welcome", () => {
       <WorkspaceView
         {...makeProps(first, decodeWorkspaceTabId(ids.tab))}
         projects={projects}
-        draftResetRevisions={{ [ids.pane]: 1 }}
+        draftResetRevisions={{ [newThreadDraftScope("code")]: 1 }}
       />,
     );
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
@@ -279,7 +283,7 @@ describe("WorkspaceView welcome", () => {
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeInTheDocument();
   });
 
-  it("clears only the draft pane whose reset revision moved", async () => {
+  it("starts every pane showing the mode's New thread draft over together", async () => {
     const otherPane = "10000000-0000-4000-8000-000000000033";
     const first = codeProject("active");
     const left = propsFor({
@@ -326,16 +330,18 @@ describe("WorkspaceView welcome", () => {
     await userEvent.type(composers[0]!, "Left draft");
     await userEvent.type(composers[1]!, "Right draft");
 
-    rerender(view({ [ids.pane]: 1 }));
+    // A window holds one New thread draft per mode, so a split shows that one
+    // draft twice and starting it over clears both.
+    rerender(view({ [newThreadDraftScope("code")]: 1 }));
     const after = screen.getAllByRole("textbox", { name: "First message" });
     expect(after[0]).toHaveValue("");
-    expect(after[1]).toHaveValue("Right draft");
+    expect(after[1]).toHaveValue("");
   });
 
-  it("discards a canceled draft pane's attachments so a later draft does not restore them", async () => {
+  it("keeps a canceled draft's attachments for the next New thread", async () => {
     const user = userEvent.setup();
     const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
+    drafts.writeImages(newThreadDraftScope("code"), [
       new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
     ]);
     const tab = {
@@ -355,44 +361,15 @@ describe("WorkspaceView welcome", () => {
     await user.click(screen.getByRole("textbox", { name: "First message" }));
     await user.keyboard("{Escape}");
 
+    // A draft stays until it is sent or discarded, so closing its pane leaves
+    // it for New thread to return to.
     expect(view.onClosePane).toHaveBeenCalledWith(ids.pane);
-    await waitFor(() => expect(drafts.readImages(`code:${ids.pane}`)).toEqual([]));
+    expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
   });
 
-  it("keeps a canceled draft's attachments when closing the pane is refused", async () => {
-    const user = userEvent.setup();
+  it("keeps a Code draft's attachments when another surface replaces its start screen", async () => {
     const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
-      new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
-    ]);
-    const tab = {
-      kind: "draft-thread",
-      id: decodeWorkspaceTabId(ids.tab),
-      mode: "code",
-      title: "New Code thread",
-    } as WorkspaceTab;
-    const view = {
-      ...propsFor(tab),
-      onClosePane: vi.fn(() => false),
-    };
-    render(
-      <NewTaskDraftsContext.Provider value={drafts}>
-        <WorkspaceView {...view} />
-      </NewTaskDraftsContext.Provider>,
-    );
-
-    expect(await screen.findByText("brief.png")).toBeVisible();
-    await user.click(screen.getByRole("textbox", { name: "First message" }));
-    await user.keyboard("{Escape}");
-
-    expect(view.onClosePane).toHaveBeenCalledWith(ids.pane);
-    expect(drafts.readImages(`code:${ids.pane}`)).toHaveLength(1);
-    expect(screen.getByText("brief.png")).toBeVisible();
-  });
-
-  it("discards a Code draft's attachments when that start surface is replaced", async () => {
-    const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
+    drafts.writeImages(newThreadDraftScope("code"), [
       new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
     ]);
     const draft = {
@@ -435,59 +412,11 @@ describe("WorkspaceView welcome", () => {
     expect(await screen.findByText("brief.png")).toBeVisible();
 
     rendered.rerender(view(thread, 2));
-    expect(drafts.readImages(`code:${ids.pane}`)).toEqual([]);
-  });
+    expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
 
-  it("keeps a Code draft's attachments when a replace rolls back", async () => {
-    const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
-      new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
-    ]);
-    const draft = {
-      kind: "draft-thread",
-      id: decodeWorkspaceTabId(ids.tab),
-      mode: "code",
-      title: "New Code thread",
-    } as WorkspaceTab;
-    const thread = {
-      id: decodeWorkspaceTabId(ids.tab),
-      kind: "code-overview",
-      mode: "code",
-      title: "Opened thread",
-      threadId: ids.thread,
-    } as WorkspaceTab;
-    const view = (surface: WorkspaceTab, workspaceVersion: number) => {
-      const layout = {
-        kind: "pane" as const,
-        nodeId: ids.node,
-        paneId: ids.pane,
-        surface,
-      };
-      const base = propsFor(surface);
-      return (
-        <NewTaskDraftsContext.Provider value={drafts}>
-          <WorkspaceView
-            {...base}
-            layout={layout as never}
-            workspace={{
-              ...base.workspace,
-              layouts: { chat: layout, work: layout, code: layout },
-            }}
-            workspaceVersion={workspaceVersion as never}
-          />
-        </NewTaskDraftsContext.Provider>
-      );
-    };
-
-    const rendered = render(view(draft, 1));
+    rendered.rerender(view(draft, 3));
+    expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
     expect(await screen.findByText("brief.png")).toBeVisible();
-
-    rendered.rerender(view(thread, 1));
-    expect(drafts.readImages(`code:${ids.pane}`)).toHaveLength(1);
-
-    rendered.rerender(view(draft, 1));
-    expect(drafts.readImages(`code:${ids.pane}`)).toHaveLength(1);
-    expect(screen.getByText("brief.png")).toBeVisible();
   });
 
   it("starts a Chat from the welcome pane that submitted, not the active pane", async () => {
@@ -521,7 +450,7 @@ describe("WorkspaceView welcome", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "What should we work on in Octant?" }),
+      await screen.findByRole("heading", { name: "What should we build in Octant?" }),
     ).toBeVisible();
     expect(screen.getAllByText("Octant").length).toBeGreaterThan(0);
     expect(screen.queryByRole("region", { name: "Code welcome" })).not.toBeInTheDocument();

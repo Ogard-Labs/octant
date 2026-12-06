@@ -465,6 +465,36 @@ describe("CodeComposerAdapter", () => {
     expect(onSelectProvider).not.toHaveBeenCalled();
   });
 
+  it("keeps the models added beside the chosen one when the draft's composer mounts again", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const group = twoModelGroup();
+    const composer = (projectId: ProjectId) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <CodeComposerAdapter
+            {...defaultProps}
+            projectId={projectId}
+            providerGroups={[group]}
+            selectedProviderInstanceId={group.instance.id}
+            selectedModelId={decodeProviderModelId("model-one")}
+            startsInBackground
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(composer(defaultProps.projectId));
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    screen.getByRole("option", { name: "Model Two" }).focus();
+    await user.keyboard("{Shift>}{Enter}{/Shift}{Escape}");
+    expect(await screen.findByText(/Starts 2 threads/)).toBeInTheDocument();
+    first.unmount();
+
+    // The window moves the draft to another Project and its composer mounts again.
+    render(composer("00000000-0000-0000-0000-000000000002" as ProjectId));
+    expect(await screen.findByText(/Starts 2 threads/)).toBeInTheDocument();
+  });
+
   it("brings the prompt and its files back when no start created anything", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
@@ -684,8 +714,8 @@ describe("CodeComposerAdapter", () => {
 
   it("renders composer with project and branch context", () => {
     const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} />);
-    expect(html).toContain("What should we work on in ");
-    expect(html).not.toContain("What should we build");
+    expect(html).toContain("What should we build in ");
+    expect(html).not.toContain("What are we building today?");
     expect(html).toContain("My Repo");
     expect(html).toContain("development");
   });
@@ -743,6 +773,35 @@ describe("CodeComposerAdapter", () => {
     });
   });
 
+  it("starts on a Project's own branch when the draft's composer remounts in another Project", async () => {
+    const drafts = createNewTaskDrafts();
+    const secondProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
+    const composer = (projectId: ProjectId, baseBranch: string) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <CodeComposerAdapter {...defaultProps} baseBranch={baseBranch} projectId={projectId} />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(composer(defaultProps.projectId, "development"));
+    await waitFor(() => expect(drafts.readCodeCheckout("code:new-thread")).toBeDefined());
+    // The person picks a branch of the first Project.
+    const written = drafts.readCodeCheckout("code:new-thread");
+    if (written === undefined) throw new Error("The composer kept no checkout");
+    drafts.writeCodeCheckout("code:new-thread", {
+      ...written,
+      baseBranch: "fix/parser",
+      baseBranchChosen: true,
+      workspaceOverride: "managed-worktree",
+    });
+    first.unmount();
+
+    // The window's draft moves to another Project and its composer mounts again.
+    render(composer(secondProject, "main"));
+    expect(whereChip()).toHaveTextContent("main");
+    expect(whereChip()).not.toHaveTextContent("fix/parser");
+  });
+
   it("gives multiple draft panes distinct native anchor identities", async () => {
     vi.stubGlobal(
       "ResizeObserver",
@@ -775,13 +834,11 @@ describe("CodeComposerAdapter", () => {
 
   it("shows a caller's decision heading in place of the start screen's question", () => {
     const { rerender } = render(<CodeComposerAdapter {...defaultProps} />);
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in My Repo?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
     rerender(<CodeComposerAdapter {...defaultProps} heading={<h2>Review the proposal</h2>} />);
     expect(screen.getByRole("heading", { name: "Review the proposal" })).toBeVisible();
     expect(
-      screen.queryByRole("heading", { name: "What should we work on in My Repo?" }),
+      screen.queryByRole("heading", { name: "What should we build in My Repo?" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/just start typing/)).not.toBeInTheDocument();
   });
@@ -799,9 +856,7 @@ describe("CodeComposerAdapter", () => {
     const frame = container.querySelector(".composer");
     const dock = container.querySelector(".composer-tray");
     const row = container.querySelector(".composer-row");
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in My Repo?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
     expect(frame).not.toBeNull();
     expect(dock).not.toBeNull();
     if (frame === null || dock === null || row === null) {
@@ -2163,6 +2218,7 @@ describe("CodeComposerAdapter interactions", () => {
     const user = userEvent.setup();
     const drafts = createNewTaskDrafts();
     drafts.writeCodeCheckout("code:pane", {
+      projectId: String(defaultProps.projectId),
       baseBranch: "fix/login",
       baseBranchChosen: true,
       workspaceOverride: "managed-worktree",

@@ -1269,7 +1269,9 @@ stepped.
 **The thread's header controls.** Nothing stands at the sheet's top-right corner;
 each thread's header ends with its own controls: Environment, then **Show side
 panel** / **Hide side panel**, then the bottom panel's toggle where the thread has
-one. They are the shell's 28px icon buttons with 16px glyphs and tooltips, 4px
+one. A draft's header ends with Environment alone, since a draft has no panels
+(see [Start screen: New thread](docs/design/start-screen.md#new-thread)). They
+are the shell's 28px icon buttons with 16px glyphs and tooltips, 4px
 apart, ending 8px before the header's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
 A panel toggle's glyph shows the panel's edge, closed or open. Until 2026-12-05 a

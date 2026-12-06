@@ -55,6 +55,8 @@ const SidebarSearchResultsList = lazy(() =>
 
 export interface ShellSidebarProps {
   readonly applicationIdentity?: NonNullable<OctantHostBridge["applicationIdentity"]>;
+  /** New thread's kept drafts, listed above the navigation until each is sent or discarded. */
+  readonly drafts?: ReactNode;
   readonly backgroundCoveredByWorkspace?: boolean;
   readonly activeDestination?: SidebarNavigationProps["activeDestination"];
   /**
@@ -547,6 +549,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 scroll, and the view the list reports to the search stay. */}
             <div className="sidebar__browse" hidden={searching}>
               {sidebarTiles.length === 0 ? null : <SidebarCountTiles tiles={sidebarTiles} />}
+              {props.drafts}
               <SidebarNavigation
                 {...(props.activeDestination === undefined
                   ? {}

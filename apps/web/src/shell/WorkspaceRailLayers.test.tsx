@@ -128,8 +128,12 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
 
     await user.click(screen.getAllByRole("button", { name: "New thread" })[0] as HTMLElement);
-    // The new-thread draft loads on demand, and on a loaded CI runner that cold
-    // import outlasted findBy's one-second wait. Wait for the import itself.
+    // The list of Projects and the new-thread draft load on demand, and on a
+    // loaded CI runner that cold import outlasted findBy's one-second wait.
+    // Wait for the import itself.
+    await act(() => vi.dynamicImportSettled());
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(list).getByRole("option", { name: /Octant/ }));
     await act(() => vi.dynamicImportSettled());
 
     expect(await screen.findByRole("region", { name: "New Code thread" })).toBeVisible();

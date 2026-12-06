@@ -1,3 +1,4 @@
+import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import {
   decodeMentionableThreadId,
   type GithubIssueContextRequest,
@@ -6,6 +7,7 @@ import {
 } from "@octant/contracts";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
 import type { PermissionMode, PermissionPersistence } from "@octant/contracts/providers";
+import type { ModelPickerSelection } from "@octant/domain";
 import {
   createContext,
   useCallback,
@@ -34,6 +36,8 @@ export type NewTaskCreateFromSelection =
     };
 
 export interface NewTaskCodeCheckoutDraft {
+  /** The Project the branch, remote and worktree choices were made in. */
+  readonly projectId?: string;
   readonly baseBranch: string;
   readonly baseBranchChosen: boolean;
   readonly workspaceOverride?: CodeNewThreadWorkspace;
@@ -41,6 +45,8 @@ export interface NewTaskCodeCheckoutDraft {
   readonly startFromOriginOverride?: boolean;
   readonly permissionMode?: PermissionMode;
   readonly permissionPersistence?: PermissionPersistence;
+  /** The models added beside the chosen one, each starting a thread of its own. */
+  readonly fanOutModels?: ReadonlyArray<ModelPickerSelection>;
 }
 
 export interface NewTaskMentionChip {
@@ -116,6 +122,16 @@ export interface NewTaskDrafts {
     scope: string,
     receipts: ReadonlyArray<ComposerExtensionSelection>,
   ) => void;
+  /**
+   * Whether the draft's Environment card is open. It is the draft's, not its
+   * pane's: a Project chosen from the question moves the window, and every
+   * pane mounts again.
+   */
+  readonly readEnvironmentOpen: (scope: string) => boolean;
+  readonly writeEnvironmentOpen: (scope: string, open: boolean) => void;
+  /** Monotonic counter for a scope, incremented on edits and resets. */
+  readonly generation: (scope: string) => number;
+  readonly bumpGeneration: (scope: string) => void;
   readonly subscribe: (onStoreChange: () => void) => () => void;
 }
 
@@ -127,6 +143,24 @@ function sameDraftFiles(left: ReadonlyArray<File>, right: ReadonlyArray<File>): 
   return left.every((file, index) => file === right[index]);
 }
 
+function sameCodeCheckout(
+  left: NewTaskCodeCheckoutDraft | undefined,
+  right: NewTaskCodeCheckoutDraft | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return (
+    left.projectId === right.projectId &&
+    left.baseBranch === right.baseBranch &&
+    left.baseBranchChosen === right.baseBranchChosen &&
+    left.workspaceOverride === right.workspaceOverride &&
+    left.worktreeRemote === right.worktreeRemote &&
+    left.startFromOriginOverride === right.startFromOriginOverride &&
+    left.permissionMode === right.permissionMode &&
+    left.permissionPersistence === right.permissionPersistence &&
+    left.fanOutModels === right.fanOutModels
+  );
+}
+
 export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const drafts = new Map<string, string>();
   const images = new Map<string, ReadonlyArray<File>>();
@@ -134,7 +168,12 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const codeCheckouts = new Map<string, NewTaskCodeCheckoutDraft>();
   const mentionChips = new Map<string, ReadonlyArray<NewTaskMentionChip>>();
   const extensionReceipts = new Map<string, ReadonlyArray<ComposerExtensionSelection>>();
+  const environmentOpen = new Set<string>();
+  const generations = new Map<string, number>();
   const listeners = new Set<() => void>();
+  const bump = (scope: string) => {
+    generations.set(scope, (generations.get(scope) ?? 0) + 1);
+  };
   const notify = () => {
     for (const listener of listeners) listener();
   };
@@ -146,6 +185,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (text === current) return;
       if (text.length === 0) drafts.delete(scope);
       else drafts.set(scope, text);
+      bump(scope);
       notify();
     },
     readImages: (scope) => images.get(scope) ?? NO_IMAGES,
@@ -154,6 +194,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (sameDraftFiles(current, files)) return;
       if (files.length === 0) images.delete(scope);
       else images.set(scope, files);
+      bump(scope);
       notify();
     },
     readCreateFrom: (scope) => createFrom.get(scope),
@@ -162,9 +203,14 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       else createFrom.set(scope, selection);
     },
     readCodeCheckout: (scope) => codeCheckouts.get(scope),
+    // A draft's Environment card follows the Where choice as it changes, so a
+    // change is announced; the composer writes the same choice on every
+    // render of its own state, and that announces nothing.
     writeCodeCheckout: (scope, checkout) => {
+      if (sameCodeCheckout(codeCheckouts.get(scope), checkout)) return;
       if (checkout === undefined) codeCheckouts.delete(scope);
       else codeCheckouts.set(scope, checkout);
+      notify();
     },
     readMentionChips: (scope) => mentionChips.get(scope) ?? [],
     writeMentionChips: (scope, chips) => {
@@ -176,6 +222,15 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (receipts.length === 0) extensionReceipts.delete(scope);
       else extensionReceipts.set(scope, receipts);
     },
+    readEnvironmentOpen: (scope) => environmentOpen.has(scope),
+    writeEnvironmentOpen: (scope, open) => {
+      if (environmentOpen.has(scope) === open) return;
+      if (open) environmentOpen.add(scope);
+      else environmentOpen.delete(scope);
+      notify();
+    },
+    generation: (scope) => generations.get(scope) ?? 0,
+    bumpGeneration: bump,
     subscribe: (onStoreChange) => {
       listeners.add(onStoreChange);
       return () => {
@@ -189,12 +244,14 @@ export const NewTaskDraftsContext = createContext<NewTaskDrafts | undefined>(und
 export const NewTaskDraftScopeContext = createContext<string | undefined>(undefined);
 
 function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
+  drafts.bumpGeneration(scope);
   drafts.write(scope, "");
   drafts.writeImages(scope, []);
   drafts.writeCreateFrom(scope, undefined);
   drafts.writeCodeCheckout(scope, undefined);
   drafts.writeMentionChips(scope, []);
   drafts.writeExtensionReceipts(scope, []);
+  drafts.writeEnvironmentOpen(scope, false);
   if (globalThis.indexedDB !== undefined) {
     void import("./composerStashStore")
       .then(({ discardComposerNewTaskRecovery }) =>
@@ -202,6 +259,42 @@ function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
       )
       .catch(() => undefined);
   }
+}
+
+/**
+ * The scope New thread's draft is kept under: one per mode in the window, not
+ * one per pane. The draft stays in the window until it is sent or discarded
+ * (maintainer decision, 2026-12-05); keyed by its pane, it was dropped as soon
+ * as that pane showed a thread, and pressing New thread again started empty.
+ */
+export function newThreadDraftScope(mode: "chat" | "work" | "code"): string {
+  return `${mode}:new-thread`;
+}
+
+/** Whether the window's New thread draft in this mode holds anything the person put there. */
+export function newThreadDraftHasContent(
+  drafts: NewTaskDrafts | undefined,
+  mode: "chat" | "work" | "code",
+): boolean {
+  if (drafts === undefined) return false;
+  const scope = newThreadDraftScope(mode);
+  return (
+    drafts.read(scope).trim().length > 0 ||
+    drafts.readImages(scope).length > 0 ||
+    drafts.readCreateFrom(scope) !== undefined ||
+    drafts.readMentionChips(scope).length > 0 ||
+    drafts.readExtensionReceipts(scope).length > 0
+  );
+}
+
+/** Drop the window's New thread draft in this mode: it was sent or discarded. */
+export function discardNewThreadDraft(
+  drafts: NewTaskDrafts | undefined,
+  mode: "chat" | "work" | "code",
+): void {
+  const scope = newThreadDraftScope(mode);
+  composerTextReplaced(newTaskTypedScope(scope), "");
+  if (drafts !== undefined) discardNewTaskDraftScope(drafts, scope);
 }
 
 /**
@@ -343,6 +436,11 @@ export function useNewTaskPrompt() {
   return [prompt, setPrompt] as const;
 }
 
+/** The typed-text provenance scope corresponding to a new-task draft scope. */
+export function newTaskTypedScope(scope: string): string {
+  return `new-task:${scope}`;
+}
+
 /**
  * The draft a new-task prompt holds, as the typed-text notes know it: the draft
  * scope the prompt is stored under, so a prompt shown again after navigating
@@ -351,5 +449,5 @@ export function useNewTaskPrompt() {
 export function useNewTaskTypedScope(): string {
   const scope = useContext(NewTaskDraftScopeContext);
   const own = useId();
-  return scope === undefined ? `composer:${own}` : `new-task:${scope}`;
+  return scope === undefined ? `composer:${own}` : newTaskTypedScope(scope);
 }

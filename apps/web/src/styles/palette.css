@@ -226,3 +226,17 @@
 .thread-search .thread-search__field input:focus-visible {
   background-color: transparent;
 }
+
+/* New thread's Project list: a long folder gives way before the name does, and
+   the current Project carries one quiet word. */
+.new-thread-projects__row .command-palette__result-detail {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-thread-projects__current {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}

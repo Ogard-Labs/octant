@@ -81,6 +81,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   { id: "new-thread-model-picker", open: ".composer-model-picker__trigger" },
+  // New thread's list of Projects over the window, and a draft with its one
+  // tool, Environment, open.
+  { id: "new-thread-projects" },
+  {
+    id: "new-thread-environment",
+    open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
+  },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   { id: "settings-appearance" },

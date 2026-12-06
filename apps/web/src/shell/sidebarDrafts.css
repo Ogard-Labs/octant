@@ -1,0 +1,57 @@
+/* The sidebar's Drafts: New thread's kept drafts, one row each, in the
+   navigation rows' recipe. The label names the group in meta ink, and each
+   row's menu stands at its end, shown on hover and keyboard focus. */
+.sidebar-drafts {
+  display: flex;
+  flex-direction: column;
+  margin-block-end: var(--oct-space-2);
+}
+
+.sidebar-drafts__label {
+  margin: 0;
+  padding: var(--oct-space-1) var(--oct-nav-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.sidebar-drafts__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar-drafts__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-drafts__row > .sidebar-item {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: calc(var(--oct-nav-inset) - 1px);
+}
+
+.sidebar-drafts__row .sidebar-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-drafts__menu {
+  position: absolute;
+  inset-inline-end: var(--oct-space-1);
+  opacity: 0;
+}
+
+.sidebar-drafts__row:is(:hover, :focus-within) .sidebar-drafts__menu,
+.sidebar-drafts__menu:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .sidebar-drafts__menu {
+    opacity: 1;
+  }
+}
