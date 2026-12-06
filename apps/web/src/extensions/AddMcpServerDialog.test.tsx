@@ -58,6 +58,9 @@ describe("Add MCP server", () => {
     );
     const form = screen.getByRole("form", { name: "Add an MCP server" });
     expect(form).toHaveTextContent("Add server also trusts it and turns it on");
+    expect(form).toHaveTextContent(
+      "One sign-in here reaches every agent that can carry Octant's tools",
+    );
     await user.type(within(form).getByLabelText("Name"), "Docs search");
     await user.type(within(form).getByLabelText("Command"), "npx");
     await user.click(within(form).getByRole("button", { name: "Add only" }));

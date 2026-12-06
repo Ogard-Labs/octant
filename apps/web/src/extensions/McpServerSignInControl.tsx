@@ -34,6 +34,9 @@ export interface McpServerSignInControlProps {
   readonly onChanged?: (view: McpServerSignInView) => void;
 }
 
+const REACHES_EVERY_AGENT =
+  "One sign-in here reaches every agent that can carry Octant's tools. No token is written into those agents' own files.";
+
 /**
  * Sign in to a hosted server a person added. The control reads its state
  * from the host, opens the sign-in page in the browser, asks the host until
@@ -301,6 +304,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state">Not signed in</span>
+        <span className="mcp-sign-in__state">{REACHES_EVERY_AGENT}</span>
         {registration}
         {signIn}
         {setup}
@@ -310,6 +314,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
   if (view.kind === "sign-in-again") {
     return (
       <div className="mcp-sign-in">
+        <span className="mcp-sign-in__state">{REACHES_EVERY_AGENT}</span>
         <span className="mcp-sign-in__state" role="status">
           {view.reason === "account-changed"
             ? "Check the connected account and sign in again"
