@@ -28,25 +28,31 @@ export function githubTrackerSource(input: {
     owner: Schema.decodeUnknownSync(GithubRepositoryOwner)(named.owner),
     name: Schema.decodeUnknownSync(GithubRepositoryName)(named.name),
   });
+  async function searchPage(
+    named: { readonly owner: string; readonly name: string },
+    signal: AbortSignal,
+    text?: string,
+  ) {
+    const response = await input.catalogue.read(
+      {
+        kind: "search",
+        ...repository(named),
+        // Every prefix shares one bounded recent page in the account-scoped catalogue cache.
+        ...(text === undefined
+          ? { pageSize: 100 }
+          : { query: text, match: "title", pageSize: PAGE_SIZE }),
+        state: "all",
+      },
+      signal,
+    );
+    return response.kind === "search" && response.page.freshness.status === "fresh"
+      ? response.page.rows
+      : [];
+  }
   return {
     connected: input.connected,
-    search: async (query, signal) => {
-      const response = await input.catalogue.read(
-        {
-          kind: "search",
-          ...repository(query),
-          query: query.text,
-          pageSize: PAGE_SIZE,
-          state: "all",
-          match: "title",
-        },
-        signal,
-      );
-      // A page kept from before a failed read is not what the tracker holds now.
-      return response.kind === "search" && response.page.freshness.status === "fresh"
-        ? response.page.rows
-        : [];
-    },
+    search: (query, signal) => searchPage(query, signal, query.text),
+    recent: (named, signal) => searchPage(named, signal),
     item: async (query, signal) => {
       const response = await input.catalogue.read(
         { kind: "item", ...repository(query), number: query.number },

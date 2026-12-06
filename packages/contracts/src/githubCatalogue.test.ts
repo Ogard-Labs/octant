@@ -431,6 +431,12 @@ describe("GitHub catalogue contracts", () => {
     ).toThrow();
   });
 
+  it("accepts a recent mixed repository page without title terms", () => {
+    const request = { kind: "search", owner: "octant", name: "repo", pageSize: 100, state: "all" };
+    expect(decodeGithubCatalogueReadRequest(request)).toEqual(request);
+    expect(() => decodeGithubCatalogueReadRequest({ ...request, query: " " })).toThrow();
+  });
+
   it("accepts bounded issue search terms and rejects raw query syntax fields", () => {
     expect(
       decodeGithubCatalogueReadRequest({

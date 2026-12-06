@@ -32,6 +32,7 @@ describe("what the # list reads from GitHub", () => {
     const signal = new AbortController().signal;
 
     await expect(source.search({ ...repository, text: "login" }, signal)).resolves.toEqual([row]);
+    await expect(source.recent(repository, signal)).resolves.toEqual([row]);
     await expect(source.item({ ...repository, number: 7 }, signal)).resolves.toEqual(row);
   });
 
@@ -40,6 +41,7 @@ describe("what the # list reads from GitHub", () => {
     const signal = new AbortController().signal;
 
     await expect(source.search({ ...repository, text: "login" }, signal)).resolves.toEqual([]);
+    await expect(source.recent(repository, signal)).resolves.toEqual([]);
     await expect(source.item({ ...repository, number: 7 }, signal)).resolves.toBeUndefined();
   });
 });
