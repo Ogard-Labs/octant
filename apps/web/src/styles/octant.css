@@ -4942,7 +4942,7 @@ octant-composer-input.composer-input[disabled] {
 .composer-field__actions :is(button, [role="button"]) {
   min-height: var(--oct-composer-cell);
   height: var(--oct-composer-cell);
-  border-color: transparent;
+  border: 0;
   border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }

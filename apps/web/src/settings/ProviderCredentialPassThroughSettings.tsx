@@ -159,7 +159,7 @@ export function ProviderCredentialPassThroughSettings(
               type="text"
               value={draft}
             />
-            <OctantButton disabled={draft.trim() === ""} size="sm" type="submit">
+            <OctantButton disabled={draft.trim() === ""} type="submit">
               Let through
             </OctantButton>
           </form>

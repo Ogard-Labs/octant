@@ -107,7 +107,7 @@ describe("the agent's approval card in a thread", () => {
         .map((button) => [button.textContent, button.dataset.variant]),
     ).toEqual([
       ["Deny", "outline"],
-      ["Allow for this session", "ghost"],
+      ["Allow for this session", "secondary"],
       ["Allow", "solid"],
     ]);
   });

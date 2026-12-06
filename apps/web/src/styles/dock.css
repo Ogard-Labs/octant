@@ -939,12 +939,96 @@
 }
 
 .side-panel-bar__add,
-.side-panel-bar__close {
+.side-panel-bar__close,
+.side-panel-bar__toggles {
   flex: none;
 }
 
-.side-panel-bar__close {
+.side-panel-bar__close,
+.side-panel-bar__toggles {
   margin-left: auto;
+}
+
+.side-panel-bar__toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* Empty side panel launcher: centred vertically and horizontally so opening an
+   empty panel invites choosing a tool directly without duplicating the floating
+   Environment card. */
+.right-utility-dock__content:has(> .side-panel-empty) {
+  overflow-y: auto;
+}
+
+.side-panel-empty {
+  display: flex;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: var(--oct-space-6) var(--oct-space-4);
+}
+
+.side-panel-empty__menu {
+  display: flex;
+  width: min(100%, 248px);
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.side-panel-empty__title {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  text-align: center;
+}
+
+.side-panel-empty__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-panel-empty__item {
+  width: 100%;
+  height: var(--oct-nav-row-h);
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-2);
+}
+
+.side-panel-empty__item > svg {
+  color: var(--oct-muted);
+}
+
+.side-panel-empty__item:hover:not(:disabled) > svg,
+.side-panel-empty__item:focus-visible:not(:disabled) > svg {
+  color: var(--oct-fg-strong);
+}
+
+.side-panel-empty__label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-panel-empty__divider {
+  height: 1px;
+  margin: var(--oct-space-1) var(--oct-space-2);
+  background: var(--oct-hairline);
+}
+
+.side-panel-empty__section-label {
+  margin: 0;
+  padding: 0 var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* A tool's name in the + menu takes the row; its letter stands at the end. */

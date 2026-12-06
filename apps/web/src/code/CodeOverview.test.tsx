@@ -891,7 +891,7 @@ describe("CoordinatorProposalCards", () => {
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Decline", "outline"],
-      ["Use Builder instead", "ghost"],
+      ["Use Builder instead", "secondary"],
       ["Review and approve", "solid"],
     ]);
     const builder = within(card).getByRole("button", { name: "Use Builder instead" });

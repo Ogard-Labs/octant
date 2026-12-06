@@ -19,8 +19,13 @@ import {
   type RightUtilityDockSurfaceId,
   type RightUtilityDockTabDescriptor,
 } from "./rightUtilityDockModel";
+import { SidePanelWindowToggles } from "./PaneDockTools";
 import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
-import { SidePanelTabBar, type SidePanelAddMenuProps } from "./SidePanelTabBar";
+import {
+  SidePanelEmptyPicker,
+  SidePanelTabBar,
+  type SidePanelAddMenuProps,
+} from "./SidePanelTabBar";
 
 function unavailableMessage(): string {
   return "The active pane holds no compatible thread. Focus a thread pane to restore its tools.";
@@ -318,23 +323,27 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
               ),
           };
         })}
-        {...(props.onClose === undefined
-          ? {}
-          : {
-              trailing: (
-                <IconButton
-                  className="side-panel-bar__close window-no-drag"
-                  icon={X}
-                  label="Close side panel"
-                  onClick={props.onClose}
-                  ref={props.closeButtonRef}
-                />
-              ),
-            })}
+        trailing={
+          props.onClose !== undefined ? (
+            <IconButton
+              className="side-panel-bar__close window-no-drag"
+              icon={X}
+              label="Close side panel"
+              onClick={props.onClose}
+              ref={props.closeButtonRef}
+            />
+          ) : (
+            <SidePanelWindowToggles />
+          )
+        }
       />
       <div className="dock-body right-utility-dock__content">
         {shown.length === 0 ? (
-          <div className="dock-start">{props.overview}</div>
+          panel.add.tools.length > 0 || (panel.add.references?.length ?? 0) > 0 ? (
+            <SidePanelEmptyPicker {...panel.add} />
+          ) : (
+            <div className="dock-start">{props.overview}</div>
+          )
         ) : (
           <SidePanelPanes
             focusedTabId={front}

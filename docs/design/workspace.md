@@ -1967,18 +1967,24 @@ surface when a thread appears. They return once the task has a thread
 exception is a draft's Environment, its button and its card, which say where
 the thread will start and are drawn by the draft itself, not the side panel
 (maintainer decision, 2026-12-05; see
-[Start screen: New thread](start-screen.md#new-thread)). An available empty panel opens on a stack of fact cards (Environment with
-the local window's Remote access switch, Local servers, Context, Changes,
-Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel))
-under its tab bar, which then holds only the **+**, and every tool opens from
-that + ([Side panel tabs](#side-panel-tabs)).
+[Start screen: New thread](start-screen.md#new-thread)). An available empty
+side panel opens on a centred **Open a tool** launcher listing every tool the
+thread can open (with single-letter shortcuts for the primary tools) instead of
+duplicating Environment inside the side panel (maintainer decision, 2026-12-06);
+its top bar holds the **+** at the start and the bottom-panel and side-panel
+toggles at its trailing edge ([Side panel tabs](#side-panel-tabs)).
 
-**The thread's header controls.** Each thread pane's header ends with the
-thread's own controls, in this order: **Environment**, whose card floats over
-that thread (see [Right dock and bottom panel](#right-dock-and-bottom-panel));
-**Show side panel** / **Hide side panel**; and the bottom panel's toggle,
-**Show bottom panel** / **Hide bottom panel**, where the thread can have one
-(not in Chat, and not in a window 960px wide or narrower). Each is the shell's
+**The thread's header controls.** Each thread pane's header ends with
+**Environment**, whose card floats over that thread (see
+[Right dock and bottom panel](#right-dock-and-bottom-panel)). While the side
+panel is hidden, the focused thread header also ends with the bottom panel's
+toggle (**Show bottom panel** / **Hide bottom panel**, where the thread can have
+one: not in Chat, and not in a window 960px wide or narrower) on the left and
+**Show side panel** on the right. Once the side panel expands on a wide window,
+the bottom panel's toggle (left) and **Hide side panel** (right) move to the
+trailing edge of the side panel's top bar, keeping both panel controls at the
+window's top-right corner while Environment stays anchored to the thread header
+(maintainer decision, 2026-12-06). Each is the shell's
 icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
 one `aria-controls` the panel. Hiding a panel closes nothing: it keeps its tabs,
 the tab in front and any split, and showing it brings back the same panel. The
@@ -4225,8 +4231,9 @@ stands any more. On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
 between tabs and bring one to the front, and a tab that does not fit scrolls
-into view as it is chosen. With no tool open the bar holds only the +, over
-the overview.
+into view as it is chosen. With no tool open the bar holds the + at the start
+and the panel toggles at its end, over the centred **Open a tool** launcher
+listing every available tool for the thread (maintainer decision, 2026-12-06).
 
 **The +.** At the bar's end a **+** named "Open a tool" opens a menu of every
 tool the thread can use, grouped as the overview groups them, then the pull

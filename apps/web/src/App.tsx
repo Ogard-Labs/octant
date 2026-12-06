@@ -6281,12 +6281,12 @@ function LaunchedShell(
     }
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: false });
     if (restoreFocus) {
-      // Focus goes to the panel's toggle in the thread's header, which brings
-      // it back.
+      // Focus goes to the panel's toggle (at the side panel bar's trailing edge
+      // while expanded, or at the focused thread header's end while hidden).
       queueMicrotask(() => {
         document
           .querySelector<HTMLElement>(
-            '.workspace-pane[data-active="true"] [data-panel-toggle="bottom"]',
+            '.side-panel-bar [data-panel-toggle="bottom"], .workspace-pane[data-active="true"] [data-panel-toggle="bottom"]',
           )
           ?.focus();
       });
@@ -6476,6 +6476,7 @@ function LaunchedShell(
       return;
     }
     if (dockOpen) return;
+    pendingDockFocus.current = dockOpener.current;
     markInteraction("renderer", "dock-open-requested");
     markInteractionAfterPaint("dock-open");
     setActivePaneDockVisible(true);
@@ -7871,20 +7872,31 @@ function LaunchedShell(
   const paneDockTools = useMemo<PaneDockTools>(
     () => ({
       model: dockToolButtons,
+      ...(activePaneId === undefined ? {} : { activePaneId }),
+      narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
       ...(bottomPanelToggled ? { bottomPanelShown: bottomPanelPresentedOpen } : {}),
       onPress: actions.pressPaneDockTool,
       onMenuAction: actions.runDockToolMenu,
       onTogglePanel: actions.togglePanelFromPane,
     }),
-    [actions, bottomPanelPresentedOpen, bottomPanelToggled, dockColumnOpen, dockToolButtons],
+    [
+      actions,
+      activePaneId,
+      bottomPanelPresentedOpen,
+      bottomPanelToggled,
+      dockColumnOpen,
+      dockToolButtons,
+      isNarrow,
+    ],
   );
   useSidePanelToggleShortcut(() => {
-    // Only where a thread has a side panel: its header then holds the toggle.
+    // Only where a thread has a side panel: its toggle lives on the expanded
+    // side panel bar or at the end of the focused thread header.
     if (allDockToolButtons(dockToolButtons).length === 0) return;
     const opener =
       document.querySelector<HTMLElement>(
-        '.workspace-pane[data-active="true"] [data-panel-toggle="side"]',
+        '.side-panel-bar [data-panel-toggle="side"], .workspace-pane[data-active="true"] [data-panel-toggle="side"]',
       ) ?? document.activeElement;
     if (opener instanceof HTMLElement) toggleDock(opener);
   });

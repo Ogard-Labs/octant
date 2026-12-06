@@ -159,17 +159,30 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* The name is the row's one button and opens the detail. */
+/* The name is the row's one button and opens the detail. Rendered bare so it
+   keeps no resting chip fill inside Settings and lifts quietly on hover. */
 .library__open {
   justify-content: flex-start;
   min-width: 0;
   max-width: 100%;
+  height: var(--oct-rail-button-h);
+  padding: 0 var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  border-radius: var(--oct-radius-sm);
   overflow: hidden;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.library__open:hover {
+  background: var(--oct-wash-hover);
+}
+
+.library__open:active {
+  background: var(--oct-wash-pressed);
 }
 
 .library__row-source {

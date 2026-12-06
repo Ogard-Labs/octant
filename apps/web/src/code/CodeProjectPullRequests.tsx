@@ -424,10 +424,11 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
             <OctantIconButton
               type="button"
+              size="icon-sm"
               label={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
               onClick={() => setWatchKey(projectPullRequestKey(row))}
             >
-              <Eye aria-hidden="true" size={16} />
+              <Eye aria-hidden="true" size={14} />
             </OctantIconButton>
           </div>
         )

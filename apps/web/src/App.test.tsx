@@ -298,11 +298,17 @@ async function findHeaderTools(): Promise<HTMLElement> {
 }
 
 /**
- * A button at the end of the focused thread's header: Environment and the
- * panels' toggles. Found under a narrow window's open sheet too, which hides
- * the rest of the window from assistive technology.
+ * A panel or Environment control for the focused thread: Environment stays at
+ * the end of the focused pane's header, while the bottom-panel and side-panel
+ * toggles sit at the header's end when the side panel is hidden and move to the
+ * expanded side panel bar's trailing edge while open.
  */
 function paneHeaderButton(name: string | RegExp): HTMLElement {
+  const sideBar = document.querySelector<HTMLElement>(".side-panel-bar__toggles");
+  if (sideBar !== null) {
+    const inSideBar = within(sideBar).queryByRole("button", { hidden: true, name });
+    if (inSideBar !== null) return inSideBar;
+  }
   const pane = document.querySelector<HTMLElement>('.workspace-pane[data-active="true"]');
   if (pane === null) throw new Error("No pane is focused");
   const header = pane.querySelector<HTMLElement>(".workspace-pane__header");
@@ -9368,13 +9374,15 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
     );
-    expect(toggle).toHaveAccessibleName("Show side panel");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveFocus();
+    const reopenToggle = paneHeaderButton("Show side panel");
+    expect(reopenToggle).toHaveAccessibleName("Show side panel");
+    expect(reopenToggle).toHaveAttribute("aria-expanded", "false");
+    expect(reopenToggle).toHaveFocus();
 
-    await user.click(toggle);
+    await user.click(reopenToggle);
     expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
-    expect(toggle).toHaveAccessibleName("Hide side panel");
+    const expandedToggle = paneHeaderButton("Hide side panel");
+    expect(expandedToggle).toHaveAccessibleName("Hide side panel");
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 

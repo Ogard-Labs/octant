@@ -209,10 +209,18 @@ describe("the side panel", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1);
   });
 
-  it("shows the overview under the bar while no tool is open", () => {
-    render(<SidePanel initial={{ tabs: [] }} />);
+  it("presents the centred tool launcher under the bar while no tool is open, and opens a chosen tool", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    render(<SidePanel initial={{ tabs: [] }} onChoose={onChoose} />);
     expect(within(bar()).queryAllByRole("tab")).toEqual([]);
-    expect(screen.getByText("Thread overview")).toBeVisible();
+    const launcher = screen.getByRole("region", { name: "Open a tool" });
+    expect(within(launcher).getByRole("heading", { name: "Open a tool" })).toBeVisible();
+    // Environment stays floating and is not duplicated inside the empty side panel.
+    expect(screen.queryByText("Thread overview")).toBeNull();
+    expect(within(launcher).queryByRole("button", { name: /^Environment/ })).toBeNull();
+    await user.click(within(launcher).getByRole("button", { name: /^Terminal/ }));
+    expect(onChoose).toHaveBeenCalledWith("terminal");
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 

@@ -179,6 +179,110 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
   );
 }
 
+const PRIMARY_EMPTY_TOOLS: ReadonlyArray<RightUtilityDockSurfaceId> = [
+  "browser",
+  "terminal",
+  "files",
+  "review",
+  "pull-requests",
+  "side-chat",
+];
+
+/**
+ * Shown inside the side panel when it is open with no tool tabs yet: a quiet,
+ * centred launcher offering the thread's available tools directly (and
+ * answering their single-letter shortcut keys) instead of duplicating the
+ * floating Environment card inside the side panel.
+ */
+export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
+  const groups = groupDockTools(props.tools);
+  const allTools = groups.flatMap((group) => group.surfaces);
+  const primarySet = new Set<RightUtilityDockSurfaceId>(PRIMARY_EMPTY_TOOLS);
+  const primary = PRIMARY_EMPTY_TOOLS.flatMap((id) => allTools.filter((tool) => tool.id === id));
+  const secondary = allTools.filter((tool) => !primarySet.has(tool.id));
+  const references = props.references ?? [];
+  if (primary.length === 0 && secondary.length === 0 && references.length === 0) return null;
+
+  function choose(tool: DockToolButton) {
+    if (tool.disabledReason !== undefined) return;
+    props.onChoose(tool.id);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+    const key = event.key.toUpperCase();
+    const tool = allTools.find((candidate) => ADD_KEYS[candidate.id] === key);
+    if (tool === undefined || tool.disabledReason !== undefined) return;
+    event.preventDefault();
+    props.onChoose(tool.id);
+  }
+
+  function renderToolRow(tool: DockToolButton) {
+    const key = ADD_KEYS[tool.id];
+    const disabled = tool.disabledReason !== undefined;
+    return (
+      <OctantButton
+        {...(disabled
+          ? {
+              "aria-description": tool.disabledReason,
+              disabled: true,
+              title: tool.disabledReason,
+            }
+          : {})}
+        {...(key === undefined ? {} : { "aria-keyshortcuts": key })}
+        className="side-panel-empty__item"
+        key={tool.id}
+        onClick={() => choose(tool)}
+        type="button"
+        variant="ghost"
+      >
+        <DockToolIcon surface={tool.id} />
+        <span className="side-panel-empty__label">{tool.label}</span>
+        {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+      </OctantButton>
+    );
+  }
+
+  return (
+    <div aria-label="Open a tool" className="side-panel-empty" onKeyDown={onKeyDown} role="region">
+      <div className="side-panel-empty__menu">
+        <h2 className="side-panel-empty__title">Open a tool</h2>
+        {primary.length === 0 ? null : (
+          <div className="side-panel-empty__list">{primary.map(renderToolRow)}</div>
+        )}
+        {secondary.length === 0 ? null : (
+          <>
+            {primary.length === 0 ? null : (
+              <div aria-hidden="true" className="side-panel-empty__divider" />
+            )}
+            <div className="side-panel-empty__list">{secondary.map(renderToolRow)}</div>
+          </>
+        )}
+        {references.length === 0 ? null : (
+          <>
+            <div aria-hidden="true" className="side-panel-empty__divider" />
+            <p className="side-panel-empty__section-label">Relevant to this thread</p>
+            <div className="side-panel-empty__list">
+              {references.map((reference) => (
+                <OctantButton
+                  className="side-panel-empty__item"
+                  key={reference.id}
+                  onClick={reference.onOpen}
+                  type="button"
+                  variant="ghost"
+                >
+                  <GitPullRequest aria-hidden="true" size={16} />
+                  <span className="side-panel-empty__label">{reference.label}</span>
+                </OctantButton>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SidePanelTab(props: {
   readonly entry: SidePanelTabEntry;
   readonly selected: boolean;

@@ -991,24 +991,30 @@ strong {
 
 .shell-icon-button {
   display: inline-grid;
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
   padding: 0;
-  background: transparent;
+  background-color: transparent;
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   place-items: center;
   box-shadow: none;
 }
 
+/* Default icon buttons keep the 28px chrome step; callers asking for icon-sm
+   or icon-xs keep the shared button recipe's smaller square instead of being
+   stretched back to 28px beside 24px controls. */
+.shell-icon-button:not([data-size="icon-sm"]):not([data-size="icon-xs"]) {
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-width: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
+}
+
 .shell-icon-button:hover {
-  background: var(--octant-control-hover);
+  background-color: var(--octant-control-hover);
 }
 
 .shell-icon-button:active {
-  background: var(--octant-control-pressed);
+  background-color: var(--octant-control-pressed);
 }
 
 .workspace-layer {

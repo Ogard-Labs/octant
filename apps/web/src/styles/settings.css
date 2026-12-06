@@ -397,24 +397,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    this surface it rests on the chip fill); only an inline link in a sentence is
    text, in the accent ink with an underline when pointed at. A section's own
    collapse toggle is its heading and keeps no fill. */
+/* Use background-color rather than the background shorthand so ghost buttons
+   keep the shared button recipe's background-clip: padding-box and paint at the
+   same height as adjacent default, secondary, and outline buttons. */
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ) {
-  background: var(--oct-fill-4);
+  background-color: var(--oct-fill-4);
 }
 
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ):hover {
-  background: var(--oct-fill-3);
+  background-color: var(--oct-fill-3);
 }
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ):active {
-  background: var(--oct-wash-pressed);
+  background-color: var(--oct-wash-pressed);
 }
 
 .settings-view [data-slot="button"][data-variant="link"] {

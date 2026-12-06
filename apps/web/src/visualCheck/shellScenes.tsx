@@ -492,6 +492,7 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       environmentSection: true,
     }),
+    activePaneId: SHELL_WORKSPACE.activePaneIds.code,
     sidePanelShown: panelShown,
     bottomPanelShown: false,
     onMenuAction: noop,

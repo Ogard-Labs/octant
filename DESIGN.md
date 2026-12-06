@@ -1266,20 +1266,25 @@ stepped.
   Full screen changes this while the app runs, so entering and leaving it switches
   between the two at once.
 
-**The thread's header controls.** Nothing stands at the sheet's top-right corner;
-each thread's header ends with its own controls: Environment, then **Show side
-panel** / **Hide side panel**, then the bottom panel's toggle where the thread has
-one. A draft's header ends with Environment alone, since a draft has no panels
+**The thread's header controls.** Nothing stands at the sheet's top-right corner
+above the panes; each thread's header ends with Environment, and while the side
+panel is hidden, the bottom panel's toggle (left) followed by **Show side
+panel** (right). Once the side panel expands on a wide window, the bottom
+panel's toggle (left) and **Hide side panel** (right) move to the trailing edge
+of the side panel's own top bar, leaving Environment anchored at the end of the
+thread header (maintainer decision, 2026-12-06). A draft's header ends with
+Environment alone, since a draft has no panels
 (see [Start screen: New thread](docs/design/start-screen.md#new-thread)). They
 are the shell's 28px icon buttons with 16px glyphs and tooltips, 4px
-apart, ending 8px before the header's end, and they keep their width while the
+apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
 A panel toggle's glyph shows the panel's edge, closed or open. Until 2026-12-05 a
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
-the tools now open from the side panel's +, so the headers and the side panel's
-tab bar run to the sheet's edge. Open in and the Project's actions stand in the
-active thread's header (see [Window row and sheet headers](#window-row-and-sheet-headers)).
+the tools now open from the side panel's + (and from the empty side panel's own
+launcher), so the headers and the side panel's tab bar run to the sheet's edge.
+Open in and the Project's actions stand in the active thread's header (see
+[Window row and sheet headers](#window-row-and-sheet-headers)).
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
 and a transparent page does not drag by itself. One drag layer, the shell's first

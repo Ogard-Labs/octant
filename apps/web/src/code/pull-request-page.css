@@ -412,25 +412,39 @@
   gap: 2px;
 }
 
-/* One split button: both parts share the small button's height and radius, and
-   a 1px line inside the accent fill divides the narrow chevron from the label. */
+/* One split button: both halves keep the shared small button's padding-box clip
+   and border height so they align 1:1 with sibling buttons (Open chat) and meet
+   flush with no vertical seam; a 1px hairline inside the accent fill parts the
+   chevron from the label. */
 .pr-detail__split {
   display: inline-flex;
   align-items: center;
 }
 
 .pr-detail__split > :first-child {
+  border-inline-end: 0;
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
 
 .pr-detail__split > :last-child {
-  width: 20px;
+  position: relative;
+  width: 22px;
   padding: 0;
+  border-inline-start: 0;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
-  border-inline-start-color: color-mix(in oklch, var(--primary-foreground) 28%, var(--primary));
-  background-clip: border-box;
+}
+
+.pr-detail__split > :last-child::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: color-mix(in oklch, var(--primary-foreground) 28%, var(--primary));
+  content: "";
+  pointer-events: none;
 }
 
 .pr-detail__notice {
