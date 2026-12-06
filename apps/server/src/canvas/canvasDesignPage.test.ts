@@ -557,7 +557,15 @@ describe("a brand design's export", () => {
     expect(page).toContain("MutationObserver");
     // The emitted bridge script must parse as valid JavaScript and emit
     // heartbeats, root-padded size measurements, and live theme updates.
-    const bridgeScript = /<script>([\s\S]*?)<\/script>/.exec(page)?.[1];
+    const openTag = "<script>";
+    const closeTag = "</script>";
+    const scriptStart = page.indexOf(openTag);
+    const scriptEnd =
+      scriptStart === -1 ? -1 : page.indexOf(closeTag, scriptStart + openTag.length);
+    const bridgeScript =
+      scriptStart !== -1 && scriptEnd !== -1
+        ? page.slice(scriptStart + openTag.length, scriptEnd)
+        : undefined;
     expect(bridgeScript).toBeDefined();
     const posted: Array<unknown> = [];
     const listeners = new Map<string, Array<(event: unknown) => void>>();
