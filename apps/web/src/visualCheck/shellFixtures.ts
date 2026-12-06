@@ -208,12 +208,23 @@ export const SHELL_PROJECT_ACTIONS = decodeProjectActions([
 
 const ENVIRONMENT_TAB = { id: "environment", surface: "environment" } as const;
 const TERMINAL_TAB = { id: "terminal", surface: "terminal" } as const;
+const REVIEW_TAB = { id: "review", surface: "review" } as const;
+const FILES_TAB = { id: "files", surface: "files" } as const;
 
-/** What stands beside the thread: Environment, the thread's shell, or the two together. */
+/**
+ * What stands beside the thread: Environment, the thread's shell, the two
+ * together, several tools as tabs, or two of them side by side.
+ */
 export const SHELL_DOCKS = {
   both: { tabs: [ENVIRONMENT_TAB, TERMINAL_TAB], active: TERMINAL_TAB.id },
   tool: { tabs: [TERMINAL_TAB], active: TERMINAL_TAB.id },
   environment: { tabs: [ENVIRONMENT_TAB], active: ENVIRONMENT_TAB.id },
+  tabs: { tabs: [TERMINAL_TAB, REVIEW_TAB, FILES_TAB], active: TERMINAL_TAB.id },
+  split: {
+    tabs: [REVIEW_TAB, TERMINAL_TAB, FILES_TAB],
+    active: TERMINAL_TAB.id,
+    split: { start: REVIEW_TAB.id, end: TERMINAL_TAB.id, share: 0.5 },
+  },
 } satisfies Record<string, ThreadUtilityDockState>;
 
 /**

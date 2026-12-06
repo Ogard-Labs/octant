@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   client,
+  codeThreadId,
   codeShellBootstrap,
   codes,
   projectWindowCapability,
@@ -38,9 +39,9 @@ vi.mock("./code/xtermRuntime", () => ({
 }));
 
 /**
- * Cycling terminals rendered through the whole shell: the dock keeps one
- * Terminal session on screen, so moving to another means bringing it forward
- * and waiting for it to attach before the caret can go there.
+ * Cycling terminals rendered through the whole shell: every Terminal is a tab
+ * of the side panel and one is in front, so moving to another means bringing
+ * its tab forward and waiting for it to attach before the caret can go there.
  */
 describe("cycling terminals from the keyboard in the shell", () => {
   function runningShells(): CodeClient {
@@ -60,14 +61,16 @@ describe("cycling terminals from the keyboard in the shell", () => {
   }
 
   const shownTerminal = (): HTMLElement =>
-    within(screen.getByRole("complementary", { name: "Right Utility Dock" })).getByRole("region", {
+    within(screen.getByRole("complementary", { name: "Side panel" })).getByRole("region", {
       name: "Repository terminal",
     });
 
-  const sessionTab = (name: string): HTMLElement =>
-    within(screen.getByRole("tablist", { name: "Terminal sessions" })).getByRole("tab", {
-      name,
-    });
+  const panelTabs = (): HTMLElement => screen.getByRole("tablist", { name: "Side panel" });
+  const sessionTab = (name: string): HTMLElement => within(panelTabs()).getByRole("tab", { name });
+  const sessionTabs = (): ReadonlyArray<HTMLElement> =>
+    within(panelTabs())
+      .getAllByRole("tab")
+      .filter((tab) => (tab.textContent ?? "").startsWith("Terminal"));
 
   function press(key: "ArrowDown" | "ArrowUp"): void {
     const terminal = document.activeElement?.closest("section");
@@ -103,8 +106,9 @@ describe("cycling terminals from the keyboard in the shell", () => {
         shellClient={client(codeShellBootstrap())}
       />,
     );
-    const [toolRow] = await screen.findAllByRole("toolbar", { name: "Tools" });
-    await user.click(within(toolRow!).getByRole("button", { name: "Terminal" }));
+    // The first shell opens from the side panel's +, which a wide window shows.
+    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     // The terminal pane and its engine are loaded on first use.
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 5_000 });
     act(() => within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" }).focus());
@@ -113,15 +117,11 @@ describe("cycling terminals from the keyboard in the shell", () => {
     press("ArrowDown");
     expect(within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" })).toHaveFocus();
 
-    await user.click(screen.getByRole("button", { name: "New terminal" }));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("tablist", { name: "Terminal sessions" })).getAllByRole("tab"),
-      ).toHaveLength(2),
-    );
-    const [first, second] = within(screen.getByRole("tablist", { name: "Terminal sessions" }))
-      .getAllByRole("tab")
-      .map((tab) => tab.textContent ?? "");
+    // Another shell opens from the panel's +, as a tab of its own.
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    const [first, second] = sessionTabs().map((tab) => tab.textContent ?? "");
     await waitFor(() => expect(shownTerminal()).toBeVisible());
     act(() => within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" }).focus());
 
@@ -132,4 +132,126 @@ describe("cycling terminals from the keyboard in the shell", () => {
     press("ArrowUp");
     await caretInShownSession(first!);
   });
+
+  it("gives every Terminal after the thread's own a shell of its own, ended when its tab closes", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const codeApi = runningShells();
+    const commands = () =>
+      vi
+        .mocked(codeApi.executeOperation)
+        .mock.calls.map(([command]) => command)
+        .filter((command) => command.kind.endsWith("-terminal"));
+    const reached = (kind: string) =>
+      new Set(
+        commands()
+          .filter((command) => command.kind === kind)
+          .map((command) => ("terminalId" in command ? String(command.terminalId) : "")),
+      );
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    // The terminal pane and its engine are loaded on first use.
+    await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
+    // The first is the thread's own Terminal, the thread's shell.
+    await waitFor(() =>
+      expect(reached("attach-terminal")).toEqual(new Set([String(codeThreadId)])),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    // The next is a new shell, not a second view of the first.
+    await waitFor(() => expect(reached("attach-terminal").size).toBe(2));
+    const [added] = [...reached("attach-terminal")].filter((id) => id !== String(codeThreadId));
+    expect(added).toBeDefined();
+
+    // Closing the added tab ends its shell; closing the thread's own leaves the
+    // thread's shell running, as moving it to the bottom panel does.
+    const addedLabel = sessionTabs()[1]?.textContent ?? "";
+    await user.click(within(panelTabs()).getByRole("button", { name: `Close ${addedLabel}` }));
+    await waitFor(() => expect(reached("stop-terminal")).toEqual(new Set([added])));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(1));
+    const ownLabel = sessionTabs()[0]?.textContent ?? "";
+    await user.click(within(panelTabs()).getByRole("button", { name: `Close ${ownLabel}` }));
+    // The last tool to close takes the panel with it.
+    await waitFor(() => expect(screen.queryByRole("tablist", { name: "Side panel" })).toBeNull());
+    expect(reached("stop-terminal")).toEqual(new Set([added]));
+  }, 30_000);
+
+  /** Two Terminals, the second added from the +, on a host that refuses every stop. */
+  async function addedTerminalWhoseStopIsRefused(failure: {
+    readonly category: string;
+    readonly message: string;
+  }) {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const running = runningShells();
+    const codeApi = {
+      ...running,
+      executeOperation: vi.fn(async (command: Parameters<CodeClient["executeOperation"]>[0]) =>
+        command.kind === "stop-terminal"
+          ? ({ kind: "operation-failed", operationId: command.operationId, failure } as never)
+          : running.executeOperation(command),
+      ),
+    } as CodeClient;
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
+    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    const addedId = sessionTabs()[1]?.getAttribute("data-panel-tab");
+    const addedLabel = sessionTabs()[1]?.textContent ?? "";
+    await user.click(within(panelTabs()).getByRole("button", { name: `Close ${addedLabel}` }));
+    return { addedId };
+  }
+
+  it("brings an added Terminal's tab back, and says why, when Plan refuses to stop its shell", async () => {
+    const { addedId } = await addedTerminalWhoseStopIsRefused({
+      category: "unauthorized",
+      message: "Code operation is unauthorized.",
+    });
+    // A close after Plan can stop the shell, so its tab stays the way to reach it.
+    expect(await screen.findByText(/could not be stopped/)).toHaveTextContent(
+      "Code operation is unauthorized",
+    );
+    await waitFor(() =>
+      expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).toContain(addedId),
+    );
+  }, 30_000);
+
+  it("keeps an added Terminal's tab closed, and says its shell may run on, when no close can stop it", async () => {
+    // The shell is held under a checkout the thread has left, which no close
+    // from this window reaches: a tab that came back could never be closed.
+    const { addedId } = await addedTerminalWhoseStopIsRefused({
+      category: "invalid",
+      message: "Code thread or checkout is invalid.",
+    });
+    expect(await screen.findByText(/could not be stopped from here/)).toHaveTextContent(
+      "Code thread or checkout is invalid",
+    );
+    expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).not.toContain(addedId);
+  }, 30_000);
 });

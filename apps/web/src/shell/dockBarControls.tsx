@@ -124,10 +124,11 @@ export interface DockBarNode {
 export type DockBarItem = DockBarButton | DockBarMenu | DockBarChoice | DockBarText | DockBarNode;
 
 /**
- * Where a tool's controls stand: in its pane's bar (`tiled`, whether the tool
- * is shown alone or among tiles) or in the bottom panel's bar (`bottom`).
+ * Where a tool's controls stand: in its pane's bar in the side panel (`side`,
+ * whether the tool is shown alone or on one side of a split) or in the bottom
+ * panel's bar (`bottom`).
  */
-export type DockBarPlacement = "tiled" | "bottom";
+export type DockBarPlacement = "side" | "bottom";
 
 export interface DockBarHost {
   readonly placement: DockBarPlacement;
@@ -140,7 +141,7 @@ export interface DockBarHost {
   readonly lead?: HTMLElement | null;
 }
 
-/** Provided by a tile (and the bottom panel) around its tool. */
+/** Provided by a side panel pane (and the bottom panel) around its tool. */
 export const DockBarContext = createContext<DockBarHost | undefined>(undefined);
 
 /**
@@ -328,7 +329,7 @@ export function createFocusedDockTool(): FocusedDockTool {
   };
 }
 
-/** Mounted once above the shell's dock so focused tiles can publish to the palette. */
+/** Mounted once above the shell's side panel so focused panes can publish to the palette. */
 export const FocusedDockToolContext = createContext<FocusedDockTool | undefined>(undefined);
 
 /**

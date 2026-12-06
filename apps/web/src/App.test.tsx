@@ -247,19 +247,11 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
   }
 }
 
-/**
- * Tests that need a visible dock open it as a person does: the narrow window's
- * overflow menu still has its one "Open Right sidebar" action, and a wide
- * window opens the dock by pressing a tool's button in the thread header.
- */
+/** Tests that need the side panel show it as a person does, from the thread's header. */
 async function showRightUtilityDock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  if (screen.queryByRole("complementary", { name: "Right Utility Dock" }) !== null) return;
-  const toggle = screen.queryByRole("button", { name: "Open Right sidebar" });
-  if (toggle !== null) {
-    await user.click(toggle);
-    return;
-  }
-  await user.click(within(await findToolRow()).getByRole("button", { name: "Environment" }));
+  const toggle = await waitFor(() => paneHeaderButton(/^(Show|Hide) side panel$/));
+  if (toggle.getAttribute("aria-expanded") === "true") return;
+  await user.click(toggle);
 }
 
 /**
@@ -282,60 +274,82 @@ function seedBottomPanelTerminal(): void {
 }
 
 /**
- * The focused pane's tool row. Every thread pane of a split has a row in its
- * header; the dock shows the focused pane's tools, so that row is the one a
- * test about the dock means.
+ * The controls at the end of the focused thread's header: Environment, then
+ * the side panel's and the bottom panel's toggles. Waiting for them waits for
+ * the thread's tools to be known.
  */
-function toolRow(): HTMLElement {
-  const rows = screen.getAllByRole("toolbar", { name: "Tools" });
-  const focused = rows.find(
-    (row) => row.closest(".workspace-pane")?.getAttribute("data-active") === "true",
-  );
-  const row = focused ?? rows[0];
-  if (row === undefined) throw new Error("No tool row is on screen");
-  return row;
-}
-
-async function findToolRow(): Promise<HTMLElement> {
-  await screen.findAllByRole("toolbar", { name: "Tools" });
-  return toolRow();
-}
-
-/** A tool's button in the focused pane's tool row. */
-function bandTool(tool: string): HTMLElement {
-  return within(toolRow()).getByRole("button", {
-    name: tool,
+async function findHeaderTools(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const tools = document.querySelector<HTMLElement>(
+      '.workspace-pane[data-active="true"] .workspace-pane__header-tools',
+    );
+    if (tools === null) throw new Error("The focused thread's header has no controls yet");
+    return tools;
   });
 }
 
-/** A tool with a button of its own in the pane header's tool row. */
+/**
+ * A button at the end of the focused thread's header: Environment and the
+ * panels' toggles. Found under a narrow window's open sheet too, which hides
+ * the rest of the window from assistive technology.
+ */
+function paneHeaderButton(name: string | RegExp): HTMLElement {
+  const pane = document.querySelector<HTMLElement>('.workspace-pane[data-active="true"]');
+  if (pane === null) throw new Error("No pane is focused");
+  const header = pane.querySelector<HTMLElement>(".workspace-pane__header");
+  if (header === null) throw new Error("The focused pane has no header");
+  return within(header).getByRole("button", { hidden: true, name });
+}
+
+/** The focused thread's Environment button, at the end of its pane's header. */
+function environmentButton(): HTMLElement {
+  return paneHeaderButton("Environment");
+}
+
+/** The side panel's tab bar: every tool open beside the thread is a tab in it. */
+function panelTabs(): HTMLElement {
+  return screen.getByRole("tablist", { name: "Side panel" });
+}
+
+/** A tool's tab in the side panel; `aria-selected` says it is the one in front. */
+function toolTab(name: string): HTMLElement {
+  return within(panelTabs()).getByRole("tab", { name });
+}
+
+/** Closes a tool's tab in the side panel, then opens the tool afresh from the +. */
+async function reopenTool(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
+  await user.click(within(panelTabs()).getByRole("button", { name: `Close ${name}` }));
+  await openFromPanelAdd(user, name);
+}
+
+/** Opens the + at the end of the side panel's tab bar, showing the panel first. */
+async function openAddToolMenu(
+  user: ReturnType<typeof userEvent.setup>,
+  _dock?: HTMLElement,
+): Promise<HTMLElement> {
+  await showRightUtilityDock(user);
+  await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+  return screen.findByRole("menu", { name: "Open a tool" });
+}
+
+/** Opens a tool from the + at the end of the side panel's tab bar. */
+async function openFromPanelAdd(
+  user: ReturnType<typeof userEvent.setup>,
+  tool: string,
+): Promise<void> {
+  const menu = await openAddToolMenu(user);
+  await user.click(within(menu).getByRole("menuitem", { name: new RegExp(`^${tool}`) }));
+}
+
+/** Environment from its button in the thread's header; any other tool from the side panel's +. */
 async function openQuickDockTool(
   user: ReturnType<typeof userEvent.setup>,
   _dock: HTMLElement,
   tool: string,
 ): Promise<void> {
-  const row = await findToolRow();
-  await user.click(within(row).getByRole("button", { name: tool }));
-}
-
-/** Opens the row's More tools menu; it hangs from the ellipsis in a portal. */
-async function openAddToolMenu(
-  user: ReturnType<typeof userEvent.setup>,
-  _dock: HTMLElement,
-): Promise<HTMLElement> {
-  const row = await findToolRow();
-  await user.click(within(row).getByRole("button", { name: "More tools" }));
-  return screen.findByRole("menu", { name: "More tools" });
-}
-
-/** A tool with no button of its own is opened from the row's More tools menu. */
-async function openDockToolFromLauncher(
-  user: ReturnType<typeof userEvent.setup>,
-  dock: HTMLElement,
-  tool: string,
-): Promise<void> {
-  const menu = await openAddToolMenu(user, dock);
-  await user.click(within(menu).getByRole("menuitemcheckbox", { name: tool }));
+  await findHeaderTools();
+  if (tool === "Environment") await user.click(environmentButton());
+  else await openFromPanelAdd(user, tool);
 }
 
 /** Work with nothing open: the Work welcome tab, which renders Work's home. */
@@ -1908,7 +1922,7 @@ describe("App", () => {
     );
 
     expect(
-      await screen.findByRole("banner", { name: "Workspace actions for Controller foundation" }),
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
@@ -1989,9 +2003,7 @@ describe("App", () => {
         />,
       );
       expect(
-        await screen.findByRole("banner", {
-          name: "Workspace actions for Controller foundation",
-        }),
+        await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
       ).toBeVisible();
       expect(fetchMock).toHaveBeenCalledWith(
         new URL("/api/shell/launch-session", window.location.origin),
@@ -2062,9 +2074,7 @@ describe("App", () => {
     await screen.findByRole("heading", { name: "Exact created chat" });
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /bottom panel/ })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("complementary", { name: "Right Utility Dock" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument();
   });
 
   it("opens a mentioned pull request in the browser from Chat, which has no pull-request pane", async () => {
@@ -2164,7 +2174,7 @@ describe("App", () => {
     expect(openBrowserExternal).toHaveBeenCalledWith(url);
   });
 
-  it("offers Tasks from More tools for a Chat thread showing a task list, without opening the dock", async () => {
+  it("offers Tasks from the side panel's + for a Chat thread showing a task list", async () => {
     const user = userEvent.setup();
     const now = "2026-07-20T08:00:00.000Z";
     const turnId = "00000000-0000-4000-8000-000000000971";
@@ -2258,11 +2268,10 @@ describe("App", () => {
     expect(
       await screen.findByText("1 of 2 tasks completed", {}, { timeout: 10_000 }),
     ).toBeVisible();
-    expect(
-      screen.queryByRole("complementary", { name: "Right Utility Dock" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument();
+    // Its header's toggle shows the side panel, whose + lists Tasks.
     const menu = await openAddToolMenu(user, document.body);
-    expect(within(menu).getByRole("menuitemcheckbox", { name: /Tasks/ })).toBeVisible();
+    expect(within(menu).getByRole("menuitem", { name: /Tasks/ })).toBeVisible();
   });
 
   it("renders independent authoritative Chat sessions in every visible split pane", async () => {
@@ -2424,7 +2433,7 @@ describe("App", () => {
       ),
     );
 
-    expect(await screen.findByRole("complementary", { name: "Right Utility Dock" })).toBeVisible();
+    expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
     const result = await screen.findByText("Hand-off: Controller foundation is open in the dock.");
     expect(result.closest(".toast")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
@@ -2515,7 +2524,7 @@ describe("App", () => {
     await backFromLaunchHome();
 
     expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 
   it("marks Inbox as the active destination until a new Chat starts", async () => {
@@ -4063,7 +4072,7 @@ describe("App", () => {
     expect(screen.getByRole("dialog", { name: "Context window" })).toBeVisible();
     expect(inspect.mock.calls.length).toBe(inspectCalls);
 
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Right sidebar" })).toBeNull();
   });
 
@@ -4905,22 +4914,18 @@ describe("App", () => {
       ),
     ).toBeVisible();
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(within(dock).queryByRole("tab", { name: "Project memory" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("tab", { name: "Navigator" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("tab", { name: "Thread tools" })).not.toBeInTheDocument();
-    expect(bandTool("Files")).toBeVisible();
     expect(within(dock).queryByRole("button", { name: "Project memory" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("button", { name: "Navigator" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("button", { name: "Thread tools" })).not.toBeInTheDocument();
     const addTool = await openAddToolMenu(user, dock);
-    expect(
-      within(addTool).queryByRole("menuitemcheckbox", { name: "Plan" }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(addTool).queryByRole("menuitemcheckbox", { name: "Delivery" }),
-    ).not.toBeInTheDocument();
-    expect(within(addTool).getByRole("menuitemcheckbox", { name: "Agents" })).toBeVisible();
+    expect(within(addTool).getByRole("menuitem", { name: /^Files/ })).toBeVisible();
+    expect(within(addTool).queryByRole("menuitem", { name: /^Plan/ })).not.toBeInTheDocument();
+    expect(within(addTool).queryByRole("menuitem", { name: /^Delivery/ })).not.toBeInTheDocument();
+    expect(within(addTool).getByRole("menuitem", { name: /^Agents/ })).toBeVisible();
   });
 
   it.each([
@@ -5004,8 +5009,8 @@ describe("App", () => {
         await user.click(within(tray).getByRole("button", { name: /Inspect parser.*Opens it/ }));
       } else {
         await showRightUtilityDock(user);
-        const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
-        await openDockToolFromLauncher(user, dock, "Agents");
+        const dock = screen.getByRole("complementary", { name: "Side panel" });
+        await openFromPanelAdd(user, "Agents");
         await user.click(await within(dock).findByRole("button", { name: /Inspect parser/ }));
       }
 
@@ -5017,12 +5022,12 @@ describe("App", () => {
         // composer again.
         tray = await screen.findByRole("group", { name: "Agents" });
       } else {
-        const opened = screen.getByRole("complementary", { name: "Right Utility Dock" });
+        const opened = screen.getByRole("complementary", { name: "Side panel" });
         expect(await within(opened).findByRole("region", { name: "Agent" })).toBeVisible();
       }
       for (let request = 0; request < 2; request += 1) {
         await user.click(within(tray).getByRole("button", { name: "View all 2 agents in Agents" }));
-        const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+        const dock = await screen.findByRole("complementary", { name: "Side panel" });
         expect(await within(dock).findByRole("button", { name: /Earlier review/ })).toBeVisible();
         expect(within(dock).getByRole("region", { name: "Agents" })).toBeVisible();
         expect(within(dock).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
@@ -5030,7 +5035,7 @@ describe("App", () => {
         expect(await within(dock).findByRole("region", { name: "Agent" })).toBeVisible();
       }
       await user.click(within(tray).getByRole("button", { name: "View all 2 agents in Agents" }));
-      const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+      const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Earlier review/ }));
       expect(await within(dock).findByText("Retained completed reply")).toBeVisible();
       expect(within(dock).queryByRole("button", { name: "Terminal" })).not.toBeInTheDocument();
@@ -5188,7 +5193,7 @@ describe("App", () => {
           name: "Generation 2 result",
         });
         await user.click(within(latestInTab).getByRole("button", { name: "Review changes" }));
-        const reviewDock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+        const reviewDock = screen.getByRole("complementary", { name: "Side panel" });
         expect(
           await within(reviewDock).findByRole("table", { name: "Diff for src/parser.ts" }),
         ).toHaveTextContent("captured generation 2");
@@ -5197,11 +5202,10 @@ describe("App", () => {
           screen.queryByRole("region", { name: "Saved child review" }),
         ).not.toBeInTheDocument();
         expect(screen.getByRole("region", { name: "Agent" })).toBeVisible();
-        expect(screen.getByRole("complementary", { name: "Right Utility Dock" })).toBeVisible();
+        expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
         expect(within(reviewDock).queryByRole("region", { name: "Agent" })).toBeNull();
         // Ordinary Review afterwards is the working tree, not the saved diff.
-        await user.click(bandTool("Review"));
-        await user.click(bandTool("Review"));
+        await reopenTool(user, "Review");
         expect(await screen.findByRole("button", { name: "Working tree" })).toBeVisible();
         expect(
           screen.queryByRole("region", { name: "Saved child review" }),
@@ -5209,7 +5213,7 @@ describe("App", () => {
         return;
       }
       await user.click(within(tray).getByRole("button", { name: /View all/ }));
-      const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+      const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Review parser/ }));
       await user.click(within(dock).getByRole("button", { name: /Generation 1/ }));
       const earlier = within(dock).getByRole("region", { name: "Generation 1 result" });
@@ -5223,7 +5227,7 @@ describe("App", () => {
       expect(
         await within(dock).findByRole("table", { name: "Diff for src/parser.ts" }),
       ).toHaveTextContent("captured generation 1");
-      expect(bandTool("Review")).toHaveAttribute("aria-pressed", "true");
+      expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
       await user.click(within(dock).getByRole("button", { name: "Back to agent" }));
       const latest = await within(dock).findByRole("region", { name: "Generation 2 result" });
       await user.click(within(latest).getByRole("button", { name: "Review changes" }));
@@ -5233,7 +5237,9 @@ describe("App", () => {
       expect(review).toHaveBeenNthCalledWith(1, packet.runId, 1);
       expect(review).toHaveBeenLastCalledWith(packet.runId, 2);
       expect(
-        within(dock).queryByRole("button", { name: /^(Open|Discard|Stage|Commit|Working tree)/ }),
+        within(dock).queryByRole("button", {
+          name: /^(Open(?! a tool)|Discard|Stage|Commit|Working tree)/,
+        }),
       ).not.toBeInTheDocument();
       expect(executeOperation).not.toHaveBeenCalled();
       expect(agentRunClient.acknowledge).not.toHaveBeenCalled();
@@ -5246,9 +5252,8 @@ describe("App", () => {
         ).not.toBeInTheDocument();
         await user.click(originalPane);
       } else {
-        // Pressing Review closes it, and pressing it again opens it afresh.
-        await user.click(bandTool("Review"));
-        await user.click(bandTool("Review"));
+        // Closing Review's tab and opening it again opens it afresh.
+        await reopenTool(user, "Review");
       }
       expect(await screen.findByRole("button", { name: "Working tree" })).toBeVisible();
       expect(screen.queryByRole("region", { name: "Saved child review" })).not.toBeInTheDocument();
@@ -5304,8 +5309,8 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    await openDockToolFromLauncher(user, dock, "Plan");
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openFromPanelAdd(user, "Plan");
     expect(await within(dock).findByText("Land the replay fix")).toBeVisible();
     expect(within(dock).queryByRole("button", { name: "Propose plan" })).not.toBeInTheDocument();
   });
@@ -5354,11 +5359,9 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     const addTool = await openAddToolMenu(user, dock);
-    expect(
-      await within(addTool).findByRole("menuitemcheckbox", { name: "Delivery" }),
-    ).toBeVisible();
+    expect(await within(addTool).findByRole("menuitem", { name: /^Delivery/ })).toBeVisible();
     expect(within(dock).queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
   });
 
@@ -5401,10 +5404,8 @@ describe("App", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("banner", { name: "Workspace actions for Octant" }),
-    ).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(await screen.findByRole("region", { name: "Workspace pane: Octant" })).toBeVisible();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
   });
 
@@ -5472,9 +5473,7 @@ describe("App", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("banner", { name: "Workspace actions for Octant" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Workspace pane: Octant" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
   });
 
@@ -6580,18 +6579,17 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
 
-    const overflow = screen.getByRole("button", { name: "More window actions" });
-    await user.click(overflow);
-    await showRightUtilityDock(user);
+    const toggle = await waitFor(() => paneHeaderButton("Show side panel"));
+    await user.click(toggle);
 
-    expect(await screen.findByRole("dialog", { name: "Right sidebar" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(await screen.findByRole("dialog", { name: "Side panel" })).toBeVisible();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(document.querySelectorAll(".octant-dialog__backdrop")).toHaveLength(1);
     expect(document.querySelectorAll(".octant-dialog__viewport")).toHaveLength(1);
     expect(document.querySelectorAll(".octant-dialog__popup")).toHaveLength(1);
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(overflow).toHaveFocus());
-    expect(screen.queryByRole("dialog", { name: "Right sidebar" })).toBeNull();
+    await waitFor(() => expect(toggle).toHaveFocus());
+    expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
   });
 
   it("opens the pinned conversation by keyboard and keeps the ordinary Project's Overview choice", async () => {
@@ -6749,7 +6747,7 @@ describe("App", () => {
     await openSidebarProject(user, "Octant");
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open Code environment" })).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Code environment" })).toBeNull();
   });
 
@@ -6775,18 +6773,18 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    // Environment opens from its tool button at the sheet's corner; nothing
-    // outside the dock offers a second way in.
+    // Environment opens from the thread's own button in its header; nothing
+    // else offers a second way in.
     expect(
       screen
         .queryAllByRole("button", { name: "Open Environment" })
-        .filter((button) => button.closest('[aria-label="Right Utility Dock"]') === null),
+        .filter((button) => button.closest(".right-utility-dock") === null),
     ).toHaveLength(0);
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     await openQuickDockTool(user, dock, "Environment");
-    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
-    // The card floats in the shell's own place for it, outside the dock.
+    expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
+    // The card floats over the thread, outside the dock.
     const card = await screen.findByRole("region", { name: "Environment" });
     expect(dock.contains(card)).toBe(false);
     expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
@@ -6795,7 +6793,7 @@ describe("App", () => {
     );
   });
 
-  it("floats Environment over the stage's top-right corner and gives the thread the sheet's whole width", async () => {
+  it("opens Environment from the thread's own button in its header and floats the card over that thread", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -6811,25 +6809,34 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await findToolRow();
-    await user.click(bandTool("Environment"));
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    // Environment is never a tab: the side panel's + does not offer it.
+    const menu = await openAddToolMenu(user);
+    expect(within(menu).queryByRole("menuitem", { name: /^Environment/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(paneHeaderButton("Hide side panel"));
+    await user.click(environmentButton());
     const card = await screen.findByRole("region", { name: "Environment" });
-    // In the shell's own place for it, not in a column of the stage.
-    expect(card.closest(".shell-frame__environment")).not.toBeNull();
-    expect(card.closest(".workspace-layer")).toBeNull();
+    // Over the thread it belongs to, not in a column of the stage.
+    expect(pane.contains(card)).toBe(true);
+    expect(card.closest(".workspace-pane__environment")).not.toBeNull();
     // Alone it takes no column: the stage is one column wide.
     const shell = document.querySelector(".shell-frame");
     expect(shell).not.toHaveClass("shell--wide-context-open");
-    // A tool opens its own column beside the thread, and the card stays over it.
-    await user.click(bandTool("Files"));
-    await screen.findByRole("region", { name: "Files" });
+    // A tool opens its own column beside the thread, and the card stays over
+    // the thread rather than moving over the tool.
+    await openFromPanelAdd(user, "Files");
+    const files = await screen.findByRole("region", { name: "Files" });
     expect(shell).toHaveClass("shell--wide-context-open");
     expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
+    expect(pane.contains(card)).toBe(true);
+    expect(files.contains(card)).toBe(false);
     // A press in the thread leaves it open.
-    await user.click(screen.getByRole("region", { name: "Workspace pane: Controller foundation" }));
+    await user.click(pane);
     expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
-    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
+    expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([
@@ -6915,7 +6922,7 @@ describe("App", () => {
       });
       await user.click(within(pane).getByRole("textbox", { name: "Follow-up message" }));
       await showRightUtilityDock(user);
-      const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+      const dock = await screen.findByRole("complementary", { name: "Side panel" });
       await openQuickDockTool(user, dock, "Environment");
       // Environment floats over the stage in its own card, outside the dock.
       const environment = await screen.findByRole("region", { name: "Environment" });
@@ -7044,7 +7051,7 @@ describe("App", () => {
     await waitFor(() => expect(startedOperations).toHaveLength(1));
 
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     await openQuickDockTool(user, dock, "Environment");
     const environment = await screen.findByRole("region", { name: "Environment" });
     await within(environment).findByRole("region", { name: "Environment details" });
@@ -7086,7 +7093,7 @@ describe("App", () => {
         />,
       );
 
-      expect(await screen.findByRole("button", { name: "More window actions" })).toBeVisible();
+      expect((await screen.findAllByRole("group", { name: "Window controls" }))[0]).toBeVisible();
       expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 960px)");
       expect(document.querySelector(".shell")).toHaveStyle({
         "--octant-sidebar-width": "280px",
@@ -7134,15 +7141,14 @@ describe("App", () => {
       />,
     );
 
-    expect((await screen.findAllByRole("banner"))[0]).toHaveClass("window-chrome--material-opaque");
+    await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
+    expect(document.querySelector(".window-chrome")).toHaveClass("window-chrome--material-opaque");
     expect(document.querySelector(".shell")).toHaveClass("shell--material-opaque");
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open Zen" })).not.toBeInTheDocument();
     expect(document.querySelector(".window-chrome__identity")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Workspace pane: Welcome to Chat" })).toBeVisible();
-    expect(
-      screen.getByRole("banner", { name: "Workspace actions for Welcome to Chat" }),
-    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "Workspace pane: Welcome to Chat" })).toBeVisible();
 
     await waitFor(() => expect(subscribeResolvedMaterial).toHaveBeenCalledOnce());
     expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("system");
@@ -7270,7 +7276,7 @@ describe("App", () => {
       />,
     );
 
-    await screen.findAllByRole("banner");
+    await screen.findAllByRole("group", { name: "Window controls" });
     expect(document.documentElement.dataset.octantNativeHost).toBeUndefined();
     const cluster = screen.getByRole("group", { name: "Window controls" });
     expect(cluster).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
@@ -7732,7 +7738,7 @@ describe("App", () => {
       "shell-frame__sidebar-resize",
     );
     expect(document.querySelector(".shell-frame")?.children[4]).toBe(
-      screen.getAllByRole("banner")[0],
+      document.querySelector(".window-chrome"),
     );
     expect(document.querySelector(".shell-frame")?.children[5]).toHaveClass("workspace-layer");
     expect(sidebar).not.toHaveClass("window-drag-region");
@@ -7767,8 +7773,12 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: /^Running, \d+$/ })).toBeVisible();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(projectsDestination);
-    const projectsDirectory = document.querySelector<HTMLElement>(".projects-directory");
-    if (projectsDirectory === null) throw new Error("Expected the Projects directory.");
+    // The directory loads on demand.
+    const projectsDirectory = await waitFor(() => {
+      const directory = document.querySelector<HTMLElement>(".projects-directory");
+      if (directory === null) throw new Error("Expected the Projects directory.");
+      return directory;
+    });
     expect(within(sidebar).queryByRole("region", { name: "Projects sidebar" })).toBeNull();
     expect(document.querySelector(".shell-frame")).not.toHaveClass("shell--projects-sidebar-open");
     expect(projectsDirectory.closest(".workspace-layer")).not.toBeNull();
@@ -7818,8 +7828,11 @@ describe("App", () => {
     await openSidebarProject(user, "Octant");
     const overview = await screen.findByRole("region", { name: "Workspace pane: Octant" });
     expect(overview).toBeVisible();
-    const projectDetail = overview.querySelector<HTMLElement>(".project-overview");
-    if (projectDetail === null) throw new Error("Expected the selected Project detail.");
+    const projectDetail = await waitFor(() => {
+      const detail = overview.querySelector<HTMLElement>(".project-overview");
+      if (detail === null) throw new Error("Expected the selected Project detail.");
+      return detail;
+    });
     expect(within(projectDetail).getByText("Relink required")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Choose new root" }));
     expect(hostBridge.selectProjectRoot).toHaveBeenCalledWith("code");
@@ -8326,38 +8339,38 @@ describe("App", () => {
     const second = screen.getByRole("region", { name: "Workspace pane: Second thread" });
 
     await showRightUtilityDock(user);
-    let dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    let dock = await screen.findByRole("complementary", { name: "Side panel" });
+    // A page that has loaded nothing is "New tab".
     await openQuickDockTool(user, dock, "Browser");
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true");
+    expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true");
 
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toHaveAttribute("data-active", "true");
     fireEvent.pointerDown(second);
     await waitFor(() =>
-      expect(
-        screen.getByRole("banner", { name: "Workspace actions for Second thread" }),
-      ).toBeVisible(),
+      expect(screen.getByRole("region", { name: "Workspace pane: Second thread" })).toBeVisible(),
     );
     expect(second).toHaveAttribute("aria-current", "true");
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).not.toHaveAttribute("aria-current");
-    await waitFor(() => expect(bandTool("Browser")).toBeVisible());
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "false");
+    // The second thread's side panel holds its own tabs, not the first's.
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "New tab" })).toBeNull());
     await openQuickDockTool(user, dock, "Terminal");
-    dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    expect(bandTool("Terminal")).toHaveAttribute("aria-pressed", "true");
+    dock = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(toolTab("Terminal")).toHaveAttribute("aria-selected", "true");
 
     fireEvent.pointerDown(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("banner", { name: "Workspace actions for Controller foundation" }),
+        screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
       ).toBeVisible(),
     );
-    await waitFor(() => expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true"));
+    expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
@@ -8425,7 +8438,7 @@ describe("App", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: /Inspect selected pull request/ }));
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeVisible();
     await waitFor(() =>
       expect(codeApi.refreshProjectPullRequestDetail).toHaveBeenCalledWith({
@@ -8581,8 +8594,8 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
 
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    await openDockToolFromLauncher(user, dock, "Pull requests");
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openFromPanelAdd(user, "Pull requests");
     expect(await within(dock).findByText("Inspect dock pull request")).toBeVisible();
 
     await user.click(within(dock).getByRole("button", { name: /Inspect dock pull request/ }));
@@ -8596,9 +8609,9 @@ describe("App", () => {
     );
     // The row opens the existing Review tool in this dock, and the list keeps
     // its tab so the reader can pick another request.
-    expect(bandTool("Review")).toHaveAttribute("aria-pressed", "true");
+    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
     const more = await openAddToolMenu(user, dock);
-    expect(within(more).getByRole("menuitemcheckbox", { name: "Pull requests" })).toHaveAttribute(
+    expect(within(more).getByRole("menuitem", { name: /^Pull requests/ })).toHaveAttribute(
       "aria-description",
       "Open",
     );
@@ -8656,8 +8669,8 @@ describe("App", () => {
 
     await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
 
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    expect(bandTool("Review")).toHaveAttribute("aria-pressed", "true");
+    await screen.findByRole("complementary", { name: "Side panel" });
+    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
       expect(codeApi.refreshProjectPullRequestDetail).toHaveBeenCalledWith({
         projectId,
@@ -8700,21 +8713,19 @@ describe("App", () => {
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await showRightUtilityDock(user);
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    await screen.findByRole("complementary", { name: "Side panel" });
 
     // The Board is a page about many threads; while it is up the dock steps
     // aside and the page has the pane.
     await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
     await waitFor(() =>
-      expect(
-        screen.queryByRole("complementary", { name: "Right Utility Dock" }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument(),
     );
 
     // Leaving the Board shows the dock again, as it was, rather than finding it
     // closed: it was only stepped aside.
     await user.click(await screen.findByRole("button", { name: "Back to workspace" }));
-    expect(await screen.findByRole("complementary", { name: "Right Utility Dock" })).toBeVisible();
+    expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
   });
 
   it("hands the pane to the Board and gives the bottom panel back afterwards", async () => {
@@ -8800,15 +8811,14 @@ describe("App", () => {
         shellClient={client(codeShellBootstrap())}
       />,
     );
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(await within(dock).findByRole("button", { name: "Start terminal" })).toBeVisible();
     expect(
       vi
         .mocked(codeApi.executeOperation)
         .mock.calls.some(([command]) => command.kind === "start-terminal"),
     ).toBe(false);
-    await user.pointer({ target: bandTool("Terminal"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "New Terminal" }));
+    await openFromPanelAdd(user, "Terminal");
     await waitFor(() =>
       expect(
         vi
@@ -8816,6 +8826,88 @@ describe("App", () => {
           .mock.calls.filter(([command]) => command.kind === "start-terminal"),
       ).toHaveLength(1),
     );
+  });
+
+  it("draws the side panel beside Environment's card only in the thread whose toggle asked for it", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const initial = codeShellBootstrap();
+    const layout = initial.workspace.layouts.code;
+    if (layout.kind !== "pane") throw new Error("Expected Code pane");
+    const otherId = decodeCodeThreadId("00000000-0000-4000-8000-000000000817");
+    const original = await codeApi.thread(codeThreadId);
+    const other = { ...original.thread, id: otherId, title: "Another Code thread" };
+    vi.mocked(codeApi.thread).mockImplementation(async (id) => ({
+      ...original,
+      thread: String(id) === String(otherId) ? other : original.thread,
+    }));
+    const workspace = applyWorkspaceOperation(
+      initial.workspace,
+      decodeWorkspaceOperation({
+        kind: "split-pane",
+        mode: "code",
+        targetPaneId: layout.paneId,
+        surface: {
+          kind: "code-overview",
+          mode: "code",
+          id: "00000000-0000-4000-8000-000000000818",
+          threadId: otherId,
+          title: other.title,
+        },
+        splitNodeId: "00000000-0000-4000-8000-000000000819",
+        newPaneNodeId: "00000000-0000-4000-8000-000000000820",
+        newPaneId: "00000000-0000-4000-8000-000000000821",
+        orientation: "horizontal",
+        placement: "after",
+        ratio: 0.5,
+      }),
+    );
+    // Each thread has only Environment's card open.
+    writeUtilityDockPresentation(globalThis, String(windowId), {
+      open: true,
+      threads: new Map(
+        [codeThreadId, otherId].map((id) => [
+          threadUtilityDockKey("code", String(id)),
+          { tabs: [{ id: "environment", surface: "environment" }], active: "environment" },
+        ]),
+      ),
+    });
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({ ...initial, workspace, workspaceVersion: workspace.version })}
+      />,
+    );
+    const first = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    const second = screen.getByRole("region", { name: "Workspace pane: Another Code thread" });
+    await user.click(first);
+    await findHeaderTools();
+    await user.click(paneHeaderButton("Show side panel"));
+    await waitFor(() => expect(paneHeaderButton("Hide side panel")).toBeInTheDocument());
+    expect(screen.getByRole("tablist", { name: "Side panel" })).toBeInTheDocument();
+
+    // The other thread asked for nothing: its card stands alone, and its
+    // toggle offers to show the panel.
+    await user.click(second);
+    await waitFor(() =>
+      expect(document.querySelector('.workspace-pane[data-active="true"]')).toBe(second),
+    );
+    await waitFor(() => expect(paneHeaderButton("Show side panel")).toBeInTheDocument());
+    expect(screen.queryByRole("tablist", { name: "Side panel" })).toBeNull();
+
+    // Back in the thread that asked, the panel it asked for is there again.
+    await user.click(first);
+    await waitFor(() => expect(paneHeaderButton("Hide side panel")).toBeInTheDocument());
+    expect(screen.getByRole("tablist", { name: "Side panel" })).toBeInTheDocument();
   });
 
   it("retains terminal selection across thread switches without activating another thread", async () => {
@@ -8895,13 +8987,10 @@ describe("App", () => {
     });
     const second = screen.getByRole("region", { name: "Workspace pane: Another Code thread" });
     await user.click(first);
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    // The explicit gesture is opening a terminal from its button: pressing the
-    // restored one minimises it, so it is closed from the button's menu, and
-    // pressing again opens a fresh one.
-    await user.pointer({ target: bandTool("Terminal"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "Close Terminal" }));
-    await user.click(bandTool("Terminal"));
+    await screen.findByRole("complementary", { name: "Side panel" });
+    // The explicit gesture is opening a terminal from the side panel's +: the
+    // restored tab is closed, and the + opens a fresh one.
+    await reopenTool(user, "Terminal");
     await user.click(second);
     // Closing the thread's last tool took the dock away; it is back with the
     // terminal, so the page is asked rather than the element held from before.
@@ -8977,7 +9066,7 @@ describe("App", () => {
     });
     screen.getByRole("region", { name: "Workspace pane: Another Code thread" });
     await user.click(first);
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    await screen.findByRole("complementary", { name: "Side panel" });
 
     let dirty = true;
     let settleSave!: () => void;
@@ -8998,8 +9087,7 @@ describe("App", () => {
       discard: vi.fn(),
     });
     try {
-      await user.pointer({ target: bandTool("Files"), keys: "[MouseRight]" });
-      await user.click(await screen.findByRole("menuitem", { name: "Close Files" }));
+      await user.click(within(panelTabs()).getByRole("button", { name: "Close Files" }));
       await vi.waitFor(() => expect(filesClosePromptSnapshot()?.name).toBe("draft.ts"));
       // The answer leaves the save in flight and dismisses the dialog, so the
       // person is free to focus the other thread's pane before it settles.
@@ -9012,7 +9100,7 @@ describe("App", () => {
       });
       // The consent belonged to the first thread's dock: the second thread's
       // Files tab was never asked about and stays open.
-      const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+      const dock = await screen.findByRole("complementary", { name: "Side panel" });
       // The tile and its inner file tree both expose the "Files" region name.
       expect(within(dock).getAllByRole("region", { name: "Files" }).length).toBeGreaterThan(0);
     } finally {
@@ -9051,12 +9139,18 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true");
-    expect(bandTool("Terminal")).toHaveAttribute("aria-description", "Open");
+    await screen.findByRole("complementary", { name: "Side panel" });
+    // A page that has loaded nothing is "New tab".
+    expect(
+      within(panelTabs())
+        .getAllByRole("tab")
+        .map(
+          (tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? "*" : ""}`,
+        ),
+    ).toEqual(["Terminal", "New tab*"]);
   });
 
-  it("adds independent Browser tabs from the right sidebar launcher", async () => {
+  it("opens every Browser page as a tab of its own from the side panel's +", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9074,20 +9168,18 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     await openQuickDockTool(user, dock, "Browser");
-    await user.pointer({ target: bandTool("Browser"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "New Browser page" }));
+    await openFromPanelAdd(user, "Browser");
 
-    const pages = within(dock).getByRole("tablist", { name: "Browser pages" });
     // A page that has loaded nothing is "New tab"; the new one is in front.
-    const tabs = within(pages).getAllByRole("tab", { name: "New tab" });
+    const tabs = within(panelTabs()).getAllByRole("tab", { name: "New tab" });
     expect(tabs).toHaveLength(2);
     expect(tabs[0]).toBeVisible();
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("opens a tool from its button at the sheet's corner and closes it on the next press", async () => {
+  it("hides the side panel from the thread's header and shows it on the next press", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9104,22 +9196,27 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    const tools = await findToolRow();
-    const files = within(tools).getByRole("button", { name: "Files" });
-    expect(files).toHaveAttribute("aria-pressed", "false");
+    // A wide window shows the side panel from the start, its + ready.
+    const toggle = await waitFor(() => paneHeaderButton("Hide side panel"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", "right-utility-dock");
+    expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
 
-    await user.click(files);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    expect(within(dock).getByRole("region", { name: "Files" })).toBeVisible();
-    expect(files).toHaveAttribute("aria-pressed", "true");
-    expect(files).toHaveFocus();
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
+    );
+    expect(toggle).toHaveAccessibleName("Show side panel");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
 
-    await user.click(files);
-    await waitFor(() => expect(files).toHaveAttribute("aria-pressed", "false"));
-    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+    await user.click(toggle);
+    expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
+    expect(toggle).toHaveAccessibleName("Hide side panel");
+    expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 
-  it("keeps focus on a tool's button when it closes the bottom panel's last tab", async () => {
+  it("hides and shows the bottom panel from the thread's header, keeping focus on the toggle", async () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();
     const user = userEvent.setup();
@@ -9138,18 +9235,24 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await screen.findByRole("region", { name: "Bottom panel" });
-    const terminal = within(await findToolRow()).getByRole("button", { name: "Terminal" });
-    await waitFor(() => expect(terminal).toHaveAttribute("aria-pressed", "true"));
+    const toggle = await waitFor(() => paneHeaderButton("Hide bottom panel"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
 
-    terminal.focus();
-    await user.click(terminal);
+    await user.click(toggle);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
     await new Promise((done) => setTimeout(done, 50));
-    expect(terminal).toHaveFocus();
-    expect(terminal).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAccessibleName("Show bottom panel");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    // Shown again, an empty panel draws a Terminal rather than nothing.
+    await user.click(toggle);
+    const panel = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
+    expect(toggle).toHaveAccessibleName("Hide bottom panel");
   });
 
-  it("minimises a pressed Browser button to a card on the shelf and restores it on the next press", async () => {
+  it("closes Environment from its button's context menu and leaves the side panel as it was", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9166,75 +9269,23 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await user.click(
-      await within(await findToolRow()).findByRole("button", {
-        name: "Files",
-      }),
-    );
-    await user.click(bandTool("Browser"));
-    await screen.findByRole("region", { name: "Browser" });
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true");
-
-    await user.click(bandTool("Browser"));
-    const shelf = await screen.findByRole("group", { name: "Minimised tools" });
-    expect(within(shelf).getByRole("region", { name: "Minimised Browser" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Browser" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "false");
-    expect(bandTool("Browser")).toHaveAttribute("aria-description", "Minimised to a card");
-
-    await user.click(bandTool("Browser"));
-    await screen.findByRole("region", { name: "Browser" });
-    expect(screen.queryByRole("group", { name: "Minimised tools" })).toBeNull();
-    expect(bandTool("Browser")).toHaveAttribute("aria-pressed", "true");
-    const [filesTile, browserTile] = [
-      screen.getByRole("region", { name: "Files" }),
-      screen.getByRole("region", { name: "Browser" }),
-    ];
-    expect(
-      filesTile.compareDocumentPosition(browserTile) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("arranges and closes a tool from its button's context menu", async () => {
-    window.localStorage.clear();
-    const user = userEvent.setup();
-    render(
-      <App
-        codeClient={codes()}
-        contextClient={contextClient()}
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
-      />,
-    );
-
-    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await user.click(
-      await within(await findToolRow()).findByRole("button", {
-        name: "Files",
-      }),
-    );
-    await user.click(bandTool("Environment"));
+    await openFromPanelAdd(user, "Files");
+    await user.click(environmentButton());
     await screen.findByRole("region", { name: "Environment" });
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
 
-    // Environment is a card over the stage, never a tile: its menu has
-    // nothing to arrange and only closes it, and the tool stays where it is.
-    await user.pointer({ target: bandTool("Environment"), keys: "[MouseRight]" });
+    // Environment is a card over the thread, never a tab: its menu has
+    // nothing to arrange and only closes it, and the panel stays as it is.
+    await user.pointer({ target: environmentButton(), keys: "[MouseRight]" });
     const close = await screen.findByRole("menuitem", { name: "Close Environment" });
-    expect(screen.queryByRole("menuitem", { name: "Show alone" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Hide from view" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Move to bottom panel" })).toBeNull();
     await user.click(close);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Environment" })).toBeNull());
-    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "false");
+    expect(environmentButton()).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
   });
 
-  it("stacks every tool a press opens and keeps Environment a card apart from them", async () => {
+  it("opens each tool as a tab and shows the one in front, with Environment a card apart from them", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9251,34 +9302,84 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await findToolRow();
-    // Environment does not count toward the tiles, so three tools and the
-    // section leave room for a fourth tool, and nothing is replaced.
-    for (const tool of ["Files", "Browser", "Environment", "Terminal"]) {
-      await user.click(bandTool(tool));
+    // Every tool opens as a tab, however many there are: none is replaced.
+    for (const tool of ["Files", "Browser", "Environment", "Terminal", "Review"]) {
+      await openQuickDockTool(user, document.body, tool);
     }
-    for (const tool of ["Files", "Browser", "Environment", "Terminal"]) {
-      await waitFor(() => expect(bandTool(tool)).toHaveAttribute("aria-pressed", "true"));
-    }
-
-    const review = bandTool("Review");
-    expect(review).not.toHaveAttribute("aria-disabled");
-    expect(review).not.toHaveAttribute("aria-description", "Shows in place of Terminal");
-    await user.click(review);
 
     await screen.findByRole("region", { name: "Review" });
+    await waitFor(() =>
+      expect(
+        within(panelTabs())
+          .getAllByRole("tab")
+          .map((tab) => tab.textContent),
+      ).toEqual(["Files", "New tab", "Terminal", "Review"]),
+    );
+    // The last one opened is in front, and it is the one shown.
+    expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     for (const tool of ["Files", "Browser", "Terminal"]) {
-      expect(bandTool(tool)).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByRole("region", { name: tool })).toBeVisible();
+      expect(screen.queryByRole("region", { name: tool })).toBeNull();
     }
+    await user.click(within(panelTabs()).getByRole("tab", { name: "Files" }));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
+    // Environment is a card over the thread, never a tab, and keeps its
+    // content whatever the panel shows.
     const section = screen.getByRole("region", { name: "Environment" });
     expect(section).toBeVisible();
-    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
-    // The section keeps its content beside the tools: it is on screen though
-    // it is never a tile, and drew empty when only tiles counted as shown.
     expect(
       await within(section).findByRole("region", { name: "Environment details" }),
     ).toBeInTheDocument();
+  });
+
+  it("hides everything in the side panel with one press and brings the same tabs back", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await showRightUtilityDock(user);
+    for (const tool of ["Files", "Terminal", "Review"]) await openFromPanelAdd(user, tool);
+    await user.click(within(panelTabs()).getByRole("tab", { name: "Terminal" }));
+    const tabs = () =>
+      within(panelTabs())
+        .getAllByRole("tab")
+        .map(
+          (tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? "*" : ""}`,
+        );
+    await waitFor(() => expect(tabs()).toEqual(["Files", "Terminal*", "Review"]));
+
+    // One press in the thread's header hides the panel and every tool in it,
+    // and closes none of them.
+    await user.click(paneHeaderButton("Hide side panel"));
+    await waitFor(() => expect(screen.queryByRole("tablist", { name: "Side panel" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Terminal" })).toBeNull();
+    expect(paneHeaderButton("Show side panel")).toHaveAttribute("aria-expanded", "false");
+
+    // The same button brings back the same tabs, with the same one in front.
+    await user.click(paneHeaderButton("Show side panel"));
+    await waitFor(() => expect(tabs()).toEqual(["Files", "Terminal*", "Review"]));
+    expect(paneHeaderButton("Hide side panel")).toHaveAttribute("aria-expanded", "true");
+
+    // So does the keyboard, from anywhere in the window.
+    await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
+    await waitFor(() => expect(screen.queryByRole("tablist", { name: "Side panel" })).toBeNull());
+    await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
+    await waitFor(() => expect(tabs()).toEqual(["Files", "Terminal*", "Review"]));
   });
 
   it("shows the thread Terminal in a remembered bottom panel and still offers another", async () => {
@@ -9303,14 +9404,11 @@ describe("App", () => {
     expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
 
     // A terminal in the bottom panel does not spend the reader's only terminal:
-    // a second one is a second shell, so the dock keeps offering it.
-    await showRightUtilityDock(user);
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    // The row's Terminal reads pressed while the panel shows it, and its menu
-    // still offers a second shell.
-    expect(bandTool("Terminal")).toHaveAttribute("aria-pressed", "true");
-    await user.pointer({ target: bandTool("Terminal"), keys: "[MouseRight]" });
-    expect(await screen.findByRole("menuitem", { name: "New Terminal" })).toBeVisible();
+    // a second one is a second shell, so the side panel's + keeps offering it.
+    const add = await openAddToolMenu(user);
+    expect(within(add).getByRole("menuitem", { name: /^Terminal/ })).not.toHaveAttribute(
+      "aria-disabled",
+    );
     await user.keyboard("{Escape}");
 
     await user.click(within(panel).getByRole("button", { name: "Add tool" }));
@@ -9327,9 +9425,8 @@ describe("App", () => {
 
     await user.click(within(panel).getByRole("button", { name: "Hide bottom panel" }));
     expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument();
-    // The button of the tool the panel was showing (Review, the last added) is
-    // where focus lands: the window has no panel switch to return to.
-    await waitFor(() => expect(bandTool("Review")).toHaveFocus());
+    // Focus lands on the panel's toggle in the thread's header, which brings it back.
+    await waitFor(() => expect(paneHeaderButton("Show bottom panel")).toHaveFocus());
   });
 
   it("keeps the bottom panel open when a tool opens in the dock beside it", async () => {
@@ -9352,16 +9449,114 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     const panel = await screen.findByRole("region", { name: "Bottom panel" });
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
 
     await openQuickDockTool(user, dock, "Environment");
 
-    await waitFor(() => expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(environmentButton()).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByRole("region", { name: "Bottom panel" })).toBe(panel);
     expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
   });
 
-  it("closes the bottom panel's tool from its row button when the panel holds it", async () => {
+  it("moves a tool to the bottom panel from its tab's menu and back to the side panel", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await screen.findByRole("region", { name: "Files" });
+    expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull();
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
+    const panel = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(panel).getByRole("tab", { name: "Files" })).toBeVisible();
+    // One tool stands in one place: its tab left the side panel.
+    expect(document.querySelector('[data-side-panel-tab="files"]')).toBeNull();
+
+    // Another tool is shown in the side panel while Files is below.
+    await openFromPanelAdd(user, "Review");
+    await screen.findByRole("region", { name: "Review" });
+
+    await user.pointer({
+      target: within(panel).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to side panel" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    // It comes back as the tab in front, and Review keeps its tab.
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(within(panelTabs()).getByRole("tab", { name: "Files" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toBeVisible();
+  });
+
+  it("moves the first Terminal opened from the + to the bottom panel, and the + opens another beside the thread", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() => expect(within(panelTabs()).getAllByRole("tab")).toHaveLength(1));
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: /^Terminal/ }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
+    const panel = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
+    expect(document.querySelector('[data-side-panel-tab="terminal"]')).toBeNull();
+
+    // The bottom panel holds the thread's own Terminal, so the + opens a new
+    // shell, and the panel steps aside with its Terminal kept.
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-side-panel-tab="terminal"]')).toHaveLength(1),
+    );
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    // Stepped aside, it still holds that Terminal, so the next + opens another
+    // new shell rather than the thread's own beside the thread.
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-side-panel-tab="terminal"]')).toHaveLength(2),
+    );
+    expect(panelTabs().querySelector('[data-panel-tab="terminal"]')).toBeNull();
+    await user.click(paneHeaderButton("Show bottom panel"));
+    const shown = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(shown).getByRole("tab", { name: "Terminal" })).toBeVisible();
+  });
+
+  it("opens the thread's own Terminal beside the thread from the + once the bottom panel that held it is hidden", async () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();
     const user = userEvent.setup();
@@ -9379,24 +9574,33 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    const panel = await screen.findByRole("region", { name: "Bottom panel" });
-    expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
-    await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
-
-    // One tool shows in one region at a time, so the row's Terminal reads
-    // pressed while the panel holds it, and pressing it closes it there rather
-    // than opening a second copy in the dock.
-    expect(bandTool("Terminal")).toHaveAttribute("aria-pressed", "true");
-    await openQuickDockTool(user, dock, "Terminal");
-
+    await screen.findByRole("region", { name: "Bottom panel" });
+    await findHeaderTools();
+    // Hiding is the panel's own Hide: the thread's panel keeps nothing, so the
+    // thread's Terminal is held nowhere and the + brings it beside the thread.
+    await user.click(paneHeaderButton("Hide bottom panel"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    await openFromPanelAdd(user, "Terminal");
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument(),
+      expect(panelTabs().querySelector('[data-panel-tab="terminal"]')).not.toBeNull(),
     );
-    expect(bandTool("Terminal")).toHaveAttribute("aria-pressed", "false");
+    // Shown again, the panel opens on that same Terminal, which then stands
+    // below alone: one shell is in one place at a time.
+    await user.click(paneHeaderButton("Show bottom panel"));
+    const shown = await screen.findByRole("region", { name: "Bottom panel" });
+    expect(within(shown).getByRole("tab", { name: "Terminal" })).toBeVisible();
+    expect(document.querySelector('[data-side-panel-tab="terminal"]')).toBeNull();
+    // It moved there rather than hiding beside the thread: the next + steps
+    // the panel aside and opens a new shell, and the thread's own stays below.
+    await openFromPanelAdd(user, "Terminal");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-side-panel-tab="terminal"]')).toHaveLength(1),
+    );
+    expect(panelTabs().querySelector('[data-panel-tab="terminal"]')).toBeNull();
   });
 
-  it("moves a shown tool to the bottom panel from its button's menu and back to the side", async () => {
+  it("splits the side panel in two from a tab's menu, one tab on each side, and shows one alone again", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9413,25 +9617,33 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await user.click(bandTool("Files"));
-    await screen.findByRole("region", { name: "Files" });
-    expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull();
-
-    await user.pointer({ target: bandTool("Files"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
-    const panel = await screen.findByRole("region", { name: "Bottom panel" });
-    expect(within(panel).getByRole("tab", { name: "Files" })).toBeVisible();
-
-    // Another tool is shown beside the thread while Files is below.
-    await user.click(bandTool("Review"));
+    await openFromPanelAdd(user, "Files");
+    await openFromPanelAdd(user, "Review");
     await screen.findByRole("region", { name: "Review" });
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
 
-    await user.pointer({ target: bandTool("Files"), keys: "[MouseRight]" });
-    await user.click(await screen.findByRole("menuitem", { name: "Move to the side" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Bottom panel" })).toBeNull());
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Open to the side" }));
+    // The tab in front keeps its side and the chosen one takes the other.
     expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
-    // Files joins the tools already shown: it does not take Review's place.
     expect(screen.getByRole("region", { name: "Review" })).toBeVisible();
+    expect(screen.getByRole("separator", { name: "Resize Review and Files" })).toBeVisible();
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Show alone" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review" })).toBeNull());
+    expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
+    expect(
+      within(panelTabs())
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Files", "Review"]);
   });
 
   it("retains the restored Terminal tab when another bottom tool opens", async () => {
@@ -9562,8 +9774,12 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await showRightUtilityDock(user);
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    expect(bandTool("Terminal")).not.toHaveAttribute("aria-disabled");
+    await screen.findByRole("complementary", { name: "Side panel" });
+    const menu = await openAddToolMenu(user);
+    expect(within(menu).getByRole("menuitem", { name: /^Terminal/ })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+    await user.keyboard("{Escape}");
 
     fireEvent.pointerDown(screen.getByRole("region", { name: "Workspace pane: New Code thread" }));
     await waitFor(() =>
@@ -9575,25 +9791,21 @@ describe("App", () => {
     // A task with no thread has nothing of its own to show, so the dock the
     // thread had open does not follow the person onto the blank start screen.
     await waitFor(() =>
-      expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull(),
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
     );
 
     // A start screen has no tools of its own (maintainer request,
-    // 2026-11-18): no dock, no switch for it, no tool row at the sheet's
-    // corner or in the pane's header and no uncommitted-changes count, with a Project
-    // chosen as well.
+    // 2026-11-18): no side panel, no toggle for it or Environment in the
+    // pane's header and no uncommitted-changes count, with a Project chosen
+    // as well.
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Uncommitted changes/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project terminal" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project browser" })).toBeNull();
     const draftPane = screen.getByRole("region", { name: "Workspace pane: New Code thread" });
-    expect(within(draftPane).queryByRole("toolbar", { name: "Tools" })).toBeNull();
-    expect(
-      screen
-        .queryAllByRole("toolbar", { name: "Tools" })
-        .some((row) => row.closest(".workspace-pane")?.getAttribute("data-active") === "true"),
-    ).toBe(false);
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(draftPane.querySelector(".workspace-pane__header-tools")).toBeNull();
+    expect(within(draftPane).queryByRole("button", { name: /side panel/ })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Start here");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -9601,8 +9813,8 @@ describe("App", () => {
 
     // The window's own choice, made on the thread earlier, shows the dock again
     // once the task has a thread.
-    await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    await waitFor(() => expect(bandTool("Terminal")).not.toHaveAttribute("aria-disabled"));
+    await screen.findByRole("complementary", { name: "Side panel" });
+    await waitFor(() => expect(paneHeaderButton("Hide side panel")).toBeVisible());
   });
 
   it("closes the dock when the active pane becomes a Project overview, which holds neither a thread nor a task draft", async () => {
@@ -9666,14 +9878,14 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await showRightUtilityDock(user);
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     await openQuickDockTool(user, dock, "Terminal");
-    expect(bandTool("Terminal")).toHaveAttribute("aria-pressed", "true");
+    expect(toolTab("Terminal")).toHaveAttribute("aria-selected", "true");
 
     fireEvent.pointerDown(screen.getByRole("region", { name: "Workspace pane: Octant" }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull(),
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
     );
     expect(screen.getByRole("region", { name: "Workspace pane: Octant" })).toHaveAttribute(
       "aria-current",
@@ -9777,7 +9989,7 @@ describe("App", () => {
 
     // The written document opens in the dock beside the transcript, already
     // readable, while the caret stays in the composer.
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(await within(dock).findByRole("region", { name: "Document" })).toBeVisible();
     expect(await within(dock).findByRole("heading", { name: "Handoff" })).toBeVisible();
     expect(composer).toHaveFocus();
@@ -9787,9 +9999,8 @@ describe("App", () => {
       "docs/handoff.md",
     );
 
-    // Document has no button of its own: unchecking it in More tools closes it.
-    const more = await openAddToolMenu(user, dock);
-    await user.click(within(more).getByRole("menuitemcheckbox", { name: "Document" }));
+    // Closing the Document's tab closes it.
+    await user.click(within(panelTabs()).getByRole("button", { name: "Close Document" }));
     // The last tool to close takes the dock with it, so the page is asked.
     expect(screen.queryByRole("region", { name: "Document" })).toBeNull();
 
@@ -9894,7 +10105,7 @@ describe("App", () => {
     );
     await user.type(composer, "write the handoff{Enter}");
 
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(await within(dock).findByRole("region", { name: "Document" })).toBeVisible();
 
     // The next turn removes the file it wrote, so the dock stops offering a
@@ -9973,13 +10184,13 @@ describe("App", () => {
     await showRightUtilityDock(user);
     await openQuickDockTool(
       user,
-      await screen.findByRole("complementary", { name: "Right Utility Dock" }),
+      await screen.findByRole("complementary", { name: "Side panel" }),
       "Environment",
     );
     await user.click(await screen.findByRole("button", { name: "View changes" }));
 
-    const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
-    expect(bandTool("Review")).toHaveAttribute("aria-pressed", "true");
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
     await user.click(await within(dock).findByRole("button", { name: "More review actions" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Side by side" }));
     expect(await within(dock).findByRole("navigation", { name: "Changed files" })).toBeVisible();
@@ -10008,15 +10219,16 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    const overflow = screen.getByRole("button", { name: "More window actions" });
-    await user.click(overflow);
-    await showRightUtilityDock(user);
-    const drawer = await screen.findByRole("dialog", { name: "Right sidebar" });
-    await openQuickDockTool(user, drawer, "Review");
+    // A narrow window's header holds the same toggle, which opens the sheet.
+    const toggle = await waitFor(() => paneHeaderButton("Show side panel"));
+    await user.click(toggle);
+    await screen.findByRole("dialog", { name: "Side panel" });
+    // The sheet holds the same tab bar as the docked panel, + and all.
+    await openFromPanelAdd(user, "Review");
     expect(await screen.findByRole("dialog", { name: "Review" })).toBeVisible();
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(overflow).toHaveFocus());
+    await waitFor(() => expect(toggle).toHaveFocus());
     expect(screen.queryByRole("dialog", { name: "Review" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),

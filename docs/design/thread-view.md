@@ -1454,7 +1454,7 @@ plain one, optional in every journaled task so older journals replay
 unchanged, and task rows never count as tool calls or steps.
 
 A person who wants the list in view whatever they scroll to can open the
-**Tasks** dock tool from More tools ([Workspace: Right dock and bottom
+**Tasks** tool from the side panel's + ([Workspace: Right dock and bottom
 panel](workspace.md#right-dock-and-bottom-panel)). It is never opened for them.
 It shows the thread's newest task list, the same one the transcript shows (read
 from the thread's own view, so the two never disagree), kept open whether or

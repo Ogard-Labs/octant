@@ -35,6 +35,7 @@ export type OctantKeybindingActionId =
   | "review-snooze"
   | "review-mark-seen"
   | "thread-search"
+  | "toggle-side-panel"
   | OctantTerminalActionId;
 
 /** The actions a terminal itself answers, so its handler can cover every one. */
@@ -266,6 +267,16 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     // the code editor keeps its own Delete Line on it. Listed last, so a chord
     // a person already saved on an earlier action stays with that action.
     defaultChord: "Mod+Shift+K",
+  },
+  {
+    id: "toggle-side-panel",
+    label: "Show or hide the side panel",
+    area: "Shell",
+    // B for beside. Held by no other default and no desktop menu item, and it
+    // types nothing in a text field, where it also answers: hiding the tools
+    // while writing is when a person wants the room. Listed last, so a chord a
+    // person already saved on an earlier action stays with that action.
+    defaultChord: "Mod+Shift+B",
   },
 ];
 

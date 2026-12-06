@@ -2538,6 +2538,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           ref={nativeSurface.mount}
         >
           {nativeSurface.embedded}
+          {nativeSurface.cover}
           {markupPicture === undefined ? null : (
             <BrowserMarkupStage
               dataUrl={markupPicture}

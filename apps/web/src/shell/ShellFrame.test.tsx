@@ -68,16 +68,13 @@ describe("the line the thread header's tool row stands on", () => {
     expect(1464 - WORKBENCH_DOCK_WIDTH).toBeGreaterThan(WIDE_PRIMARY_MIN);
   });
 
-  it("ends the header's lead on that line while the row stands in it, measured from the pane's edge, with the row 8px in", () => {
-    expect(rootRule(".workspace-pane__lead:has(> .workspace-pane__tools)")).toContain(
-      squash("flex: 0 1 calc(var(--octant-thread-box-min, 100%) - var(--pane-header-start));"),
-    );
-    expect(rootRule(".workspace-pane__tools")).toContain(
-      squash("margin-right: var(--oct-space-2);"),
-    );
+  it("ends the header with the thread's own controls 8px in, keeping their width", () => {
+    const controls = rootRule(".workspace-pane__header-tools");
+    expect(controls).toContain(squash("flex: 0 0 auto;"));
+    expect(controls).toContain(squash("margin-right: var(--oct-space-2);"));
   });
 
-  it("gives the title its header's whole room while the row stands at the sheet's corner", () => {
+  it("gives the title its header's whole room up to the thread's own controls", () => {
     // The line is worked out for the row alone. With the sidebar hidden the
     // window's controls took their reach out of it as well, and a 900px window
     // cut a 140px title to 55px with 524px empty after it.
@@ -832,10 +829,9 @@ describe("ShellFrame", () => {
     expect(projectsPane).not.toContain("box-shadow:");
   });
 
-  it("floats the window's clusters over the sheet's top row without a separator", () => {
+  it("floats the window's chrome over the sheet's top row without a separator", () => {
     const chrome = cssRule(".shell-frame > .window-chrome");
     const workspace = cssRule(".shell-frame > .workspace-layer");
-    const trailing = cssRule(".window-chrome__trailing");
 
     expect(chrome).toContain("background: transparent;");
     expect(chrome).toContain("border-bottom: 0;");
@@ -849,7 +845,6 @@ describe("ShellFrame", () => {
       'html[data-octant-native-host="true"] .shell-frame > .window-chrome',
     );
     expect(workspace).toContain("grid-row: 1 / -1;");
-    expect(trailing).toContain("pointer-events: auto;");
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.workspace-layer\s*\{[\s\S]*grid-row:\s*2;/,
     );

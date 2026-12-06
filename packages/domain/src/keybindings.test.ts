@@ -182,7 +182,23 @@ describe("resolveKeybindings", () => {
       "thread-search",
     );
     expect(matchKeybinding(resolved, keyEvent("k", { meta: true }), true)).toBe("command-palette");
-    expect(OCTANT_KEYBINDING_ACTIONS.at(-1)?.id).toBe("thread-search");
+    expect(OCTANT_KEYBINDING_ACTIONS.at(-2)?.id).toBe("thread-search");
+  });
+
+  it("shows or hides the side panel on Mod+Shift+B, listed after every earlier action", () => {
+    const resolved = resolveKeybindings();
+
+    expect(matchKeybinding(resolved, keyEvent("B", { meta: true, shift: true }), true)).toBe(
+      "toggle-side-panel",
+    );
+    expect(matchKeybinding(resolved, keyEvent("B", { ctrl: true, shift: true }), false)).toBe(
+      "toggle-side-panel",
+    );
+    expect(OCTANT_KEYBINDING_ACTIONS.at(-1)?.id).toBe("toggle-side-panel");
+    // A chord a person saved on an earlier action keeps it.
+    expect(shadowedActions(resolveKeybindings({ "new-todo": "Mod+Shift+B" }))).toEqual([
+      "toggle-side-panel",
+    ]);
   });
 
   it("keeps a chord a person saved on another action before thread search existed", () => {

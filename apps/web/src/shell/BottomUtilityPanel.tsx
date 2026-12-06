@@ -18,6 +18,8 @@ export interface BottomUtilityPanelProps {
   readonly onCommitHeight: (height: number) => void;
   readonly onPreviewHeight: (height: number) => void;
   readonly onOpenTool: (surface: RightUtilityDockSurfaceId) => void;
+  /** Takes a tool back to the side panel; its tab's menu offers it. */
+  readonly onMoveToSide?: (surface: RightUtilityDockSurfaceId) => void;
   readonly activeSurface: RightUtilityDockSurfaceDescriptor;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly launchableSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
@@ -94,6 +96,17 @@ export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
         <div className="bottom-utility-panel__tabs">
           <DockToolStrip
             active={props.activeSurface.id}
+            {...(props.onMoveToSide === undefined
+              ? {}
+              : {
+                  menuFor: () => [{ value: "to-side", label: "Move to side panel" }],
+                  onMenuAction: (tabId: string, value: string) => {
+                    const surface = props.tabs.find((tab) => tab.id === tabId);
+                    if (value === "to-side" && surface !== undefined) {
+                      props.onMoveToSide?.(surface.id);
+                    }
+                  },
+                })}
             onClose={(tabId) => {
               const surface = props.tabs.find((tab) => tab.id === tabId);
               if (surface !== undefined) props.onClose(surface.id);

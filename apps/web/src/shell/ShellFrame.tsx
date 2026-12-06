@@ -382,9 +382,10 @@ export function ShellFrame(props: ShellFrameProps) {
             */}
             <div aria-hidden="true" className="shell-frame__notch-line" />
             {/*
-              Where the Environment card floats: over the stage's top-right
-              corner, under its top row, out of the grid so the thread keeps the
-              sheet's whole width. The dock draws the card and portals it here.
+              Where the Environment card floats when no thread pane in focus
+              holds it (a thread's pane has its own place): over the stage's
+              top-right corner, under its top row, out of the grid so the
+              thread keeps the sheet's whole width.
             */}
             <div className="shell-frame__environment" ref={setEnvironmentCardHost} />
             {props.navigatorPanel}

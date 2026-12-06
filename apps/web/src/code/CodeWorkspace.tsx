@@ -38,6 +38,7 @@ import {
   type AppleSimulatorLiveFrameAttach,
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
+import { noteShellStarted } from "./terminalTabShells";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1724,7 +1725,12 @@ function TerminalWorkspaceSurface(
     try {
       // Opening a terminal is the user's own act; the host authorizes it as
       // user-initiated without a prompt (Plan mode still refuses).
-      const result = await props.client.executeOperation(command);
+      const starting = props.client.executeOperation(command);
+      noteShellStarted(props.terminalId, {
+        terminalId: requestedTerminalId,
+        started: starting,
+      });
+      const result = await starting;
       if (result.kind === "terminal-state") setTerminal(result);
       else if (result.kind === "operation-accepted") attachingAcceptedStart = true;
       else if (result.kind === "operation-failed") setFailure(result.failure.message);
