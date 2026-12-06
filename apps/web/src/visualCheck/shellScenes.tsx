@@ -6,6 +6,7 @@ import { resolveSidebarRowLayouts } from "@octant/domain";
 import { useMemo, type ReactNode } from "react";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
 import { WindowControlsContainer } from "../app/WindowControlsContainer";
+import { CodeDiffPane } from "../code/CodeDiffPane";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import EnvironmentModule from "../dockModules/EnvironmentModule";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
@@ -70,6 +71,8 @@ import {
 import { desktopBehindGlass } from "./groundScenes";
 import {
   NARROW_TERMINAL_OUTPUT,
+  REVIEW_PROJECTION,
+  reviewClient,
   SURFACE_IDS,
   TERMINAL_RESULT,
   terminalClient,
@@ -278,6 +281,7 @@ const CLIENTS = {
   automations: threadRoutinesClient(),
   planUsage: planUsageClient(),
   project: codeProjectClient(),
+  review: reviewClient(),
   terminal: terminalClient(NARROW_TERMINAL_OUTPUT),
   usage: threadUsageClient(),
 };
@@ -493,8 +497,21 @@ function ShellWindowScene(props: {
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
 
+  // Review draws its own changes, so a split shows two different tools side
+  // by side; drawn as the Terminal, the split read as one shell shown twice.
   const tool = (surface: RightUtilityDockSurfaceId): ReactNode =>
-    surface === "environment" ? <EnvironmentModule /> : <TerminalTool />;
+    surface === "environment" ? (
+      <EnvironmentModule />
+    ) : surface === "review" ? (
+      <CodeDiffPane
+        client={CLIENTS.review}
+        diff={REVIEW_PROJECTION}
+        executionPolicy="full-access"
+        onOpenFile={noop}
+      />
+    ) : (
+      <TerminalTool />
+    );
 
   return (
     <PlanUsageProvider client={CLIENTS.planUsage} instances={RAIL_ACCOUNTS}>
@@ -764,6 +781,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
         await drawn(".floating-environment .thread-environment-dock")();
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
+      if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
     },
   }));
 }
