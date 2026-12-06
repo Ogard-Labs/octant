@@ -202,7 +202,10 @@ describe("CodeBranchesToPushService", () => {
       clock: () => NOW,
     });
 
-    const full = await service.read(WINDOW_ID, new AbortController().signal);
+    const fullOutcome = await service.read(WINDOW_ID, new AbortController().signal);
+    expect(fullOutcome.status).toBe("ready");
+    if (fullOutcome.status !== "ready") throw new Error("expected ready outcome");
+    const full = fullOutcome.view;
     expect(full.observedAt).toBe(NOW);
     expect(full.branches).toEqual([
       {
@@ -241,10 +244,109 @@ describe("CodeBranchesToPushService", () => {
     expect(full.branches[2]?.threadTitle).toBeUndefined();
 
     // Another window without access to Project B never sees Project B's branches.
-    const restricted = await service.read(OTHER_WINDOW_ID, new AbortController().signal);
-    expect(restricted.branches.map((row) => String(row.projectId))).toEqual([
+    const restrictedOutcome = await service.read(OTHER_WINDOW_ID, new AbortController().signal);
+    expect(restrictedOutcome.status).toBe("ready");
+    if (restrictedOutcome.status !== "ready") throw new Error("expected ready outcome");
+    expect(restrictedOutcome.view.branches.map((row) => String(row.projectId))).toEqual([
       String(PROJECT_A),
       String(PROJECT_A),
     ]);
+  });
+
+  it("returns failed when Git inspection is unavailable or times out instead of reporting an empty list", async () => {
+    const unavailableService = new CodeBranchesToPushService({
+      listProjects: async () => [
+        {
+          id: PROJECT_A,
+          name: "Octant",
+          type: "code",
+          lifecycle: "active",
+          binding: { canonicalRoot: "/repos/octant" },
+          bindingRevisionId: REV_A,
+        },
+      ],
+      canAccessProject: async () => true,
+      listThreads: () => [],
+      readCheckout: () => undefined,
+      resolveCheckoutRoot: async () => undefined,
+      canonicalizePath: async (path) => path,
+      observeBranchAhead: async () => ({ status: "unavailable" }),
+      clock: () => NOW,
+    });
+    expect(await unavailableService.read(WINDOW_ID)).toEqual({
+      status: "failed",
+      reason: "unavailable",
+      message: expect.any(String),
+    });
+
+    const timeoutService = new CodeBranchesToPushService({
+      listProjects: async () => [
+        {
+          id: PROJECT_A,
+          name: "Octant",
+          type: "code",
+          lifecycle: "active",
+          binding: { canonicalRoot: "/repos/octant" },
+          bindingRevisionId: REV_A,
+        },
+      ],
+      canAccessProject: async () => true,
+      listThreads: () => [],
+      readCheckout: () => undefined,
+      resolveCheckoutRoot: async () => undefined,
+      canonicalizePath: async (path) => path,
+      observeBranchAhead: async (_root, signal) =>
+        await new Promise((resolve) => {
+          signal.addEventListener("abort", () => resolve({ status: "unavailable" }), {
+            once: true,
+          });
+        }),
+      clock: () => NOW,
+      timeoutMs: 15,
+    });
+    expect(await timeoutService.read(WINDOW_ID)).toEqual({
+      status: "failed",
+      reason: "timeout",
+      message: expect.any(String),
+    });
+
+    // When one checkout has work to push and another is unavailable, keep the
+    // observed branch while marking the view incomplete.
+    const partialService = new CodeBranchesToPushService({
+      listProjects: async () => [
+        {
+          id: PROJECT_A,
+          name: "Octant",
+          type: "code",
+          lifecycle: "active",
+          binding: { canonicalRoot: "/repos/octant" },
+          bindingRevisionId: REV_A,
+        },
+        {
+          id: PROJECT_B,
+          name: "Docs",
+          type: "code",
+          lifecycle: "active",
+          binding: { canonicalRoot: "/repos/docs" },
+          bindingRevisionId: REV_B,
+        },
+      ],
+      canAccessProject: async () => true,
+      listThreads: () => [],
+      readCheckout: () => undefined,
+      resolveCheckoutRoot: async () => undefined,
+      canonicalizePath: async (path) => path,
+      observeBranchAhead: async (root) =>
+        root === "/repos/octant"
+          ? { status: "ahead", branch: "main", upstream: "origin/main", commitsAhead: 3 }
+          : { status: "unavailable" },
+      clock: () => NOW,
+    });
+    const partial = await partialService.read(WINDOW_ID);
+    expect(partial.status).toBe("ready");
+    if (partial.status !== "ready") throw new Error("expected partial ready outcome");
+    expect(partial.view.branches).toHaveLength(1);
+    expect(partial.view.incomplete).toBe(true);
+    expect(partial.view.failedCount).toBe(1);
   });
 });

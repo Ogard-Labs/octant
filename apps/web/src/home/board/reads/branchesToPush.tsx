@@ -35,6 +35,9 @@ export function useBranchesToPushReading(
     if (result.status === "failed") {
       return { status: "failed", sentence: "Octant could not check local branches." };
     }
+    if (result.view.branches.length === 0 && result.view.incomplete === true) {
+      return { status: "failed", sentence: "Octant could not check all local branches." };
+    }
     const rows: ReadonlyArray<HomeBoardRow> = result.view.branches.map((branch) => ({
       id: `branch:${String(branch.checkoutId)}:${branch.branch}`,
       glyph: "branch",

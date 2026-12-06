@@ -22,7 +22,7 @@ import type { HomeActivityCustomization } from "@octant/contracts/code-home-acti
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
 import type { ThreadMoveClient } from "../../../environment/threadMove/threadMoveClient";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
@@ -418,6 +418,8 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
   const repositoriesReadable = sources.repositories.availability.status === "available";
   const repositoriesClient = sources.repositories.client;
   const repositoriesCloneClient = sources.repositories.cloneClient;
+  const localRepositoryKeysRef = useRef(sources.repositories.localRepositoryKeys);
+  localRepositoryKeysRef.current = sources.repositories.localRepositoryKeys;
   const branchesReadable = sources.branchesToPush.availability.status === "available";
   const readBranchesToPush = sources.branchesToPush.read;
   return useMemo(
@@ -456,6 +458,7 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
               readYourRepositories({
                 client: repositoriesClient,
                 cloneClient: repositoriesCloneClient,
+                localRepositoryKeys: localRepositoryKeysRef.current,
                 refresh: generation > 0,
               }),
             )

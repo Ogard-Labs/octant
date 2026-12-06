@@ -7,7 +7,10 @@ import type {
   GithubRepositoryRow,
 } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
-import { loadGithubRepositories } from "../code/githubRepositoriesReadAhead";
+import {
+  DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE,
+  loadGithubRepositories,
+} from "../code/githubRepositoriesReadAhead";
 import { describeGithubRemediation } from "../github/githubRemediation";
 
 const DEFAULT_GITHUB_HOST = "github.com";
@@ -71,11 +74,20 @@ export function normalizeRepositoryKey(input: {
   return `${host}/${input.owner.toLowerCase()}/${input.name.toLowerCase()}`;
 }
 
+const TARGET_UNCLONED_REPOSITORIES = 12;
+const MAX_EXTRA_REPOSITORY_PAGES = 3;
+
 export type YourRepositoriesReadResult =
   | {
       readonly status: "ready";
       readonly rows: ReadonlyArray<GithubRepositoryRow>;
       readonly completedCloneKeys: ReadonlySet<string>;
+      /**
+       * True when at least one connected profile still has unfetched pages or
+       * could not be read completely, so an empty filtered list does not mean
+       * every reachable repository is on this computer.
+       */
+      readonly hasMore: boolean;
     }
   | {
       readonly status: "unavailable";
@@ -190,17 +202,95 @@ function tagProfile(row: GithubRepositoryRow, profile: GithubProfileRef): Github
   };
 }
 
+type ProfileRepositoriesPageOutcome =
+  | {
+      readonly status: "ready";
+      readonly rows: ReadonlyArray<GithubRepositoryRow>;
+      readonly hasMore: boolean;
+    }
+  | { readonly status: "unavailable"; readonly sentence: string }
+  | { readonly status: "failed" };
+
+async function readProfileRepositories(input: {
+  readonly client: GithubClient;
+  readonly profile?: GithubProfileRef;
+  readonly refresh: boolean;
+  readonly localRepositoryKeys?: ReadonlySet<string>;
+  readonly completedCloneKeys: ReadonlySet<string>;
+}): Promise<ProfileRepositoriesPageOutcome> {
+  const { client, profile, refresh, localRepositoryKeys, completedCloneKeys } = input;
+  const firstResponse = await loadGithubRepositories(client, {
+    ...(profile === undefined ? {} : { profile }),
+    ...(refresh ? { refresh: true } : {}),
+  });
+  if (firstResponse.kind === "unavailable") {
+    return {
+      status: "unavailable",
+      sentence: unavailableSentenceFor(firstResponse.reason, firstResponse.remediation),
+    };
+  }
+  if (firstResponse.kind !== "repositories") return { status: "failed" };
+
+  const collected: Array<GithubRepositoryRow> = firstResponse.page.rows.map((row) =>
+    profile === undefined ? row : tagProfile(row, profile),
+  );
+  let hasMore = firstResponse.page.hasNextPage;
+  let cursor = firstResponse.page.endCursor;
+
+  // When a person has already cloned most or all of the first page, walk a
+  // small bounded number of extra pages so uncloned repositories on later
+  // pages still surface instead of falsely appearing empty.
+  if (localRepositoryKeys !== undefined) {
+    let extraPages = 0;
+    while (
+      hasMore &&
+      cursor !== undefined &&
+      extraPages < MAX_EXTRA_REPOSITORY_PAGES &&
+      filterRepositoriesNotOnComputer(collected, localRepositoryKeys, completedCloneKeys).length <
+        TARGET_UNCLONED_REPOSITORIES
+    ) {
+      extraPages += 1;
+      try {
+        const nextResponse = await client.readCatalogue({
+          kind: "repositories",
+          pageSize: DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE as never,
+          cursor,
+          ...(profile === undefined ? {} : { profile }),
+          ...(refresh ? { refresh: true } : {}),
+        });
+        if (nextResponse.kind !== "repositories") {
+          hasMore = true;
+          break;
+        }
+        for (const row of nextResponse.page.rows) {
+          collected.push(profile === undefined ? row : tagProfile(row, profile));
+        }
+        hasMore = nextResponse.page.hasNextPage;
+        cursor = nextResponse.page.endCursor;
+        if (nextResponse.page.rows.length === 0) break;
+      } catch {
+        hasMore = true;
+        break;
+      }
+    }
+  }
+
+  return { status: "ready", rows: collected, hasMore };
+}
+
 /**
- * Reads the first page of repositories across all ready connected GitHub
- * profiles using Octant's existing repository catalogue endpoint (zero new
- * GitHub API calls or scopes), alongside completed local clone operations.
+ * Reads repositories across all ready connected GitHub profiles using Octant's
+ * existing repository catalogue endpoint (zero new GitHub API calls or scopes),
+ * walking a bounded number of pages when the first page is already local,
+ * alongside completed local clone operations.
  */
 export async function readYourRepositories(input: {
   readonly client: GithubClient;
   readonly cloneClient?: GithubCloneClient | undefined;
+  readonly localRepositoryKeys?: ReadonlySet<string> | undefined;
   readonly refresh?: boolean;
 }): Promise<YourRepositoriesReadResult> {
-  const { client, cloneClient, refresh = false } = input;
+  const { client, cloneClient, localRepositoryKeys, refresh = false } = input;
   const [profiles, completedCloneKeys] = await Promise.all([
     resolveReadyProfiles(client),
     readCompletedCloneKeys(cloneClient),
@@ -208,29 +298,37 @@ export async function readYourRepositories(input: {
 
   if (profiles.length > 1) {
     const settled = await Promise.allSettled(
-      profiles.map(async (profile) => ({
-        profile,
-        response: await loadGithubRepositories(client, {
+      profiles.map((profile) =>
+        readProfileRepositories({
+          client,
           profile,
-          ...(refresh ? { refresh: true } : {}),
+          refresh,
+          ...(localRepositoryKeys === undefined ? {} : { localRepositoryKeys }),
+          completedCloneKeys,
         }),
-      })),
+      ),
     );
     const collected: Array<GithubRepositoryRow> = [];
     let succeeded = 0;
     let unavailableCount = 0;
     let firstUnavailable: string | undefined;
+    let hasMore = false;
     for (const entry of settled) {
-      if (entry.status !== "fulfilled") continue;
-      const { profile, response } = entry.value;
-      if (response.kind === "repositories") {
+      if (entry.status !== "fulfilled") {
+        hasMore = true;
+        continue;
+      }
+      const outcome = entry.value;
+      if (outcome.status === "ready") {
         succeeded += 1;
-        for (const row of response.page.rows) {
-          collected.push(tagProfile(row, profile));
-        }
-      } else if (response.kind === "unavailable") {
+        if (outcome.hasMore) hasMore = true;
+        collected.push(...outcome.rows);
+      } else if (outcome.status === "unavailable") {
         unavailableCount += 1;
-        firstUnavailable ??= unavailableSentenceFor(response.reason, response.remediation);
+        hasMore = true;
+        firstUnavailable ??= outcome.sentence;
+      } else {
+        hasMore = true;
       }
     }
     if (succeeded === 0) {
@@ -243,30 +341,28 @@ export async function readYourRepositories(input: {
       status: "ready",
       rows: mergeRepositoriesNewestFirst(collected),
       completedCloneKeys,
+      hasMore,
     };
   }
 
   const singleProfile = profiles[0];
   try {
-    const response = await loadGithubRepositories(client, {
+    const outcome = await readProfileRepositories({
+      client,
       ...(singleProfile === undefined ? {} : { profile: singleProfile }),
-      ...(refresh ? { refresh: true } : {}),
+      refresh,
+      ...(localRepositoryKeys === undefined ? {} : { localRepositoryKeys }),
+      completedCloneKeys,
     });
-    if (response.kind === "unavailable") {
-      return {
-        status: "unavailable",
-        sentence: unavailableSentenceFor(response.reason, response.remediation),
-      };
+    if (outcome.status === "unavailable") {
+      return { status: "unavailable", sentence: outcome.sentence };
     }
-    if (response.kind !== "repositories") return { status: "failed" };
-    const tagged =
-      singleProfile === undefined
-        ? response.page.rows
-        : response.page.rows.map((row) => tagProfile(row, singleProfile));
+    if (outcome.status !== "ready") return { status: "failed" };
     return {
       status: "ready",
-      rows: mergeRepositoriesNewestFirst(tagged),
+      rows: mergeRepositoriesNewestFirst(outcome.rows),
       completedCloneKeys,
+      hasMore: outcome.hasMore,
     };
   } catch {
     return { status: "failed" };

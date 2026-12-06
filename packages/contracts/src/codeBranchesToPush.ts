@@ -34,6 +34,13 @@ export type CodeBranchToPush = typeof CodeBranchToPush.Type;
 export const CodeBranchesToPushView = Schema.Struct({
   branches: Schema.Array(CodeBranchToPush).check(Schema.isMaxLength(MAX_CODE_BRANCHES_TO_PUSH)),
   observedAt: UtcTimestamp,
+  /**
+   * True when the host hit its read bound, timed out, or could not inspect
+   * every authorized checkout; an empty `branches` list with `incomplete: true`
+   * never means zero local branches have work to push.
+   */
+  incomplete: Schema.optional(Schema.Boolean),
+  failedCount: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 export type CodeBranchesToPushView = typeof CodeBranchesToPushView.Type;
 

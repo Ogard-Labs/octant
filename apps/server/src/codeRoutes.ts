@@ -11,10 +11,8 @@ import {
   type ActivityQuery,
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
-import {
-  decodeCodeBranchesToPushView,
-  type CodeBranchesToPushView,
-} from "@octant/contracts/code-branches-to-push";
+import { decodeCodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
+import type { CodeBranchesToPushReadOutcome } from "./code/codeBranchesToPushService";
 import {
   decodeCodeProviderFileReviewRequest,
   decodeCodeProviderFileReviewRead,
@@ -743,7 +741,10 @@ export interface CodeRouteDependencies {
    * absent on hosts that do not support it, which answer `unavailable` (503).
    */
   readonly branchesToPush?: {
-    readonly read: (windowId: WindowId, signal?: AbortSignal) => Promise<CodeBranchesToPushView>;
+    readonly read: (
+      windowId: WindowId,
+      signal?: AbortSignal,
+    ) => Promise<CodeBranchesToPushReadOutcome>;
   };
   /** Submodule status listing and on-demand retry init for a thread checkout. */
   readonly checkoutSubmodules?: {
@@ -2681,7 +2682,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (!admissionCurrent()) {
             throw new CodeRouteRejected("Branches-to-push admission ended before the read.", 409);
           }
-          const view = await dependencies.branchesToPush.read(
+          const outcome = await dependencies.branchesToPush.read(
             authenticatedWindowId,
             AbortSignal.any(
               principalAbortSignal === undefined
@@ -2692,7 +2693,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (!admissionCurrent()) {
             throw new CodeRouteRejected("Branches-to-push admission ended during the read.", 409);
           }
-          return jsonResponse(decodeCodeBranchesToPushView(view), 200, origin);
+          if (outcome.status === "failed") {
+            return failureResponse(
+              { category: "failed", message: outcome.message },
+              outcome.reason === "timeout" ? 504 : 500,
+              origin,
+            );
+          }
+          return jsonResponse(decodeCodeBranchesToPushView(outcome.view), 200, origin);
         }
         case "composer-activity": {
           requireMethodAndEmptyQuery(request, url, "POST");

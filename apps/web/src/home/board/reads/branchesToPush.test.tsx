@@ -188,4 +188,20 @@ describe("Branches with work to push on Home", () => {
     ).toBeVisible();
     expect(within(tile).queryByRole("button", { name: /^See all/ })).toBeNull();
   });
+
+  it("surfaces a failed state instead of empty when the host reports an incomplete zero-row scan", async () => {
+    renderWidget(
+      "branches-to-push",
+      "wide",
+      withBranches({
+        read: async () => ({ ...branchesView([]), incomplete: true }),
+      }),
+    );
+    const tile = await findWidget("Branches with work to push");
+    expect(
+      await within(tile).findByText("Octant could not check all local branches."),
+    ).toBeVisible();
+    expect(tile.dataset.state).toBe("failed");
+    expect(within(tile).queryByText(/No local branches/)).toBeNull();
+  });
 });

@@ -320,4 +320,80 @@ describe("Your repositories on Home", () => {
     expect(readCatalogue).toHaveBeenCalledTimes(2);
     expect(readCatalogue.mock.calls[1]?.[0]).toMatchObject({ kind: "repositories", refresh: true });
   });
+
+  it("follows subsequent catalogue pages when the first page is already on this computer", async () => {
+    const localRepo = repo("acme", "already-local", {
+      pushedAt: decodeUtcTimestamp(new Date(NOW - 60_000).toISOString()),
+    });
+    const unclonedRepo = repo("acme", "page-two-repo", {
+      pushedAt: decodeUtcTimestamp(new Date(NOW - 120_000).toISOString()),
+    });
+    const readCatalogue = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: "repositories",
+        page: {
+          rows: [localRepo],
+          hasNextPage: true,
+          endCursor: "cursor-page-2",
+          freshness: { status: "fresh" },
+        },
+      })
+      .mockResolvedValueOnce({
+        kind: "repositories",
+        page: {
+          rows: [unclonedRepo],
+          hasNextPage: false,
+          freshness: { status: "fresh" },
+        },
+      });
+    const client = { readCatalogue } as unknown as GithubClient;
+    renderWidget(
+      "your-repositories",
+      "wide",
+      withRepositories({
+        client,
+        localRepositoryKeys: new Set([
+          normalizeRepositoryKey({ host: "github.com", owner: "acme", name: "already-local" }),
+        ]),
+      }),
+    );
+
+    const tile = await findWidget("Your repositories");
+    expect(await within(tile).findByText("acme/page-two-repo")).toBeVisible();
+    expect(readCatalogue).toHaveBeenCalledTimes(2);
+    expect(readCatalogue.mock.calls[1]?.[0]).toMatchObject({
+      kind: "repositories",
+      cursor: "cursor-page-2",
+    });
+  });
+
+  it("does not claim every repository is local when later catalogue pages remain unfetched", async () => {
+    const localRepo = repo("acme", "already-local");
+    const readCatalogue = vi.fn().mockResolvedValue({
+      kind: "repositories",
+      page: {
+        rows: [localRepo],
+        hasNextPage: true,
+        freshness: { status: "fresh" },
+      },
+    });
+    const client = { readCatalogue } as unknown as GithubClient;
+    renderWidget(
+      "your-repositories",
+      "wide",
+      withRepositories({
+        client,
+        localRepositoryKeys: new Set([
+          normalizeRepositoryKey({ host: "github.com", owner: "acme", name: "already-local" }),
+        ]),
+      }),
+    );
+
+    const tile = await findWidget("Your repositories");
+    expect(
+      await within(tile).findByText("Your most recent repositories are already on this computer."),
+    ).toBeVisible();
+    expect(within(tile).queryByText(/All of your repositories/)).toBeNull();
+  });
 });

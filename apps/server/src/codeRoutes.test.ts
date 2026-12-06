@@ -198,7 +198,7 @@ describe("Code routes", () => {
       ],
       observedAt: now,
     };
-    const readBranchesToPush = vi.fn(async () => view);
+    const readBranchesToPush = vi.fn(async () => ({ status: "ready" as const, view }));
     const route = routeFixture({ branchesToPush: { read: readBranchesToPush } });
 
     expect((await route(new Request("http://127.0.0.1/api/code/branches-to-push")))?.status).toBe(
@@ -241,6 +241,17 @@ describe("Code routes", () => {
     expect(readBranchesToPush).toHaveBeenCalledWith(windowId, expect.any(AbortSignal));
 
     expect((await routeFixture()(request("/api/code/branches-to-push")))?.status).toBe(503);
+
+    const failedRoute = routeFixture({
+      branchesToPush: {
+        read: async () => ({
+          status: "failed",
+          reason: "timeout",
+          message: "Checking local branches timed out.",
+        }),
+      },
+    });
+    expect((await failedRoute(request("/api/code/branches-to-push")))?.status).toBe(504);
   });
 
   it("answers Code message search for the authenticated window and refuses any other query key, method, or a missing capability", async () => {

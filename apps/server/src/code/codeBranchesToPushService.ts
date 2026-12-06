@@ -44,7 +44,16 @@ export interface CodeBranchesToPushDependencies {
   readonly observeBranchAhead: (root: string, signal: AbortSignal) => Promise<GitBranchAheadResult>;
   readonly canonicalizePath?: (path: string) => Promise<string>;
   readonly clock: () => UtcTimestamp;
+  readonly timeoutMs?: number;
 }
+
+export type CodeBranchesToPushReadOutcome =
+  | { readonly status: "ready"; readonly view: CodeBranchesToPushView }
+  | {
+      readonly status: "failed";
+      readonly reason: "timeout" | "unavailable";
+      readonly message: string;
+    };
 
 interface CheckoutCandidate {
   readonly canonicalRoot: string;
@@ -64,14 +73,16 @@ interface CheckoutCandidate {
 export class CodeBranchesToPushService {
   readonly #deps: CodeBranchesToPushDependencies;
   readonly #canonicalize: (path: string) => Promise<string>;
+  readonly #timeoutMs: number;
 
   constructor(deps: CodeBranchesToPushDependencies) {
     this.#deps = deps;
     this.#canonicalize = deps.canonicalizePath ?? realpath;
+    this.#timeoutMs = deps.timeoutMs ?? TOTAL_READ_TIMEOUT_MS;
   }
 
-  async read(windowId: WindowId, signal?: AbortSignal): Promise<CodeBranchesToPushView> {
-    const deadline = AbortSignal.timeout(TOTAL_READ_TIMEOUT_MS);
+  async read(windowId: WindowId, signal?: AbortSignal): Promise<CodeBranchesToPushReadOutcome> {
+    const deadline = AbortSignal.timeout(this.#timeoutMs);
     const readSignal = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
     const observedAt = this.#deps.clock();
 
@@ -81,8 +92,12 @@ export class CodeBranchesToPushService {
     );
 
     const authorizedProjects = new Map<string, CodeBranchesToPushProject>();
+    let abortedEarly = false;
     for (const project of activeCodeProjects) {
-      if (readSignal.aborted) break;
+      if (readSignal.aborted) {
+        abortedEarly = true;
+        break;
+      }
       if (await this.#deps.canAccessProject(windowId, project.id)) {
         authorizedProjects.set(String(project.id), project);
       }
@@ -102,9 +117,14 @@ export class CodeBranchesToPushService {
       .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 
     const candidatesByRoot = new Map<string, CheckoutCandidate>();
+    let failedCount = 0;
+    let truncated = false;
 
     for (const thread of activeThreads) {
-      if (readSignal.aborted || candidatesByRoot.size >= MAX_CODE_BRANCHES_TO_PUSH) break;
+      if (readSignal.aborted) {
+        abortedEarly = true;
+        break;
+      }
       const project = authorizedProjects.get(String(thread.projectId));
       if (project === undefined) continue;
       const checkout = this.#deps.readCheckout(thread.checkoutId);
@@ -115,15 +135,24 @@ export class CodeBranchesToPushService {
       ) {
         continue;
       }
+      if (candidatesByRoot.size >= MAX_CODE_BRANCHES_TO_PUSH) {
+        truncated = true;
+        break;
+      }
       let resolved: string | undefined;
       try {
         resolved = await this.#deps.resolveCheckoutRoot(windowId, thread, checkout, readSignal);
       } catch {
+        failedCount += 1;
         continue;
       }
       if (resolved === undefined) continue;
       const canonicalRoot = await this.#canonicalizeSafely(resolved);
-      if (canonicalRoot === undefined || candidatesByRoot.has(canonicalRoot)) continue;
+      if (canonicalRoot === undefined) {
+        failedCount += 1;
+        continue;
+      }
+      if (candidatesByRoot.has(canonicalRoot)) continue;
       candidatesByRoot.set(canonicalRoot, {
         canonicalRoot,
         checkoutId: checkout.id,
@@ -137,11 +166,22 @@ export class CodeBranchesToPushService {
     // Add each authorized active Code Project's main checkout when no active
     // thread already covers that canonical root.
     for (const project of authorizedProjects.values()) {
-      if (readSignal.aborted || candidatesByRoot.size >= MAX_CODE_BRANCHES_TO_PUSH) break;
+      if (readSignal.aborted) {
+        abortedEarly = true;
+        break;
+      }
       const root = project.binding?.canonicalRoot;
       if (root === undefined) continue;
       const canonicalRoot = await this.#canonicalizeSafely(root);
-      if (canonicalRoot === undefined || candidatesByRoot.has(canonicalRoot)) continue;
+      if (canonicalRoot === undefined) {
+        failedCount += 1;
+        continue;
+      }
+      if (candidatesByRoot.has(canonicalRoot)) continue;
+      if (candidatesByRoot.size >= MAX_CODE_BRANCHES_TO_PUSH) {
+        truncated = true;
+        break;
+      }
       const checkoutId = deriveExistingWorktreeCheckoutId({
         projectId: String(project.id),
         bindingRevisionId: String(project.bindingRevisionId ?? project.id),
@@ -160,35 +200,79 @@ export class CodeBranchesToPushService {
     const observations = await mapConcurrentOrdered(
       candidates,
       BRANCH_OBSERVATION_CONCURRENCY,
-      async (candidate): Promise<CodeBranchToPush | undefined> => {
-        if (readSignal.aborted) return undefined;
-        const result = await this.#deps.observeBranchAhead(candidate.canonicalRoot, readSignal);
-        if (result.status !== "ahead") return undefined;
+      async (
+        candidate,
+      ): Promise<
+        | { readonly status: "ahead"; readonly branch: CodeBranchToPush }
+        | { readonly status: "none" }
+        | { readonly status: "failed" }
+      > => {
+        if (readSignal.aborted) return { status: "failed" };
+        let result: GitBranchAheadResult;
+        try {
+          result = await this.#deps.observeBranchAhead(candidate.canonicalRoot, readSignal);
+        } catch {
+          return { status: "failed" };
+        }
+        if (result.status === "unavailable") return { status: "failed" };
+        if (result.status !== "ahead") return { status: "none" };
         return {
-          checkoutId: candidate.checkoutId,
-          projectId: candidate.projectId,
-          projectName: candidate.projectName,
-          branch: result.branch,
-          upstream: result.upstream,
-          commitsAhead: result.commitsAhead,
-          ...(candidate.threadId === undefined ? {} : { threadId: candidate.threadId }),
-          ...(candidate.threadTitle === undefined ? {} : { threadTitle: candidate.threadTitle }),
-          observedAt,
+          status: "ahead",
+          branch: {
+            checkoutId: candidate.checkoutId,
+            projectId: candidate.projectId,
+            projectName: candidate.projectName,
+            branch: result.branch,
+            upstream: result.upstream,
+            commitsAhead: result.commitsAhead,
+            ...(candidate.threadId === undefined ? {} : { threadId: candidate.threadId }),
+            ...(candidate.threadTitle === undefined ? {} : { threadTitle: candidate.threadTitle }),
+            observedAt,
+          },
         };
       },
     );
 
-    const branches = observations
-      .filter((entry): entry is CodeBranchToPush => entry !== undefined)
-      .toSorted(
-        (left, right) =>
-          right.commitsAhead - left.commitsAhead ||
-          left.projectName.localeCompare(right.projectName) ||
-          left.branch.localeCompare(right.branch) ||
-          String(left.checkoutId).localeCompare(String(right.checkoutId)),
-      );
+    const aheadBranches: Array<CodeBranchToPush> = [];
+    for (const observation of observations) {
+      if (observation.status === "ahead") {
+        aheadBranches.push(observation.branch);
+      } else if (observation.status === "failed") {
+        failedCount += 1;
+      }
+    }
 
-    return decodeCodeBranchesToPushView({ branches, observedAt });
+    const timedOut = deadline.aborted;
+    const branches = aheadBranches.toSorted(
+      (left, right) =>
+        right.commitsAhead - left.commitsAhead ||
+        left.projectName.localeCompare(right.projectName) ||
+        left.branch.localeCompare(right.branch) ||
+        String(left.checkoutId).localeCompare(String(right.checkoutId)),
+    );
+
+    // Never turn a timed-out or failed local Git observation into a clean empty
+    // result claiming no branch has commits waiting to push.
+    if (branches.length === 0 && (timedOut || abortedEarly || failedCount > 0)) {
+      return {
+        status: "failed",
+        reason: timedOut ? "timeout" : "unavailable",
+        message: timedOut
+          ? "Checking local branches timed out before all checkouts answered."
+          : "Octant could not inspect one or more local checkouts.",
+      };
+    }
+
+    const incomplete = timedOut || abortedEarly || failedCount > 0 || truncated;
+    return {
+      status: "ready",
+      view: decodeCodeBranchesToPushView({
+        branches,
+        observedAt,
+        ...(incomplete ? { incomplete: true } : {}),
+        ...(failedCount > 0 ? { failedCount } : {}),
+      }),
+    };
   }
 
   async #canonicalizeSafely(path: string): Promise<string | undefined> {

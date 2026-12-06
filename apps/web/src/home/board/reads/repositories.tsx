@@ -78,7 +78,9 @@ export function useYourRepositoriesReading(
     }));
     if (result.rows.length > 0 && rows.length === 0) {
       return readyReading(rows, {
-        sentence: "All of your repositories are already on this computer.",
+        sentence: result.hasMore
+          ? "Your most recent repositories are already on this computer."
+          : "All of your repositories are already on this computer.",
       });
     }
     return readyReading(rows);
