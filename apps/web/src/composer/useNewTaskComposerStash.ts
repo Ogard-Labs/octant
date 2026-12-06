@@ -131,9 +131,15 @@ export function useNewTaskComposerStash(options: {
           options.source?.change(composerStashContextValues(draft, "create-from")[0]);
           if (todo !== options.todo?.current) options.todo?.change(todo);
           options.setPrompt(draft.text);
-          window.requestAnimationFrame(() =>
-            applyComposerCaret(options.textarea.current, draft.caret, draft.text.length),
-          );
+          window.requestAnimationFrame(() => {
+            const composer = options.textarea.current;
+            // Keys typed before this frame have placed the caret themselves.
+            // Put back at the draft's caret, a key typed as soon as Save draft
+            // emptied the composer ended up behind the rest: "idy the READMET",
+            // in Chromium as well as in the tests.
+            if (composer?.value !== draft.text) return;
+            applyComposerCaret(composer, draft.caret, draft.text.length);
+          });
         },
       };
     },

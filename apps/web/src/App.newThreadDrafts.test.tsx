@@ -348,6 +348,49 @@ describe("New thread's drafts", () => {
     expect(disk.saved.size).toBe(0);
   });
 
+  it("keeps every key typed straight after Save draft, in order, in the next draft", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New thread");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Octant/,
+      }),
+    );
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Fix the parser");
+
+    // A browser paints its next frame after keys already on their way: the
+    // first key typed once the composer empties arrives before that frame.
+    const frames: FrameRequestCallback[] = [];
+    const paint = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    try {
+      await user.keyboard("{Control>}s{/Control}");
+      await waitFor(() => expect(composer).toHaveValue(""));
+      await user.keyboard("T");
+    } finally {
+      paint.mockRestore();
+    }
+    act(() => {
+      for (const frame of frames.splice(0)) frame(performance.now());
+    });
+    await user.keyboard("idy the README");
+
+    expect(composer).toHaveValue("Tidy the README");
+  });
+
   it("keeps the draft on Save draft and opens a new one in the same Project", async () => {
     const user = userEvent.setup();
     render(
@@ -409,13 +452,6 @@ describe("New thread's drafts", () => {
     await user.type(composer, "Fix the parser");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(composer).toHaveValue(""));
-    // The composer empties before the keep is done. Typed into at once, what
-    // the keep's finish redrew landed between two letters and left the caret
-    // before the first: "idy the READMET", on every run with
-    // OCTANT_TEST_ASYNC_STRESS=1 and once in the whole suite. Listed, it is done.
-    await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
-      name: "Draft: Fix the parser, in Octant",
-    });
     await user.type(composer, "Tidy the README");
     // The open draft is followed on this client before another is opened.
     await waitFor(() =>
