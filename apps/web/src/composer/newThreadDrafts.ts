@@ -80,8 +80,18 @@ function putBack(drafts: NewTaskDrafts, mode: DraftMode, draft: ComposerStashDra
 export type KeepNewThreadDraftResult =
   | { readonly status: "kept"; readonly entry: SavedComposerDraft }
   | { readonly status: "nothing" }
+  | { readonly status: "changed"; readonly retracked: boolean }
   | { readonly status: "unavailable" }
   | { readonly status: "failed" };
+
+function sameCapturedDraft(left: ComposerStashDraft, right: ComposerStashDraft): boolean {
+  return (
+    left.text === right.text &&
+    left.files.length === right.files.length &&
+    left.files.every((file, index) => file === right.files[index]) &&
+    JSON.stringify(left.context) === JSON.stringify(right.context)
+  );
+}
 
 /**
  * Runs `proceed` only once an open draft has been safely kept (or there was
@@ -93,7 +103,7 @@ export function afterDraftKept(
   proceed: () => void,
 ): boolean | Promise<boolean> {
   const finish = (result: KeepNewThreadDraftResult): boolean => {
-    if (result.status === "unavailable" || result.status === "failed") return false;
+    if (result.status !== "kept" && result.status !== "nothing") return false;
     proceed();
     return true;
   };
@@ -151,26 +161,38 @@ export async function keepNewThreadDraft(input: {
     input.clear();
     return { status: "nothing" };
   }
+  const location: ComposerStashLocation = {
+    host: input.host,
+    mode: input.mode,
+    projectId: input.projectId,
+    composerId: newThreadDraftScope(input.mode),
+    threadId: null,
+    windowId: input.drafts.windowId,
+  };
+  const stillCurrent = () => sameCapturedDraft(capture(input.drafts, input.mode), draft);
   // Clearing remounts the composer, whose first read is the record that
   // followed this draft. IndexedDB runs a database's transactions in the order
   // they are opened, so the keep, which deletes that record, opens first.
   // Opened after, it let the remounted composer read the old words back, and
   // a kept draft opened from its row landed under them.
-  const kept = store.keep(
-    {
-      host: input.host,
-      mode: input.mode,
-      projectId: input.projectId,
-      composerId: newThreadDraftScope(input.mode),
-      threadId: null,
-      windowId: input.drafts.windowId,
-    },
-    draft,
-  );
+  const kept = store.keep(location, draft, input.deferClear === true ? stillCurrent : undefined);
   if (input.deferClear !== true) input.clear();
   try {
     const entry = await kept;
-    if (input.deferClear === true) input.clear();
+    if (entry === undefined) return { status: "changed", retracked: false };
+    if (input.deferClear === true) {
+      if (!stillCurrent()) {
+        // The person edited the open draft while the keep was settling: drop
+        // the stale saved copy, re-track the newer words, and leave them open.
+        const latest = capture(input.drafts, input.mode);
+        await store.discard(entry.id, input.host).catch(() => undefined);
+        if (hasComposerStashContent(latest)) {
+          await store.track(location, latest).catch(() => undefined);
+        }
+        return { status: "changed", retracked: true };
+      }
+      input.clear();
+    }
     return { status: "kept", entry };
   } catch {
     if (input.deferClear !== true) putBack(input.drafts, input.mode, draft);

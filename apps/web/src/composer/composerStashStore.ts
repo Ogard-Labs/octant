@@ -275,10 +275,17 @@ export function createComposerStashStore(factory: IDBFactory) {
       }).then(savedDraftsChanged),
     /**
      * Keep a New thread draft that is leaving its composer unsent, as a saved
-     * draft, and drop the record that followed it while it was open.
+     * draft, and drop the record that followed it while it was open. When
+     * `stillCurrent` is given and returns false before the write commits,
+     * nothing is written and `undefined` is returned so newer edits stay open.
      */
-    keep: (location: ComposerStashLocation, draft: ComposerStashDraft) =>
+    keep: (
+      location: ComposerStashLocation,
+      draft: ComposerStashDraft,
+      stillCurrent?: () => boolean,
+    ) =>
       inDraftStorage(factory, "readwrite", async (saved, recovered) => {
+        if (stillCurrent !== undefined && !stillCurrent()) return undefined;
         const entry: SavedComposerDraft = {
           id: globalThis.crypto.randomUUID(),
           source: location,
@@ -288,7 +295,7 @@ export function createComposerStashStore(factory: IDBFactory) {
         saved.add(entry);
         recovered.delete(composerStashRecoveryKey(location));
         return entry;
-      }).then(savedDraftsChanged),
+      }).then((entry) => (entry === undefined ? undefined : savedDraftsChanged(entry))),
     /**
      * Start following an open draft that no move has touched yet, so it
      * outlives a restart: a closed window's record becomes a saved draft

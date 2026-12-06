@@ -1360,6 +1360,14 @@ function LaunchedShell(
               : "Your open draft could not be saved on this client. Send or discard it before starting another.",
           );
           void controller.openDraftThread(mode, draftProjectSelectionRef.current[mode]);
+        } else if (result.status === "changed") {
+          if (result.retracked) {
+            setDraftResetRevisions((current) => ({
+              ...current,
+              [scope]: (current[scope] ?? 0) + 1,
+            }));
+          }
+          setDraftError("Your open draft changed while it was being saved, so it was kept open.");
         }
         return result;
       });
@@ -8502,7 +8510,7 @@ function LaunchedShell(
     // one is named.
     const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
     const kept = "then" in outcome ? await outcome : outcome;
-    if (kept.status === "unavailable" || kept.status === "failed") return;
+    if (kept.status !== "kept" && kept.status !== "nothing") return;
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
@@ -9016,7 +9024,7 @@ function LaunchedShell(
     const mode: OctantMode = project?.type ?? "chat";
     const outcome = resetNewTaskDraft(mode);
     const kept = "then" in outcome ? await outcome : outcome;
-    if (kept.status === "unavailable" || kept.status === "failed") return;
+    if (kept.status !== "kept" && kept.status !== "nothing") return;
     closeWorkspaceReaders();
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
