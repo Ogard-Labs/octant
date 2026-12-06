@@ -3376,6 +3376,7 @@ async function issueDesignRun(
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
       ? { network: true as const }
       : {}),
+    ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
   });
   return {
     kind: "ready",
@@ -3563,7 +3564,14 @@ async function serveDesignPage(
       ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
       : undefined;
   return new Response(
-    renderCanvasDesignPage(grant.block, grant.startFrameId, assets, networkBase, fonts),
+    renderCanvasDesignPage(
+      grant.block,
+      grant.startFrameId,
+      assets,
+      networkBase,
+      fonts,
+      grant.frameTheme,
+    ),
     {
       status: 200,
       headers: {

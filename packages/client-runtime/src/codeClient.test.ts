@@ -1810,3 +1810,33 @@ it("forwards cancellation for scoped local review reads", async () => {
     expect.objectContaining({ signal: controller.signal }),
   );
 });
+
+it("reads local branches with work to push from /api/code/branches-to-push", async () => {
+  const payload = {
+    branches: [
+      {
+        checkoutId: ids.checkout,
+        projectId: ids.project,
+        projectName: "Octant",
+        branch: "feature/widgets",
+        upstream: "origin/feature/widgets",
+        commitsAhead: 2,
+        threadId: ids.thread,
+        threadTitle: "Home widgets",
+        observedAt: "2026-12-06T10:00:00.000Z",
+      },
+    ],
+    observedAt: "2026-12-06T10:00:00.000Z",
+  };
+  const fetch = vi.fn().mockResolvedValue(Response.json(payload));
+  const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+  const result = await client.readBranchesToPush?.();
+  expect(result).toEqual(payload);
+  expect(fetch).toHaveBeenCalledWith(
+    `${baseUrl}/api/code/branches-to-push`,
+    expect.objectContaining({
+      method: "GET",
+      headers: expect.objectContaining({ "x-octant-window-capability": capability }),
+    }),
+  );
+});

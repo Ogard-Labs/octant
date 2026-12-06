@@ -99,6 +99,20 @@ export type GitBranchComparisonResult =
   | { readonly status: "unavailable" };
 
 /**
+ * Local-only observation of whether a checkout sits on a named branch with
+ * unpushed commits relative to its configured remote tracking upstream.
+ */
+export type GitBranchAheadResult =
+  | {
+      readonly status: "ahead";
+      readonly branch: string;
+      readonly upstream: string;
+      readonly commitsAhead: number;
+    }
+  | { readonly status: "none" }
+  | { readonly status: "unavailable" };
+
+/**
  * A revision this port will pass to Git. Deliberately narrow: branch names,
  * remote-tracking names, and object IDs, with nothing that could be read as an
  * option or a path.
@@ -612,6 +626,57 @@ export class GitObservationPort {
           ? ("nothing-to-merge" as const)
           : await this.#mergeability(checkoutRoot, baseOid, headOid, signal);
       return { status: "ready", head: headOid, base: baseOid, ahead, behind, mergeability };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
+   * Local-only check of whether `root` is on a named branch ahead of its
+   * tracked upstream (`@{upstream}..HEAD`). Never fetches or contacts a remote.
+   */
+  async observeBranchAhead(root: string, signal?: AbortSignal): Promise<GitBranchAheadResult> {
+    let checkoutRoot: string;
+    try {
+      checkoutRoot = await this.#dependencies.realpath(root);
+    } catch {
+      return { status: "unavailable" };
+    }
+    const run = (args: readonly string[]) => this.#run(["-C", checkoutRoot, ...args], signal);
+    try {
+      const branchResult = await run(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      if (branchResult.exitCode !== 0) return { status: "none" };
+      const branch = branchResult.stdout.trim();
+      if (
+        branch.length === 0 ||
+        branch.length > 255 ||
+        /\s/.test(branch) ||
+        branch.includes("..")
+      ) {
+        return { status: "none" };
+      }
+      const upstreamResult = await run([
+        "rev-parse",
+        "--abbrev-ref",
+        "--symbolic-full-name",
+        "@{upstream}",
+      ]);
+      if (upstreamResult.exitCode !== 0) return { status: "none" };
+      const upstream = upstreamResult.stdout.trim();
+      if (
+        upstream.length === 0 ||
+        upstream.length > 255 ||
+        upstream === "@{upstream}" ||
+        /\s/.test(upstream) ||
+        upstream.includes("..")
+      ) {
+        return { status: "none" };
+      }
+      const countResult = await run(["rev-list", "--count", "@{upstream}..HEAD"]);
+      if (countResult.exitCode !== 0) return { status: "none" };
+      const commitsAhead = Number.parseInt(countResult.stdout.trim(), 10);
+      if (!Number.isSafeInteger(commitsAhead) || commitsAhead <= 0) return { status: "none" };
+      return { status: "ahead", branch, upstream, commitsAhead };
     } catch {
       return { status: "unavailable" };
     }

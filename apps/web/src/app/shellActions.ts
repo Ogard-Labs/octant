@@ -10,6 +10,7 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestRow,
+  GithubRepositoryRow,
   LocalServerOpenTarget,
   RunningService,
   ThreadBoardPullRequestIdentity,
@@ -230,7 +231,11 @@ export type ShellActions = {
   readonly openProjectContextHealth: (projectId: ProjectId) => Promise<void>;
   readonly openProjectCreate: (
     mode?: OctantMode,
-    options?: { readonly source?: "folder" | "github"; readonly bulk?: boolean },
+    options?: {
+      readonly source?: "folder" | "github";
+      readonly bulk?: boolean;
+      readonly initialRepository?: GithubRepositoryRow;
+    },
   ) => void;
   readonly openProjectPullRequestChat: (detail: CodeProjectPullRequestDetailObserved) => void;
   readonly openProjects: () => void;

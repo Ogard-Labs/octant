@@ -1,3 +1,9 @@
+import {
+  decodeCodeBranchToPush,
+  decodeCodeThreadId,
+  decodeProjectId,
+  type GithubRepositoryRow,
+} from "@octant/contracts";
 import { render, renderHook, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
@@ -196,5 +202,169 @@ describe("Home's board sources", () => {
       status: "unavailable",
       sentence: "GitHub is off.",
     });
+  });
+
+  it("wires Clone and See all on Your repositories through openProjectCreate and excludes active Code Projects", () => {
+    const openProjectCreate = vi.fn();
+    const projectId = decodeProjectId("10000000-0000-4000-8000-000000000011");
+    const archivedProjectId = decodeProjectId("10000000-0000-4000-8000-000000000012");
+    const row: GithubRepositoryRow = {
+      nodeId: "R_home_repo",
+      owner: "octant",
+      name: "starter",
+      visibility: "public",
+      viewerPermission: "admin",
+      capabilities: [],
+    };
+    const built = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        actions: { openProjectCreate } as never,
+        githubClient: { readCatalogue: vi.fn() } as never,
+        githubRepositoryCatalogueCapability: { readable: true },
+        codeProjects: [
+          {
+            id: projectId,
+            type: "code",
+            name: "Octant",
+            lifecycle: "active",
+            connectedRepository: { host: "GitHub.com", owner: "Octant", repository: "Octant" },
+          } as never,
+          {
+            id: archivedProjectId,
+            type: "code",
+            name: "Old",
+            lifecycle: "archived",
+            connectedRepository: { host: "github.com", owner: "octant", repository: "old" },
+          } as never,
+        ],
+      }),
+    ).result.current;
+
+    expect(built?.repositories.availability).toEqual({ status: "available" });
+    expect(built?.repositories.localRepositoryKeys.has("github.com/octant/octant")).toBe(true);
+    expect(built?.repositories.localRepositoryKeys.has("github.com/octant/old")).toBe(false);
+
+    built?.repositories.onClone(row);
+    expect(openProjectCreate).toHaveBeenCalledWith("code", {
+      source: "github",
+      bulk: true,
+      initialRepository: row,
+    });
+
+    built?.repositories.onOpenAll?.();
+    expect(openProjectCreate).toHaveBeenLastCalledWith("code", {
+      source: "github",
+      bulk: true,
+    });
+  });
+
+  it("closes Home and opens code-git for thread-owned branches or openProject for Project-only branches", () => {
+    const closeWorkspaceReaders = vi.fn();
+    const openCodeSurface = vi.fn(async () => undefined);
+    const openProject = vi.fn(async () => undefined);
+    const readBranchesToPush = vi.fn();
+    const built = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        actions: { closeWorkspaceReaders, openCodeSurface, openProject } as never,
+        codeClient: { readBranchesToPush } as never,
+      }),
+    ).result.current;
+
+    expect(built?.branchesToPush.availability).toEqual({ status: "available" });
+
+    const threadOwned = decodeCodeBranchToPush({
+      checkoutId: "10000000-0000-4000-8000-000000000021",
+      projectId: "10000000-0000-4000-8000-000000000001",
+      projectName: "Octant",
+      branch: "feature/widgets",
+      upstream: "origin/feature/widgets",
+      commitsAhead: 3,
+      threadId: "20000000-0000-4000-8000-000000000021",
+      threadTitle: "Widgets",
+      observedAt: "2026-12-06T10:00:00.000Z",
+    });
+    built?.branchesToPush.onPush(threadOwned);
+    expect(closeWorkspaceReaders).toHaveBeenCalledTimes(1);
+    expect(openCodeSurface).toHaveBeenCalledExactlyOnceWith({
+      kind: "code-git",
+      threadId: threadOwned.threadId,
+      title: "Git",
+    });
+
+    const projectOnly = decodeCodeBranchToPush({
+      checkoutId: "10000000-0000-4000-8000-000000000022",
+      projectId: "10000000-0000-4000-8000-000000000001",
+      projectName: "Octant",
+      branch: "main",
+      upstream: "origin/main",
+      commitsAhead: 1,
+      observedAt: "2026-12-06T10:00:00.000Z",
+    });
+    built?.branchesToPush.onPush(projectOnly);
+    expect(closeWorkspaceReaders).toHaveBeenCalledTimes(2);
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(
+      projectOnly.projectId,
+      "code",
+      projectOnly.projectName,
+    );
+
+    // Remote host marks Branches with work to push unavailable.
+    const remoteBuilt = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        codeClient: { readBranchesToPush } as never,
+        workingNowHost: "Studio Mac",
+      }),
+    ).result.current;
+    expect(remoteBuilt?.branchesToPush.availability).toEqual({
+      status: "unavailable",
+      sentence: "Branches with work to push are only checked on this computer.",
+    });
+    expect(remoteBuilt?.branchesToPush.read).toBeUndefined();
+  });
+
+  it("exposes pinned active Code threads and active Project scope across Chat, Work, and Code", () => {
+    const closeWorkspaceReaders = vi.fn();
+    const selectCodeThread = vi.fn();
+    const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");
+    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000031");
+    const built = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        activeMode: "chat",
+        activeProjectId: projectId,
+        allProjectNames: new Map([[String(projectId), "Octant"]]),
+        actions: { closeWorkspaceReaders, selectCodeThread } as never,
+        codeNavigation: [
+          {
+            threadId,
+            title: "Pinned code thread",
+            projectId,
+            pinned: true,
+            lifecycle: "active",
+            checkoutChip: { checkoutKind: "managed-worktree", label: "feature/pin" },
+            executionPolicy: "approval-gated",
+            providerInstanceId: "40000000-0000-4000-8000-000000000001" as never,
+          },
+        ],
+      }),
+    ).result.current;
+
+    expect(built?.activeProjectId).toBe(projectId);
+    expect(built?.pinnedThreads.threads).toEqual([
+      expect.objectContaining({
+        threadId: String(threadId),
+        title: "Pinned code thread",
+        pinned: true,
+        branch: "feature/pin",
+      }),
+    ]);
+    expect(built?.pinnedThreads.projectNames.get(String(projectId))).toBe("Octant");
+
+    built?.pinnedThreads.onOpenThread(String(threadId));
+    expect(closeWorkspaceReaders).toHaveBeenCalledTimes(1);
+    expect(selectCodeThread).toHaveBeenCalledExactlyOnceWith(String(threadId));
   });
 });

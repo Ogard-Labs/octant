@@ -181,6 +181,79 @@ describe("Code routes", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
+  it("answers branches-to-push only for an authenticated local window and refuses remote, paired, and agent callers", async () => {
+    const view = {
+      branches: [
+        {
+          checkoutId,
+          projectId,
+          projectName: "Octant",
+          branch: "feature/widgets",
+          upstream: "origin/feature/widgets",
+          commitsAhead: 2,
+          threadId,
+          threadTitle: "Authority foundation",
+          observedAt: now,
+        },
+      ],
+      observedAt: now,
+    };
+    const readBranchesToPush = vi.fn(async () => ({ status: "ready" as const, view }));
+    const route = routeFixture({ branchesToPush: { read: readBranchesToPush } });
+
+    expect((await route(new Request("http://127.0.0.1/api/code/branches-to-push")))?.status).toBe(
+      401,
+    );
+    expect((await route(request("/api/code/branches-to-push", { method: "POST" })))?.status).toBe(
+      400,
+    );
+    expect((await route(request("/api/code/branches-to-push?project=1")))?.status).toBe(400);
+
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    for (const [admittedBy, origin] of [
+      ["host-person", "https://octant.invalid"],
+      ["hub-roster", "https://octant.invalid"],
+      ["host-person", AGENT_ACCESS_ORIGIN],
+    ] as const) {
+      const remote = request("/api/code/branches-to-push");
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin,
+          admittedBy,
+          accessLevel: "full",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000916" as never,
+        }),
+        scopeId: deviceId as never,
+        abortSignal: new AbortController().signal,
+      });
+      expect((await route(remote))?.status).toBe(403);
+    }
+    expect(readBranchesToPush).not.toHaveBeenCalled();
+
+    const response = await route(request("/api/code/branches-to-push"));
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual(view);
+    expect(readBranchesToPush).toHaveBeenCalledWith(windowId, expect.any(AbortSignal));
+
+    expect((await routeFixture()(request("/api/code/branches-to-push")))?.status).toBe(503);
+
+    const failedRoute = routeFixture({
+      branchesToPush: {
+        read: async () => ({
+          status: "failed",
+          reason: "timeout",
+          message: "Checking local branches timed out.",
+        }),
+      },
+    });
+    expect((await failedRoute(request("/api/code/branches-to-push")))?.status).toBe(504);
+  });
+
   it("answers Code message search for the authenticated window and refuses any other query key, method, or a missing capability", async () => {
     const payload = {
       query: "parser",
@@ -4705,7 +4778,13 @@ function routeFixture(
   for (const extra of extraWindows) {
     store.register({ windowId: extra.windowId, capability: extra.capability, now: 0 });
   }
-  const { pairedMergeUnlock, hubActScope, attachmentPictures, ...serviceOverrides } = overrides;
+  const {
+    pairedMergeUnlock,
+    hubActScope,
+    attachmentPictures,
+    branchesToPush,
+    ...serviceOverrides
+  } = overrides;
   const service = {
     bootstrap: vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] })),
     navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
@@ -4724,6 +4803,7 @@ function routeFixture(
     service: service as never,
     windowAuthorityStore: store,
     now: authority?.now ?? (() => 1),
+    ...(branchesToPush === undefined ? {} : { branchesToPush: branchesToPush as never }),
     ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope as never }),
     ...(pairedMergeUnlock === undefined
       ? {}

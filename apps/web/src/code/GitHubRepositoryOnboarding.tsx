@@ -64,6 +64,12 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly chooseDestination?: () => Promise<GithubCloneDestinationChoice | undefined>;
   /** Start directly in multi-repository bulk clone layout (e.g. from "Clone repositories"). */
   readonly initialMode?: "single" | "bulk";
+  /**
+   * Repository already picked by the caller (such as Home's Your repositories
+   * widget). Starts directly on its destination or confirmation step while Back
+   * returns to the picker.
+   */
+  readonly initialRepository?: GithubRepositoryRow;
   /** Allow switching into multi-repository bulk clone mode (default true). */
   readonly allowBulk?: boolean;
   /** Allow cloning to disk without creating a Code Project (default true). */
@@ -167,9 +173,11 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   const [activeProfileFilter, setActiveProfileFilter] = useState<string>("__default__");
 
   // Single-repo state (preserved for 1-click flow).
-  const [selection, setSelection] = useState<GithubRepositoryRow>();
+  const [selection, setSelection] = useState<GithubRepositoryRow | undefined>(
+    props.initialRepository,
+  );
   const [destination, setDestination] = useState<GithubCloneDestinationChoice>();
-  const [folderName, setFolderName] = useState("");
+  const [folderName, setFolderName] = useState(props.initialRepository?.name ?? "");
 
   // Shared setting: add cloned repos as Code Projects (checked by default).
   const [addAsCodeProjects, setAddAsCodeProjects] = useState(true);
@@ -184,14 +192,26 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
   const allowBulk = props.allowBulk ?? true;
   const allowDiskOnly = props.allowDiskOnly ?? true;
-  const [phase, setPhase] = useState<FlowPhase>({ kind: "pick" });
+  const [phase, setPhase] = useState<FlowPhase>(() => {
+    if (props.initialRepository === undefined) return { kind: "pick" };
+    return chooseDestination === undefined
+      ? { kind: "requesting" }
+      : { kind: "destination", repository: props.initialRepository };
+  });
   const cancelRemainingRef = useRef(false);
   const cancelledRequestIdsRef = useRef(new Set<string>());
   const awaitingConfirmationIdsRef = useRef(new Set<string>());
   const aliveRef = useRef(true);
+  const initialRequestedRef = useRef<string | undefined>(undefined);
 
+  const inSingleFlow =
+    phase.kind !== "pick" &&
+    phase.kind !== "batch-requesting" &&
+    phase.kind !== "batch-confirm" &&
+    phase.kind !== "batch-running";
   const bulkActive =
     allowBulk &&
+    !inSingleFlow &&
     (props.initialMode === "bulk" ||
       queue.length > 0 ||
       phase.kind === "batch-requesting" ||
@@ -507,6 +527,15 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       });
     }
   };
+
+  useEffect(() => {
+    const initial = props.initialRepository;
+    if (initial === undefined || chooseDestination !== undefined) return;
+    const key = repoSelectionKey(initial);
+    if (initialRequestedRef.current === key) return;
+    initialRequestedRef.current = key;
+    void requestClone(initial);
+  }, [chooseDestination, props.initialRepository]);
 
   const runCreateProject = async (
     receipt: GithubCloneBindingReceipt,

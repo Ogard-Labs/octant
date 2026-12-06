@@ -349,6 +349,33 @@ describe("Home's board", () => {
         }),
     },
     {
+      widget: "routines-due-today",
+      name: "Routines due today",
+      owner: "Automations",
+      sources: (open) =>
+        boardSources({
+          automations: { client: automationClient(), onOpen: vi.fn(), onOpenAll: open },
+        }),
+    },
+    {
+      widget: "your-repositories",
+      name: "Your repositories",
+      owner: "Clone repositories",
+      sources: (open) =>
+        boardSources({
+          repositories: { ...boardSources().repositories, onOpenAll: open },
+        }),
+    },
+    {
+      widget: "pinned-threads",
+      name: "Pinned threads",
+      owner: "the sidebar's threads",
+      sources: (open) =>
+        boardSources({
+          pinnedThreads: { ...boardSources().pinnedThreads, onOpenList: open },
+        }),
+    },
+    {
       widget: "usage",
       name: "Usage",
       owner: "Settings › Usage",
@@ -684,6 +711,76 @@ describe("Home's board", () => {
       })),
     );
     expect(tiles(page.container).map(({ size, slots }) => ({ size, slots }))).toEqual(outlined);
+  });
+
+  it("waits for placed Your repositories and Branches with work to push fetches before reporting answered", async () => {
+    const repoDeferred = deferred<{
+      readonly kind: "repositories";
+      readonly page: {
+        readonly rows: ReadonlyArray<never>;
+        readonly hasNextPage: false;
+        readonly freshness: { readonly status: "fresh" };
+      };
+    }>();
+    const branchesDeferred = deferred<{
+      readonly version: 1;
+      readonly branches: ReadonlyArray<never>;
+      readonly observedAt: string;
+    }>();
+    const onAnswered = vi.fn();
+    const readCatalogue = vi.fn(() => repoDeferred.promise);
+    const readBranches = vi.fn(() => branchesDeferred.promise);
+
+    render(
+      <HomeBoard
+        counts={COUNTS}
+        generation={0}
+        onAnswered={onAnswered}
+        placements={[
+          { id: "your-repositories", size: "wide" },
+          { id: "branches-to-push", size: "wide" },
+        ]}
+        pullRequestsPart={false}
+        sources={boardSources({
+          repositories: {
+            availability: { status: "available" },
+            client: { readCatalogue } as never,
+            localRepositoryKeys: new Set(),
+            onClone: vi.fn(),
+          },
+          branchesToPush: {
+            availability: { status: "available" },
+            read: readBranches as never,
+            onPush: vi.fn(),
+          },
+        })}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(readCatalogue).toHaveBeenCalledTimes(1);
+      expect(readBranches).toHaveBeenCalledTimes(1);
+    });
+    expect(onAnswered).not.toHaveBeenCalled();
+
+    await act(async () => {
+      repoDeferred.resolve({
+        kind: "repositories",
+        page: { rows: [], hasNextPage: false, freshness: { status: "fresh" } },
+      });
+      await repoDeferred.promise;
+    });
+    expect(onAnswered).not.toHaveBeenCalled();
+
+    await act(async () => {
+      branchesDeferred.resolve({
+        version: 1,
+        branches: [],
+        observedAt: new Date(NOW).toISOString(),
+      });
+      await branchesDeferred.promise;
+    });
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
   });
 
   it("places only Octant's own widgets on the default board, each at a size it offers", () => {

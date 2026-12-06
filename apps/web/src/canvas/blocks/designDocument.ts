@@ -19,6 +19,7 @@ import {
   designBrandDeclarations,
   designFrameTokenValueIsSafe,
   referencedBundledDesignFonts,
+  renderWorkspaceThemeStyleTags,
   type DesignFrameThemeValues,
 } from "@octant/domain";
 
@@ -294,7 +295,9 @@ function withAssets(markup: string, urls: ReadonlyMap<string, string> | undefine
 }
 
 export function designDocument(
-  block: Pick<CanvasDesignBlock, "size" | "theme" | "brand" | "styles" | "frames">,
+  block: Pick<CanvasDesignBlock, "size" | "theme" | "brand" | "styles" | "frames"> & {
+    readonly blockId?: CanvasDesignBlock["blockId"];
+  },
   options: {
     readonly frameIds?: ReadonlyArray<string>;
     readonly startFrameId?: string;
@@ -310,12 +313,11 @@ export function designDocument(
       ? block.frames
       : block.frames.filter((frame) => options.frameIds?.includes(String(frame.frameId)));
   const singleShown = shown.length === 1 ? shown[0] : undefined;
-  const viewportWidth =
-    singleShown?.customSize !== undefined
+  const viewportWidth = isDocument
+    ? "device-width"
+    : singleShown?.customSize !== undefined
       ? String(singleShown.customSize.width)
-      : block.size === "document"
-        ? "device-width"
-        : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
+      : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const start = options.startFrameId ?? String(shown[0]?.frameId ?? "");
   const frames = shown
     .map((frame) => {
@@ -339,12 +341,20 @@ export function designDocument(
 }
 
 function themeStyles(
-  block: Pick<CanvasDesignBlock, "size" | "theme" | "brand">,
+  block: Pick<CanvasDesignBlock, "size" | "theme" | "brand"> & {
+    readonly blockId?: CanvasDesignBlock["blockId"];
+  },
   workspaceTheme: DesignFrameThemeValues | undefined,
   isDocument: boolean,
 ): string {
   const theme = designFrameTheme(block);
-  if (theme === "workspace") return workspaceStyles(workspaceTheme, isDocument);
+  if (theme === "workspace") {
+    return workspaceStyles(
+      workspaceTheme,
+      isDocument,
+      isDocument && String(block.blockId ?? "") === "inline-visual",
+    );
+  }
   if (theme === "brand" && block.brand !== undefined) return brandStyles(block.brand);
   return `<style>${UNTHEMED_PAGE}</style>`;
 }
@@ -369,13 +379,15 @@ function brandStyles(brand: Readonly<Record<string, string>>): string {
  * workspace, which is also what lets a browser draw a transparent frame
  * without an opaque backdrop behind it.
  */
-function workspaceStyles(theme: DesignFrameThemeValues | undefined, isDocument: boolean): string {
-  const tokens = (theme?.tokens ?? []).map(([name, value]) => `${name}: ${value};`).join(" ");
-  return [
-    `<style>:root { color-scheme: ${theme?.scheme ?? "light"}; ${tokens} }`,
-    `html { background: ${isDocument ? "transparent" : "var(--oct-bg)"}; }</style>`,
-    `<style>${DESIGN_FRAME_KIT}</style>`,
-  ].join("");
+function workspaceStyles(
+  theme: DesignFrameThemeValues | undefined,
+  isDocument: boolean,
+  inlineVisualGutter: boolean,
+): string {
+  return renderWorkspaceThemeStyleTags(theme ?? { scheme: "light", tokens: [] }, {
+    transparentRoot: isDocument,
+    inlineVisualGutter,
+  });
 }
 
 /** The host admits only fragment links, so every `href=` here starts with `#`. */

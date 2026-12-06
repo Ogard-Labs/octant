@@ -518,4 +518,114 @@ describe("a brand design's export", () => {
     expect(page).toContain('font-family:"Small Face"');
     expect(page).not.toContain('font-family:"Heavy C"');
   });
+
+  it("renders workspace theme tokens, semantic aliases, 8px gutter, device-width viewport, and live theme bridge on inline visual running documents", () => {
+    const inlineVisual = {
+      blockId: "inline-visual",
+      kind: "design",
+      title: "Interface Audit",
+      size: "document",
+      theme: "workspace",
+      runsScript: true,
+      styles: ".panel { background: var(--card); color: var(--foreground); }",
+      frames: [
+        {
+          frameId: "page",
+          title: "Interface Audit",
+          customSize: { width: 728, height: 640 },
+          html: '<div class="panel"><button onclick="toggle()">Compare</button></div><script>function toggle(){}</script>',
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const page = renderCanvasDesignPage(inlineVisual, "page", [], undefined, [], {
+      scheme: "dark",
+      tokens: [
+        ["--oct-bg", "#141416"],
+        ["--oct-fg", "#f2f2f5"],
+        ["--oct-surface", "#1c1c20"],
+      ],
+    });
+    expect(page).toContain('content="width=device-width"');
+    expect(page).toContain("color-scheme: dark;");
+    expect(page).toContain("--oct-bg: #141416;");
+    expect(page).toContain("--background: var(--oct-bg);");
+    expect(page).toContain("--card: var(--oct-surface);");
+    expect(page).toContain("background: transparent;");
+    expect(page).toContain("padding: 8px;");
+    expect(page).toContain('event.data.type !== "theme"');
+    expect(page).toContain("paddingTop");
+    expect(page).toContain("MutationObserver");
+    // The emitted bridge script must parse as valid JavaScript and emit
+    // heartbeats, root-padded size measurements, and live theme updates.
+    const openTag = "<script>";
+    const closeTag = "</script>";
+    const scriptStart = page.indexOf(openTag);
+    const scriptEnd =
+      scriptStart === -1 ? -1 : page.indexOf(closeTag, scriptStart + openTag.length);
+    const bridgeScript =
+      scriptStart !== -1 && scriptEnd !== -1
+        ? page.slice(scriptStart + openTag.length, scriptEnd)
+        : undefined;
+    expect(bridgeScript).toBeDefined();
+    const posted: Array<unknown> = [];
+    const listeners = new Map<string, Array<(event: unknown) => void>>();
+    const docListeners = new Map<string, Array<() => void>>();
+    const styleProps = new Map<string, string>();
+    const rootStyle = {
+      colorScheme: "",
+      setProperty: (name: string, value: string) => styleProps.set(name, value),
+    };
+    const fakeHost = {
+      postMessage: (msg: unknown) => posted.push(msg),
+    };
+    const fakeWindow = {
+      parent: fakeHost,
+      setInterval: () => 1,
+      addEventListener: (type: string, fn: (event: unknown) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      getComputedStyle: () => ({ paddingTop: "8px", paddingBottom: "8px" }),
+    };
+    const fakeDocument = {
+      documentElement: { style: rootStyle },
+      body: { getBoundingClientRect: () => ({ height: 320 }) },
+      addEventListener: (type: string, fn: () => void) => {
+        const list = docListeners.get(type) ?? [];
+        list.push(fn);
+        docListeners.set(type, list);
+      },
+    };
+    const runBridge = new Function(
+      "window",
+      "document",
+      "ResizeObserver",
+      "MutationObserver",
+      bridgeScript ?? "",
+    );
+    runBridge(fakeWindow, fakeDocument, undefined, undefined);
+    expect(posted).toContainEqual({ channel: "octant-design-frame@1", type: "heartbeat" });
+    for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
+    expect(posted).toContainEqual({ channel: "octant-design-frame@1", type: "size", height: 336 });
+    for (const fn of listeners.get("message") ?? []) {
+      fn({
+        source: fakeHost,
+        data: {
+          channel: "octant-design-frame@1",
+          type: "theme",
+          scheme: "light",
+          tokens: [
+            ["--oct-bg", "#ffffff"],
+            ["--oct-fg", "bad; }"],
+            ["--other", "#000000"],
+          ],
+        },
+      });
+    }
+    expect(rootStyle.colorScheme).toBe("light");
+    expect(styleProps.get("--oct-bg")).toBe("#ffffff");
+    expect(styleProps.has("--oct-fg")).toBe(false);
+    expect(styleProps.has("--other")).toBe(false);
+  });
 });

@@ -1,4 +1,5 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
+import type { GithubRepositoryRow } from "@octant/contracts";
 import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
@@ -46,6 +47,7 @@ export interface ShellDialogHostProps {
   readonly createOpen: boolean;
   readonly createInitialSource?: "folder" | "github";
   readonly createInitialGithubMode?: "single" | "bulk";
+  readonly createInitialGithubRepository?: GithubRepositoryRow;
   readonly folderBrowseClient: FolderBrowseClient;
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
@@ -132,6 +134,9 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               {...(props.createInitialGithubMode === undefined
                 ? {}
                 : { initialGithubMode: props.createInitialGithubMode })}
+              {...(props.createInitialGithubRepository === undefined
+                ? {}
+                : { initialGithubRepository: props.createInitialGithubRepository })}
               mode={props.mode}
               onClose={props.onCloseCreate}
               onCreate={props.onCreateProject}

@@ -63,6 +63,7 @@ export function CanvasBlockRenderer({
   agentEditing,
   inlineStudio,
   compactStudio,
+  inlineVisual,
   previewStress,
   onAttachElement,
   onQuickExport,
@@ -101,6 +102,8 @@ export function CanvasBlockRenderer({
   readonly inlineStudio?: boolean;
   /** Starts inline Design Studio sidebars collapsed for narrow dock panes. */
   readonly compactStudio?: boolean;
+  /** Renders a thread inline HTML visual chromeless on the conversation surface. */
+  readonly inlineVisual?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach a specific mockup node or design frame element into the thread composer. */
@@ -183,6 +186,7 @@ export function CanvasBlockRenderer({
           {...(agentEditing === undefined ? {} : { agentEditing })}
           {...(inlineStudio === undefined ? {} : { inlineStudio })}
           {...(compactStudio === undefined ? {} : { compactStudio })}
+          {...(inlineVisual === undefined ? {} : { inlineVisual })}
           {...(previewStress === undefined ? {} : { previewStress })}
           {...(onAttachElement === undefined ? {} : { onAttachDesignElement: onAttachElement })}
           {...(onQuickExport === undefined ? {} : { onQuickExport })}

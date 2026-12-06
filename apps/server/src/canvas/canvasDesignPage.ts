@@ -21,9 +21,9 @@ import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-netwo
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
   DESIGN_FRAME_KIT,
-  DESIGN_FRAME_THEME_TOKENS,
+  defaultWorkspaceFrameTheme,
   designBrandDeclarations,
-  designFrameTokenValueIsSafe,
+  renderWorkspaceThemeStyleTags,
   type DesignFrameThemeValues,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
@@ -119,6 +119,8 @@ export interface CanvasDesignRunGrant {
    * it.
    */
   readonly network?: true;
+  /** The reader's workspace theme when serving a workspace-themed running document design. */
+  readonly frameTheme?: DesignFrameThemeValues;
 }
 
 // A reader asks for a ticket just before it loads the page, so only a handful
@@ -259,14 +261,50 @@ const BRIDGE_SCRIPT = `(function () {
   var measure = function () {
     var body = document.body;
     if (!body) return;
-    var height = Math.ceil(body.getBoundingClientRect().height);
+    var root = document.documentElement;
+    var cs = root && window.getComputedStyle ? window.getComputedStyle(root) : null;
+    var padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
+    var height = Math.ceil(body.getBoundingClientRect().height + padY);
     if (height === last) return;
     last = height;
     post("size", { height: height });
   };
   document.addEventListener("DOMContentLoaded", function () {
     measure();
-    if (typeof ResizeObserver === "function") new ResizeObserver(measure).observe(document.body);
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(measure).observe(document.body);
+    }
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(measure).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class", "style", "hidden", "open", "data-view", "data-pins"],
+      });
+    }
+    window.addEventListener("resize", measure);
+  });
+  window.addEventListener("message", function (event) {
+    if (event.source !== host || !event.data || event.data.channel !== channel || event.data.type !== "theme") return;
+    var root = document.documentElement;
+    if (!root) return;
+    if (event.data.scheme === "dark" || event.data.scheme === "light") {
+      root.style.colorScheme = event.data.scheme;
+    }
+    if (Array.isArray(event.data.tokens)) {
+      for (var i = 0; i < event.data.tokens.length; i++) {
+        var pair = event.data.tokens[i];
+        if (
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          /^--oct-[a-z0-9-]{1,40}$/.test(pair[0]) &&
+          typeof pair[1] === "string" &&
+          /^[^<>{};\\\\]*$/.test(pair[1])
+        ) {
+          root.style.setProperty(pair[0], pair[1]);
+        }
+      }
+    }
   });
   post("heartbeat", {});
   every(function () { post("heartbeat", {}); }, ${String(CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS)});
@@ -482,16 +520,16 @@ export function renderCanvasDesignPage(
   assets: ReadonlyArray<CanvasDesignAssetResolution>,
   networkBase?: string,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  frameTheme?: DesignFrameThemeValues,
 ): string {
   const isDocument = block.size === "document";
   const startFrame =
     block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
-  const viewportWidth =
-    startFrame?.customSize !== undefined
+  const viewportWidth = isDocument
+    ? "device-width"
+    : startFrame?.customSize !== undefined
       ? String(startFrame.customSize.width)
-      : block.size === "document"
-        ? "device-width"
-        : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
+      : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const urls = new Map<string, string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
@@ -511,6 +549,13 @@ export function renderCanvasDesignPage(
       return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
     })
     .join("");
+  const pageThemeStyles =
+    block.theme === "workspace"
+      ? renderWorkspaceThemeStyleTags(frameTheme ?? defaultWorkspaceFrameTheme("dark"), {
+          transparentRoot: isDocument,
+          inlineVisualGutter: isDocument && String(block.blockId) === "inline-visual",
+        })
+      : `<style>${UNTHEMED_PAGE}</style>`;
   const beforeFonts = [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
@@ -518,7 +563,7 @@ export function renderCanvasDesignPage(
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
-    `<style>${UNTHEMED_PAGE}</style>`,
+    pageThemeStyles,
   ].join("");
   const afterFonts = [
     // The host refuses a stylesheet that closes its element; this keeps that
@@ -596,19 +641,11 @@ export function renderCanvasDesignExportFrames(
         `<style>${DESIGN_FRAME_KIT}</style>`,
       ].join("")
     : themed && theme !== undefined
-      ? [
-          `<style>:root { color-scheme: ${theme.scheme === "dark" ? "dark" : "light"}; ${theme.tokens
-            .filter(
-              ([name, value]) =>
-                DESIGN_FRAME_THEME_TOKENS.includes(name) && designFrameTokenValueIsSafe(value),
-            )
-            .map(([name, value]) => `${name}: ${value};`)
-            .join(" ")} }`,
-          // An exported page stands alone, so it paints the workspace ground
-          // itself where the app's frame sits on the Canvas surface.
-          "html { background: var(--oct-bg); }</style>",
-          `<style>${DESIGN_FRAME_KIT}</style>`,
-        ].join("")
+      ? renderWorkspaceThemeStyleTags(theme, {
+          transparentRoot: false,
+          inlineVisualGutter:
+            block.size === "document" && String(block.blockId) === "inline-visual",
+        })
       : `<style>${UNTHEMED_PAGE}</style>`;
   const isDocument = block.size === "document";
   const defaultViewport =
