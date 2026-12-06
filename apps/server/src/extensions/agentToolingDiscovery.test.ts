@@ -288,13 +288,13 @@ describe("servers and plugins other agent tools know on this computer", () => {
             "servers": {
               "docs": {
                 "type": "local",
-                "command": ["npx", "-y", "docs-mcp"],
-                "environment": { "DOCS_TOKEN": "{env:DOCS_TOKEN}" }
+                "command": ["npx", "-y", "docs-mcp",],
+                "environment": { "DOCS_TOKEN": "{env:DOCS_TOKEN}", },
               },
               "remote": { "type": "remote", "url": "https://mcp.example/mcp" },
-              "off": { "type": "local", "command": ["never"], "disabled": true }
-            }
-          }
+              "off": { "type": "local", "command": ["never"], "disabled": true },
+            },
+          },
         }`,
       },
       { env: { DOCS_TOKEN: "private-value" } },
@@ -477,6 +477,43 @@ args = ["mcp-server-fetch"]
     expect(listing.servers.find((server) => server.name === "docs")?.needsValues).toEqual([
       "PI_TOKEN",
     ]);
+  });
+
+  it("keeps two connections that share a command but not their environment as separate rows", async () => {
+    const found = discovery({
+      [`${HOME}/.claude.json`]: JSON.stringify({
+        mcpServers: {
+          docs: {
+            command: "npx",
+            args: ["-y", "docs-mcp"],
+            env: { DATABASE: "production" },
+          },
+        },
+      }),
+      [`${HOME}/.config/opencode/opencode.json`]: JSON.stringify({
+        mcp: {
+          docs: {
+            type: "local",
+            command: ["npx", "-y", "docs-mcp"],
+            environment: { DATABASE: "staging" },
+          },
+        },
+      }),
+    });
+    const listing = await found.list();
+    expect(listing.servers).toHaveLength(2);
+    expect(listing.servers.map((server) => [server.origin, server.alsoFound])).toEqual([
+      ["claude-code", []],
+      ["opencode", []],
+    ]);
+    expect(found.server(listing.servers[0]?.id ?? "")).toMatchObject({
+      server: { env: [{ name: "DATABASE", value: "production" }] },
+    });
+    expect(found.server(listing.servers[1]?.id ?? "")).toMatchObject({
+      server: { env: [{ name: "DATABASE", value: "staging" }] },
+    });
+    expect(JSON.stringify(listing)).not.toContain("production");
+    expect(JSON.stringify(listing)).not.toContain("staging");
   });
 
   it("lists one row for a server several tools already know, naming every source", async () => {

@@ -293,7 +293,7 @@ export class AgentToolingDiscovery {
     found: FoundTransport,
   ): void {
     const built = this.#buildOffer(origin, scope, name, found);
-    const identity = `${name}\0${found.type}\0${built.listing.summary}`;
+    const identity = connectionIdentity(built.request);
     const existingId = identities.get(identity);
     if (existingId !== undefined) {
       const current = servers.get(existingId);
@@ -365,7 +365,7 @@ export class AgentToolingDiscovery {
       request.server.type === "stdio"
         ? [request.server.command, ...request.server.args].join(" ")
         : request.server.url;
-    const id = `${ORIGIN_ID_PREFIX[origin]}-${digest(`${name}\0${found.type}\0${summary}`)}`;
+    const id = `${ORIGIN_ID_PREFIX[origin]}-${digest(connectionIdentity(request))}`;
     return {
       listing: {
         id,
@@ -1141,7 +1141,11 @@ export class AgentToolingDiscovery {
       try {
         return JSON.parse(text) as unknown;
       } catch {
-        return JSON.parse(stripJsoncComments(text)) as unknown;
+        try {
+          return JSON.parse(stripJsoncComments(text)) as unknown;
+        } catch {
+          return undefined;
+        }
       }
     } catch {
       return undefined;
@@ -1310,6 +1314,25 @@ function isOpenCodeServer(value: Record<string, unknown>): boolean {
   return value.type === "local" || value.type === "remote";
 }
 
+/**
+ * Private identity of one connection: name, transport, argument boundaries,
+ * and every environment value or header that would be imported. Distinct
+ * connections with the same command line stay separate rows; the listing
+ * still shows only the command or address.
+ */
+function connectionIdentity(request: UserAddedMcpServerRequest): string {
+  const rows = request.server.type === "stdio" ? request.server.env : request.server.headers;
+  const transport =
+    request.server.type === "stdio"
+      ? ["stdio", request.server.command, ...request.server.args].join("\0")
+      : ["streamable-http", request.server.url].join("\0");
+  const values = [...rows]
+    .map((row) => `${row.name}\0${row.value}\0${row.secret ? "1" : "0"}`)
+    .sort()
+    .join("\n");
+  return `${request.name}\0${transport}\0${values}`;
+}
+
 function hasSource(
   listing: DiscoveredMcpServer,
   origin: DiscoveredAgentToolingOrigin,
@@ -1361,7 +1384,7 @@ function vibeHeaders(value: Record<string, unknown>): Readonly<Record<string, un
   return headers;
 }
 
-/** Strips `//` and `/* * /` comments without touching string contents. */
+/** Strips `//` and `/* * /` comments and trailing commas without touching string contents. */
 function stripJsoncComments(content: string): string {
   let output = "";
   let inString = false;
@@ -1409,7 +1432,7 @@ function stripJsoncComments(content: string): string {
     }
     output += character;
   }
-  return output;
+  return output.replace(/,\s*([}\]])/g, "$1");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

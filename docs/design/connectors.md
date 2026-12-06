@@ -444,8 +444,9 @@ Kilo (`~/.config/kilo/kilo.json(c)`, OpenCode-shaped `mcp`), Kimi Code
 (`~/.kimi-code/mcp.json`), Cline (`~/.cline/data/settings/cline_mcp_settings.json`,
 `type: streamableHttp`; an omitted type on a URL is SSE and is left out), and
 Pi (`~/.pi/agent/mcp.json`). Project copies of those files are read for
-Projects Octant knows. A server several tools already know is one row that
-names every source. Plugins still come only from Claude Code
+Projects Octant knows. A server several tools already know, with the same
+command or address and the same environment and headers, is one row that names
+every source. Distinct connections that share a name stay separate. Plugins still come only from Claude Code
 (`~/.claude/plugins`) and Codex (`~/.codex/plugins/cache`). Listing changes
 nothing: no server or plugin is imported, trusted or enabled until the person
 clicks that one item, and Octant never writes to the other tools' files itself
