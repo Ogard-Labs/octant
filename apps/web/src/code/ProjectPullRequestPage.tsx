@@ -19,9 +19,11 @@ import {
   RefreshCw,
   TriangleAlert,
 } from "../ui/icons";
-import { lazy, Suspense, useState, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useContext, useState, type ReactNode, type RefObject } from "react";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import { Markdown } from "../markdown/Markdown";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -165,6 +167,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     readonly tone: "done" | "refused";
     readonly text: string;
   }>();
+  const pullRequestActions = usePullRequestActions();
+  const linkActions = useContext(MarkdownLinkActionsContext);
+  const sidePanel = props.layout === "side-panel";
   const githubUrl = safeGithubUrl(detail.url);
   const stale = (section: CodeProjectPullRequestDetailObserved["staleSections"][number]) =>
     detail.staleSections.includes(section);
@@ -229,7 +234,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   }
 
   return (
-    <section aria-label="Pull request review" className="pr-detail">
+    <section
+      aria-label="Pull request review"
+      className="pr-detail"
+      data-layout={props.layout ?? "page"}
+    >
       <OctantTabs
         className="pr-detail__tabs"
         onValueChange={(value) => {
@@ -249,10 +258,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             <OctantTabsTab value="summary">Summary</OctantTabsTab>
             <OctantTabsTab value="changes">
               Changes
-              <span className="pr-detail__delta">
-                <span data-tone="added">+{added}</span>
-                <span data-tone="removed">−{removed}</span>
-              </span>
+              {props.loadingDetails === true && detail.files.length === 0 ? null : (
+                <span className="pr-detail__delta">
+                  <span data-tone="added">+{added}</span>
+                  <span data-tone="removed">−{removed}</span>
+                </span>
+              )}
             </OctantTabsTab>
             <OctantTabsTab value="timeline">Timeline</OctantTabsTab>
             {guideClient === undefined || guideTarget === undefined ? null : (
@@ -260,7 +271,32 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             )}
           </OctantTabsList>
           <div className="pr-detail__tools">
-            {githubUrl === undefined ? null : (
+            {githubUrl === undefined ? null : pullRequestActions !== undefined &&
+              guideTarget !== undefined ? (
+              <OctantTooltip label="Open in system browser">
+                <OctantButton
+                  aria-label="Open in system browser"
+                  onClick={() => pullRequestActions.openInSystemBrowser(guideTarget)}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ExternalLink aria-hidden="true" size={14} />
+                </OctantButton>
+              </OctantTooltip>
+            ) : linkActions !== undefined ? (
+              <OctantTooltip label="Open on GitHub">
+                <OctantButton
+                  aria-label="Open on GitHub"
+                  onClick={() => linkActions.openExternal(githubUrl)}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ExternalLink aria-hidden="true" size={14} />
+                </OctantButton>
+              </OctantTooltip>
+            ) : (
               <OctantTooltip label="Open on GitHub">
                 <a
                   aria-label="Open on GitHub"
@@ -273,7 +309,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 </a>
               </OctantTooltip>
             )}
-            {githubUrl === undefined ? null : (
+            {githubUrl === undefined || sidePanel ? null : (
               <OctantTooltip label={copied ? "Link copied" : "Copy link"}>
                 <OctantButton
                   aria-label="Copy link"
@@ -363,7 +399,34 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 </OctantMenuRoot>
               </div>
             )}
-            {(act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
+            {pullRequestActions !== undefined && guideTarget !== undefined ? (
+              <PullRequestMoreMenu
+                extraItems={
+                  act === undefined || merged ? undefined : (
+                    <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
+                      {closed ? "Reopen pull request" : "Close pull request"}
+                    </OctantMenuItem>
+                  )
+                }
+                omitOpenInSidePanel={sidePanel}
+                {...(props.onUnlinkFromThread === undefined
+                  ? {}
+                  : {
+                      onUnlink: props.onUnlinkFromThread,
+                      onUnlinked: (outcome) =>
+                        setNotice(
+                          outcome.status === "ok"
+                            ? { tone: "done", text: "Unlinked from this thread." }
+                            : { tone: "refused", text: outcome.message },
+                        ),
+                    })}
+                pullRequest={guideTarget}
+                title={title}
+                trigger={<MoreHorizontal aria-hidden="true" size={14} />}
+                triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                triggerLabel="More actions"
+              />
+            ) : (act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
               <OctantMenuRoot>
                 <OctantTooltip label="More">
                   <OctantMenuTrigger
@@ -481,10 +544,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               {props.updatedAt === undefined ? null : (
                 <span>{relativeTimeLabel(props.updatedAt)}</span>
               )}
-              <span className="pr-detail__branches">
-                <GitBranch aria-hidden="true" size={12} />
-                {detail.headBranch} → {detail.baseBranch}
-              </span>
+              {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
+                <span className="pr-detail__branches">
+                  <GitBranch aria-hidden="true" size={12} />
+                  {detail.headBranch} → {detail.baseBranch}
+                </span>
+              )}
             </p>
           </header>
 
@@ -501,7 +566,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 )}
                 {status.text}
               </p>
-              {waiting ? (
+              {waiting && props.loadingDetails !== true ? (
                 <p className="pr-detail__quiet" role="status">
                   Waiting on a fresh GitHub observation.
                   {detail.freshness === "stale"
@@ -636,9 +701,21 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             <OctantTabsPanel className="pr-detail__panel" value="summary">
               {stale("description") ? <StaleTag section="description" /> : null}
               {detail.description.length === 0 ? (
-                <p className="pr-detail__quiet" role="status">
-                  No description provided.
-                </p>
+                props.loadingDetails === true ? (
+                  <div
+                    aria-label="Loading pull request description"
+                    className="pr-detail__placeholders"
+                    role="status"
+                  >
+                    <span className="pr-detail__placeholder" style={{ width: "86%" }} />
+                    <span className="pr-detail__placeholder" style={{ width: "94%" }} />
+                    <span className="pr-detail__placeholder" style={{ width: "68%" }} />
+                  </div>
+                ) : (
+                  <p className="pr-detail__quiet" role="status">
+                    No description provided.
+                  </p>
+                )
               ) : (
                 <Markdown body={detail.description} className="pr-detail__prose" skipHtml />
               )}
@@ -748,7 +825,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         </span>
                       </p>
                       {review.body.length === 0 ? null : (
-                        <Markdown body={review.body} className="pr-detail__prose" />
+                        <Markdown body={review.body} className="pr-detail__prose" skipHtml />
                       )}
                     </li>
                   ))}
@@ -761,7 +838,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         <span className="oct-meta">commented</span>
                       </p>
                       {comment.body.length === 0 ? null : (
-                        <Markdown body={comment.body} className="pr-detail__prose" />
+                        <Markdown body={comment.body} className="pr-detail__prose" skipHtml />
                       )}
                     </li>
                   ))}

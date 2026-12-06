@@ -109,6 +109,7 @@ export const dockModuleInputs = {
     "selectedProjectPullRequestKey",
     "subject",
   ],
+  "pull-request": [],
   terminal: [
     "appleProjectPath",
     "appleToolchainClient",
@@ -194,6 +195,7 @@ export const dockModules: Readonly<
   review: (props) => createElement(ReviewModule, inputs(props, dockModuleInputs.review)),
   "pull-requests": (props) =>
     createElement(ProjectPullRequestsModule, inputs(props, dockModuleInputs["pull-requests"])),
+  "pull-request": () => null,
   terminal: (props) => createElement(TerminalModule, inputs(props, dockModuleInputs.terminal)),
   tests: (props) => createElement(TestsModule, inputs(props, dockModuleInputs.tests)),
   "ios-simulator": (props) =>

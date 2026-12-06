@@ -92,12 +92,15 @@ export interface ProjectPullRequestReviewPaneProps {
    */
   readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
   /**
-   * "page" is the destination's reading pane (tabs, a status column); the
-   * default is the dock's one column. Both hold the same actions and refusals.
+   * "page" is the wide reading pane (tabs, a status column); "side-panel" is
+   * the same reading view arranged in one column beside a thread. Both hold
+   * the same actions and refusals.
    */
-  readonly layout?: "dock" | "page";
+  readonly layout?: "dock" | "page" | "side-panel";
   /** When the list last saw the pull request change; the page's meta line says it. */
   readonly updatedAt?: string;
+  /** True while full GitHub detail is arriving behind held header/status facts. */
+  readonly loadingDetails?: boolean;
   /** The stack this pull request is a layer of, when the snapshot holds one. */
   readonly stack?: Pick<
     ProjectPullRequestStackProps,
@@ -227,7 +230,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     </>
   );
 
-  if (props.layout === "page") {
+  if (props.layout === "page" || props.layout === "side-panel") {
     return (
       <ProjectPullRequestPage
         {...props}

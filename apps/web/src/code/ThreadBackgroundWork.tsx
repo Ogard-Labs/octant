@@ -16,7 +16,6 @@ import type {
 } from "@octant/contracts/thread-waits";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
-import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
@@ -92,7 +91,6 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const section = useRef<HTMLElement>(null);
   const references = useContext(ThreadReferencesContext);
   const contextOpenSubagent = useContext(ThreadSubagentOpenContext);
-  const waitingRow = useContext(ComposerWaitingRowContext);
   // Each source's answers apply in the order they were asked, so a slow poll
   // asked before a Stop cannot bring the stopped entry back.
   const asked = useRef({ unified: 0, tasks: 0, waits: 0 });
@@ -169,13 +167,6 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const totalCount =
     shownTasks.length + shownWaits.length + shownWakeups.length + shownSubagents.length;
   const shown = totalCount > 0;
-
-  // Quiet the composer's folded agents card head line while this row owns
-  // working agents, so the two never repeat each other.
-  useEffect(() => {
-    waitingRow?.setVisible(shown);
-    return () => waitingRow?.setVisible(false);
-  }, [waitingRow, shown]);
 
   const act = async (
     key: string,

@@ -1124,6 +1124,22 @@ describe("Code workspace tabs", () => {
     expect(() => decodeWorkspaceTab({ ...codeTab, canonicalPath: "/private/repo" })).toThrow();
     expect(() => decodeWorkspaceTab({ ...codeTab, mode: "chat" })).toThrow();
   });
+
+  it("decodes a standalone pull request tab without a threadId when pullRequest is given", () => {
+    const standalone = {
+      kind: "code-pr",
+      id: ids.newTab,
+      mode: "code",
+      title: "#3101",
+      pullRequest: {
+        projectId: "00000000-0000-4000-8000-000000000001",
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 3101,
+      },
+    } as const;
+    expect(decodeWorkspaceTab(standalone)).toMatchObject(standalone);
+  });
 });
 
 describe("Project workspace tabs", () => {

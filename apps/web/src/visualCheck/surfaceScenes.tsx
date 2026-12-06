@@ -1,4 +1,5 @@
 import {
+  decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestView,
   decodeFinishedReceiptId,
   decodeProjectId,
@@ -24,6 +25,8 @@ import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { CodeDiffPane } from "../code/CodeDiffPane";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
+import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
@@ -915,6 +918,155 @@ function ReviewScene() {
   );
 }
 
+const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
+  version: 1,
+  query: {
+    projectId: decodeProjectId("00000000-0000-4000-8000-000000000901"),
+    repositoryOwner: "Ogard-Labs",
+    repositoryName: "octant",
+    number: 42,
+  },
+  detail: {
+    state: "observed",
+    freshness: "fresh",
+    ambiguous: false,
+    staleSections: [],
+    number: 42,
+    url: "https://github.com/Ogard-Labs/octant/pull/42",
+    title: "Group Environment in work order and open pull requests beside the thread",
+    pullRequestState: "open",
+    baseRepository: "Ogard-Labs/octant",
+    baseBranch: "main",
+    headRepository: "Ogard-Labs/octant",
+    headBranch: "feature/environment-work-order",
+    headSha: "a".repeat(40),
+    author: "ada",
+    mergeability: "mergeable",
+    matchesDeliveryBranch: false,
+    description: [
+      "Regroups Environment into five plain sections and gives each pull request its own `#42` side-panel tab.",
+      "",
+      "| Surface | Change | Scope |",
+      "| --- | --- | --- |",
+      "| Environment | Five plain groups in work order | Code, Work, Chat |",
+      "| Side panel | Dedicated `#N` pull request tab | Local `Review` stays untouched |",
+      "| Mentions | Quiet chips with local hover cards | Zero network reads |",
+      "",
+      "> Held header facts paint on the first frame while detail refreshes in the background.",
+      "",
+      "- Parse `changedFileCount` and `commitsAhead` from the existing `git status --branch` call",
+      "- Wire one shared `PullRequestActionsMenu` across every pull request surface",
+      "- [x] Update design specifications and visual scenes",
+      "- [ ] Complete live packaged-app smoke",
+    ].join("\n"),
+    diff: "diff --git a/apps/web/src/environment/CodeThreadEnvironment.tsx b/apps/web/src/environment/CodeThreadEnvironment.tsx\n--- a/apps/web/src/environment/CodeThreadEnvironment.tsx\n+++ b/apps/web/src/environment/CodeThreadEnvironment.tsx\n@@ -1,3 +1,3 @@\n-export const legacy = true;\n+export const workOrder = true;\n",
+    diffTruncated: false,
+    commits: [
+      {
+        oid: "a".repeat(40),
+        messageHeadline: "Group Environment in work order",
+        author: "ada",
+      },
+    ],
+    files: [
+      {
+        path: "apps/web/src/environment/CodeThreadEnvironment.tsx",
+        additions: 42,
+        deletions: 18,
+      },
+      {
+        path: "apps/web/src/code/PullRequestActionsMenu.tsx",
+        additions: 112,
+        deletions: 0,
+      },
+    ],
+    checks: [
+      { name: "Typecheck", state: "success" },
+      { name: "Web tests", state: "success" },
+    ],
+    reviews: [{ author: "grace", state: "approved", body: "Looks clean." }],
+    comments: [],
+  },
+  freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-18T08:55:00.000Z" },
+  linkedThreads: [
+    {
+      threadId: SURFACE_IDS.thread,
+      title: "Group Environment in work order",
+    },
+  ],
+  generatedAt: VISUAL_NOW,
+});
+
+const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
+  activeMode: "code",
+  openInSidePanel: noop,
+  openAsTab: noop,
+  openInBrowser: noop,
+  openInSystemBrowser: noop,
+  copyLink: noop,
+  unlinkFromThread: async () => ({ status: "ok" }),
+};
+
+/**
+ * A pull request opened beside a thread in its own `#42` side-panel tab,
+ * showing the styled GFM prose (table, blockquote, inline code, task list).
+ */
+function PullRequestSidePanelScene() {
+  const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
+  if (detail.state !== "observed") return null;
+  return (
+    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
+      <ToolPane label="#42">
+        <ProjectPullRequestReviewPane
+          detail={detail}
+          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+          layout="side-panel"
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          onMerge={async () => ({
+            status: "refused",
+            reason: "not-open",
+          })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          onUnlinkFromThread={async () => ({ status: "ok" })}
+          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </ToolPane>
+    </PullRequestActionsContext.Provider>
+  );
+}
+
+/**
+ * The wide pull request page with its shared More actions menu opened,
+ * exercising the full six-item menu and wide prose layout together.
+ */
+function PullRequestMenuScene() {
+  const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
+  if (detail.state !== "observed") return null;
+  return (
+    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
+      <div className="visual-check__pane">
+        <ProjectPullRequestReviewPane
+          detail={detail}
+          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+          layout="page"
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          onMerge={async () => ({
+            status: "refused",
+            reason: "not-open",
+          })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          onUnlinkFromThread={async () => ({ status: "ok" })}
+          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </div>
+    </PullRequestActionsContext.Provider>
+  );
+}
+
 /**
  * The Browser pane's chrome over its start page. No page is open, so nothing
  * from the web is drawn; without a desktop host the pane is the headless one a
@@ -984,6 +1136,16 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   },
   { id: "files-pane", render: () => <FilesScene /> },
   { id: "review-pane", render: () => <ReviewScene />, settled: drawn(".unified-diff") },
+  {
+    id: "pull-request-side-panel",
+    render: () => <PullRequestSidePanelScene />,
+    settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-menu",
+    render: () => <PullRequestMenuScene />,
+    settled: drawn(".pr-detail__prose table"),
+  },
   {
     id: "browser-pane",
     render: () => <BrowserScene />,

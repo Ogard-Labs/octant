@@ -6,7 +6,7 @@ import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
-import { SubagentsTray } from "../agents/ComposerSubagentsTray";
+import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
 import { TurnSubagentRows, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { AgentsCenter } from "../agents/AgentsCenter";
 import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
@@ -15,6 +15,7 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
+import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
@@ -44,6 +45,7 @@ import {
   CODE_PROJECT,
   CODE_SOURCES,
   CODE_TAB,
+  CODE_THREAD_PULL_REQUESTS,
   FIRST_RUN_READINESS,
   codeProjectClient,
   localUsageHistoryFixture,
@@ -610,30 +612,52 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     // The side panel is the dock's Environment tool. The panel renders in place
     // when no dock host exists, so it is drawn on its own in a dock-width pane.
     id: "code-side-panel",
-    render: () => (
-      <Pane>
-        <div style={{ width: 320 }}>
-          <CodeThreadEnvironment
-            active
-            automationClient={threadRoutinesClient()}
-            deliveryOutcome="opened-pr"
-            environmentOpen
-            onExecute={async () => undefined}
-            onOpenRoutine={noop}
-            onOpenUsageDashboard={noop}
-            project={CODE_PROJECT}
-            projectClient={codeProjectClient()}
-            pullRequestReviewClient={pullRequestReviewClient()}
-            sourceClient={codeSourceClient()}
-            sources={CODE_SOURCES}
-            tab={CODE_TAB}
-            usageDashboardClient={threadUsageClient()}
-          >
-            {null}
-          </CodeThreadEnvironment>
-        </div>
-      </Pane>
-    ),
+    render: () => {
+      const pullRequestActions: PullRequestActions = {
+        activeMode: "code",
+        openInSidePanel: noop,
+        openAsTab: noop,
+        openInBrowser: noop,
+        openInSystemBrowser: noop,
+        copyLink: noop,
+      };
+      return (
+        <Pane>
+          <div style={{ width: 320 }}>
+            <PullRequestActionsContext.Provider value={pullRequestActions}>
+              <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+                <CodeThreadEnvironment
+                  active
+                  agentRunClient={SCENE_SUBAGENTS_CLIENT}
+                  automationClient={threadRoutinesClient()}
+                  deliveryOutcome="opened-pr"
+                  environmentOpen
+                  onExecute={async () => undefined}
+                  onOpenAgents={noop}
+                  onOpenChanges={noop}
+                  onOpenGit={noop}
+                  onOpenPullRequests={noop}
+                  onOpenRoutine={noop}
+                  onOpenThreadPullRequest={noop}
+                  onOpenUsageDashboard={noop}
+                  onCreatePullRequest={noop}
+                  project={CODE_PROJECT}
+                  projectClient={codeProjectClient()}
+                  pullRequestReviewClient={pullRequestReviewClient()}
+                  sourceClient={codeSourceClient()}
+                  sources={CODE_SOURCES}
+                  tab={CODE_TAB}
+                  threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                  usageDashboardClient={threadUsageClient()}
+                >
+                  {null}
+                </CodeThreadEnvironment>
+              </ThreadSubagentsContext>
+            </PullRequestActionsContext.Provider>
+          </div>
+        </Pane>
+      );
+    },
   },
   {
     id: "settings-appearance",
@@ -1012,12 +1036,12 @@ function QuestionnaireCardPagedScene() {
   );
 }
 
-const FOLDED_TRAY_STORAGE = { getItem: () => "false", setItem: noop };
+const SCENE_SUBAGENTS_CLIENT = {} as Parameters<typeof EnvironmentSubagents>[0]["client"];
 
 /**
  * How a thread shows its subagents: the rows under a turn, a finished child's
- * quiet result line, and the composer's folded card naming what it waits on.
- * Run times are measured against the fixed clock the page runs on, so a
+ * quiet result line, and Environment's Agents list with running and previous
+ * agents. Run times are measured against the fixed clock the page runs on, so a
  * working child's time does not change between frames.
  */
 function SubagentProgressScene() {
@@ -1029,13 +1053,13 @@ function SubagentProgressScene() {
       <ThreadSubagentsContext value={subagentsRead([SUBAGENT_RESULT_ENTRY])}>
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />
       </ThreadSubagentsContext>
-      <SubagentsTray
-        entries={SUBAGENT_TRAY_ENTRIES}
-        onOpenSubagent={noop}
-        onStop={noop}
-        onStopAll={noop}
-        storage={FOLDED_TRAY_STORAGE}
-      />
+      <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+        <EnvironmentSubagents
+          client={SCENE_SUBAGENTS_CLIENT}
+          onOpenAgents={noop}
+          threadId={String(CODE_TAB.threadId)}
+        />
+      </ThreadSubagentsContext>
     </Pane>
   );
 }

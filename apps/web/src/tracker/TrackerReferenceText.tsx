@@ -1,6 +1,11 @@
 import { Fragment, type ReactNode } from "react";
 import type { TrackerReferenceResolution } from "@octant/contracts";
 import { recognizeTrackerReferences, type TrackerReferenceSpan } from "@octant/domain";
+import {
+  renderTextWithPullRequestReferences,
+  usePullRequestCatalog,
+  usePullRequestThreadScope,
+} from "../code/PullRequestReferenceCatalog";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useTrackerReferenceResolutions } from "./TrackerReferenceContext";
 import { trackerReferenceIdentity } from "./trackerReferenceResolve";
@@ -18,7 +23,14 @@ export interface TrackerReferenceTextProps {
  */
 export function TrackerReferenceText(props: TrackerReferenceTextProps) {
   const { spans, byIdentity } = useTrackerReferenceResolutions(props.text);
-  const content = renderWithTrackerReferences(props.text, spans, byIdentity);
+  const prCatalog = usePullRequestCatalog();
+  const prThreadScope = usePullRequestThreadScope();
+  const content =
+    prCatalog === undefined
+      ? renderWithTrackerReferences(props.text, spans, byIdentity)
+      : renderTextWithPullRequestReferences(props.text, prCatalog, prThreadScope, (slice) =>
+          splitPlainTextWithTrackerReferences(slice, byIdentity),
+        );
   if (props.asParagraph === true) {
     return <p className="tracker-reference-text">{content}</p>;
   }

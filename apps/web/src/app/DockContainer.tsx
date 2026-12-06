@@ -14,7 +14,12 @@ import {
   type CodeBootstrap,
   type CodeThreadView,
 } from "@octant/contracts/code";
-import type { CodeProjectPullRequestDetailQuery, ProjectSummary } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestDetailQuery,
+  ProjectSummary,
+  ThreadBoardPullRequestIdentity,
+  ThreadBoardPullRequestSummaries,
+} from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -107,6 +112,7 @@ export interface DockContainerProps {
     | "selectDockTab"
     | "selectProjectPullRequest"
     | "selectProjectPullRequestIdentity"
+    | "unlinkThreadPullRequest"
     | "selectWorkThread"
     | "sendPullRequestLineNotes"
     | "setDockSidecarsByThread"
@@ -226,6 +232,25 @@ export interface DockContainerProps {
  * is open.
  */
 const NO_THREAD = "00000000-0000-4000-8000-000000000000";
+
+function pullRequestLinkedToThread(
+  threads: ReadonlyArray<{
+    readonly threadId: string;
+    readonly pullRequests?: ThreadBoardPullRequestSummaries;
+  }>,
+  threadId: string,
+  pullRequest: ThreadBoardPullRequestIdentity,
+): boolean {
+  const row = threads.find((candidate) => candidate.threadId === threadId);
+  if (row?.pullRequests === undefined) return false;
+  return row.pullRequests.items.some(
+    (item) =>
+      String(item.identity.projectId) === String(pullRequest.projectId) &&
+      item.identity.repositoryOwner.toLowerCase() === pullRequest.repositoryOwner.toLowerCase() &&
+      item.identity.repositoryName.toLowerCase() === pullRequest.repositoryName.toLowerCase() &&
+      item.identity.number === pullRequest.number,
+  );
+}
 
 const DockContainerBody = memo(function DockContainerBody(props: DockContainerProps) {
   const {
@@ -501,22 +526,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   }
 
   function bottomToolContent(surface: RightUtilityDockSurfaceId) {
-    if (surface === "review" && projectPullRequestReviewOpen && selectedProjectPullRequest) {
-      return (
-        <HostPullRequestReviewModule
-          key={`${String(selectedProjectPullRequest.projectId)}:${selectedProjectPullRequest.repositoryOwner}/${selectedProjectPullRequest.repositoryName}#${selectedProjectPullRequest.number}`}
-          codeClient={codeClient}
-          onMerge={actions.mergeProjectPullRequest}
-          onSendLineNotes={actions.sendPullRequestLineNotes}
-          pullRequestReviewClient={pullRequestReviewClient}
-          onOpenChat={actions.openProjectPullRequestChat}
-          onOpenLinkedThread={(thread) =>
-            actions.openLinkedProjectPullRequestThread(thread, selectedProjectPullRequest.projectId)
-          }
-          query={selectedProjectPullRequest}
-        />
-      );
-    }
     if (surface === "terminal") {
       return <TerminalSlot slot={BOTTOM_TERMINAL_SLOT}>{threadUtility(surface)}</TerminalSlot>;
     }
@@ -705,27 +714,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             : threadUtility("document")
         }
         review={
-          bottomPanelOpen &&
-          activeBottomSurface?.id === "review" ? undefined : projectPullRequestReviewOpen &&
-            selectedProjectPullRequest !== undefined ? (
-            <HostPullRequestReviewModule
-              key={`${String(selectedProjectPullRequest.projectId)}:${selectedProjectPullRequest.repositoryOwner}/${selectedProjectPullRequest.repositoryName}#${selectedProjectPullRequest.number}`}
-              codeClient={codeClient}
-              onMerge={actions.mergeProjectPullRequest}
-              onSendLineNotes={actions.sendPullRequestLineNotes}
-              pullRequestReviewClient={pullRequestReviewClient}
-              onOpenChat={actions.openProjectPullRequestChat}
-              onOpenLinkedThread={(thread) =>
-                actions.openLinkedProjectPullRequestThread(
-                  thread,
-                  selectedProjectPullRequest.projectId,
-                )
-              }
-              query={selectedProjectPullRequest}
-            />
-          ) : (
-            threadUtility("review")
-          )
+          bottomPanelOpen && activeBottomSurface?.id === "review"
+            ? undefined
+            : threadUtility("review")
         }
         delivery={
           bottomPanelOpen && activeBottomSurface?.id === "delivery"
@@ -797,26 +788,36 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           if (utilityTab.surface === "environment") {
             return threadUtility("environment", utilityTab);
           }
-          if (
-            utilityTab.surface === "review" &&
-            projectPullRequestReviewOpen &&
-            selectedProjectPullRequest !== undefined
-          ) {
+          if (utilityTab.surface === "pull-request" && utilityTab.pullRequest !== undefined) {
+            const pullRequest = utilityTab.pullRequest;
+            const linkedToActiveCodeThread =
+              dockThread?.mode === "code" &&
+              pullRequestLinkedToThread(
+                navigation.codeProjectThreads,
+                dockThread.threadId,
+                pullRequest,
+              );
             return (
               <HostPullRequestReviewModule
-                key={`${String(selectedProjectPullRequest.projectId)}:${selectedProjectPullRequest.repositoryOwner}/${selectedProjectPullRequest.repositoryName}#${selectedProjectPullRequest.number}`}
+                key={utilityTab.id}
                 codeClient={codeClient}
-                onMerge={actions.mergeProjectPullRequest}
+                layout="side-panel"
                 onSendLineNotes={actions.sendPullRequestLineNotes}
                 pullRequestReviewClient={pullRequestReviewClient}
                 onOpenChat={actions.openProjectPullRequestChat}
                 onOpenLinkedThread={(thread) =>
-                  actions.openLinkedProjectPullRequestThread(
-                    thread,
-                    selectedProjectPullRequest.projectId,
-                  )
+                  actions.openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                 }
-                query={selectedProjectPullRequest}
+                {...(linkedToActiveCodeThread && dockThread?.mode === "code"
+                  ? {
+                      onUnlinkFromThread: () =>
+                        actions.unlinkThreadPullRequest(
+                          decodeCodeThreadId(dockThread.threadId),
+                          pullRequest,
+                        ),
+                    }
+                  : {})}
+                query={pullRequest}
               />
             );
           }

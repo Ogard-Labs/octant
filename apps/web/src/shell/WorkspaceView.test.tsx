@@ -1350,7 +1350,7 @@ describe("WorkspaceView pull request a thread worked on", () => {
     );
     const renderThreadPullRequest = vi.fn(
       (input: Parameters<NonNullable<WorkspaceViewProps["renderThreadPullRequest"]>>[0]) => (
-        <button onClick={() => void input.onUnlink()} type="button">
+        <button onClick={() => void input.onUnlink?.()} type="button">
           {`Unlink #${String(input.pullRequest.number)}`}
         </button>
       ),
@@ -1489,15 +1489,7 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
   }
 
-  /** The tray belongs to the composer: inside its frame, never a thread header. */
-  function expectTrayInComposer(tray: HTMLElement) {
-    expect(tray).toBeVisible();
-    expect(tray.closest(".composer")).not.toBeNull();
-    expect(tray.closest("header")).toBeNull();
-  }
-
-  it("shows a Chat thread's working subagent in its composer and asks to open it", async () => {
-    const user = userEvent.setup();
+  it("keeps a Chat thread's composer free of a subagent tray", async () => {
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
     const thread = {
@@ -1567,14 +1559,10 @@ describe("WorkspaceView subagent tray", () => {
       />,
     );
 
-    const tray = await screen.findByRole("group", { name: "Agents" });
-    expectTrayInComposer(tray);
-    const toggle = within(tray).getByRole("button", { name: /Agents,/ });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await user.click(toggle);
-    await user.click(within(tray).getByRole("button", { name: /^collect evidence\. Working/ }));
-    expect(onOpenSubagent).toHaveBeenCalledWith("90000000-0000-4000-8000-000000000001");
-    // Chat keeps observability only; the tray never grows a way to start one.
+    await screen.findByRole("region", { name: "Workspace pane: Release plan" });
+    // Subagents live in Environment rather than a composer tray.
+    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+    expect(onOpenSubagent).not.toHaveBeenCalled();
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });
 
@@ -1689,7 +1677,7 @@ describe("WorkspaceView subagent tray", () => {
     await waitFor(() => expect(onChatTurnRevealed).toHaveBeenCalledOnce());
   });
 
-  it("shows a Work thread's working subagent in its composer", async () => {
+  it("keeps a Work thread's composer free of a subagent tray", async () => {
     const tab = {
       id: ids.tab,
       kind: "work-thread",
@@ -1720,20 +1708,20 @@ describe("WorkspaceView subagent tray", () => {
         mode="work"
       />,
     );
-    expectTrayInComposer(await screen.findByRole("group", { name: "Agents" }));
+    await screen.findByRole("region", { name: "Workspace pane: Draft brief" });
+    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
   });
 
-  it("shows a Code thread's working subagent in its composer", async () => {
+  it("shows a Code thread's working subagent in Environment rather than in its composer", async () => {
     render(
       <WorkspaceView
         {...propsFor(codeTab("code-overview", "Overview"))}
         agentRunClient={agentRunClient()}
       />,
     );
-    const tray = await screen.findByRole("group", { name: "Agents" }, { timeout: 5_000 });
-    expectTrayInComposer(tray);
-    await userEvent.click(within(tray).getByRole("button", { name: /Agents,/ }));
-    expect(tray).toHaveTextContent("collect evidence");
+    const group = await screen.findByRole("group", { name: /Running/ }, { timeout: 5_000 });
+    expect(group.closest(".composer")).toBeNull();
+    expect(await within(group).findByText("collect evidence")).toBeVisible();
   });
 });
 

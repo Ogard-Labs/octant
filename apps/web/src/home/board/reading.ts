@@ -1,3 +1,4 @@
+import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import type {
   HomeWidgetFigure,
   HomeWidgetRead,
@@ -43,6 +44,11 @@ export interface HomeBoardRow {
   readonly onOpen?: () => void;
   /** The row's own controls at its end, beside the part that opens it. */
   readonly controls?: ReactNode;
+  /** Pull request identity for the shared right-click and More menu. */
+  readonly pullRequest?: {
+    readonly identity: ThreadBoardPullRequestIdentity;
+    readonly title: string;
+  };
   /**
    * A row that draws itself in its slot. It is told when it left its read
    * while the tile held it, so it can say how it left and offer no answer.

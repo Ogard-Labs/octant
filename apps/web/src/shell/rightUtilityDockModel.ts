@@ -17,6 +17,7 @@ export type RightUtilityDockSurfaceId =
   | "agents"
   | "review"
   | "pull-requests"
+  | "pull-request"
   | "terminal"
   | "tests"
   | "ios-simulator"
@@ -153,6 +154,7 @@ export const FLEXIBLE_DOCK_SURFACES: ReadonlySet<string> = new Set([
   "browser",
   "terminal",
   "review",
+  "pull-request",
   "artifacts",
   "document",
   "files",
@@ -420,6 +422,14 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
+    id: "pull-request",
+    label: "Pull request",
+    // One pull request read beside whatever the window is showing; opened for
+    // a specific identity rather than from the generic tool launcher.
+    modes: ["chat", "work", "code"],
+    scope: "thread",
+  },
+  {
     id: "terminal",
     label: "Terminal",
     modes: ["code"],
@@ -494,15 +504,16 @@ const descriptors: Readonly<Record<RightUtilityDockSurfaceId, RightUtilityDockSu
     agents: RIGHT_UTILITY_DOCK_SURFACES[7],
     review: RIGHT_UTILITY_DOCK_SURFACES[8],
     "pull-requests": RIGHT_UTILITY_DOCK_SURFACES[9],
-    terminal: RIGHT_UTILITY_DOCK_SURFACES[10],
-    tests: RIGHT_UTILITY_DOCK_SURFACES[11],
-    "ios-simulator": RIGHT_UTILITY_DOCK_SURFACES[12],
-    "android-emulator": RIGHT_UTILITY_DOCK_SURFACES[13],
-    desktop: RIGHT_UTILITY_DOCK_SURFACES[14],
-    debug: RIGHT_UTILITY_DOCK_SURFACES[15],
-    vitals: RIGHT_UTILITY_DOCK_SURFACES[16],
-    artifacts: RIGHT_UTILITY_DOCK_SURFACES[17],
-    tasks: RIGHT_UTILITY_DOCK_SURFACES[18],
+    "pull-request": RIGHT_UTILITY_DOCK_SURFACES[10],
+    terminal: RIGHT_UTILITY_DOCK_SURFACES[11],
+    tests: RIGHT_UTILITY_DOCK_SURFACES[12],
+    "ios-simulator": RIGHT_UTILITY_DOCK_SURFACES[13],
+    "android-emulator": RIGHT_UTILITY_DOCK_SURFACES[14],
+    desktop: RIGHT_UTILITY_DOCK_SURFACES[15],
+    debug: RIGHT_UTILITY_DOCK_SURFACES[16],
+    vitals: RIGHT_UTILITY_DOCK_SURFACES[17],
+    artifacts: RIGHT_UTILITY_DOCK_SURFACES[18],
+    tasks: RIGHT_UTILITY_DOCK_SURFACES[19],
   };
 
 export function resolveRightUtilityDockSurface(
@@ -529,6 +540,7 @@ export function resolveRightUtilityDockSurface(
 
   if (
     input.activeThreadId === undefined &&
+    savedSurface !== "pull-request" &&
     !(input.projectPullRequestReviewOpen === true && savedSurface === "review")
   ) {
     return { kind: "unavailable", reason: "thread-required", surface };

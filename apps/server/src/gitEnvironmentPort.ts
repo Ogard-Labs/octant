@@ -26,6 +26,8 @@ export type GitEnvironmentResult =
       /** Absent when the counts could not be read, which is not the same as zero. */
       readonly insertions?: number;
       readonly deletions?: number;
+      readonly changedFileCount?: number;
+      readonly commitsAhead?: number;
       /**
        * The paths behind "dirty", from the same status and numstat reads.
        * Absent when either could not be parsed; host-internal, never part of
@@ -218,7 +220,15 @@ export class GitEnvironmentPort {
       const [worktrees, symbolic, status, numstat] = await Promise.all([
         run(["-C", canonicalRoot, "worktree", "list", "--porcelain"]),
         run(["-C", canonicalRoot, "symbolic-ref", "--quiet", "--short", "HEAD"]),
-        run(["-C", canonicalRoot, "status", "--porcelain=v1", "-z", "--untracked-files=normal"]),
+        run([
+          "-C",
+          canonicalRoot,
+          "status",
+          "--porcelain=v1",
+          "--branch",
+          "-z",
+          "--untracked-files=normal",
+        ]),
         // Against HEAD, so the totals are what this tree has changed and not
         // yet committed — the same thing "dirty" is claiming.
         run([
@@ -277,8 +287,9 @@ export class GitEnvironmentPort {
       // A repository with no commits has no HEAD to diff against, and a failed
       // count is reported as absent rather than as zero.
       const lineCounts = numstat.exitCode === 0 ? parseNumstat(numstat.stdout) : undefined;
+      const { body: statusBody, commitsAhead } = splitBranchStatusHeader(status.stdout);
       const changedFiles = listChangedFiles(
-        status.stdout,
+        statusBody,
         numstat.exitCode === 0 ? numstat.stdout : undefined,
       );
       return {
@@ -286,11 +297,14 @@ export class GitEnvironmentPort {
         repositoryRoot,
         worktreeRoot,
         branch,
-        changes: status.stdout.trim() ? "dirty" : "clean",
+        changes: statusBody.trim() ? "dirty" : "clean",
         ...(lineCounts === undefined
           ? {}
           : { insertions: lineCounts.insertions, deletions: lineCounts.deletions }),
-        ...(changedFiles === undefined ? {} : { changedFiles }),
+        ...(changedFiles === undefined
+          ? {}
+          : { changedFileCount: changedFiles.total, changedFiles }),
+        ...(commitsAhead === undefined ? {} : { commitsAhead }),
       };
     } catch {
       return { status: "failed" };
@@ -416,4 +430,30 @@ function changeKind(index: string, worktree: string): GitEnvironmentChangedFile[
   if (index === "A") return "added";
   if (index === "D" || worktree === "D") return "deleted";
   return "modified";
+}
+
+/**
+ * Separates the leading `## ...` branch header produced by `git status
+ * --porcelain=v1 --branch -z` from the path entries that follow, and reads
+ * `commitsAhead` when a non-gone upstream tracking branch is reported.
+ */
+function splitBranchStatusHeader(output: string): {
+  readonly body: string;
+  readonly commitsAhead?: number;
+} {
+  if (!output.startsWith("## ")) return { body: output };
+  const nul = output.indexOf("\0");
+  const header = nul === -1 ? output.slice(3) : output.slice(3, nul);
+  const body = nul === -1 ? "" : output.slice(nul + 1);
+  // Upstream tracking lines take the form `<local>...<remote>` optionally
+  // followed by ` [ahead N]`, ` [behind M]`, ` [ahead N, behind M]`, or ` [gone]`.
+  if (!header.includes("...")) return { body };
+  const bracket = header.match(/\s\[([^\]]+)\]$/);
+  if (bracket === null) return { body, commitsAhead: 0 };
+  const details = bracket[1] ?? "";
+  if (details.includes("gone")) return { body };
+  const aheadMatch = details.match(/\bahead\s+(\d+)\b/);
+  if (aheadMatch === null) return { body, commitsAhead: 0 };
+  const count = Number(aheadMatch[1]);
+  return Number.isSafeInteger(count) && count >= 0 ? { body, commitsAhead: count } : { body };
 }

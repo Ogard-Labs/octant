@@ -1832,17 +1832,23 @@ const CodeTestWorkspaceTab = Schema.Struct({
 });
 const CodeGitWorkspaceTab = codeThreadSurface("code-git");
 /**
- * A Code thread's pull request tab. Without `pullRequest` it is the thread's
- * own delivery pull request, observed from its checkout. With it, it is one
- * pull request the thread worked on, drawn with the Pull requests page's
- * reading view; the identity only names it, and every read of it still goes
- * through the host's window-authorized pull-request routes.
+ * A pull request tab in Code. Without `pullRequest` it is the thread's own
+ * delivery pull request, observed from its checkout. With `pullRequest` it is
+ * one pull request drawn with the Pull requests page's reading view — either
+ * linked to a thread (`threadId` present) or opened standalone from Home, the
+ * Pull requests list, or a thread without one (`threadId` absent). The identity
+ * only names it; every read still goes through the host's window-authorized
+ * pull-request routes.
  */
 const CodePrWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-pr"),
-  ...CodeWorkspaceTabFields,
+  id: WorkspaceTabId,
+  threadId: Schema.optional(CodeThreadId),
+  mode: Schema.Literal("code"),
+  title: NonEmptyTrimmedString,
+  hostId: Schema.optional(HostId),
   pullRequest: Schema.optional(ThreadBoardPullRequestIdentity),
-});
+}).check(Schema.makeFilter((tab) => tab.threadId !== undefined || tab.pullRequest !== undefined));
 const CodeLocalReviewWorkspaceTab = codeThreadSurface("code-local-review");
 const AppleWorkbenchWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("apple-workbench"),

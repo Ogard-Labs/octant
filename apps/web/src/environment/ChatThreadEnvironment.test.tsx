@@ -283,7 +283,7 @@ describe("the Chat thread environment summary", () => {
       </ChatThreadEnvironment>,
     );
     await screen.findByText("1 attachment");
-    expect(screen.getByText("0 Ventures", { selector: "dd" })).toBeVisible();
+    expect(screen.getByText("0 Ventures")).toBeVisible();
     expect(screen.queryByText("Sources")).not.toBeInTheDocument();
     expect(screen.queryByText("Recap")).not.toBeInTheDocument();
     first.unmount();

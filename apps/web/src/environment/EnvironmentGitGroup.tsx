@@ -57,7 +57,11 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
   // that really is somewhere else is worth a line.
   const separateWorktree = observation.worktreeRoot !== observation.repositoryRoot;
   const changesLabel =
-    observation.changes === "clean" ? "No uncommitted changes" : "Uncommitted changes";
+    observation.changes === "clean"
+      ? "No uncommitted changes"
+      : observation.changedFileCount !== undefined && observation.changedFileCount > 0
+        ? `${String(observation.changedFileCount)} ${observation.changedFileCount === 1 ? "file" : "files"}`
+        : "Uncommitted changes";
   const changesRow = (
     <EnvironmentRow
       {...(props.onOpenChanges === undefined || observation.changes === "clean"

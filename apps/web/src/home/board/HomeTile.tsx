@@ -12,6 +12,11 @@ import { OctantBadge, type OctantBadgeProps } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import {
+  PullRequestContextMenu,
+  PullRequestMoreMenu,
+  usePullRequestActions,
+} from "../../code/PullRequestActionsMenu";
+import {
   Activity,
   BellRing,
   CalendarClock,
@@ -603,20 +608,36 @@ function HomeListPiece(props: {
       onPointerLeave={() => setPointerIn(false)}
       ref={list}
     >
-      {held.map(({ row, settled }) => (
-        <li
-          className="home-tile__slot"
-          data-row-id={row.id}
-          key={row.id}
-          {...(settled ? { "data-settled": "" } : {})}
-        >
-          {row.custom === undefined ? (
+      {held.map(({ row, settled }) => {
+        const slotContent =
+          row.custom === undefined ? (
             <HomeTileRow row={row} />
           ) : (
             <div className="home-tile__custom">{row.custom(settled)}</div>
-          )}
-        </li>
-      ))}
+          );
+        const liProps = {
+          className: "home-tile__slot",
+          "data-row-id": row.id,
+          ...(settled ? { "data-settled": "" } : {}),
+        };
+        if (row.pullRequest !== undefined) {
+          return (
+            <PullRequestContextMenu
+              key={row.id}
+              pullRequest={row.pullRequest.identity}
+              render={<li {...liProps} />}
+              title={row.pullRequest.title}
+            >
+              {slotContent}
+            </PullRequestContextMenu>
+          );
+        }
+        return (
+          <li {...liProps} key={row.id}>
+            {slotContent}
+          </li>
+        );
+      })}
       <BlankSlots count={props.slots - held.length} />
     </ul>
   );
@@ -667,15 +688,31 @@ export function HomeWholeList(props: {
         <p className="oct-row-detail home-whole-list__sentence">{sentence}</p>
       ) : (
         <ul aria-label={props.name} className="home-tile__slots home-whole-list__rows">
-          {reading.rows.map((row) => (
-            <li className="home-tile__slot" data-row-id={row.id} key={row.id}>
-              {row.custom === undefined ? (
+          {reading.rows.map((row) => {
+            const slotContent =
+              row.custom === undefined ? (
                 <HomeTileRow row={row} />
               ) : (
                 <div className="home-tile__custom">{row.custom(false)}</div>
-              )}
-            </li>
-          ))}
+              );
+            if (row.pullRequest !== undefined) {
+              return (
+                <PullRequestContextMenu
+                  key={row.id}
+                  pullRequest={row.pullRequest.identity}
+                  render={<li className="home-tile__slot" data-row-id={row.id} />}
+                  title={row.pullRequest.title}
+                >
+                  {slotContent}
+                </PullRequestContextMenu>
+              );
+            }
+            return (
+              <li className="home-tile__slot" data-row-id={row.id} key={row.id}>
+                {slotContent}
+              </li>
+            );
+          })}
         </ul>
       )}
     </OctantDialog>
@@ -684,6 +721,7 @@ export function HomeWholeList(props: {
 
 function HomeTileRow(props: { readonly row: HomeBoardRow }) {
   const { row } = props;
+  const pullRequestActions = usePullRequestActions();
   const Glyph = ROW_GLYPHS[row.glyph];
   const meta = homeListMetaLine(row.meta);
   const face = (
@@ -727,6 +765,14 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
           </OctantBadge>
         )}
         {row.controls}
+        {row.pullRequest === undefined || pullRequestActions === undefined ? null : (
+          <PullRequestMoreMenu
+            pullRequest={row.pullRequest.identity}
+            title={row.pullRequest.title}
+            triggerClassName="home-tile__more"
+            triggerLabel={`More for pull request #${String(row.pullRequest.identity.number)}`}
+          />
+        )}
       </span>
     </>
   );

@@ -2100,6 +2100,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       projectName={props.thread.projectName}
       row={row}
       thread={props.thread}
+      {...(selected ? { threadInView: true } : {})}
     />
   ) : (
     <div className="activity-nav__row">
@@ -2108,6 +2109,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         actions={props.actions}
         projectName={props.thread.projectName}
         thread={props.thread}
+        {...(selected ? { threadInView: true } : {})}
       >
         {row}
       </ThreadRowInfoPopup>

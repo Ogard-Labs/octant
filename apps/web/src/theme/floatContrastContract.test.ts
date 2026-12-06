@@ -487,12 +487,6 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
       ],
       [environment, "button.environment-link:hover", environment, ".environment-row__detail"],
       [
-        environment,
-        "button.environment-card__toggle:hover",
-        environment,
-        ".environment-card__summary",
-      ],
-      [
         bootstrap,
         ".repo-bootstrap-dialog__file-row:hover",
         bootstrap,

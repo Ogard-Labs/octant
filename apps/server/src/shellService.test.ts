@@ -663,6 +663,93 @@ describe("ShellService", () => {
     });
   });
 
+  it("opens a standalone pull request tab for an active Code Project and fails closed for an archived one", () => {
+    const activeProject = projectFixture("code");
+    const archivedProject = {
+      ...projectFixture("code"),
+      id: "00000000-0000-4000-8000-000000000299" as never,
+      lifecycle: "archived" as const,
+    };
+    const base = { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const };
+    const code = base.layouts.code;
+    if (code.kind !== "pane") throw new Error("expected pane");
+    const fixture = persistenceStub({ project: activeProject });
+    const service = new ShellService({
+      persistence: {
+        ...fixture.persistence,
+        readProject: (id) =>
+          String(id) === String(activeProject.id)
+            ? activeProject
+            : String(id) === String(archivedProject.id)
+              ? archivedProject
+              : undefined,
+      },
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    service.bootstrap(ids.window);
+
+    const opened = service.execute({
+      kind: "apply-workspace-operation",
+      windowId: ids.window,
+      expectedVersion: 0,
+      operation: {
+        kind: "open-surface",
+        mode: "code",
+        paneId: code.paneId,
+        surface: {
+          kind: "code-pr",
+          id: "00000000-0000-4000-8000-000000000233" as never,
+          mode: "code",
+          title: "#3101",
+          pullRequest: {
+            projectId: activeProject.id,
+            repositoryOwner: "Ogard-Labs",
+            repositoryName: "octant",
+            number: 3101,
+          },
+        },
+      },
+    });
+    expect(opened).toMatchObject({
+      kind: "workspace-replaced",
+      workspace: {
+        contextByMode: {
+          code: {
+            projectId: activeProject.id,
+            boundRoot:
+              activeProject.type === "code" ? activeProject.binding.canonicalRoot : undefined,
+          },
+        },
+      },
+    });
+
+    expect(() =>
+      service.execute({
+        kind: "apply-workspace-operation",
+        windowId: ids.window,
+        expectedVersion: 1,
+        operation: {
+          kind: "open-surface",
+          mode: "code",
+          paneId: code.paneId,
+          surface: {
+            kind: "code-pr",
+            id: "00000000-0000-4000-8000-000000000234" as never,
+            mode: "code",
+            title: "#3102",
+            pullRequest: {
+              projectId: archivedProject.id,
+              repositoryOwner: "Ogard-Labs",
+              repositoryName: "octant",
+              number: 3102,
+            },
+          },
+        },
+      }),
+    ).toThrow(/could not be resolved to an active Project/i);
+  });
+
   it("keeps archived restored Project surfaces but presents missing or mismatched ones as welcome", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const };
     const code = base.layouts.code;

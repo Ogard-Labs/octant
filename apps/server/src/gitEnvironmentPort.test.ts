@@ -109,6 +109,7 @@ describe("GitEnvironmentPort", () => {
 
     expect(observed).toMatchObject({
       status: "ready",
+      changedFileCount: 2,
       changedFiles: {
         files: [
           { path: "NOTES.md", change: "untracked" },
@@ -117,6 +118,42 @@ describe("GitEnvironmentPort", () => {
         total: 2,
         truncated: false,
       },
+    });
+  });
+
+  it("counts commits ahead of the branch's upstream when one is configured, and leaves it absent otherwise", async () => {
+    const root = temporaryDirectory();
+    const remote = join(root, "remote.git");
+    const repository = join(root, "repository");
+    mkdirSync(remote);
+    mkdirSync(repository);
+    git(remote, "init", "--bare", "--initial-branch=main");
+    git(repository, "init", "--initial-branch=main");
+    git(repository, "config", "user.name", "Octant Test");
+    git(repository, "config", "user.email", "test@octant.local");
+    writeFileSync(join(repository, "README.md"), "one\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "initial");
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+
+    const withoutUpstream = await port.observe(realpathSync(repository));
+    expect(withoutUpstream).toMatchObject({ status: "ready" });
+    expect(
+      "commitsAhead" in withoutUpstream ? withoutUpstream.commitsAhead : undefined,
+    ).toBeUndefined();
+
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "-u", "origin", "main");
+    writeFileSync(join(repository, "README.md"), "one\ntwo\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "second");
+    writeFileSync(join(repository, "README.md"), "one\ntwo\nthree\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "third");
+
+    expect(await port.observe(realpathSync(repository))).toMatchObject({
+      status: "ready",
+      commitsAhead: 2,
     });
   });
 

@@ -31,7 +31,6 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { SideTaskProvider } from "./SideTaskCards";
 import { FinishedReceiptProvider } from "../finishedReceipts/FinishedReceiptProvider";
-import { EnvironmentCard } from "../environment/EnvironmentGroup";
 import "./follow-up-suggestions.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -822,7 +821,12 @@ export function EnvironmentSuggestedTasks() {
   return (
     <FollowUpSuggestionChips
       {...chips}
-      frame={(cards) => <EnvironmentCard caption="Suggested threads">{cards}</EnvironmentCard>}
+      frame={(cards) => (
+        <div aria-label="Suggested threads" className="environment-suggested-tasks" role="group">
+          <p className="environment-subagents__subheading">Suggested threads</p>
+          {cards}
+        </div>
+      )}
     />
   );
 }

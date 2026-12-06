@@ -173,6 +173,7 @@ interface ThreadRowInfoCardProps {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }
 
 interface LoadedThreadRowInfoCard {
@@ -217,6 +218,7 @@ export function ThreadRowInfoPopup(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }) {
   return (
     <OctantPreviewCard
@@ -232,6 +234,7 @@ export function ThreadRowInfoPopup(props: {
               : { lineageParentTitle: props.lineageParentTitle })}
             projectName={props.projectName}
             thread={props.thread}
+            {...(props.threadInView === true ? { threadInView: true } : {})}
           />
         </Suspense>
       }
@@ -825,12 +828,14 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       />
     </OctantButton>
   );
+  const threadInView = props.activeThreadId === rowId;
   const wrappedRow = (
     <ThreadRowInfoPopup
       actions={props.actions}
       {...(parentTitle === undefined ? {} : { lineageParentTitle: parentTitle })}
       projectName={projectName}
       thread={props.thread}
+      {...(threadInView ? { threadInView: true } : {})}
     >
       {row}
     </ThreadRowInfoPopup>
@@ -855,6 +860,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       projectName={projectName}
       row={row}
       thread={props.thread}
+      {...(threadInView ? { threadInView: true } : {})}
     />
   );
 });
@@ -1067,6 +1073,7 @@ export function ThreadRowContextMenu(props: {
   readonly projectName: string | undefined;
   readonly row: ReactElement;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
   readonly className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -1094,6 +1101,7 @@ export function ThreadRowContextMenu(props: {
             : { lineageParentTitle: props.lineageParentTitle })}
           projectName={props.projectName}
           thread={props.thread}
+          {...(props.threadInView === true ? { threadInView: true } : {})}
         >
           <OctantContextMenuTrigger aria-expanded={open} aria-haspopup="menu" render={props.row} />
         </ThreadRowInfoPopup>

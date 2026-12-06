@@ -525,7 +525,7 @@ function testTab() {
     mode: "code",
     threadId: ids.thread,
     title: "Tests",
-  } as Extract<WorkspaceTab, { readonly mode: "code" }>;
+  } as Extract<WorkspaceTab, { readonly kind: "code-test" }>;
 }
 
 function controller(
