@@ -48,6 +48,13 @@ export const CodeEnvironmentReady = Schema.Struct({
    */
   insertions: Schema.optional(NonNegativeInt),
   deletions: Schema.optional(NonNegativeInt),
+  /** Uncommitted paths in the working tree; absent when status could not be parsed. */
+  changedFileCount: Schema.optional(NonNegativeInt),
+  /**
+   * Commits on HEAD not yet on its configured upstream branch. Absent when the
+   * branch has no upstream or could not be counted, never invented as zero.
+   */
+  commitsAhead: Schema.optional(NonNegativeInt),
 });
 export type CodeEnvironmentReady = typeof CodeEnvironmentReady.Type;
 

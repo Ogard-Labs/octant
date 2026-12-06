@@ -104,7 +104,6 @@ import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectCon
 import { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
 
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
-import { EnvironmentFoldScope } from "../environment/environmentSections";
 import { hubAdministrationOf, ownerUnlockOf, type OctantHostBridge } from "./hostBridge";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
 import { threadMoveClientForBridge } from "../environment/threadMove/threadMoveClient";
@@ -187,7 +186,6 @@ const CoordinatorWorkerAskRows = lazy(() =>
     default: module.CoordinatorWorkerAskRows,
   })),
 );
-import { ThreadSubagentsTray } from "../agents/ComposerSubagentsTray";
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext } from "../transcript/threadAsks";
@@ -1116,14 +1114,13 @@ export function WorkspaceView(props: WorkspaceViewProps) {
           <TabActivationProvider
             {...(props.tabActivation === undefined ? {} : { registry: props.tabActivation })}
           >
-            <EnvironmentFoldScope windowKey={String(props.workspace.windowId)}>
-              <main
-                className="workspace"
-                hidden={props.hidden}
-                {...(props.welcomeGround === true && onlyStartScreens(props.layout)
-                  ? { "data-octant-start-only": "true" }
-                  : {})}
-              >
+            <main
+              className="workspace"
+              hidden={props.hidden}
+              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+                ? { "data-octant-start-only": "true" }
+                : {})}
+            >
                 {inlineNotice ? null : contextNotice}
                 <SplitWorkspace
                   key={JSON.stringify(props.workspace.contextByMode[props.mode])}
@@ -1245,7 +1242,6 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                   showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
                 />
               </main>
-            </EnvironmentFoldScope>
           </TabActivationProvider>
         </ContinuityScreenContext.Provider>
       </WorkspaceViewStateContext.Provider>
@@ -1541,29 +1537,14 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
 /**
  * What the composer of a pane that shows a Chat, Work, or Code thread keeps
  * inside it, none of which asks: a harness lead's notes for its running turn
- * and its restart notice, and the thread's subagent tray.
+ * and its restart notice. Subagents live in Environment's Running group, and
+ * waiting requests float above the composer.
  */
 function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (!offersThreadComposer(surface)) return null;
   if (!("threadId" in surface)) return null;
-  const threadId = String(surface.threadId);
-  const notes =
-    props.nativeHarnessClient === undefined || !onOwnHost(surface) ? null : <ThreadHarnessNotes />;
-  const tray =
-    props.agentRunClient === undefined ? null : (
-      <ThreadSubagentsTray
-        client={props.agentRunClient}
-        {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
-        threadId={threadId}
-      />
-    );
-  if (notes === null && tray === null) return null;
-  return (
-    <>
-      {notes}
-      {tray}
-    </>
-  );
+  if (props.nativeHarnessClient === undefined || !onOwnHost(surface)) return null;
+  return <ThreadHarnessNotes />;
 }
 
 /**

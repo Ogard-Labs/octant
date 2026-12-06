@@ -5,7 +5,6 @@ import { OctantButton } from "../ui/base/OctantButton";
 import type { ChatThreadView } from "@octant/contracts/chat";
 import type { ChatController } from "../chat/useChatController";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import { EnvironmentCard } from "./EnvironmentGroup";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import {
@@ -84,48 +83,55 @@ export function ChatThreadEnvironment(props: ChatThreadEnvironmentProps) {
         open={environmentOpen}
         mode="chat"
         summary={{ identity: projection.identity }}
-      >
-        <ChatEnvironmentFacts
-          available={projection.identity.status === "available"}
-          controller={props.controller}
-          {...(project === undefined ? {} : { project })}
-          unavailableMessage={projection.identity.detail}
-        />
-        <EnvironmentCard>
-          {props.automationClient === undefined || project === undefined ? null : (
-            <EnvironmentRoutines
-              client={props.automationClient}
-              mode="chat"
-              {...(props.onOpenRoutine === undefined ? {} : { onOpenRoutine: props.onOpenRoutine })}
-              projectId={String(project.id)}
-              threadId={String(props.tab.threadId)}
+        running={
+          <>
+            {props.agentRunClient === undefined ? null : (
+              <EnvironmentSubagents
+                client={props.agentRunClient}
+                {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+            {props.automationClient === undefined || project === undefined ? null : (
+              <EnvironmentRoutines
+                client={props.automationClient}
+                mode="chat"
+                {...(props.onOpenRoutine === undefined
+                  ? {}
+                  : { onOpenRoutine: props.onOpenRoutine })}
+                projectId={String(project.id)}
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+          </>
+        }
+        context={
+          <>
+            <ChatEnvironmentFacts
+              available={projection.identity.status === "available"}
+              controller={props.controller}
+              {...(project === undefined ? {} : { project })}
+              unavailableMessage={projection.identity.detail}
             />
-          )}
-          {props.agentRunClient === undefined ? null : (
-            <EnvironmentSubagents
-              client={props.agentRunClient}
-              {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
-              threadId={String(props.tab.threadId)}
-            />
-          )}
-          {props.usageDashboardClient === undefined &&
-          props.spendCeilingClient === undefined ? null : (
-            <ThreadUsagePanel
-              client={props.usageDashboardClient}
-              subjectType="chat-thread"
-              subjectId={String(props.tab.threadId)}
-              {...(projectId === undefined ? {} : { projectId: String(projectId) })}
-              {...(props.spendCeilingClient === undefined
-                ? {}
-                : { spendCeilingClient: props.spendCeilingClient })}
-              {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
-              {...(props.onOpenUsageDashboard === undefined
-                ? {}
-                : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
-            />
-          )}
-        </EnvironmentCard>
-      </ThreadEnvironmentPanel>
+            {props.usageDashboardClient === undefined &&
+            props.spendCeilingClient === undefined ? null : (
+              <ThreadUsagePanel
+                client={props.usageDashboardClient}
+                subjectType="chat-thread"
+                subjectId={String(props.tab.threadId)}
+                {...(projectId === undefined ? {} : { projectId: String(projectId) })}
+                {...(props.spendCeilingClient === undefined
+                  ? {}
+                  : { spendCeilingClient: props.spendCeilingClient })}
+                {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
+                {...(props.onOpenUsageDashboard === undefined
+                  ? {}
+                  : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
+              />
+            )}
+          </>
+        }
+      />
       <div className="thread-environment-wrapper__content">{props.children}</div>
     </div>
   );
@@ -194,10 +200,9 @@ function ChatEnvironmentCounts(props: {
     return counted === 0 ? undefined : countLabel(counted, singular);
   };
   const facts: ReadonlyArray<readonly [label: string, value: string | undefined]> = [
-    ["Project", props.project?.name ?? "Unfiled Chat"],
+    // Project is already the first group's row; repeating it here would say it twice.
     // Project-scoped memory is the constant case, so it stays unsaid; only the
-    // unfiled thread, where memory is unavailable, is worth a row (maintainer
-    // request 2026-11-17: quieter Environment panel).
+    // unfiled thread, where memory is unavailable, is worth a row.
     ["Memory", props.project === undefined ? "Unavailable for unfiled Chat" : undefined],
     [
       "Attachments",

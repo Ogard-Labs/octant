@@ -6,7 +6,7 @@ import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
-import { SubagentsTray } from "../agents/ComposerSubagentsTray";
+import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
 import { TurnSubagentRows, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { AgentsCenter } from "../agents/AgentsCenter";
 import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
@@ -1012,12 +1012,12 @@ function QuestionnaireCardPagedScene() {
   );
 }
 
-const FOLDED_TRAY_STORAGE = { getItem: () => "false", setItem: noop };
+const SCENE_SUBAGENTS_CLIENT = {} as Parameters<typeof EnvironmentSubagents>[0]["client"];
 
 /**
  * How a thread shows its subagents: the rows under a turn, a finished child's
- * quiet result line, and the composer's folded card naming what it waits on.
- * Run times are measured against the fixed clock the page runs on, so a
+ * quiet result line, and Environment's Agents list with running and previous
+ * agents. Run times are measured against the fixed clock the page runs on, so a
  * working child's time does not change between frames.
  */
 function SubagentProgressScene() {
@@ -1029,13 +1029,13 @@ function SubagentProgressScene() {
       <ThreadSubagentsContext value={subagentsRead([SUBAGENT_RESULT_ENTRY])}>
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />
       </ThreadSubagentsContext>
-      <SubagentsTray
-        entries={SUBAGENT_TRAY_ENTRIES}
-        onOpenSubagent={noop}
-        onStop={noop}
-        onStopAll={noop}
-        storage={FOLDED_TRAY_STORAGE}
-      />
+      <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+        <EnvironmentSubagents
+          client={SCENE_SUBAGENTS_CLIENT}
+          onOpenAgents={noop}
+          threadId={String(SUBAGENT_TRAY_ENTRIES[0]?.parentThreadId ?? "00000000-0000-4000-8000-000000000001")}
+        />
+      </ThreadSubagentsContext>
     </Pane>
   );
 }

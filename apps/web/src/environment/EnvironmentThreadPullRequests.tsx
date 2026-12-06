@@ -23,11 +23,12 @@ export interface EnvironmentThreadPullRequestsProps {
   readonly onOpen?: ((identity: ThreadBoardPullRequestIdentity) => void) | undefined;
   /** Opens the pull request's page on GitHub. Absent hides the menu entry. */
   readonly onOpenOnGithub?: ((identity: ThreadBoardPullRequestIdentity) => void) | undefined;
-  /**
-   * Opens an address outside Octant: a pull request's checks or conflicts on
+  /** Opens an address outside Octant: a pull request's checks or conflicts on
    * GitHub, for the row's Fix and Resolve. Absent, those rows offer no step.
    */
   readonly onOpenExternal?: ((url: string) => void) | undefined;
+  /** Omits the inner "Pull requests" caption when rendered inside the Pull requests group. */
+  readonly hideCaption?: boolean | undefined;
 }
 
 /**
@@ -161,12 +162,44 @@ function rowName(summary: Summary): string {
  * the number and words, then the line counts in the two inks the changes row
  * uses.
  */
+function reviewWord(summary: Summary): string | undefined {
+  if (summary.state !== "open" && summary.state !== "draft") return undefined;
+  switch (summary.review) {
+    case "approved":
+      return "Approved";
+    case "changes-requested":
+      return "Changes requested";
+    case "pending":
+      return "Review pending";
+    case "none":
+      return "No review";
+    default:
+      return undefined;
+  }
+}
+
 function RowMeta(props: { readonly summary: Summary }) {
   const summary = props.summary;
+  const checks = checksWord(summary);
+  const counts = checkCountWords(summary);
+  const checksLabel =
+    counts !== undefined
+      ? `${counts.short} checks`
+      : checks === "passing"
+        ? "Checks passed"
+        : checks === "failing"
+          ? "Checks failing"
+          : checks === "pending"
+            ? "Checks running"
+            : undefined;
+  const stackParent =
+    summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`;
   const words = [
-    `#${String(summary.identity.number)}`,
-    stateWord(summary),
+    summary.state === "open" && checksLabel !== undefined ? mergingWord(summary) : stateWord(summary),
+    checksLabel,
+    reviewWord(summary),
     summary.readyToMerge ? "Ready to merge" : undefined,
+    stackParent,
     staleWord(summary),
   ]
     .filter((part): part is string => part !== undefined)
@@ -174,7 +207,13 @@ function RowMeta(props: { readonly summary: Summary }) {
   const lines = lineCounts(summary);
   return (
     <span className="environment-thread-pr__meta">
-      <span className="environment-thread-pr__repository">{summary.identity.repositoryName}</span>{" "}
+      {checks === undefined ? null : (
+        <span
+          aria-hidden="true"
+          className="environment-thread-pr__meta-dot"
+          data-checks={checks}
+        />
+      )}
       <span className="environment-thread-pr__words">{words}</span>
       {lines === undefined ? null : (
         <>
@@ -218,10 +257,16 @@ export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullReques
   const shown =
     folds && !showingAll ? summaries.items.slice(0, FOLDED_PULL_REQUESTS) : summaries.items;
   return (
-    <div aria-labelledby={captionId} className="environment-thread-prs" role="group">
-      <p className="environment-card__caption" id={captionId}>
-        Pull requests
-      </p>
+    <div
+      aria-labelledby={props.hideCaption === true ? undefined : captionId}
+      className="environment-thread-prs"
+      role={props.hideCaption === true ? undefined : "group"}
+    >
+      {props.hideCaption === true ? null : (
+        <p className="environment-card__caption" id={captionId}>
+          Pull requests
+        </p>
+      )}
       <ul className="environment-thread-prs__list">
         {shown.map((summary, index) => (
           <ThreadPullRequestRow
@@ -290,7 +335,10 @@ function ThreadPullRequestRow(props: {
         <Icon size={16} />
       </span>
       <span className="environment-thread-pr__text">
-        <span className="environment-thread-pr__title">{summary.title}</span>
+        <span className="environment-thread-pr__title-line">
+          <span className="environment-thread-pr__number">{`#${number}`}</span>
+          <span className="environment-thread-pr__title">{summary.title}</span>
+        </span>
         <RowMeta summary={summary} />
       </span>
       {/* A row that can show checks (open or draft) keeps one width at its end,
@@ -325,6 +373,7 @@ function ThreadPullRequestRow(props: {
   return (
     <li
       className="environment-thread-pr"
+      data-stack-child={summary.stack?.parent === undefined ? undefined : "true"}
       data-stacked={summary.stack === undefined ? undefined : "true"}
       data-stack-join={props.stackJoin}
       data-step={
