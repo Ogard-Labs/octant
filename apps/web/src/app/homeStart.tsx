@@ -4,6 +4,8 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import {
@@ -11,6 +13,8 @@ import {
   type CodeBoardCard,
   type CodeBoardQuery,
   type CodeBoardView,
+  type ProjectId,
+  type ProjectSummary,
   type RunningService,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -22,11 +26,13 @@ import { localHostDisplayName, type createLocalServerClient } from "@octant/clie
 import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import type { ContinueCards } from "../code/useContinueCards";
+import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import type {
   HomeBoardSources,
   HomeReadAvailability,
   IssuesReadSource,
   OtherComputerAsk,
+  PinnedCodeThreadEntry,
   WorkingThreadsReadSource,
 } from "../home/board/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
@@ -43,6 +49,7 @@ import {
   type PullRequestCardCapability,
   type PullRequestCardRow,
 } from "../home/pullRequests";
+import { normalizeRepositoryKey, type RepositoryCatalogueCapability } from "../home/repositories";
 import type {
   RemoteForwardOutcome,
   RemoteOpenMode,
@@ -69,8 +76,11 @@ export interface HomeStartInput {
     | "aimDraftAtThisComputer"
     | "closeWorkspaceReaders"
     | "openAutomationCenter"
+    | "openCodeSurface"
     | "openDraftThread"
     | "openInbox"
+    | "openProject"
+    | "openProjectCreate"
     | "openRunningService"
     | "openSettings"
     | "openSidebarList"
@@ -92,6 +102,10 @@ export interface HomeStartInput {
     | "updateSettings"
   >;
   readonly activeMode: OctantMode;
+  /** The active Project id, when one is open; scopes Routines due today when set. */
+  readonly activeProjectId?: ProjectId | undefined;
+  /** Every Project name by id across all modes, for Pinned threads and Routines due today. */
+  readonly allProjectNames?: ReadonlyMap<string, string> | undefined;
   /** Off when the Board plugin is switched off: Running cards lead to Activity instead. */
   readonly threadBoardAvailable: boolean;
   readonly activePaneId: PaneId | undefined;
@@ -100,11 +114,23 @@ export interface HomeStartInput {
   readonly chatClient: ChatClient;
   readonly codeCheckouts: ReadonlyArray<CodeCheckoutIdentity>;
   readonly codeClient: CodeClient;
+  /** Active Code threads held in window memory across all modes, for Pinned threads. */
+  readonly codeNavigation?: ReadonlyArray<CodeThreadNavigationItem> | undefined;
+  /** Active Code Projects on this computer, for excluding already-cloned repositories. */
+  readonly codeProjects?:
+    | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
+    | undefined;
   readonly codeThreads: ReadonlyArray<CodeThread>;
   /** The sum of every mode's navigation revision: when a turn starts or ends. */
   readonly feedRevision: number;
+  /** GitHub catalogue client while GitHub is effective, for Your repositories. */
+  readonly githubClient?: GithubClient | undefined;
+  /** Optional managed-clone client for excluding already-completed clones. */
+  readonly githubCloneClient?: GithubCloneClient | undefined;
   /** Not known until GitHub has answered whether its pull requests can be read. */
   readonly githubPullRequestCapability: PullRequestCardCapability | undefined;
+  /** Not known until GitHub has answered whether repositories can be listed. */
+  readonly githubRepositoryCatalogueCapability?: RepositoryCatalogueCapability | undefined;
   /** Whether the person has the bundled GitHub plugin switched on. */
   readonly githubPluginEffective: boolean;
   /**
@@ -217,6 +243,30 @@ function pullRequestAvailability(input: {
   })
     ? { status: "available" }
     : { status: "unavailable", sentence: "Sign in to GitHub to see pull requests." };
+}
+
+/** Whether GitHub repositories can be listed here; not known yet is loading. */
+function repositoryAvailability(input: {
+  readonly pluginEffective: boolean;
+  readonly capability: RepositoryCatalogueCapability | undefined;
+  readonly client: GithubClient | undefined;
+}): HomeReadAvailability {
+  if (!input.pluginEffective) return { status: "unavailable", sentence: "GitHub is off." };
+  if (input.capability === undefined) return { status: "loading" };
+  if (!input.capability.readable) {
+    return {
+      status: "unavailable",
+      sentence:
+        input.capability.unavailableSentence ?? "Sign in to GitHub to see your repositories.",
+    };
+  }
+  if (input.client === undefined) {
+    return {
+      status: "unavailable",
+      sentence: "GitHub repositories are unavailable on this computer.",
+    };
+  }
+  return { status: "available" };
 }
 
 /**
@@ -353,6 +403,71 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     pluginEffective: githubPluginEffective,
     capability: githubPullRequestCapability,
   });
+  const repositoriesAvailability = repositoryAvailability({
+    pluginEffective: githubPluginEffective,
+    capability: input.githubRepositoryCatalogueCapability,
+    client: input.githubClient,
+  });
+  const localRepositoryKeys = new Set<string>();
+  for (const project of input.codeProjects ?? []) {
+    if (project.lifecycle !== "active" || project.connectedRepository === undefined) continue;
+    localRepositoryKeys.add(
+      normalizeRepositoryKey({
+        host: project.connectedRepository.host,
+        owner: project.connectedRepository.owner,
+        name: project.connectedRepository.repository,
+      }),
+    );
+  }
+  const readBranchesToPush =
+    workingNowHost === undefined ? codeClient.readBranchesToPush : undefined;
+  const branchesToPushAvailability: HomeReadAvailability =
+    workingNowHost !== undefined
+      ? {
+          status: "unavailable",
+          sentence: "Branches with work to push are only checked on this computer.",
+        }
+      : readBranchesToPush === undefined
+        ? {
+            status: "unavailable",
+            sentence: "This computer cannot check local branches.",
+          }
+        : { status: "available" };
+  const checkoutBranchById = new Map<string, string>();
+  for (const checkout of codeCheckouts) {
+    if ("head" in checkout && checkout.head.kind === "branch") {
+      checkoutBranchById.set(String(checkout.id), String(checkout.head.name));
+    }
+  }
+  const threadBranchById = new Map<string, string>();
+  for (const thread of codeThreads) {
+    if (thread.checkoutId === undefined) continue;
+    const branch = checkoutBranchById.get(String(thread.checkoutId));
+    if (branch !== undefined) threadBranchById.set(String(thread.id), branch);
+  }
+  const pinnedCodeThreads: ReadonlyArray<PinnedCodeThreadEntry> = (input.codeNavigation ?? []).map(
+    (entry) => {
+      const branch = entry.checkoutChip?.label ?? threadBranchById.get(String(entry.threadId));
+      return {
+        threadId: String(entry.threadId),
+        title: entry.title,
+        projectId: String(entry.projectId),
+        ...(entry.pinned === undefined ? {} : { pinned: entry.pinned }),
+        lifecycle: entry.lifecycle,
+        ...(entry.projectConversation === undefined
+          ? {}
+          : { projectConversation: entry.projectConversation }),
+        ...(entry.executing === undefined ? {} : { executing: entry.executing }),
+        ...(entry.awaitingInput === undefined ? {} : { awaitingInput: entry.awaitingInput }),
+        ...(entry.awaitingKind === undefined ? {} : { awaitingKind: entry.awaitingKind }),
+        ...(entry.completedAt === undefined ? {} : { completedAt: entry.completedAt }),
+        ...(entry.markedDone === undefined ? {} : { markedDone: entry.markedDone }),
+        ...(branch === undefined ? {} : { branch }),
+        ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
+      };
+    },
+  );
+  const allProjectNames = input.allProjectNames ?? workingNowProjectNames;
   const viewerLogin = githubPullRequestCapability?.login ?? "";
   const openPullRequests = () => {
     actions.closeWorkspaceReaders();
@@ -361,6 +476,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
   const readHomeActivity = codeClient.readHomeActivity;
   return {
     mode: activeMode,
+    ...(input.activeProjectId === undefined ? {} : { activeProjectId: input.activeProjectId }),
     now,
     needsYou:
       pendingRequestClient === undefined
@@ -463,6 +579,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
         ? undefined
         : {
             client: input.routineClient,
+            projectNames: allProjectNames,
             onOpen: (automationId) => {
               actions.closeWorkspaceReaders();
               input.onOpenRoutine?.(automationId);
@@ -475,6 +592,48 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     handovers: {
       client: input.threadMoveClient,
       onOpenThread: (threadId) => openThread("code", threadId),
+    },
+    repositories: {
+      availability: repositoriesAvailability,
+      client: githubPluginEffective ? input.githubClient : undefined,
+      ...(input.githubCloneClient === undefined ? {} : { cloneClient: input.githubCloneClient }),
+      localRepositoryKeys,
+      onClone: (repository) => {
+        actions.openProjectCreate("code", {
+          source: "github",
+          bulk: true,
+          initialRepository: repository,
+        });
+      },
+      ...(githubPluginEffective
+        ? {
+            onOpenAll: () => {
+              actions.openProjectCreate("code", { source: "github", bulk: true });
+            },
+          }
+        : {}),
+    },
+    branchesToPush: {
+      availability: branchesToPushAvailability,
+      read: readBranchesToPush,
+      onPush: (branch) => {
+        actions.closeWorkspaceReaders();
+        if (branch.threadId !== undefined) {
+          void actions.openCodeSurface({
+            kind: "code-git",
+            threadId: branch.threadId,
+            title: "Git",
+          });
+          return;
+        }
+        void actions.openProject(branch.projectId, "code", branch.projectName);
+      },
+    },
+    pinnedThreads: {
+      threads: pinnedCodeThreads,
+      projectNames: allProjectNames,
+      onOpenThread: (threadId) => openThread("code", threadId),
+      onOpenList: actions.closeWorkspaceReaders,
     },
     failingChecks: {
       availability: pullRequests,

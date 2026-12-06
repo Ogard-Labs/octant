@@ -756,3 +756,83 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
     }
   });
 });
+
+describe("GitHubRepositoryOnboardingFlow with a pre-selected initial repository", () => {
+  const preselected = {
+    nodeId: "R_node1",
+    owner: "octant",
+    name: "repo-1",
+    visibility: "private" as const,
+    defaultBranch: "development",
+    viewerPermission: "admin" as const,
+    capabilities: [],
+  };
+
+  it("opens directly on the destination step for the pre-selected repository and returns to the picker on Back", async () => {
+    const onBulkActiveChange = vi.fn();
+    const chooseDestination = vi.fn(async () => ({
+      receiptId: RECEIPT_ID,
+      displayName: "Repos",
+    }));
+    renderOnboarding({
+      chooseDestination,
+      initialMode: "bulk",
+      initialRepository: preselected,
+      onBulkActiveChange,
+    });
+
+    expect(screen.getByText("Where should it be cloned?")).toBeInTheDocument();
+    expect(screen.getByText(/octant\/repo-1 will be cloned/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Folder name")).toHaveValue("repo-1");
+    expect(onBulkActiveChange).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("octant/repo-1")).toBeInTheDocument();
+    expect(onBulkActiveChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("opens directly on the confirm step when no destination chooser is supplied and returns to the picker on Back", async () => {
+    const commands: GithubCloneCommand[] = [];
+    const execute = vi.fn(async (command: GithubCloneCommand) => {
+      commands.push(command);
+      if (command.kind === "request-clone") {
+        return {
+          kind: "operation" as const,
+          operation: operation({ requestId: command.requestId }),
+        };
+      }
+      if (command.kind === "cancel-clone") {
+        return {
+          kind: "operation" as const,
+          operation: operation({ requestId: command.requestId, state: "cancelled" }),
+        };
+      }
+      return {
+        kind: "refused" as const,
+        reason: "invalid" as const,
+      };
+    });
+    renderOnboarding({
+      cloneClient: makeCloneClient({ execute }),
+      initialRepository: preselected,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Confirm managed clone" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("octant/repo-1")).toBeInTheDocument();
+    expect(commands[0]).toMatchObject({
+      kind: "request-clone",
+      nodeId: "R_node1",
+      expectedOwner: "octant",
+      expectedName: "repo-1",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Choose a GitHub repository")).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /octant\/repo-1/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(commands.some((command) => command.kind === "cancel-clone")).toBe(true);
+    });
+  });
+});

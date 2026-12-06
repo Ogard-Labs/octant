@@ -354,8 +354,10 @@ never slides under the pointer that pressed the last one.
 
 ### Reads
 
-Home only reads. It adds no authority, no write path and no server read, event
-or polling cadence of its own (maintainer decision, 2026-12-03). Each widget
+Home only reads. It adds no authority, no write path and no event or polling
+cadence of its own (maintainer decision, 2026-12-03), and adds only one
+bounded, local-only host Git read with zero network calls for **Branches with
+work to push** (maintainer decision, 2026-12-06). Each widget
 names one read from a closed list Octant owns. Each distinct read is made once
 when the page opens and once per **Refresh Home**, however many tiles show it,
 and keeps its last answer on screen while it reads again. A read keeps the
@@ -368,28 +370,32 @@ its widgets and their reads load with the page and run only while it is open.
 
 ### Octant's widgets
 
-Octant offers fourteen widgets: the eight of the default board, then six in the
+Octant offers eighteen widgets: the eight of the default board, then ten in the
 gallery. A widget's sizes follow from what its rows need. A Small tile is about
 258px wide at four columns: no room beside a row's title for two answer
-buttons, a review chip, a failing check's two actions or a computer's meters,
-nor for 24 bars or the activity figures.
+buttons, a review chip, a failing check's two actions, a Clone or Push button
+or a computer's meters, nor for 24 bars or the activity figures.
 
-| Widget             | Sizes              | See all                       |
-| ------------------ | ------------------ | ----------------------------- |
-| Needs you          | Wide, Large        | Inbox                         |
-| Working now        | Small, Wide, Large | Running                       |
-| Usage              | Small, Wide        | Settings › Usage              |
-| Your pull requests | Wide, Large        | Pull requests                 |
-| Today              | Wide, Large        | Settings › Usage              |
-| Recent work        | Small, Wide, Large | The workspace and its sidebar |
-| New issues         | Small, Wide, Large | Issues                        |
-| This week          | Wide, Large        | None                          |
-| Handovers          | Small, Wide, Large | Every handover, over Home     |
-| Local servers      | Small, Wide, Large | None                          |
-| Computers          | Wide, Large        | Running                       |
-| Automations        | Small, Wide, Large | Automations                   |
-| Open issues        | Small, Wide, Large | Issues                        |
-| CI failures        | Wide, Large        | Pull requests                 |
+| Widget                     | Sizes              | See all                       |
+| -------------------------- | ------------------ | ----------------------------- |
+| Needs you                  | Wide, Large        | Inbox                         |
+| Working now                | Small, Wide, Large | Running                       |
+| Usage                      | Small, Wide        | Settings › Usage              |
+| Your pull requests         | Wide, Large        | Pull requests                 |
+| Today                      | Wide, Large        | Settings › Usage              |
+| Recent work                | Small, Wide, Large | The workspace and its sidebar |
+| New issues                 | Small, Wide, Large | Issues                        |
+| This week                  | Wide, Large        | None                          |
+| Handovers                  | Small, Wide, Large | Every handover, over Home     |
+| Local servers              | Small, Wide, Large | None                          |
+| Computers                  | Wide, Large        | Running                       |
+| Automations                | Small, Wide, Large | Automations                   |
+| Open issues                | Small, Wide, Large | Issues                        |
+| CI failures                | Wide, Large        | Pull requests                 |
+| Your repositories          | Wide, Large        | Clone repositories            |
+| Branches with work to push | Wide, Large        | Every branch, over Home       |
+| Routines due today         | Small, Wide, Large | Automations                   |
+| Pinned threads             | Small, Wide, Large | The workspace and its sidebar |
 
 #### Needs you
 
@@ -742,6 +748,61 @@ switching the draft's Project, or starting a new draft lets go of that branch.
 With nothing failing the tile says "No failing checks on your pull requests.";
 it shares the pull requests' gate and their one read of the snapshot.
 
+#### Your repositories
+
+**Your repositories** lists the GitHub repositories the person's connected
+accounts can reach that are not yet on this computer, newest activity first
+(by `pushedAt` from the existing repository-catalogue listing, merging across
+multiple connected profiles and falling back to upstream order when absent;
+zero new GitHub API calls or scopes). Repositories whose `host/owner/name`
+(case-insensitive) already matches an active Code Project's connected
+repository or a completed managed clone operation are left out. Each row shows
+`owner/name`, visibility (and enterprise host when not `github.com`), last
+activity age and **Clone**. Pressing **Clone** opens Octant's existing GitHub
+clone dialog directly on the destination or confirmation step for that
+repository (with **Back** returning to the picker); the widget starts no clone
+itself. **See all** opens the bulk Clone repositories dialog. When GitHub is
+off, token storage is insecure or the repository catalogue is unavailable, the
+tile says so in one sentence; when every reachable repository is already local,
+it says "All of your repositories are already on this computer."
+
+#### Branches with work to push
+
+**Branches with work to push** runs one bounded, local-only host Git read with
+zero network calls (`GET /api/code/branches-to-push`, local window only) over
+this computer's authorized active Code Projects' main checkouts and active Code
+threads' available checkouts, counting `@{upstream}..HEAD` inside confined
+local Git. Only named branches with a remote tracking upstream and at least one
+commit ahead are returned. Each row shows the branch name, commits ahead (for
+example, "2 commits ahead"), the Project name (and thread title when an active
+Code thread owns that checkout) and **Push**. Pressing **Push** closes Home and
+opens that thread's existing `code-git` Commit/push pane when a thread owns the
+checkout, or opens the Project when none does; Home never pushes on its own.
+**See all** opens every unpushed branch in a dialog over Home. On a remote
+window or a host that refuses or lacks the read, the tile says so in one
+sentence; a failed read says "Octant could not check local branches." and is
+never drawn as empty.
+
+#### Routines due today
+
+**Routines due today** shares the board's existing `automations` fetch with
+**Automations** and **CI failures** (zero new requests or timers). It lists
+enabled routines whose `nextDueAt` falls on today's local calendar day,
+ordered ascending by next run time, showing the local clock time and last run
+outcome. When a Project is active in the window, the list narrows to that
+Project; with no active Project, it lists routines due today across all
+Projects and names each Project alongside the time. A row opens that routine;
+**See all** opens Automations.
+
+#### Pinned threads
+
+**Pinned threads** reads the active Code threads the person pinned directly
+from window memory (excluding archived threads and Project conversations), so
+Home shows the same pinned threads in Chat, Work and Code without reading from
+mode-filtered lists. Each row shows the thread's live state glyph, title,
+Project, branch and last activity age; one press closes Home and opens the
+thread. **See all** returns to the workspace and its sidebar.
+
 ### Customize Home
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag
@@ -777,7 +838,7 @@ The gallery floats where Environment does, at its width and corner, as the
 same float: a head that names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
-**Octant**, Octant's fourteen widgets, and **From plugins**, the widgets
+**Octant**, Octant's eighteen widgets, and **From plugins**, the widgets
 enabled plugins offer, each row its glyph, its name, the plugin's name, and
 **Add** or "On Home" when it is placed already. Search matches a widget's name
 or its plugin's name; with no match it says "No widget matches “{text}”." Until
@@ -1149,9 +1210,12 @@ Models.
   cases in `apps/web/src/App.test.tsx`.
 - Home's page, arranging and the gallery: `apps/web/src/home/HomePage.test.tsx`;
   the board and its tiles: `apps/web/src/home/board/HomeBoard.test.tsx`; each
-  read: the suites in `apps/web/src/home/board/reads/`.
+  read: the suites in `apps/web/src/home/board/reads/`; local unpushed-branch
+  observation and routes: `apps/server/src/code/codeBranchesToPushService.test.ts`
+  and `apps/server/src/codeRoutes.test.ts`.
 - The board's placements and geometry: `packages/domain/src/homeBoardPolicy.test.ts`;
   widget declarations: `packages/plugin-host/src/homeWidgetContributions.test.ts`.
 - Visual scenes of the real components: `new-thread`, `home-page`,
-  `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`
-  and `home-cards`, in light and dark at 1280px and, where narrow, 760px.
+  `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`,
+  `home-cards` and `home-more-widgets`, in light and dark at 1280px and, where
+  narrow, 760px.

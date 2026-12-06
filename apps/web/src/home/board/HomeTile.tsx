@@ -20,7 +20,9 @@ import {
   CircleDot,
   CircleX,
   Clock,
+  FolderGit2,
   Gauge,
+  GitBranch,
   GitBranchPlus,
   GitPullRequest,
   GitPullRequestDraft,
@@ -28,6 +30,7 @@ import {
   List,
   MessageSquare,
   Monitor,
+  Pin,
   Server,
   type IconComponent,
 } from "../../ui/icons";
@@ -64,6 +67,9 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
   handover: GitBranchPlus,
   "check-failed": CircleX,
   list: List,
+  repository: FolderGit2,
+  branch: GitBranch,
+  pin: Pin,
 };
 
 const ROW_GLYPHS: { readonly [Glyph in HomeBoardRowGlyph]: IconComponent } = {
@@ -78,6 +84,9 @@ const ROW_GLYPHS: { readonly [Glyph in HomeBoardRowGlyph]: IconComponent } = {
   automation: CalendarClock,
   handover: GitBranchPlus,
   "check-failed": CircleX,
+  repository: FolderGit2,
+  branch: GitBranch,
+  pin: Pin,
 };
 
 /**

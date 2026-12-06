@@ -129,6 +129,7 @@ import {
   encodeActivityQuery,
   type ActivityQuery,
 } from "@octant/contracts/code-home-activity";
+import { CodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
 import { bindFetchPort } from "./bindFetchPort";
 import {
   sendWithOwnerUnlock,
@@ -286,6 +287,12 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * through the view itself, and a client composite without it renders none.
    */
   readHomeActivity?(query: ActivityQuery): Promise<ActivityView>;
+  /**
+   * Bounded, local-only host Git read of active Code Projects' and active Code
+   * threads' tracked branches ahead of upstream. Optional so older hosts and
+   * non-local client composites can report unavailability honestly.
+   */
+  readBranchesToPush?(signal?: AbortSignal): Promise<CodeBranchesToPushView>;
   readFollowUp(threadId: CodeThreadId): Promise<CodeThreadFollowUpView>;
   executeFollowUp(command: CodeFollowUpCommand): Promise<CodeThreadFollowUpUpdated>;
   /**
@@ -924,6 +931,14 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           body: JSON.stringify(encodeActivityQuery(validated)),
         },
         decodeHostAnswer(ActivityView),
+      );
+    },
+    readBranchesToPush(signal) {
+      return request(
+        fetch,
+        new URL("/api/code/branches-to-push", options.baseUrl).toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(CodeBranchesToPushView),
       );
     },
     readFollowUp(threadId) {

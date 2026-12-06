@@ -3381,9 +3381,9 @@ Home is a page of its own, a board of widgets the person arranges, the same in C
 
 - A tile's box follows from its size (Small, Wide, Large) and the board's width alone, so it is the same while loading, empty and full; nothing is added or removed while the page is open but by the person.
 - No frosted or glass cards: tiles are flat on the veil. Every state is drawn in place, and failed is never drawn as empty.
-- A widget names one read from a closed list Octant owns; Home adds no authority, write path, read or polling cadence. Answers, Stop, Continue and Start a fix use the existing commands; a row that starts work only opens New thread.
+- A widget names one read from a closed list Octant owns; Home adds no authority, write path or polling cadence, and adds only one bounded, local-only host Git read (`GET /api/code/branches-to-push`, zero network calls, local window only) for **Branches with work to push** (maintainer decision, 2026-12-06). Answers, Stop, Continue, Clone, Push and Start a fix use existing commands and surfaces; a row that starts work only opens New thread.
 - A window that puts back no thread opens Home when the host has threads, New thread when it has none (maintainer decision, 2026-12-04).
-- Customize arranges in place; the gallery offers Octant's widgets and enabled plugins' data-only `home-widget` components. The board is `homeCards.board`.
+- Customize arranges in place; the gallery offers Octant's eighteen widgets (including **Your repositories**, **Branches with work to push**, **Routines due today** and **Pinned threads**, leaving the default board unchanged; maintainer decisions, 2026-12-05 and 2026-12-06) and enabled plugins' data-only `home-widget` components. The board is `homeCards.board`.
 - This week counts from journaled facts or the GitHub account's bounded history and names its source.
 
 Not built yet:

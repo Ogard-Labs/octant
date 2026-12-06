@@ -1,5 +1,7 @@
 import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
+import { CodeBranchesToPushService } from "../code/codeBranchesToPushService";
+import { projectConversationId } from "../code/projectConversationBinding";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { terminalShellFor } from "../code/terminalShell";
 import {
@@ -180,7 +182,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
   > &
-  Pick<WorkspaceWiring, "projectRootPort" | "projectService"> &
+  Pick<WorkspaceWiring, "gitObservationPort" | "projectRootPort" | "projectService"> &
   Pick<
     CodeWiring,
     | "canAccessCodeProject"
@@ -248,6 +250,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     extensionLifecycleService,
     extensionPackageStore,
     externalContentIngestionStore,
+    gitObservationPort,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
     onWindowRevoked,
@@ -1159,6 +1162,40 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       now: Date.now,
       clock: () => new Date().toISOString() as UtcTimestamp,
     });
+    const codeBranchesToPush = new CodeBranchesToPushService({
+      listProjects: async (windowId) =>
+        (await projectService.bootstrap(windowId)).active.map((project) => {
+          if (project.type !== "code") {
+            return {
+              id: project.id,
+              name: project.name,
+              type: project.type,
+              lifecycle: project.lifecycle,
+            };
+          }
+          const full = persistence.readProject(project.id);
+          const bindingRevisionId =
+            full?.type === "code" ? full.bindingHistory.at(-1)?.revisionId : undefined;
+          return {
+            id: project.id,
+            name: project.name,
+            type: project.type,
+            lifecycle: project.lifecycle,
+            binding: project.binding,
+            ...(bindingRevisionId === undefined ? {} : { bindingRevisionId }),
+          };
+        }),
+      canAccessProject: async (windowId, projectId) => canAccessCodeProject(windowId, projectId),
+      listThreads: () => persistence.readCodeThreads(),
+      isProjectConversation: (projectId, threadId) =>
+        String(projectConversationId(persistence.journal, projectId)) === String(threadId),
+      readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
+      resolveCheckoutRoot: async (windowId, thread, checkout, signal) =>
+        (await roots.resolve(windowId, thread, checkout, codeWorkingDirectoryProbePath, signal))
+          ?.rootPath,
+      observeBranchAhead: (root, signal) => gitObservationPort.observeBranchAhead(root, signal),
+      clock: () => decodeUtcTimestamp(new Date().toISOString()),
+    });
     const resolveSubmoduleCheckout = async (
       windowId: WindowId,
       threadId: CodeThreadId,
@@ -1203,6 +1240,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
       notePersonSentTurn: (operationId) => deps.personSentTurns.note("code", operationId),
       homeActivity: codeHomeActivity,
+      branchesToPush: codeBranchesToPush,
       checkoutSubmodules: {
         list: async (windowId, threadId, checkoutId, signal) => {
           const resolved = await resolveSubmoduleCheckout(windowId, threadId, checkoutId, signal);
