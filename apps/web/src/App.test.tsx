@@ -9849,16 +9849,24 @@ describe("App", () => {
     );
 
     // A start screen has no tools of its own (maintainer request,
-    // 2026-11-18): no side panel, no toggle for it or Environment in the
-    // pane's header and no uncommitted-changes count, with a Project chosen
-    // as well.
+    // 2026-11-18): no side panel, no toggle for it in the pane's header and
+    // no uncommitted-changes count, with a Project chosen as well. A draft's
+    // header holds its Environment alone (maintainer decision, 2026-12-05).
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Uncommitted changes/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project terminal" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project browser" })).toBeNull();
     const draftPane = screen.getByRole("region", { name: "Workspace pane: New Code thread" });
-    expect(draftPane.querySelector(".workspace-pane__header-tools")).toBeNull();
-    expect(within(draftPane).queryByRole("button", { name: /side panel/ })).toBeNull();
+    const draftTools = await waitFor(() => {
+      const found = draftPane.querySelector<HTMLElement>(".workspace-pane__header-tools");
+      if (found === null) throw new Error("The draft's header has no Environment");
+      within(found).getByRole("button", { name: "Environment" });
+      return found;
+    });
+    expect(within(draftTools).getAllByRole("button")).toEqual([
+      within(draftTools).getByRole("button", { name: "Environment" }),
+    ]);
+    expect(within(draftPane).queryByRole("button", { name: /(side|bottom) panel/ })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Start here");
