@@ -2019,7 +2019,7 @@ Status: Built. Detail: [Architecture: Extensions and skills](connectors.md#marke
 
 A person connects an MCP server from Settings, in a local window or on a device the host's own person paired (maintainer decision, 2026-11-12). It becomes an ordinary package, installed, trusted and enabled as one act (Add only keeps trust and the switch to the person), under the same ladder and approvals.
 
-- A secret value goes to the credential broker, never into the package. Listing servers found on the computer is read-only.
+- A secret value goes to the credential broker, never into the package. Listing servers found on the computer is read-only. One sign-in in Octant reaches every agent that can carry Octant's tools, and no token is written into those agents' own files.
 - The Connectors catalog is bundled and fetches nothing to render; the host accepts a connector id only at that entry's own address. The Library is one searchable list that never reaches the network.
 - A server the person typed in by hand reads as Needs sign-in only when its refusal is the protocol's sign-in challenge; any other refusal reads as Not connecting.
 - A thread whose next turn would get a server that needs sign-in offers the same sign-in control, and signing in reselects only that server's refused `@` names.

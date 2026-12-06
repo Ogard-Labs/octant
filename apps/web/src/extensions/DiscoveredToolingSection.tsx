@@ -1,6 +1,7 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type {
   DiscoveredAgentToolingListing,
+  DiscoveredAgentToolingOrigin,
   DiscoveredMcpServer,
   DiscoveredPlugin,
   ExtensionCommandFailure,
@@ -23,7 +24,23 @@ export interface DiscoveredToolingSectionProps {
   readonly revision: number;
 }
 
-const ORIGIN_LABEL = { "claude-code": "Claude Code", codex: "Codex" } as const;
+const ORIGIN_LABEL: Record<DiscoveredAgentToolingOrigin, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  grok: "Grok Build",
+  gemini: "Gemini CLI",
+  antigravity: "Google Antigravity",
+  kiro: "Kiro CLI",
+  "mistral-vibe": "Mistral Vibe",
+  copilot: "GitHub Copilot",
+  devin: "Devin",
+  qwen: "Qwen Code",
+  kilo: "Kilo",
+  "kimi-code": "Kimi Code",
+  cline: "Cline",
+  pi: "Pi",
+};
 const FORMAT_LABEL = {
   "agent-plugins": "Agent Plugins package",
   "codex-plugin": "Codex plugin",
@@ -41,10 +58,26 @@ function blockedReason(server: DiscoveredMcpServer): string | undefined {
   return undefined;
 }
 
+function sourceLabel(server: DiscoveredMcpServer): string {
+  const parts = [
+    originDetail(server.origin, server.scope),
+    ...server.alsoFound.map((source) => originDetail(source.origin, source.scope)),
+  ];
+  return parts.join(", ");
+}
+
+function originDetail(
+  origin: DiscoveredMcpServer["origin"],
+  scope: DiscoveredMcpServer["scope"],
+): string {
+  return `${ORIGIN_LABEL[origin]}${scope === "project" ? " · in a Project" : ""}`;
+}
+
 /**
- * Found on the host's computer: the MCP servers and plugins Claude Code and
- * Codex already know there, each with one button that copies it into Octant. The
- * list is read-only until the person clicks; nothing is added by looking.
+ * Found on the host's computer: the MCP servers other agent tools already know
+ * there, and the plugins Claude Code and Codex installed, each with one button
+ * that copies it into Octant. The list is read-only until the person clicks;
+ * nothing is added by looking.
  */
 export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
   const [listing, setListing] = useState<DiscoveredAgentToolingListing>();
@@ -141,7 +174,7 @@ export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
   return (
     <SettingsSection
       className="extensions-settings__section"
-      description={`Servers and plugins other agent tools on ${computer} already use. Adding one copies it into Octant; the other tool's files are not changed.`}
+      description={`Servers and plugins other agent tools on ${computer} already use. Adding one copies it into Octant. One sign-in then reaches every agent that can carry Octant's tools, and no token is written into those agents' own files.`}
       title={`Found on ${computer}`}
     >
       <div className="extensions-settings__body">
@@ -152,8 +185,7 @@ export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
                 <span className="discovered-tooling__text">
                   <span className="discovered-tooling__name">{server.name}</span>
                   <span className="discovered-tooling__detail">
-                    {ORIGIN_LABEL[server.origin]}
-                    {server.scope === "project" ? " · in a Project" : ""} · {server.summary}
+                    {sourceLabel(server)} · {server.summary}
                   </span>
                   {server.secretNames.length > 0 ? (
                     <span className="discovered-tooling__detail">

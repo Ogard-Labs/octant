@@ -17,6 +17,7 @@ const listing: DiscoveredAgentToolingListing = {
       needsValues: [],
       unsupportedPlaceholders: [],
       secretNames: ["DOCS_TOKEN"],
+      alsoFound: [],
     },
     {
       id: "claude-00000000000000000000000000000003" as never,
@@ -28,6 +29,7 @@ const listing: DiscoveredAgentToolingListing = {
       needsValues: ["MCP_TOKEN"],
       unsupportedPlaceholders: ["API_HOST"],
       secretNames: [],
+      alsoFound: [{ origin: "grok", scope: "user" }],
     },
   ],
   plugins: [
@@ -62,6 +64,9 @@ describe("Found on the host's computer", () => {
     const servers = await screen.findByRole("list", { name: "Servers found on this computer" });
     expect(within(servers).getByText("docs")).toBeInTheDocument();
     expect(within(servers).getByText(/Claude Code · npx -y docs-mcp/)).toBeInTheDocument();
+    expect(
+      within(servers).getByText(/Claude Code, Grok Build · https:\/\/mcp.example\/mcp/),
+    ).toBeInTheDocument();
     expect(
       within(servers).getByText(/Kept in the credential store: DOCS_TOKEN/),
     ).toBeInTheDocument();
@@ -152,6 +157,9 @@ describe("Found on the host's computer", () => {
         await screen.findByRole("heading", { name: "Found on this computer" }),
       ).toBeInTheDocument();
       expect(screen.getByText(/other agent tools on this computer already use/)).toBeVisible();
+      expect(
+        screen.getByText(/One sign-in then reaches every agent that can carry Octant's tools/),
+      ).toBeVisible();
       unmount();
 
       render(<HostPlatformContext.Provider value="darwin">{section}</HostPlatformContext.Provider>);

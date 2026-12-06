@@ -310,6 +310,7 @@ describe("the library model", () => {
             needsValues: [],
             unsupportedPlaceholders: [],
             secretNames: [],
+            alsoFound: [{ origin: "opencode", scope: "user" }],
           },
         ],
         plugins: [
@@ -329,6 +330,9 @@ describe("the library model", () => {
       ["files", "Claude Code", "available"],
       ["Review", "Codex", "available"],
     ]);
+    expect(items.find((item) => item.name === "files")?.source).toBe(
+      "Found in Claude Code, OpenCode",
+    );
     expect(items.find((item) => item.name === "files")?.providerLogo).toBe("claude");
   });
 
