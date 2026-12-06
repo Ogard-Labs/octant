@@ -942,7 +942,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     headSha: "a".repeat(40),
     author: "ada",
     mergeability: "mergeable",
-    matchesDeliveryBranch: true,
+    matchesDeliveryBranch: false,
     description: [
       "Regroups Environment into five plain sections and gives each pull request its own `#42` side-panel tab.",
       "",
@@ -963,31 +963,28 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     diffTruncated: false,
     commits: [
       {
-        sha: "a".repeat(40),
-        headline: "Group Environment in work order",
+        oid: "a".repeat(40),
+        messageHeadline: "Group Environment in work order",
         author: "ada",
-        committedAt: "2026-08-18T08:40:00.000Z",
       },
     ],
     files: [
       {
         path: "apps/web/src/environment/CodeThreadEnvironment.tsx",
-        status: "modified",
         additions: 42,
         deletions: 18,
       },
       {
         path: "apps/web/src/code/PullRequestActionsMenu.tsx",
-        status: "added",
         additions: 112,
         deletions: 0,
       },
     ],
     checks: [
-      { name: "Typecheck", state: "success", url: "https://github.com/Ogard-Labs/octant/runs/1" },
-      { name: "Web tests", state: "success", url: "https://github.com/Ogard-Labs/octant/runs/2" },
+      { name: "Typecheck", state: "success" },
+      { name: "Web tests", state: "success" },
     ],
-    reviews: [{ author: "grace", state: "approved", submittedAt: "2026-08-18T08:50:00.000Z" }],
+    reviews: [{ author: "grace", state: "approved", body: "Looks clean." }],
     comments: [],
   },
   freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-18T08:55:00.000Z" },
@@ -995,7 +992,6 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     {
       threadId: SURFACE_IDS.thread,
       title: "Group Environment in work order",
-      updatedAt: "2026-08-18T08:55:00.000Z",
     },
   ],
   generatedAt: VISUAL_NOW,
