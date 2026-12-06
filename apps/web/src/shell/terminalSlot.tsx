@@ -24,11 +24,7 @@ export interface TerminalShellFacts {
   /** The panes on screen; a pane a focused or narrow window hides is not in it. */
   readonly layout: WorkspaceLayoutNode | undefined;
   readonly narrow: boolean;
-  readonly dock: TerminalDockFacts & {
-    readonly open: boolean;
-    /** Tabs standing as a card on the shelf, which are not terminals to type in. */
-    readonly minimised: ReadonlyArray<string>;
-  };
+  readonly dock: TerminalDockFacts & { readonly open: boolean };
   readonly bottom: {
     readonly open: boolean;
     readonly tabs: ReadonlyArray<{ readonly surface: string }>;

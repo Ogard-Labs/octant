@@ -1,5 +1,5 @@
 import { EmbeddedBrowserSurface } from "./EmbeddedBrowserSurface";
-import { hasCoveringRendererOverlay } from "./rendererOverlaySelector";
+import { hasRendererOverlayOver } from "./rendererOverlaySelector";
 import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserSurfaceState, OctantHostBridge } from "../shell/hostBridge";
 
@@ -70,6 +70,9 @@ export function rectClearOfResizeGuard(
     ? { left: from, top: rect.top, right: to, bottom: rect.bottom }
     : { left: rect.left, top: from, right: rect.right, bottom: to };
 }
+
+/** How long after a page first attaches its first picture is taken. */
+const PICTURE_PREFETCH_MS = 1_500;
 
 /** How far a native page stays from the floating Environment card's left edge. */
 export const NATIVE_SURFACE_CARD_GAP_PX = 8;
@@ -170,6 +173,11 @@ export interface NativeBrowserSurfaceInput {
 
 export interface NativeBrowserSurface {
   readonly embedded?: ReactNode;
+  /**
+   * The page's last picture while a menu, popover or dialog over it holds the
+   * page out of the window, drawn inside the mount element; absent otherwise.
+   */
+  readonly cover?: ReactNode;
   /** Attach the element this ref lands on; its rectangle places the page. */
   readonly mount: React.RefObject<HTMLDivElement | null>;
   readonly state: BrowserSurfaceState | undefined;
@@ -194,6 +202,10 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [embedded, setEmbedded] = useState<boolean>();
+  // Whether an overlay over the page holds it out of the window, and the
+  // page's last picture to stand in its place meanwhile.
+  const [covered, setCovered] = useState(false);
+  const [picture, setPicture] = useState<{ readonly contextId: string; readonly src: string }>();
   const bridge = input.hostBridge;
   const contextId = input.contextId;
   const threadId = input.threadId;
@@ -243,6 +255,22 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     }
     let disposed = false;
     let attached = false;
+    // The page's picture comes from the host, which captures a page out of
+    // the window as well; a picture taken a moment ago answers nothing and the
+    // one held stays.
+    const capture = bridge?.captureBrowserSurfacePreview;
+    let prefetch: ReturnType<typeof setTimeout> | undefined;
+    const takePicture = () => {
+      if (capture === undefined) return;
+      void capture({ contextId, threadId }).then(
+        (src) => {
+          if (!disposed && src !== undefined) setPicture({ contextId, src });
+        },
+        () => undefined,
+      );
+    };
+    const coveredByOverlay = () =>
+      element.getClientRects().length > 0 && hasRendererOverlayOver(input.overlaySelector, element);
     // Where the page may stand; nothing while the Environment card covers it.
     const pageRect = () =>
       rectClearOfEnvironmentCard(
@@ -261,7 +289,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       rect === undefined ? "" : JSON.stringify(request(rect).bounds);
     const shouldDetach = () =>
       element.getClientRects().length === 0 ||
-      hasCoveringRendererOverlay(input.overlaySelector, element) ||
+      hasRendererOverlayOver(input.overlaySelector, element) ||
       pageRect() === undefined;
     // One pass at a time, and one more when something asked during it. Passes
     // used to overlap: a detach still in flight when the overlay went away let
@@ -291,9 +319,13 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       const rect = shouldDetach() ? undefined : pageRect();
       if (rect === undefined) {
         sentBounds = "";
+        const overlay = coveredByOverlay();
+        setCovered(overlay);
         if (attached) {
           attached = false;
           await detach({ contextId, threadId }).catch(() => undefined);
+          // The picture shows the page as it stood when the menu came up.
+          if (overlay && !disposed) takePicture();
         }
         return;
       }
@@ -303,10 +335,15 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
           const attachedState = await attach(request(rect));
           if (disposed || shouldDetach()) {
             await detach({ contextId, threadId }).catch(() => undefined);
+            if (!disposed) setCovered(coveredByOverlay());
             return;
           }
           attached = true;
           setState(attachedState);
+          setCovered(false);
+          // One picture early, so the first menu over the page already has
+          // one to show instead of an empty pane while the capture runs.
+          if (prefetch === undefined) prefetch = setTimeout(takePicture, PICTURE_PREFETCH_MS);
         } else {
           try {
             await update(request(rect));
@@ -329,13 +366,13 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     // Every DOM insertion anywhere in the document reached here, streamed
     // transcript text included, and each one cost a bridge call. Coalesce to
     // one check per frame and sync only when an overlay opened or closed.
-    let overlayOpen = hasCoveringRendererOverlay(input.overlaySelector, element);
+    let overlayOpen = hasRendererOverlayOver(input.overlaySelector, element);
     let overlayFrame: number | undefined;
     const overlays = new MutationObserver(() => {
       if (overlayFrame !== undefined) return;
       overlayFrame = requestAnimationFrame(() => {
         overlayFrame = undefined;
-        const open = hasCoveringRendererOverlay(input.overlaySelector, element);
+        const open = hasRendererOverlayOver(input.overlaySelector, element);
         if (open === overlayOpen) return;
         overlayOpen = open;
         void sync();
@@ -345,12 +382,14 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     resize.observe(element);
     visibility.observe(element);
     // Some overlays open by toggling `hidden` rather than by insertion, and
-    // the narrow-viewport sidebar drawer toggles `data-sidebar-drawer-open`.
+    // the narrow-viewport sidebar drawer toggles `data-sidebar-drawer-open`. A
+    // popup is placed by its style after it is inserted, which can move it
+    // onto the page or off it.
     overlays.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["hidden", "data-sidebar-drawer-open"],
+      attributeFilter: ["hidden", "data-sidebar-drawer-open", "style"],
     });
     layout.observe(element.parentElement ?? element, {
       attributes: true,
@@ -367,6 +406,8 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     return () => {
       disposed = true;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
+      if (prefetch !== undefined) clearTimeout(prefetch);
+      setCovered(false);
       layoutListeners.delete(onLayoutChange);
       resize.disconnect();
       visibility.disconnect();
@@ -379,6 +420,17 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
   }, [attempt, bridge, contextId, input.enabled, input.overlaySelector, embedded, threadId]);
 
   return {
+    ...(covered && picture !== undefined && picture.contextId === contextId
+      ? {
+          cover: createElement("img", {
+            alt: "",
+            "aria-hidden": true,
+            className: "native-page-picture",
+            draggable: false,
+            src: picture.src,
+          }),
+        }
+      : {}),
     ...(embedded === true &&
     input.enabled &&
     bridge?.presentBrowser !== undefined &&

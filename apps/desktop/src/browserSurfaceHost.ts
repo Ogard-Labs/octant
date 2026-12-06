@@ -214,8 +214,10 @@ export interface BrowserSurfaceShellWindowPort {
 
 /**
  * The window shortcuts a focused page must not swallow, at their default
- * chords: the command palette (⌘K), sidebar (⌘\), dock (⌘⇧J), and focusing the
- * composer (Ctrl+Escape). ⌘ is Ctrl off macOS. Settings (⌘,) is an
+ * chords: the command palette (⌘K), sidebar (⌘\), the next waiting thread
+ * (⌘⇧J), the side panel (⌘⇧B), and focusing the composer (Ctrl+Escape). The
+ * page stands in the side panel, so without the side panel's chord a person
+ * reading a page could not hide the panel from the keyboard. ⌘ is Ctrl off macOS. Settings (⌘,) is an
  * application-menu accelerator, which already fires while a page has focus.
  * Zen's ⌘⇧E stays with the page, as the renderer leaves it to a focused text
  * field.
@@ -245,7 +247,7 @@ export function appShortcutOf(
   const matches =
     (key === "Escape" && control && !meta && !shift && !alt) ||
     (primary && !alt && !shift && (key === "k" || key === "\\")) ||
-    (primary && !alt && shift && key === "j");
+    (primary && !alt && shift && (key === "j" || key === "b"));
   if (!matches) return undefined;
   return {
     key: value.key,
@@ -4251,15 +4253,19 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       });
     },
     /**
-     * A small picture of the page for the owning window's own minimised
-     * Browser card, or nothing when the page has not committed a document or
-     * a picture was taken too recently.
+     * A picture of the page for the owning window to draw in the page's place
+     * while a menu or dialog over it holds the live page out of the window, or
+     * nothing when the page has not committed a document or a picture was
+     * taken too recently.
      *
      * Unlike `peek`, this skips the credential-field check: on a news front
      * page that check almost always withholds the picture (hidden token inputs,
-     * dozens of ad frames it cannot read), which left the card an empty box.
-     * The picture is display-only: it goes to the window that already shows
-     * this page to this person and is never part of an observation.
+     * dozens of ad frames it cannot read), which left an empty box where the
+     * page had been. It captures the page as it is now, not as the person last
+     * saw it. It is refused to any owner but the window and thread that own the
+     * context (a context an agent's execution owns has no window), and the
+     * picture is display-only: the window draws it as an image, and it never
+     * passes through the server or becomes part of an observation.
      */
     previewPicture: async (
       contextId: BrowserContextId | string,
@@ -7026,11 +7032,12 @@ const OBSERVATION_PICTURE: PictureSize = {
 };
 
 /**
- * The minimised Browser card's picture. The card is under 300px wide, so a
- * 640px frame stays sharp on a Retina screen without sending a full page.
+ * The picture drawn in the page's place while a menu or dialog holds the page
+ * out of the window. It stands in only for that moment, under the menu, so a
+ * 640px frame keeps the page recognisable without sending a full page each time.
  */
 const PREVIEW_PICTURE: PictureSize = { widths: [640, 480, 320], maxDataUrl: 96 * 1_024 };
-/** The card polls; a picture more often than this would cost the page for nothing. */
+/** The window asks again as overlays come and go; more often than this costs the page for nothing. */
 const PREVIEW_INTERVAL_MS = 2_000;
 
 function jpegDataUrl(bytes: Uint8Array | string): string {

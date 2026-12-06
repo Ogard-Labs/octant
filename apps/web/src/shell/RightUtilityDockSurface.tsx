@@ -1,91 +1,53 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { X } from "../ui/icons";
-import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { DockShelf, type DockShelfEntry } from "./DockShelf";
-import { DockTiles, type DockTileContent } from "./DockTiles";
-import { DockToolButtons, type DockToolButtonsProps } from "./DockToolButtons";
-import { registerDockDropTarget, useDraggedDockTool, type DockDragPoint } from "./dockToolDrag";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { DockToolIcon } from "./dockToolIcons";
-import { PageFavicon, type PageIconState } from "./PageFavicon";
-import { PanelTab, PanelTabStrip } from "./PanelTabs";
-import { useEnvironmentCardHost } from "./environmentCardHost";
+import { environmentApart } from "./dockEnvironmentCard";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { IconButton } from "./IconButton";
+import { PageFavicon, type PageIconState } from "./PageFavicon";
 import {
-  MINIMISABLE_DOCK_SURFACES,
-  moveUtilityTile,
-  placeUtilityTile,
-  type DockTileLayout,
-  type DockTileEdge,
-  type DockTileMove,
+  showUtilityTabBeside,
+  shownUtilityTabIds,
+  type DockSplit,
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
-import { splitEnvironmentCard, storedColumnShares, storedTileShares } from "./dockEnvironmentCard";
 import {
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceDescriptor,
   type RightUtilityDockSurfaceId,
   type RightUtilityDockTabDescriptor,
 } from "./rightUtilityDockModel";
-
-type PagedSurface = "browser" | "terminal";
-
-/** The tools whose instances are pages in one tile: one tab each, plus a new one. */
-const PAGED_SURFACES: Readonly<
-  Record<PagedSurface, { readonly name: string; readonly label: string; readonly newLabel: string }>
-> = {
-  browser: { name: "Browser", label: "Browser pages", newLabel: "New Browser page" },
-  terminal: { name: "Terminal", label: "Terminal sessions", newLabel: "New terminal" },
-};
-
-function isPagedSurface(surface: RightUtilityDockSurfaceId): surface is PagedSurface {
-  return surface === "browser" || surface === "terminal";
-}
+import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
+import { SidePanelTabBar, type SidePanelAddMenuProps } from "./SidePanelTabBar";
 
 function unavailableMessage(): string {
   return "The active pane holds no compatible thread. Focus a thread pane to restore its tools.";
 }
 
-/**
- * What the dock needs to show several tools at once. Absent, the dock is the
- * single-tool view it always was.
- */
-export interface DockTileControls {
-  readonly layout?: DockTileLayout;
-  /** The modal presentation has room for one tool, so it draws only the focused tile. */
+/** What the side panel does with its tabs beyond choosing and closing one. */
+export interface DockPanelControls {
+  /** Two tabs side by side; absent, the tab in front is shown alone. */
+  readonly split?: DockSplit;
+  /** The narrow window's sheet: one tool at a time, Environment one of the tabs. */
   readonly narrow: boolean;
-  /** Each tile answers for its own tool: the dock's one resolution is the focused tile's. */
+  /** The panel's toggle asked for it, so it draws its bar beside Environment's card alone. */
+  readonly asked?: boolean;
+  /** Each pane answers for its own tool: one unavailable tool never takes the others away. */
   readonly resolveSurface: (surface: RightUtilityDockSurfaceId) => RightUtilityDockResolution;
-  /**
-   * The open tabs whose tool stands as a card on the shelf instead of in a
-   * tile. The modal presentation draws no shelf, so there the tool is shown
-   * as any other.
-   */
-  readonly minimised?: ReadonlyArray<string>;
-  readonly onHideTile: (tabId: string) => void;
-  /** Takes a Browser or Terminal tool out of view as a card on the shelf. */
-  readonly onMinimise: (tabId: string) => void;
-  readonly onMove: (tabId: string, direction: DockTileMove) => void;
-  /** Takes a shown tile to an edge of another shown tile. */
-  readonly onPlace: (tabId: string, targetTabId: string, edge: DockTileEdge) => void;
-  /** Opens a tool and shows it beside the focused tile in one step. */
-  readonly onResizeColumn: (columnIndex: number, shares: ReadonlyArray<number>) => void;
-  readonly onResizeColumns: (shares: ReadonlyArray<number>) => void;
-  readonly onShowAlone: (tabId: string) => void;
-  readonly onShowBelow: (tabId: string) => void;
+  /** Takes a tab to another place among all of the panel's tabs. */
+  readonly onMoveTab: (tabId: string, toIndex: number) => void;
+  /** Splits the panel and shows the tab on the side not in front. */
   readonly onShowBeside: (tabId: string) => void;
-  /** The tools the bottom panel can hold; a pane of one of them can be dragged there. */
+  readonly onShowAlone: (tabId: string) => void;
+  readonly onResizeSplit: (share: number) => void;
+  /** The tools the bottom panel can hold; a tab of one of them offers to move there. */
   readonly bottomSurfaces?: ReadonlyArray<RightUtilityDockSurfaceId>;
   /** Moves a tool to the bottom panel, as choosing it there does. */
   readonly onMoveToBottom?: (surface: RightUtilityDockSurfaceId) => void;
-}
-
-/** What a card does with the dock around it, so the keyboard never falls to the page. */
-export interface DockCardControls {
-  /** Closes the page or shell the card stands for, as its tab's close does. */
-  readonly onClose: () => void;
-  readonly onHide: () => void;
-  readonly onShow: () => void;
+  /** The + at the end of the tab bar. */
+  readonly add: SidePanelAddMenuProps;
 }
 
 export interface RightUtilityDockSurfaceProps {
@@ -107,350 +69,140 @@ export interface RightUtilityDockSurfaceProps {
   readonly tasks?: ReactNode;
   readonly onClose?: () => void;
   readonly onCloseTab: (tabId: string) => void;
-  readonly onOpenTab: (surface: RightUtilityDockSurfaceId) => void;
   /** A Browser page's icon, and whether it is the dimmed icon a sleeping tab kept. */
   readonly pageIcon?: (tabId: string) => PageIconState | undefined;
   /** What a Browser page shows: its title, else its host; absent before a page loads. */
   readonly pageTitle?: (tabId: string) => string | undefined;
   readonly onSelectSurface: (tabId: string) => void;
-  /** What the dock shows above its tool launcher while no tool is chosen. */
+  /** What the panel shows under its bar while no tool is open. */
   readonly overview?: ReactNode;
   readonly plan?: ReactNode;
   readonly resolution: RightUtilityDockResolution;
-  /**
-   * The cards at the foot of the dock, and how each is drawn. The surface owns
-   * where the shelf stands and when it is absent; the cards' own reads belong
-   * to whoever renders them.
-   */
-  readonly shelf?: {
-    readonly entries: ReadonlyArray<DockShelfEntry>;
-    /** The surface hands each card controls that keep the keyboard's place. */
-    readonly renderCard: (entry: DockShelfEntry, controls: DockCardControls) => ReactNode;
-    /** Brings the card's tool back. */
-    readonly onShow: (tabId: string) => void;
-    /** Takes the card away, leaving the tool open. */
-    readonly onHide: (tabId: string) => void;
-  };
   readonly sideChat?: ReactNode;
   readonly renderTab?: (tab: RightUtilityDockTabDescriptor) => ReactNode;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
   readonly terminal?: ReactNode;
   readonly tests?: ReactNode;
-  readonly tiles?: DockTileControls;
+  readonly panel: DockPanelControls;
   /**
-   * Whether the window holds two columns of tools side by side. Where it does
-   * not, no pane or tool is offered a place beside another.
+   * Whether the window holds the two sides of a split. Where it does not, no
+   * tab is offered a place beside another.
    */
-  readonly columnsFit?: boolean;
-  /**
-   * The row of tool buttons, given only where the dock is a drawer: the window
-   * is inert behind it, so the row stands in the drawer's header. Docked, the
-   * row lives in the thread pane's header and the dock has no head of its own
-   * over its panes.
-   */
-  readonly toolRow?: DockToolButtonsProps;
+  readonly splitFits?: boolean;
 }
 
+/**
+ * The side panel: one bar of tabs, every open tool a tab of its own, and under
+ * it the tab in front or the two sides of a split. Environment is not a tab
+ * here: it is a card over the thread, which the panel draws and the thread's
+ * header opens. The narrow window's sheet draws the same bar, with Environment
+ * one of its tabs and one tool shown at a time.
+ */
 export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
-  const activeSurface = props.resolution.kind === "closed" ? undefined : props.resolution.surface;
-  const activeTabId = props.activeTabId ?? activeSurface?.id;
-  const activeTab = props.tabs.find((tab) => tab.id === activeTabId);
-  const toolPanel = useRef<HTMLElement>(null);
-  // Every open Browser is one Browser tool with pages, the way a browser
-  // keeps its tabs inside its own window: the Browser button at the sheet's corner names
-  // it once, and the pages sit in a row of their own inside it.
-  const browserTabs = props.tabs.filter((tab) => dockTabSurface(tab).id === "browser");
-  const pagedTabs = (surface: PagedSurface) =>
-    surface === "browser"
-      ? browserTabs
-      : props.tabs.filter((tab) => dockTabSurface(tab).id === surface);
-  const tiles = props.tiles;
-  const layout = tiles?.layout;
-  // Tiles are drawn whenever a layout exists and the dock is not the narrow
-  // modal, whatever the focused tool's own state: each tile resolves itself, so
-  // one unavailable tool never takes the others off screen.
-  const tiled = tiles !== undefined && layout !== undefined && !tiles.narrow;
-  // The shelf is the modal presentation's one omission: there is no room, and
-  // the state is kept for the dock that has.
-  const shelfDrawn = tiles !== undefined && !tiles.narrow;
-  const shelfEntries = shelfDrawn ? (props.shelf?.entries ?? []) : [];
-  const split = splitEnvironmentCard({
-    tabs: props.tabs.map((tab) => ({ id: tab.id, surface: dockTabSurface(tab).id })),
-    ...(activeTabId === undefined ? {} : { active: activeTabId }),
-    ...(layout === undefined ? {} : { layout }),
-    ...(tiles?.minimised === undefined ? {} : { minimised: tiles.minimised }),
-  });
-  // Environment is a card of its own over the stage, never a tile among the
-  // tool columns, so it keeps its width whatever opens or closes beside it.
-  const environmentTab =
-    split.environmentTabId === undefined
-      ? undefined
-      : props.tabs.find((tab) => tab.id === split.environmentTabId);
-  const card = environmentTab !== undefined && shelfDrawn;
-  const drag = useDraggedDockTool();
-  // A tool dragged from its button at the sheet's corner; a pane dragged by its
-  // bar lands among the tiles, which take it themselves.
-  const draggedTool = drag?.source === "button" ? drag.tabId : undefined;
-  const dropShield = useRef<HTMLDivElement>(null);
-  const [dropZone, setDropZone] = useState<"beside" | "below" | "replace">();
+  const panel = props.panel;
+  const narrow = panel.narrow;
   const root = useRef<HTMLDivElement>(null);
-  const cardHost = useEnvironmentCardHost();
-  // Hiding a tile or closing a tool unmounts the control that held keyboard
-  // focus; the tool's button at the sheet's corner takes it, so the keyboard keeps
-  // its place.
-  const [refocus, setRefocus] = useState<{
-    readonly surface?: RightUtilityDockSurfaceId;
-    /** A tool that became a card: its card's first control takes the focus. */
-    readonly card?: RightUtilityDockSurfaceId;
-  }>();
+  const toolPanel = useRef<HTMLElement>(null);
+  const surfaceOf = (tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor) =>
+    dockTabSurface(tab).id;
+  const state: ThreadUtilityDockState = {
+    tabs: props.tabs.map((tab) => ({ id: tab.id, surface: surfaceOf(tab) })),
+    ...(props.activeTabId === undefined ? {} : { active: props.activeTabId }),
+    ...(panel.split === undefined ? {} : { split: panel.split }),
+  };
+  // Environment is a card of its own over the thread, never a tab beside the
+  // tools, so it keeps its width whatever opens or closes in the panel.
+  const environmentTab = narrow
+    ? undefined
+    : props.tabs.find((tab) => surfaceOf(tab) === "environment");
+  const barTabs = props.tabs.filter((tab) => tab !== environmentTab);
+  const displayed = narrow ? state : environmentApart(state);
+  const front = displayed.active;
+  const shown = narrow
+    ? front === undefined
+      ? []
+      : [front]
+    : shownUtilityTabIds(displayed).filter((id) => id !== environmentTab?.id);
+  // Closing the tab that held the keyboard hands it to the tab now in front,
+  // else to the + so the keyboard keeps its place in the bar.
+  const [refocus, setRefocus] = useState(0);
   useEffect(() => {
-    if (refocus === undefined) return;
-    if (refocus.card !== undefined) {
-      // The card mounts a beat after the tool leaves its tile. Focus goes to it
-      // only while it is still free: on the page body, or in the menu that
-      // closes; anywhere the person has since put it, it stays.
-      const wantedCard = refocus.card;
-      const takeCard = () => {
-        // The shelf is drawn inside the floating Environment card, which the
-        // shell hosts outside this dock's root; with no host it stays in root.
-        const selector = `[data-dock-card="${wantedCard}"] .dock-mini-card__action`;
-        const card =
-          cardHost?.querySelector<HTMLElement>(selector) ??
-          root.current?.querySelector<HTMLElement>(selector);
-        const current = document.activeElement;
-        const free =
-          current === null ||
-          current === document.body ||
-          current.closest('[role="menu"]') !== null;
-        if (card?.isConnected === true && free && current !== card) card.focus();
-      };
-      const cardTimers = [0, 60, 250].map((delay) => setTimeout(takeCard, delay));
-      return () => {
-        for (const timer of cardTimers) clearTimeout(timer);
-      };
-    }
-    const buttonOf = (surface: RightUtilityDockSurfaceId | undefined) =>
-      surface === undefined
-        ? undefined
-        : // Every thread pane of a split has the tool's button: the focused
-          // pane's is the one the dock belongs to.
-          (document.querySelector<HTMLElement>(
-            `.workspace-pane[data-active="true"] [data-dock-tool="${surface}"]`,
-          ) ??
-          document.querySelector<HTMLElement>(`[data-dock-tool="${surface}"]`) ??
-          undefined);
-    // The tool's own button, else the dock toggle that opened the dock.
-    const target =
-      buttonOf(refocus.surface) ??
-      document.querySelector<HTMLElement>('[data-dock-opener="true"]') ??
-      toolPanel.current;
-    target?.focus();
-    // The button can appear a beat late (a pressed tool re-renders the row),
-    // and a closing menu returns focus to its trigger, which may be the tile
-    // that just went. Focus is taken again only from the page body, from the
-    // stand-in just focused, or from a popup that is closing; anywhere else it
-    // is where the person put it and stays.
-    const wanted = refocus.surface;
-    const timers = [0, 60, 250].map((delay) =>
-      setTimeout(() => {
-        const preferred = buttonOf(wanted);
-        const current = document.activeElement;
-        const free =
-          current === null ||
-          current === document.body ||
-          current === target ||
-          current.closest('[role="menu"]') !== null;
-        const next = preferred ?? target;
-        if (next?.isConnected === true && free && current !== next) next.focus();
-      }, delay),
-    );
+    if (refocus === 0) return;
+    const take = () => {
+      const current = document.activeElement;
+      if (current !== null && current !== document.body) return;
+      (
+        root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+        root.current?.querySelector<HTMLElement>(".side-panel-bar__add") ??
+        document.querySelector<HTMLElement>('[data-dock-opener="true"]')
+      )?.focus();
+    };
+    const timers = [0, 60].map((delay) => setTimeout(take, delay));
     return () => {
       for (const timer of timers) clearTimeout(timer);
     };
   }, [refocus]);
-  useEffect(() => {
-    if (draggedTool === undefined) setDropZone(undefined);
-  }, [draggedTool]);
-  const surfaceOfTab = (tabId: string): RightUtilityDockSurfaceId | undefined => {
-    const tab = props.tabs.find((candidate) => candidate.id === tabId);
-    return tab === undefined ? undefined : dockTabSurface(tab).id;
-  };
-  const placementState: ThreadUtilityDockState = {
-    tabs: props.tabs.map((tab) => ({ id: tab.id, surface: dockTabSurface(tab).id })),
-    ...(activeTabId === undefined ? {} : { active: activeTabId }),
-    ...(layout === undefined ? {} : { layout }),
-    ...(tiles?.minimised === undefined || tiles.minimised.length === 0
-      ? {}
-      : { minimised: [...tiles.minimised] }),
-  };
-  /** The part of the dock body the pointer is over, or undefined outside it. */
-  const zoneAt = useRef<(point: DockDragPoint) => "beside" | "below" | "replace" | undefined>(
-    () => undefined,
-  );
-  zoneAt.current = (point) => {
-    const rect = dropShield.current?.getBoundingClientRect();
-    if (
-      rect === undefined ||
-      point.clientX < rect.left ||
-      point.clientX > rect.right ||
-      point.clientY < rect.top ||
-      point.clientY > rect.bottom
-    )
-      return undefined;
-    const sideways = props.columnsFit !== false;
-    if (sideways && rect.width > 0 && point.clientX - rect.left > (rect.width * 2) / 3)
-      return "beside";
-    if (rect.height > 0 && point.clientY - rect.top > (rect.height * 2) / 3) return "below";
-    return "replace";
-  };
-  const dropTool = useRef<(id: string, zone: "beside" | "below" | "replace") => void>(
-    () => undefined,
-  );
-  dropTool.current = (id, zone) => {
-    if (zone === "beside") tiles?.onShowBeside(id);
-    else if (zone === "below") tiles?.onShowBelow(id);
-    else props.onSelectSurface(id);
-  };
-  useEffect(
-    () =>
-      registerDockDropTarget({
-        over: (dragged, point) => {
-          if (dragged.source !== "button") return;
-          setDropZone(point === undefined ? undefined : zoneAt.current(point));
-        },
-        drop: (dragged, point) => {
-          if (dragged.source !== "button") return false;
-          const zone = zoneAt.current(point);
-          if (zone === undefined) return false;
-          dropTool.current(dragged.tabId, zone);
-          return true;
-        },
-      }),
-    [],
-  );
-  /**
-   * A paged tool's pages (the Browser's pages, the Terminal's sessions) are its
-   * pane's bar, alone or among tiles. Every Browser and Terminal has the row,
-   * one page included, so a page never loses its tab. A Browser page is named
-   * for what it shows (the page's title, else its host, "New tab" before a
-   * page loads); "Browser 1" and "Browser 2" told two pages apart by nothing.
-   */
-  function pagesRow(surface: PagedSurface, selectedId: string | undefined) {
-    const paged = PAGED_SURFACES[surface];
-    const pages = pagedTabs(surface);
-    return (
-      <PanelTabStrip
-        className="dock-browser-pages"
-        label={paged.label}
-        newTabLabel={paged.newLabel}
-        onNewTab={() => props.onOpenTab(surface)}
-        selectedId={selectedId}
-      >
-        {pages.map((page) => {
-          const favicon = surface === "browser" ? props.pageIcon?.(page.id) : undefined;
-          const label =
-            surface === "browser" ? (props.pageTitle?.(page.id) ?? "New tab") : page.label;
-          // The close button names the tab as the tab reads, never "Browser 2".
-          return (
-            <PanelTab
-              closeLabel={`Close ${label}`}
-              icon={
-                surface === "browser" ? (
-                  <PageFavicon {...(favicon ?? {})} />
-                ) : (
-                  <DockToolIcon surface={surface} />
-                )
-              }
-              id={page.id}
-              key={page.id}
-              label={label}
-              onClose={() => props.onCloseTab(page.id)}
-              title={label}
-              onSelect={() => props.onSelectSurface(page.id)}
-              roving={
-                page.id === (pages.some((tab) => tab.id === selectedId) ? selectedId : pages[0]?.id)
-              }
-              selected={page.id === selectedId}
-            />
-          );
-        })}
-      </PanelTabStrip>
-    );
-  }
-  /**
-   * The tool's panel. A paged tool's page is keyed by its tab, so choosing
-   * another page replaces only the page.
-   */
-  function renderToolBody(
-    tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor,
-    pages: PagedSurface | undefined,
-  ) {
-    return pages !== undefined ? (
-      <>
-        <div className="dock-browser-pages__page-body" key={tab.id}>
-          {props.renderTab?.(dockTabDescriptor(tab)) ?? contents[dockTabSurface(tab).id]}
-        </div>
-      </>
-    ) : (
-      (props.renderTab?.(dockTabDescriptor(tab)) ?? contents[dockTabSurface(tab).id])
-    );
-  }
-  /** Closes a tool as its strip tab's close does: the Browser closes every page. */
-  function closeTool(tabId: string) {
-    const surface = surfaceOfTab(tabId);
-    if (surface !== undefined && root.current?.contains(document.activeElement) === true) {
-      setRefocus({ surface });
-    }
-    if (browserTabs.some((tab) => tab.id === tabId)) {
-      for (const tab of browserTabs) props.onCloseTab(tab.id);
-      return;
-    }
+
+  function closeTab(tabId: string) {
+    if (root.current?.contains(document.activeElement) === true) setRefocus((n) => n + 1);
     props.onCloseTab(tabId);
   }
-  function renderTile(tabId: string): DockTileContent | undefined {
-    const tab = props.tabs.find((candidate) => candidate.id === tabId);
-    if (tab === undefined) return undefined;
-    const tool = dockTabSurface(tab);
-    const available = tiles?.resolveSurface(tool.id) ?? { kind: "surface" };
-    const pages = isPagedSurface(tool.id) ? tool.id : undefined;
-    const label = pages === undefined ? tab.label : PAGED_SURFACES[pages].name;
-    const movable = (direction: DockTileMove) =>
-      moveUtilityTile(placementState, tab.id, direction) !== placementState;
-    return {
-      key: pages ?? tab.id,
-      label,
-      surface: tool.id,
-      barLeading:
-        pages !== undefined ? (
-          pagesRow(pages, tab.id)
-        ) : (
-          // What the pane is picked up by, where the rest of the bar moves the window.
-          <span className="dock-tile__handle window-no-drag">
-            <DockToolIcon surface={tool.id} />
-            <span className="dock-tile__name">{label}</span>
-          </span>
-        ),
-      moves: {
-        left: movable("left"),
-        right: movable("right"),
-        up: movable("up"),
-        down: movable("down"),
-      },
-      bodyClassName: `right-utility-dock__tool${pages === undefined ? "" : " right-utility-dock__tool--pages"}`,
-      minimisable: shelfDrawn && MINIMISABLE_DOCK_SURFACES.has(tool.id),
-      inset: tool.id === "plan" || tool.id === "delivery" || tool.id === "agents",
-      children:
-        available.kind === "surface" ? (
-          renderToolBody(tab, pages)
-        ) : (
-          <OctantEmpty
-            message={unavailableMessage()}
-            state="neutral"
-            title={`${tool.label} is unavailable`}
-          />
-        ),
-    };
+  /** Takes a tab next to another tab of the bar, before or after it. */
+  function moveNextTo(tabId: string, neighbourId: string, after: boolean) {
+    const rest = state.tabs.filter((tab) => tab.id !== tabId);
+    const at = rest.findIndex((tab) => tab.id === neighbourId);
+    if (at >= 0) panel.onMoveTab(tabId, at + (after ? 1 : 0));
   }
+  function labelOf(tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor) {
+    return surfaceOf(tab) === "browser" ? (props.pageTitle?.(tab.id) ?? "New tab") : tab.label;
+  }
+  function menuFor(tabId: string): ReadonlyArray<OctantMenuItem> {
+    const index = barTabs.findIndex((tab) => tab.id === tabId);
+    const tab = barTabs[index];
+    if (tab === undefined) return [];
+    const surface = surfaceOf(tab);
+    const items: OctantMenuItem[] = [];
+    if (!narrow && props.splitFits !== false && showUtilityTabBeside(state, tabId) !== state) {
+      items.push({ value: "beside", label: "Open to the side" });
+    }
+    if (!narrow && panel.split !== undefined && shown.includes(tabId)) {
+      items.push({ value: "alone", label: "Show alone" });
+    }
+    // Only the tool's own first tab moves: the bottom panel holds one of each
+    // tool, so from a second Terminal the move would open another shell below
+    // and close the first one here. The Browser stays: closing its tab here
+    // ends the thread's session, and a move must not end what it moves.
+    if (
+      !narrow &&
+      tab.id === surface &&
+      surface !== "browser" &&
+      panel.onMoveToBottom !== undefined &&
+      (panel.bottomSurfaces ?? []).includes(surface)
+    ) {
+      items.push({ value: "to-bottom", label: "Move to bottom panel" });
+    }
+    if (index > 0) items.push({ value: "left", label: "Move tab left" });
+    if (index < barTabs.length - 1) items.push({ value: "right", label: "Move tab right" });
+    items.push({ value: "close", label: `Close ${labelOf(tab)}` });
+    return items;
+  }
+  function runMenu(tabId: string, value: string) {
+    const index = barTabs.findIndex((tab) => tab.id === tabId);
+    const tab = barTabs[index];
+    if (tab === undefined) return;
+    if (value === "beside") panel.onShowBeside(tabId);
+    else if (value === "alone") panel.onShowAlone(tabId);
+    else if (value === "to-bottom") panel.onMoveToBottom?.(surfaceOf(tab));
+    else if (value === "close") closeTab(tabId);
+    else if (value === "left") {
+      const neighbour = barTabs[index - 1];
+      if (neighbour !== undefined) moveNextTo(tabId, neighbour.id, false);
+    } else if (value === "right") {
+      const neighbour = barTabs[index + 1];
+      if (neighbour !== undefined) moveNextTo(tabId, neighbour.id, true);
+    }
+  }
+
   const contents: Readonly<Partial<Record<RightUtilityDockSurfaceId, ReactNode>>> = {
     agents: props.agents,
     browser: props.browser,
@@ -471,230 +223,147 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     terminal: props.terminal,
     tests: props.tests,
   };
+  /**
+   * A pane answers for its own tool, and the panel's answer for the tool in
+   * front stands too: a pane that holds no thread never shows the tool the
+   * previous thread had open.
+   */
+  function refused(tool: RightUtilityDockSurfaceId): boolean {
+    if (panel.resolveSurface(tool).kind !== "surface") return true;
+    return props.resolution.kind === "unavailable" && props.resolution.surface.id === tool;
+  }
+  function toolBody(tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor) {
+    const tool = dockTabSurface(tab);
+    if (refused(tool.id)) {
+      return (
+        <OctantEmpty
+          message={unavailableMessage()}
+          state="neutral"
+          title={`${tool.label} is unavailable`}
+        />
+      );
+    }
+    return props.renderTab?.(dockTabDescriptor(tab)) ?? contents[tool.id];
+  }
+  function renderPane(tabId: string): SidePanelPaneContent | undefined {
+    const tab = props.tabs.find((candidate) => candidate.id === tabId);
+    if (tab === undefined) return undefined;
+    const tool = dockTabSurface(tab);
+    return {
+      // Each Browser page and each Terminal is its own tab, so a pane is keyed
+      // by its tab: choosing another page shows that page's own pane.
+      key: tab.id,
+      label: labelOf(tab),
+      surface: tool.id,
+      bodyClassName: "right-utility-dock__tool",
+      inset: tool.id === "plan" || tool.id === "delivery" || tool.id === "agents",
+      state: refused(tool.id),
+      children: toolBody(tab),
+    };
+  }
 
-  const toolbar = (
-    <header className="dock-head right-utility-dock__toolbar">
-      <div className="right-utility-dock__tabs">
-        {props.toolRow === undefined ? null : <DockToolButtons {...props.toolRow} />}
-      </div>
-      <div className="right-utility-dock__actions">
-        {props.onClose === undefined ? null : (
-          <IconButton
-            icon={X}
-            label="Close right sidebar"
-            onClick={props.onClose}
-            ref={props.closeButtonRef}
-          />
-        )}
-      </div>
-    </header>
-  );
-  // The tiles for what the tool columns show; the stored layout, or the one
-  // focused tool as a single tile.
-  const tilesNode = (
-    <DockTiles
-      focusedTabId={activeTabId}
-      {...(tiles?.narrow === true ? { hideClose: true } : {})}
-      layout={
-        card
-          ? (split.toolLayout ?? { columns: [] })
-          : tiled
-            ? (layout ?? { columns: [] })
-            : {
-                columns: [{ share: 1, tiles: [{ tabId: activeTab?.id ?? "", share: 1 }] }],
-              }
-      }
-      onCloseTile={closeTool}
-      onFocusTile={props.onSelectSurface}
-      onHideTile={(tabId) => {
-        // From the tile's menu: focus is in a popup, so it is not "inside".
-        const surface = surfaceOfTab(tabId);
-        if (surface !== undefined) setRefocus({ surface });
-        tiles?.onHideTile(tabId);
-      }}
-      onMinimiseTile={(tabId) => {
-        const surface = surfaceOfTab(tabId);
-        if (surface !== undefined) setRefocus({ card: surface });
-        tiles?.onMinimise(tabId);
-      }}
-      onMoveTile={(tabId, direction) => tiles?.onMove(tabId, direction)}
-      canPlaceTile={(tabId, targetTabId, edge) => {
-        // A drop that would leave the tiles where they are is no placement.
-        const order = (state: ThreadUtilityDockState) =>
-          JSON.stringify(
-            state.layout?.columns.map((column) => column.tiles.map((tile) => tile.tabId)),
-          );
-        return (
-          order(placeUtilityTile(placementState, tabId, targetTabId, edge)) !==
-          order(placementState)
-        );
-      }}
-      onPlaceTile={(tabId, targetTabId, edge) => tiles?.onPlace(tabId, targetTabId, edge)}
-      {...(props.columnsFit === undefined ? {} : { columnsFit: props.columnsFit })}
-      {...(tiles?.onMoveToBottom === undefined || tiles.narrow
-        ? {}
-        : {
-            bottomPanel: {
-              accepts: (tabId: string) => {
-                const surface = surfaceOfTab(tabId);
-                return surface !== undefined && (tiles.bottomSurfaces ?? []).includes(surface);
-              },
-              onMove: (tabId: string) => {
-                const surface = surfaceOfTab(tabId);
-                if (surface !== undefined) tiles.onMoveToBottom?.(surface);
-              },
-            },
-          })}
-      onResizeColumn={(index, shares) => {
-        if (!card) return tiles?.onResizeColumn(index, shares);
-        const stored = storedTileShares(placementState, split, index, shares);
-        if (stored !== undefined) tiles?.onResizeColumn(stored.column, stored.shares);
-      }}
-      onResizeColumns={(shares) => {
-        if (!card) return tiles?.onResizeColumns(shares);
-        const stored = storedColumnShares(placementState, split, shares);
-        if (stored !== undefined) tiles?.onResizeColumns(stored);
-      }}
-      onShowTileAlone={(tabId) => tiles?.onShowAlone(tabId)}
-      panelRef={toolPanel}
-      renderTile={renderTile}
-    />
-  );
-  const dragShield =
-    draggedTool !== undefined && tiles !== undefined && !tiles.narrow ? (
-      <div className="dock-tiles__drag-shield" ref={dropShield}>
-        {dropZone === undefined || dropZone === "replace" ? null : (
-          <div
-            aria-hidden="true"
-            className="workspace-drop-overlay dock-tiles__drop"
-            data-drop-edge={dropZone === "beside" ? "right" : "bottom"}
-          >
-            <span>{dropZone === "beside" ? "Show beside" : "Show below"}</span>
-          </div>
-        )}
-      </div>
-    ) : null;
-  const shelfNode =
-    shelfEntries.length === 0 || props.shelf === undefined ? null : (
-      <DockShelf
-        entries={shelfEntries}
-        renderCard={(entry) =>
-          props.shelf?.renderCard(entry, {
-            // The card unmounts as the tool is restored; the tool's button
-            // in the row takes the focus the card held.
-            onShow: () => {
-              setRefocus({ surface: entry.surface });
-              props.shelf?.onShow(entry.tabId);
-            },
-            // A closed tool leaves no button open, so the keyboard goes to
-            // the same place a hidden card sends it.
-            onClose: () => {
-              setRefocus({ surface: entry.surface });
-              props.onCloseTab(entry.tabId);
-            },
-            // A card that goes away hands the keyboard to the tool's button.
-            onHide: () => {
-              setRefocus({ surface: entry.surface });
-              props.shelf?.onHide(entry.tabId);
-            },
-          })
-        }
-      />
-    );
-
-  if (environmentTab !== undefined && shelfDrawn) {
-    const environmentAvailable = tiles?.resolveSurface("environment") ?? { kind: "surface" };
-    return (
-      <div
-        className="right-utility-dock__surface"
-        data-dock-lead="tiles"
-        data-dock-surface={activeSurface?.id ?? "empty"}
-        ref={root}
+  const card =
+    environmentTab === undefined ? null : (
+      <FloatingEnvironment
+        onClose={() => {
+          props.onCloseTab(environmentTab.id);
+          handKeyboardToEnvironmentButton();
+        }}
       >
-        <FloatingEnvironment
-          onClose={() => {
-            props.onCloseTab(environmentTab.id);
-            handKeyboardToEnvironmentButton();
-          }}
-          shelf={shelfEntries.length > 0}
-        >
-          {environmentAvailable.kind === "surface" ? (
-            renderToolBody(environmentTab, undefined)
-          ) : (
-            <OctantEmpty
-              message={unavailableMessage()}
-              state="neutral"
-              title="Environment is unavailable"
-            />
-          )}
-          {/* Minimised Browsers and terminals flow after the last section
-              as live previews, rather than standing pinned to the foot. */}
-          {shelfNode}
-        </FloatingEnvironment>
-        {split.toolTabIds.length === 0 ? null : (
-          // No spacer over the tiles: a top pane's bar is the sheet's top row,
-          // on the thread header's line.
-          <div className="dock-body right-utility-dock__content">
-            {tilesNode}
-            {dragShield}
-          </div>
-        )}
+        {toolBody(environmentTab)}
+      </FloatingEnvironment>
+    );
+  // Only the card is open: the panel has no bar and no width, and draws
+  // nothing of its own, until its toggle asks for it.
+  if (environmentTab !== undefined && barTabs.length === 0 && panel.asked !== true) {
+    return (
+      <div className="right-utility-dock__surface" data-dock-surface="environment" ref={root}>
+        {card}
       </div>
     );
   }
-
-  // Docked, a top pane's bar is the sheet's top row, on the thread header's
-  // line, so the tiles start at the dock's top. Everything else the dock shows
-  // (its overview, a notice) starts under that row, and the drawer keeps its own
-  // head with the tool row and Close.
-  const tilesLead =
-    tiles !== undefined &&
-    !tiles.narrow &&
-    props.resolution.kind !== "closed" &&
-    !(!tiled && props.resolution.kind === "unavailable") &&
-    activeTab !== undefined;
+  const frontSurface = barTabs.find((tab) => tab.id === front);
   return (
     <div
       className="right-utility-dock__surface"
-      data-dock-lead={tilesLead ? "tiles" : undefined}
-      data-dock-surface={activeSurface?.id ?? "empty"}
+      data-dock-surface={frontSurface === undefined ? "empty" : surfaceOf(frontSurface)}
       ref={root}
     >
-      {tilesLead ? null : toolbar}
-      <div
-        className="dock-body right-utility-dock__content"
-        data-shelf={shelfEntries.length === 0 ? undefined : "true"}
-      >
-        {props.resolution.kind === "closed" ? (
+      {card}
+      <SidePanelTabBar
+        activeTabId={front}
+        add={panel.add}
+        menuFor={menuFor}
+        onClose={closeTab}
+        onMenu={runMenu}
+        {...(narrow
+          ? {}
+          : {
+              onMove: (tabId: string, neighbourId: string, after: boolean) =>
+                moveNextTo(tabId, neighbourId, after),
+            })}
+        onSelect={props.onSelectSurface}
+        tabs={barTabs.map((tab) => {
+          const surface = surfaceOf(tab);
+          const favicon = surface === "browser" ? props.pageIcon?.(tab.id) : undefined;
+          return {
+            id: tab.id,
+            surface,
+            label: labelOf(tab),
+            icon:
+              surface === "browser" ? (
+                <PageFavicon {...(favicon ?? {})} />
+              ) : (
+                <DockToolIcon surface={surface} />
+              ),
+          };
+        })}
+        {...(props.onClose === undefined
+          ? {}
+          : {
+              trailing: (
+                <IconButton
+                  className="side-panel-bar__close window-no-drag"
+                  icon={X}
+                  label="Close side panel"
+                  onClick={props.onClose}
+                  ref={props.closeButtonRef}
+                />
+              ),
+            })}
+      />
+      <div className="dock-body right-utility-dock__content">
+        {shown.length === 0 ? (
           <div className="dock-start">{props.overview}</div>
-        ) : !tiled && props.resolution.kind === "unavailable" ? (
-          <div className="right-utility-dock__tool" data-dock-state="true">
-            <OctantEmpty
-              message={unavailableMessage()}
-              state="neutral"
-              title={`${activeSurface?.label ?? "Tool"} is unavailable`}
-            />
-          </div>
-        ) : activeTab === undefined ? null : (
-          // One tile is the single-tool view: the same tree as several, so a
-          // tool that gains or loses a neighbour is never remounted.
-          tilesNode
+        ) : (
+          <SidePanelPanes
+            focusedTabId={front}
+            onFocusPane={props.onSelectSurface}
+            onResizeSplit={panel.onResizeSplit}
+            panelRef={toolPanel}
+            renderPane={renderPane}
+            share={panel.split?.share ?? 0.5}
+            shownTabIds={shown}
+          />
         )}
-        {dragShield}
-        {shelfNode}
       </div>
     </div>
   );
 }
 
 /**
- * Closing the card leaves the keyboard on the tray's Environment button, the
- * one the person pressed to open it, in the focused pane. The card unmounts
- * with the control that held the focus, and the dock itself may go with it
- * (the last tab closed), so this does not wait on the dock's own refocus.
+ * Closing the card leaves the keyboard on the Environment button in the
+ * thread's header, the one the person pressed to open it, in the focused pane.
+ * The card unmounts with the control that held the focus, and the panel itself
+ * may go with it, so this does not wait on the panel's own refocus.
  */
 function handKeyboardToEnvironmentButton(): void {
+  // The timers must outlive the panel, which may unmount with the card, so
+  // they cannot be cleared on unmount. Where the page itself is gone first,
+  // as when a test file ends inside the 60ms, there is nothing to focus: the
+  // later timer once threw "document is not defined" and failed a CI run.
   const take = () => {
+    if (typeof document === "undefined") return;
     const button =
       document.querySelector<HTMLElement>(
         '.workspace-pane[data-active="true"] [data-dock-tool="environment"]',

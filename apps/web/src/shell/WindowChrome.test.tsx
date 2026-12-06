@@ -5,54 +5,25 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { WindowChrome } from "./WindowChrome";
 
-it("offers a slot for the focused pane's tool buttons at its end in a wide window, and none in a narrow one", () => {
-  const wide = renderChrome();
-  const slot = wide.container.querySelector(".window-chrome__pane-tools");
-  expect(slot).not.toBeNull();
-  // Last in the trailing cluster: nothing that comes and goes beside the row
-  // stands between it and the bar's end, so nothing moves it.
-  expect(wide.container.querySelector(".window-chrome__trailing")?.lastElementChild).toBe(slot);
-  wide.unmount();
-
-  const narrow = renderChrome({ isNarrow: true });
-  expect(narrow.container.querySelector(".window-chrome__pane-tools")).toBeNull();
-});
-
-it("draws no Open in or Project actions at the sheet's corner", () => {
-  for (const isNarrow of [false, true]) {
-    const { container, unmount } = renderChrome({ isNarrow });
-    // They stand in the active thread's header; the corner holds the tools.
-    expect(container.querySelector("[data-octant-open-in-action]")).toBeNull();
-    expect(container.querySelector("[data-octant-project-actions]")).toBeNull();
-    expect(container.querySelector(".window-chrome__open-in-action")).toBeNull();
-    unmount();
-  }
+it("holds no controls at the sheet's corner and lets every press through to the header", () => {
+  const { container } = renderChrome();
+  // The thread's own header ends with Environment and the panels' toggles, and
+  // the tools open from the side panel's +.
+  expect(container.querySelector("button")).toBeNull();
+  expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  expect(cssRule(".shell-frame > .window-chrome")).toContain("pointer-events: none;");
+  expect(container.querySelector("[data-octant-open-in-action]")).toBeNull();
+  expect(container.querySelector("[data-octant-project-actions]")).toBeNull();
 });
 
 function renderChrome(overrides: Partial<React.ComponentProps<typeof WindowChrome>> = {}) {
   const props: React.ComponentProps<typeof WindowChrome> = {
     activeSurface: "Welcome to Code",
-    dockAvailable: false,
-    dockExpanded: false,
-    dockLabel: "Right sidebar",
-    isNarrow: false,
     material: "opaque",
-    onToggleDock: vi.fn(),
     ...overrides,
   };
   return { ...render(<WindowChrome {...props} />), props };
 }
-
-it("keeps every control of the trailing cluster no-drag on its own box", () => {
-  const { container } = renderChrome({ dockAvailable: true, isNarrow: true });
-  const cluster = container.querySelector(".window-chrome__trailing");
-  const buttons = [...(cluster?.querySelectorAll("button") ?? [])];
-  expect(buttons.length).toBeGreaterThan(0);
-  // The cluster itself is not: its ends, up to the sheet's corner, are empty
-  // runs of the window's top row and move the window.
-  expect(cluster).not.toHaveClass("window-no-drag");
-  for (const button of buttons) expect(button).toHaveClass("window-no-drag");
-});
 
 const rootStyles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8")
   .replace('@import "./styles/shell.css";', "")
@@ -163,17 +134,7 @@ function atRuleBlock(atRule: string, source = styles): string {
 
 describe("WindowChrome", () => {
   it("keeps development authentication out of the working chrome", () => {
-    render(
-      <WindowChrome
-        activeSurface="Chat"
-        dockAvailable={false}
-        dockExpanded={false}
-        dockLabel="Utility dock"
-        isNarrow={false}
-        material="opaque"
-        onToggleDock={() => undefined}
-      />,
-    );
+    render(<WindowChrome activeSurface="Chat" material="opaque" />);
 
     expect(screen.queryByText("Development authentication")).not.toBeInTheDocument();
   });
@@ -1057,43 +1018,12 @@ describe("WindowChrome", () => {
     );
   });
 
-  it("draws no panel toggle in the wide title bar, because every tool opens from the thread header", () => {
-    renderChrome({ dockAvailable: true });
-    expect(screen.queryByRole("button", { name: /bottom panel/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Right sidebar/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("toolbar", { name: "Tools" })).not.toBeInTheDocument();
-  });
-
-  it("moves the single utility dock action into narrow disclosure", async () => {
-    const user = userEvent.setup();
-    const { props } = renderChrome({
-      dockAvailable: true,
-      isNarrow: true,
-    });
-    const overflow = screen.getByRole("button", { name: "More window actions" });
-    expect(overflow).toHaveAttribute("data-dock-opener", "true");
-
-    await user.click(overflow);
-    const dock = screen.getByRole("button", { name: "Open Right sidebar" });
-    expect(dock).toHaveAttribute("aria-expanded", "false");
-    expect(dock).toHaveAttribute("aria-controls", "right-utility-dock");
-    dock.focus();
-    await user.keyboard("{Enter}");
-
-    expect(props.onToggleDock).toHaveBeenCalledWith(overflow);
-    expect(overflow).toHaveAttribute("aria-expanded", "false");
-    expect(overflow).toHaveFocus();
-  });
-
   it("keeps workspace actions quiet without duplicating sidebar identity or the page title", () => {
     const { container } = renderChrome();
 
     expect(container.querySelector(".window-chrome__brand")).not.toBeInTheDocument();
     expect(container.querySelector(".window-chrome__identity")).not.toBeInTheDocument();
     expect(screen.queryByText("Welcome to Code")).not.toBeInTheDocument();
-    expect(screen.getByRole("banner")).toHaveAccessibleName(
-      "Workspace actions for Welcome to Code",
-    );
     expect(cssRule(".shell-frame > .window-chrome")).toContain("pointer-events: none;");
     expect(screen.queryByText("Connected")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -1108,126 +1038,13 @@ describe("WindowChrome", () => {
     expect(screen.queryByRole("button", { name: "Reset window bounds" })).not.toBeInTheDocument();
   });
 
-  it("uses disclosure keyboard behavior for narrow overflow actions", async () => {
-    const user = userEvent.setup();
-    const { container, props } = renderChrome({ isNarrow: true, dockAvailable: true });
-
-    expect(screen.queryByRole("button", { name: "Open Zen" })).not.toBeInTheDocument();
-
-    const overflow = screen.getByRole("button", { name: "More window actions" });
-    expect(overflow).toHaveAttribute("aria-expanded", "false");
-    expect(overflow).not.toHaveAttribute("aria-haspopup");
-    expect(overflow).toHaveClass("window-no-drag");
-    await user.click(overflow);
-
-    expect(overflow).toHaveAttribute("aria-expanded", "true");
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(container.querySelector(".window-chrome__disclosure")).toBeInTheDocument();
-    const openDock = screen.getByRole("button", { name: "Open Right sidebar" });
-    expect(openDock).toHaveFocus();
-
-    await user.keyboard("{Escape}");
-    expect(overflow).toHaveAttribute("aria-expanded", "false");
-    expect(overflow).toHaveFocus();
-
-    await user.keyboard("{Enter}");
-    expect(screen.getByRole("button", { name: "Open Right sidebar" })).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(props.onToggleDock).toHaveBeenCalledOnce();
-    expect(overflow).toHaveAttribute("aria-expanded", "false");
-    expect(overflow).toHaveFocus();
+  it("runs the pane header to the sheet's edge, with nothing at the corner to end before", () => {
+    expect(styles).not.toContain("--octant-window-chrome-reserved-width");
+    expect(cssRule(".workspace-pane__header")).not.toMatch(/margin-right/);
   });
 
-  it("resets disclosure state and focus across narrow-wide-narrow transitions", async () => {
-    const user = userEvent.setup();
-    const { props, rerender } = renderChrome({ isNarrow: true, dockAvailable: true });
-
-    await user.click(screen.getByRole("button", { name: "More window actions" }));
-    expect(screen.getByRole("button", { name: "Open Right sidebar" })).toHaveFocus();
-
-    rerender(<WindowChrome {...props} isNarrow={false} />);
-    expect(screen.queryByRole("button", { name: "More window actions" })).not.toBeInTheDocument();
-    expect(document.body).toHaveFocus();
-
-    rerender(<WindowChrome {...props} isNarrow />);
-    const overflow = screen.getByRole("button", { name: "More window actions" });
-    expect(overflow).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("button", { name: "Open Right sidebar" })).not.toBeInTheDocument();
-    expect(document.body).toHaveFocus();
-
-    overflow.focus();
-    await user.keyboard("{Enter}");
-    expect(screen.getByRole("button", { name: "Open Right sidebar" })).toHaveFocus();
-  });
-
-  it("drops the reserve on unmount even where ResizeObserver is unavailable", () => {
-    vi.stubGlobal("ResizeObserver", undefined);
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const width = this.classList.contains("window-chrome__trailing") ? 96 : 0;
-        return {
-          width,
-          height: 0,
-          top: 0,
-          left: 0,
-          right: width,
-          bottom: 0,
-          x: 0,
-          y: 0,
-        } as DOMRect;
-      },
-    );
-
-    const surface = document.createElement("div");
-    surface.className = "shell-frame";
-    document.body.appendChild(surface);
-    const { unmount } = render(
-      <WindowChrome
-        activeSurface="Welcome to Code"
-        dockAvailable
-        dockExpanded={false}
-        dockLabel="Right sidebar"
-        isNarrow={false}
-        material="opaque"
-        onToggleDock={vi.fn()}
-      />,
-      { container: surface.appendChild(document.createElement("div")) },
-    );
-    expect(surface.style.getPropertyValue("--octant-window-chrome-reserved-width")).toBe("96px");
-
-    // Without an observer there is nothing to disconnect, but the reserve still
-    // describes a cluster that is gone.
-    unmount();
-    expect(surface.style.getPropertyValue("--octant-window-chrome-reserved-width")).toBe("");
-
-    surface.remove();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it("ends the pane header's box before the window controls instead of padding it", () => {
-    const header = cssRule(".workspace-pane__header");
-    // Padding stays inside the header's border box, so a padded reserve still
-    // won the hit test over every control in this row and swallowed the click.
-    expect(header).toContain("margin-right: var(--octant-window-chrome-reserved-width");
-    expect(header).not.toMatch(/padding:[^;]*--octant-window-chrome-reserved-width/);
-  });
-
-  it("lets split close controls reach their pane edge wherever window controls are absent", () => {
+  it("lets a split's close control reach its pane's edge", () => {
     expect(cssRule(".workspace-pane__close")).toContain("margin-inline-start: auto");
-    expect(
-      cssRule(
-        '.workspace-split[data-orientation="horizontal"] > :first-child .workspace-pane__header',
-      ),
-    ).toContain("margin-right: 0");
-    expect(
-      cssRule(
-        '.workspace-split[data-orientation="vertical"] > :last-child .workspace-pane__header',
-      ),
-    ).toContain("margin-right: 0");
-    expect(cssRule(".shell--wide-context-open .workspace-pane__header")).toContain(
-      "margin-right: 0",
-    );
   });
 
   it("keeps the first pane's title clear of the window's controls and no other pane's", () => {
@@ -1306,15 +1123,7 @@ describe("WindowChrome", () => {
 
   it("leaves native dragging to the shell's window-row layer so pointer controls have no nested drag region", () => {
     const { container } = render(
-      <WindowChrome
-        activeSurface="Welcome to Code"
-        dockAvailable={false}
-        dockExpanded={false}
-        dockLabel="Right sidebar"
-        isNarrow={false}
-        material="opaque"
-        onToggleDock={vi.fn()}
-      />,
+      <WindowChrome activeSurface="Welcome to Code" material="opaque" />,
     );
 
     expect(container.firstChild).toHaveClass("window-chrome--material-opaque");

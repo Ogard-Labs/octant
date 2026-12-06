@@ -1,4 +1,4 @@
-import { decodeProjectId, decodeWindowId } from "@octant/contracts";
+import { decodeProjectId, decodeWindowId, type GithubSearchRow } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   createTrackerMentionSearch,
@@ -33,6 +33,7 @@ function sources(overrides: Partial<TrackerMentionSearchSources> = {}) {
     connected: vi.fn(() => true),
     search: vi.fn(async (_input: unknown, _signal: AbortSignal) => [pullRow]),
     item: vi.fn(async () => pullRow),
+    recent: vi.fn(async (): Promise<ReadonlyArray<GithubSearchRow>> => [pullRow]),
   };
   const linear = {
     connected: vi.fn(() => true),
@@ -75,6 +76,51 @@ describe("searching pull requests and issues for the # list", () => {
       expect.any(AbortSignal),
     );
     expect(linear.list).not.toHaveBeenCalled();
+  });
+
+  it("puts the exact GitHub item ahead of recent PRs and issues whose numbers start with the typed digits", async () => {
+    const { search, github, linear } = sources();
+    const numbered = (number: number) => ({
+      ...pullRow,
+      number,
+      url: `https://github.com/acme/app/pull/${number}`,
+    });
+    github.item.mockResolvedValue(numbered(312));
+    github.recent.mockResolvedValue([
+      numbered(3125),
+      numbered(1312),
+      numbered(312),
+      {
+        ...numbered(3121),
+        kind: "issue",
+        state: "open",
+        url: "https://github.com/acme/app/issues/3121",
+      },
+    ]);
+    const found = await search(
+      { query: "#312", projectId: decodeProjectId(projectId) },
+      { windowId },
+    );
+    expect(found.map((item) => [item.kind, item.id])).toEqual([
+      ["pull-request", "312"],
+      ["pull-request", "3125"],
+      ["github-issue", "3121"],
+    ]);
+    expect(linear.list).not.toHaveBeenCalled();
+
+    github.item.mockRejectedValue(new Error("exact lookup unavailable"));
+    expect(
+      (await search({ query: "#312", projectId: decodeProjectId(projectId) }, { windowId })).map(
+        (item) => item.id,
+      ),
+    ).toEqual(["312", "3125", "3121"]);
+    github.item.mockResolvedValue(numbered(312));
+    github.recent.mockRejectedValue(new Error("recent items unavailable"));
+    expect(
+      (await search({ query: "#312", projectId: decodeProjectId(projectId) }, { windowId })).map(
+        (item) => item.id,
+      ),
+    ).toEqual(["312"]);
   });
 
   it("offers the Linear issue a key names, from the Project's mapped team only", async () => {

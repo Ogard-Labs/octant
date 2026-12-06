@@ -37,52 +37,11 @@ function rule(source: string, selector: string): string {
 }
 
 describe("the shell's edges and gaps", () => {
-  it("keeps one 4px gap between icon buttons at the sheet's corner and in the sidebar's header", () => {
-    for (const selector of [".window-chrome__trailing", ".sidebar__primary-actions"]) {
-      expect(rule(shell, selector), selector).toMatch(/gap:\s*var\(--oct-space-1\)/);
-    }
-  });
-
-  it("draws the tool row as one tray of 28 by 24 segments 2px apart, the open tool lifted", () => {
-    const tray = rule(shell, ".dock-tool-buttons");
-    expect(tray).toMatch(/gap:\s*2px/);
-    expect(tray).toMatch(/padding:\s*2px/);
-    expect(tray).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
-    expect(tray).toMatch(/background:\s*var\(--oct-fill-3\)/);
-    const segment = rule(shell, ".dock-tool-buttons .dock-tool-buttons__button");
-    expect(segment).toMatch(/height:\s*var\(--oct-tray-segment-h\)/);
-    // The shared icon button's 28px min-height held every segment at 28 tall.
-    expect(segment).toMatch(/min-height:\s*var\(--oct-tray-segment-h\)/);
-    expect(segment).toMatch(/border-radius:\s*max\(2px,\s*calc\(var\(--oct-radius-sm\) - 2px\)\)/);
-    expect(octant).toMatch(/--oct-tray-segment-h:\s*24px;/);
+  it("keeps one 4px gap between icon buttons at a thread header's end and in the sidebar's header", () => {
+    expect(rule(root, ".workspace-pane__header-tools")).toMatch(/gap:\s*var\(--oct-space-1\)/);
+    expect(rule(shell, ".sidebar__primary-actions")).toMatch(/gap:\s*var\(--oct-space-1\)/);
     expect(octant).toMatch(/--oct-rail-button-h:\s*28px;/);
     expect(rule(shell, ".window-chrome__button")).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
-    const lifted = rule(
-      shell,
-      '.dock-tool-buttons .dock-tool-buttons__button[data-dock-tools-shown="true"]',
-    );
-    expect(lifted).toMatch(/background:\s*var\(--oct-fill-1\)/);
-    expect(lifted).toMatch(/border-color:\s*var\(--oct-hairline\)/);
-    expect(lifted).toMatch(/color:\s*var\(--oct-fg\)/);
-  });
-
-  it("answers hover and press on the lifted segment with its own steps over its fill", () => {
-    const pressed = '.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]';
-    const hover = rule(shell, `${pressed}:hover`);
-    const active = rule(shell, `${pressed}:active`);
-    expect(hover).toMatch(/background:/);
-    expect(active).toMatch(/background:/);
-    expect(hover).not.toBe(active);
-    // They come after the lifted rule, which has the same specificity.
-    expect(shell.indexOf(`\n${pressed}:hover`)).toBeGreaterThan(shell.indexOf(`\n${pressed},`));
-  });
-
-  it("keeps the open dot below the 16px glyph in a 24px segment", () => {
-    const dot = rule(shell, '.dock-tool-buttons__button[data-dock-open="true"]::after');
-    const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)(?:px)?`).exec(dot)?.[1]);
-    // The glyph is centred in the segment's 22px inside the 1px border.
-    const glyphBottom = (22 + 16) / 2;
-    expect(22 - px("bottom") - px("height")).toBeGreaterThanOrEqual(glyphBottom);
   });
 
   it("draws the list's head as two rows: 36px for the filter field and New thread, 32px for the scope and the mode switch", () => {
@@ -111,9 +70,9 @@ describe("the shell's edges and gaps", () => {
     expect(trigger).toMatch(/height:\s*28px/);
   });
 
-  it("keeps the window's controls and the sheet's corner controls on one 8px end inset, and a tile bar's end on it", () => {
-    const trailing = rule(shell, ".window-chrome__trailing");
-    expect(trailing).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+  it("keeps the window's controls and a thread header's own controls on one 8px inset, and a tile bar's end on it", () => {
+    const trailing = rule(root, ".workspace-pane__header-tools");
+    expect(trailing).toMatch(/margin-right:\s*var\(--oct-space-2\)/);
     const leading = rule(shell, ".shell-frame > .window-controls");
     expect(leading).toMatch(/padding-left:\s*var\(--oct-space-2\)/);
     const bar = rule(dock, ".dock-tile__bar");
@@ -160,15 +119,12 @@ describe("the shell's edges and gaps", () => {
     expect(line).toContain("top: var(--oct-space-1);");
   });
 
-  it("keeps the dock bar's content box at the dock's width less 16px, from the 280px minimum up", () => {
-    const toolbar = rule(dock, ".right-utility-dock__toolbar");
-    // The bar never reserves the corner controls' room: that left a 0px content box
-    // at 300px (349px of padding) and a clipped column.
-    expect(toolbar).not.toContain("--octant-window-chrome-reserved-width");
-    const padding = /padding:\s*4px (\S+) \S+ (\S+);/.exec(toolbar);
+  it("keeps the side panel bar's content box at the panel's width less 16px, from the 280px minimum up", () => {
+    const bar = rule(dock, ".side-panel-bar");
+    const padding = /padding:\s*0 (\S+);/.exec(bar);
     expect(padding).not.toBeNull();
     const inset = (value: string | undefined) => (value === "var(--oct-space-2)" ? 8 : Number.NaN);
-    const horizontal = inset(padding?.[1]) + inset(padding?.[2]);
+    const horizontal = 2 * inset(padding?.[1]);
     for (const width of [280, 300, 330, 360, 640]) {
       expect(width - horizontal, `content box at ${width}px`).toBe(width - 16);
     }

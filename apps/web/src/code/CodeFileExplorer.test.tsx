@@ -24,7 +24,7 @@ describe("CodeFileExplorer", () => {
     const handed: (ReadonlyArray<DockBarItem> | undefined)[] = [];
     render(
       <DockBarContext.Provider
-        value={{ placement: "tiled", set: (_owner, items) => handed.push(items) }}
+        value={{ placement: "side", set: (_owner, items) => handed.push(items) }}
       >
         <CodeFileExplorer entries={entries()} onOpenFile={vi.fn()} onRefresh={onRefresh} />
       </DockBarContext.Provider>,
@@ -60,7 +60,7 @@ describe("CodeFileExplorer", () => {
     const handed: (ReadonlyArray<DockBarItem> | undefined)[] = [];
     render(
       <DockBarContext.Provider
-        value={{ placement: "tiled", set: (_owner, items) => handed.push(items) }}
+        value={{ placement: "side", set: (_owner, items) => handed.push(items) }}
       >
         <CodeFileExplorer entries={entries()} onOpenFile={vi.fn()} onRefresh={vi.fn()} />
       </DockBarContext.Provider>,

@@ -57,20 +57,12 @@ const TOOL_OWNER_SURFACE_KINDS: ReadonlySet<string> = new Set([
   "code-overview",
 ]);
 
+/** The mode of the thread a pane holds, which decides the controls in its header. */
 const TOOL_OWNER_MODES: Readonly<Record<string, OctantMode>> = {
   "chat-thread": "chat",
   "work-thread": "work",
   "code-overview": "code",
 };
-
-/** The thread a pane's tools open for, and the mode that decides which it has. */
-function toolOwnerThread(
-  surface: WorkspaceTab,
-): { readonly mode: OctantMode; readonly threadId: string } | undefined {
-  const mode = TOOL_OWNER_MODES[surface.kind];
-  if (mode === undefined || !("threadId" in surface) || surface.threadId == null) return undefined;
-  return { mode, threadId: String(surface.threadId) };
-}
 
 const splitContainerStyle = { height: "100%", minHeight: 0, minWidth: 0, width: "100%" };
 
@@ -644,10 +636,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     surface.threadId !== undefined &&
     props.waitingThreadIds?.has(String(surface.threadId)) === true;
   const showHeader = props.layout.kind !== "pane" || props.showSinglePaneHeader !== false;
-  // The pane's tool buttons stand at the right end of its header. The focused
-  // pane draws the dock's own row, whatever it shows (a start screen included,
-  // whose header is then that row alone); another pane of a split draws them
-  // only for a thread, the thing a tool opens for.
+  // The thread's own controls (Environment and the panels' toggles) stand at
+  // the right end of its header. The focused pane draws them whatever it
+  // shows; another pane of a split draws them only for a thread, the thing the
+  // panels hold tools for.
   const paneTools = useContext(PaneDockToolsContext);
   const showTools =
     paneTools !== undefined &&
@@ -938,7 +930,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   <PaneDockToolGroup
                     active={active}
                     paneId={pane.paneId}
-                    thread={toolOwnerThread(surface)}
+                    threadMode={TOOL_OWNER_MODES[surface.kind]}
                   />
                 ) : null}
               </div>

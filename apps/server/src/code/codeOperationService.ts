@@ -3037,6 +3037,35 @@ export class CodeOperationService {
     return this.#options.terminals.attach(input.terminalId);
   }
 
+  /**
+   * Ends every shell the thread started under a checkout it has since left.
+   * Each command reaches a shell only under the thread's current checkout, so
+   * a shell left behind would run until the host exits and keep the old
+   * folder looking busy. A shell still starting is ended once it has started.
+   */
+  async endThreadTerminalsIn(left: {
+    readonly threadId: CodeThreadId;
+    readonly checkoutId: CodeCheckoutId;
+  }): Promise<void> {
+    const leftBehind = [...this.#terminalOwners].filter(
+      ([, owner]) =>
+        owner.threadId === String(left.threadId) && owner.checkoutId === String(left.checkoutId),
+    );
+    // Called as a notice after the move has committed, with nobody to hand a
+    // failure to: a port that throws while one shell is ended (its output
+    // listener, say) neither stops the others nor rejects.
+    await Promise.allSettled(
+      leftBehind.map(async ([terminalId, owner]) => {
+        try {
+          await owner.starting;
+        } catch {
+          // The start operation journaled the launch's own failure.
+        }
+        if (this.#terminalOwners.get(terminalId) === owner) this.#abandonTerminal(terminalId);
+      }),
+    );
+  }
+
   async terminateTerminal(
     windowId: WindowId,
     input: {
@@ -4702,6 +4731,21 @@ export class CodeOperationService {
             command.operationId,
             "unavailable",
             "That folder is not one of this Project's folders.",
+          );
+        }
+        // Resolving the folder and opening a grant both wait, and a move that
+        // commits meanwhile ends the thread's shells under the checkout it
+        // left before this one is registered. Launched now, it would run
+        // where no command can reach it, so it is refused as a start on a
+        // checkout the thread no longer has.
+        if (
+          String(this.#options.authority.readThread(thread.id)?.checkoutId) !== String(checkout.id)
+        ) {
+          this.#options.terminalBrowserGrants?.abandon(command.terminalId);
+          return this.#failed(
+            command.operationId,
+            "invalid",
+            "Code thread or checkout is invalid.",
           );
         }
         const owner: TerminalOwner = {

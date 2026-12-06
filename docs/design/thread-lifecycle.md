@@ -57,7 +57,10 @@ A Code thread also needs its checkout to stay valid: the destination's checkout
 must be the same repository at the same folder, so a Project that merely
 contains the thread's folder is refused. A checkout of the Project's folder is
 re-derived under the destination and journaled before the thread; a managed
-worktree keeps its own identity. A session grant of Full access is discarded on
+worktree keeps its own identity. A thread that lands on a re-derived checkout
+leaves its old one, so its shells there end, as
+[for a rebind](code-worktrees.md#rebinding-and-managing-worktrees); a managed
+worktree's shells keep running. A session grant of Full access is discarded on
 the move. The destination's provider policy still applies to the thread's
 provider and model. Each move is one journaled thread update by the local
 person with its time, and replays like any other thread update.

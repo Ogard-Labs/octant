@@ -49,10 +49,10 @@ import type { ArchivedThreadEntry } from "../shell/ArchiveView";
 import type { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
 import type { WrittenDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
+import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
 import type { useShellController } from "../shell/useShellController";
 import type { useThreadUtilityPresentation } from "../shell/useThreadUtilityPresentation";
-import type { DockTileEdge, DockTileMove } from "../shell/rightUtilityDockSelection";
 import type { VisibleMode } from "../shell/workKind";
 import type { WorkspaceViewProps } from "../shell/WorkspaceView";
 import type { useZenController } from "../zen/useZenController";
@@ -311,25 +311,15 @@ export type ShellActions = {
   readonly selectChatThread: (threadId: string) => void;
   readonly selectCodeThread: (threadId: string) => void;
   readonly selectDockTab: (tabId: string) => void;
-  /** Takes a tile out of view; the tool stays open, its button in the row. */
-  readonly hideDockTile: (tabId: string) => void;
-  /** Takes a Browser or Terminal tool out of its tile as a small live card at the foot of the dock. */
-  readonly minimiseDockTool: (tabId: string) => void;
-  /** Brings a minimised tool back from its card, to the place it was minimised from while that place exists. */
-  readonly restoreDockTool: (tabId: string) => void;
-  /** Makes another page of the minimised Browser the one its card shows. */
-  readonly previewDockCardPage: (tabId: string) => void;
-  /** Takes a minimised tool's card away; the tool stays open, its button in the row. */
-  readonly hideDockCard: (tabId: string) => void;
-  readonly moveDockTile: (tabId: string, direction: DockTileMove) => void;
-  readonly placeDockTile: (tabId: string, targetTabId: string, edge: DockTileEdge) => void;
-  /** Opens a tool and shows it beside the focused tile in one step. */
-  readonly openDockTabBeside: (surface: RightUtilityDockSurfaceId) => void;
-  readonly resizeDockTileColumn: (columnIndex: number, shares: ReadonlyArray<number>) => void;
-  readonly resizeDockTileColumns: (shares: ReadonlyArray<number>) => void;
-  readonly showDockTabAlone: (tabId: string) => void;
-  readonly showDockTabBelow: (tabId: string) => void;
+  /** Takes a side panel tab to another place among the panel's tabs. */
+  readonly moveDockTab: (tabId: string, toIndex: number) => void;
+  /** Splits the side panel and shows the tab on the side not in front. */
   readonly showDockTabBeside: (tabId: string) => void;
+  /** Shows one tab alone again; every tab stays open. */
+  readonly showDockTabAlone: (tabId: string) => void;
+  readonly resizeDockSplit: (share: number) => void;
+  /** A tool chosen from the + at the end of the side panel's tab bar. */
+  readonly chooseDockTool: (surface: RightUtilityDockSurfaceId) => void;
   readonly selectMode: (mode: OctantMode) => void;
   readonly selectProjectPullRequest: (row: CodeProjectPullRequestRow) => void;
   readonly selectProjectPullRequestIdentity: (identity: ThreadBoardPullRequestIdentity) => void;
@@ -445,6 +435,8 @@ export type ShellActions = {
   readonly startNewThreadDraft: (mode: OctantMode) => void;
   readonly toggleDock: (opener: HTMLElement) => void;
   readonly runDockToolMenu: (surface: RightUtilityDockSurfaceId, value: string) => void;
+  /** Takes a tool from the bottom panel back to the side panel, as a tab in front. */
+  readonly moveBottomToolToSide: (surface: RightUtilityDockSurfaceId) => void;
   readonly toggleDockTool: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
   /** A tool button in a pane's header; see `PaneDockTools`. */
   readonly pressPaneDockTool: (
@@ -455,6 +447,15 @@ export type ShellActions = {
   ) => void;
   /** Shows a tool that is not on screen, and leaves one that is. */
   readonly showDockToolFromRest: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
+  /** A panel's toggle in a pane's header; see `PaneDockTools`. */
+  readonly togglePanelFromPane: (
+    paneId: PaneId,
+    panel: ThreadPanel,
+    opener: HTMLElement,
+    fromRest: boolean,
+  ) => void;
+  /** Shows a panel that is not on screen, and leaves one that is. */
+  readonly showPanelFromRest: (panel: ThreadPanel, opener: HTMLElement) => void;
   readonly touchMemoryRevision: ProjectController["touchMemoryRevision"];
   /** The sidebar row a state change starts from, so its Undo can put it back. */
   readonly threadRestRow: (mode: OctantMode, threadId: string) => ThreadRestRow | undefined;

@@ -899,9 +899,9 @@ typing" stood under it on Code and Work before (maintainer request,
 screen names no time of day; its only counts are the foot line's, and what is
 running and what waits for review are listed on Home and in the sidebar. A start screen, with a Project chosen or not, has no tools of its own but
 Environment, which a draft shows as its one tool (see [New thread](#new-thread);
-maintainer decision, 2026-12-05): no right dock, no bottom panel, no tool row
-and no uncommitted-changes count on the sheet's top row, and nothing opens them
-(no switch, shortcut or menu item). It stays
+maintainer decision, 2026-12-05): no right dock, no bottom panel, no controls
+for them in its header and no uncommitted-changes count on the sheet's top row,
+and nothing opens them (no switch, shortcut or menu item). It stays
 clean until a thread exists, and the tools come back with it (maintainer
 request, 2026-11-18; before, a Code start screen with a Project offered the
 Project's Terminal and Browser in the dock, and the top of the window showed the

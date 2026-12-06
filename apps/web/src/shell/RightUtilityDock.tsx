@@ -1,16 +1,10 @@
 import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import {
-  RightUtilityDockSurface,
-  type DockTileControls,
-  type RightUtilityDockSurfaceProps,
-} from "./RightUtilityDockSurface";
+import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import type { DockToolButtonsProps } from "./DockToolButtons";
 import type { PageIconState } from "./PageFavicon";
 import { ShellResizeHandle } from "./ShellResizeHandle";
-import { splitEnvironmentCard } from "./dockEnvironmentCard";
 import {
   dockColumnIsFixed,
   dockWidthCeiling,
@@ -38,14 +32,13 @@ export interface RightUtilityDockProps {
   readonly artifacts?: ReactNode;
   readonly tasks?: ReactNode;
   readonly isNarrow: boolean;
-  /** What the panes of a split keep between them, which the tool columns leave alone. */
+  /** What the thread panes of a split keep between them, which the side panel leaves alone. */
   readonly primaryMinimum?: number | undefined;
   readonly onClose: () => void;
   readonly onCloseTab: (tabId: string) => void;
   readonly onCommitWidth: (width: number) => void;
   /** A drag was abandoned: drop the preview rather than keep the width it started from. */
   readonly onCancelWidthPreview?: () => void;
-  readonly onOpenTab: (surface: RightUtilityDockSurfaceId) => void;
   /** A Browser page's icon, and whether it is the dimmed icon a sleeping tab kept. */
   readonly pageIcon?: (tabId: string) => PageIconState | undefined;
   /** What a Browser page shows: its title, else its host; absent before a page loads. */
@@ -56,16 +49,13 @@ export interface RightUtilityDockProps {
   readonly overview?: ReactNode;
   readonly plan?: ReactNode;
   readonly resolution: RightUtilityDockResolution;
-  readonly shelf?: RightUtilityDockSurfaceProps["shelf"];
   readonly renderTab?: (tab: RightUtilityDockTabDescriptor) => ReactNode;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
   readonly sideChat?: ReactNode;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
   readonly terminal?: ReactNode;
   readonly tests?: ReactNode;
-  readonly tiles?: DockTileControls;
-  /** The row of tool buttons the drawer's header carries; absent when docked. */
-  readonly toolRow?: DockToolButtonsProps;
+  readonly panel: DockPanelControls;
   readonly width: number;
 }
 
@@ -76,31 +66,20 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   // What is drawn, not what is stored: the stylesheet clamps the stored width
   // to the room the thread leaves, and the separator announced the stored one.
   const [drawnWidth, setDrawnWidth] = useState<number>();
-  // With Environment open it is a card over the stage and takes no part of the
-  // dock: the handle sizes the tool columns, which are all the dock holds.
-  const split = splitEnvironmentCard({
-    tabs: props.tabs.map((tab) => ({
-      id: tab.id,
-      surface: ("surface" in tab ? tab.surface : tab).id,
-    })),
-    ...(props.activeTabId === undefined ? {} : { active: props.activeTabId }),
-    ...(props.tiles?.layout === undefined ? {} : { layout: props.tiles.layout }),
-    ...(props.tiles?.minimised === undefined ? {} : { minimised: props.tiles.minimised }),
-  });
-  const cardOpen =
-    !props.isNarrow && props.tiles !== undefined && split.environmentTabId !== undefined;
-  // Only the card is open: the dock has no column, no handle and no width, and
-  // draws nothing of its own.
-  const cardOnly = cardOpen && split.toolTabIds.length === 0;
+  // With Environment open it is a card over the thread and takes no part of the
+  // panel: the handle sizes the tools, which are all the panel holds.
+  const surfaces = props.tabs.map((tab) => ("surface" in tab ? tab.surface : tab).id);
+  // Only the card is open: the panel has no column, no handle and no width,
+  // and draws nothing of its own, until its toggle asks for it. The stylesheet
+  // hides a dock marked card-only, so a shown panel must never carry the mark.
+  const cardOnly =
+    !props.isNarrow &&
+    props.panel.asked !== true &&
+    surfaces.includes("environment") &&
+    surfaces.every((surface) => surface === "environment");
   // Fixed tools never resize, so their column draws no handle.
-  const columnFixed = dockColumnIsFixed(
-    props.tabs.map((tab) => ("surface" in tab ? tab.surface : tab).id),
-  );
-  const tileColumns = props.isNarrow
-    ? 1
-    : cardOpen
-      ? (split.toolLayout?.columns.length ?? 1)
-      : (props.tiles?.layout?.columns.length ?? 1);
+  const columnFixed = dockColumnIsFixed(surfaces);
+  const tileColumns = props.isNarrow || props.panel.split === undefined ? 1 : 2;
   const ceiling = dockWidthCeiling(workspaceWidth, {
     tileColumns,
     viewportWidth: typeof window === "undefined" ? undefined : window.innerWidth,
@@ -128,9 +107,9 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     return () => observer.disconnect();
   }, [props.isNarrow, props.open]);
 
-  // Two columns stand side by side only where the thread's minimum leaves each
-  // its floor; elsewhere no place beside is offered.
-  const columnsFit =
+  // The two sides of a split stand side by side only where the thread's
+  // minimum leaves each its floor; elsewhere no tab is offered a place beside.
+  const splitFits =
     dockWidthCeiling(workspaceWidth, {
       tileColumns: 2,
       viewportWidth: typeof window === "undefined" ? undefined : window.innerWidth,
@@ -145,8 +124,8 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       className="right-utility-dock__resize window-no-drag"
       edge="leading"
       maximum={ceiling}
-      // Two columns side by side stop at their own floor, where the dock's
-      // width stops following the handle; one column keeps the tool minimum.
+      // Two sides of a split stop at their own floor, where the panel's width
+      // stops following the handle; one tool keeps the tool minimum.
       minimum={
         columnFixed
           ? MIN_CONTEXT_SIDEBAR_WIDTH
@@ -163,9 +142,8 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     />
   );
 
-  // Only the narrow dock is a modal that nothing else can dismiss. Docked, the
-  // window chrome's disclosure closes it, so the header carries no second
-  // close of its own.
+  // Only the narrow sheet is a modal that nothing else can dismiss. Docked, the
+  // thread's header hides it, so the bar carries no second close of its own.
   const dismiss = props.isNarrow ? { closeButtonRef: closeButton, onClose: props.onClose } : {};
   const surface = (
     <RightUtilityDockSurface
@@ -184,7 +162,6 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.artifacts === undefined ? {} : { artifacts: props.artifacts })}
       {...(props.tasks === undefined ? {} : { tasks: props.tasks })}
       onCloseTab={props.onCloseTab}
-      onOpenTab={props.onOpenTab}
       {...(props.pageIcon === undefined ? {} : { pageIcon: props.pageIcon })}
       {...(props.pageTitle === undefined ? {} : { pageTitle: props.pageTitle })}
       onSelectSurface={props.onSelectSurface}
@@ -192,14 +169,17 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.plan === undefined ? {} : { plan: props.plan })}
       resolution={props.resolution}
       {...(props.renderTab === undefined ? {} : { renderTab: props.renderTab })}
-      {...(props.shelf === undefined ? {} : { shelf: props.shelf })}
       {...(props.sideChat === undefined ? {} : { sideChat: props.sideChat })}
       tabs={props.tabs}
       {...(props.terminal === undefined ? {} : { terminal: props.terminal })}
       {...(props.tests === undefined ? {} : { tests: props.tests })}
-      {...(props.tiles === undefined ? {} : { tiles: props.tiles })}
-      columnsFit={columnsFit}
-      {...(props.toolRow === undefined ? {} : { toolRow: props.toolRow })}
+      // The window decides whether the panel is the narrow sheet.
+      panel={
+        props.panel.narrow === props.isNarrow
+          ? props.panel
+          : { ...props.panel, narrow: props.isNarrow }
+      }
+      splitFits={splitFits}
       {...dismiss}
     />
   );
@@ -211,7 +191,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
           <OctantDialog
             initialFocus={closeButton}
             label={
-              props.resolution.kind === "closed" ? "Right sidebar" : props.resolution.surface.label
+              props.resolution.kind === "closed" ? "Side panel" : props.resolution.surface.label
             }
             onClose={props.onClose}
             open
@@ -227,7 +207,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
 
   return (
     <aside
-      aria-label="Right Utility Dock"
+      aria-label="Side panel"
       className="right-utility-dock"
       data-dock-card-only={cardOnly ? "true" : undefined}
       id="right-utility-dock"

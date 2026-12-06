@@ -711,8 +711,10 @@ is Octant's own.
   connection. With no mapping, and for a composer in no Project, every connected
   team is searched.
 
-A number (`#2901`) finds that pull request or issue, a Linear key (`ENG-12`)
-finds that issue, however many newer titles hold the key, and any other text of
+A GitHub number such as `#312` puts the exact PR or issue first among the
+GitHub matches. Below it, the list offers other numbers starting with those
+digits, drawn from the repository’s 100 most recently updated PRs and issues.
+A Linear key such as `#ENG-12` finds that issue, however many newer titles hold the key, and any other text of
 two or more characters matches titles, open and closed alike. The token ends at
 a space, as a thread's does, so title text is one word; a colon in it (`fix:`)
 is title text, never a GitHub qualifier. Each tracker gives at most five rows.
@@ -1457,7 +1459,7 @@ plain one, optional in every journaled task so older journals replay
 unchanged, and task rows never count as tool calls or steps.
 
 A person who wants the list in view whatever they scroll to can open the
-**Tasks** dock tool from More tools ([Workspace: Right dock and bottom
+**Tasks** tool from the side panel's + ([Workspace: Right dock and bottom
 panel](workspace.md#right-dock-and-bottom-panel)). It is never opened for them.
 It shows the thread's newest task list, the same one the transcript shows (read
 from the thread's own view, so the two never disagree), kept open whether or

@@ -50,6 +50,10 @@ export interface TrackerMentionSearchSources {
       input: TrackerMentionRepository & { readonly text: string },
       signal: AbortSignal,
     ) => Promise<ReadonlyArray<GithubSearchRow>>;
+    readonly recent: (
+      repository: TrackerMentionRepository,
+      signal: AbortSignal,
+    ) => Promise<ReadonlyArray<GithubSearchRow>>;
     readonly item: (
       input: TrackerMentionRepository & { readonly number: number },
       signal: AbortSignal,
@@ -102,6 +106,25 @@ export function createTrackerMentionSearch(
     return projectId === undefined ? {} : await sources.windowProject(windowId, projectId);
   }
 
+  async function matchingNumbers(
+    repository: TrackerMentionRepository,
+    number: number,
+    signal: AbortSignal,
+  ) {
+    // The exact item may be older than the recent page. Either read can still answer
+    // when the other fails, including a missing exact item while typing a prefix.
+    const [item, recent] = await Promise.all([
+      sources.github.item({ ...repository, number }, signal).catch(() => undefined),
+      sources.github.recent(repository, signal).catch(() => []),
+    ]);
+    const exact = item ?? recent.find((row) => row.number === number);
+    const prefix = String(number);
+    const suggestions = recent.filter(
+      (row) => row.number !== number && String(row.number).startsWith(prefix),
+    );
+    return exact === undefined ? suggestions : [exact, ...suggestions];
+  }
+
   return async (request, { windowId, signal: abandoned }) => {
     const query = parseTrackerMentionQuery(request.query);
     if (query === undefined) return [];
@@ -118,21 +141,19 @@ export function createTrackerMentionSearch(
       if (!githubConnected || repository === undefined) return [];
       const rows =
         query.kind === "number"
-          ? [await sources.github.item({ ...repository, number: query.number }, signal)]
+          ? await matchingNumbers(repository, query.number, signal)
           : await sources.github.search({ ...repository, text: query.text }, signal);
       return rows.flatMap((row) =>
-        row === undefined
-          ? []
-          : shown({
-              kind: row.kind === "pull-request" ? "pull-request" : "github-issue",
-              source: "github",
-              id: String(row.number),
-              url: row.url,
-              title: row.title,
-              state: row.state,
-              container: `${repository.owner}/${repository.name}`,
-              person: row.author,
-            }),
+        shown({
+          kind: row.kind === "pull-request" ? "pull-request" : "github-issue",
+          source: "github",
+          id: String(row.number),
+          url: row.url,
+          title: row.title,
+          state: row.state,
+          container: `${repository.owner}/${repository.name}`,
+          person: row.author,
+        }),
       );
     };
     const fromLinear = async () => {

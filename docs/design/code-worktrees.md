@@ -62,7 +62,12 @@ a way out: the thread's fail-closed surface offers an explicit rebind that moves
 it onto the checkout the Project binds now. The server authorizes and journals
 the move, and it never happens on its own — a matching filesystem root is not
 consent to change what authority a thread holds. A session grant of Full access
-does not survive the move; the thread lands on its persisted posture. A thread
+does not survive the move; the thread lands on its persisted posture. Every
+shell the thread started under the checkout it leaves ends with the move, a
+start still under way once it has started: a terminal command reaches a shell
+only under the thread's current checkout, so a shell left there could never be
+stopped and would keep the old folder counting as work. Other threads' shells
+there, and the thread's shells under its new checkout, keep running. A thread
 that owns a managed worktree is refused, because that checkout is the thread's
 own tree rather than the Project's.
 
@@ -108,7 +113,12 @@ worktree holds the changes does it journal, in one unit, the new checkout's
 `code.thread-moved-to-worktree@1` (the checkout it left, the new one, the
 branch, the captured head and trees) followed by `code.thread-updated@1` with
 the new checkout and branch. Any earlier failure removes the new worktree and
-leaves the thread as it was. Grants are revoked as for a rebind. The thread
+leaves the thread as it was. Grants are revoked, and the thread's shells under
+the checkout it left are ended, as for a rebind; so are they when an imported
+thread continues onto a worktree of its own, and when a thread on the Project's
+folder is [moved to another Project](thread-lifecycle.md#modes-chat-work-and-code) bound to the same
+folder. A terminal start already under way when the thread leaves is refused
+before it launches, once it sees the thread is no longer on its checkout. The thread
 keeps its id and history; its next turn finds its last session on the
 checkout the move record names and, because every provider keeps its session
 under the folder it ran in, starts a new session on the worktree with the

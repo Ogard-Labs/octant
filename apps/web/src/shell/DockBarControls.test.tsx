@@ -7,7 +7,7 @@ import { StrictMode, useState, type ReactNode } from "react";
 import { DockBarTestHost } from "./dockBarHost.test-support";
 import { buildOctantCommands, type OctantCommandSources } from "../palette/buildOctantCommands";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DockTiles, type DockTileContent } from "./DockTiles";
+import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
 import { BottomUtilityPanel } from "./BottomUtilityPanel";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 import {
@@ -17,7 +17,6 @@ import {
   useDockBarPlacement,
   type DockBarItem,
 } from "./dockBarControls";
-import type { DockTileLayout } from "./rightUtilityDockSelection";
 
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
 const rule = (selector: string) =>
@@ -65,63 +64,47 @@ function Plain() {
   return <p>{`plain ${placement ?? "none"}`}</p>;
 }
 
-function content(tabId: string, child: ReactNode): DockTileContent {
+function content(tabId: string, child: ReactNode): SidePanelPaneContent {
   return {
     key: tabId,
     label: tabId,
     surface: "files",
-    barLeading: (
-      <>
-        <svg aria-hidden="true" />
-        <span className="dock-tile__name">{tabId}</span>
-      </>
-    ),
-    moves: { left: false, right: false, up: false, down: false },
     bodyClassName: "right-utility-dock__tool",
     inset: false,
     children: child,
   };
 }
 
-function Dock(props: { readonly layout: DockTileLayout; readonly onRefresh?: () => void }) {
+function Dock(props: { readonly layout: ReadonlyArray<string>; readonly onRefresh?: () => void }) {
   return (
-    <DockTiles
+    <SidePanelPanes
       focusedTabId="one"
-      layout={props.layout}
-      onCloseTile={() => {}}
-      onFocusTile={() => {}}
-      onHideTile={() => {}}
-      onMoveTile={() => {}}
-      onPlaceTile={() => {}}
-      onResizeColumn={() => {}}
-      onResizeColumns={() => {}}
-      onShowTileAlone={() => {}}
-      renderTile={(tabId) =>
+      onFocusPane={() => {}}
+      onResizeSplit={() => {}}
+      renderPane={(tabId) =>
         content(
           tabId,
           tabId === "one" ? <Tool onRefresh={props.onRefresh ?? (() => {})} /> : <Plain />,
         )
       }
+      share={0.5}
+      shownTabIds={props.layout}
     />
   );
 }
 
-const two: DockTileLayout = {
-  columns: [
-    { share: 0.5, tiles: [{ tabId: "one", share: 1 }] },
-    { share: 0.5, tiles: [{ tabId: "two", share: 1 }] },
-  ],
-};
-const alone: DockTileLayout = { columns: [{ share: 1, tiles: [{ tabId: "one", share: 1 }] }] };
-const aloneWithoutControls: DockTileLayout = {
-  columns: [{ share: 1, tiles: [{ tabId: "two", share: 1 }] }],
-};
+const two: ReadonlyArray<string> = ["one", "two"];
+const alone: ReadonlyArray<string> = ["one"];
+const aloneWithoutControls: ReadonlyArray<string> = ["two"];
 
 let textWidth = 0;
 let barWidth = 0;
 let nodeWidth = 0;
 
-/** A bar `width` wide whose switch needs 150px in words and 90px named, beside a 40px name. */
+/**
+ * A bar `width` wide whose switch needs 150px in words and 90px named, after
+ * 92px of the tool's own tabs.
+ */
 function barOfWidth(width: number) {
   barWidth = width;
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
@@ -147,7 +130,7 @@ function barOfWidth(width: number) {
   );
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.classList.contains("dock-tile__name") ? 40 : 0;
+      return this.classList.contains("dock-tile__lead") ? 92 : 0;
     },
   );
 }
@@ -161,16 +144,16 @@ afterEach(() => {
 });
 
 describe("a tool's controls in its tile's bar", () => {
-  it("stands the tool's words and status, then its actions, between its name and Close, in that order", () => {
+  it("stands the tool's words and status, then its actions, in that order", () => {
     render(<Dock layout={two} />);
     const region = screen.getByRole("region", { name: "one" });
     const names = within(region)
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label") ?? button.textContent);
-    expect(names).toEqual(["View A", "View B", "Refresh things", "Thing actions", "Close one"]);
+    expect(names).toEqual(["View A", "View B", "Refresh things", "Thing actions"]);
     expect(within(region).getAllByText("3 things").length).toBeGreaterThan(0);
     expect(region.querySelectorAll(".dock-tile__bar")).toHaveLength(1);
-    expect(screen.getByText("tiled, view a")).toBeInTheDocument();
+    expect(screen.getByText("side, view a")).toBeInTheDocument();
   });
 
   it("draws the views as words in a group, marks the pressed one and switches on a press", async () => {
@@ -181,7 +164,7 @@ describe("a tool's controls in its tile's bar", () => {
       "true",
     );
     await userEvent.click(within(group).getByRole("button", { name: "View B" }));
-    expect(screen.getByText("tiled, view b")).toBeInTheDocument();
+    expect(screen.getByText("side, view b")).toBeInTheDocument();
     expect(within(group).getByRole("button", { name: "View B" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -220,7 +203,7 @@ describe("a tool's controls in its tile's bar", () => {
     expect(screen.queryByRole("button", { name: "More one actions" })).toBeNull();
     await userEvent.click(named);
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "View B" }));
-    expect(screen.getByText("tiled, view b")).toBeInTheDocument();
+    expect(screen.getByText("side, view b")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View B, Things view" })).toHaveTextContent("View B");
   });
 
@@ -246,32 +229,27 @@ describe("a tool's controls in its tile's bar", () => {
       expect(screen.getByRole("button", { name: "More one actions" })).toHaveFocus(),
     );
   });
-
-  it("cuts nothing of the name while the controls can still fold", () => {
-    barOfWidth(256);
-    render(<Dock layout={two} />);
-    expect(screen.getByRole("button", { name: "More one actions" })).toBeInTheDocument();
-    expect(screen.getByText("one", { selector: ".dock-tile__name" })).toBeInTheDocument();
-  });
 });
 
 describe("a tool shown alone", () => {
-  it("draws the same one bar a tiled tool has: its name, its controls and Close", () => {
+  it("draws the same one bar a tool beside another has: its controls, and no name or Close of its own", () => {
     render(<Dock layout={alone} />);
     const bars = document.querySelectorAll(".dock-tile__bar");
     expect(bars).toHaveLength(1);
     expect(document.querySelector(".dock-tile__row")).toBeNull();
-    expect(screen.getByText("tiled, view a")).toBeInTheDocument();
-    expect(within(bars[0] as HTMLElement).getByText("one")).toBeInTheDocument();
+    expect(screen.getByText("side, view a")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh things" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close one" })).toBeInTheDocument();
+    // The panel's tab names the tool and closes it.
+    expect(within(bars[0] as HTMLElement).queryByText("one")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close one" })).toBeNull();
   });
 
-  it("ends a bar with Close alone: arranging is a drag or the bar's menu, never a button", () => {
+  it("marks a bar with nothing to hold, which the stylesheet then takes away", () => {
     render(<Dock layout={aloneWithoutControls} />);
-    expect(document.querySelectorAll(".dock-tile__bar")).toHaveLength(1);
-    expect(screen.getByText("plain tiled")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Arrange / })).toBeNull();
+    const bar = document.querySelector(".dock-tile__bar");
+    expect(bar).not.toHaveAttribute("data-has-controls");
+    expect(bar?.querySelector("button")).toBeNull();
+    expect(screen.getByText("plain side")).toBeInTheDocument();
   });
 
   it("folds its controls by the same steps as a tiled bar's", () => {
@@ -355,7 +333,7 @@ describe("the slot a host keeps", () => {
   it("draws each registrant's controls in the order they registered and clears only an unmounted one's own", () => {
     function Two(props: { readonly second: boolean }) {
       return (
-        <DockBarTestHost placement="tiled">
+        <DockBarTestHost placement="side">
           <Registrant id="a" label="Refresh a" />
           {props.second ? <Registrant id="b" label="Refresh b" /> : null}
         </DockBarTestHost>
@@ -373,17 +351,17 @@ describe("the slot a host keeps", () => {
 
   it("redraws a control when its tool registers it again with a new name, and clears it on unmount", () => {
     const { rerender } = render(
-      <DockBarTestHost placement="tiled">
+      <DockBarTestHost placement="side">
         <Registrant id="a" label="Refresh a" />
       </DockBarTestHost>,
     );
     rerender(
-      <DockBarTestHost placement="tiled">
+      <DockBarTestHost placement="side">
         <Registrant id="a" label="Refresh again" />
       </DockBarTestHost>,
     );
     expect(screen.getByRole("button", { name: "Refresh again" })).toBeInTheDocument();
-    rerender(<DockBarTestHost placement="tiled">{null}</DockBarTestHost>);
+    rerender(<DockBarTestHost placement="side">{null}</DockBarTestHost>);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -392,7 +370,7 @@ describe("the slot a host keeps", () => {
     const first = vi.fn();
     const second = vi.fn();
     render(
-      <DockBarTestHost placement="tiled">
+      <DockBarTestHost placement="side">
         <Registrant id="clash" label="Refresh first" onSelect={first} />
         <Registrant id="clash" label="Refresh second" onSelect={second} />
       </DockBarTestHost>,
@@ -405,20 +383,15 @@ describe("the slot a host keeps", () => {
   });
 });
 
-describe("a bar that holds status text and a tool's name", () => {
+describe("a bar that holds status text", () => {
   const textTool = (
-    <DockTiles
+    <SidePanelPanes
       focusedTabId="one"
-      layout={two}
-      onCloseTile={() => {}}
-      onFocusTile={() => {}}
-      onHideTile={() => {}}
-      onMoveTile={() => {}}
-      onPlaceTile={() => {}}
-      onResizeColumn={() => {}}
-      onResizeColumns={() => {}}
-      onShowTileAlone={() => {}}
-      renderTile={(tabId) => content(tabId, tabId === "one" ? <StatusTool /> : <Plain />)}
+      onFocusPane={() => {}}
+      onResizeSplit={() => {}}
+      renderPane={(tabId) => content(tabId, tabId === "one" ? <StatusTool /> : <Plain />)}
+      share={0.5}
+      shownTabIds={two}
     />
   );
 
@@ -432,7 +405,7 @@ describe("a bar that holds status text and a tool's name", () => {
     return null;
   }
 
-  it("folds the actions into More before the status text is cut, and keeps the name whole", () => {
+  it("folds the actions into More before the status text is cut", () => {
     textWidth = 120;
     barOfWidth(300);
     render(textTool);
@@ -443,10 +416,9 @@ describe("a bar that holds status text and a tool's name", () => {
       .find((element) => element.closest("[inert]") === null);
     if (text === undefined) throw new Error("The status text is not drawn.");
     expect(text).toBeVisible();
-    // Counted at its measured width: the bar's room (300 less insets, the name
-    // and Close) holds it and the one More button.
-    expect(120 + 4 + 28).toBeLessThanOrEqual(300 - 20 - (14 + 4 + 40) - 28);
-    expect(screen.getByText("one", { selector: ".dock-tile__name" })).toBeInTheDocument();
+    // Counted at its measured width: the bar's room (300 less its insets and
+    // the tool's own tabs) holds it and the one More button.
+    expect(120 + 4 + 28).toBeLessThanOrEqual(300 - 20 - 92);
   });
 
   it("keeps the actions as icons while the bar holds them all beside the status text", () => {
@@ -522,19 +494,14 @@ describe("a tile that changes between tiled and alone", () => {
       ]);
       return <input aria-label="Draft" />;
     }
-    const layoutOf = (layout: DockTileLayout) => (
-      <DockTiles
+    const layoutOf = (layout: ReadonlyArray<string>) => (
+      <SidePanelPanes
         focusedTabId="one"
-        layout={layout}
-        onCloseTile={() => {}}
-        onFocusTile={() => {}}
-        onHideTile={() => {}}
-        onMoveTile={() => {}}
-        onPlaceTile={() => {}}
-        onResizeColumn={() => {}}
-        onResizeColumns={() => {}}
-        onShowTileAlone={() => {}}
-        renderTile={(tabId) => content(tabId, tabId === "one" ? <Draft /> : <Plain />)}
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) => content(tabId, tabId === "one" ? <Draft /> : <Plain />)}
+        share={0.5}
+        shownTabIds={layout}
       />
     );
     const { rerender } = render(layoutOf(two));
@@ -595,20 +562,15 @@ function DrawnWithAction() {
   return null;
 }
 
-function dockOf(tool: ReactNode, layout: DockTileLayout = two) {
+function dockOf(tool: ReactNode, layout: ReadonlyArray<string> = two) {
   return (
-    <DockTiles
+    <SidePanelPanes
       focusedTabId="one"
-      layout={layout}
-      onCloseTile={() => {}}
-      onFocusTile={() => {}}
-      onHideTile={() => {}}
-      onMoveTile={() => {}}
-      onPlaceTile={() => {}}
-      onResizeColumn={() => {}}
-      onResizeColumns={() => {}}
-      onShowTileAlone={() => {}}
-      renderTile={(tabId) => content(tabId, tabId === "one" ? tool : <Plain />)}
+      onFocusPane={() => {}}
+      onResizeSplit={() => {}}
+      renderPane={(tabId) => content(tabId, tabId === "one" ? tool : <Plain />)}
+      share={0.5}
+      shownTabIds={layout}
     />
   );
 }
@@ -630,7 +592,6 @@ describe("controls a tool draws itself", () => {
         name: "Versions",
       }),
     ).toBe(versions);
-    expect(screen.getByRole("button", { name: "Close one" })).toBeInTheDocument();
   });
 
   it("tabs through the bar's actions before the control that moved to the row under it, as the arrow keys and the eye do", () => {
@@ -736,7 +697,7 @@ describe("a bar whose own state no longer fits", () => {
 });
 
 describe("a billed desktop's cue at the dock's minimum", () => {
-  it("reads whole as the More menu's first rows, badged on the button, before the name is cut", async () => {
+  it("reads whole as the More menu's first rows, badged on the button", async () => {
     function Billed() {
       useDockBarControls([
         {
@@ -775,7 +736,6 @@ describe("a billed desktop's cue at the dock's minimum", () => {
     expect(rows[1]).toHaveTextContent("Live · 3 min");
     expect(popup.firstElementChild?.contains(rows[0] ?? null)).toBe(true);
     expect(within(popup).getByRole("menuitem", { name: "Release desktop" })).toBeInTheDocument();
-    expect(screen.getByText("one", { selector: ".dock-tile__name" })).toBeInTheDocument();
   });
 });
 
@@ -1314,7 +1274,7 @@ describe("the slot at a folded width", () => {
     const first = vi.fn();
     const second = vi.fn();
     render(
-      <DockBarTestHost fold="menu" placement="tiled" toolLabel="Tool">
+      <DockBarTestHost fold="menu" placement="side" toolLabel="Tool">
         <Registrant id="a" label="Refresh a" onSelect={first} />
         <Registrant id="b" label="Refresh b" onSelect={second} />
       </DockBarTestHost>,
@@ -1348,7 +1308,7 @@ describe("a registrant mounted twice", () => {
   it("draws one control for a strict-mode double mount", () => {
     render(
       <StrictMode>
-        <DockBarTestHost placement="tiled">
+        <DockBarTestHost placement="side">
           <Registrant id="a" label="Refresh a" />
         </DockBarTestHost>
       </StrictMode>,
@@ -1359,7 +1319,7 @@ describe("a registrant mounted twice", () => {
   it("settles on one control after a fast unmount and remount", () => {
     function Flip(props: { readonly on: boolean }) {
       return (
-        <DockBarTestHost placement="tiled">
+        <DockBarTestHost placement="side">
           {props.on ? <Registrant id="a" label="Refresh a" /> : null}
         </DockBarTestHost>
       );

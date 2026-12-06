@@ -161,10 +161,13 @@ import NetworkGlyph from "lucide-react/icons/network";
 import NotebookPenGlyph from "lucide-react/icons/notebook-pen";
 import PaletteGlyph from "lucide-react/icons/palette";
 import PanelBottomGlyph from "lucide-react/icons/panel-bottom";
+import PanelBottomCloseGlyph from "lucide-react/icons/panel-bottom-close";
+import PanelBottomOpenGlyph from "lucide-react/icons/panel-bottom-open";
 import PanelLeftGlyph from "lucide-react/icons/panel-left";
 import PanelLeftCloseGlyph from "lucide-react/icons/panel-left-close";
 import PanelLeftOpenGlyph from "lucide-react/icons/panel-left-open";
 import PanelRightGlyph from "lucide-react/icons/panel-right";
+import PanelRightCloseGlyph from "lucide-react/icons/panel-right-close";
 import PanelRightOpenGlyph from "lucide-react/icons/panel-right-open";
 import PanelsTopLeftGlyph from "lucide-react/icons/panels-top-left";
 import PaperclipGlyph from "lucide-react/icons/paperclip";
@@ -439,10 +442,16 @@ export const Network = /* @__PURE__ */ makeIcon("network", NetworkGlyph);
 export const NotebookPen = /* @__PURE__ */ makeIcon("notebook-pen", NotebookPenGlyph);
 export const Palette = /* @__PURE__ */ makeIcon("palette", PaletteGlyph);
 export const PanelBottom = /* @__PURE__ */ makeIcon("panel-bottom", PanelBottomGlyph);
+export const PanelBottomClose = /* @__PURE__ */ makeIcon(
+  "panel-bottom-close",
+  PanelBottomCloseGlyph,
+);
+export const PanelBottomOpen = /* @__PURE__ */ makeIcon("panel-bottom-open", PanelBottomOpenGlyph);
 export const PanelLeft = /* @__PURE__ */ makeIcon("panel-left", PanelLeftGlyph);
 export const PanelLeftClose = /* @__PURE__ */ makeIcon("panel-left-close", PanelLeftCloseGlyph);
 export const PanelLeftOpen = /* @__PURE__ */ makeIcon("panel-left-open", PanelLeftOpenGlyph);
 export const PanelRight = /* @__PURE__ */ makeIcon("panel-right", PanelRightGlyph);
+export const PanelRightClose = /* @__PURE__ */ makeIcon("panel-right-close", PanelRightCloseGlyph);
 export const PanelRightOpen = /* @__PURE__ */ makeIcon("panel-right-open", PanelRightOpenGlyph);
 export const PanelsTopLeft = /* @__PURE__ */ makeIcon("panels-top-left", PanelsTopLeftGlyph);
 export const Paperclip = /* @__PURE__ */ makeIcon("paperclip", PaperclipGlyph);

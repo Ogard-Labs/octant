@@ -63,14 +63,9 @@
    has no column at all, and beside a tool it is exactly the tool columns. The
    card is a float: its fill, corner and shadow come from the float recipe in
    components.css. One head names it and closes it; the body scrolls under the
-   head, and holds Environment's panel and then the minimised tools' cards. */
+   head and holds Environment's panel. */
 .right-utility-dock[data-dock-card-only="true"] {
   display: none;
-}
-
-/* No head over the panes: their bars are the top row. */
-.right-utility-dock__surface[data-dock-lead="tiles"] {
-  grid-template-rows: minmax(0, 1fr);
 }
 
 .floating-environment {
@@ -111,9 +106,7 @@
   overflow: hidden auto;
 }
 
-/* The list takes its own height and the card scrolls as one. As tall as the
-   card, it pushed the minimised cards under the fold: a minimised Browser was
-   there, 944px down a 952px column, and read as missing. */
+/* The list takes its own height and the card scrolls as one, under its head. */
 .floating-environment .thread-environment-dock-host,
 .floating-environment .thread-environment-dock {
   height: auto;
@@ -122,84 +115,6 @@
 
 .floating-environment .thread-environment-dock__body {
   padding-bottom: 0;
-}
-
-/* Minimised tools flow with the list: after the last section, set off by the
-   same hairline, one card per row at the card's width. The head has no box;
-   only the picture is rounded, at a fixed ratio so nothing jumps when it
-   arrives. */
-.floating-environment .dock-shelf {
-  display: grid;
-  max-height: none;
-  grid-template-columns: minmax(0, 1fr);
-  margin-top: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-3);
-  overflow: visible;
-  border-top: 1px solid var(--octant-pane-line, var(--oct-border));
-}
-
-.floating-environment .dock-mini-card {
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-}
-
-/* One cell as tall as the preview. Its height comes from the ratio, which a
-   child's `height: 100%` does not resolve against: seen in the desktop app, a
-   page with no picture drew its icon and name at the preview's top edge
-   instead of its middle. */
-.floating-environment .dock-mini-card__preview {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  height: auto;
-  aspect-ratio: 16 / 10;
-  border-radius: var(--oct-radius-md);
-}
-
-/* The bar is the system's .dock-head; the two-ended layout is ours, because
-   the surface tabs sit where .dock-head expects a static label, and so is
-   the height: the sheet's header, as the thread's beside it. */
-.right-utility-dock__toolbar {
-  position: relative;
-  min-width: 0;
-  min-height: var(--oct-pane-header-h);
-  justify-content: space-between;
-  /* The same 8px at both ends, whatever the dock's width. This bar once
-     reserved the room of the window's trailing controls, which stand over it;
-     a wide dock's bar is an empty spacer under them, and a narrow dock is a
-     dialog that stands away from them. The
-     reserve (349px of the 300px dock, then the clamp that followed it) left a
-     content box of nothing, so the bar can no longer pad wider than itself. */
-  padding: 4px var(--oct-space-2) var(--oct-rail-pad-end) var(--oct-space-2);
-  background: transparent;
-  border-bottom: 0;
-  font-family: var(--oct-font-display);
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-.right-utility-dock__tabs,
-.right-utility-dock__actions {
-  position: relative;
-}
-
-.right-utility-dock__tabs {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: center;
-  gap: 2px;
-}
-
-/* The native host keeps the same header as the thread beside it. An earlier
-   58px bar with a 24px top inset dropped the dock tabs a full row below it; the
-   right padding already reserves the space the window controls need, so no
-   vertical offset is required. */
-.right-utility-dock__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
 }
 
 .dock-tool-strip {
@@ -972,20 +887,79 @@
   overflow: hidden;
 }
 
-/* Tool tiles: open tools drawn together beside a thread, each one live. A tile
-   is a pane at every width: square, flat, on the one pane fill, sharing its
-   edges with its neighbours, and told apart by its name rather than by an
-   outline (the focused one reads in the full ink, the rest a step back). From
-   681px up the tile draws the one line on its top and left, and the divider's
-   hit area straddles that line. At 680px or less the dock is a sheet, a
-   floating container that keeps its own corner, and it holds one tool (the
-   stored layout is not drawn there), so the tile fills it with no neighbour,
-   no gap and no corner of its own. */
+/* The side panel's one bar: every open tool a tab, the + after the last. It
+   is the sheet's top row beside the thread's header and drawn as that header
+   is, as tall, with no fill and no rule, so the two read as one line. Tabs
+   shrink together and their names ellipsize, as a browser's do; the bar never
+   takes a second row. */
+.side-panel-bar {
+  display: flex;
+  height: var(--oct-pane-header-h);
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2);
+}
+
+.side-panel-bar__tabs {
+  height: auto;
+  flex: 0 1 auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.side-panel-tab {
+  flex: 0 1 auto;
+}
+
+.side-panel-tab > .content-tab__select {
+  flex: 0 1 auto;
+  max-width: 10rem;
+}
+
+/* Where a dragged tab lands: a 2px line in the meta ink at the edge it would
+   take, between two tabs. */
+.side-panel-tab[data-drop]::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--oct-meta);
+  content: "";
+  pointer-events: none;
+}
+
+.side-panel-tab[data-drop="before"]::before {
+  left: -3px;
+}
+
+.side-panel-tab[data-drop="after"]::before {
+  right: -3px;
+}
+
+.side-panel-bar__add,
+.side-panel-bar__close {
+  flex: none;
+}
+
+.side-panel-bar__close {
+  margin-left: auto;
+}
+
+/* A tool's name in the + menu takes the row; its letter stands at the end. */
+.side-panel-add__label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* The tools in front: one pane, or the two sides of a split. A pane is square,
+   flat, on the one pane fill, sharing its edges with its neighbour, and told
+   apart by its tab. From 681px up a pane draws the one line on its top and
+   left, and the divider's hit area straddles that line. At 680px or less the
+   panel is a sheet that keeps its own corner, and it holds one tool, so the
+   pane fills it with no neighbour and no corner of its own. */
 .dock-tiles {
-  /* Half the gap between two tiles. Panes share their edges, so it is 0 at
-     every width (see DockTiles); the variable stays so a gap can never be
-     introduced by one rule alone. */
-  --octant-tile-inset: 0px;
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -1034,15 +1008,6 @@
     border-left: 1px solid var(--octant-pane-line);
   }
 }
-/* A tile on the dock's top edge starts on the sheet's outline, which draws
-   that edge: a second line there can land a pixel off it and read as a
-   2px edge. */
-@media (min-width: 681px) {
-  .dock-tile[data-dock-tile-edge="top"]::after {
-    border-top: 0;
-  }
-}
-
 /* The tool gets a definite height to scroll within: the tile's body flexes to
    what the caption leaves, and the tool's own root flexes to the body, so a
    percentage height anywhere below cannot resolve to its content. */
@@ -1072,30 +1037,11 @@
   overflow: auto;
 }
 
-.dock-tile > .right-utility-dock__tool--pages > .dock-browser-pages {
-  flex: none;
-}
-
-.dock-tile > .right-utility-dock__tool--pages > .dock-browser-pages__page-body {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.dock-tile > .right-utility-dock__tool--pages > .dock-browser-pages__page-body > * {
-  min-height: 0;
-  flex: 1 1 0;
-}
-
-/* One bar per pane: the tool's own header, the same for a tool alone and for
-   one among tiles. As tall as the thread's header (32px), so the top pane's bar
-   and the thread's header are one line across the sheet; on its own surface (a
-   step off the pane) with the hairline inside it; the name or the tabs lead
-   from the 12px inset, and the last control ends 8px from the edge. Measured
-   before: a tool alone had a 36px tab row inset 8px, a 32px control row or no
-   bar at all, and a tiled one a 32px bar inset 12px, so opening a second tool
-   moved every tab and control in the first. */
+/* One bar per pane, under the tabs: the tool's own tabs (Files' open files)
+   and its controls, the same for a tool alone and for one side of a split.
+   32px, on its own surface (a step off the pane) with the hairline inside it;
+   the tabs lead from the 12px inset, and the last control ends 8px from the
+   edge. A tool with nothing to put there has no bar at all. */
 .dock-tile__bar {
   display: flex;
   height: var(--oct-pane-header-h);
@@ -1115,22 +1061,6 @@
   color: var(--oct-fg);
 }
 
-/* Docked, the tiles start at the sheet's top edge: a top pane's bar is the
-   sheet's top row, beside the thread's header, which draws no fill and no rule
-   either. The drawer keeps its own head over its one pane. */
-[data-dock-lead="tiles"] .dock-tile[data-dock-tile-edge="top"] > .dock-tile__bar {
-  background: transparent;
-  box-shadow: none;
-}
-
-/* The window's own toggles stand over the end of the sheet's top row: the last
-   column's top bar ends before them, by the width the chrome measures and one step
-   more. Measured flush, the pane's Close stood 4px from the window's toggles,
-   the gap between two of the toggles themselves, and read as one of them. */
-[data-dock-lead="tiles"] .dock-tile[data-dock-tile-corner="trailing"] > .dock-tile__bar {
-  padding-right: calc(var(--octant-window-chrome-reserved-width, 76px) + var(--oct-space-3));
-}
-
 .dock-tile__lead {
   display: flex;
   min-width: 0;
@@ -1139,10 +1069,8 @@
   overflow: hidden;
 }
 
-/* The tool's name, or a paged tool's pages. A tool that draws tabs of its own
-   (Files' open files) puts them in the slot beside it, and the name gives its
-   place to them: a bar leads with one thing. */
-.dock-tile__title,
+/* The tool's own tabs (Files' open files), which the tool draws into this
+   slot. The panel's tab names the tool, so the bar has no name of its own. */
 .dock-tile__lead-slot {
   display: flex;
   min-width: 0;
@@ -1152,35 +1080,12 @@
   overflow: hidden;
 }
 
-.dock-tile__lead-slot:empty,
-.dock-tile__lead:has(> .dock-tile__lead-slot:not(:empty)) > .dock-tile__title {
+.dock-tile__lead-slot:empty {
   display: none;
 }
 
-/* The tool's mark and name, which the pane is picked up by: as tall as a control
-   and no wider than its words, so the run beside it stays the window's in the
-   sheet's top row. */
-.dock-tile__handle {
-  display: flex;
-  min-width: 0;
-  min-height: var(--oct-rail-button-h);
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.dock-tile__handle > svg {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
-  flex: none;
-  color: var(--oct-muted);
-}
-
-.dock-tile__name {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dock-tile__bar:not([data-has-controls]):has(> .dock-tile__lead > .dock-tile__lead-slot:empty) {
+  display: none;
 }
 
 /* A tool's tabs are the bar: no row of their own and no second name. */
@@ -1601,14 +1506,6 @@
   }
 }
 
-/* Covers the dock body while a divider or a tab is being dragged: it keeps a
-   native page from taking the pointer, and it is where a dropped tab lands. */
-.dock-tiles__drag-shield {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-}
-
 /* Keeps the pointer on the dock while a divider is held. It is not in the
    renderer's overlay selector: the native page stays in the window and follows
    the divider, held clear of the pointer by the page's own bounds. */
@@ -1616,73 +1513,6 @@
   position: absolute;
   z-index: 4;
   inset: 0;
-}
-
-/* One zone per tile while a tile is dragged by its bar; the indicator marks
-   the half of the tile the drop would take. */
-.dock-tiles__place-zone {
-  position: absolute;
-}
-
-.workspace-drop-overlay.dock-tiles__place {
-  inset: 0;
-}
-
-.workspace-drop-overlay.dock-tiles__place[data-drop-edge="left"] {
-  right: 50%;
-}
-
-.workspace-drop-overlay.dock-tiles__place[data-drop-edge="right"] {
-  left: 50%;
-}
-
-.workspace-drop-overlay.dock-tiles__place[data-drop-edge="top"] {
-  bottom: 50%;
-}
-
-.workspace-drop-overlay.dock-tiles__place[data-drop-edge="bottom"] {
-  top: 50%;
-}
-
-/* A pane is picked up by its bar. While it is dragged it reads lifted (a
-   step back in opacity) and nothing else moves until the drop. */
-.dock-tile__bar[data-pane-drag="true"] {
-  cursor: grab;
-  /* A press that travels is a drag, never a text selection. */
-  user-select: none;
-}
-
-.dock-tile__bar[data-pane-drag="true"] :is(button, input, [role="tab"]) {
-  cursor: default;
-}
-
-.dock-tile[data-moving="true"] {
-  opacity: 0.6;
-}
-
-.dock-tile[data-moving="true"] > .dock-tile__bar {
-  cursor: grabbing;
-}
-
-/* The bottom panel's zone, over the foot of the thread's column while a pane
-   the panel can hold is dragged. It is in the overlay layer of the window, not
-   in the dock, so it is placed by the rectangle it stands for. */
-.dock-tiles__bottom-zone {
-  position: fixed;
-  z-index: 6;
-}
-
-.dock-tiles__bottom-zone > .workspace-drop-overlay:not([data-over="true"]) {
-  opacity: 0.55;
-}
-
-/* A tab dropped on the right third or the lower third becomes a tile there. */
-.workspace-drop-overlay.dock-tiles__drop[data-drop-edge="right"] {
-  left: 66.667%;
-}
-
-.workspace-drop-overlay.dock-tiles__drop[data-drop-edge="bottom"] {
-  top: 66.667%;
 }
 
 .right-utility-dock__tool[data-dock-inset="true"] {
@@ -1976,59 +1806,8 @@
   }
 }
 
-html[data-octant-increased-contrast="true"] .right-utility-dock__toolbar,
-html[data-octant-increased-contrast="true"] .right-utility-dock__tabs,
 html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   border-color: var(--octant-border-strong);
-}
-
-/* A Browser with several pages: the pages' row, then the page itself. */
-.right-utility-dock__tool--pages {
-  display: flex;
-  flex-direction: column;
-}
-
-/* The pages' row in the Browser's body is a panel tab bar (see .panel-tabs). */
-/* A page tab has one fixed width (160px), so a title arriving or changing
-   moves no neighbour and never the close button under the pointer; the label
-   ellipsizes inside it. With too many tabs for the row they still shrink
-   together. The tile bar's own tab rule is as specific, so it is named too. */
-.dock-browser-pages > .content-tab,
-.dock-tile__lead .dock-browser-pages > .content-tab {
-  flex: 0 1 160px;
-  width: 160px;
-  max-width: 160px;
-}
-
-/* With many pages the tabs shrink together, and below this width a title cut
-   to one letter ("N", "\\") said nothing and read as noise beside the page's
-   icon (2026-11-17). A tab that narrow shows the icon alone; the title stays
-   the tab's name and its tooltip. The close button stays where it is, so
-   choosing a tab moves nothing. */
-.dock-browser-pages > .content-tab {
-  container-type: inline-size;
-}
-
-@container (max-width: 88px) {
-  .content-tab__select > .content-tab__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-.dock-browser-pages > .content-tab > .content-tab__select,
-.dock-tile__lead .dock-browser-pages > .content-tab > .content-tab__select {
-  flex: 1 1 auto;
-  max-width: none;
-}
-
-.dock-browser-pages__page-body {
-  flex: 1 1 auto;
-  min-height: 0;
 }
 
 /* A page's own icon: 16px, never shrunk, never moving the label beside it. */
@@ -2045,251 +1824,6 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 .dock-page-favicon--muted {
   opacity: 0.55;
   filter: grayscale(60%);
-}
-
-/* The shelf: minimised tools as small live cards at the foot of the dock body,
-   under the overview or the tiles. It takes its natural height and never more
-   than two fifths of the dock, scrolling inside past that; the area above
-   measures what is left and keeps its own floors. */
-.right-utility-dock__content[data-shelf="true"] {
-  display: flex;
-  flex-direction: column;
-}
-
-.right-utility-dock__content[data-shelf="true"]:has(> .dock-start) {
-  padding: 0;
-  overflow: hidden;
-}
-
-.right-utility-dock__content[data-shelf="true"] > .dock-start {
-  min-height: 0;
-  flex: 1 1 0;
-  padding: 0 var(--oct-space-3) var(--oct-space-3);
-  overflow-y: auto;
-}
-
-.right-utility-dock__content[data-shelf="true"] > .dock-tiles {
-  height: auto;
-  min-height: 0;
-  flex: 1 1 0;
-}
-
-/* Two cards stand side by side once each can have 160px (a dock about 352px and
-   wider) and stack below that; one card takes the whole width. A card is a 28px
-   bar over a 104px preview, 152px in all, so two side by side need 168px and
-   stay under the cap in any dock 420px or taller; the cap and the inner scroll
-   are the fallback for a very short dock and for two stacked cards. */
-.dock-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  max-height: 40%;
-  flex: none;
-  gap: var(--oct-space-2);
-  /* Inline padding matches the tiles' own inset, so a card's edge is the edge of the tile above it. */
-  padding: var(--oct-space-2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.dock-shelf__slot {
-  min-width: 0;
-}
-
-/* A card is one of the dock's cards: its own wash over the dock's ground. The
-   picture and the terminal bring their own content fill, which is opaque on
-   purpose and sits inside the card, never under it. */
-.dock-mini-card {
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  container-type: inline-size;
-}
-
-/* A narrow card that has a word to say (Exited, Preview ended) gives that word
-   the room the icon and the name had; the name still labels the card for
-   assistive technology, and the buttons stay where they are. */
-@container (max-width: 200px) {
-  .dock-mini-card[data-detail="true"] .dock-card__icon,
-  .dock-mini-card[data-detail="true"] .dock-mini-card__title {
-    display: none;
-  }
-
-  .dock-mini-card[data-detail="true"] .dock-mini-card__head {
-    gap: 2px;
-  }
-}
-
-.dock-mini-card__head {
-  display: flex;
-  min-width: 0;
-  height: 28px;
-  min-height: 28px;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.dock-mini-card__title {
-  min-width: 0;
-  /* The name gives way first, with an ellipsis, before a word beside it or a
-     button. It takes its own width, so the chevron of its pages stands right
-     after it; the space after them is the head's, not the name's. */
-  flex: 0 10 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dock-mini-card__head-space {
-  min-width: 0;
-  flex: 1 1 0;
-}
-
-/* The tool's pages or sessions: a small chevron after the name, a 16px press
-   area in the head's 28px row, with the menu's rows naming each page. */
-.dock-mini-card__pages {
-  width: 16px;
-  min-width: 16px;
-  height: 24px;
-  min-height: 24px;
-  flex: none;
-  padding: 0;
-}
-
-.dock-mini-card__page {
-  display: flex;
-  max-width: 280px;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.dock-mini-card__page-icon {
-  display: inline-flex;
-  flex: none;
-}
-
-.dock-mini-card__page-label {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dock-mini-card__detail {
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* New output: a quiet mark, the same dot the dock toggle carries, named for
-   assistive technology and gone as soon as the card has been looked at. */
-.dock-mini-card__dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fg);
-}
-
-.dock-mini-card__action {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
-  flex: none;
-  padding: 0;
-}
-
-.dock-mini-card__preview {
-  position: relative;
-  height: 104px;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--octant-surface-inset);
-  /* Concentric with the card: its 12px corner minus the card's 8px inset. */
-  border-radius: 4px;
-}
-
-.dock-mini-card__picture,
-.dock-mini-card__skeleton {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* The page's top left, cropped to the preview and never stretched. */
-.dock-mini-card__picture {
-  object-fit: cover;
-  object-position: top left;
-  user-select: none;
-}
-
-.dock-mini-card__skeleton {
-  border-radius: 0;
-}
-
-/* The shell's last lines, in the smallest terminal type, fill the preview. */
-.dock-mini-card__terminal,
-.dock-mini-card__skeleton--terminal,
-.dock-mini-card__note {
-  display: block;
-  height: 100%;
-}
-
-.dock-mini-card__terminal {
-  overflow: hidden;
-}
-
-.dock-mini-card__terminal > section {
-  height: 100%;
-}
-
-.dock-mini-card__terminal .terminal-leave-hint {
-  display: none;
-}
-
-.dock-mini-card__note {
-  display: grid;
-  margin: 0;
-  padding: var(--oct-space-2);
-  place-items: center;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-/* A page with no picture: its icon and its name on one line, centred on each
-   other. As inline content the 16px icon sat on the text's baseline, a few
-   pixels above the name's middle. */
-.dock-mini-card__note-page {
-  display: flex;
-  max-width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.dock-mini-card__note-page > :first-child {
-  flex: none;
-}
-
-.dock-mini-card__note-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The whole preview is the expand control; it sits over the inert picture. */
-.dock-mini-card__expand {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border-radius: inherit;
 }
 
 /* A divider mid-drag covers the window so a native Browser page leaves it

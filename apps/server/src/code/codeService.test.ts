@@ -5797,6 +5797,22 @@ describe("CodeService checkout rebind", () => {
     expect(result.outcome.thread.repositoryId).toEqual(otherRepository);
   });
 
+  it("ends the thread's shells in the checkout a rebind moves it away from", async () => {
+    const fixture = serviceFixture({ threads: [thread()], observedCheckout: superseding });
+
+    const result = await fixture.service.execute(ids.window, {
+      kind: "rebind-code-thread-checkout",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+
+    expect(result).toMatchObject({ outcome: { status: "rebound" } });
+    expect(fixture.onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+    });
+  });
+
   it("drops a session grant of Full access when the thread moves to another checkout", async () => {
     // The grant was minted against the checkout the thread just left. Recovery
     // discards rather than revalidates, so the thread lands on its persisted
@@ -6030,6 +6046,16 @@ describe("moving a Code thread to another Project", () => {
     expect(events.every((event) => event.actor.kind === "local-user")).toBe(true);
   });
 
+  it("ends the thread's shells in the checkout of the Project it is filed out of", async () => {
+    const fixture = moveFixture("/repo");
+    await fixture.service.execute(ids.window, move());
+
+    expect(fixture.onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+    });
+  });
+
   it("keeps a managed worktree thread on the worktree it already owns", async () => {
     const managed = decodeCodeCheckoutIdentity({
       ...checkout,
@@ -6047,6 +6073,8 @@ describe("moving a Code thread to another Project", () => {
       (call) => (call[0] as { events: Array<{ eventName: string }> }).events[0]!.eventName,
     );
     expect(names).toEqual(["code.thread-updated@1"]);
+    // Its shells stay reachable under the same checkout, so they keep running.
+    expect(fixture.onThreadCheckoutLeft).not.toHaveBeenCalled();
   });
 
   it("refuses a Project bound to a different folder, including one that contains the thread's folder", async () => {
@@ -7660,6 +7688,7 @@ function serviceFixture(
   };
   const onWorkingDirectoryChanged = vi.fn(async () => undefined);
   const onThreadArchived = vi.fn();
+  const onThreadCheckoutLeft = vi.fn();
   const content = new CodeContentStore({
     maximumBytes: 1024,
     maximumEntries: 4,
@@ -7687,6 +7716,7 @@ function serviceFixture(
     workingDirectories,
     onWorkingDirectoryChanged,
     onThreadArchived,
+    onThreadCheckoutLeft,
     ...(options.sessionAuthority === undefined
       ? {}
       : { sessionAuthority: options.sessionAuthority }),
@@ -7756,6 +7786,7 @@ function serviceFixture(
     workingDirectories,
     onWorkingDirectoryChanged,
     onThreadArchived,
+    onThreadCheckoutLeft,
   };
 }
 

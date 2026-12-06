@@ -33,8 +33,6 @@ export interface TerminalPlaceInput {
   readonly dock?: {
     readonly threadId: string;
     readonly tabs: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
-    /** Tabs standing as a card on the shelf, which are not terminals to type in. */
-    readonly minimised: ReadonlyArray<string>;
   };
 }
 
@@ -69,7 +67,6 @@ export function listThreadTerminals(input: TerminalPlaceInput): ReadonlyArray<Te
   const dock = input.dock;
   for (const tab of dock?.tabs ?? []) {
     if (dock === undefined || tab.surface !== "terminal") continue;
-    if (dock.minimised.includes(tab.id)) continue;
     // The panel's Terminal and the dock's first one are one view of one shell,
     // and it stands in one region at a time.
     if (bottom !== undefined && tab.id === "terminal") continue;
@@ -200,7 +197,7 @@ function readShell(facts: TerminalShellFacts): {
       ...(bottomThreadId === undefined ? {} : { bottomThreadId }),
       ...(dock.threadId === undefined || !dock.open
         ? {}
-        : { dock: { threadId: dock.threadId, tabs: dock.tabs, minimised: dock.minimised } }),
+        : { dock: { threadId: dock.threadId, tabs: dock.tabs } }),
     }),
     show: (place) => {
       if (place.kind === "pane") void facts.activatePane(place.paneId);

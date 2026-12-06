@@ -185,16 +185,17 @@ describe("render fan-out of a streaming Code turn", () => {
         />
       </Profiler>,
     );
-    // The Code surface is a lazy chunk whose first load takes about a second here.
+    // The Code surface is a lazy chunk whose first load takes about a second
+    // here, and over five seconds under the whole suite's load (2026-12-05).
     expect(
-      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 15_000 }),
     ).toBeVisible();
     expect(
-      await screen.findByRole("complementary", { name: "Right Utility Dock" }, { timeout: 5000 }),
+      await screen.findByRole("complementary", { name: "Side panel" }, { timeout: 5000 }),
     ).toBeVisible();
     // A tool that reads nothing of the thread, open in the dock: the dock
     // follows the thread only while a tool that shows the turn is open.
-    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
     // Environment's button is the thread's own, at the end of its header.
     await userEvent.click(screen.getByRole("button", { name: "Environment" }));
     await waitFor(() =>
@@ -231,5 +232,5 @@ describe("render fan-out of a streaming Code turn", () => {
     expect(fanOut.threadPane).toBe(fanOut.transcript);
     expect(fanOut.dock).toBe(0);
     expect(fanOut.dockTool).toBe(0);
-  });
+  }, 30_000);
 });

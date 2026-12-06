@@ -431,6 +431,35 @@ describe("when an issue was opened", () => {
 });
 
 describe("searchIssuesAndPullRequests", () => {
+  it("lists recent pull requests and issues together from one repository when no search terms are supplied", async () => {
+    const items = [
+      searchItem({ pull_request: { merged_at: "2026-08-28T11:00:00Z" } }),
+      issueItem(7),
+    ];
+    const run = vi.fn(async (_args: readonly string[]) => ({
+      exitCode: 0,
+      stdout: JSON.stringify(items),
+    }));
+    const port = new GhRepositoryCataloguePort({ command: { run } });
+    const result = await port.searchIssuesAndPullRequests(
+      { owner: "octant", name: "octant", pageSize: 100, state: "all" },
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({
+      kind: "ok",
+      value: {
+        rows: [
+          { kind: "pull-request", number: 12, state: "merged" },
+          { kind: "issue", number: 7 },
+        ],
+      },
+    });
+    expect(run.mock.calls[0]?.[0]).toContain(
+      "repos/octant/octant/issues?state=all&sort=updated&direction=desc&per_page=100&page=1",
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("searches only the named repository and drops qualifiers that would leave it", async () => {
     const { port, run } = portReturning([
       [

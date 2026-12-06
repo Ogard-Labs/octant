@@ -1,0 +1,210 @@
+import type { CodeClient } from "@octant/client-runtime/code-client";
+import { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import { Schema } from "effect";
+import { describe, expect, it, vi } from "vitest";
+import { noteShellStarted, stopTabShells } from "./terminalTabShells";
+
+const terminalId = Schema.decodeUnknownSync(CodeTerminalId);
+const checkoutId = Schema.decodeUnknownSync(CodeCheckoutId);
+const threadId = Schema.decodeUnknownSync(CodeThreadId)("30000000-0000-4000-8000-000000000001");
+const threadCheckout = checkoutId("40000000-0000-4000-8000-000000000002");
+
+type Command = Parameters<CodeClient["executeOperation"]>[0];
+
+function host(answer: (command: Command) => unknown = () => undefined) {
+  const sent: Array<Command> = [];
+  const executeOperation = vi.fn(async (command: Command) => {
+    sent.push(command);
+    return (answer(command) ?? {
+      kind: "terminal-state",
+      operationId: command.operationId,
+      terminalId: "terminalId" in command ? command.terminalId : undefined,
+      state: "exited",
+    }) as never;
+  });
+  return { client: { executeOperation } as Pick<CodeClient, "executeOperation">, sent };
+}
+
+const refusing = (failure: { readonly category: string; readonly message: string }) =>
+  host((command) => ({ kind: "operation-failed", operationId: command.operationId, failure }));
+
+const stoppedIds = (sent: ReadonlyArray<Command>) =>
+  sent.map((command) => ("terminalId" in command ? String(command.terminalId) : ""));
+
+describe("stopping the shells a Terminal tab ran", () => {
+  it("waits for a shell's start to be answered before stopping it", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-000000000001");
+    let answerStart: (value: unknown) => void = () => undefined;
+    noteShellStarted(tab, {
+      terminalId: tab,
+      started: new Promise((resolve) => {
+        answerStart = resolve;
+      }),
+    });
+    const { client, sent } = host();
+    const stopping = stopTabShells({
+      client,
+      tabTerminalId: tab,
+      threadId,
+      checkoutId: threadCheckout,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    // Sent first, the stop could find nothing to stop, and the start then ran
+    // a shell no tab holds.
+    expect(sent).toEqual([]);
+    answerStart({ kind: "terminal-state", state: "running" });
+    await expect(stopping).resolves.toEqual({ status: "stopped" });
+    expect(sent.map((command) => command.kind)).toEqual(["stop-terminal"]);
+  });
+
+  it("stops every shell the tab ran, under the thread's checkout now", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-000000000002");
+    const second = terminalId("50000000-0000-4000-8000-000000000003");
+    noteShellStarted(tab, { terminalId: tab, started: Promise.resolve() });
+    noteShellStarted(tab, { terminalId: second, started: Promise.resolve() });
+    const { client, sent } = host();
+    await expect(
+      stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout }),
+    ).resolves.toEqual({ status: "stopped" });
+    // The host reaches a stop only on the thread's own checkout.
+    expect(
+      sent.map((command) => [
+        command.kind,
+        "terminalId" in command ? String(command.terminalId) : "",
+        String(command.checkoutId),
+      ]),
+    ).toEqual([
+      ["stop-terminal", String(tab), String(threadCheckout)],
+      ["stop-terminal", String(second), String(threadCheckout)],
+    ]);
+  });
+
+  it("forgets a shell whose start was refused, which left nothing to stop", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-000000000005");
+    const refused = terminalId("50000000-0000-4000-8000-000000000006");
+    noteShellStarted(tab, {
+      terminalId: refused,
+      started: Promise.resolve({
+        kind: "operation-failed",
+        failure: { category: "unauthorized", message: "Code operation is unauthorized." },
+      }),
+    });
+    const { client, sent } = host();
+    await stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout });
+    expect(stoppedIds(sent)).toEqual([String(tab)]);
+  });
+
+  it("reports Plan's refusal as one a later close can get past, and keeps the shell for it", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-000000000007");
+    noteShellStarted(tab, { terminalId: tab, started: Promise.resolve() });
+    const plan = refusing({ category: "unauthorized", message: "Code operation is unauthorized." });
+    await expect(
+      stopTabShells({
+        client: plan.client,
+        tabTerminalId: tab,
+        threadId,
+        checkoutId: threadCheckout,
+      }),
+    ).resolves.toEqual({ status: "refused-for-now", reason: "Code operation is unauthorized." });
+    const { client, sent } = host();
+    await stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout });
+    expect(stoppedIds(sent)).toEqual([String(tab)]);
+  });
+
+  it("reports a stop that could not reach this computer as one a later close can get past", async () => {
+    const client = {
+      executeOperation: vi.fn(async () => {
+        throw new Error("socket closed");
+      }),
+    } as Pick<CodeClient, "executeOperation">;
+    await expect(
+      stopTabShells({
+        client,
+        tabTerminalId: terminalId("50000000-0000-4000-8000-000000000009"),
+        threadId,
+        checkoutId: threadCheckout,
+      }),
+    ).resolves.toEqual({
+      status: "refused-for-now",
+      reason: "Octant could not reach this computer",
+    });
+  });
+
+  it("counts only a shell the host no longer has as nothing to stop", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-00000000000a");
+    const second = terminalId("50000000-0000-4000-8000-00000000000b");
+    noteShellStarted(tab, { terminalId: second, started: Promise.resolve() });
+    const gone = refusing({ category: "unavailable", message: "Terminal is unavailable." });
+    await expect(
+      stopTabShells({
+        client: gone.client,
+        tabTerminalId: tab,
+        threadId,
+        checkoutId: threadCheckout,
+      }),
+    ).resolves.toEqual({ status: "stopped" });
+    // Forgotten: a later close asks only for the tab's own shell.
+    const { client, sent } = host();
+    await stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout });
+    expect(stoppedIds(sent)).toEqual([String(tab)]);
+  });
+
+  it("keeps a shell the host answered unavailable for another reason, which it never tried to end", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-00000000000c");
+    noteShellStarted(tab, { terminalId: tab, started: Promise.resolve() });
+    const unread = refusing({
+      category: "unavailable",
+      message: "Code checkout authority is unavailable.",
+    });
+    await expect(
+      stopTabShells({
+        client: unread.client,
+        tabTerminalId: tab,
+        threadId,
+        checkoutId: threadCheckout,
+      }),
+    ).resolves.toEqual({
+      status: "out-of-reach",
+      reason: "Code checkout authority is unavailable.",
+    });
+    const { client, sent } = host();
+    await stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout });
+    expect(stoppedIds(sent)).toEqual([String(tab)]);
+  });
+
+  it("reports a shell another window holds, or a checkout the thread left, as out of reach from here", async () => {
+    for (const failure of [
+      { category: "unauthorized", message: "Terminal belongs to another code thread." },
+      { category: "invalid", message: "Code thread or checkout is invalid." },
+    ]) {
+      const { client } = refusing(failure);
+      await expect(
+        stopTabShells({
+          client,
+          tabTerminalId: terminalId("50000000-0000-4000-8000-000000000008"),
+          threadId,
+          checkoutId: threadCheckout,
+        }),
+      ).resolves.toEqual({ status: "out-of-reach", reason: failure.message });
+    }
+  });
+
+  it("brings the tab back when any of its shells is refused for now", async () => {
+    const tab = terminalId("50000000-0000-4000-8000-00000000000d");
+    const second = terminalId("50000000-0000-4000-8000-00000000000e");
+    noteShellStarted(tab, { terminalId: tab, started: Promise.resolve() });
+    noteShellStarted(tab, { terminalId: second, started: Promise.resolve() });
+    const { client } = host((command) => ({
+      kind: "operation-failed",
+      operationId: command.operationId,
+      failure:
+        "terminalId" in command && String(command.terminalId) === String(tab)
+          ? { category: "unauthorized", message: "Terminal belongs to another code thread." }
+          : { category: "unauthorized", message: "Code operation is unauthorized." },
+    }));
+    await expect(
+      stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout }),
+    ).resolves.toEqual({ status: "refused-for-now", reason: "Code operation is unauthorized." });
+  });
+});

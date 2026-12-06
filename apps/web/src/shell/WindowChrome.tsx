@@ -1,147 +1,27 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useDismissOnOutsidePointer } from "../lib/useDismissOnOutsidePointer";
-import { MoreHorizontal } from "../ui/icons";
 import type { ResolvedSidebarMaterial } from "./hostBridge";
-import { OctantButton } from "../ui/base/OctantButton";
-import { IconButton } from "./IconButton";
-import { setPaneToolsHost } from "./paneToolsHost";
-import { useMeasuredClusterWidth } from "./useMeasuredClusterWidth";
 
 export interface WindowChromeProps {
   readonly activeSurface: string;
-  readonly dockAvailable: boolean;
-  readonly dockExpanded: boolean;
-  readonly dockLabel: string;
-  readonly isNarrow: boolean;
   readonly material: ResolvedSidebarMaterial;
-  readonly onToggleDock: (opener: HTMLElement) => void;
 }
 
 /**
- * The open surface's controls at the sheet's top-right corner: the thread's
- * tools (and, in a narrow window, the window's overflow). The window's own controls are
- * `WindowControls`, at the window's other corner.
+ * The sheet's top-right corner. It holds no controls: a thread's own header
+ * ends with Environment and the side and bottom panels' toggles, and the tools
+ * open from the side panel's +. A tray of tool buttons stood here, with More
+ * window actions beside it in a narrow window, until the side panel's tabs
+ * replaced it (maintainer decision, 2026-12-05). The box stays as the row's
+ * ground at phone width, where it paints a row of its own, and lets every
+ * press through to the header under it.
  */
 export function WindowChrome(props: WindowChromeProps) {
-  const trailing = useMeasuredClusterWidth("--octant-window-chrome-reserved-width");
   return (
-    <header
-      aria-label={`Workspace actions for ${props.activeSurface}`}
+    <div
+      aria-hidden="true"
       className={`window-chrome window-chrome--material-${props.material}`}
+      data-surface={props.activeSurface}
     >
-      <span aria-hidden="true" className="window-chrome__drag-space" />
-      <div className="window-chrome__trailing" ref={trailing}>
-        {props.isNarrow ? (
-          <NarrowOverflow
-            dockAvailable={props.dockAvailable}
-            dockExpanded={props.dockExpanded}
-            dockLabel={props.dockLabel}
-            onToggleDock={props.onToggleDock}
-          />
-        ) : null}
-        {/* The focused pane's tool buttons, outermost at the bar's end in a
-            wide window: the pane draws them into this slot. A narrow window
-            keeps them in the pane's own header, so it has no slot. */}
-        {props.isNarrow ? null : (
-          <span className="window-chrome__pane-tools" ref={setPaneToolsHost} />
-        )}
-      </div>
-    </header>
-  );
-}
-
-function NarrowOverflow(props: {
-  readonly dockAvailable: boolean;
-  readonly dockExpanded: boolean;
-  readonly dockLabel: string;
-  readonly onToggleDock: (opener: HTMLElement) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const disclosureId = useId();
-  const container = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const disclosure = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (open) disclosure.current?.querySelector("button")?.focus();
-  }, [open]);
-
-  const dismiss = useCallback(() => setOpen(false), []);
-  useDismissOnOutsidePointer(open && props.dockAvailable, dismiss, container);
-
-  // The dock is all this menu offers; Recover Zen, which it also held, stands
-  // with the window's own controls at every width.
-  if (!props.dockAvailable) return null;
-
-  function close(): void {
-    setOpen(false);
-    trigger.current?.focus();
-  }
-
-  function select(action: () => Promise<void> | void): void {
-    close();
-    void action();
-  }
-
-  return (
-    <div className="window-chrome__overflow window-no-drag" ref={container}>
-      <IconButton
-        aria-controls={disclosureId}
-        aria-expanded={open}
-        className="window-chrome__button"
-        data-dock-opener="true"
-        icon={MoreHorizontal}
-        label="More window actions"
-        onClick={() => setOpen((current) => !current)}
-        ref={trigger}
-      />
-      {open ? (
-        <div
-          className="window-chrome__disclosure"
-          id={disclosureId}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-          }}
-          ref={disclosure}
-        >
-          <DisclosureAction
-            ariaControls="right-utility-dock"
-            expanded={props.dockExpanded}
-            label={`${props.dockExpanded ? "Close" : "Open"} ${props.dockLabel}`}
-            logicalTarget="dock"
-            onClick={() =>
-              select(() => {
-                if (trigger.current !== null) props.onToggleDock(trigger.current);
-              })
-            }
-          />
-        </div>
-      ) : null}
+      <span className="window-chrome__drag-space" />
     </div>
-  );
-}
-
-function DisclosureAction(props: {
-  readonly ariaControls?: string;
-  readonly expanded?: boolean;
-  readonly label: string;
-  readonly logicalTarget?: "dock";
-  readonly onClick: () => Promise<void> | void;
-}) {
-  return (
-    <OctantButton
-      {...(props.ariaControls === undefined ? {} : { "aria-controls": props.ariaControls })}
-      {...(props.expanded === undefined ? {} : { "aria-expanded": props.expanded })}
-      className="window-chrome__disclosure-action"
-      data-dock-opener={props.logicalTarget === "dock" ? "true" : undefined}
-      onClick={props.onClick}
-      type="button"
-      variant="bare"
-    >
-      {props.label}
-    </OctantButton>
   );
 }

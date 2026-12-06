@@ -405,7 +405,7 @@ describe("CodeFileExplorerPanel extra folders", () => {
       const list = vi.fn(async (_request: { readonly directory?: string }) => listing([]));
       const folders = ["a", "b"].slice(0, count - 1).map((name) => `/Users/me/${name}`);
       render(
-        <DockBarTestHost placement="tiled" toolLabel="Files">
+        <DockBarTestHost placement="side" toolLabel="Files">
           <CodeFileExplorerPanel
             checkoutId={checkoutId}
             client={{ list, watch: vi.fn(async function* () {}) } as never}

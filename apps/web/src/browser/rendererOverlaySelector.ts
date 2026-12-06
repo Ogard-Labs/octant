@@ -12,8 +12,6 @@
  */
 export const RENDERER_OVERLAY_SELECTOR = [
   ".code-board-layer",
-  // A divider being dragged across a tile, or a tab being dragged onto the dock.
-  ".dock-tiles__drag-shield",
   // A shell or split divider mid-drag: the native page would swallow the pointer.
   ".shell-resize-shield",
   ".rail-placeholder",
@@ -52,40 +50,100 @@ export const RENDERER_OVERLAY_SELECTOR = [
   '[data-slot="dropdown-menu-content"]',
   '[data-slot="context-menu-content"]',
   ".thread-info__panel",
-  ".window-chrome__disclosure",
   ".zen-panel",
 ]
   .map((selector) => `${selector}:not([hidden]):not([hidden] *)`)
   .join(", ");
 
 /**
- * Whether any visible renderer overlay matching `selector` covers
- * `mountElement` rather than hosting it.
+ * Overlays that take the page out of the window wherever they stand: a dialog
+ * or sheet backdrop stands over the whole window, and a drag or a held divider
+ * holds the pointer, which a native page under it would swallow.
+ */
+const WINDOW_OVERLAY_SELECTOR = [
+  ".shell-resize-shield",
+  ".workspace-drag-preview",
+  ".workspace-drop-overlay",
+  ".octant-dialog__backdrop",
+  ".octant-sheet__backdrop",
+].join(", ");
+
+/**
+ * The visible renderer overlays matching `selector` that do not host
+ * `mountElement`.
  *
  * At narrow widths (<= 960px), the Right Utility Dock wraps its contents —
  * including Browser — inside `<OctantDialog>`. That dialog's viewport and
  * popup are ancestors of `mountElement`, and its `.octant-dialog__backdrop` is
  * the sibling preceding that viewport in the same portal. Those belong to the
  * dialog hosting the Browser itself; any other overlay — including a second
- * dialog, sheet, popover, disclosure, or toast — does not host `mountElement`
- * and still detaches the native view.
+ * dialog, sheet, popover, disclosure, or toast — does not host `mountElement`.
  */
-export function hasCoveringRendererOverlay(selector: string, mountElement: Element): boolean {
+function overlaysAround(selector: string, mountElement: Element): ReadonlyArray<Element> {
   const hostViewport = mountElement.closest(".octant-dialog__viewport");
   const hostPortal = hostViewport?.parentElement ?? null;
-  for (const match of document.querySelectorAll(selector)) {
-    if (match.contains(mountElement)) continue;
-    if (
-      hostPortal !== null &&
-      match.classList.contains("octant-dialog__backdrop") &&
-      match.parentElement === hostPortal &&
-      match.nextElementSibling === hostViewport
-    ) {
-      continue;
-    }
-    return true;
-  }
-  return false;
+  return [...document.querySelectorAll(selector)].filter(
+    (match) =>
+      !match.contains(mountElement) &&
+      !(
+        hostPortal !== null &&
+        match.classList.contains("octant-dialog__backdrop") &&
+        match.parentElement === hostPortal &&
+        match.nextElementSibling === hostViewport
+      ),
+  );
+}
+
+/** Whether any visible renderer overlay matching `selector` is open outside `mountElement`. */
+export function hasCoveringRendererOverlay(selector: string, mountElement: Element): boolean {
+  return overlaysAround(selector, mountElement).length > 0;
+}
+
+/**
+ * Whether a visible renderer overlay matching `selector` stands over
+ * `mountElement`'s rectangle, stands over the whole window or holds the pointer. A native page left the
+ * window for any menu anywhere, so opening a menu in the thread's header
+ * blanked a Browser page it never touched (reported 2026-12-05); a menu,
+ * popover or dialog now takes the page away only where their rectangles meet.
+ */
+export function hasRendererOverlayOver(selector: string, mountElement: Element): boolean {
+  const page = mountElement.getBoundingClientRect();
+  return overlaysAround(selector, mountElement).some((overlay) => {
+    if (overlay.matches(WINDOW_OVERLAY_SELECTOR)) return true;
+    const box = settledBox(overlay);
+    return (
+      box.left < page.right &&
+      box.right > page.left &&
+      box.top < page.bottom &&
+      box.bottom > page.top
+    );
+  });
+}
+
+/**
+ * The box an overlay settles into. A popup arrives at 98% about the point it
+ * opened from (components.css), and it is measured on its first frame, when
+ * nothing changes after: a menu that would reach a few pixels over the page
+ * measured clear, and the page stayed drawn over its edge. A scale moves no
+ * layout, so undoing the overlay's own scale about its transform origin gives
+ * the box it ends at.
+ */
+function settledBox(overlay: Element): {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+} {
+  const box = overlay.getBoundingClientRect();
+  const style = getComputedStyle(overlay);
+  const scale = Number.parseFloat(style.scale);
+  if (!Number.isFinite(scale) || scale <= 0 || scale === 1) return box;
+  const [originX = 0, originY = 0] = style.transformOrigin
+    .split(" ")
+    .map((value) => Number.parseFloat(value) || 0);
+  const left = box.left - originX * (1 - scale);
+  const top = box.top - originY * (1 - scale);
+  return { left, top, right: left + box.width / scale, bottom: top + box.height / scale };
 }
 
 const NARROW_RIGHT_UTILITY_DOCK_POPUP_SELECTOR =

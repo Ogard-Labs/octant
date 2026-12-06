@@ -367,7 +367,7 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     request: {
       readonly owner: string;
       readonly name: string;
-      readonly query: string;
+      readonly query?: string;
       readonly pageSize: number;
       readonly cursor?: string | undefined;
       readonly state: "open" | "closed" | "all";
@@ -377,6 +377,27 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhSearchObservationRow>>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
     if (repository === undefined) return { kind: "unavailable" };
+    if (request.query === undefined) {
+      return this.#paginateRest({
+        kind: "recent-items",
+        // A page of long PR bodies can exceed the command output limit. The picker
+        // only consumes list metadata, so omit bodies before reading gh's output.
+        argsFor: (path) => [
+          "api",
+          path,
+          "--jq",
+          "map({number,title,state,state_reason,updated_at,html_url,draft,pull_request,user:{login:.user.login}})",
+        ],
+        discriminator: `${repository}|${request.state}`,
+        pageSize: request.pageSize,
+        cursor: request.cursor,
+        pathFor: (page) =>
+          `repos/${repository}/issues?state=${request.state}&sort=updated&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
+        decodeItem: decodeSearchItem,
+        matches: () => true,
+        signal,
+      });
+    }
     const query = composeIssueSearchQuery({
       owner: request.owner,
       name: request.name,

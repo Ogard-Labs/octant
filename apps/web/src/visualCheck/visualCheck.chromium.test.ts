@@ -252,7 +252,20 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               await page.goto(
                 `${origin}/visual-check.html?scene=${shot.scene}&scheme=${shot.scheme}`,
               );
-              await page.waitForSelector("html[data-visual-ready='true']", { timeout: 30_000 });
+              // The bare timeout named neither the picture nor why its scene never
+              // settled, and a scene step that throws while finishing shows only
+              // as a page error, so both go with it.
+              await page
+                .waitForSelector("html[data-visual-ready='true']", { timeout: 30_000 })
+                .catch((error: unknown) => {
+                  throw new Error(
+                    `${shot.name} never became ready to picture` +
+                      (shotFailures.length === 0
+                        ? "; the page reported no error."
+                        : `; the page reported: ${shotFailures.join(" | ")}`),
+                    { cause: error },
+                  );
+                });
               const actual = await page.screenshot({ animations: "disabled", caret: "hide" });
               const baselinePath = resolve(baselineDir, `${shot.name}.png`);
               const actualPath = resolve(artifacts, `${shot.name}.actual.png`);

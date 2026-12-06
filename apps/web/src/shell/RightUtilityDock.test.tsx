@@ -1,5 +1,5 @@
 import { MAX_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FLEXIBLE_DOCK_MIN_WIDTH, RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { RightUtilityDock, type RightUtilityDockProps } from "./RightUtilityDock";
+import { quietPanel } from "./sidePanel.test-support";
 
 function dockSurface(
   id: (typeof RIGHT_UTILITY_DOCK_SURFACES)[number]["id"],
@@ -21,15 +22,16 @@ const browser = dockSurface("browser");
 
 function props(overrides: Partial<RightUtilityDockProps> = {}): RightUtilityDockProps {
   return {
+    activeTabId: "browser",
     isNarrow: false,
     onClose: vi.fn(),
     onCloseTab: vi.fn(),
     onCancelWidthPreview: vi.fn(),
     onCommitWidth: vi.fn(),
-    onOpenTab: vi.fn(),
     onPreviewWidth: vi.fn(),
     onSelectSurface: vi.fn(),
     open: true,
+    panel: quietPanel(),
     sideChat: <p>Thread side chat</p>,
     resolution: {
       kind: "surface",
@@ -44,7 +46,7 @@ function props(overrides: Partial<RightUtilityDockProps> = {}): RightUtilityDock
 describe("RightUtilityDock", () => {
   it("does not mark the whole dock no-drag, so the window's drag layer reaches over its header", () => {
     render(<RightUtilityDock {...props()} />);
-    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
     // A no-drag ancestor overrides every drag region inside it.
     expect(dock).not.toHaveClass("window-no-drag");
     // The window's one drag layer reaches over the dock; no drag region of its own.
@@ -55,7 +57,7 @@ describe("RightUtilityDock", () => {
     const handlers = props({ width: 600 });
     render(<RightUtilityDock {...handlers} />);
 
-    expect(screen.getByRole("complementary", { name: "Right Utility Dock" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
     const splitter = screen.getByRole("separator", { name: "Resize utility dock" });
     expect(splitter).toHaveAttribute("aria-valuemin", String(FLEXIBLE_DOCK_MIN_WIDTH));
@@ -101,7 +103,7 @@ describe("RightUtilityDock", () => {
         {...props({ resolution: { kind: "surface", surface: vitals }, tabs: [vitals] })}
       />,
     );
-    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
     expect(dock.firstElementChild).toHaveClass("right-utility-dock__surface");
     const sheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
     const surface = /\n\.right-utility-dock__surface \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
@@ -146,10 +148,10 @@ describe("RightUtilityDock", () => {
       "id",
       "right-utility-dock",
     );
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Close right sidebar" })).toHaveFocus(),
+      expect(screen.getByRole("button", { name: "Close side panel" })).toHaveFocus(),
     );
 
     await user.keyboard("{Escape}");
@@ -192,7 +194,7 @@ describe("RightUtilityDock", () => {
       />,
     );
     expect(screen.queryByText("Live Browser")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Right Utility Dock" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Browser is unavailable" })).toBeVisible();
   });
 
@@ -202,7 +204,7 @@ describe("RightUtilityDock", () => {
 
     rerender(<RightUtilityDock {...props({ open: false })} />);
     expect(screen.queryByText("Live Browser")).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Right Utility Dock" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 
   it("announces the width it is drawn at and the ceiling for the columns shown", () => {
@@ -226,38 +228,21 @@ describe("RightUtilityDock", () => {
       expect(splitter).toHaveAttribute("aria-valuemax", "590");
       unmount();
 
-      const layout = {
-        columns: [
-          { share: 0.5, tiles: [{ tabId: "browser", share: 1 }] },
-          { share: 0.5, tiles: [{ tabId: "terminal", share: 1 }] },
-        ],
-      };
       render(
         <div>
           <RightUtilityDock
             {...props({
-              tiles: {
-                layout,
-                narrow: false,
-                onHideTile: vi.fn(),
-                onMinimise: vi.fn(),
-                onMove: vi.fn(),
-                onPlace: vi.fn(),
-                onResizeColumn: vi.fn(),
-                onResizeColumns: vi.fn(),
-                onShowAlone: vi.fn(),
-                onShowBelow: vi.fn(),
-                onShowBeside: vi.fn(),
-                resolveSurface: (id) => ({ kind: "surface", surface: dockSurface(id) }),
-              },
+              activeTabId: "browser",
+              panel: quietPanel({ split: { start: "browser", end: "terminal", share: 0.5 } }),
+              tabs: [browser, dockSurface("terminal")],
               width: 530,
             })}
           />
         </div>,
       );
       splitter = screen.getByRole("separator", { name: "Resize utility dock" });
-      // The thread keeps its 560px beside two columns too; only the half-of-the-
-      // workspace stop is lifted for them.
+      // The thread keeps its 560px beside the two sides of a split too; only
+      // the half-of-the-workspace stop is lifted for them.
       expect(splitter).toHaveAttribute("aria-valuemax", "620");
     } finally {
       client.mockRestore();
@@ -269,19 +254,6 @@ describe("RightUtilityDock", () => {
 
 describe("RightUtilityDock beside the Environment card", () => {
   const environment = dockSurface("environment");
-  const tiles: NonNullable<RightUtilityDockProps["tiles"]> = {
-    narrow: false,
-    resolveSurface: (id) => ({ kind: "surface", surface: dockSurface(id) }),
-    onHideTile: vi.fn(),
-    onMinimise: vi.fn(),
-    onMove: vi.fn(),
-    onPlace: vi.fn(),
-    onResizeColumn: vi.fn(),
-    onResizeColumns: vi.fn(),
-    onShowAlone: vi.fn(),
-    onShowBelow: vi.fn(),
-    onShowBeside: vi.fn(),
-  };
 
   /** The shell's place for the card, standing where the stage's corner is. */
   function withCardPlace() {
@@ -303,11 +275,10 @@ describe("RightUtilityDock beside the Environment card", () => {
           activeTabId: "environment",
           resolution: { kind: "surface", surface: environment },
           tabs: [environment],
-          tiles,
         })}
       />,
     );
-    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
     expect(dock).toHaveAttribute("data-dock-card-only", "true");
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
     const card = screen.getByRole("region", { name: "Environment" });
@@ -316,7 +287,45 @@ describe("RightUtilityDock beside the Environment card", () => {
     release();
   });
 
-  it("reserves exactly the tool columns beside a tool, with the handle on the dock's own edge", () => {
+  it("draws the panel, + and all, beside the card alone once its toggle asks for it", () => {
+    const release = withCardPlace();
+    render(
+      <RightUtilityDock
+        {...props({
+          activeTabId: "environment",
+          panel: quietPanel({
+            asked: true,
+            add: {
+              tools: [
+                {
+                  id: "terminal",
+                  label: "Terminal",
+                  pressed: false,
+                  open: false,
+                  press: { kind: "open" },
+                  tabIds: [],
+                  menu: [],
+                },
+              ],
+              onChoose: () => undefined,
+            },
+          }),
+          resolution: { kind: "surface", surface: environment },
+          tabs: [environment],
+        })}
+      />,
+    );
+    // The stylesheet hides a dock marked card-only, so the mark must go with the ask.
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
+    expect(dock).not.toHaveAttribute("data-dock-card-only");
+    expect(screen.getByRole("separator", { name: "Resize utility dock" }).parentElement).toBe(dock);
+    expect(within(dock).getByRole("tablist", { name: "Side panel" })).toBeInTheDocument();
+    expect(within(dock).getByRole("button", { name: "Open a tool" })).toBeInTheDocument();
+    expect(dock.contains(screen.getByRole("region", { name: "Environment" }))).toBe(false);
+    release();
+  });
+
+  it("reserves exactly the panel's width beside a tool, with the handle on the dock's own edge", () => {
     const release = withCardPlace();
     render(
       <RightUtilityDock
@@ -324,11 +333,10 @@ describe("RightUtilityDock beside the Environment card", () => {
           activeTabId: "browser",
           resolution: { kind: "surface", surface: browser },
           tabs: [environment, browser],
-          tiles,
         })}
       />,
     );
-    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    const dock = screen.getByRole("complementary", { name: "Side panel" });
     expect(dock).not.toHaveAttribute("data-dock-card-only");
     const splitter = screen.getByRole("separator", { name: "Resize utility dock" });
     expect(splitter.parentElement).toBe(dock);

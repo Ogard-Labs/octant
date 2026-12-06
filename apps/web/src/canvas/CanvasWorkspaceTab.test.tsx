@@ -17,6 +17,7 @@ import {
 } from "../projects/canvasInventoryFixtures";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
 import { RightUtilityDock } from "../shell/RightUtilityDock";
+import { quietPanel } from "../shell/sidePanel.test-support";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
@@ -106,7 +107,7 @@ async function openCanvasTool(label: string) {
 describe("CanvasWorkspaceTab in a bar", () => {
   it("hands its toolbar to the bar that hosts it, keeps its file note in the tool and draws no header", async () => {
     render(
-      <DockBarTestHost placement="tiled" toolLabel="Canvas">
+      <DockBarTestHost placement="side" toolLabel="Canvas">
         <CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />
       </DockBarTestHost>,
     );
@@ -1883,15 +1884,16 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
   function renderInSheet(client: CanvasClient, onClose = vi.fn()) {
     render(
       <RightUtilityDock
+        activeTabId={canvasSurface.id}
         artifacts={<CanvasWorkspaceTab tab={canvasTab} client={client} />}
         isNarrow
         onClose={onClose}
         onCloseTab={vi.fn()}
         onCommitWidth={vi.fn()}
-        onOpenTab={vi.fn()}
         onPreviewWidth={vi.fn()}
         onSelectSurface={vi.fn()}
         open
+        panel={quietPanel({ narrow: true })}
         resolution={{ kind: "surface", surface: canvasSurface }}
         tabs={[canvasSurface]}
         width={360}

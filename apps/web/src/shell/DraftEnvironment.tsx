@@ -8,11 +8,10 @@ import { Folder, GitBranch, Laptop } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import type { DockToolButton } from "./dockToolButtonsModel";
 import { FloatingEnvironment } from "./FloatingEnvironment";
-import { usePaneToolsHost } from "./paneToolsHost";
 import "./draftEnvironment.css";
 
 export interface DraftEnvironmentProps {
-  /** Only the focused pane's draft shows Environment: the title bar holds one button. */
+  /** Only the focused pane's draft shows Environment, as only it has its header's place. */
   readonly focused: boolean;
   /** The computer the thread will start on. */
   readonly computer: { readonly name: string; readonly thisComputer: boolean };
@@ -40,7 +39,9 @@ const NO_DRAFTS_SUBSCRIPTION = () => () => {};
  */
 export function DraftEnvironment(props: DraftEnvironmentProps) {
   const [ownOpen, setOwnOpen] = useState(false);
-  const slot = usePaneToolsHost();
+  // The tool tray the button stood in is gone with the tabbed side panel;
+  // until the draft's header offers a place, it stands at the draft's corner.
+  const slot: HTMLElement | null = null;
   const drafts = useContext(NewTaskDraftsContext);
   const scope = useContext(NewTaskDraftScopeContext);
   // The window's draft keeps the card open with it. Held by this component,
@@ -93,9 +94,9 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
   const folder = props.project?.folder;
   return (
     <>
-      {/* In a wide window the button ends the title bar, where a thread's
-          tools stand; a narrow window has no slot there, so it stands at the
-          draft's own top corner. */}
+      {/* The button ends the draft pane's header, where a thread's
+          Environment stands; a draft drawn with no pane around it keeps it at
+          its own top corner. */}
       {slot === null ? control : createPortal(control, slot)}
       {open ? (
         <FloatingEnvironment onClose={() => setOpen(false)}>

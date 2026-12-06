@@ -464,7 +464,7 @@ function resolvedSelector(headers: ReadonlyArray<string>): string {
 // and its corner is the large radius. Only the rule whose subject is the popup
 // counts: a descendant of one keeps its own corner.
 const FLOAT_SUBJECT =
-  /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:window-chrome__disclosure|workspace-disclosure)(?![\w-])/;
+  /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.workspace-disclosure(?![\w-])/;
 const FLOAT_RADIUS = /^var\(\s*--oct-radius-lg\s*\)$/;
 // A float takes its backdrop filter only through the token, or none. The
 // token is what each window gets right: the browser's blur over its opaque
@@ -475,7 +475,7 @@ const BACKDROP_PROPERTY = /^(?:-webkit-)?backdrop-filter$/;
 // Every surface that takes the float fill, the list the float recipe in
 // components.css names, not only the menus that share the large corner.
 const FLOAT_BLUR_SUBJECT =
-  /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:window-chrome__disclosure|workspace-disclosure|octant-dialog__popup|octant-sheet__popup|project-dialog|folder-picker|octant-preview-card|guided-tour__card|thread-info__panel|palette|toast)(?![\w-])/;
+  /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:workspace-disclosure|octant-dialog__popup|octant-sheet__popup|project-dialog|folder-picker|octant-preview-card|guided-tour__card|thread-info__panel|palette|toast)(?![\w-])/;
 const FLOAT_BLUR = /^(?:var\(\s*--octant-float-blur\s*\)|none)$/;
 
 /** Every selector of the rule ends on one of the spring's three surfaces. */

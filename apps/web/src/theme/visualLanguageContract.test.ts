@@ -156,17 +156,20 @@ describe("the public-block visual language", () => {
     expect(rail).toContain('className="sidebar-rail__foot"');
   });
 
-  it("gives the controls at the sheet's corner one shape and no accent on a pressed divider", () => {
+  it("gives the controls at a thread header's end one shape and no accent on a pressed divider", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     // A label, a chip with a chevron, and a square icon sat side by side as
     // three shapes at 24px and 28px: they are the 28px rail button's shape.
     expect(shell).toMatch(
       /\.project-action-buttons \[data-slot="button"\] \{\s*height: var\(--oct-rail-button-h\);\s*border-radius: var\(--oct-radius-sm\);/,
     );
-    // The dock's own quick tools are gone; a tool's button at the sheet's corner is the
-    // window button itself, so it cannot be a fourth shape.
+    // The controls at the end of a thread's header are the window button
+    // itself, so they cannot be a fourth shape.
     expect(readFileSync(join(webRoot, "shell/DockToolButtons.tsx"), "utf8")).toContain(
-      'className="window-chrome__button dock-tool-buttons__button"',
+      'className="window-chrome__button"',
+    );
+    expect(readFileSync(join(webRoot, "shell/PaneDockTools.tsx"), "utf8")).toContain(
+      'className="window-chrome__button"',
     );
     // A divider the pointer rests on after a click kept a bright accent line.
     // Hover is the strong border, grabbed the meta ink; keyboard focus is the one
@@ -410,9 +413,9 @@ describe("the public-block visual language", () => {
     // the softer border, so no two rules in the dock read at different strengths.
     const dockStyles = readFileSync(join(webRoot, "styles/dock.css"), "utf8");
     expect(dockStyles).not.toMatch(/inset 0 -1px 0 var\(--octant-border-soft\)/);
-    expect(dockStyles).toMatch(
-      /\.dock-tile\[data-dock-tile-edge="top"\]::after \{\s*border-top: 0;/,
-    );
+    // The panel's tab bar is the sheet's top row, so no pane starts on the
+    // sheet's outline: every pane draws its own top line under the bar.
+    expect(dockStyles).not.toContain("data-dock-tile-edge");
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:[^;]*--octant-pane-line/);
     // The rail and the list stand on the ground: no fill and no gap under them,
     // in either state. One hairline parts them while the list stands beside the
@@ -519,7 +522,7 @@ describe("the public-block visual language", () => {
     for (const [source, selector] of [
       [shell, ".shell-frame .workspace-pane__header"],
       [dock, ".dock-tile__bar"],
-      [dock, ".right-utility-dock__toolbar"],
+      [dock, ".side-panel-bar"],
       [dock, ".bottom-utility-panel__toolbar"],
       [browser, ".browser-workspace__chrome"],
       [start, ".start-quick-tools__head"],
@@ -528,11 +531,9 @@ describe("the public-block visual language", () => {
         /(?:min-)?height:\s*var\(--oct-pane-header-h\)/,
       );
     }
-    // The bar of a tile in the sheet's top row is the sheet's own header: no
-    // fill and no rule, and the tile's fill runs from the sheet's top edge.
-    const top = '[data-dock-lead="tiles"] .dock-tile[data-dock-tile-edge="top"]';
-    expect(rule(dock, `${top} > .dock-tile__bar`)).toMatch(/background:\s*transparent/);
-    expect(dock).not.toContain(`${top} {`);
+    // The side panel's tab bar in the sheet's top row is the sheet's own
+    // header: no fill and no rule.
+    expect(rule(dock, ".side-panel-bar")).not.toMatch(/background|box-shadow|border/);
     // Environment is a card under the top row, not a column of the sheet: its
     // head is one header tall and nothing of it stands in the row.
     expect(rule(dock, ".floating-environment__head")).toMatch(
@@ -590,7 +591,6 @@ describe("the public-block visual language", () => {
     // A floating surface's edge is a shadow, so each one that has no border gets
     // one back here, and a chip that is pressed is told by the system highlight.
     for (const selector of [
-      ".window-chrome__disclosure",
       ".octant-dialog__popup",
       ".palette",
       ".toast",
@@ -2059,7 +2059,7 @@ describe("the public-block visual language", () => {
       expect(held).toMatch(/--octant-border-strong/);
       const dividerRules = dock.slice(
         dock.indexOf(".dock-tiles__divider {"),
-        dock.indexOf(".dock-tiles__drag-shield"),
+        dock.indexOf(".dock-tiles__resize-shield"),
       );
       // Keyboard focus is the app's own outline, not a line of this rule's.
       expect(dividerRules).not.toMatch(/focus-visible/);
@@ -2078,8 +2078,7 @@ describe("the public-block visual language", () => {
       expect(dock).not.toContain("dock-tile__caption");
     });
 
-    it("draws a tile square and flat on the pane fill at every width, with no gap to a neighbour", () => {
-      expect(body(".dock-tiles")).toMatch(/--octant-tile-inset:\s*0px/);
+    it("draws a pane square and flat on the pane fill at every width, with no gap to a neighbour", () => {
       const tile = body(".dock-tile");
       expect(tile).toMatch(/border-radius:\s*0/);
       expect(tile).toMatch(/background:\s*var\(--octant-pane-fill\)/);
@@ -2089,8 +2088,8 @@ describe("the public-block visual language", () => {
       expect(rim).toMatch(/border-radius:\s*0/);
       expect(rim).not.toMatch(/box-shadow/);
       expect(body(".dock-tile > .right-utility-dock__tool")).not.toMatch(/background/);
-      // No rule narrows the window to give a tile back a corner, a rim or a gap.
-      expect(dock).not.toMatch(/--octant-tile-inset:\s*[1-9]/);
+      // No rule narrows the window to give a pane back a corner, a rim or a gap.
+      expect(dock).not.toContain("--octant-tile-inset");
       expect(dock).not.toMatch(/panel-seat|panel-rim|octant-panel-fill/);
     });
 

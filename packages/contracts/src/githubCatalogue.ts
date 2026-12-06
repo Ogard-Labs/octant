@@ -358,7 +358,8 @@ export const GithubCatalogueReadRequest = Schema.Union([
     kind: Schema.Literal("search"),
     owner: GithubRepositoryOwner,
     name: GithubRepositoryName,
-    query: safeText(160),
+    /** Without title terms, list the repository’s recently updated issues and PRs together. */
+    query: Schema.optional(safeText(160)),
     pageSize: GithubCataloguePageSize,
     cursor: Schema.optional(GithubCatalogueCursor),
     state: Schema.optional(GithubIssueStateFilter),

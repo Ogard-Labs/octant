@@ -12,12 +12,10 @@
      (data-octant-sidebar-sliding), so dragging the sidebar's edge or resizing
      the window never trails the pointer. */
   --octant-rendered-sidebar-width: var(--octant-sidebar-target-width);
-  /* Published from each cluster's measured width: the actions at the sheet's
-     corner (WindowChrome) and the window's own controls (WindowControls), whose
-     box starts at the window's left edge, so its width is also where they end.
-     The literals are only the pre-measurement fallback: the controls come and
-     go with the thread, the sidebar and Zen, so no constant is always right. */
-  --octant-window-chrome-reserved-width: 148px;
+  /* Published from the window's own controls' measured width (WindowControls),
+     whose box starts at the window's left edge, so its width is also where
+     they end. The literal is only the pre-measurement fallback: the controls
+     come and go with the sidebar and Zen, so no constant is always right. */
   --octant-window-chrome-leading-width: 148px;
   display: grid;
   width: 100%;
@@ -830,32 +828,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   pointer-events: none;
 }
 
-.window-chrome__trailing {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  pointer-events: auto;
-}
-
-/* The focused pane's tool buttons, drawn into the bar's end by the pane. The
-   row's own end margin belongs to a pane header, where nothing follows it. */
-.window-chrome__pane-tools {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-}
-
-.window-chrome__pane-tools:empty {
-  display: none;
-}
-
-.window-chrome__pane-tools > .workspace-pane__tools {
-  margin-right: 0;
-}
-
 .project-action-buttons {
   display: inline-flex;
   align-items: center;
@@ -944,101 +916,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .window-chrome__button[aria-disabled="true"] {
   opacity: var(--oct-disabled-opacity);
-}
-
-/* One tray, as the sidebar's mode switch draws it: a faint track 2px around
-   28 x 24 segments 2px apart. The open tool is lifted, not filled. */
-.dock-tool-buttons {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-3);
-}
-
-.dock-tool-buttons .dock-tool-buttons__button {
-  position: relative;
-  height: var(--oct-tray-segment-h);
-  min-height: var(--oct-tray-segment-h);
-  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
-}
-
-.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"],
-.dock-tool-buttons .dock-tool-buttons__button[data-dock-tools-shown="true"] {
-  color: var(--oct-fg);
-  background: var(--oct-fill-1);
-  border-color: var(--oct-hairline);
-}
-
-.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]:hover {
-  background: color-mix(
-    in oklab,
-    var(--oct-fg) calc(18% * var(--oct-contrast-scale, 1)),
-    transparent
-  );
-}
-
-.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]:active {
-  background: color-mix(
-    in oklab,
-    var(--oct-fg) calc(22% * var(--oct-contrast-scale, 1)),
-    transparent
-  );
-}
-
-/* The context-menu wrapper takes no box of its own, so the buttons keep their
-   spacing in the row. */
-.dock-tool-buttons__item {
-  display: contents;
-}
-
-.dock-tool-buttons__button[data-dock-open="true"]::after {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 3px;
-  height: 3px;
-  margin-left: -1.5px;
-  content: "";
-  background: var(--oct-muted);
-  border-radius: 50%;
-}
-
-.window-chrome__overflow {
-  position: relative;
-}
-
-.window-chrome__disclosure {
-  position: absolute;
-  z-index: var(--oct-z-popup);
-  top: calc(100% + var(--oct-space-1));
-  right: 0;
-  display: grid;
-  width: 180px;
-  padding: var(--oct-menu-inset);
-  /* Fill, radius and shadow are the shared float's, from components.css. */
-}
-
-.window-chrome__disclosure-action {
-  padding: var(--oct-space-2) var(--oct-space-3);
-  color: var(--oct-muted);
-  background: transparent;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  cursor: default;
-  text-align: left;
-}
-
-.window-chrome__disclosure-action:hover,
-.window-chrome__disclosure-action:focus-visible {
-  color: var(--oct-fg);
-  background: var(--oct-fg-soft);
-}
-
-.window-chrome__disclosure-action:active {
-  background: var(--oct-wash-pressed);
 }
 
 /* The container recipe (flex column, min-width, border, base surface) comes
@@ -2918,8 +2795,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-left: -4px;
   }
 
-  /* Tool tiles are panes of their own (see dock.css). Before any tool is
-     open the dock shows its overview cards, and those sit on one pane. */
+  /* The panel's tools are panes of their own (see dock.css). Before any tool
+     is open the panel shows its overview cards, and those sit on one pane. */
   .shell-frame .right-utility-dock:not(:has(.dock-tiles))::before {
     position: absolute;
     z-index: -1;
@@ -3081,7 +2958,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 @media (max-width: 680px) {
   .shell.shell-frame {
-    --octant-window-chrome-reserved-width: 4px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
   }

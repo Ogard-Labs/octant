@@ -10,18 +10,16 @@ import { IconButton } from "./IconButton";
 import { ENVIRONMENT_CARD_WIDTH } from "./rightUtilityDockModel";
 
 export interface FloatingEnvironmentProps {
-  /** What the card holds: Environment's panel, then the cards of minimised tools. */
+  /** What the card holds: Environment's panel. */
   readonly children: ReactNode;
   /** Closes Environment: its Close button, and Escape while focus is inside the card. */
   readonly onClose: () => void;
-  /** Minimised tools stand after Environment's own content. */
-  readonly shelf?: boolean;
 }
 
 /**
  * Environment as one card over the focused thread's top-right corner: a head that names
  * it once and closes it, and a body that scrolls under the head. It takes no
- * room from the thread or from the tool columns, stays open until it is
+ * room from the thread or from the side panel, stays open until it is
  * closed, and is dismissed by nothing outside it: a press in the thread leaves
  * it where it is. Escape closes it only from inside, and only when nothing
  * inside (a menu) used the key first, so no listener stands on the document.
@@ -51,7 +49,6 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       aria-labelledby={titleId}
       className="floating-environment"
       ref={cardRef}
-      data-shelf={props.shelf === true ? "true" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         // A menu or a dialog opened from the card is portalled out of it but

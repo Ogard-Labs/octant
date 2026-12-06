@@ -1712,6 +1712,7 @@ export function wireCode(deps: CodeDependencies) {
           },
           onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
           onThreadArchived: (threadId) => void archivedWorktrees.reclaimOnArchive(threadId),
+          onThreadCheckoutLeft: (left) => void codeOperationRuntime?.endThreadTerminalsIn?.(left),
           waitForThreadChange: (signal) =>
             machineChangeFeed.waitForOutcome("code-navigation", signal),
           probeProvider: (providerInstanceId) => probeProviderForThreads(providerInstanceId),
