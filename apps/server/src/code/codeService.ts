@@ -6042,6 +6042,12 @@ export class CodeService {
     // A session grant of Full access was minted under the Project the thread
     // just left; authority is discarded on a move, never carried over.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
+    // A checkout of the Project's folder is derived from the Project, so the
+    // thread lands on a new one and its shells under the old one are out of
+    // reach; a managed worktree keeps its id and its shells.
+    if (String(landed.id) !== String(current.checkoutId)) {
+      this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    }
     return {
       kind: "thread-updated",
       thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, moved),

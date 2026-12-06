@@ -4621,6 +4621,7 @@ describe("CodeOperationService terminal readers", () => {
     } as CodeOperationServiceOptions);
     return {
       authority,
+      removeObserver,
       emit: (text: string) => observer?.({ text, replace: false, snapshot: snapshot([text]) }),
       events,
       service,
@@ -4785,6 +4786,67 @@ describe("CodeOperationService terminal readers", () => {
 
     expect(terminals.terminate).toHaveBeenCalledExactlyOnceWith(ids.terminal);
     // Nothing of the thread holds the folder it left, so its cleanup may go ahead.
+    expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
+  });
+
+  it("ends the other shells a thread left behind when one of them cannot stop being followed", async () => {
+    const { removeObserver, service, terminals } = readerFixture();
+    for (const [operationId, terminalId] of [
+      [ids.operation, ids.terminal],
+      [second, "56565656-5656-4565-8565-565656565656"],
+    ] as const) {
+      await service.execute(ids.window, {
+        kind: "start-terminal",
+        operationId,
+        ...scope,
+        terminalId,
+        columns: 80,
+        rows: 24,
+        credentialRefs: [],
+      });
+    }
+    removeObserver.mockImplementationOnce(() => {
+      throw new Error("the terminal port lost its observer");
+    });
+
+    await expect(
+      service.endThreadTerminalsIn({ threadId: ids.thread, checkoutId: ids.checkout }),
+    ).resolves.toBeUndefined();
+    expect(terminals.terminate).toHaveBeenCalledWith("56565656-5656-4565-8565-565656565656");
+  });
+
+  it("refuses a shell whose thread moved off its checkout while the start was resolving the folder", async () => {
+    const { authority, service, terminals } = readerFixture();
+    let releaseRoot: () => void = () => undefined;
+    const rootHeld = new Promise<void>((resolve) => {
+      releaseRoot = resolve;
+    });
+    const root = await authority.resolveCheckoutRoot();
+    authority.resolveCheckoutRoot.mockImplementation(async () => {
+      await rootHeld;
+      return root;
+    });
+    const starting = service.execute(ids.window, {
+      kind: "start-terminal",
+      operationId: ids.operation,
+      ...scope,
+      columns: 80,
+      rows: 24,
+      credentialRefs: [],
+    });
+    await vi.waitFor(() => expect(authority.resolveCheckoutRoot).toHaveBeenCalledOnce());
+    // The move commits, and finds no shell of the thread to end yet.
+    authority.readThread.mockReturnValue(
+      decodeCodeThread({
+        ...thread(),
+        checkoutId: decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434"),
+      }),
+    );
+    await service.endThreadTerminalsIn({ threadId: ids.thread, checkoutId: ids.checkout });
+    releaseRoot();
+
+    await expect(starting).resolves.toMatchObject({ kind: "operation-failed" });
+    expect(terminals.launch).not.toHaveBeenCalled();
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
   });
 

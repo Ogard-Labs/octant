@@ -115,7 +115,10 @@ branch, the captured head and trees) followed by `code.thread-updated@1` with
 the new checkout and branch. Any earlier failure removes the new worktree and
 leaves the thread as it was. Grants are revoked, and the thread's shells under
 the checkout it left are ended, as for a rebind; so are they when an imported
-thread continues onto a worktree of its own. The thread
+thread continues onto a worktree of its own, and when a thread on the Project's
+folder is [moved to another Project](thread-lifecycle.md#modes-chat-work-and-code) bound to the same
+folder. A terminal start already under way when the thread leaves is refused
+before it launches, once it sees the thread is no longer on its checkout. The thread
 keeps its id and history; its next turn finds its last session on the
 checkout the move record names and, because every provider keeps its session
 under the folder it ran in, starts a new session on the worktree with the

@@ -3051,7 +3051,10 @@ export class CodeOperationService {
       ([, owner]) =>
         owner.threadId === String(left.threadId) && owner.checkoutId === String(left.checkoutId),
     );
-    await Promise.all(
+    // Called as a notice after the move has committed, with nobody to hand a
+    // failure to: a port that throws while one shell is ended (its output
+    // listener, say) neither stops the others nor rejects.
+    await Promise.allSettled(
       leftBehind.map(async ([terminalId, owner]) => {
         try {
           await owner.starting;
@@ -4728,6 +4731,21 @@ export class CodeOperationService {
             command.operationId,
             "unavailable",
             "That folder is not one of this Project's folders.",
+          );
+        }
+        // Resolving the folder and opening a grant both wait, and a move that
+        // commits meanwhile ends the thread's shells under the checkout it
+        // left before this one is registered. Launched now, it would run
+        // where no command can reach it, so it is refused as a start on a
+        // checkout the thread no longer has.
+        if (
+          String(this.#options.authority.readThread(thread.id)?.checkoutId) !== String(checkout.id)
+        ) {
+          this.#options.terminalBrowserGrants?.abandon(command.terminalId);
+          return this.#failed(
+            command.operationId,
+            "invalid",
+            "Code thread or checkout is invalid.",
           );
         }
         const owner: TerminalOwner = {

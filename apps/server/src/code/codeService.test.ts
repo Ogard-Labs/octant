@@ -6046,6 +6046,16 @@ describe("moving a Code thread to another Project", () => {
     expect(events.every((event) => event.actor.kind === "local-user")).toBe(true);
   });
 
+  it("ends the thread's shells in the checkout of the Project it is filed out of", async () => {
+    const fixture = moveFixture("/repo");
+    await fixture.service.execute(ids.window, move());
+
+    expect(fixture.onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+    });
+  });
+
   it("keeps a managed worktree thread on the worktree it already owns", async () => {
     const managed = decodeCodeCheckoutIdentity({
       ...checkout,
@@ -6063,6 +6073,8 @@ describe("moving a Code thread to another Project", () => {
       (call) => (call[0] as { events: Array<{ eventName: string }> }).events[0]!.eventName,
     );
     expect(names).toEqual(["code.thread-updated@1"]);
+    // Its shells stay reachable under the same checkout, so they keep running.
+    expect(fixture.onThreadCheckoutLeft).not.toHaveBeenCalled();
   });
 
   it("refuses a Project bound to a different folder, including one that contains the thread's folder", async () => {
