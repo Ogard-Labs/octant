@@ -443,12 +443,16 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
           if (view.detail.state === "observed") {
             return { status: "ready", view, provisional: false };
           }
-          const kept = detailStateView(previous);
+          // Only retain already-observed server detail on a failed background
+          // refresh. A provisional view carries synthetic empty description and
+          // changes, so surfacing the server's unavailable/empty result avoids
+          // showing unobserved fields as empty.
+          const kept = detailStateProvisional(previous) ? undefined : detailStateView(previous);
           if (kept !== undefined && kept.detail.state === "observed") {
             return {
               status: "ready",
-              view: kept,
-              provisional: detailStateProvisional(previous),
+              view: { ...kept, freshness: view.freshness },
+              provisional: false,
             };
           }
           return { status: "ready", view, provisional: false };
@@ -458,12 +462,11 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
         refreshSettled = true;
         if (!active) return;
         setWorkspace((previous) => {
-          const kept = detailStateView(previous);
+          const kept = detailStateProvisional(previous) ? undefined : detailStateView(previous);
           return {
             status: "error",
             message: "Could not refresh this pull request from GitHub.",
             ...(kept === undefined ? {} : { view: kept }),
-            ...(detailStateProvisional(previous) ? { provisional: true } : {}),
           };
         });
       },

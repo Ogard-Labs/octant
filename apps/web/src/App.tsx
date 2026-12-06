@@ -6148,7 +6148,12 @@ function LaunchedShell(
       // The shell recovers a rejected tab mutation rather than throwing, so
       // only the adoption answer proves the context gained a close path;
       // without one it is released here and the Open is reported as failed.
-      const adopted = await controller.openSurfaceInSplit("browser", request.paneId, contextId);
+      const adopted = await controller.openSurfaceInSplit(
+        "browser",
+        request.paneId,
+        contextId,
+        threadId,
+      );
       if (adopted) return;
       await releaseBrowserContext(client, threadId, contextId);
       throw new Error("No Browser tab adopted the context opened for this link.");
@@ -6183,7 +6188,7 @@ function LaunchedShell(
         url: String(target.url),
         ...(target.acceptsLocalCertificate ? { acceptsLocalCertificate: true } : {}),
       });
-      const adopted = await controller.openSurfaceInSplit("browser", paneId, contextId);
+      const adopted = await controller.openSurfaceInSplit("browser", paneId, contextId, threadId);
       if (adopted) {
         // Home is a page over the workspace and the split opened under it, so
         // the tab was nowhere to be seen. Only an adopted tab closes Home: a
@@ -6571,26 +6576,25 @@ function LaunchedShell(
         (row) => String(row.projectId) === String(identity.projectId),
       ) ??
       codeController.navigation[0];
-    const targetMode: "work" | "code" =
-      explicitThreadId !== undefined
-        ? "code"
-        : dockThread?.mode === "work"
-          ? "work"
-          : dockThread?.mode === "code"
-            ? "code"
-            : fallbackCodeThread !== undefined
-              ? "code"
-              : activeMode;
+    // Prefer the thread currently in view so context creation and tab ownership
+    // stay on the same thread (opening directly in its side panel rather than
+    // minting a context for an unfocused sidebar thread).
+    const visibleThread =
+      dockThread !== undefined && (dockThread.mode === "code" || dockThread.mode === "work")
+        ? { mode: dockThread.mode, threadId: dockThread.threadId }
+        : undefined;
+    const targetMode: "work" | "code" = visibleThread?.mode ?? activeMode;
     const targetThreadId =
-      explicitThreadId !== undefined
-        ? String(explicitThreadId)
-        : dockThread?.mode === "code" || dockThread?.mode === "work"
-          ? dockThread.threadId
+      visibleThread?.threadId ??
+      (targetMode === "code"
+        ? explicitThreadId !== undefined
+          ? String(explicitThreadId)
           : fallbackCodeThread !== undefined
             ? String(fallbackCodeThread.threadId)
-            : workNavigation.navigation[0] !== undefined
-              ? String(workNavigation.navigation[0].threadId)
-              : undefined;
+            : undefined
+        : workNavigation.navigation[0] !== undefined
+          ? String(workNavigation.navigation[0].threadId)
+          : undefined);
     if (targetThreadId === undefined || activePaneId === undefined) {
       openExternalUrl(props.hostBridge, url);
       return;

@@ -639,6 +639,65 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(pendingRefresh).toHaveBeenCalledWith(query);
   });
 
+  it("shows the unavailable state instead of empty provisional fields when initial refresh fails", async () => {
+    const catalog: PullRequestCatalog = {
+      connectedRepositories: new Map([["octant/octant", projectId]]),
+      entriesByKey: new Map([
+        [
+          "octant/octant#12",
+          {
+            identity: query,
+            title: "List active pull requests",
+            state: "open",
+            checks: "passing",
+            review: "approved",
+            updatedAt: "2026-08-22T08:00:00.000Z",
+          },
+        ],
+      ]),
+      entriesByProjectNumber: new Map(),
+    };
+    const emptyLoad = vi.fn(async () =>
+      decodeCodeProjectPullRequestDetailView({
+        version: 1,
+        query,
+        detail: { state: "empty" },
+        freshness: { status: "empty" },
+        linkedThreads: [],
+        generatedAt: "2026-08-22T08:00:00.000Z",
+      }),
+    );
+    const unavailableRefresh = vi.fn(async () =>
+      decodeCodeProjectPullRequestDetailView({
+        version: 1,
+        query,
+        detail: { state: "unavailable" },
+        freshness: {
+          status: "stale",
+          staleReason: "refresh-failed",
+        },
+        linkedThreads: [],
+        generatedAt: "2026-08-22T08:01:00.000Z",
+      }),
+    );
+
+    render(
+      <PullRequestCatalogContext value={catalog}>
+        <DockProjectPullRequestReviewTool
+          layout="side-panel"
+          load={emptyLoad}
+          query={query}
+          refresh={unavailableRefresh}
+        />
+      </PullRequestCatalogContext>,
+    );
+
+    expect(
+      await screen.findByText("GitHub could not return detail for this pull request."),
+    ).toBeVisible();
+    expect(screen.queryByText("No description provided.")).toBeNull();
+  });
+
   it("keeps the page's content while a refresh runs", async () => {
     const user = userEvent.setup();
     let resolveSecond: (view: ReturnType<typeof detailView>) => void = () => undefined;

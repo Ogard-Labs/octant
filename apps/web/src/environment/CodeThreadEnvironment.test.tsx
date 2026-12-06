@@ -961,6 +961,151 @@ describe("CodeThreadEnvironment", () => {
       expect(screen.getByRole("button", { name: "Create pull request" })).toBeVisible();
     });
 
+    it("keeps Create pull request available for unrelated linked pull requests and hides it only when this branch already has an open pull request", async () => {
+      const otherBranchPullRequests = decodeThreadBoardPullRequestSummaries({
+        items: [
+          {
+            identity: {
+              projectId: String(codeProjectId),
+              repositoryOwner: "acme",
+              repositoryName: "repo",
+              number: 99,
+            },
+            title: "Reviewed another branch",
+            state: "open",
+            checks: "passing",
+            review: "approved",
+            mergeability: "mergeable",
+            freshness: "fresh",
+            readyToMerge: true,
+          },
+        ],
+        hiddenCount: 0,
+      });
+      const withOtherBranchRow = {
+        queryProjectPullRequests: vi.fn(async () =>
+          decodeCodeProjectPullRequestView({
+            version: 1,
+            query: { version: 1 },
+            projects: [
+              {
+                kind: "connected",
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+              },
+            ],
+            rows: [
+              {
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+                number: 99,
+                title: "Reviewed another branch",
+                draft: false,
+                state: "open",
+                mergeability: "mergeable",
+                author: "henrikogaard",
+                baseBranch: "main",
+                headBranch: "feature/other-branch",
+                updatedAt: "2026-08-21T12:00:00.000Z",
+                checks: "passing",
+                review: "approved",
+                linkedThreads: [],
+              },
+            ],
+            repositoriesTruncated: false,
+            pullRequestsTruncated: false,
+            freshness: { status: "fresh" },
+            generatedAt: "2026-08-21T12:05:00.000Z",
+          }),
+        ),
+        refreshProjectPullRequests: vi.fn(),
+      };
+      const first = render(
+        <CodeThreadEnvironment
+          environmentOpen
+          onCreatePullRequest={vi.fn()}
+          onOpenGit={vi.fn()}
+          project={codeProject()}
+          projectClient={projectClient(readyObservation())}
+          pullRequestClient={withOtherBranchRow}
+          tab={codeTab()}
+          threadPullRequests={otherBranchPullRequests}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await openEnvironment();
+      await waitFor(() =>
+        expect(withOtherBranchRow.queryProjectPullRequests).toHaveBeenCalledOnce(),
+      );
+      expect(screen.getByRole("button", { name: "Create pull request" })).toBeVisible();
+      first.unmount();
+
+      const withSameBranchRow = {
+        queryProjectPullRequests: vi.fn(async () =>
+          decodeCodeProjectPullRequestView({
+            version: 1,
+            query: { version: 1 },
+            projects: [
+              {
+                kind: "connected",
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+              },
+            ],
+            rows: [
+              {
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+                number: 100,
+                title: "Current checkout pull request",
+                draft: false,
+                state: "open",
+                mergeability: "mergeable",
+                author: "henrikogaard",
+                baseBranch: "main",
+                headBranch: "feature/issue-204",
+                updatedAt: "2026-08-21T12:00:00.000Z",
+                checks: "passing",
+                review: "approved",
+                linkedThreads: [],
+              },
+            ],
+            repositoriesTruncated: false,
+            pullRequestsTruncated: false,
+            freshness: { status: "fresh" },
+            generatedAt: "2026-08-21T12:05:00.000Z",
+          }),
+        ),
+        refreshProjectPullRequests: vi.fn(),
+      };
+      render(
+        <CodeThreadEnvironment
+          environmentOpen
+          onCreatePullRequest={vi.fn()}
+          onOpenGit={vi.fn()}
+          project={codeProject()}
+          projectClient={projectClient(readyObservation())}
+          pullRequestClient={withSameBranchRow}
+          tab={codeTab()}
+          threadPullRequests={otherBranchPullRequests}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Create pull request" })).toBeNull(),
+      );
+    });
+
     it("offers neither row on a clean detached checkout or one that cannot be read", async () => {
       const clean = render(
         <CodeThreadEnvironment

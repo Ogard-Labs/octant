@@ -259,9 +259,7 @@
   opacity: 0;
 }
 
-.environment-card[data-folded="true"] .environment-card__chevron,
-.environment-card__toggle:focus-visible .environment-card__chevron,
-button.environment-card__toggle:hover .environment-card__chevron {
+.environment-card[data-folded="true"] .environment-card__chevron {
   opacity: 1;
 }
 

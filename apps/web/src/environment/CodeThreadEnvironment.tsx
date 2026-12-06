@@ -310,14 +310,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     readyObservation?.commitsAhead !== undefined && readyObservation.commitsAhead > 0
       ? readyObservation.commitsAhead
       : undefined;
-  const hasOpenThreadPullRequest = (props.threadPullRequests?.items ?? []).some(
-    (item) => item.state === "open" || item.state === "draft",
-  );
-  const offersPullRequest =
-    props.onCreatePullRequest !== undefined &&
-    readyObservation !== undefined &&
-    readyObservation.branch.kind === "named" &&
-    !hasOpenThreadPullRequest;
   const [prReviewSettingsOpen, setPrReviewSettingsOpen] = useState(false);
   const [prSnapshot, setPrSnapshot] = useState<CodeProjectPullRequestView | undefined>(undefined);
   const [prRefreshing, setPrRefreshing] = useState(false);
@@ -338,6 +330,25 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
       active = false;
     };
   }, [environmentOpen, project]);
+  // Suppress Create pull request only when the cached Project snapshot shows an
+  // open/draft pull request for this checkout's own named branch — never merely
+  // because the thread read or reviewed some other branch's pull request.
+  const currentBranchName =
+    readyObservation?.branch.kind === "named" ? readyObservation.branch.name : undefined;
+  const hasOpenBranchPullRequest =
+    currentBranchName !== undefined &&
+    project !== undefined &&
+    (prSnapshot?.rows ?? []).some(
+      (row) =>
+        String(row.projectId) === String(project.id) &&
+        row.state === "open" &&
+        row.crossRepository !== true &&
+        row.headBranch === currentBranchName,
+    );
+  const offersPullRequest =
+    props.onCreatePullRequest !== undefined &&
+    currentBranchName !== undefined &&
+    !hasOpenBranchPullRequest;
   const refreshProjectPullRequests = useCallback(async () => {
     if (pullRequestClientRef.current === undefined || project === undefined) return;
     setPrRefreshing(true);

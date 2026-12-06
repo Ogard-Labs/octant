@@ -822,7 +822,7 @@ export function EnvironmentSuggestedTasks() {
     <FollowUpSuggestionChips
       {...chips}
       frame={(cards) => (
-        <div className="environment-suggested-tasks">
+        <div aria-label="Suggested threads" className="environment-suggested-tasks" role="group">
           <p className="environment-subagents__subheading">Suggested threads</p>
           {cards}
         </div>

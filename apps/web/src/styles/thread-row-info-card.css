@@ -275,7 +275,6 @@
   background: transparent;
   color: var(--oct-meta);
   border-radius: var(--oct-radius-sm);
-  cursor: pointer;
   opacity: 0;
 }
 

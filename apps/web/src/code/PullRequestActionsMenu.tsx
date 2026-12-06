@@ -1,5 +1,12 @@
 import type { CodeThreadId, OctantMode, ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  createContext,
+  useContext,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   OctantContextMenuContent,
@@ -181,7 +188,13 @@ export interface PullRequestContextMenuProps extends PullRequestMenuTarget {
 export function PullRequestContextMenu(props: PullRequestContextMenuProps) {
   const actions = usePullRequestActions();
   const [open, setOpen] = useState(false);
-  if (actions === undefined) return <>{props.children}</>;
+  if (actions === undefined) {
+    return props.render === undefined ? (
+      <>{props.children}</>
+    ) : (
+      cloneElement(props.render, undefined, props.children)
+    );
+  }
   const { primary, secondary } = buildPullRequestMenuSections(actions, props);
   const triggerProps = {
     "aria-expanded": open,

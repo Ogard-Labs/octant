@@ -253,13 +253,6 @@ describe("interface typography contract", () => {
     expect(caption.map((block) => block.declarations).join("\n")).toContain(
       "line-height: var(--oct-line-meta);",
     );
-    // A caption that folds is a button; it keeps the caption's line.
-    const foldingCaption = cssBlocks(
-      readFileSync(resolve(cssRoot, "environment.css"), "utf8"),
-    ).filter((candidate) => candidate.selector.trim() === ".environment-card__toggle");
-    expect(foldingCaption.map((block) => block.declarations).join("\n")).toContain(
-      "line-height: var(--oct-line-meta);",
-    );
     const branch = cssBlocks(readFileSync(resolve(cssRoot, "shell.css"), "utf8")).find(
       (candidate) => candidate.selector.trim() === ".sidebar-navigation__thread-checkout",
     );

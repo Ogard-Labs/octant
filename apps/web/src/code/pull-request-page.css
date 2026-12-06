@@ -947,7 +947,6 @@
   border-radius: var(--oct-radius-sm);
   background: transparent;
   color: var(--oct-meta);
-  cursor: pointer;
   opacity: 0;
 }
 
