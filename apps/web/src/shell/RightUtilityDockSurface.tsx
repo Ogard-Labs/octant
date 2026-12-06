@@ -358,7 +358,12 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
  * may go with it, so this does not wait on the panel's own refocus.
  */
 function handKeyboardToEnvironmentButton(): void {
+  // The timers must outlive the panel, which may unmount with the card, so
+  // they cannot be cleared on unmount. Where the page itself is gone first,
+  // as when a test file ends inside the 60ms, there is nothing to focus: the
+  // later timer once threw "document is not defined" and failed a CI run.
   const take = () => {
+    if (typeof document === "undefined") return;
     const button =
       document.querySelector<HTMLElement>(
         '.workspace-pane[data-active="true"] [data-dock-tool="environment"]',
