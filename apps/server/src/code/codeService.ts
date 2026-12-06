@@ -1118,6 +1118,16 @@ export interface CodeServiceOptions {
    * host reclaim the disk its managed worktree holds when that loses nothing.
    */
   readonly onThreadArchived?: (threadId: CodeThreadId) => void;
+  /**
+   * Told once a Code thread has moved off a checkout, after the journal
+   * records the move. A shell the thread started there is reachable only
+   * under that checkout, which the thread no longer has, so nothing else
+   * could ever end it.
+   */
+  readonly onThreadCheckoutLeft?: (left: {
+    readonly threadId: CodeThreadId;
+    readonly checkoutId: CodeCheckoutId;
+  }) => void;
   readonly onWorkingDirectoryChanged: (scope: {
     readonly mode: "code";
     readonly projectId: ProjectId;
@@ -1481,6 +1491,7 @@ export class CodeService {
   readonly #workingDirectories: CodeServiceOptions["workingDirectories"];
   readonly #onWorkingDirectoryChanged: CodeServiceOptions["onWorkingDirectoryChanged"];
   readonly #onThreadArchived: CodeServiceOptions["onThreadArchived"];
+  readonly #onThreadCheckoutLeft: CodeServiceOptions["onThreadCheckoutLeft"];
   readonly #waitForThreadChange: CodeServiceOptions["waitForThreadChange"];
   readonly #pullRequests: CodeNavigationPullRequestSource | undefined;
   readonly #touchedIssues: CodeNavigationTouchedIssueSource | undefined;
@@ -1572,6 +1583,7 @@ export class CodeService {
     this.#workingDirectories = options.workingDirectories;
     this.#onWorkingDirectoryChanged = options.onWorkingDirectoryChanged;
     this.#onThreadArchived = options.onThreadArchived;
+    this.#onThreadCheckoutLeft = options.onThreadCheckoutLeft;
     this.#waitForThreadChange = options.waitForThreadChange;
     this.#pullRequests = options.pullRequests;
     this.#touchedIssues = options.touchedIssues;
@@ -3906,6 +3918,7 @@ export class CodeService {
         // grant in every window that holds it, not only the acting window —
         // recovery invalidates every capability minted under the old checkout.
         this.#sessionAuthority.revokeThreadEverywhere(current.id);
+        this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
         return {
           kind: "thread-checkout-rebind",
           threadId: current.id,
@@ -6029,6 +6042,12 @@ export class CodeService {
     // A session grant of Full access was minted under the Project the thread
     // just left; authority is discarded on a move, never carried over.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
+    // A checkout of the Project's folder is derived from the Project, so the
+    // thread lands on a new one and its shells under the old one are out of
+    // reach; a managed worktree keeps its id and its shells.
+    if (String(landed.id) !== String(current.checkoutId)) {
+      this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    }
     return {
       kind: "thread-updated",
       thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, moved),
@@ -6516,6 +6535,7 @@ export class CodeService {
     // As for a rebind: every capability minted under the checkout the thread
     // left is discarded, in every window that holds one.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
+    this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
     return {
       kind: "thread-moved-to-worktree",
       threadId: current.id,
@@ -6731,6 +6751,7 @@ export class CodeService {
     // As for a move: every capability minted under the checkout the thread
     // left is discarded, in every window that holds one.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
+    this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
     return { status: "continued", checkoutId: continued.id };
   }
 

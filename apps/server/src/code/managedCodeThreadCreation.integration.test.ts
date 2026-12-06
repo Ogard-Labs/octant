@@ -171,6 +171,7 @@ function harness(
     readonly connection?: SqliteConnection;
     readonly uuid?: () => string;
     readonly recordExternalContentIngestion?: CodeServiceOptions["recordExternalContentIngestion"];
+    readonly onThreadCheckoutLeft?: CodeServiceOptions["onThreadCheckoutLeft"];
     /** The checkout each thread is bound to, by checkout id. */
     readonly checkouts?: ReadonlyArray<CodeCheckoutIdentity>;
     /** Threads whose latest turn is still running. */
@@ -289,6 +290,9 @@ function harness(
       resolve: async () => (project.type === "code" ? project.binding.canonicalRoot : undefined),
     },
     onWorkingDirectoryChanged: async () => undefined,
+    ...(options.onThreadCheckoutLeft === undefined
+      ? {}
+      : { onThreadCheckoutLeft: options.onThreadCheckoutLeft }),
     managedThreadCreation: createManagedCodeThreadCreationPort({
       readProject: () => project,
       service,
@@ -1486,6 +1490,17 @@ describe("moving a thread into its own worktree", () => {
     ).toBe(false);
   });
 
+  it("ends the thread's shells in the checkout it moves away from", async () => {
+    const onThreadCheckoutLeft = vi.fn();
+    const { codeService } = moving({ onThreadCheckoutLeft });
+    const result = await codeService.execute(windowId, move);
+    expect(result).toMatchObject({ outcome: { status: "moved" } });
+    expect(onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
+      threadId: sourceThreadId,
+      checkoutId: sharedCheckoutId,
+    });
+  });
+
   it("refuses to move a thread that already owns a worktree", async () => {
     const owned = decodeCodeCheckoutIdentity({
       id: sharedCheckoutId,
@@ -1745,6 +1760,7 @@ describe("continuing a Code thread imported from Octant", () => {
       readonly branchHead?: string;
       readonly importedFrom?: "octant" | undefined;
       readonly receiptUnreadable?: true;
+      readonly onThreadCheckoutLeft?: CodeServiceOptions["onThreadCheckoutLeft"];
     } = {},
   ) {
     const octantFolder = options.octantFolder ?? "clean";
@@ -1781,6 +1797,9 @@ describe("continuing a Code thread imported from Octant", () => {
       threads: [decodeCodeThread({ ...sourceThread(), checkoutId: importedCheckoutId })],
       checkouts: [importedCheckout],
       applySourceFiles,
+      ...(options.onThreadCheckoutLeft === undefined
+        ? {}
+        : { onThreadCheckoutLeft: options.onThreadCheckoutLeft }),
       importedWorktrees: createImportedCodeWorktreePort({
         loadReceipt: async (receiptId) => {
           if (options.receiptUnreadable === true)
@@ -1861,6 +1880,17 @@ describe("continuing a Code thread imported from Octant", () => {
     expect(append?.events[1]?.payload.thread).toMatchObject({
       checkoutId: String(result.checkoutId),
       deliveryTarget: { branchIntent: "feature/source-nightly" },
+    });
+  });
+
+  it("ends the thread's shells in the folder it leaves for a worktree of its own", async () => {
+    const onThreadCheckoutLeft = vi.fn();
+    const fixture = continuing({ onThreadCheckoutLeft });
+    const result = await fixture.codeService.continueImportedThread(windowId, sourceThreadId);
+    expect(result.status).toBe("continued");
+    expect(onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
+      threadId: sourceThreadId,
+      checkoutId: importedCheckoutId,
     });
   });
 

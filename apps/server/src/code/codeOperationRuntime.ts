@@ -1428,6 +1428,11 @@ export interface CodeOperationRuntime {
   terminalRunning?(threadId: string): boolean;
   /** Live running terminal counts keyed by Code thread id, for sidebar rows. */
   runningTerminalCounts?(): ReadonlyMap<string, number>;
+  /** Ends the shells a thread started under a checkout it has moved off. */
+  endThreadTerminalsIn?(left: {
+    readonly threadId: CodeThreadId;
+    readonly checkoutId: CodeCheckoutId;
+  }): Promise<void>;
   /**
    * The provider session a compaction of the thread resumes: the one its next
    * turn would resume, in the checkout that turn would run in.
@@ -2739,6 +2744,7 @@ export function createCodeOperationRuntime(
       startingTurns.has(threadId) || turns.holdsTurn(threadId) || fileReviewLeases.has(threadId),
     terminalRunning: (threadId) => service.threadTerminalRunning(threadId),
     runningTerminalCounts: () => service.runningTerminalCounts(),
+    endThreadTerminalsIn: (left) => service.endThreadTerminalsIn(left),
     compactionSessions: {
       exists: (threadId) => compactableSession(decodeCodeThreadId(threadId), true) !== undefined,
       occupancy: (threadId) => {

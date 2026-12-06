@@ -15,6 +15,8 @@ import {
   type AgentRun,
   type CodeTerminalId,
   type CodeThread,
+  type CodeThreadId,
+  type CodeCheckoutId,
   type CodeReviewFinding,
   type CodeReviewFindingId,
   type CodeFileId,
@@ -4569,32 +4571,33 @@ describe("CodeOperationService terminal readers", () => {
       historyForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
       summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
     };
-    const service = new CodeOperationService({
-      authority: {
-        readThread: vi.fn(() => thread()),
-        readCheckout: vi.fn(() =>
-          decodeCodeCheckoutIdentity({
-            id: ids.checkout,
-            repositoryId: `repo_${"8".repeat(64)}`,
-            kind: "existing-worktree",
-            availability: "available",
-            head: { kind: "branch", name: "feature/exact", oid: "b".repeat(40) },
-            observedAt: "2026-07-21T10:00:00.000Z",
-          }),
-        ),
-        canAccessProject: vi.fn(async () => {
-          await gates.access;
-          return true;
+    const authority = {
+      readThread: vi.fn((_threadId: CodeThreadId): CodeThread | undefined => thread()),
+      readCheckout: vi.fn((_checkoutId: CodeCheckoutId) =>
+        decodeCodeCheckoutIdentity({
+          id: ids.checkout,
+          repositoryId: `repo_${"8".repeat(64)}`,
+          kind: "existing-worktree",
+          availability: "available",
+          head: { kind: "branch", name: "feature/exact", oid: "b".repeat(40) },
+          observedAt: "2026-07-21T10:00:00.000Z",
         }),
-        approvalContextDigest: vi.fn(async () => "a".repeat(64)),
-        resolveCheckoutRoot: vi.fn(async () => ({
-          checkoutRoot: "/private/exact-checkout",
-          workingDirectory: "/private/exact-checkout",
-          shell: "/bin/zsh",
-          credentialReferences: [],
-          environment: {},
-        })),
-      } as never,
+      ),
+      canAccessProject: vi.fn(async () => {
+        await gates.access;
+        return true;
+      }),
+      approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+      resolveCheckoutRoot: vi.fn(async () => ({
+        checkoutRoot: "/private/exact-checkout",
+        workingDirectory: "/private/exact-checkout",
+        shell: "/bin/zsh",
+        credentialReferences: [],
+        environment: {},
+      })),
+    };
+    const service = new CodeOperationService({
+      authority: authority as never,
       approvals: { validate: vi.fn(async () => true) } as never,
       terminals: terminals as never,
       repositoryTests: {} as never,
@@ -4617,6 +4620,8 @@ describe("CodeOperationService terminal readers", () => {
       events: events as never,
     } as CodeOperationServiceOptions);
     return {
+      authority,
+      removeObserver,
       emit: (text: string) => observer?.({ text, replace: false, snapshot: snapshot([text]) }),
       events,
       service,
@@ -4689,6 +4694,160 @@ describe("CodeOperationService terminal readers", () => {
     } as never);
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
     expect(service.runningTerminalCounts().get(String(ids.thread))).toBeUndefined();
+  });
+
+  it("ends a thread's shells in a checkout it left and leaves every other shell running", async () => {
+    const { authority, service, terminals } = readerFixture();
+    const neighbour = decodeCodeThreadId("12121212-1212-4212-8212-121212121212");
+    const worktree = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
+    const boundTo = new Map<string, CodeCheckoutId>();
+    authority.readThread.mockImplementation((threadId) =>
+      decodeCodeThread({
+        ...thread(),
+        id: threadId,
+        checkoutId: boundTo.get(String(threadId)) ?? ids.checkout,
+      }),
+    );
+    authority.readCheckout.mockImplementation((checkoutId) =>
+      decodeCodeCheckoutIdentity({
+        id: checkoutId,
+        repositoryId: `repo_${"8".repeat(64)}`,
+        kind: "existing-worktree",
+        availability: "available",
+        head: { kind: "branch", name: "feature/exact", oid: "b".repeat(40) },
+        observedAt: "2026-07-21T10:00:00.000Z",
+      }),
+    );
+    const start = (
+      operationId: string,
+      threadId: CodeThreadId,
+      checkoutId: CodeCheckoutId,
+      terminalId: string,
+    ) =>
+      service.execute(ids.window, {
+        kind: "start-terminal",
+        operationId,
+        threadId,
+        checkoutId,
+        terminalId,
+        columns: 80,
+        rows: 24,
+        credentialRefs: [],
+      });
+    const leftBehind = ids.terminal;
+    const neighbours = "56565656-5656-4565-8565-565656565656";
+    const replacement = "57575757-5757-4575-8575-575757575757";
+    await start(ids.operation, ids.thread, ids.checkout, leftBehind);
+    await start(second, neighbour, ids.checkout, neighbours);
+    // The thread moves; its Terminal opens a fresh shell under the new checkout.
+    boundTo.set(String(ids.thread), worktree);
+    await start("5b5b5b5b-5b5b-4b5b-8b5b-5b5b5b5b5b5b", ids.thread, worktree, replacement);
+
+    await service.endThreadTerminalsIn({ threadId: ids.thread, checkoutId: ids.checkout });
+
+    expect(terminals.terminate.mock.calls).toEqual([[leftBehind]]);
+    expect(service.threadTerminalRunning(String(neighbour))).toBe(true);
+    expect(service.threadTerminalRunning(String(ids.thread))).toBe(true);
+  });
+
+  it("waits for a shell still starting in a checkout the thread left, then ends it", async () => {
+    const { service, terminals } = readerFixture();
+    let finishLaunch: () => void = () => undefined;
+    terminals.launch.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishLaunch = () =>
+            resolve({
+              terminalId: ids.terminal,
+              status: "running" as const,
+              canRerun: false,
+              transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
+            });
+        }),
+    );
+    const starting = service.execute(ids.window, {
+      kind: "start-terminal",
+      operationId: ids.operation,
+      ...scope,
+      columns: 80,
+      rows: 24,
+      credentialRefs: [],
+    });
+    await vi.waitFor(() => expect(terminals.launch).toHaveBeenCalledOnce());
+
+    const ending = service.endThreadTerminalsIn({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+    });
+    await Promise.resolve();
+    expect(terminals.terminate).not.toHaveBeenCalled();
+    finishLaunch();
+    await Promise.all([starting, ending]);
+
+    expect(terminals.terminate).toHaveBeenCalledExactlyOnceWith(ids.terminal);
+    // Nothing of the thread holds the folder it left, so its cleanup may go ahead.
+    expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
+  });
+
+  it("ends the other shells a thread left behind when one of them cannot stop being followed", async () => {
+    const { removeObserver, service, terminals } = readerFixture();
+    for (const [operationId, terminalId] of [
+      [ids.operation, ids.terminal],
+      [second, "56565656-5656-4565-8565-565656565656"],
+    ] as const) {
+      await service.execute(ids.window, {
+        kind: "start-terminal",
+        operationId,
+        ...scope,
+        terminalId,
+        columns: 80,
+        rows: 24,
+        credentialRefs: [],
+      });
+    }
+    removeObserver.mockImplementationOnce(() => {
+      throw new Error("the terminal port lost its observer");
+    });
+
+    await expect(
+      service.endThreadTerminalsIn({ threadId: ids.thread, checkoutId: ids.checkout }),
+    ).resolves.toBeUndefined();
+    expect(terminals.terminate).toHaveBeenCalledWith("56565656-5656-4565-8565-565656565656");
+  });
+
+  it("refuses a shell whose thread moved off its checkout while the start was resolving the folder", async () => {
+    const { authority, service, terminals } = readerFixture();
+    let releaseRoot: () => void = () => undefined;
+    const rootHeld = new Promise<void>((resolve) => {
+      releaseRoot = resolve;
+    });
+    const root = await authority.resolveCheckoutRoot();
+    authority.resolveCheckoutRoot.mockImplementation(async () => {
+      await rootHeld;
+      return root;
+    });
+    const starting = service.execute(ids.window, {
+      kind: "start-terminal",
+      operationId: ids.operation,
+      ...scope,
+      columns: 80,
+      rows: 24,
+      credentialRefs: [],
+    });
+    await vi.waitFor(() => expect(authority.resolveCheckoutRoot).toHaveBeenCalledOnce());
+    // The move commits, and finds no shell of the thread to end yet.
+    authority.readThread.mockReturnValue(
+      decodeCodeThread({
+        ...thread(),
+        checkoutId: decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434"),
+      }),
+    );
+    await service.endThreadTerminalsIn({ threadId: ids.thread, checkoutId: ids.checkout });
+    releaseRoot();
+
+    await expect(starting).resolves.toMatchObject({ kind: "operation-failed" });
+    expect(terminals.launch).not.toHaveBeenCalled();
+    expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
   });
 
   it("keeps sending a terminal's output to the reader that was already following it", async () => {
