@@ -12,13 +12,29 @@ import type { ComposerStashDraft, ComposerStashLocation } from "./composerStashD
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composerStashStore";
 import { useComposerStash } from "./useComposerStash";
 import { useNewTaskComposerStash } from "./useNewTaskComposerStash";
-import { NewTaskDraftScopeContext, useNewTaskTypedScope } from "./useNewTaskPrompt";
+import { NewThreadDraftContext } from "./newThreadDrafts";
+import {
+  NewTaskDraftScopeContext,
+  newThreadDraftScope,
+  useNewTaskTypedScope,
+} from "./useNewTaskPrompt";
 
 const saved = vi.hoisted(() => ({
   draft: undefined as unknown,
   recovery: undefined as unknown,
   revised: undefined as unknown,
 }));
+const storeLoads = vi.hoisted(() => ({ count: 0 }));
+vi.mock("./newThreadDrafts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./newThreadDrafts")>();
+  return {
+    ...actual,
+    loadNewThreadDraftStore: () => {
+      storeLoads.count += 1;
+      return actual.loadNewThreadDraftStore();
+    },
+  };
+});
 vi.mock("./composerStashStore", () => ({
   createComposerStashStore: () => ({
     readRecovery: async () => saved.recovery,
@@ -165,5 +181,101 @@ describe("New thread's draft after its composer mounts again", () => {
     await waitFor(() =>
       expect(saved.revised).toMatchObject({ text: `${draft.text}, then ship it` }),
     );
+  });
+});
+
+describe("the window's draft composer", () => {
+  function mount(scope: string) {
+    const wrapper = ({ children }: { readonly children: ReactNode }) => (
+      <NewThreadDraftContext.Provider value={{ onDiscard: () => undefined }}>
+        <NewTaskDraftScopeContext.Provider value={scope}>
+          {children}
+        </NewTaskDraftScopeContext.Provider>
+      </NewThreadDraftContext.Provider>
+    );
+    renderHook(
+      () =>
+        useNewTaskComposerStash({
+          mode: "code",
+          host: undefined,
+          projectId: undefined,
+          prompt: "",
+          textarea: createRef(),
+          setPrompt: () => undefined,
+          busy: false,
+        }),
+      { wrapper },
+    );
+  }
+
+  it("loads the draft store as it mounts, so keeping its draft clears it in the press's own turn", async () => {
+    storeLoads.count = 0;
+    mount(newThreadDraftScope("code"));
+    await waitFor(() => expect(storeLoads.count).toBe(1));
+  });
+
+  it("leaves the draft store unloaded for a composer that is not New thread's own draft", async () => {
+    storeLoads.count = 0;
+    mount("project-page");
+    await act(async () => undefined);
+    expect(storeLoads.count).toBe(0);
+  });
+});
+
+describe("a restored draft's caret", () => {
+  it("goes back where the draft had it when nothing was typed before the next frame", async () => {
+    // A browser runs the placement at its next paint; holding the frames lets
+    // the test run them after the restore has written the text.
+    const frames: FrameRequestCallback[] = [];
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const input = document.createElement("textarea");
+      input.value = "I prefer tabs";
+      input.setSelectionRange(3, 3);
+      const wrapper = ({ children }: { readonly children: ReactNode }) => (
+        <NewTaskDraftScopeContext.Provider value="scope-1">
+          {children}
+        </NewTaskDraftScopeContext.Provider>
+      );
+      const { result } = renderHook(
+        () => {
+          const [prompt, setPrompt] = useState("I prefer tabs");
+          const binding = useNewTaskComposerStash({
+            mode: "chat",
+            host: undefined,
+            projectId: undefined,
+            prompt,
+            textarea: { current: input },
+            setPrompt: (next) => {
+              input.value = next;
+              setPrompt(next);
+            },
+            busy: false,
+          });
+          return { prompt, binding, stash: useComposerStash(binding) };
+        },
+        { wrapper },
+      );
+      await act(async () => result.current.stash.move());
+      expect(result.current.prompt).toBe("");
+      const entry: SavedComposerDraft = {
+        id: "saved-1",
+        source: result.current.binding.target.location,
+        savedAt: 1,
+        draft: saved.draft as ComposerStashDraft,
+      };
+      await act(async () => result.current.stash.move(entry));
+      expect(input.value).toBe("I prefer tabs");
+      input.setSelectionRange(input.value.length, input.value.length);
+
+      for (const callback of frames.splice(0)) callback(0);
+
+      expect(input.selectionStart).toBe(3);
+    } finally {
+      frame.mockRestore();
+    }
   });
 });
