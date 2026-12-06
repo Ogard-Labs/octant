@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeProject, decodeWorkThread, decodeCodeThread } from "@octant/contracts";
 import { createThreadPullRequestMergeObserver } from "./threadPullRequestMerge";
+import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
+import {
+  createIntegrationHostPort,
+  integrationSourceSlot,
+} from "../integration/integrationHostPort";
 
 const now = "2026-12-05T12:00:00.000Z";
 const thread = decodeWorkThread({
@@ -69,10 +74,15 @@ describe("reading a named pull request for a scheduled continuation", () => {
       createdAt: now,
       updatedAt: now,
     });
+    const source: IntegrationPullRequestMergeSource = {
+      read: async () => ({ status: "open", pullRequestId: "PR_A", baseBranch: "main" }),
+    };
+    const abort = new AbortController();
+    const checkoutRoot = vi.fn<() => Promise<string | undefined>>(async () => "/worktree");
     const observer = createThreadPullRequestMergeObserver({
       enabled: () => true,
       folderIdentity: () => "1:123",
-      checkoutRoot: async () => "/worktree",
+      checkoutRoot,
       readCode: () => code,
       readProject: () => codeProject,
       readWork: () => undefined,
@@ -86,14 +96,8 @@ describe("reading a named pull request for a scheduled continuation", () => {
                 pushUrl: "git@github.com:octant/one.git",
               },
             ],
-      forge: {
-        readPullRequestMerge: async () => ({
-          status: "open",
-          pullRequestId: "PR_A",
-          baseBranch: "main",
-        }),
-      },
-      signal: () => new AbortController().signal,
+      source: () => source,
+      signal: () => abort.signal,
     });
     expect(await observer.resolveRepository("code", thread.id)).toEqual({
       owner: "octant",
@@ -102,6 +106,13 @@ describe("reading a named pull request for a scheduled continuation", () => {
     const read = await observer.readPullRequest("code", thread.id, "octant/one", 12);
     expect(read).toMatchObject({ status: "open", pullRequestId: "PR_A" });
     if (read.status !== "open") throw new Error("Expected an open pull request.");
+    checkoutRoot.mockImplementationOnce(async () => {
+      abort.abort();
+      return undefined;
+    });
+    expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
+      status: "unavailable",
+    });
     code = decodeCodeThread({ ...code, checkoutId: "20000000-0000-4000-8000-000000000006" });
     expect(observer.bindingCurrent("code", thread.id, read.bindingKey)).toBe(false);
     code = { ...code, executionPolicy: "plan" };
@@ -119,8 +130,12 @@ describe("reading a named pull request for a scheduled continuation", () => {
       pullRequestId: "PR_A",
       mergeCommit: "a".repeat(40),
     }));
+    const slot = integrationSourceSlot<IntegrationPullRequestMergeSource>(() => enabled);
+    const host = createIntegrationHostPort({ registerPullRequestMergeSource: slot.register });
+    const registered = host.registerPullRequestMergeSource?.({ read: readPullRequestMerge });
+    if (registered?.kind !== "registered") throw new Error("Expected a registered merge source.");
     const observer = createThreadPullRequestMergeObserver({
-      enabled: () => enabled,
+      enabled: () => true,
       folderIdentity: () => folderIdentity,
       checkoutRoot: async () => undefined,
       readWork: () => thread,
@@ -133,7 +148,7 @@ describe("reading a named pull request for a scheduled continuation", () => {
           pushUrl: "https://github.com/Octant/One.git",
         },
       ],
-      forge: { readPullRequestMerge },
+      source: slot.current,
       signal: () => new AbortController().signal,
     });
     expect(await observer.readPullRequest("work", thread.id, "another/one", 12)).toMatchObject({
@@ -145,6 +160,21 @@ describe("reading a named pull request for a scheduled continuation", () => {
     if (read.status !== "merged")
       throw new Error("Expected an observation for the bound repository.");
     expect(observer.bindingCurrent("work", thread.id, read.bindingKey)).toBe(true);
+    expect(readPullRequestMerge).toHaveBeenCalledWith({
+      owner: "Octant",
+      name: "One",
+      number: 12,
+      signal: expect.any(AbortSignal),
+    });
+    readPullRequestMerge.mockResolvedValueOnce({
+      status: "merged",
+      baseBranch: "main",
+      pullRequestId: "PR_A",
+      mergeCommit: "invalid",
+    });
+    expect(await observer.readPullRequest("work", thread.id, "octant/one", 12)).toMatchObject({
+      status: "unavailable",
+    });
     folderIdentity = "1:456";
     expect(observer.bindingCurrent("work", thread.id, read.bindingKey)).toBe(false);
     readPullRequestMerge.mockImplementationOnce(async () => {

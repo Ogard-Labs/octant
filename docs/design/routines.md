@@ -638,7 +638,9 @@ waits for admission. A stopped watch, closed-unmerged PR, different target
 branch, closed thread or changed binding cannot start the follow-up. An
 unreachable forge leaves the watch pending. A satisfied watch uses one durable
 submission ID across retries and resumes the same thread at its current access
-level. The turn receives the merge revision and original instruction. Any
+level. Recording that the watch fired lets the accepted turn finish starting.
+The host still checks thread and Project authority during provider startup.
+The turn receives the merge revision and original instruction. Any
 checkout update, build, or assessment uses the thread's ordinary tools and
 their admission rules. See [Git and pull requests](pull-requests.md#git-and-pull-requests)
 for the Code tool.

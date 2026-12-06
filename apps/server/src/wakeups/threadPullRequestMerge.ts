@@ -10,10 +10,13 @@ import {
 import { createHash } from "node:crypto";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
-import { validRepository } from "../code/ghPullRequestPort";
-import type { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
+import {
+  decodeIntegrationPullRequestMergeFact,
+  type IntegrationPullRequestMergeSource,
+  type IntegrationPullRequestMergeFact,
+} from "@octant/plugin-api/integration";
 import type { GitObservationPort } from "../code/gitObservationPort";
-import type { PullRequestMergeObservation } from "../wakeups/threadWakeupService";
+import type { PullRequestMergeObservation } from "./threadWakeupService";
 
 interface ThreadPullRequestMergeSources {
   readonly enabled: (mode: ThreadWakeupMode) => boolean;
@@ -23,14 +26,14 @@ interface ThreadPullRequestMergeSources {
   readonly checkoutRoot: (thread: CodeThread, signal: AbortSignal) => Promise<string | undefined>;
   readonly folderIdentity: (path: string) => string | undefined;
   readonly remotes: GitObservationPort["observeRemotes"];
-  readonly forge: Pick<GhPullRequestSwitchPort, "readPullRequestMerge"> | undefined;
+  readonly source: () => IntegrationPullRequestMergeSource | undefined;
   readonly signal: () => AbortSignal;
 }
 
 /** A named pull request is readable only through the requesting thread's current Project. */
 export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestMergeSources) {
   function binding(mode: ThreadWakeupMode, threadId: string) {
-    if (!sources.enabled(mode)) return undefined;
+    if (!sources.enabled(mode) || !sources.source()) return undefined;
     const thread =
       mode === "code"
         ? sources.readCode(decodeCodeThreadId(threadId))
@@ -87,11 +90,12 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       "checkoutId" in current.thread
         ? await sources.checkoutRoot(current.thread, signal)
         : current.root;
-    if (root === undefined || !bindingCurrent(mode, threadId, current.key))
-      return { status: "refused" } as const;
+    if (!bindingCurrent(mode, threadId, current.key)) return { status: "refused" } as const;
+    if (signal.aborted) return { status: "unavailable" } as const;
+    if (root === undefined) return { status: "refused" } as const;
     const remotes = await sources.remotes(root, signal);
     if (!bindingCurrent(mode, threadId, current.key)) return { status: "refused" } as const;
-    if (remotes === undefined) return { status: "unavailable" } as const;
+    if (remotes === undefined || signal.aborted) return { status: "unavailable" } as const;
     const connected = resolveConnectedGitHubRepository(remotes);
     return connected
       ? ({ status: "connected", owner: connected.owner, name: connected.repository } as const)
@@ -116,13 +120,13 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       reason: "This thread cannot watch that Project pull request.",
     } as const;
     const current = binding(mode, threadId);
-    if (!current || !validRepository(repository) || !Number.isSafeInteger(number) || number < 1)
-      return denied;
+    if (!current || !Number.isSafeInteger(number) || number < 1) return denied;
     const unavailable = {
       status: "unavailable",
       reason: "The pull request could not be checked.",
     } as const;
-    if (!sources.forge) return unavailable;
+    const source = sources.source();
+    if (!source) return denied;
     const signal = sources.signal();
     const connected = await connectedRepository(mode, threadId, current, signal);
     if (connected.status === "unavailable") return unavailable;
@@ -131,12 +135,23 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       `${connected.owner}/${connected.name}`.toLowerCase() !== repository.toLowerCase()
     )
       return denied;
-    const observed = await sources.forge.readPullRequestMerge(
-      { owner: connected.owner, name: connected.name, number },
-      signal,
-    );
-    if (!bindingCurrent(mode, threadId, current.key)) return denied;
-    if (observed.status === "unavailable") return unavailable;
+    if (sources.source() !== source) return denied;
+    if (signal.aborted) return unavailable;
+    let observed: IntegrationPullRequestMergeFact;
+    try {
+      observed = decodeIntegrationPullRequestMergeFact(
+        await source.read({
+          owner: connected.owner,
+          name: connected.name,
+          number,
+          signal,
+        }),
+      );
+    } catch {
+      return unavailable;
+    }
+    if (sources.source() !== source || !bindingCurrent(mode, threadId, current.key)) return denied;
+    if (signal.aborted || observed.status === "unavailable") return unavailable;
     return { ...observed, bindingKey: current.key };
   }
 

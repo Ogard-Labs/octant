@@ -20,6 +20,13 @@ repository and time range. Disabling the integration removes the source from
 lookup before any credential or network observation. Registering a source does
 not grant filesystem, shell, or credential access.
 
+An Integration can also contribute a read-only pull request merge source. The
+host resolves the repository from the thread's authorized Project and checkout,
+then asks the effective source about one repository and PR number. The source
+returns the PR's identity and state, including the target branch and commit
+when merged. The host owns the watch, checks that the answer still belongs to
+the authorized request, and decides whether to start the thread's follow-up.
+
 **Switchable bundled plugins (maintainer decision, 2026-11-07).** GitHub,
 thread boards, and Zen are first-party plugins built into Octant that a person
 can switch off and on again. Every other surface below stays an integrated core

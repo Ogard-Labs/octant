@@ -3,6 +3,26 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 const safeText = (limit: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(limit));
+/** Opaque forge identity retained across repeated observations of one pull request. */
+export const IntegrationPullRequestId = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9+/=_-]{1,128}$/),
+);
+const mergeIdentity = { pullRequestId: IntegrationPullRequestId, baseBranch: safeText(255) };
+export const IntegrationPullRequestMergeFact = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(["open", "closed"]), ...mergeIdentity }),
+  Schema.Struct({
+    status: Schema.Literal("merged"),
+    ...mergeIdentity,
+    mergeCommit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i)),
+  }),
+  Schema.Struct({ status: Schema.Literal("unavailable") }),
+]);
+export type IntegrationPullRequestMergeFact = typeof IntegrationPullRequestMergeFact.Type;
+export const decodeIntegrationPullRequestMergeFact = Schema.decodeUnknownSync(
+  IntegrationPullRequestMergeFact,
+  STRICT_DECODE_OPTIONS,
+);
+
 const SECRETISH_ACCOUNT_REF = /(?:lin_api_|bearer\s|access_token|refresh_token|token=)/i;
 
 /**

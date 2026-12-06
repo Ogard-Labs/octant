@@ -116,7 +116,7 @@ import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPor
 import type { PullRequestCiPort } from "../code/pullRequestCiPort";
 import { CODE_THREAD_MOVED_TO_WORKTREE, decodeCodeThreadMovedToWorktree } from "@octant/contracts";
 import { createGhCommandPort } from "../code/ghPullRequestPort";
-import { createThreadPullRequestMergeObserver } from "../github/threadPullRequestMerge";
+import { createThreadPullRequestMergeObserver } from "../wakeups/threadPullRequestMerge";
 import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
@@ -150,7 +150,6 @@ import { codeThreadTurns } from "../code/codeForkPoint";
 import { seedCodeForkHarnessSession } from "../harness/nativeHarnessFork";
 import {
   githubReadToolSetIfEffective,
-  isGithubIntegrationEffective,
   linearReadToolSetIfEffective,
 } from "../github/githubIntegrationEffective";
 import { TerminalBrowserGrantService } from "../code/terminalBrowserGrantService";
@@ -519,6 +518,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "consumeCreateFromIssueFramed"
     | "githubExtensionSnapshot"
     | "githubReadToolService"
+    | "pullRequestMergeSource"
     | "linearReadToolService"
     | "linkedIssues"
     | "peekCreateFromIssueFramed"
@@ -3446,7 +3446,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
       enabled: (mode) =>
         !projectPullRequestService.connectionRevoked() &&
-        isGithubIntegrationEffective(githubExtensionSnapshot.read()) &&
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
@@ -3469,7 +3468,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         )?.rootPath;
       },
       remotes: (root, signal) => gitObservationPort.observeRemotes(root, signal),
-      forge: pullRequestSwitchForge,
+      source: deps.pullRequestMergeSource,
       signal: doneWhenSignal,
     });
     const isCoordinatorDoneWhenThreadDone = createCoordinatorThreadDoneEvaluator({

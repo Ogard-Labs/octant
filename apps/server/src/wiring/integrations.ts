@@ -48,11 +48,15 @@ import {
 import { createFileConnectionStore } from "../integration/integrationConnectionStore";
 import { createFileLinearAccountIndexStore } from "../integration/linearAccountIndexStore";
 import { createAzureIntegration } from "../plugins/azure/azureIntegration";
+import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
+import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
+import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
 import { contributeGithubActivity } from "../plugins/github/githubActivityIntegration";
 import { IntegrationCredentialOperations } from "../integration/integrationCredentialOperations";
 import {
   createIntegrationHostPort,
   integrationActivitySourceSlot,
+  integrationSourceSlot,
 } from "../integration/integrationHostPort";
 import { createGhCommandPort } from "../code/ghPullRequestPort";
 import { createLinearIntegrationService } from "../integration/integrationService";
@@ -410,25 +414,44 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // integration removes it from lookup before any observation. The adapter
     // is created once; its registration is released with the server.
     const githubActivitySlot = integrationActivitySourceSlot(githubIntegrationIsEffective);
-    const githubActivityPort =
+    const mergeSource = integrationSourceSlot<IntegrationPullRequestMergeSource>(
+      githubIntegrationIsEffective,
+    );
+    const githubCommand =
       options.ghExecutable === undefined
         ? undefined
+        : createGhCommandPort({ ghPath: options.ghExecutable });
+    const githubActivityPort =
+      githubCommand === undefined
+        ? undefined
         : new GhHomeActivityPort({
-            command: createGhCommandPort({ ghPath: options.ghExecutable }),
+            command: githubCommand,
             isEffective: githubIntegrationIsEffective,
           });
-    const githubActivityRegistration = contributeGithubActivity(
-      createIntegrationHostPort({
-        registerActivitySource: githubActivitySlot.registerActivitySource,
-      }),
-      {
-        capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
-        effective: githubIntegrationIsEffective,
-        observe: githubActivityPort?.observe.bind(githubActivityPort),
-      },
-    );
+    const mergePort =
+      githubCommand === undefined
+        ? undefined
+        : new GhPullRequestSwitchPort({ command: githubCommand });
+    const githubHost = createIntegrationHostPort({
+      registerActivitySource: githubActivitySlot.registerActivitySource,
+      registerPullRequestMergeSource: mergeSource.register,
+    });
+    const githubMergeRegistration = contributeGithubPullRequestMerges(githubHost, {
+      effective: githubIntegrationIsEffective,
+      observe:
+        mergePort === undefined
+          ? undefined
+          : ({ owner, name, number, signal }) =>
+              mergePort.readPullRequestMerge({ owner, name, number }, signal),
+    });
+    const githubActivityRegistration = contributeGithubActivity(githubHost, {
+      capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
+      effective: githubIntegrationIsEffective,
+      observe: githubActivityPort?.observe.bind(githubActivityPort),
+    });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
+        if (githubMergeRegistration?.kind === "registered") githubMergeRegistration.release();
         if (githubActivityRegistration?.kind === "registered") {
           githubActivityRegistration.release();
         }
@@ -665,6 +688,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       onGithubPullRequestsUnreadable,
       peekCreateFromIssueFramed,
       repositoryActivitySource: githubActivitySlot.current,
+      pullRequestMergeSource: mergeSource.current,
       siblingThreadsService,
       terminalSessionImports,
       movedThreadHistory,

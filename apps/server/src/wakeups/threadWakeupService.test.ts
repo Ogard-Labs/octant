@@ -181,6 +181,46 @@ describe("thread wake-ups", () => {
     expect(after.list("code", threadId)).toEqual([]);
   });
 
+  it.each([true, false])(
+    "finishes launching an admitted Work turn only while its binding stays current (current: %s)",
+    async (stillBound) => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      const providerReady = Promise.withResolvers<void>();
+      const send = vi.fn();
+      let bound = true;
+      const work = port({
+        startTurn: async (_id, prompt, submissionId, current) => {
+          // Work records acceptance before its provider is ready to receive the prompt.
+          void providerReady.promise.then(() => {
+            if (current?.()) send(prompt);
+          });
+          return wakeupTurnOutcome(Promise.resolve({ kind: "accepted" }), String(submissionId));
+        },
+      });
+      const wakeups = new ThreadWakeupService({
+        journal,
+        clock: () => new Date(time.now()),
+        uuid: () => crypto.randomUUID(),
+        ports: { work, code: port() },
+        schedule: time.schedule,
+        unschedule: time.unschedule,
+        readPullRequest: async () => merged,
+        bindingCurrent: () => bound,
+      });
+      wakeups.start();
+      await wakeups.schedulePullRequestMerge({ ...mergeRequest, mode: "work" });
+      await flush();
+      expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+      expect(send).not.toHaveBeenCalled();
+      bound = stillBound;
+      providerReady.resolve();
+      await flush();
+      expect(send).toHaveBeenCalledTimes(stillBound ? 1 : 0);
+      wakeups.stop();
+    },
+  );
+
   it("stopping a watch during a forge read prevents a late merge from starting its turn", async () => {
     const time = fakeTime();
     const { journal } = openJournal(time.now);

@@ -3,6 +3,7 @@ import type {
   IntegrationCommand,
   IntegrationCredentialRequestResult,
   IntegrationObservation,
+  IntegrationPullRequestMergeFact,
 } from "@octant/contracts/integration";
 import type { ActivityKind, ActivityRecord } from "@octant/contracts/code-home-activity";
 
@@ -161,6 +162,20 @@ export interface IntegrationActivitySource {
   }) => Promise<IntegrationActivityObservation>;
 }
 
+/** Reads merge facts for the single repository and pull request admitted by the host. */
+export interface IntegrationPullRequestMergeSource {
+  readonly read: (input: {
+    readonly owner: string;
+    readonly name: string;
+    readonly number: number;
+    readonly signal: AbortSignal;
+  }) => Promise<IntegrationPullRequestMergeFact>;
+}
+
+export type IntegrationSourceRegistration =
+  | { readonly kind: "registered"; readonly release: () => void }
+  | { readonly kind: "refused" };
+
 /**
  * The host port passed to an Integration plugin. It exposes only the narrow
  * capabilities the plugin declared: outbound network requests as a configured
@@ -176,7 +191,11 @@ export interface IntegrationHostPort {
   /** Register the integration's one read-only repository activity source. */
   readonly registerActivitySource?: (
     source: IntegrationActivitySource,
-  ) => { readonly kind: "registered"; readonly release: () => void } | { readonly kind: "refused" };
+  ) => IntegrationSourceRegistration;
+  /** Register a read-only pull request observation, without thread, credential or command authority. */
+  readonly registerPullRequestMergeSource?: (
+    source: IntegrationPullRequestMergeSource,
+  ) => IntegrationSourceRegistration;
   readonly fetch: (input: Request) => Promise<Response>;
   readonly requestCredential: (scope: string) => Promise<IntegrationCredentialRequestResult>;
   readonly beginPkceAuthorization: (

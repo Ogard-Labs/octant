@@ -679,8 +679,14 @@ export class ThreadWakeupService {
       return;
     }
     const evidence = `${target.repository}#${target.number} merged at commit ${observation.mergeCommit}.`;
+    const lifetime = this.#lifetime;
+    // Work accepts a turn before its provider finishes starting. Its fired receipt
+    // consumes the watch, but the same host, thread and binding must still authorize launch.
     const current = () =>
-      stillHeld() && bindingCurrent() && this.#portFor(mode).threadOpen(threadId);
+      this.#lifetime === lifetime &&
+      (stillHeld() || held.wakeup.endedReason === "fired") &&
+      bindingCurrent() &&
+      this.#portFor(mode).threadOpen(threadId);
     if ((await this.#startTurn(held, { evidence, current })) === "busy" && stillHeld())
       this.#armRetry(held);
   }

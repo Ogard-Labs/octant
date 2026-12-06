@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { IntegrationPullRequestId } from "./integration";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import { UtcTimestamp } from "./events";
@@ -57,9 +58,7 @@ export const PullRequestLinkId = Schema.String.pipe(
 export type PullRequestLinkId = typeof PullRequestLinkId.Type;
 
 /** Strict GitHub GraphQL / REST node identity for a pull request on github.com. */
-export const GithubPullRequestNodeId = Schema.String.check(
-  Schema.makeFilter((value) => /^[A-Za-z0-9+/=_-]{1,128}$/.test(value)),
-);
+export const GithubPullRequestNodeId = IntegrationPullRequestId;
 export type GithubPullRequestNodeId = typeof GithubPullRequestNodeId.Type;
 
 /** Which automated pull-request switch was reconciled during duplicate link merging. */
