@@ -224,6 +224,10 @@ import {
   releaseBrowserContext,
 } from "../browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import {
+  PullRequestThreadScopeContext,
+  pullRequestCatalogKey,
+} from "../code/PullRequestReferenceCatalog";
 import { openExternalUrl } from "./openExternalUrl";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
@@ -1737,10 +1741,29 @@ function renderTab(
     return props.renderThreadPullRequest({ pullRequest: tab.pullRequest });
   }
   if (isCodeWorkspaceTab(tab)) {
+    const navRow = props.codeController.navigation?.find(
+      (item) => String(item.threadId) === String(tab.threadId),
+    );
+    const linkedKeys = new Set(
+      (navRow?.pullRequestSummaries?.items ?? []).map((item) =>
+        pullRequestCatalogKey(
+          item.identity.repositoryOwner,
+          item.identity.repositoryName,
+          item.identity.number,
+        ),
+      ),
+    );
+    const prThreadScope = {
+      threadId: tab.threadId,
+      ...(navRow?.projectId === undefined ? {} : { projectId: navRow.projectId }),
+      linkedKeys,
+    };
     const surface = (
-      <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
-        {(controller) => renderCodeTab(tab, props, paneId, controller)}
-      </CodeThreadTabSurface>
+      <PullRequestThreadScopeContext.Provider value={prThreadScope}>
+        <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
+          {(controller) => renderCodeTab(tab, props, paneId, controller)}
+        </CodeThreadTabSurface>
+      </PullRequestThreadScopeContext.Provider>
     );
     return tab.kind === "code-overview"
       ? withThreadMoveHold(props, { mode: "code", threadId: String(tab.threadId) }, surface)

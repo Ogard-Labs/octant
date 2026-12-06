@@ -1,3 +1,11 @@
+import { parseConnectedGithubPullRequestUrl } from "@octant/domain";
+import {
+  PullRequestReferenceChip,
+  pullRequestCatalogKey,
+  usePullRequestCatalog,
+  usePullRequestThreadScope,
+  type HeldPullRequestFact,
+} from "../code/PullRequestReferenceCatalog";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 import { citedFileFromCode, citedFileFromHref, type CitedFile } from "./citedFile";
 import {
@@ -429,8 +437,49 @@ function CitedFileButton(props: {
  */
 function MarkdownLink(props: { readonly href: string; readonly children: ReactNode }) {
   const actions = useContext(MarkdownLinkActionsContext);
+  const prCatalog = usePullRequestCatalog();
+  const prThreadScope = usePullRequestThreadScope();
   const [menuMounted, setMenuMounted] = useState(false);
   const anchorRef = useRef<HTMLAnchorElement>(null);
+  if (prCatalog !== undefined) {
+    const matched = parseConnectedGithubPullRequestUrl(
+      props.href,
+      new Set(prCatalog.connectedRepositories.keys()),
+    );
+    if (matched !== undefined) {
+      const repoKey = `${matched.owner}/${matched.name}`.toLowerCase();
+      const projectId = prCatalog.connectedRepositories.get(repoKey);
+      const prKey = pullRequestCatalogKey(matched.owner, matched.name, matched.number);
+      const held = prCatalog.entriesByKey.get(prKey);
+      const fact: HeldPullRequestFact | undefined =
+        held ??
+        (projectId === undefined
+          ? undefined
+          : {
+              identity: {
+                projectId,
+                repositoryOwner: matched.owner,
+                repositoryName: matched.name,
+                number: matched.number,
+              },
+              state: "unknown",
+            });
+      if (fact !== undefined) {
+        const text = collectText(props.children).trim();
+        const sameProject =
+          prThreadScope?.projectId !== undefined &&
+          String(prThreadScope.projectId) === String(fact.identity.projectId);
+        const defaultLabel = sameProject
+          ? `#${String(matched.number)}`
+          : `${matched.owner}/${matched.name}#${String(matched.number)}`;
+        const label =
+          text === "" || text === props.href || text === props.href.replace(/\/$/, "")
+            ? defaultLabel
+            : props.children;
+        return <PullRequestReferenceChip fact={fact} label={label} />;
+      }
+    }
+  }
   const openExternal = () => {
     if (actions?.openExternal !== undefined) {
       actions.openExternal(props.href);
