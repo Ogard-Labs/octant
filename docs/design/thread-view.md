@@ -770,51 +770,23 @@ report), stays text.
 
 ## Subagents in a thread
 
-A thread's subagents sit in a card attached above the composer's message
-surface, edge to edge with it so the two read as one stack. The card
-participates in normal layout so expansion cannot cover the preceding task list
-or transcript. Cross-context notices share the same flow;
-they never hide failed children or results needing review. The card asks
-nothing: a child's waiting approval or question is a card in the stack above
-the composer, one at a time with a choice between them when several wait,
-naming the child's task, provider and model with **Open child** and the
-child's connection and folder (on an approval, at the foot's start). The card starts
-collapsed and remembers the viewer's fold choice. Its head names every state
-the children are in as counts of that state ("1 failed · 1 to review · 1
-working · 2 done"), attention states first, with no unexplained total. A result
-counts as to review only while a person can still act on it: one the host has
-already delivered to the parent, or the parent consumed through its own tool,
-is done, because it sits in the thread as a child-result card. A truncated list
-says earlier children are not retained. While a Chat thread's host cannot be
-reached the card dims and withholds Stop; the thread's connection notice says why.
-Task-plan completion is never counted as child completion. View all opens the
-full Agents list even when every child has finished. Expansion previews at most
-three active or unresolved children; longer history stays in Environment and
-Agents. While the card is folded, no child needs attention (nothing failed,
-waiting, stopped, of unknown status or to review), at least one child is
-working, and the unified waiting row above the composer is not showing (for
-example while a turn is running), its head reads one line in place of the
-counts, "Waiting on <A>, <B>
-and N others" ("and 1 other" for one more; "Waiting on <A>" or "Waiting on <A>
-and <B>" for one or two). The names are the longest-working children's task
-first lines, oldest first, each cut in words to about 30 characters with an
-ellipsis (so the comma after it follows its last letter), in the primary ink
-against the line's secondary ink, and each a button that opens that child as
-the rows do. A name is not underlined at rest, only under the pointer (seen
-2026-11-29: underlined names made the head read as a web page); its accessible
-name and tooltip keep the whole line. The head keeps its height and one
-line, so swapping it for the counts moves nothing; expanded, with anything
-needing attention, or while the idle thread's waiting row already owns the
-working children (maintainer decision, 2026-11-26), the head shows the counts
-so the two never repeat each other. Compact rows show task, semantic status, recorded model and available
-activity. Each row also shows how long the child has run, measured from its request (or
-first sight of a provider's own) to its last update and ticking while it works,
-the same rule as the transcript's row, at the trailing edge in a slot of fixed
-width: a finished child's time stops where it stopped. Raw identifiers and
-workspace paths belong in details. Rows open the child as a thread of its own (below). Only managed active children offer
-Stop; Stop all asks first and names its managed scope. Headers and rows wrap at
-narrow widths, disclosures work with the keyboard and retain visible focus,
-and expanded lists have bounded height.
+A thread's subagents live in the transcript (under the turn that started them,
+plus quiet delivered-result lines) and in Environment's **Running** group (and
+the Agents dock), not as a separate tray above the composer (maintainer
+decision, 2026-12-06). Waiting approvals or questions from a child stay in the
+ask stack above the composer, one at a time with a choice between them when
+several wait, naming the child's task, provider and model with **Open child**
+and the child's connection and folder (on an approval, at the foot's start), and
+an idle thread's unified waiting row above the composer continues to surface
+working children. In Environment's Running group, active children appear first
+with their status, task, and ticking run time — measured from request (or first
+sight of a provider's own) to last update, at the trailing edge in a fixed-width
+slot so nothing shifts when a run finishes — with **Stop** inside an active
+row's `…` menu where stoppable (withheld while a Chat thread's host connection
+is lost); finished, stopped, or failed children fold under **Previous agents**
+(up to five shown with **Show N more**). Every row opens the child as a thread
+of its own in Agents. Task-plan completion is never counted as child completion.
+Raw identifiers and workspace paths belong in details.
 
 Each subagent also shows in the transcript, under the activity of the turn
 that started it, as one quiet row like a tool row: its provider's logo, the
@@ -824,13 +796,13 @@ the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
 model), how long it has run (from its request or first sight to its last
 update, ticking while it works), and its state mark at the trailing edge, in a
 slot that keeps its width so nothing moves when a run finishes. The row is one
-button that opens the child as a thread of its own, as the card's rows do: Enter or Space on
+button that opens the child as a thread of its own: Enter or Space on
 it opens too, its name is the task and its state, and it keeps its look on
 hover and press. A subagent
 belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
-to the next turn's. The rows and the composer's card read one shared summary
-for the pane (maintainer request, 2026-11-17).
+to the next turn's. The transcript rows and Environment's Running group read one
+shared summary for the pane (maintainer request, 2026-11-17).
 
 A result the host delivers into the parent thread is a turn the person did
 not write, so it never renders as their right-aligned bubble. It is a

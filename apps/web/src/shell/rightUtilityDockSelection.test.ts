@@ -8,8 +8,11 @@ import {
   closeUtilityTabState,
   MIN_DOCK_SPLIT_SHARE,
   moveUtilityTab,
+  openPullRequestUtilityTabState,
+  openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
   openUtilityTabState,
+  pullRequestUtilityTabId,
   readBottomPanelToolPresentation,
   readUtilityDockOpen,
   readUtilityDockPresentation,
@@ -635,5 +638,50 @@ describe("a Browser session announced for a thread whose dock already shows it",
   it("is not held when the announcement names no session", () => {
     expect(announcedBrowserSessionsHeld({ tabs: [page] }, undefined)).toBe(false);
     expect(announcedBrowserSessionsHeld({ tabs: [page] }, [])).toBe(false);
+  });
+});
+
+describe("pull request side-panel tabs", () => {
+  const pr1 = {
+    projectId: "00000000-0000-4000-8000-000000000001" as never,
+    repositoryOwner: "Ogard-Labs",
+    repositoryName: "octant",
+    number: 3101,
+  };
+  const pr2 = { ...pr1, number: 3102 };
+
+  it("opens each pull request in its own tab without replacing Review, focuses it again, and persists safely", () => {
+    let state: ThreadUtilityDockState = openUtilityTabState({ tabs: [] }, "review");
+    state = openPullRequestUtilityTabState(state, pr1, "First PR");
+    state = openPullRequestUtilityTabState(state, pr2, "Second PR");
+    expect(state.tabs.map((tab) => tab.surface)).toEqual([
+      "review",
+      "pull-request",
+      "pull-request",
+    ]);
+    expect(state.active).toBe(pullRequestUtilityTabId(pr2));
+
+    // Re-opening PR 1 focuses its existing tab rather than adding a duplicate.
+    const refocused = openPullRequestUtilityTabState(state, pr1);
+    expect(refocused.tabs).toHaveLength(3);
+    expect(refocused.active).toBe(pullRequestUtilityTabId(pr1));
+
+    // Persistence round-trip keeps valid pull request tabs and drops malformed ones.
+    const localStorage = memoryStorage();
+    const key = threadUtilityDockKey("code", "thread-pr");
+    const states = openThreadPullRequestUtilityTab(new Map(), key, pr1, "First PR");
+    writeUtilityDockPresentation({ localStorage }, "window-pr", { open: true, threads: states });
+    const restored = readUtilityDockPresentation({ localStorage }, "window-pr");
+    expect(threadUtilityDockState(restored.threads, key)).toEqual({
+      tabs: [
+        {
+          id: pullRequestUtilityTabId(pr1),
+          surface: "pull-request",
+          pullRequest: pr1,
+          pullRequestTitle: "First PR",
+        },
+      ],
+      active: pullRequestUtilityTabId(pr1),
+    });
   });
 });

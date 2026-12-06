@@ -14,6 +14,7 @@ import {
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeProviderUsageLimitsSnapshot,
+  decodeThreadBoardPullRequestSummaries,
   decodeUtcTimestamp,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
@@ -26,6 +27,7 @@ import {
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderObservedState,
+  type ThreadBoardPullRequestSummaries,
   type UsageDashboardResponse,
   type WorkspaceTab,
 } from "@octant/contracts";
@@ -334,13 +336,14 @@ export const ARTIFACT_LISTING = {
 const CODE_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const CODE_THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
 
-export const CODE_TAB: Extract<WorkspaceTab, { readonly mode: "code" }> = decodeWorkspaceTab({
-  kind: "code-overview",
-  id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
-  threadId: CODE_THREAD_ID,
-  mode: "code",
-  title: "Issue 204",
-}) as Extract<WorkspaceTab, { readonly mode: "code" }>;
+export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
+  decodeWorkspaceTab({
+    kind: "code-overview",
+    id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
+    threadId: CODE_THREAD_ID,
+    mode: "code",
+    title: "Issue 204",
+  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
 
 export const CODE_PROJECT = {
   id: CODE_PROJECT_ID,
@@ -364,10 +367,37 @@ const CODE_OBSERVATION = {
   worktreeRoot: "/Users/example/Dev/Repos/octant/.worktrees/issue-204",
   branch: { kind: "named", name: "feature/issue-204" },
   changes: "dirty",
+  changedFileCount: 4,
+  commitsAhead: 2,
   workingDirectory: ".",
   threadVersion: 1,
   observedAt: "2026-08-18T08:55:00.000Z",
 } as unknown as CodeEnvironmentObservation;
+
+/** Linked pull request shown in Environment's Pull requests group. */
+export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
+  decodeThreadBoardPullRequestSummaries({
+    items: [
+      {
+        identity: {
+          projectId: CODE_PROJECT_ID,
+          repositoryOwner: "Ogard-Labs",
+          repositoryName: "octant",
+          number: 42,
+        },
+        title: "Group Environment in work order and open pull requests beside the thread",
+        state: "open",
+        checks: "passing",
+        review: "approved",
+        mergeability: "mergeable",
+        freshness: "fresh",
+        readyToMerge: true,
+        additions: 154,
+        deletions: 18,
+      },
+    ],
+    hiddenCount: 0,
+  });
 
 export function codeProjectClient(): ProjectClient {
   return {

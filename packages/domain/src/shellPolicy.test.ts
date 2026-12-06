@@ -653,6 +653,22 @@ describe("workspace surface identity", () => {
     expect(sameWorkspaceSurface(tab(ids.tabA, 7), tab(ids.tabB, 8))).toBe(false);
     expect(sameWorkspaceSurface(tab(ids.tabA), tab(ids.tabB, 7))).toBe(false);
     expect(sameWorkspaceSurface(tab(ids.tabA), tab(ids.tabB))).toBe(true);
+    const standalone = (id: typeof ids.tabA, number: number) =>
+      decodeWorkspaceTab({
+        kind: "code-pr",
+        id,
+        mode: "code",
+        title: `#${String(number)}`,
+        pullRequest: {
+          projectId: "00000000-0000-4000-8000-000000000001",
+          repositoryOwner: "acme",
+          repositoryName: "app",
+          number,
+        },
+      });
+    expect(sameWorkspaceSurface(standalone(ids.tabA, 7), standalone(ids.tabB, 7))).toBe(true);
+    expect(sameWorkspaceSurface(standalone(ids.tabA, 7), standalone(ids.tabB, 8))).toBe(false);
+    expect(sameWorkspaceSurface(standalone(ids.tabA, 7), tab(ids.tabB, 7))).toBe(false);
   });
 
   it("keeps two files of one thread distinct by path and two terminals by identity", () => {

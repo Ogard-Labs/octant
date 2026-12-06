@@ -98,6 +98,8 @@ export function isDockToolLaunchable(
   surface: RightUtilityDockSurfaceId,
   capabilities: DockToolCapabilities,
 ): boolean {
+  // One pull request opens for a named identity, never blank from the + menu.
+  if (surface === "pull-request") return false;
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact === true;
@@ -120,6 +122,7 @@ export function isDockToolStillOpenable(
   surface: RightUtilityDockSurfaceId,
   capabilities: DockToolCapabilities,
 ): boolean {
+  if (surface === "pull-request") return true;
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact !== false;

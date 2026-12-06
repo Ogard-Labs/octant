@@ -630,7 +630,7 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     query: CodeProjectPullRequestDetailQuery,
   ): Promise<CodeProjectPullRequestDetailView> {
-    const projects = await this.#resolveProjects(windowId);
+    const projects = await this.#resolveProjects(windowId, { projectId: query.projectId });
     const authorized = this.#authorizedConnection(projects, query);
     if (authorized === undefined) {
       return this.#detailView({
@@ -675,9 +675,25 @@ export class CodeProjectPullRequestService {
     command: CodeProjectPullRequestDetailRefreshCommand,
     signal: AbortSignal,
   ): Promise<CodeProjectPullRequestDetailView> {
-    this.#remotesByRoot.clear();
-    const projects = await this.#resolveProjects(windowId, { allowForgeLookup: true, signal });
-    const authorized = this.#authorizedConnection(projects, command);
+    // Reuse remembered remotes for the target Project on open rather than
+    // clearing and re-reading every Project's Git remotes. Only invalidate the
+    // target Project's remote if the remembered mapping fails authorization
+    // (for example after the checkout's remote changed).
+    let projects = await this.#resolveProjects(windowId, {
+      projectId: command.projectId,
+      allowForgeLookup: true,
+      signal,
+    });
+    let authorized = this.#authorizedConnection(projects, command);
+    if (authorized === undefined && !this.#githubRevoked) {
+      await this.#forgetProjectRemotes(windowId, command.projectId);
+      projects = await this.#resolveProjects(windowId, {
+        projectId: command.projectId,
+        allowForgeLookup: true,
+        signal,
+      });
+      authorized = this.#authorizedConnection(projects, command);
+    }
     if (authorized === undefined || this.#githubRevoked) {
       return this.queryDetail(windowId, command);
     }
@@ -808,7 +824,7 @@ export class CodeProjectPullRequestService {
     | { readonly status: "not-authorized" }
     | { readonly status: "disconnected" }
   > {
-    const projects = await this.#resolveProjects(windowId);
+    const projects = await this.#resolveProjects(windowId, { projectId: target.projectId });
     const authorized = this.#authorizedConnection(projects, target);
     if (authorized === undefined) return { status: "not-authorized" };
     if (this.#githubRevoked) return { status: "disconnected" };
@@ -897,7 +913,7 @@ export class CodeProjectPullRequestService {
     // as a local window is, so `caller` alone does not tell the two apart.
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestMergeOutcome> {
-    const projects = await this.#resolveProjects(windowId);
+    const projects = await this.#resolveProjects(windowId, { projectId: command.projectId });
     const authorized = this.#authorizedConnection(projects, command);
     const link =
       authorized === undefined
@@ -1612,16 +1628,31 @@ export class CodeProjectPullRequestService {
       }));
   }
 
+  async #forgetProjectRemotes(windowId: WindowId, projectId: ProjectId): Promise<void> {
+    const bootstrap = await this.#projects.bootstrap(windowId);
+    const project = bootstrap.active.find(
+      (candidate) => String(candidate.id) === String(projectId),
+    );
+    if (project?.binding !== undefined) {
+      this.#remotesByRoot.delete(project.binding.canonicalRoot);
+    }
+  }
+
   async #resolveProjects(
     windowId: WindowId,
     options?: {
+      readonly projectId?: ProjectId;
       readonly allowForgeLookup?: boolean;
       readonly signal?: AbortSignal;
     },
   ): Promise<ReadonlyArray<CodeProjectPullRequestConnection>> {
     const bootstrap = await this.#projects.bootstrap(windowId);
+    const candidates =
+      options?.projectId === undefined
+        ? bootstrap.active
+        : bootstrap.active.filter((project) => String(project.id) === String(options.projectId));
     const resolved = await mapConcurrentOrdered(
-      bootstrap.active,
+      candidates,
       GITHUB_READ_CONCURRENCY,
       async (project): Promise<CodeProjectPullRequestConnection | undefined> => {
         if (project.type !== "code" || project.lifecycle !== "active") return undefined;

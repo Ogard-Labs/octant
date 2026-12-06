@@ -4952,12 +4952,11 @@ describe("App", () => {
   });
 
   it.each([
-    ["chat", "composer tray"],
     ["chat", "Agents list"],
-    ["code", "composer tray"],
+    ["code", "Environment"],
     ["code", "Agents list"],
   ])(
-    "opens completed replies in %s and returns from the %s on every View all request",
+    "opens completed replies in %s and returns from %s on every Agents request",
     async (mode, openedFrom) => {
       const user = userEvent.setup();
       const runId = decodeAgentRunId("30000000-0000-4000-8000-000000000003");
@@ -5026,40 +5025,57 @@ describe("App", () => {
         if (olderChat === undefined) throw new Error("Expected Chat navigation");
         await user.click(olderChat);
       }
-      let tray = await screen.findByRole("group", { name: "Agents" });
-      if (openedFrom === "composer tray") {
-        await user.click(within(tray).getByRole("button", { name: /Agents,.*Show them/ }));
-        await user.click(within(tray).getByRole("button", { name: /Inspect parser.*Opens it/ }));
+      expect(screen.queryByRole("group", { name: "Agents" })).not.toBeInTheDocument();
+      const openEnvironmentCard = async () => {
+        const existing = screen.queryByRole("region", { name: "Environment" });
+        if (existing !== null) return existing;
+        const buttons = await screen.findAllByRole("button", { name: "Environment" });
+        const target = buttons[0];
+        if (target === undefined) throw new Error("Expected Environment button");
+        await user.click(target);
+        return await screen.findByRole("region", { name: "Environment" });
+      };
+      if (openedFrom === "Environment") {
+        const environment = await openEnvironmentCard();
+        await user.click(
+          await within(environment).findByRole("button", { name: /^Inspect parser/ }),
+        );
+        // A row in Environment's Running group opens the subagent as a thread of
+        // its own, beside its parent; clicking Agents opens the full Agents list.
+        expect(await screen.findByRole("region", { name: "Agent" })).toBeVisible();
       } else {
         await showRightUtilityDock(user);
         const dock = screen.getByRole("complementary", { name: "Side panel" });
         await openFromPanelAdd(user, "Agents");
-        await user.click(await within(dock).findByRole("button", { name: /Inspect parser/ }));
-      }
-
-      if (openedFrom === "composer tray") {
-        // A row in the composer's card opens the subagent as a thread of its
-        // own, beside its parent; View all still opens the Agents list.
-        expect(await screen.findByRole("region", { name: "Agent" })).toBeVisible();
-        // Opening beside the thread splits its pane, which draws the thread's
-        // composer again.
-        tray = await screen.findByRole("group", { name: "Agents" });
-      } else {
+        await user.click(await within(dock).findByRole("button", { name: /^Inspect parser/ }));
         const opened = screen.getByRole("complementary", { name: "Side panel" });
         expect(await within(opened).findByRole("region", { name: "Agent" })).toBeVisible();
       }
+      const returnToAgentsList = async () => {
+        if (mode === "code") {
+          const parentPane = screen.queryByRole("region", {
+            name: "Workspace pane: Controller foundation",
+          });
+          if (parentPane !== null) await user.click(parentPane);
+          const environment = await openEnvironmentCard();
+          await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
+        } else {
+          const dock = screen.getByRole("complementary", { name: "Side panel" });
+          await user.click(within(dock).getByRole("button", { name: /Back to agents/i }));
+        }
+      };
       for (let request = 0; request < 2; request += 1) {
-        await user.click(within(tray).getByRole("button", { name: "View all 2 agents in Agents" }));
+        await returnToAgentsList();
         const dock = await screen.findByRole("complementary", { name: "Side panel" });
-        expect(await within(dock).findByRole("button", { name: /Earlier review/ })).toBeVisible();
+        expect(await within(dock).findByRole("button", { name: /^Earlier review/ })).toBeVisible();
         expect(within(dock).getByRole("region", { name: "Agents" })).toBeVisible();
         expect(within(dock).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
-        await user.click(within(dock).getByRole("button", { name: /Inspect parser/ }));
+        await user.click(within(dock).getByRole("button", { name: /^Inspect parser/ }));
         expect(await within(dock).findByRole("region", { name: "Agent" })).toBeVisible();
       }
-      await user.click(within(tray).getByRole("button", { name: "View all 2 agents in Agents" }));
+      await returnToAgentsList();
       const dock = screen.getByRole("complementary", { name: "Side panel" });
-      await user.click(await within(dock).findByRole("button", { name: /Earlier review/ }));
+      await user.click(await within(dock).findByRole("button", { name: /^Earlier review/ }));
       expect(await within(dock).findByText("Retained completed reply")).toBeVisible();
       expect(within(dock).queryByRole("button", { name: "Terminal" })).not.toBeInTheDocument();
       expect(agentRunClient.conversation).toHaveBeenCalledWith(runId);
@@ -5205,12 +5221,14 @@ describe("App", () => {
         name: "Workspace pane: Controller foundation",
       });
       await user.click(originalPane);
-      const tray = await within(originalPane).findByRole("group", { name: "Agents" });
+      await user.click(within(originalPane).getByRole("button", { name: "Environment" }));
+      const environment = await screen.findByRole("region", { name: "Environment" });
       if (returnThrough === "its subagent tab") {
         // Opened from the subagent's own tab, the saved review's Back leaves
         // that tab in view, and on a wide window the dock stays as it was.
-        await user.click(within(tray).getByRole("button", { name: /Agents,.*Show them/ }));
-        await user.click(within(tray).getByRole("button", { name: /Review parser.*Opens it/ }));
+        await user.click(
+          await within(environment).findByRole("button", { name: /^Review parser/ }),
+        );
         const subagent = await screen.findByRole("region", { name: "Agent" });
         const latestInTab = await within(subagent).findByRole("region", {
           name: "Generation 2 result",
@@ -5235,7 +5253,7 @@ describe("App", () => {
         ).not.toBeInTheDocument();
         return;
       }
-      await user.click(within(tray).getByRole("button", { name: /View all/ }));
+      await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
       const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Review parser/ }));
       await user.click(within(dock).getByRole("button", { name: /Generation 1/ }));
@@ -8670,9 +8688,9 @@ describe("App", () => {
         number: 12,
       }),
     );
-    // The row opens the existing Review tool in this dock, and the list keeps
-    // its tab so the reader can pick another request.
-    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
+    // The row opens its own pull-request tab in this dock, and the list keeps
+    // its tab so the reader can pick another request without taking over Review.
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
     const more = await openAddToolMenu(user, dock);
     expect(within(more).getByRole("menuitem", { name: /^Pull requests/ })).toHaveAttribute(
       "aria-description",
@@ -8733,7 +8751,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
 
     await screen.findByRole("complementary", { name: "Side panel" });
-    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
       expect(codeApi.refreshProjectPullRequestDetail).toHaveBeenCalledWith({
         projectId,
@@ -8742,6 +8760,87 @@ describe("App", () => {
         number: 12,
       }),
     );
+  });
+
+  it("opens a pull request in the side panel from Environment, from the header's chip and from the hover card", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const pr12 = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 12,
+      },
+      title: "Named on the pane tab",
+      state: "open",
+      checks: "passing",
+      review: "approved",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: true,
+    });
+    const pr13 = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 13,
+      },
+      title: "Second thread pull request",
+      state: "draft",
+      checks: "pending",
+      review: "none",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: false,
+    });
+    const runtime = {
+      threadId: codeThreadId,
+      executing: false,
+      pullRequestSummaries: {
+        items: [pr12, pr13],
+        hiddenCount: 0,
+      },
+    };
+    const bootstrap = await codeApi.bootstrap();
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...bootstrap, runtime: [runtime] });
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime: [runtime] });
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // 1. From the thread header chip -> opens #12 as its own side-panel tab.
+    await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
+
+    // 2. From Environment -> opens #13 as a second side-panel tab beside #12.
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const environment = await screen.findByRole("region", { name: "Environment" });
+    const envPr13 = await within(environment).findByRole("button", {
+      name: /Pull request 13, Second thread pull request/,
+    });
+    await user.click(envPr13);
+    await waitFor(() => expect(toolTab("#13")).toHaveAttribute("aria-selected", "true"));
+    expect(within(dock).getByRole("tab", { name: "#12" })).toBeVisible();
+
+    // 3. From the sidebar hover card -> focuses #12's existing side-panel tab.
+    await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+    const card = await screen.findByRole("group", { name: "Thread details" });
+    await user.click(within(card).getByRole("button", { name: /Open pull request #12:/ }));
+    await waitFor(() => expect(toolTab("#12")).toHaveAttribute("aria-selected", "true"));
   });
 
   it("hands the pane to the Board and gives the dock back afterwards, toggle included", async () => {

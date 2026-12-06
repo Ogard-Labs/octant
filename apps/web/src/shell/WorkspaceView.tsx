@@ -104,7 +104,6 @@ import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectCon
 import { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
 
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
-import { EnvironmentFoldScope } from "../environment/environmentSections";
 import { hubAdministrationOf, ownerUnlockOf, type OctantHostBridge } from "./hostBridge";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
 import { threadMoveClientForBridge } from "../environment/threadMove/threadMoveClient";
@@ -187,7 +186,6 @@ const CoordinatorWorkerAskRows = lazy(() =>
     default: module.CoordinatorWorkerAskRows,
   })),
 );
-import { ThreadSubagentsTray } from "../agents/ComposerSubagentsTray";
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext } from "../transcript/threadAsks";
@@ -226,6 +224,10 @@ import {
   releaseBrowserContext,
 } from "../browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import {
+  PullRequestThreadScopeContext,
+  pullRequestCatalogKey,
+} from "../code/PullRequestReferenceCatalog";
 import { openExternalUrl } from "./openExternalUrl";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
@@ -553,13 +555,13 @@ export interface WorkspaceViewProps {
     title: string,
   ) => void;
   /**
-   * Draws such a tab: the Pull requests page's reading view for the pull
-   * request, with Unlink from this thread in its More actions.
+   * Draws a pull request content tab: the Pull requests page's reading view for
+   * the pull request, with Unlink from thread when opened for a linked thread.
    */
   readonly renderThreadPullRequest?: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId?: CodeThreadId;
     readonly pullRequest: ThreadBoardPullRequestIdentity;
-    readonly onUnlink: () => Promise<CodeThreadRestOutcome>;
+    readonly onUnlink?: () => Promise<CodeThreadRestOutcome>;
   }) => React.ReactNode;
   readonly onPinCanvasInFocusZone?: (request: {
     readonly canvasId: CanvasId;
@@ -1116,136 +1118,132 @@ export function WorkspaceView(props: WorkspaceViewProps) {
           <TabActivationProvider
             {...(props.tabActivation === undefined ? {} : { registry: props.tabActivation })}
           >
-            <EnvironmentFoldScope windowKey={String(props.workspace.windowId)}>
-              <main
-                className="workspace"
-                hidden={props.hidden}
-                {...(props.welcomeGround === true && onlyStartScreens(props.layout)
-                  ? { "data-octant-start-only": "true" }
-                  : {})}
-              >
-                {inlineNotice ? null : contextNotice}
-                <SplitWorkspace
-                  key={JSON.stringify(props.workspace.contextByMode[props.mode])}
-                  {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
-                  {...(props.onActivateContentTab === undefined
-                    ? {}
-                    : { onActivateContentTab: props.onActivateContentTab })}
-                  {...(props.onKeepContentTab === undefined
-                    ? {}
-                    : { onKeepContentTab: props.onKeepContentTab })}
-                  {...(props.onArrangeSideBySide === undefined
-                    ? {}
-                    : { onArrangeSideBySide: props.onArrangeSideBySide })}
-                  {...(props.onCloseContentTab === undefined
-                    ? {}
-                    : { onCloseContentTab: props.onCloseContentTab })}
-                  {...(contextProject === undefined
-                    ? {}
-                    : {
-                        contextLabel: contextProject.name,
-                        contextProjectId: String(contextProject.id),
-                      })}
-                  projectNamesById={projectNamesById}
-                  {...(props.environmentNames === undefined
-                    ? {}
-                    : { environmentNames: props.environmentNames })}
-                  paneFactsByThreadId={paneFactsByThreadId}
-                  drag={props.drag}
-                  layout={props.layout}
-                  mode={props.mode}
-                  onActivatePane={props.onActivatePane}
-                  onClearFocus={props.onClearFocus}
-                  onClosePane={(paneId) => void closePane(paneId)}
-                  onCommitResize={props.onCommitResize}
-                  onFocus={props.onFocus}
-                  {...(props.onSelectPullRequest === undefined
-                    ? {}
-                    : { onSelectPullRequest: props.onSelectPullRequest })}
-                  onPreviewResize={props.onPreviewResize}
-                  onSplitPane={props.onSplitPane}
-                  {...(props.threadMenuItems === undefined
-                    ? {}
-                    : { threadMenuItems: props.threadMenuItems })}
-                  {...(props.threadHeader === undefined
-                    ? {}
-                    : { threadHeader: props.threadHeader })}
-                  activePaneId={props.workspace.activePaneIds[props.mode]}
-                  {...(props.focusedPaneId === undefined
-                    ? {}
-                    : { focusedPaneId: props.focusedPaneId })}
-                  renderSurface={(surface, paneId) => (
-                    <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
-                      <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
-                        <PaneSubagents props={props} surface={surface}>
-                          <PaneThreadCards props={props} surface={surface}>
-                            <ComposerNoticeProvider
-                              value={paneId === activePaneId && inlineNotice ? contextNotice : null}
+            <main
+              className="workspace"
+              hidden={props.hidden}
+              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+                ? { "data-octant-start-only": "true" }
+                : {})}
+            >
+              {inlineNotice ? null : contextNotice}
+              <SplitWorkspace
+                key={JSON.stringify(props.workspace.contextByMode[props.mode])}
+                {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
+                {...(props.onActivateContentTab === undefined
+                  ? {}
+                  : { onActivateContentTab: props.onActivateContentTab })}
+                {...(props.onKeepContentTab === undefined
+                  ? {}
+                  : { onKeepContentTab: props.onKeepContentTab })}
+                {...(props.onArrangeSideBySide === undefined
+                  ? {}
+                  : { onArrangeSideBySide: props.onArrangeSideBySide })}
+                {...(props.onCloseContentTab === undefined
+                  ? {}
+                  : { onCloseContentTab: props.onCloseContentTab })}
+                {...(contextProject === undefined
+                  ? {}
+                  : {
+                      contextLabel: contextProject.name,
+                      contextProjectId: String(contextProject.id),
+                    })}
+                projectNamesById={projectNamesById}
+                {...(props.environmentNames === undefined
+                  ? {}
+                  : { environmentNames: props.environmentNames })}
+                paneFactsByThreadId={paneFactsByThreadId}
+                drag={props.drag}
+                layout={props.layout}
+                mode={props.mode}
+                onActivatePane={props.onActivatePane}
+                onClearFocus={props.onClearFocus}
+                onClosePane={(paneId) => void closePane(paneId)}
+                onCommitResize={props.onCommitResize}
+                onFocus={props.onFocus}
+                {...(props.onSelectPullRequest === undefined
+                  ? {}
+                  : { onSelectPullRequest: props.onSelectPullRequest })}
+                onPreviewResize={props.onPreviewResize}
+                onSplitPane={props.onSplitPane}
+                {...(props.threadMenuItems === undefined
+                  ? {}
+                  : { threadMenuItems: props.threadMenuItems })}
+                {...(props.threadHeader === undefined ? {} : { threadHeader: props.threadHeader })}
+                activePaneId={props.workspace.activePaneIds[props.mode]}
+                {...(props.focusedPaneId === undefined
+                  ? {}
+                  : { focusedPaneId: props.focusedPaneId })}
+                renderSurface={(surface, paneId) => (
+                  <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
+                    <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
+                      <PaneSubagents props={props} surface={surface}>
+                        <PaneThreadCards props={props} surface={surface}>
+                          <ComposerNoticeProvider
+                            value={paneId === activePaneId && inlineNotice ? contextNotice : null}
+                          >
+                            <ComposerContextMeterGate
+                              enabled={
+                                paneId === props.workspace.activePaneIds[props.mode] &&
+                                offersThreadComposer(surface)
+                              }
                             >
-                              <ComposerContextMeterGate
-                                enabled={
-                                  paneId === props.workspace.activePaneIds[props.mode] &&
-                                  offersThreadComposer(surface)
-                                }
+                              <SurfaceLinkActionsProvider
+                                {...(props.hostBridge === undefined
+                                  ? {}
+                                  : { hostBridge: props.hostBridge })}
+                                {...(props.onOpenLink === undefined
+                                  ? {}
+                                  : { onOpenLink: props.onOpenLink })}
+                                paneId={paneId}
+                                surface={surface}
                               >
-                                <SurfaceLinkActionsProvider
-                                  {...(props.hostBridge === undefined
-                                    ? {}
-                                    : { hostBridge: props.hostBridge })}
-                                  {...(props.onOpenLink === undefined
-                                    ? {}
-                                    : { onOpenLink: props.onOpenLink })}
-                                  paneId={paneId}
-                                  surface={surface}
-                                >
-                                  <TaskAccessContext value={taskAccessFor(surface, props)}>
-                                    <OutsideContentProvider
-                                      thread={outsideContentFor(surface, props.contextClient)}
-                                    >
-                                      {onWelcomeGround(
+                                <TaskAccessContext value={taskAccessFor(surface, props)}>
+                                  <OutsideContentProvider
+                                    thread={outsideContentFor(surface, props.contextClient)}
+                                  >
+                                    {onWelcomeGround(
+                                      surface,
+                                      props.welcomeGround === true,
+                                      renderTab(
                                         surface,
-                                        props.welcomeGround === true,
-                                        renderTab(
-                                          surface,
-                                          props,
-                                          paneId,
-                                          canvasContext,
-                                          newTaskDrafts,
-                                        ),
-                                      )}
-                                    </OutsideContentProvider>
-                                  </TaskAccessContext>
-                                </SurfaceLinkActionsProvider>
-                              </ComposerContextMeterGate>
-                            </ComposerNoticeProvider>
-                          </PaneThreadCards>
-                        </PaneSubagents>
-                      </PaneSideTasks>
-                    </FollowUpSuggestionContext>
-                  )}
-                  {...(props.liveThreadTitles === undefined
-                    ? {}
-                    : { liveThreadTitles: props.liveThreadTitles })}
-                  {...(props.providerByThreadId === undefined
-                    ? {}
-                    : { providerByThreadId: props.providerByThreadId })}
-                  {...(props.runningThreadIds === undefined
-                    ? {}
-                    : { runningThreadIds: props.runningThreadIds })}
-                  {...(props.waitingThreadIds === undefined
-                    ? {}
-                    : { waitingThreadIds: props.waitingThreadIds })}
-                  {...(props.showProviderIcons === undefined
-                    ? {}
-                    : { showProviderIcons: props.showProviderIcons })}
-                  totalWorkspacePaneCount={Object.values(props.workspace.layouts).reduce(
-                    (count, layout) => count + countPanes(layout),
-                    0,
-                  )}
-                  showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
-                />
-              </main>
-            </EnvironmentFoldScope>
+                                        props,
+                                        paneId,
+                                        canvasContext,
+                                        newTaskDrafts,
+                                      ),
+                                    )}
+                                  </OutsideContentProvider>
+                                </TaskAccessContext>
+                              </SurfaceLinkActionsProvider>
+                            </ComposerContextMeterGate>
+                          </ComposerNoticeProvider>
+                        </PaneThreadCards>
+                      </PaneSubagents>
+                    </PaneSideTasks>
+                  </FollowUpSuggestionContext>
+                )}
+                {...(props.liveThreadTitles === undefined
+                  ? {}
+                  : { liveThreadTitles: props.liveThreadTitles })}
+                {...(props.providerByThreadId === undefined
+                  ? {}
+                  : { providerByThreadId: props.providerByThreadId })}
+                {...(props.runningThreadIds === undefined
+                  ? {}
+                  : { runningThreadIds: props.runningThreadIds })}
+                {...(props.waitingThreadIds === undefined
+                  ? {}
+                  : { waitingThreadIds: props.waitingThreadIds })}
+                {...(props.showProviderIcons === undefined
+                  ? {}
+                  : { showProviderIcons: props.showProviderIcons })}
+                totalWorkspacePaneCount={Object.values(props.workspace.layouts).reduce(
+                  (count, layout) => count + countPanes(layout),
+                  0,
+                )}
+                showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
+              />
+            </main>
           </TabActivationProvider>
         </ContinuityScreenContext.Provider>
       </WorkspaceViewStateContext.Provider>
@@ -1541,29 +1539,14 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
 /**
  * What the composer of a pane that shows a Chat, Work, or Code thread keeps
  * inside it, none of which asks: a harness lead's notes for its running turn
- * and its restart notice, and the thread's subagent tray.
+ * and its restart notice. Subagents live in Environment's Running group, and
+ * waiting requests float above the composer.
  */
 function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (!offersThreadComposer(surface)) return null;
   if (!("threadId" in surface)) return null;
-  const threadId = String(surface.threadId);
-  const notes =
-    props.nativeHarnessClient === undefined || !onOwnHost(surface) ? null : <ThreadHarnessNotes />;
-  const tray =
-    props.agentRunClient === undefined ? null : (
-      <ThreadSubagentsTray
-        client={props.agentRunClient}
-        {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
-        threadId={threadId}
-      />
-    );
-  if (notes === null && tray === null) return null;
-  return (
-    <>
-      {notes}
-      {tray}
-    </>
-  );
+  if (props.nativeHarnessClient === undefined || !onOwnHost(surface)) return null;
+  return <ThreadHarnessNotes />;
 }
 
 /**
@@ -1605,7 +1588,7 @@ function coordinatorWorkersFor(
  * request rows, only a thread on this window's host reads them.
  */
 function coordinatorWorkersSourceFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: WorkspaceTab,
   props: WorkspaceViewProps,
 ): CoordinatorWorkersSource | undefined {
   if (tab.kind !== "code-overview") return undefined;
@@ -1658,10 +1641,7 @@ function coordinatorWorkerRequestsFor(
  * Like the card above the composer, only a thread on this window's host reads
  * them.
  */
-function coordinatorWorkerAsksFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
-  props: WorkspaceViewProps,
-): ReactNode {
+function coordinatorWorkerAsksFor(tab: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (tab.kind !== "code-overview" || props.workerRequestSource === undefined) return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const coordinator = coordinatorWorkersFor(String(tab.threadId), props);
@@ -1749,11 +1729,38 @@ function renderTab(
   drafts: NewTaskDrafts | undefined,
 ): React.ReactNode {
   const openProviderSettings = props.onOpenProviderSettings ?? props.onOpenSettings;
+  if (
+    tab.kind === "code-pr" &&
+    tab.threadId === undefined &&
+    tab.pullRequest !== undefined &&
+    props.renderThreadPullRequest !== undefined
+  ) {
+    return props.renderThreadPullRequest({ pullRequest: tab.pullRequest });
+  }
   if (isCodeWorkspaceTab(tab)) {
+    const navRow = props.codeController.navigation?.find(
+      (item) => String(item.threadId) === String(tab.threadId),
+    );
+    const linkedKeys = new Set(
+      (navRow?.pullRequestSummaries?.items ?? []).map((item) =>
+        pullRequestCatalogKey(
+          item.identity.repositoryOwner,
+          item.identity.repositoryName,
+          item.identity.number,
+        ),
+      ),
+    );
+    const prThreadScope = {
+      threadId: tab.threadId,
+      ...(navRow?.projectId === undefined ? {} : { projectId: navRow.projectId }),
+      linkedKeys,
+    };
     const surface = (
-      <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
-        {(controller) => renderCodeTab(tab, props, paneId, controller)}
-      </CodeThreadTabSurface>
+      <PullRequestThreadScopeContext.Provider value={prThreadScope}>
+        <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
+          {(controller) => renderCodeTab(tab, props, paneId, controller)}
+        </CodeThreadTabSurface>
+      </PullRequestThreadScopeContext.Provider>
     );
     return tab.kind === "code-overview"
       ? withThreadMoveHold(props, { mode: "code", threadId: String(tab.threadId) }, surface)
@@ -1801,10 +1808,10 @@ function withThreadMoveHold(
  */
 function CodeThreadTabSurface(props: {
   readonly controllers: CodeThreadControllers;
-  readonly tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>;
+  readonly tab: ThreadBoundCodeTab;
   readonly children: (controller: CodeController) => React.ReactNode;
 }) {
-  const controller = useCodeThreadController(props.controllers, props.tab.threadId as CodeThreadId);
+  const controller = useCodeThreadController(props.controllers, props.tab.threadId);
   if (controller === undefined) {
     return (
       <OctantEmpty eyebrow="Code workspace" state="loading" title="Preparing this Code thread" />
@@ -1876,7 +1883,7 @@ function projectDestinations(
 }
 
 function renderCodeTab(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   props: WorkspaceViewProps,
   paneId: PaneId,
   codeController: CodeController,
@@ -3562,16 +3569,30 @@ class CodeWorkspaceErrorBoundary extends Component<
   }
 }
 
-function isCodeWorkspaceTab(
-  tab: WorkspaceTab,
-): tab is Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }> {
+type ThreadBoundCodeTab =
+  | Extract<
+      WorkspaceTab,
+      {
+        readonly kind:
+          | "code-overview"
+          | "code-file"
+          | "code-terminal"
+          | "code-test"
+          | "code-git"
+          | "code-local-review"
+          | "apple-workbench";
+      }
+    >
+  | (Extract<WorkspaceTab, { readonly kind: "code-pr" }> & { readonly threadId: CodeThreadId });
+
+function isCodeWorkspaceTab(tab: WorkspaceTab): tab is ThreadBoundCodeTab {
+  if (tab.kind === "code-pr") return tab.threadId !== undefined;
   return (
     tab.kind === "code-overview" ||
     tab.kind === "code-file" ||
     tab.kind === "code-terminal" ||
     tab.kind === "code-test" ||
     tab.kind === "code-git" ||
-    tab.kind === "code-pr" ||
     tab.kind === "code-local-review" ||
     tab.kind === "apple-workbench"
   );
@@ -3583,7 +3604,7 @@ function isCodeWorkspaceTab(
  * a coordinator (the role, or the designated planner) gets the cards.
  */
 function coordinatorProposalsFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   props: WorkspaceViewProps,
   codeController: CodeController,
   project: ProjectSummary | undefined,
@@ -3644,7 +3665,7 @@ function coordinatorProposalsFor(
 }
 
 function resolveCodeTabProject(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   props: WorkspaceViewProps,
 ): ProjectSummary | undefined {
   const projectId = props.codeController.navigation?.find(
@@ -3662,7 +3683,7 @@ function resolveCodeTabProject(
  * checkout authorization will actually accept.
  */
 function resolveCodeTabCheckoutId(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   controller: CodeController,
 ): CodeCheckoutId | undefined {
   const view = controller.activeView;
@@ -3783,10 +3804,11 @@ function threadPullRequestProps(
   };
   const openTab = props.onOpenThreadPullRequestTab;
   const open =
-    openTab === undefined
-      ? props.onSelectPullRequest
+    props.onSelectPullRequest ??
+    (openTab === undefined
+      ? undefined
       : (identity: ThreadBoardPullRequestIdentity) =>
-          openTab(decodeCodeThreadId(threadId), identity, `#${String(identity.number)}`);
+          openTab(decodeCodeThreadId(threadId), identity, `#${String(identity.number)}`));
   const hostBridge = props.hostBridge;
   return {
     ...(summaries === undefined ? {} : { threadPullRequests: summaries }),

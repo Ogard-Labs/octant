@@ -14,7 +14,6 @@ import {
 } from "@octant/contracts/code-project-pull-request-switches";
 import { decodeThreadWaits, type ThreadWaits } from "@octant/contracts/thread-waits";
 import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
-import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
@@ -479,8 +478,7 @@ describe("the unified waiting row", () => {
     );
   });
 
-  it("reads one waiting line for an idle thread with a working agent and a wake-up, and tells the composer", async () => {
-    const reported: Array<boolean> = [];
+  it("reads one waiting line for an idle thread with a working agent and a wake-up", async () => {
     const client: UnifiedThreadWaitsClient = {
       read: vi.fn(async () =>
         unifiedWaits({
@@ -517,29 +515,16 @@ describe("the unified waiting row", () => {
     };
 
     render(
-      <ComposerWaitingRowContext.Provider
-        value={{
-          visible: false,
-          setVisible: (next) => {
-            reported.push(next);
-          },
-        }}
-      >
-        <ThreadBackgroundWork
-          threadId={threadId}
-          unified={{ mode: "work", client, turnRunning: false, resting: false }}
-        />
-      </ComposerWaitingRowContext.Provider>,
+      <ThreadBackgroundWork
+        threadId={threadId}
+        unified={{ mode: "work", client, turnRunning: false, resting: false }}
+      />,
     );
 
     const region = await screen.findByRole("region", { name: "Background work" });
     expect(within(region).getByText("Waiting on 1 wake-up, 1 agent")).toBeTruthy();
     expect(within(region).getByText("Verify migration scripts")).toBeTruthy();
     expect(within(region).getByText(/^Wakes /)).toBeTruthy();
-    // `setVisible(true)` runs in a passive `useEffect` after the region mounts.
-    await waitFor(() => {
-      expect(reported.at(-1)).toBe(true);
-    });
   });
 
   it("cancels a wake-up, runs a missed wake-up, and only offers Stop on managed agents and stoppable tasks", async () => {

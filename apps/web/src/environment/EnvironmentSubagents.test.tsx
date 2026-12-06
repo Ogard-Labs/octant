@@ -48,8 +48,7 @@ describe("EnvironmentSubagents", () => {
     expect(screen.queryByText(/They appear when the agent hands off part of its work/)).toBeNull();
   });
 
-  it("does not claim there are none before the first read has answered", async () => {
-    const user = userEvent.setup();
+  it("does not claim there are none before the first read has answered", () => {
     render(
       <EnvironmentSubagents
         client={environmentClient({
@@ -60,15 +59,14 @@ describe("EnvironmentSubagents", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /^Agents/ }));
-    expect(screen.queryByText(/They appear when the agent hands off part of its work/)).toBeNull();
+    expect(screen.queryByText("None")).toBeNull();
     expect(screen.getByText("Reading agents…")).toBeVisible();
   });
 
   it("lists each running subagent with its provider mark and opens the chosen one in Agents", async () => {
     const user = userEvent.setup();
     const onOpenAgents = vi.fn();
-    const { container } = render(
+    render(
       <EnvironmentSubagents
         client={summaryClient([
           entry(liveRunId, "running", { required: false, acknowledged: false }, CODEX),
@@ -85,23 +83,30 @@ describe("EnvironmentSubagents", () => {
 
     expect(await screen.findByText("2 working · 1 to review · 2 done")).toBeVisible();
     const first = await screen.findByRole("button", {
-      name: `Task ${String(liveRunId)}. Codex, GPT Astra, Working, 4m. Open in Agents`,
+      name: new RegExp(
+        `^Task ${String(liveRunId)}\\. Codex, GPT Astra, Working, 4m.*Open in Agents$`,
+      ),
     });
     const second = screen.getByRole("button", {
-      name: `Task ${String(otherLiveRunId)}. Claude, Opus Sonata, Working, 4m. Open in Agents`,
+      name: new RegExp(
+        `^Task ${String(otherLiveRunId)}\\. Claude, Opus Sonata, Working, 4m.*Open in Agents$`,
+      ),
     });
-    expect(first).toHaveTextContent("4m");
     expect(first.querySelector("svg[data-driver-kind='codex']")).not.toBeNull();
     expect(second.querySelector("svg[data-driver-kind='claude']")).not.toBeNull();
-    // Two running rows, then the run that waits to be read on a line of its
-    // own, then the ones that are simply done.
-    expect(container.querySelectorAll(".environment-subagents__list > *")).toHaveLength(4);
-    expect(screen.getByRole("button", { name: "1 to review" })).toBeVisible();
+    expect(
+      within(screen.getByRole("list", { name: "Running agents" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
+    expect(
+      within(screen.getByRole("list", { name: "Previous agents" })).getAllByRole("listitem"),
+    ).toHaveLength(3);
 
     await user.click(first);
     expect(onOpenAgents).toHaveBeenCalledWith(String(liveRunId));
-    await user.click(screen.getByRole("button", { name: "2 finished" }));
-    expect(onOpenAgents).toHaveBeenLastCalledWith();
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(`^Task ${String(reviewRunId)}`) }),
+    );
+    expect(onOpenAgents).toHaveBeenLastCalledWith(String(reviewRunId));
   });
 
   it("shows no mark or model for a running subagent whose host reported no route", async () => {
@@ -117,35 +122,58 @@ describe("EnvironmentSubagents", () => {
     );
 
     const row = await screen.findByRole("button", {
-      name: `Task ${String(liveRunId)}. Working, 4m. Open in Agents`,
+      name: new RegExp(`^Task ${String(liveRunId)}\\. Working, 4m.*Open in Agents$`),
     });
     expect(row.querySelector("svg[data-driver-kind]")).toBeNull();
     expect(row).not.toHaveAttribute("title", expect.stringContaining("Codex"));
   });
 
-  it("caps the running rows and says how many more the Agents tool holds", async () => {
+  it("lists running agents first, then Previous agents with how long each ran and Show N more, with Stop in an active row's menu", async () => {
     const user = userEvent.setup();
     const onOpenAgents = vi.fn();
-    const runs = Array.from({ length: 7 }, (_, index) =>
+    const cancel = vi.fn(async () => ({ status: "ok" as const }));
+    const previous = Array.from({ length: 5 }, (_, index) =>
       entry(
-        decodeAgentRunId(`70000000-0000-4000-8000-00000000000${String(index)}`),
-        "running",
-        { required: false, acknowledged: false },
+        decodeAgentRunId(`80000000-0000-4000-8000-00000000000${String(index)}`),
+        "completed",
+        { required: true, acknowledged: true },
         CODEX,
       ),
     );
+    const client: AgentRunClient = {
+      ...summaryClient([
+        entry(liveRunId, "running", { required: false, acknowledged: false }, CODEX),
+        ...previous,
+      ]),
+      cancel: cancel as never,
+    };
+
     render(
       <EnvironmentSubagents
-        client={summaryClient(runs)}
+        client={client}
         onOpenAgents={onOpenAgents}
         providers={providers}
         threadId={String(parentThreadId)}
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "+2 more" }));
-    expect(onOpenAgents).toHaveBeenCalledWith();
-    expect(screen.getAllByRole("button", { name: /Open in Agents$/ })).toHaveLength(5);
+    // Active agent is listed first, with Stop reachable in its row menu.
+    const activeButton = await screen.findByRole("button", {
+      name: new RegExp(`^Task ${String(liveRunId)}`),
+    });
+    expect(activeButton).toBeVisible();
+    await user.click(screen.getByRole("button", { name: `More for Task ${String(liveRunId)}` }));
+    await user.click(await screen.findByRole("menuitem", { name: "Stop" }));
+    expect(cancel).toHaveBeenCalledWith({ runId: liveRunId, scope: "subtree" });
+
+    // Previous agents show a few at a time with "Show N more".
+    expect(screen.getByText("Previous agents")).toBeVisible();
+    const showMore = screen.getByRole("button", { name: "Show 2 more" });
+    expect(showMore).toBeVisible();
+    await user.click(showMore);
+    expect(
+      screen.getByRole("button", { name: new RegExp(`^Task ${String(previous[4]?.runId)}`) }),
+    ).toBeVisible();
   });
 });
 

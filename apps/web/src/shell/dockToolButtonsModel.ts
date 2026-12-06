@@ -229,22 +229,26 @@ function toolMenu(
  * promises is what a press does.
  */
 export function buildDockToolButtons(input: DockToolButtonsInput): DockToolButtonsModel {
-  const described = input.surfaces.map((tool): DockToolButton => {
-    const unavailable = input.unavailable?.[tool.id];
-    if (unavailable !== undefined) {
-      return {
-        id: tool.id,
-        label: tool.label,
-        pressed: false,
-        open: false,
-        tabIds: [],
-        menu: [],
-        disabledReason: unavailable,
-        press: { kind: "refused" },
-      };
-    }
-    return describeButton(tool, input);
-  });
+  const described = input.surfaces
+    // One pull request tab always opens for a named identity, never blank from
+    // the launcher buttons or + menu.
+    .filter((tool) => tool.id !== "pull-request")
+    .map((tool): DockToolButton => {
+      const unavailable = input.unavailable?.[tool.id];
+      if (unavailable !== undefined) {
+        return {
+          id: tool.id,
+          label: tool.label,
+          pressed: false,
+          open: false,
+          tabIds: [],
+          menu: [],
+          disabledReason: unavailable,
+          press: { kind: "refused" },
+        };
+      }
+      return describeButton(tool, input);
+    });
   const dedicated = DOCK_TOOL_BUTTON_ORDER.flatMap((id) => {
     const button = described.find((candidate) => candidate.id === id);
     return button === undefined ? [] : [button];

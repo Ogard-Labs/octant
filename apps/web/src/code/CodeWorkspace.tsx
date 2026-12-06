@@ -274,6 +274,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
       : undefined;
 
   if (view === undefined) {
+    if (props.tab.threadId === undefined) return null;
     return (
       <CodeOverview
         controller={props.controller}

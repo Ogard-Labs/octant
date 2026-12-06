@@ -1927,10 +1927,11 @@ export function sameWorkspaceSurface(a: WorkspaceTab, b: WorkspaceTab): boolean 
     case "code-local-review":
       return "threadId" in b && String(a.threadId) === String(b.threadId);
     case "code-pr":
-      // One tab per pull request: the thread's own, and each it worked on.
+      // One tab per pull request: the thread's own, each it worked on, or a
+      // standalone pull request tab opened without a thread in view.
       return (
         b.kind === "code-pr" &&
-        String(a.threadId) === String(b.threadId) &&
+        sameOptionalId(a.threadId, b.threadId) &&
         samePullRequestIdentity(a.pullRequest, b.pullRequest)
       );
     case "code-file":

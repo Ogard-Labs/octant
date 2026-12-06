@@ -66,7 +66,9 @@ function withOneConversation(
 }
 
 function threadIdOf(surface: WorkspaceTab): string | undefined {
-  return "threadId" in surface && surface.threadId !== null ? String(surface.threadId) : undefined;
+  return "threadId" in surface && surface.threadId !== null && surface.threadId !== undefined
+    ? String(surface.threadId)
+    : undefined;
 }
 
 /**

@@ -52,7 +52,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows each pull request's title, repository, number and state", () => {
+  it("shows each pull request's number, title and state across two lines", () => {
     const { rerender } = render(
       <EnvironmentThreadPullRequests
         summaries={summaries([
@@ -63,17 +63,18 @@ describe("EnvironmentThreadPullRequests", () => {
       />,
     );
     expect(screen.getByRole("group", { name: "Pull requests" })).toBeVisible();
+    expect(screen.getByText("#1")).toBeVisible();
     expect(screen.getByText("Change 1")).toBeVisible();
-    expect(meta("repo #1 · Open")).toBeVisible();
-    expect(meta("repo #2 · Draft")).toBeVisible();
-    expect(meta("repo #3 · Merged")).toBeVisible();
+    expect(meta("Open")).toBeVisible();
+    expect(meta("Draft")).toBeVisible();
+    expect(meta("Merged")).toBeVisible();
     rerender(
       <EnvironmentThreadPullRequests
         summaries={summaries([summary(4, { state: "closed" }), summary(5, { state: "unknown" })])}
       />,
     );
-    expect(meta("repo #4 · Closed")).toBeVisible();
-    expect(meta("repo #5")).toBeVisible();
+    expect(meta("Closed")).toBeVisible();
+    expect(screen.getByText("#5")).toBeVisible();
   });
 
   it("names checks in words for open and draft pull requests but not merged or closed ones", () => {
@@ -92,7 +93,7 @@ describe("EnvironmentThreadPullRequests", () => {
         name: "Pull request 1, Change 1, open, checks passing, ready to merge",
       }),
     ).toBeVisible();
-    expect(meta("repo #1 · Open · Ready to merge")).toBeVisible();
+    expect(meta("Checks passed · Ready to merge")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, draft, checks failing" }),
     ).toBeVisible();
@@ -108,7 +109,7 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(screen.getByRole("button", { name: "Pull request 4, Change 4, closed" })).toBeVisible();
     // A stale reading is said, not hidden.
-    expect(meta("repo #5 · Open · Stale snapshot")).toBeVisible();
+    expect(meta("Open · Stale snapshot")).toBeVisible();
   });
 
   it("opens the pull request in the app when its row is pressed", async () => {
@@ -309,10 +310,10 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("repo #1 \u00b7 Open +2,173 \u2212296")).toBeVisible();
-    expect(meta("repo #2 \u00b7 Merged +0 \u22120")).toBeVisible();
+    expect(meta("Open +2,173 \u2212296")).toBeVisible();
+    expect(meta("Merged +0 \u22120")).toBeVisible();
     // Absent is not zero: nothing is drawn.
-    expect(meta("repo #3 \u00b7 Open")).toBeVisible();
+    expect(meta("Open")).toBeVisible();
     expect(
       screen.getByRole("button", {
         name: "Pull request 1, Change 1, open, 2,173 lines added, 296 removed",
@@ -356,14 +357,14 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("repo #1 \u00b7 Merging")).toBeVisible();
-    expect(meta("repo #2 \u00b7 Merges when ready")).toBeVisible();
+    expect(meta("Merging")).toBeVisible();
+    expect(meta("Merges when ready")).toBeVisible();
     expect(screen.getByRole("button", { name: "Pull request 1, Change 1, merging" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, merges when ready" }),
     ).toBeVisible();
     // A merged pull request is no longer on its way in.
-    expect(meta("repo #3 \u00b7 Merged")).toBeVisible();
+    expect(meta("Merged")).toBeVisible();
   });
 
   it("marks a queued pull request with the merge glyph in the pending tone and leaves auto-merge as open", () => {

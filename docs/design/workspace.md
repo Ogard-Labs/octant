@@ -2360,17 +2360,8 @@ Needs attention and Did not succeed; the latest-run line carries the outcome.
 
 Environment belongs to a
 thread as a context-aware card opened from its button at the end of the thread's header. Its
-Agents row counts the active thread's server-authored child AgentRuns
-(working, to review, done) and opens into the full list, working and finished;
-a row opens that subagent in the Agents dock, where reading, steering, and every
-other AgentRun control stay. A compact, collapsible Agents card sits above
-the composer in normal layout, as wide as the message surface. Its head counts each
-state (failed, waiting, to review, working, done) and keeps failures, waits and
-unreviewed results first while collapsed; a result the parent already received is
-done, not to review. While a Chat thread's host connection is lost it dims and
-withholds Stop without repeating the connection notice; expansion previews up to three active or
-unresolved children. Rows open the corresponding detail in Agents, and View all
-keeps completed history reachable. Chat admits Agents, and Tasks while the
+Running group holds the thread's **Agents** list of server-authored child AgentRuns — active runs first with status, task, run time, and `Stop` inside each active row's `…` menu, and finished or stopped runs folded under **Previous agents** (up to five visible with **Show N more**) — replacing the earlier collapsible tray above the composer (maintainer decision, 2026-12-06). A row opens that subagent in the Agents dock, where reading, steering, and every other AgentRun control stay. While a Chat thread's host connection is lost it dims and
+withholds Stop without repeating the connection notice. Chat admits Agents, and Tasks while the
 thread shows a task list or its tab is retained
 ([Mode-specific utility chrome](#mode-specific-utility-chrome)),
 as its only dock tools; opening either does not expose Work or Code tools or
@@ -4219,8 +4210,13 @@ bar for every tile, so the panel keeps one bar for everything open and splits
 in two only when the person asks (maintainer decision, 2026-12-05). Every open
 tool is a tab of its own: each Browser page a tab named for what it shows (see
 [Shell grid and thread header](#shell-grid-and-thread-header)), each Terminal session a
-tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), and
-every other tool one tab named for the tool. A tab is the thread tab's recipe
+tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), each pull
+request opened beside the thread a tab of its own named `#N` (with the pull request
+glyph and the pull request's title as tooltip, leaving **Review** for local diff review;
+maintainer decision, 2026-12-06), and
+every other tool one tab named for the tool. A pull request opened as a content tab
+(`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
+Code thread in view. A tab is the thread tab's recipe
 ([Content tabs](#content-tabs)): the tool's icon, its name truncating with an
 ellipsis, and a close; the tab in front reads as a thread tab in front does.
 The bar is the panel's top row, on the thread header's line and as tall, with
@@ -4307,118 +4303,73 @@ after the +, which closes the sheet. A stored split stays for a wider window.
 ### Environment tool
 
 Environment is opened from its button at the end of the thread's header and nowhere else, and
-floats as a card over the stage's top-right corner rather than standing as a dock
-column (see [Right dock and bottom panel](#right-dock-and-bottom-panel)). It reads
-top to bottom as cards in the Settings kit's grouped-card look: one header card,
-then two captioned cards of rows. A card is a faint wash of the ink over the
-dock with no ring (increased contrast adds one), so it never paints the opaque
-page colour onto the glass. The header card names what the thread works
-in: the name on its own line, then the branch glyph, the branch, a dot, and the
-home-relative folder in mono, with the full summary (working folder, running
-servers) kept as one sentence for assistive technology. Inside it, an inner
-soft box says what the checkout holds (a file-diff glyph tile, Uncommitted
-changes with its added and removed counts under it, and a chevron, opening
-Review; No uncommitted changes when clean), a detached HEAD or separate
-worktree when true, and Commit or push and Create pull request sit under it as
-two equal buttons. The rows follow in two cards, Running (Local servers, open by
-default only when this checkout is serving something; Subagents; Computer use) and Delivery (Pull requests,
-Sources, Delivers, Working folder, and Usage, closed by default; totals, one
-Spend ceiling row whose popover holds the form for tokens, turns, hours, and US
-dollars, and Open Usage dashboard inside). Delivers is one row that opens its
-choices as a menu. A fixed Working folder says "Fixed for this task. Start a
-new task to change it." and keeps the longer caveat in the row's tooltip. Chat
-shows a Memory row only when memory is unavailable (maintainer request,
-2026-11-17). A card with no
-rows to show is omitted with its caption. Every row has one grammar: a 26px
-glyph tile, the name, the row's state as a small neutral chip, and a trailing
-chevron where the row opens (a row's own action, such as All pull requests,
-wraps under it when the dock is narrow rather than squeezing the chip). A
-row's icon action (Automations' +) stands in that chevron column, so its value
-still ends on the edge every value ends on. A path is in the mono face
-wherever the panel shows one (the Project's folder after its name, a worktree),
-and the gap after the name is its only separator, with no "·" (maintainer
-request, 2026-11-29). Rows are 44px, lift their ink on hover
-rather than taking a fill, and an open row's content starts under its name.
-Other servers stay behind a nested disclosure; none are stopped or removed by
-hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present, one to a line under the row's name: a 20px thumbnail, then the file's name. Pull request review leads with a glyph like every other row.
-Computer use offers Picture in Picture show/hide for its live activity card
-that floats over the main conversation. The Browser has no preview card: its
-pages are tabs in the side panel (see [Side panel tabs](#side-panel-tabs)).
-The activity card does not occupy Environment, and hiding it never stops its
-session. Computer-use approval and
-stop controls stay with its card. It does not duplicate the Agents dock. Missing checkout context
-is neutral explanatory text rather than a warning callout.
+floats as a card over the stage's top-right corner (`308px` wide) rather than standing as a dock
+column (see [Right dock and bottom panel](#right-dock-and-bottom-panel)). Inside the card,
+content reads top to bottom as **five plain groups in work order**, separated by quiet `1px`
+hairlines with no inner card boxes, no card outlines, and no outer folding sections (maintainer
+decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 
-**Folding sections, and Context.** Every section title of the card (Context, Changes, Running, Delivery) is a button that folds its rows away. Folded,
-the section is one row: the title, a small right-pointing chevron straight after
-it, and at the right edge a short summary in the meta ink: the percent used with a small meter for
-Context; the counts the Changes row shows, "Clean", "Uncommitted" when there are
-changes the host has not counted, or "Unavailable"; "N running"
-(servers serving this checkout, working subagents, a live computer-use session)
-or "Nothing running"; and the pull request state ("N pull requests", "Not on
-GitHub"). A summary appears only when something true is already known, so
-nothing is claimed before a read answers. Open, the card looks as it did and
-the chevron (pointing down) shows only while the title row is pointed at or
-holds the keyboard, and always on touch. The title row keeps one height. The
-rows stay mounted while folded, so a summary keeps following them, but they
-leave the tab order; no section folds or unfolds by itself (a subagent starting
-under a folded Running changes its summary to "1 running" and nothing else).
-The choice is this device's, kept in local storage per window and per mode and
-never sent to the host; it defaults to all open. The dock overview's
-Environment card is its own summary and does not follow it.
+1. **Where** (no heading): names what the thread works in. The **Project row** shows the Project
+   name and its home-relative folder in the mono face (with the gap after the name as its only
+   separator, no "·"; maintainer request, 2026-11-29) and opens the Move to Project dialog
+   whenever another active Code Project exists. The **Branch row** shows the branch glyph, the
+   branch name, and any detached HEAD or separate worktree marker, and opens the Branch menu.
+   The full summary (working folder, running servers) is kept as one sentence for assistive
+   technology. Missing checkout context is neutral explanatory text rather than a warning callout.
+2. **Changes**: reads the checkout's working tree and upstream ahead count from the existing single
+   Git status observation (`git status --porcelain=v1 -z --branch`, zero extra Git processes),
+   reporting changed files (`N files`, opening Review), commits ahead (`N commits to push`), or
+   `Clean`, with `Commit or push` (for changes or a named branch) and `Create pull request` (for a
+   named branch) sitting side by side when readable. A `…` menu (`More for changes`) at the group
+   header's right edge holds `New thread in this Project`.
+3. **Pull requests** (omitted when the Project is not on GitHub): lists only pull requests linked
+   to this thread (stacks kept together bottom first, with the Merge shortcut on the bottom layer).
+   Clicking a row opens that pull request in its own `#N` tab in the side panel, and right-clicking
+   or pressing its `…` button opens the shared pull request actions menu. The group header's `…`
+   menu holds **All pull requests in this Project** and **Pull request review settings**.
+4. **Running** (omitted when nothing is running and no subagents exist):
+   - **Local servers** (only while a server runs on this computer; other servers stay behind a
+     nested disclosure; hiding them never stops or removes them).
+   - **Computer use** (only while a session exists; offers Picture in Picture show/hide for its
+     floating live activity card; hiding never stops the session, and approval/stop controls stay
+     on its card). The Browser has no preview card because its pages are tabs in the side panel
+     (see [Side panel tabs](#side-panel-tabs)).
+   - **Agents** (moved here from above the composer; maintainer decision, 2026-12-06): lists
+     running subagents first — one compact row per active run with provider logo (or status mark
+     when no provider was reported), title on one line, and ticking run time (or state word when
+     no start time is known), model in tooltip/accessible name, clicking opens the subagent in
+     Agents, and **Stop** lives inside an active row's `…` menu when stoppable. Finished, stopped,
+     or failed subagents fold under **Previous agents**, showing up to five rows with **Show N
+     more** to reveal the rest.
+5. **Context**: holds what belongs to the thread's session and delivery settings:
+   - **Context window**: says how full the thread's context window is from what the host or
+     provider reported, read through the same selector as the composer's ring: "N% used" with
+     "used / maximum" at the right, one 4px meter (segmented by category in the categorical hues
+     only when categories are reported), and one row per reported category (swatch, name, tokens,
+     percent). With used tokens but no named maximum it shows the used figure alone, with no
+     percent and no meter; with nothing reported it is one meta line saying so, with no meter, no
+     zero and no summary. It never estimates. A **Compact session** button sits at its foot where
+     the thread offers one, through the composer's own confirmation and host path (maintainer
+     request, 2026-11-16).
+   - **Delivers**: one row that opens its choices as a menu.
+   - **Sources**: lists the current thread's journaled image attachments when present, one to a
+     line under the row's name: a 20px thumbnail, then the file's name.
+   - **Routines**: shows routines linked to the thread, with `+` aligned in the trailing column.
+   - **Working folder**: a fixed Working folder says "Fixed for this task. Start a new task to
+     change it." and keeps the longer caveat in the row's tooltip.
+   - **Memory** (Chat only, shown only when memory is unavailable; maintainer request, 2026-11-17).
+   - **Usage**: totals (or "No usage yet"), request count ("· N without usage" when some requests
+     reported none), **Open Usage dashboard**, and a **Spend ceiling** row shown only when
+     Settings › Usage › Show spend ceiling is on (off by default) or a ceiling is set on the
+     thread or its Project, or has refused a turn (the Project page follows the same rule;
+     maintainer request, 2026-11-17). Its popover holds the four fields (tokens, turns, hours, US
+     dollars), Set, Raise and Clear, the money note and every refusal message; Escape or a press
+     outside closes it without changing the ceiling.
 
-Context sits after Environment. It says how full the thread's context window is
-from what the host or the provider reported, read through the same selector as
-the composer's ring: "N% used" with "used / maximum" at the right, one 4px
-meter (segmented by category in the categorical hues only when categories are
-reported), and one row per reported category (swatch, name, tokens, percent).
-With used tokens but no named maximum it shows the used figure alone, with no
-percent and no meter; with nothing reported it is one meta line saying so, with
-no meter, no zero and no summary. It never estimates. A Compact session button
-sits at its foot where the thread offers one, through the composer's own
-confirmation and host path (maintainer request, 2026-11-16).
+Every row shares one quiet grammar: glyph, label, trailing meta or disclosure chevron, lifting its
+ink on hover rather than painting a heavy card fill, with paths in mono wherever shown.
 
-**Agents in Environment.** The Agents row carries the working, to
-review and done counts. It opens by itself when a subagent starts working and
-then stays as the person left it; it never closes by itself, so the rows and
-the result lines do not vanish when the last run ends. Open, it holds one 28px
-row per running subagent, at most five and then "+N more": the provider's logo
-(the status mark when the host reported no provider), the title on one line,
-and at the right edge how long it has run, or its state word when the host
-does not say when it began. The model is in the row's tooltip and name, not
-its text, because the card is 308px wide. Under the rows stand "N to review"
-and "N finished", each on a line of its own. A row opens that subagent in the
-Agents tool and the lines open the tool; the card has no Stop, and reading and
-steering a subagent belong in Agents (maintainer request, 2026-11-16).
-
-**What the card shows at rest.** A thread with nothing running, no pull
-request and no changes shows only what is true and what can be started
-(maintainer request, 2026-11-16). Local servers is a row only while a server
-runs on this computer, and Computer use only while a session exists; Running's
-folded summary says "Nothing running" otherwise. Agents stays as "None", and
-with nothing to open it is a plain row with no chevron and no button, as is any
-group whose opened body would only repeat its value. Pull requests is absent
-when the Project is not on GitHub (Delivery's summary says "Not on GitHub");
-when it is, "All pull requests" is the last row of its opened body and the
-count is not said again. Usage's own value is the total, or "No usage yet";
-its body is one line of the request count ("· N without usage" when some
-requests reported none) and Open Usage dashboard, and the input and output
-split lives in the dashboard. Its Spend ceiling row shows only when Settings
-› Usage › Show spend ceiling is on (off by default) or a ceiling is set on the
-thread or its Project, or has refused a turn; the Project page's row follows
-the same rule, so a ceiling set earlier always keeps a place to raise or clear
-it (maintainer request, 2026-11-17). Its Spend ceiling is one row (label, and "None" or a short reading such as
-"2M tokens · $5") that opens a popover under it holding the four fields, Set,
-Raise and Clear, the money note and every refusal message, with the same
-handlers; Escape or a press outside closes it and leaves the ceiling as it was.
-Commit or push shows for a checkout with changes or a named branch, and Create
-pull request for a named branch, because the section reads the working tree and
-the branch only, not how far the branch is ahead. Neither shows for an
-unreadable checkout. The items of a
-"…" menu (More for changes) at the right end of the Changes title row, shown
-while the section is open, hold only New thread in this Project.
-
-The rows above the section are themselves the actions their facts describe.
+The rows in **Where** are themselves the actions their facts describe.
 The **Branch row** opens a menu (Branch) with Switch branch…, Move to a new
 worktree…, New thread on another branch…, and Worktrees. Move to a new
 worktree… appears only for a thread on the checkout it shares with its
@@ -4874,6 +4825,46 @@ focus moves to its result when the attempt completes. It is not a trusted task
 approval surface. Who may merge (a person, or a Code thread the person
 allowed) and what the host checks are owned by
 [architecture](../architecture.md#modes-chat-work-and-code).
+
+**One pull request menu everywhere.** Every pull request row, header chip,
+sidebar hover card row, Home tile row, Pull requests list row, Environment row,
+inline thread mention chip, and pull request page header uses one shared
+`OctantContextMenu` right-click menu (and matching `…` menu where shown) with up
+to six items in fixed order (maintainer decision, 2026-12-06):
+
+1. **Open in side panel** (opens or focuses the pull request's own `#N` side-panel tab).
+2. **Open as a tab** (opens a standalone `code-pr` content tab in the workspace, with or without a thread in view).
+3. **Open in Browser** (disabled only in Chat; enabled in Code, Work, Home, and Pull requests).
+4. **Open in system browser**.
+5. Separator, then **Copy link**.
+6. **Unlink from thread** (only when a thread is in view and linked to that pull request).
+
+Primary click opens the pull request in its side-panel `#N` tab when a thread is
+in view (or in the Pull requests reading surface), and Cmd/Ctrl-click opens it
+in the system browser.
+
+**Pull request mentions in thread text.** Inside user and assistant message text,
+Octant recognises full GitHub pull request URLs pointing to a connected
+Project's repository, held `owner/repo#N` tokens, and held bare `#N` tokens (in
+a thread whose Project resolves to a connected repository), rendering each as a
+quiet pull request chip (state glyph and `#N` or `owner/repo#N`) with an
+`OctantPreviewCard` hover card drawn from held local data, primary click to open
+in the side panel, and the shared right-click menu (maintainer decision,
+2026-12-06). Recognition reads only already-held local data, makes zero network
+requests, and never links or attaches a pull request to the thread's journal.
+
+**First-frame open and description prose.** Opening a pull request from any list
+or chip paints its held facts (state, title, number, branches, author, status)
+on the first frame while reading the cached detail and refreshing from GitHub in
+parallel without blanking held content; still (non-animated) placeholders hold
+the description's space while the body loads. On the host, detail queries and
+refreshes scope remote resolution to the target Project and reuse cached remotes
+rather than re-reading every Project's Git remotes on each open (maintainer
+decision, 2026-12-06). Pull request descriptions and timeline comments render
+GitHub-flavoured Markdown prose (tables, inline code, links, blockquotes,
+horizontal rules, nested lists, and read-only task lists) with raw HTML disabled,
+and the pull request page keeps its single reading/diff/commits/timeline layout
+with no separate Checks tab.
 
 ### Git history in Review
 
