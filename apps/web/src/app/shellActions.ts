@@ -17,6 +17,7 @@ import type {
   WorkThreadCommand,
 } from "@octant/contracts";
 import type { SavedComposerDraft } from "../composer/composerStashStore";
+import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
@@ -195,7 +196,7 @@ export type ShellActions = {
   >;
   readonly openCrossContextInNewWindow: ShellController["openCrossContextInNewWindow"];
   readonly openDockTab: (surface: RightUtilityDockSurfaceId, opener?: HTMLElement) => void;
-  readonly openDraftInActiveProject: (mode: "work" | "code") => void;
+  readonly openDraftInActiveProject: (mode: "work" | "code") => boolean | Promise<boolean>;
   readonly openDraftInProject: (
     projectId: ProjectId,
     options?: { readonly startFrom?: boolean | undefined },
@@ -294,7 +295,7 @@ export type ShellActions = {
     mode: OctantMode,
     paneId?: PaneId,
     outcome?: "keep" | "sent" | "discarded",
-  ) => void;
+  ) => KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>;
   readonly retryActiveModeThreads: () => void;
   readonly retryChat: () => void;
   readonly retryProjects: () => void;

@@ -13,6 +13,7 @@ import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork"
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
+import { afterDraftKept } from "../composer/newThreadDrafts";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { buildAutomationEditorCatalog } from "../automation/automationEditorCatalog";
 import {
@@ -556,23 +557,25 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     // the issue to attach, or the words with their Create from and Project.
     // Nothing is sent; the person reads it over and sends it.
     const startThread = (start: HomeThreadStart) => {
-      actions.aimDraftAtThisComputer();
-      // A pull request's review carries no Create from: one left from an
-      // earlier pick sent the review off with an unrelated issue attached.
-      actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
-      actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
-      if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
-      const projectId = start.kind === "prompt" ? start.projectId : undefined;
-      if (projectId === undefined) {
-        actions.openDraftInActiveProject("code");
-        return;
-      }
-      actions.closeWorkspaceReaders();
-      actions.setDraftError(undefined);
-      actions.setDraftPendingMessage(undefined);
-      actions.resetNewTaskDraft("code");
-      actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
-      void actions.openDraftThread("code", projectId);
+      void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+        actions.closeWorkspaceReaders();
+        actions.setDraftError(undefined);
+        actions.setDraftPendingMessage(undefined);
+        actions.aimDraftAtThisComputer();
+        // A pull request's review carries no Create from: one left from an
+        // earlier pick sent the review off with an unrelated issue attached.
+        actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
+        actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
+        if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
+        const projectId = start.kind === "prompt" ? start.projectId : undefined;
+        if (projectId === undefined) {
+          actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
+          void actions.openDraftThread("code");
+          return;
+        }
+        actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+        void actions.openDraftThread("code", projectId);
+      });
     };
     return {
       sources: homeSources,
@@ -781,10 +784,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onCloseGithubIssues={() => actions.setGithubIssuesOpen(false)}
         onStartThreadFromIssue={(issue) => {
-          actions.aimDraftAtThisComputer();
-          actions.setPendingIssue(issue);
-          actions.setGithubIssuesOpen(false);
-          actions.openDraftInActiveProject("code");
+          void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+            actions.closeWorkspaceReaders();
+            actions.setGithubIssuesOpen(false);
+            actions.setDraftError(undefined);
+            actions.setDraftPendingMessage(undefined);
+            actions.aimDraftAtThisComputer();
+            actions.setPendingIssue(issue);
+            actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
+            void actions.openDraftThread("code");
+          });
         }}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}

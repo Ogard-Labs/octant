@@ -1,4 +1,5 @@
 import type { ThreadMoveClient } from "../environment/threadMove/threadMoveClient";
+import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
@@ -493,15 +494,16 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
           }),
       onStartFix: (fix) => {
         // A draft only. The person sends it; this never starts a turn.
-        actions.closeWorkspaceReaders();
-        actions.aimDraftAtThisComputer();
-        actions.setDraftError(undefined);
-        actions.setDraftPendingMessage(undefined);
-        actions.resetNewTaskDraft("code");
-        actions.setPendingDraftPrompt(fix.prompt);
-        actions.setPendingDraftBranch(fix.branch);
-        actions.setDraftProjectSelection((current) => ({ ...current, code: fix.projectId }));
-        void actions.openDraftThread("code", fix.projectId);
+        void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+          actions.closeWorkspaceReaders();
+          actions.setDraftError(undefined);
+          actions.setDraftPendingMessage(undefined);
+          actions.aimDraftAtThisComputer();
+          actions.setPendingDraftPrompt(fix.prompt);
+          actions.setPendingDraftBranch(fix.branch);
+          actions.setDraftProjectSelection((current) => ({ ...current, code: fix.projectId }));
+          void actions.openDraftThread("code", fix.projectId);
+        });
       },
     },
     turns: usageClient === undefined ? undefined : { client: usageClient },

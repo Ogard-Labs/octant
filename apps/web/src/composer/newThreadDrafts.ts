@@ -83,6 +83,23 @@ export type KeepNewThreadDraftResult =
   | { readonly status: "unavailable" }
   | { readonly status: "failed" };
 
+/**
+ * Runs `proceed` only once an open draft has been safely kept (or there was
+ * none to keep). Runs synchronously when there is nothing to write so opening
+ * a draft from the Project list starts in the click's own turn.
+ */
+export function afterDraftKept(
+  outcome: KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>,
+  proceed: () => void,
+): boolean | Promise<boolean> {
+  const finish = (result: KeepNewThreadDraftResult): boolean => {
+    if (result.status === "unavailable" || result.status === "failed") return false;
+    proceed();
+    return true;
+  };
+  return "then" in outcome ? outcome.then(finish) : finish(outcome);
+}
+
 let loadedStore: typeof import("./composerStashStore") | undefined;
 
 /**
@@ -109,6 +126,12 @@ export async function keepNewThreadDraft(input: {
   readonly host: string;
   readonly projectId: string | null;
   readonly clear: () => void;
+  /**
+   * Wait until the saved copy is written before clearing the composer.
+   * Callers that replace the composer with a seeded prompt or another draft
+   * pass this so a failed keep leaves the open draft intact in place.
+   */
+  readonly deferClear?: boolean;
 }): Promise<KeepNewThreadDraftResult> {
   if (!hasComposerStashContent(capture(input.drafts, input.mode))) {
     input.clear();
@@ -144,11 +167,13 @@ export async function keepNewThreadDraft(input: {
     },
     draft,
   );
-  input.clear();
+  if (input.deferClear !== true) input.clear();
   try {
-    return { status: "kept", entry: await kept };
+    const entry = await kept;
+    if (input.deferClear === true) input.clear();
+    return { status: "kept", entry };
   } catch {
-    putBack(input.drafts, input.mode, draft);
+    if (input.deferClear !== true) putBack(input.drafts, input.mode, draft);
     return { status: "failed" };
   }
 }

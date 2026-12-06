@@ -42,7 +42,11 @@ import {
   newThreadDraftScope,
   type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
-import { keepNewThreadDraft } from "./composer/newThreadDrafts";
+import {
+  afterDraftKept,
+  keepNewThreadDraft,
+  type KeepNewThreadDraftResult,
+} from "./composer/newThreadDrafts";
 import type { SavedComposerDraft } from "./composer/composerStashStore";
 import type { ComposerStashTodo } from "./composer/composerStashDraft";
 import { StreamRepliesContext } from "./transcript/streamReplies";
@@ -1307,12 +1311,60 @@ function LaunchedShell(
     paneId?: PaneId,
     outcome: "keep" | "sent" | "discarded" = "keep",
     takeIn?: SavedComposerDraft,
-  ): void {
+  ): KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult> {
+    const scope = newThreadDraftScope(mode);
+    const clearCodeDraftState = () => {
+      if (mode === "code") {
+        setDraftPermissionMode(undefined);
+        setDraftPermissionPersistence(undefined);
+        setPendingDraftBranch(undefined);
+        setPendingDraftCoordinator(undefined);
+        setPendingDraftCoordinatorChoices({});
+      }
+    };
+    const clear = () => {
+      if (todoStartRef.current !== undefined) setTodoStart(undefined);
+      // Chat's welcome keeps its own text per pane, and only the pane that sent
+      // or started over loses it. The draft is the window's, so the active pane
+      // says nothing about it: discarding the draft from its Drafts row while a
+      // welcome was active emptied that welcome.
+      if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
+      discardNewThreadDraft(newTaskDrafts, mode);
+      setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
+      // Handed over with the clear, the kept draft reaches only the composer
+      // that starts over. Handed over at once, it reached the one being left
+      // while its words were still being kept, and landed under them.
+      setPendingSavedDraft(takeIn);
+      clearCodeDraftState();
+    };
+    if (outcome === "keep") {
+      if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
+        clear();
+        return { status: "nothing" };
+      }
+      // Wait for the saved copy to commit before clearing so a failed or
+      // unavailable keep never overwrites an open draft with a handover seed.
+      return keepNewThreadDraft({
+        drafts: newTaskDrafts,
+        mode,
+        host: String(LOCAL_HOST_ID),
+        projectId: draftProjectSelectionRef.current[mode] ?? null,
+        clear,
+        deferClear: true,
+      }).then((result) => {
+        if (result.status === "unavailable" || result.status === "failed") {
+          closeWorkspaceReaders();
+          setDraftError(
+            result.status === "unavailable"
+              ? "This browser profile cannot keep drafts. Send or discard your open draft first."
+              : "Your open draft could not be saved on this client. Send or discard it before starting another.",
+          );
+          void controller.openDraftThread(mode, draftProjectSelectionRef.current[mode]);
+        }
+        return result;
+      });
+    }
     if (todoStartRef.current !== undefined) setTodoStart(undefined);
-    // Chat's welcome keeps its own text per pane, and only the pane that sent
-    // or started over loses it. The draft is the window's, so the active pane
-    // says nothing about it: discarding the draft from its Drafts row while a
-    // welcome was active emptied that welcome.
     if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
     // Only New thread's own composer sends the window's draft. A welcome sends
     // its own words: clearing the draft then deleted one written in a New
@@ -1322,33 +1374,9 @@ function LaunchedShell(
       controller.workspace !== undefined &&
       findWorkspacePane(controller.workspace.layouts[mode], paneId)?.surface.kind ===
         "draft-thread";
-    const scope = newThreadDraftScope(mode);
-    const clear = () => {
-      discardNewThreadDraft(newTaskDrafts, mode);
-      setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
-      // Handed over with the clear, the kept draft reaches only the composer
-      // that starts over. Handed over at once, it reached the one being left
-      // while its words were still being kept, and landed under them.
-      setPendingSavedDraft(takeIn);
-    };
-    if (outcome === "keep") {
-      void keepNewThreadDraft({
-        drafts: newTaskDrafts,
-        mode,
-        host: String(LOCAL_HOST_ID),
-        projectId: draftProjectSelectionRef.current[mode] ?? null,
-        clear,
-      });
-    } else if (outcome === "discarded" || sentDraft) {
-      clear();
-    }
-    if (mode === "code") {
-      setDraftPermissionMode(undefined);
-      setDraftPermissionPersistence(undefined);
-      setPendingDraftBranch(undefined);
-      setPendingDraftCoordinator(undefined);
-      setPendingDraftCoordinatorChoices({});
-    }
+    if (outcome === "discarded" || sentDraft) clear();
+    else clearCodeDraftState();
+    return { status: "nothing" };
   }
   // The Project an unbound draft composer targets, per mode. The draft lives
   // in local state and unmounts while Settings covers the workspace; this is
@@ -6478,12 +6506,13 @@ function LaunchedShell(
     const prompt = [`Help me understand pull request #${detail.number}: ${title}`, detail.url].join(
       "\n",
     );
-    closeWorkspaceReaders();
-    setDraftError(undefined);
-    setDraftPendingMessage(prompt);
-    resetNewTaskDraft("chat");
-    setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
-    void controller.openDraftThread("chat");
+    void afterDraftKept(resetNewTaskDraft("chat"), () => {
+      closeWorkspaceReaders();
+      setDraftError(undefined);
+      setDraftPendingMessage(prompt);
+      setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+      void controller.openDraftThread("chat");
+    });
   }
   // This model is rebuilt only when its inputs change. It used to be recomputed
   // by every App render — including the once-a-minute clock tick and every
@@ -7263,7 +7292,7 @@ function LaunchedShell(
           drafts={newTaskDrafts}
           host={String(LOCAL_HOST_ID)}
           mode={activeMode}
-          onDiscardOpen={() => actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
+          onDiscardOpen={() => void actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
           onOpenDraft={() => actions.startNewThreadDraft(activeMode)}
           onOpenSaved={actions.openSavedNewThreadDraft}
           openProjectId={openDraftProjectId === undefined ? undefined : String(openDraftProjectId)}
@@ -8469,6 +8498,11 @@ function LaunchedShell(
       readonly takeIn?: SavedComposerDraft | undefined;
     },
   ) {
+    // The draft being left is kept under the Project it was in before this
+    // one is named.
+    const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
+    const kept = "then" in outcome ? await outcome : outcome;
+    if (kept.status === "unavailable" || kept.status === "failed") return;
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
@@ -8486,9 +8520,6 @@ function LaunchedShell(
     // handoff must not reappear as this draft's text.
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
-    // The draft being left is kept under the Project it was in before this
-    // one is named.
-    resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
     // The selection is the open draft's Project for everything that outlives
     // the draft's surface: keeping it, its Drafts row and New thread's way
     // back. A draft opened from a Project's row named only its surface, so it
@@ -8525,14 +8556,15 @@ function LaunchedShell(
     setDraftStartFrom(undefined);
   }
 
-  function openDraftInActiveProject(mode: "work" | "code") {
-    closeWorkspaceReaders();
-    setDraftStartFrom(undefined);
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
-    setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
-    void controller.openDraftThread(mode);
+  function openDraftInActiveProject(mode: "work" | "code"): boolean | Promise<boolean> {
+    return afterDraftKept(resetNewTaskDraft(mode), () => {
+      closeWorkspaceReaders();
+      setDraftStartFrom(undefined);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      void controller.openDraftThread(mode);
+    });
   }
 
   // Every way to ask for a new thread (the compose buttons, Mod+N, the
@@ -8581,17 +8613,18 @@ function LaunchedShell(
       void openDraftInProject(projectId, { takeIn });
       return;
     }
-    closeWorkspaceReaders();
-    setDraftStartFrom(undefined);
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode, undefined, "keep", takeIn);
-    setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
-    void controller.openDraftThread(
-      mode,
-      undefined,
-      mode === "chat" ? { unfiled: true } : undefined,
-    );
+    void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
+      closeWorkspaceReaders();
+      setDraftStartFrom(undefined);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      void controller.openDraftThread(
+        mode,
+        undefined,
+        mode === "chat" ? { unfiled: true } : undefined,
+      );
+    });
   }
 
   /**
@@ -8616,13 +8649,14 @@ function LaunchedShell(
     attachments?: ReadonlyArray<File>,
   ): Promise<boolean | void> | void {
     if (prompt === undefined || prompt.trim() === "") {
-      closeWorkspaceReaders();
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
-      resetNewTaskDraft("chat", paneId);
-      setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
-      void controller.openDraftThread("chat");
-      return;
+      const done = afterDraftKept(resetNewTaskDraft("chat", paneId), () => {
+        closeWorkspaceReaders();
+        setDraftError(undefined);
+        setDraftPendingMessage(undefined);
+        setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+        void controller.openDraftThread("chat");
+      });
+      return typeof done === "boolean" ? undefined : done;
     }
     return handleDraftCreateThread(
       "chat",
@@ -8980,10 +9014,12 @@ function LaunchedShell(
           );
     if (target.kind === "project" && project === undefined) return;
     const mode: OctantMode = project?.type ?? "chat";
+    const outcome = resetNewTaskDraft(mode);
+    const kept = "then" in outcome ? await outcome : outcome;
+    if (kept.status === "unavailable" || kept.status === "failed") return;
     closeWorkspaceReaders();
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
     const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
     setPendingDraftPrompt(seed);
     setTodoStart({
@@ -9740,7 +9776,7 @@ function LaunchedShell(
         // Clear the pane that submitted this create. Welcome panes cannot
         // become active, and another Chat pane can be current by the time
         // create finishes, so the caller passes the submitting pane.
-        resetNewTaskDraft("chat", paneToReset, "sent");
+        void resetNewTaskDraft("chat", paneToReset, "sent");
         let thread = result.thread;
         if (
           draftSelection !== undefined &&

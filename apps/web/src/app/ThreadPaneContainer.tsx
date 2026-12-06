@@ -1,4 +1,5 @@
 import { VideoClientContext } from "../video/ThreadVideoClips";
+import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import type { HostId } from "@octant/contracts/host";
@@ -634,13 +635,14 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const startThreadFromSelection = (request: SelectionThreadRequest) => {
     const project = allProjects.find((candidate) => candidate.id === request.projectId);
     if (project === undefined || project.lifecycle !== "active") return;
-    closeWorkspaceReaders();
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    resetNewTaskDraft(request.mode);
-    setPendingDraftPrompt(request.prompt);
-    setDraftProjectSelection((current) => ({ ...current, [request.mode]: request.projectId }));
-    void openDraftThread(request.mode, request.projectId);
+    void afterDraftKept(resetNewTaskDraft(request.mode), () => {
+      closeWorkspaceReaders();
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setPendingDraftPrompt(request.prompt);
+      setDraftProjectSelection((current) => ({ ...current, [request.mode]: request.projectId }));
+      void openDraftThread(request.mode, request.projectId);
+    });
   };
   return (
     <VideoClientContext.Provider value={videoGenerationClient}>
@@ -791,16 +793,17 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         }
                       : {})}
                     onStartPlanTask={(request) => {
-                      closeWorkspaceReaders();
-                      setDraftError(undefined);
-                      setDraftPendingMessage(undefined);
-                      resetNewTaskDraft(request.mode);
-                      setPendingDraftPrompt(request.prompt);
-                      setDraftProjectSelection((current) => ({
-                        ...current,
-                        [request.mode]: request.projectId,
-                      }));
-                      void openDraftThread(request.mode, request.projectId);
+                      void afterDraftKept(resetNewTaskDraft(request.mode), () => {
+                        closeWorkspaceReaders();
+                        setDraftError(undefined);
+                        setDraftPendingMessage(undefined);
+                        setPendingDraftPrompt(request.prompt);
+                        setDraftProjectSelection((current) => ({
+                          ...current,
+                          [request.mode]: request.projectId,
+                        }));
+                        void openDraftThread(request.mode, request.projectId);
+                      });
                     }}
                     {...(pendingDraftPrompt === undefined
                       ? {}
