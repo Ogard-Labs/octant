@@ -518,4 +518,42 @@ describe("a brand design's export", () => {
     expect(page).toContain('font-family:"Small Face"');
     expect(page).not.toContain('font-family:"Heavy C"');
   });
+
+  it("renders workspace theme tokens, semantic aliases, 8px gutter, device-width viewport, and live theme bridge on inline visual running documents", () => {
+    const inlineVisual = {
+      blockId: "inline-visual",
+      kind: "design",
+      title: "Interface Audit",
+      size: "document",
+      theme: "workspace",
+      runsScript: true,
+      styles: ".panel { background: var(--card); color: var(--foreground); }",
+      frames: [
+        {
+          frameId: "page",
+          title: "Interface Audit",
+          customSize: { width: 728, height: 640 },
+          html: '<div class="panel"><button onclick="toggle()">Compare</button></div><script>function toggle(){}</script>',
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const page = renderCanvasDesignPage(inlineVisual, "page", [], undefined, [], {
+      scheme: "dark",
+      tokens: [
+        ["--oct-bg", "#141416"],
+        ["--oct-fg", "#f2f2f5"],
+        ["--oct-surface", "#1c1c20"],
+      ],
+    });
+    expect(page).toContain('content="width=device-width"');
+    expect(page).toContain("color-scheme: dark;");
+    expect(page).toContain("--oct-bg: #141416;");
+    expect(page).toContain("--background: var(--oct-bg);");
+    expect(page).toContain("--card: var(--oct-surface);");
+    expect(page).toContain("background: transparent;");
+    expect(page).toContain("padding: 8px;");
+    expect(page).toContain('event.data.type !== "theme"');
+    expect(page).toContain("paddingTop");
+    expect(page).toContain("MutationObserver");
+  });
 });

@@ -1331,10 +1331,10 @@ function validateDesign(
   mode: CanvasDefinition["provenance"]["mode"],
 ): void {
   const runsScript = block.runsScript === true;
-  if (runsScript && block.theme === "workspace") {
+  if (runsScript && block.theme === "workspace" && block.size !== "document") {
     reject(
       "design-run-refused",
-      `Canvas design ${block.blockId} runs script and is drawn as its own page; leave out theme "workspace" and style it in the design.`,
+      `Canvas design ${block.blockId} runs script at a device size; leave out theme "workspace" and style it in the design.`,
     );
   }
   validateDesignBrand(block);

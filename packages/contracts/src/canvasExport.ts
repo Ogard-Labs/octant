@@ -22,7 +22,7 @@ export {
 } from "./canvasExportContribution";
 import { personDecides } from "./hostAnswer";
 import { Schema } from "effect";
-import { CanvasId, CanvasVersionId } from "./canvas";
+import { CanvasFrameTheme, CanvasId, CanvasVersionId } from "./canvas";
 import { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
 import { CANVAS_SHARE_MAX_IMAGES, CanvasShareImage } from "./canvasShare";
 import { UtcTimestamp } from "./events";
@@ -600,20 +600,8 @@ export type CanvasExportApprovalCard = typeof CanvasExportApprovalCard.Type;
  * value cannot end its declaration. The host writes only the tokens a frame
  * receives and checks each value again.
  */
-export const CanvasExportFrameTheme = Schema.Struct({
-  scheme: Schema.Literals(["light", "dark"]),
-  tokens: Schema.Array(
-    Schema.Tuple([
-      Schema.String.check(Schema.isPattern(/^--oct-[a-z0-9-]{1,40}$/)),
-      Schema.String.check(
-        Schema.isMinLength(1),
-        Schema.isMaxLength(512),
-        Schema.isPattern(/^[^<>{};\\]*$/),
-      ),
-    ]),
-  ).check(Schema.isMaxLength(96)),
-});
-export type CanvasExportFrameTheme = typeof CanvasExportFrameTheme.Type;
+export const CanvasExportFrameTheme = CanvasFrameTheme;
+export type CanvasExportFrameTheme = CanvasFrameTheme;
 
 export const CanvasExportPrepareRequest = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,

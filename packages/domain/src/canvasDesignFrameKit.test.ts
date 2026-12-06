@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DESIGN_FRAME_THEME_TOKENS,
+  defaultWorkspaceFrameTheme,
   designBrandDeclarations,
+  renderWorkspaceThemeStyleTags,
   withDrawnDesignAssetAddresses,
 } from "./canvasDesignFrameKit";
 
@@ -153,5 +155,42 @@ describe("drawn design asset references", () => {
         "html",
       ),
     ).toEqual(["after-string"]);
+  });
+});
+
+describe("workspace frame theme style tags", () => {
+  it("provides every frame theme token for both dark and light defaults", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const theme = defaultWorkspaceFrameTheme(scheme);
+      expect(theme.scheme).toBe(scheme);
+      const names = new Set(theme.tokens.map(([name]) => name));
+      for (const token of DESIGN_FRAME_THEME_TOKENS) {
+        expect(names.has(token), `${scheme} missing ${token}`).toBe(true);
+      }
+    }
+  });
+
+  it("emits semantic visual aliases, transparent document root, optional 8px gutter, and strips unsafe values", () => {
+    const css = renderWorkspaceThemeStyleTags(
+      {
+        scheme: "dark",
+        tokens: [
+          ...defaultWorkspaceFrameTheme("dark").tokens,
+          ["--oct-bg", "red; } body { display: none"],
+          ["--not-a-kit-token", "#123456"],
+        ],
+      },
+      { transparentRoot: true, inlineVisualGutter: true },
+    );
+    expect(css).toContain("color-scheme: dark;");
+    expect(css).toContain("--background: var(--oct-bg);");
+    expect(css).toContain("--foreground: var(--oct-fg);");
+    expect(css).toContain("--card: var(--oct-surface);");
+    expect(css).toContain("--primary: var(--oct-accent);");
+    expect(css).toContain("--chart-1: var(--oct-series-1);");
+    expect(css).toContain("background: transparent;");
+    expect(css).toContain("padding: 8px;");
+    expect(css).not.toContain("red; }");
+    expect(css).not.toContain("--not-a-kit-token");
   });
 });
