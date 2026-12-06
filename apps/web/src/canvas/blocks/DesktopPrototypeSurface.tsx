@@ -194,6 +194,7 @@ export function DesktopPrototypeSurface({
   className,
   style,
   title,
+  captureWheel = true,
   attach,
   onBridge,
   onGone,
@@ -206,6 +207,8 @@ export function DesktopPrototypeSurface({
   readonly className: string;
   readonly style: CSSProperties;
   readonly title: string;
+  /** Forward wheel input into the prototype instead of letting the surrounding thread scroll. */
+  readonly captureWheel?: boolean;
   readonly attach: (node: HTMLElement | null) => void;
   readonly onBridge: (payload: unknown) => void;
   readonly onGone: () => void;
@@ -318,8 +321,10 @@ export function DesktopPrototypeSurface({
     };
 
   // A wheel over the prototype scrolls the prototype, not the Canvas around it,
-  // which needs a listener React does not make passive.
+  // which needs a listener React does not make passive. Auto-sized inline
+  // document visuals disable capture so the thread keeps the wheel.
   useEffect(() => {
+    if (!captureWheel) return;
     const canvas = canvasRef.current;
     if (canvas === null) return;
     const onWheel = (event: WheelEvent) => {

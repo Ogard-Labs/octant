@@ -725,14 +725,25 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
   });
 }
 
-/** BGRA, as Chromium paints, to the RGBA a canvas takes. */
+/** BGRA (premultiplied, as Chromium paints offscreen) to straight RGBA for a canvas. */
 function rgbaFrom(bitmap: Buffer): Uint8Array {
   const pixels = new Uint8Array(bitmap.length);
   for (let index = 0; index + 3 < bitmap.length; index += 4) {
-    pixels[index] = bitmap[index + 2] ?? 0;
-    pixels[index + 1] = bitmap[index + 1] ?? 0;
-    pixels[index + 2] = bitmap[index] ?? 0;
-    pixels[index + 3] = bitmap[index + 3] ?? 0;
+    const a = bitmap[index + 3] ?? 0;
+    const b = bitmap[index] ?? 0;
+    const g = bitmap[index + 1] ?? 0;
+    const r = bitmap[index + 2] ?? 0;
+    if (a === 255 || a === 0) {
+      pixels[index] = r;
+      pixels[index + 1] = g;
+      pixels[index + 2] = b;
+      pixels[index + 3] = a;
+    } else {
+      pixels[index] = Math.min(255, Math.round((r * 255) / a));
+      pixels[index + 1] = Math.min(255, Math.round((g * 255) / a));
+      pixels[index + 2] = Math.min(255, Math.round((b * 255) / a));
+      pixels[index + 3] = a;
+    }
   }
   return pixels;
 }
@@ -890,6 +901,8 @@ export async function runCanvasPrototypeHost(): Promise<void> {
         createPage: ({ width, height, scaleFactor }) => {
           const window = new BrowserWindow({
             show: false,
+            transparent: true,
+            backgroundColor: "#00000000",
             width,
             height,
             useContentSize: true,

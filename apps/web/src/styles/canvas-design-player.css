@@ -8,6 +8,25 @@
   color: var(--oct-fg);
 }
 
+.canvas-design--visual {
+  gap: var(--oct-space-1);
+}
+
+/* Host-owned running status and Stop button for chromeless inline HTML visuals:
+   always visible and strictly outside the sandboxed frame or prototype canvas. */
+
+.canvas-design__visual-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 8px;
+}
+
+.canvas-design--visual .canvas-design__notice,
+.canvas-design--visual .canvas-design__errors {
+  padding-inline: 8px;
+}
+
 .canvas-design__header {
   display: flex;
   align-items: center;

@@ -3,6 +3,7 @@ import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH,
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
+  type CanvasFrameTheme,
   type CanvasId,
 } from "@octant/contracts/canvas";
 import {
@@ -63,7 +64,11 @@ export const RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND = 250;
  * thread waits for Run.
  */
 export interface DesignRunRuntime {
-  readonly start: (blockId: string, frameId?: string) => Promise<CanvasDesignRunStart>;
+  readonly start: (
+    blockId: string,
+    frameId?: string,
+    frameTheme?: CanvasFrameTheme,
+  ) => Promise<CanvasDesignRunStart>;
   readonly contained: boolean;
   readonly drawnIn: DesignDrawnIn;
   readonly runsOnOpen: boolean;
@@ -113,12 +118,13 @@ export function designRunRuntimeFor(
   if (client?.runDesign === undefined) return undefined;
   const drawnIn = designDrawnInHere();
   return {
-    start: async (blockId, frameId) => {
+    start: async (blockId, frameId, frameTheme) => {
       const started = await client.runDesign?.({
         canvasId: input.canvasId,
         versionId: input.versionId,
         blockId,
         ...(frameId === undefined ? {} : { frameId }),
+        ...(frameTheme === undefined ? {} : { frameTheme }),
       });
       return started ?? { kind: "refused", reason: "This computer does not run prototypes." };
     },

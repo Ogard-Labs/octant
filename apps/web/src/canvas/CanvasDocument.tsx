@@ -142,6 +142,12 @@ export function CanvasDocument({
     (block): block is CanvasActionBlock => block.kind === "action",
   );
   const content = definition.blocks.filter((block) => block.kind !== "action");
+  const isInlineVisual =
+    placement === "thread" &&
+    definition.blocks.length === 1 &&
+    definition.blocks[0]?.kind === "design" &&
+    definition.blocks[0].size === "document" &&
+    String(definition.blocks[0].blockId) === "inline-visual";
   const designSystemStyle = canvasDesignSystemStyle(definition.designSystem);
   // What comments add to a block: its marker in the margin and the marks
   // people drew on it.
@@ -180,6 +186,7 @@ export function CanvasDocument({
         {...(agentEditing === undefined ? {} : { agentEditing })}
         {...(inlineStudio ? { inlineStudio: true } : {})}
         {...(compactStudio ? { compactStudio: true } : {})}
+        {...(isInlineVisual ? { inlineVisual: true } : {})}
         {...(previewStress === undefined ? {} : { previewStress })}
         {...(onAttachElement === undefined ? {} : { onAttachElement })}
         {...(onQuickExport === undefined ? {} : { onQuickExport })}
