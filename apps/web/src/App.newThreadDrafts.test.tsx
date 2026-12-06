@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ChatClientFailure } from "@octant/client-runtime/chat-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import { decodeProjectId, type ProjectBootstrap } from "@octant/contracts/projects";
 import type { ShellBootstrap } from "@octant/contracts/shell";
@@ -348,6 +349,54 @@ describe("New thread's drafts", () => {
     expect(disk.saved.size).toBe(0);
   });
 
+  it("keeps the draft when Chat refuses to create its thread, so it can be sent again", async () => {
+    const user = userEvent.setup();
+    const base = chats();
+    const chatApi = {
+      ...base,
+      execute: vi.fn<typeof base.execute>(async (command) => {
+        if (command.kind === "create-chat-thread") {
+          throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
+        }
+        return base.execute(command);
+      }),
+    };
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New chat");
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Plan the offsite");
+    await waitFor(() => expect(disk.recovered.size).toBe(1));
+
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        chatApi.execute.mock.calls.some(([command]) => command.kind === "create-chat-thread"),
+      ).toBe(true),
+    );
+
+    // No thread was made, so the words, their row and their record all stay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Plan the offsite");
+    expect(
+      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+        name: "Draft: Plan the offsite",
+      }),
+    ).toBeVisible();
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual([
+      "Plan the offsite",
+    ]);
+  });
+
   it("keeps every key typed straight after Save draft, in order, in the next draft", async () => {
     const user = userEvent.setup();
     render(
@@ -678,6 +727,57 @@ describe("New thread's drafts", () => {
         name: "First message",
       }),
     ).toHaveValue("Hello");
+  });
+
+  it("keeps the window's draft when a Chat welcome sends its own words", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New chat");
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Plan the offsite",
+    );
+    await waitFor(() =>
+      expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain(
+        "Plan the offsite",
+      ),
+    );
+    // Closing the draft's pane keeps the draft; the window shows Chat's welcome.
+    await user.keyboard("{Escape}");
+    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Hello");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        vi
+          .mocked(chatApi.execute)
+          .mock.calls.some(
+            ([command]) => command.kind === "create-chat-thread" && command.title === "Hello",
+          ),
+      ).toBe(true),
+    );
+
+    // The welcome sent "Hello"; the draft was never sent, so it stays a draft.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(
+      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+        name: "Draft: Plan the offsite",
+      }),
+    ).toBeVisible();
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain(
+      "Plan the offsite",
+    );
   });
 
   it.each([

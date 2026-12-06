@@ -1298,7 +1298,8 @@ function LaunchedShell(
   /**
    * Start the mode's New thread draft over. A draft that holds words is kept
    * among the sidebar's Drafts first, since a draft stays until it is sent or
-   * discarded (maintainer decision, 2026-12-05); `sent` and `discarded` drop it.
+   * discarded (maintainer decision, 2026-12-05); `discarded` drops it, and
+   * `sent` does when `paneId` is the New thread pane that sent it.
    * `takeIn` is a kept draft for the composer that starts over to take in.
    */
   function resetNewTaskDraft(
@@ -1313,6 +1314,14 @@ function LaunchedShell(
     // says nothing about it: discarding the draft from its Drafts row while a
     // welcome was active emptied that welcome.
     if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
+    // Only New thread's own composer sends the window's draft. A welcome sends
+    // its own words: clearing the draft then deleted one written in a New
+    // thread pane closed before, with its record.
+    const sentDraft =
+      paneId !== undefined &&
+      controller.workspace !== undefined &&
+      findWorkspacePane(controller.workspace.layouts[mode], paneId)?.surface.kind ===
+        "draft-thread";
     const scope = newThreadDraftScope(mode);
     const clear = () => {
       discardNewThreadDraft(newTaskDrafts, mode);
@@ -1330,7 +1339,7 @@ function LaunchedShell(
         projectId: draftProjectSelectionRef.current[mode] ?? null,
         clear,
       });
-    } else {
+    } else if (outcome === "discarded" || sentDraft) {
       clear();
     }
     if (mode === "code") {
@@ -9690,7 +9699,7 @@ function LaunchedShell(
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
-  ): Promise<boolean | void> {
+  ): Promise<boolean> {
     const typedClaim = typedSendClaim(prompt);
     const sentFromTodo = todoStartOfSentDraft(mode);
     const paneToReset =
@@ -9708,7 +9717,7 @@ function LaunchedShell(
         const draftSelection = preferredChatSelection;
         if (draftSelection === undefined && chatProviderGroups.length > 0) {
           setDraftError("No visible Chat model is available. Re-enable a model in Settings first.");
-          return;
+          return false;
         }
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
         const chatDraftProjectId =
@@ -9725,7 +9734,7 @@ function LaunchedShell(
         });
         if (result?.kind !== "thread-created") {
           setDraftError(chatController.errorMessage ?? "The chat thread could not be created.");
-          return;
+          return false;
         }
         await linkStartedTodo(sentFromTodo, "chat", String(result.thread.id));
         // Clear the pane that submitted this create. Welcome panes cannot
@@ -9861,7 +9870,7 @@ function LaunchedShell(
         });
         if (resolution.kind === "unresolved-selection") {
           setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
-          return;
+          return false;
         }
         const project = resolution.project;
         // Two different problems wore one sentence. "No active Code Project"
@@ -9869,7 +9878,7 @@ function LaunchedShell(
         // real answer was that Code had not finished loading on this host.
         if (project?.type !== "code") {
           setDraftError("Choose a Code Project before starting a thread.");
-          return;
+          return false;
         }
         if (codeController.bootstrap === undefined) {
           setDraftError(
@@ -9880,7 +9889,7 @@ function LaunchedShell(
                 : { errorMessage: codeController.errorMessage }),
             }),
           );
-          return;
+          return false;
         }
         // A send can outrun the Project the user just chose. Wait for that
         // binding before asking for a checkout, so the request carries the
@@ -9889,7 +9898,7 @@ function LaunchedShell(
           await draftProjectBinding.current;
         } catch {
           setDraftError("That Project could not be selected. Choose it again before starting.");
-          return;
+          return false;
         }
 
         const prepared = await codeController.execute({
@@ -9901,11 +9910,11 @@ function LaunchedShell(
             codeController.lastExecuteError.current?.message ??
               checkoutNotPreparedMessage(project.name),
           );
-          return;
+          return false;
         }
         if (prepared.checkout.head.kind !== "branch") {
           setDraftError("Create or select a branch before starting a Code thread.");
-          return;
+          return false;
         }
         const codeDraftSelection = resolveDraftProviderSelection(
           codeProviderGroups,
@@ -9918,13 +9927,13 @@ function LaunchedShell(
           setDraftError(
             "No provider is available. Configure a provider before starting a Code thread.",
           );
-          return;
+          return false;
         }
         // The composer reads the outcome from the prompt and always sends one;
         // a thread never starts without a delivery target to be Done against.
         if (deliveryOutcome === undefined) {
           setDraftError("Confirm a delivery outcome before starting a Code thread.");
-          return;
+          return false;
         }
         const timestamp = new Date().toISOString();
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
@@ -9966,7 +9975,7 @@ function LaunchedShell(
         });
         if (created?.kind !== "thread-created") {
           setDraftError("The Code thread could not be created.");
-          return;
+          return false;
         }
         await linkStartedTodo(sentFromTodo, "code", String(created.thread.id));
         firstPromptAnnouncedFor = created.thread.id;

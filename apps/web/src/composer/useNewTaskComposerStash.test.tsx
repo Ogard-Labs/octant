@@ -23,6 +23,8 @@ const saved = vi.hoisted(() => ({
   draft: undefined as unknown,
   recovery: undefined as unknown,
   revised: undefined as unknown,
+  // The first write of a New thread draft's record, answered when a test says so.
+  tracking: [] as Array<{ readonly draft: unknown; readonly answer: (record: unknown) => void }>,
 }));
 const storeLoads = vi.hoisted(() => ({ count: 0 }));
 vi.mock("./newThreadDrafts", async (importOriginal) => {
@@ -51,6 +53,10 @@ vi.mock("./composerStashStore", () => ({
       saved.revised = draft;
       return undefined;
     },
+    track: (_location: unknown, draft: unknown) =>
+      new Promise((answer) => {
+        saved.tracking.push({ draft, answer });
+      }),
   }),
 }));
 
@@ -62,6 +68,7 @@ afterEach(() => {
   forgetTypedComposerText();
   saved.recovery = undefined;
   saved.revised = undefined;
+  saved.tracking.length = 0;
 });
 
 describe("a new-task composer's stash", () => {
@@ -181,6 +188,59 @@ describe("New thread's draft after its composer mounts again", () => {
     await waitFor(() =>
       expect(saved.revised).toMatchObject({ text: `${draft.text}, then ship it` }),
     );
+  });
+});
+
+describe("New thread's draft from its first words", () => {
+  it("keeps the words typed while its record is first written", async () => {
+    const location: ComposerStashLocation = {
+      host: "local",
+      mode: "chat",
+      projectId: null,
+      composerId: "chat:new-thread",
+      threadId: null,
+      windowId: "window-1",
+    };
+    const typed = (text: string): ComposerStashDraft => ({
+      text,
+      caret: text.length,
+      files: [],
+      context: [],
+    });
+    const { result, rerender } = renderHook(
+      ({ current }: { readonly current: ComposerStashDraft }) =>
+        useComposerStash({
+          target: {
+            location,
+            attachmentLimit: 0,
+            attachmentByteLimit: 0,
+            readsImages: false,
+            context: [],
+          },
+          draft: current,
+          newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+          prepare: () => ({ kind: "ready", apply: () => undefined }),
+        }),
+      { initialProps: { current: typed("") } },
+    );
+    await waitFor(() => expect(result.current.busy).toBe(false));
+
+    rerender({ current: typed("P") });
+    await waitFor(() => expect(saved.tracking).toHaveLength(1));
+    // The next key lands before the host has written the first one's record.
+    rerender({ current: typed("Pl") });
+    await act(async () => {
+      saved.tracking[0]?.answer({
+        location,
+        revision: "1",
+        updatedAt: 1,
+        beforeText: "",
+        draft: typed("P"),
+      } satisfies ComposerDraftRecovery);
+    });
+
+    await waitFor(() => expect(saved.revised).toMatchObject({ text: "Pl" }));
+    expect(saved.tracking).toHaveLength(1);
   });
 });
 

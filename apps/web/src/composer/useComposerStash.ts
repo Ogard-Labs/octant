@@ -231,18 +231,6 @@ export function useComposerStash(
   const followsFromFirstWord = binding.newThreadDraft !== undefined;
   useEffect(() => {
     if (store === undefined || busy || !recoveryApplied.current) return;
-    if (recovery.current === undefined) {
-      if (!followsFromFirstWord || !hasComposerStashContent(binding.draft)) return;
-      write.current = write.current
-        .then(async () => {
-          if (recovery.current !== undefined || moving.current) return;
-          const { draft, target } = latest.current;
-          if (!hasComposerStashContent(draft)) return;
-          recovery.current = await store.track(target.location, draft);
-        })
-        .catch(() => report("This draft could not be kept on this client."));
-      return;
-    }
     const followEdits = async () => {
       const previous = recovery.current;
       if (previous === undefined || moving.current) return;
@@ -270,6 +258,21 @@ export function useComposerStash(
       );
       if (updated !== undefined) recovery.current = updated;
     };
+    if (recovery.current === undefined) {
+      if (!followsFromFirstWord || !hasComposerStashContent(binding.draft)) return;
+      write.current = write.current
+        .then(async () => {
+          if (moving.current) return;
+          // A key typed while the first write was out queued this one; it
+          // carries the newer words into the record that write made.
+          if (recovery.current !== undefined) return followEdits();
+          const { draft, target } = latest.current;
+          if (!hasComposerStashContent(draft)) return;
+          recovery.current = await store.track(target.location, draft);
+        })
+        .catch(() => report("This draft could not be kept on this client."));
+      return;
+    }
     write.current = write.current.then(followEdits).catch(() => {
       report("Changes to the restored draft could not be saved on this client.");
     });
