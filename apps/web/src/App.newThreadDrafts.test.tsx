@@ -254,6 +254,19 @@ function composeButton(name: string): HTMLElement {
   return button;
 }
 
+/**
+ * Presses the sidebar's compose button and waits for what the press loads. The
+ * press starts the draft composer's dynamic imports, which took 330-400ms here
+ * even warm. The first test to open a draft then looked for the composer while
+ * they were still loading, and on a cold transform cache or under load it
+ * failed: "Unable to find role="textbox" and name "First message"", once in
+ * thirteen runs with OCTANT_TEST_ASYNC_STRESS=1.
+ */
+async function pressCompose(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await waitFor(() => composeButton(name)));
+  await act(() => vi.dynamicImportSettled());
+}
+
 function draftsSection(): HTMLElement | null {
   return screen.queryByRole("region", { name: "Drafts" });
 }
@@ -285,7 +298,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New chat")));
+    await pressCompose(user, "New chat");
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Plan the offsite",
@@ -347,7 +360,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New thread")));
+    await pressCompose(user, "New thread");
     const list = await screen.findByRole("dialog", { name: "Start a thread in" });
     await user.click(within(list).getByRole("option", { name: /Octant/ }));
     const composer = await screen.findByRole("textbox", { name: "First message" });
@@ -386,7 +399,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New thread")));
+    await pressCompose(user, "New thread");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
         name: /Octant/,
@@ -436,7 +449,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New thread")));
+    await pressCompose(user, "New thread");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
         name: /Octant/,
@@ -480,7 +493,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New thread")));
+    await pressCompose(user, "New thread");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
         name: /Octant/,
@@ -519,7 +532,7 @@ describe("New thread's drafts", () => {
     );
     await act(() => vi.dynamicImportSettled());
     // An earlier draft was started in Planning from the list.
-    await user.click(await waitFor(() => composeButton("New chat")));
+    await pressCompose(user, "New chat");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
         name: /Planning/,
@@ -569,7 +582,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New chat")));
+    await pressCompose(user, "New chat");
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Plan the offsite",
@@ -623,7 +636,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New thread")));
+    await pressCompose(user, "New thread");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
         name: new RegExp(projectName),
@@ -675,7 +688,7 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await user.click(await waitFor(() => composeButton("New thread")));
+    await pressCompose(user, "New thread");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
         name: /Octant/,
