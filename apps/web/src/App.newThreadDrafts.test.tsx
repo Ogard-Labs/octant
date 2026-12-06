@@ -409,6 +409,13 @@ describe("New thread's drafts", () => {
     await user.type(composer, "Fix the parser");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(composer).toHaveValue(""));
+    // The composer empties before the keep is done. Typed into at once, what
+    // the keep's finish redrew landed between two letters and left the caret
+    // before the first: "idy the READMET", on every run with
+    // OCTANT_TEST_ASYNC_STRESS=1 and once in the whole suite. Listed, it is done.
+    await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
+      name: "Draft: Fix the parser, in Octant",
+    });
     await user.type(composer, "Tidy the README");
     // The open draft is followed on this client before another is opened.
     await waitFor(() =>
