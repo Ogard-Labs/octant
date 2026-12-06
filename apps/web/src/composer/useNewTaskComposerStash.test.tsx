@@ -23,6 +23,7 @@ const saved = vi.hoisted(() => ({
   draft: undefined as unknown,
   recovery: undefined as unknown,
   revised: undefined as unknown,
+  revision: 1,
   // The first write of a New thread draft's record, answered when a test says so.
   tracking: [] as Array<{ readonly draft: unknown; readonly answer: (record: unknown) => void }>,
 }));
@@ -49,9 +50,21 @@ vi.mock("./composerStashStore", () => ({
       draft,
       revision: "2",
     }),
-    revise: async (_previous: unknown, draft: unknown) => {
+    revise: async (
+      previous: ComposerDraftRecovery,
+      draft: ComposerStashDraft,
+      beforeText: string,
+      location = previous.location,
+    ) => {
       saved.revised = draft;
-      return undefined;
+      saved.revision += 1;
+      return {
+        ...previous,
+        location,
+        revision: String(saved.revision),
+        beforeText,
+        draft,
+      } satisfies ComposerDraftRecovery;
     },
     track: (_location: unknown, draft: unknown) =>
       new Promise((answer) => {
@@ -68,6 +81,7 @@ afterEach(() => {
   forgetTypedComposerText();
   saved.recovery = undefined;
   saved.revised = undefined;
+  saved.revision = 1;
   saved.tracking.length = 0;
 });
 
@@ -241,6 +255,110 @@ describe("New thread's draft from its first words", () => {
 
     await waitFor(() => expect(saved.revised).toMatchObject({ text: "Pl" }));
     expect(saved.tracking).toHaveLength(1);
+  });
+
+  it("clears the record when the draft is emptied while its first write is in flight", async () => {
+    const location: ComposerStashLocation = {
+      host: "local",
+      mode: "chat",
+      projectId: null,
+      composerId: "chat:new-thread",
+      threadId: null,
+      windowId: "window-1",
+    };
+    const typed = (text: string): ComposerStashDraft => ({
+      text,
+      caret: text.length,
+      files: [],
+      context: [],
+    });
+    const { result, rerender } = renderHook(
+      ({ current }: { readonly current: ComposerStashDraft }) =>
+        useComposerStash({
+          target: {
+            location,
+            attachmentLimit: 0,
+            attachmentByteLimit: 0,
+            readsImages: false,
+            context: [],
+          },
+          draft: current,
+          newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+          prepare: () => ({ kind: "ready", apply: () => undefined }),
+        }),
+      { initialProps: { current: typed("") } },
+    );
+    await waitFor(() => expect(result.current.busy).toBe(false));
+
+    rerender({ current: typed("P") });
+    await waitFor(() => expect(saved.tracking).toHaveLength(1));
+    // Backspace empties the composer before the first write settles.
+    rerender({ current: typed("") });
+    await act(async () => {
+      saved.tracking[0]?.answer({
+        location,
+        revision: "1",
+        updatedAt: 1,
+        beforeText: "",
+        draft: typed("P"),
+      } satisfies ComposerDraftRecovery);
+    });
+
+    await waitFor(() => expect(saved.revised).toMatchObject({ text: "" }));
+  });
+
+  it("keeps a single paste made after the open draft was cleared", async () => {
+    const location: ComposerStashLocation = {
+      host: "local",
+      mode: "chat",
+      projectId: null,
+      composerId: "chat:new-thread",
+      threadId: null,
+      windowId: "window-1",
+    };
+    const typed = (text: string): ComposerStashDraft => ({
+      text,
+      caret: text.length,
+      files: [],
+      context: [],
+    });
+    const { result, rerender } = renderHook(
+      ({ current }: { readonly current: ComposerStashDraft }) =>
+        useComposerStash({
+          target: {
+            location,
+            attachmentLimit: 0,
+            attachmentByteLimit: 0,
+            readsImages: false,
+            context: [],
+          },
+          draft: current,
+          newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+          prepare: () => ({ kind: "ready", apply: () => undefined }),
+        }),
+      { initialProps: { current: typed("") } },
+    );
+    await waitFor(() => expect(result.current.busy).toBe(false));
+
+    rerender({ current: typed("P") });
+    await waitFor(() => expect(saved.tracking).toHaveLength(1));
+    await act(async () => {
+      saved.tracking[0]?.answer({
+        location,
+        revision: "1",
+        updatedAt: 1,
+        beforeText: "",
+        draft: typed("P"),
+      } satisfies ComposerDraftRecovery);
+    });
+
+    // Clearing leaves the record empty with the cleared text in beforeText.
+    rerender({ current: typed("") });
+    await waitFor(() => expect(saved.revised).toMatchObject({ text: "" }));
+
+    // A single paste after clearing must still be kept on this client.
+    rerender({ current: typed("Fix the login bug") });
+    await waitFor(() => expect(saved.revised).toMatchObject({ text: "Fix the login bug" }));
   });
 });
 

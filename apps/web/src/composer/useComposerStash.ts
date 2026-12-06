@@ -235,11 +235,11 @@ export function useComposerStash(
       const previous = recovery.current;
       if (previous === undefined || moving.current) return;
       const { draft, target } = latest.current;
-      // A New thread draft saved a moment ago left an empty record behind;
-      // the next words typed are the next draft, followed the same way.
+      // A New thread draft cleared or saved leaves an empty record behind;
+      // the next words typed or pasted are the next draft, followed the same way.
       const tracked =
         hasComposerStashContent(previous.draft) ||
-        (followsFromFirstWord && previous.beforeText === "" && hasComposerStashContent(draft));
+        (followsFromFirstWord && hasComposerStashContent(draft));
       const compatible = canRecoverContext(previous, target);
       const location = compatible ? target.location : previous.location;
       const next = compatible ? draft : { ...draft, context: previous.draft.context };
@@ -269,6 +269,9 @@ export function useComposerStash(
           const { draft, target } = latest.current;
           if (!hasComposerStashContent(draft)) return;
           recovery.current = await store.track(target.location, draft);
+          // Reconcile edits — including emptying the draft — that landed while
+          // the first write was in flight and never queued a follow-up write.
+          return followEdits();
         })
         .catch(() => report("This draft could not be kept on this client."));
       return;
