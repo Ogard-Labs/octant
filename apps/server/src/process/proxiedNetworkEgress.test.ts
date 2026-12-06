@@ -294,8 +294,12 @@ describe("Linux egress forwarder loopback relay", () => {
           },
         );
         let stdout = "";
+        let stderr = "";
         child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-        child.on("close", () => done(stdout));
+        child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+        // A forwarder that cannot listen exits 125 before the client runs; its
+        // reason is the useful failure, not the empty output.
+        child.on("close", (code) => done(code === 125 ? stderr : stdout));
       });
 
     expect(await run(relayPort)).toBe("bridge saw ping");
@@ -309,11 +313,32 @@ describe("Linux egress forwarder loopback relay", () => {
   });
 });
 
+// The forwarder is handed port numbers and binds them itself, so a test can only
+// pick a port it saw free. A port the kernel assigned for port 0 comes from the
+// ephemeral range, where on Linux a parallel test's listener or outgoing
+// connection took a just-freed port about a third of the time within 100 ms;
+// the forwarder then refused with EADDRINUSE before the command ran, and hosted
+// CI saw empty output. Picking below every platform's default ephemeral range
+// (Linux 32768, macOS and Windows 49152) leaves the kernel nothing to hand out
+// there. The set keeps one test's ports distinct.
+const pickedPorts = new Set<number>();
+
 async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
-  const address = server.address();
-  const port = typeof address === "object" && address !== null ? address.port : 0;
-  await new Promise<void>((done) => server.close(() => done()));
-  return port;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    if (pickedPorts.has(port) || !(await canListen(port))) continue;
+    pickedPorts.add(port);
+    return port;
+  }
+  throw new Error("No free loopback port below the ephemeral range.");
+}
+
+function canListen(port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const server = createServer();
+    server.once("error", () => done(false));
+    server.listen({ host: "127.0.0.1", port, exclusive: true }, () =>
+      server.close(() => done(true)),
+    );
+  });
 }
