@@ -10,7 +10,7 @@ import type {
   GithubRecentRepositoryCommand,
   GithubRepositoryRow,
 } from "@octant/contracts";
-import { decodeGithubCatalogueReadResponse } from "@octant/contracts";
+import { decodeGithubCatalogueReadResponse, decodeUtcTimestamp } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
 import {
   cacheBackoffHolds,
@@ -637,12 +637,21 @@ export class GithubCatalogueService {
     };
     const host = row.host ?? profile?.host;
     const accountLogin = row.accountLogin ?? profile?.login;
+    let pushedAt: ReturnType<typeof decodeUtcTimestamp> | undefined;
+    if (row.pushedAt !== undefined) {
+      try {
+        pushedAt = decodeUtcTimestamp(row.pushedAt);
+      } catch {
+        pushedAt = undefined;
+      }
+    }
     return {
       nodeId: row.nodeId,
       owner: row.owner,
       name: row.name,
       visibility: row.visibility,
       ...(row.defaultBranch === undefined ? {} : { defaultBranch: row.defaultBranch }),
+      ...(pushedAt === undefined ? {} : { pushedAt }),
       viewerPermission: row.viewerPermission,
       capabilities:
         snapshot === undefined

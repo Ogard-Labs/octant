@@ -18,7 +18,10 @@ export type HomeBoardRowGlyph =
   | "computer"
   | "automation"
   | "handover"
-  | "check-failed";
+  | "check-failed"
+  | "repository"
+  | "branch"
+  | "pin";
 
 /**
  * One row of a list tile, in one 48px slot: a glyph, the title over one line
@@ -178,6 +181,10 @@ export const HOME_READ_EMPTY_SENTENCES: { readonly [Read in HomeWidgetRead]: str
   automations: "No automations yet.",
   handovers: "No handovers waiting.",
   "failing-checks": "No failing checks on your pull requests.",
+  "your-repositories": "No repositories to clone.",
+  "branches-to-push": "No local branches have commits waiting to push.",
+  "routines-due-today": "No automations due today.",
+  "pinned-threads": "No pinned threads.",
 };
 
 /** A drawn row, and whether it has left its read while the tile held it in place. */

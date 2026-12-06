@@ -1492,6 +1492,7 @@ export function startOctantServer(
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
       externalContentIngestionStore,
+      gitObservationPort,
       options,
       persistence,
       projectRootPort,

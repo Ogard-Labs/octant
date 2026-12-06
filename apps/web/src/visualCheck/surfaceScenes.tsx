@@ -1,13 +1,18 @@
 import {
+  AutomationSummary,
+  decodeCodeBranchesToPushView,
   decodeCodeProjectPullRequestView,
   decodeFinishedReceiptId,
+  decodeHostAnswer,
   decodeProjectId,
   decodeThreadMessageQueueSnapshot,
   decodeTurnMetricsRecord,
   decodeUtcTimestamp,
+  type GithubRepositoryRow,
   type ThreadFinishedReceipt,
   type TurnDiagnosticsReport,
 } from "@octant/contracts";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { CodeRelativePath } from "@octant/contracts/code";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
@@ -605,6 +610,26 @@ function homeBoardSources(): HomeBoardSources {
       now,
       onStartFix: noop,
     },
+    repositories: {
+      availability: { status: "unavailable", sentence: "GitHub is off." },
+      client: undefined,
+      localRepositoryKeys: new Set(),
+      onClone: noop,
+    },
+    branchesToPush: {
+      availability: {
+        status: "unavailable",
+        sentence: "Branches with work to push are only checked on this computer.",
+      },
+      read: undefined,
+      onPush: noop,
+    },
+    pinnedThreads: {
+      threads: [],
+      projectNames: HOME_PROJECT_NAMES,
+      onOpenThread: noop,
+      onOpenList: noop,
+    },
     turns: { client: { diagnostics: homeTurnsRead } },
     activity: {
       read: homeActivityRead,
@@ -805,6 +830,189 @@ export function HomeGalleryBoard() {
   );
 }
 
+const MORE_WIDGET_PLACEMENTS: HomeBoardPlacements = [
+  { id: "your-repositories", size: "wide" },
+  { id: "branches-to-push", size: "wide" },
+  { id: "routines-due-today", size: "small" },
+  { id: "pinned-threads", size: "small" },
+];
+
+const HOME_REPOSITORIES: ReadonlyArray<GithubRepositoryRow> = [
+  {
+    nodeId: "R_octant_site",
+    owner: "octant",
+    name: "octant-site",
+    visibility: "public",
+    defaultBranch: "main",
+    viewerPermission: "admin",
+    capabilities: [],
+    pushedAt: decodeUtcTimestamp(beforeNow(25 * 60)),
+  },
+  {
+    nodeId: "R_octant_cli",
+    owner: "octant",
+    name: "octant-cli",
+    visibility: "private",
+    defaultBranch: "main",
+    viewerPermission: "admin",
+    capabilities: [],
+    pushedAt: decodeUtcTimestamp(beforeNow(4 * 3_600)),
+  },
+  {
+    nodeId: "R_acme_kit",
+    owner: "acme",
+    name: "design-kit",
+    visibility: "internal",
+    defaultBranch: "main",
+    viewerPermission: "write",
+    capabilities: [],
+    host: "ghe.acme.internal",
+    accountLogin: "ada",
+    pushedAt: decodeUtcTimestamp(beforeNow(18 * 3_600)),
+  },
+];
+
+const HOME_BRANCHES_TO_PUSH = decodeCodeBranchesToPushView({
+  observedAt: VISUAL_NOW,
+  branches: [
+    {
+      checkoutId: "11111111-1111-4111-8111-111111111101",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      branch: "feature/home-widgets",
+      upstream: "origin/feature/home-widgets",
+      commitsAhead: 2,
+      threadId: "22222222-2222-4222-8222-222222222201",
+      threadTitle: "Add Home widgets",
+      observedAt: VISUAL_NOW,
+    },
+    {
+      checkoutId: "11111111-1111-4111-8111-111111111102",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      branch: "main",
+      upstream: "origin/main",
+      commitsAhead: 1,
+      observedAt: VISUAL_NOW,
+    },
+  ],
+});
+
+const decodeRoutineSummary = decodeHostAnswer(AutomationSummary);
+
+const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
+  decodeRoutineSummary({
+    id: "33333333-3333-4333-8333-333333333301",
+    displayName: "Morning PR triage",
+    hostId: LOCAL_HOST_ID,
+    mode: "code",
+    projectId: CI_PROJECT,
+    lifecycle: "enabled",
+    definitionRevision: 1,
+    trigger: {
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5],
+      localTime: "10:30",
+      timeZone: "UTC",
+    },
+    nextDueAt: "2026-08-18T10:30:00.000Z",
+    latestRunLifecycle: "completed",
+    version: 1,
+    updatedAt: VISUAL_NOW,
+  }),
+  decodeRoutineSummary({
+    id: "33333333-3333-4333-8333-333333333302",
+    displayName: "Dependency audit",
+    hostId: LOCAL_HOST_ID,
+    mode: "code",
+    projectId: CI_PROJECT,
+    lifecycle: "enabled",
+    definitionRevision: 1,
+    trigger: { kind: "weekly-local", weekdays: [2], localTime: "15:00", timeZone: "UTC" },
+    nextDueAt: "2026-08-18T15:00:00.000Z",
+    version: 1,
+    updatedAt: VISUAL_NOW,
+  }),
+];
+
+/**
+ * Home's board holding the four additional gallery widgets: Your repositories,
+ * Branches with work to push, Routines due today, and Pinned threads.
+ */
+function HomeMoreWidgetsScene() {
+  const base = homeBoardSources();
+  const sources: HomeBoardSources = {
+    ...base,
+    repositories: {
+      availability: { status: "available" },
+      client: {
+        readCatalogue: async () => ({
+          kind: "repositories" as const,
+          page: {
+            rows: HOME_REPOSITORIES,
+            hasNextPage: false,
+            freshness: { status: "fresh" as const },
+          },
+        }),
+      } as never,
+      localRepositoryKeys: new Set(),
+      onClone: noop,
+      onOpenAll: noop,
+    },
+    branchesToPush: {
+      availability: { status: "available" },
+      read: async () => HOME_BRANCHES_TO_PUSH,
+      onPush: noop,
+    },
+    automations: {
+      client: { list: async () => ({ items: HOME_ROUTINES_DUE_TODAY }) } as never,
+      projectNames: HOME_PROJECT_NAMES,
+      timeZone: "UTC",
+      onOpen: noop,
+      onOpenAll: noop,
+    },
+    pinnedThreads: {
+      threads: [
+        {
+          threadId: "pinned-1",
+          title: "Ship Home widgets",
+          projectId: String(CI_PROJECT),
+          pinned: true,
+          lifecycle: "active",
+          executing: true,
+          branch: "feature/home-widgets",
+          updatedAt: beforeNow(5 * 60),
+        },
+        {
+          threadId: "pinned-2",
+          title: "Release checklist",
+          projectId: String(CI_PROJECT),
+          pinned: true,
+          lifecycle: "active",
+          awaitingInput: true,
+          awaitingKind: "approval",
+          branch: "release/1.2",
+          updatedAt: beforeNow(18 * 60),
+        },
+      ],
+      projectNames: HOME_PROJECT_NAMES,
+      onOpenThread: noop,
+      onOpenList: noop,
+    },
+  };
+  return (
+    <div className="visual-check__pane">
+      <HomeBoard
+        counts={{ needYou: 1, working: 2 }}
+        generation={0}
+        placements={MORE_WIDGET_PLACEMENTS}
+        pullRequestsPart
+        sources={sources}
+      />
+    </div>
+  );
+}
+
 const HANDOVER_PROJECT = { projectId: "44444444-4444-4444-8444-444444444444", title: "octant" };
 
 /**
@@ -953,6 +1161,13 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "home-cards",
     render: () => <HomeGalleryBoard />,
     settled: drawn('.home-tile[data-widget="ci-failures"][data-state="ready"]'),
+  },
+  {
+    id: "home-more-widgets",
+    render: () => <HomeMoreWidgetsScene />,
+    settled: drawn(
+      '.home-board:has(.home-tile[data-widget="your-repositories"][data-state="ready"]):has(.home-tile[data-widget="branches-to-push"][data-state="ready"]):has(.home-tile[data-widget="routines-due-today"][data-state="ready"])',
+    ),
   },
   {
     id: "home-page",

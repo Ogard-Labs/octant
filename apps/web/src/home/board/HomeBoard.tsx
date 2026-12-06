@@ -370,9 +370,13 @@ function useAnswered(
   const placed = new Set(reads);
   const fetches = [
     placed.has("pull-requests") || placed.has("failing-checks") ? shared.pullRequests : undefined,
-    placed.has("automations") || placed.has("failing-checks") ? shared.automations : undefined,
+    placed.has("automations") || placed.has("routines-due-today") || placed.has("failing-checks")
+      ? shared.automations
+      : undefined,
     placed.has("open-issues") || placed.has("new-issues") ? shared.issues : undefined,
     placed.has("turns-by-hour") ? shared.turns : undefined,
+    placed.has("your-repositories") ? shared.repositories : undefined,
+    placed.has("branches-to-push") ? shared.branchesToPush : undefined,
   ].filter((fetch) => fetch !== undefined);
   const key = fetches.length;
   const latest = useRef(fetches);

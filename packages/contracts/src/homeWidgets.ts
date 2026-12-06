@@ -50,6 +50,9 @@ export const HomeWidgetGlyph = Schema.Literals([
   "handover",
   "check-failed",
   "list",
+  "repository",
+  "branch",
+  "pin",
 ]);
 export type HomeWidgetGlyph = typeof HomeWidgetGlyph.Type;
 
@@ -75,6 +78,10 @@ export const HomeWidgetRead = Schema.Literals([
   "automations",
   "handovers",
   "failing-checks",
+  "your-repositories",
+  "branches-to-push",
+  "routines-due-today",
+  "pinned-threads",
 ]);
 export type HomeWidgetRead = typeof HomeWidgetRead.Type;
 
@@ -173,6 +180,12 @@ export const HOME_WIDGET_READ_SHAPES: { readonly [Read in HomeWidgetRead]: HomeW
   automations: list(EVERY_SIZE),
   handovers: list(EVERY_SIZE),
   "failing-checks": list(WIDE_OR_LARGE),
+  // A repository's owner/name and Clone control, and a branch's name, ahead
+  // count and Push control, need two columns to stay legible beside each other.
+  "your-repositories": list(WIDE_OR_LARGE),
+  "branches-to-push": list(WIDE_OR_LARGE),
+  "routines-due-today": list(EVERY_SIZE),
+  "pinned-threads": list(EVERY_SIZE),
 };
 
 /**

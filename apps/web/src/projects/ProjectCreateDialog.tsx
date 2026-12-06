@@ -1,6 +1,7 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
+import type { GithubRepositoryRow } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import { FolderOpen, FolderGit2 } from "../ui/icons";
@@ -42,6 +43,7 @@ export interface ProjectCreateDialogProps {
   readonly hostId?: string;
   readonly initialSource?: "folder" | "github";
   readonly initialGithubMode?: "single" | "bulk";
+  readonly initialGithubRepository?: GithubRepositoryRow;
   readonly mode: OctantMode;
   readonly onClose: () => void;
   readonly onCreate: (
@@ -206,6 +208,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const [bulkActive, setBulkActive] = useState(
     props.initialSource === "github" &&
       props.initialGithubMode === "bulk" &&
+      props.initialGithubRepository === undefined &&
       mode === "code" &&
       props.github !== undefined,
   );
@@ -629,6 +632,9 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
               {...(props.initialGithubMode === undefined
                 ? {}
                 : { initialMode: props.initialGithubMode })}
+              {...(props.initialGithubRepository === undefined
+                ? {}
+                : { initialRepository: props.initialGithubRepository })}
               onBulkActiveChange={setBulkActive}
               onDone={props.onClose}
               onProjectCreated={(projectId, projectName, options) => {
