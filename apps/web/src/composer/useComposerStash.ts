@@ -234,7 +234,7 @@ export function useComposerStash(
     const followEdits = async () => {
       const previous = recovery.current;
       if (previous === undefined || moving.current) return;
-      const { draft, target } = latest.current;
+      const { draft, target, typedScope } = latest.current;
       // A New thread draft cleared or saved leaves an empty record behind;
       // the next words typed or pasted are the next draft, followed the same way.
       const tracked =
@@ -242,10 +242,15 @@ export function useComposerStash(
         (followsFromFirstWord && hasComposerStashContent(draft));
       const compatible = canRecoverContext(previous, target);
       const location = compatible ? target.location : previous.location;
-      const next = compatible ? draft : { ...draft, context: previous.draft.context };
+      const next = withTypedNote(
+        compatible ? draft : { ...draft, context: previous.draft.context },
+        typedScope,
+      );
       if (
         tracked
-          ? sameDraft(previous.draft, next) && sameScope(previous.location, location)
+          ? sameDraft(previous.draft, next) &&
+            previous.draft.typed === next.typed &&
+            sameScope(previous.location, location)
           : previous.beforeText === ""
       )
         return;
@@ -266,9 +271,9 @@ export function useComposerStash(
           // A key typed while the first write was out queued this one; it
           // carries the newer words into the record that write made.
           if (recovery.current !== undefined) return followEdits();
-          const { draft, target } = latest.current;
+          const { draft, target, typedScope } = latest.current;
           if (!hasComposerStashContent(draft)) return;
-          recovery.current = await store.track(target.location, draft);
+          recovery.current = await store.track(target.location, withTypedNote(draft, typedScope));
           // Reconcile edits — including emptying the draft — that landed while
           // the first write was in flight and never queued a follow-up write.
           return followEdits();

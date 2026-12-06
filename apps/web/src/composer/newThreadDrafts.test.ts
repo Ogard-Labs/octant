@@ -1,3 +1,8 @@
+import {
+  composerTextWasTyped,
+  forgetTypedComposerText,
+  noteTypedComposerText,
+} from "@octant/client-runtime/typed-composer-text";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keepNewThreadDraft, loadNewThreadDraftStore } from "./newThreadDrafts";
 import {
@@ -7,16 +12,16 @@ import {
 } from "./useNewTaskPrompt";
 
 const kept = vi.hoisted(() => ({
-  drafts: [] as Array<{ readonly text: string }>,
+  drafts: [] as Array<{ readonly text: string; readonly typed?: true }>,
   discarded: [] as string[],
-  tracked: [] as Array<{ readonly text: string }>,
+  tracked: [] as Array<{ readonly text: string; readonly typed?: true }>,
   pending: undefined as
     | {
         readonly resolve: (entry: {
           readonly id: string;
           readonly source: unknown;
           readonly savedAt: number;
-          readonly draft: { readonly text: string };
+          readonly draft: { readonly text: string; readonly typed?: true };
         }) => void;
       }
     | undefined,
@@ -63,6 +68,7 @@ vi.mock("./composerStashStore", () => ({
 }));
 
 afterEach(() => {
+  forgetTypedComposerText();
   kept.drafts.length = 0;
   kept.discarded.length = 0;
   kept.tracked.length = 0;
@@ -165,5 +171,37 @@ describe("keeping New thread's draft", () => {
     expect(drafts.read(scope)).toBe("Fix the parser and tests");
     expect(kept.drafts).toEqual([]);
     expect(kept.discarded).toEqual([]);
+  });
+
+  it("preserves typed provenance when automatically keeping a draft and drops it for untyped text", async () => {
+    vi.stubGlobal("indexedDB", {});
+    await loadNewThreadDraftStore();
+    const drafts = createNewTaskDrafts("window");
+    const scope = newThreadDraftScope("code");
+    drafts.write(scope, "I prefer tabs");
+    noteTypedComposerText(`new-task:${scope}`, "I prefer tabs");
+
+    await keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear: () => discardNewThreadDraft(drafts, "code"),
+      deferClear: true,
+    });
+    expect(kept.drafts).toEqual([expect.objectContaining({ text: "I prefer tabs", typed: true })]);
+    expect(composerTextWasTyped(`new-task:${scope}`, "I prefer tabs")).toBe(false);
+
+    // A draft seeded by a button carries no typed claim when kept.
+    drafts.write(scope, "Seeded by a button");
+    await keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear: () => discardNewThreadDraft(drafts, "code"),
+      deferClear: true,
+    });
+    expect(kept.drafts[1]?.typed).toBeUndefined();
   });
 });

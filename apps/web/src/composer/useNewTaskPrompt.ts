@@ -1,3 +1,4 @@
+import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import {
   decodeMentionableThreadId,
   type GithubIssueContextRequest,
@@ -279,7 +280,9 @@ export function discardNewThreadDraft(
   drafts: NewTaskDrafts | undefined,
   mode: "chat" | "work" | "code",
 ): void {
-  if (drafts !== undefined) discardNewTaskDraftScope(drafts, newThreadDraftScope(mode));
+  const scope = newThreadDraftScope(mode);
+  composerTextReplaced(newTaskTypedScope(scope), "");
+  if (drafts !== undefined) discardNewTaskDraftScope(drafts, scope);
 }
 
 /**
@@ -421,6 +424,11 @@ export function useNewTaskPrompt() {
   return [prompt, setPrompt] as const;
 }
 
+/** The typed-text provenance scope corresponding to a new-task draft scope. */
+export function newTaskTypedScope(scope: string): string {
+  return `new-task:${scope}`;
+}
+
 /**
  * The draft a new-task prompt holds, as the typed-text notes know it: the draft
  * scope the prompt is stored under, so a prompt shown again after navigating
@@ -429,5 +437,5 @@ export function useNewTaskPrompt() {
 export function useNewTaskTypedScope(): string {
   const scope = useContext(NewTaskDraftScopeContext);
   const own = useId();
-  return scope === undefined ? `composer:${own}` : `new-task:${scope}`;
+  return scope === undefined ? `composer:${own}` : newTaskTypedScope(scope);
 }

@@ -1,3 +1,7 @@
+import {
+  composerTextWasTyped,
+  noteTypedComposerText,
+} from "@octant/client-runtime/typed-composer-text";
 import { createContext } from "react";
 import {
   hasComposerStashContent,
@@ -9,6 +13,7 @@ import type { SavedComposerDraft } from "./composerStashStore";
 import {
   mentionChipsFromDraft,
   mentionChipsToDraft,
+  newTaskTypedScope,
   newThreadDraftScope,
   type NewTaskDrafts,
 } from "./useNewTaskPrompt";
@@ -58,13 +63,21 @@ function capture(drafts: NewTaskDrafts, mode: DraftMode): ComposerStashDraft {
     })),
   ];
   const text = drafts.read(scope);
-  return { text, caret: text.length, files: drafts.readImages(scope), context };
+  const typed = composerTextWasTyped(newTaskTypedScope(scope), text);
+  return {
+    text,
+    caret: text.length,
+    files: drafts.readImages(scope),
+    context,
+    ...(typed ? { typed: true } : {}),
+  };
 }
 
 function putBack(drafts: NewTaskDrafts, mode: DraftMode, draft: ComposerStashDraft): void {
   const scope = newThreadDraftScope(mode);
   if (drafts.read(scope) !== "" || drafts.readImages(scope).length > 0) return;
   drafts.write(scope, draft.text);
+  if (draft.typed === true) noteTypedComposerText(newTaskTypedScope(scope), draft.text);
   drafts.writeImages(scope, draft.files);
   for (const part of draft.context) {
     if (part.kind === "create-from") drafts.writeCreateFrom(scope, part.value);
@@ -87,6 +100,7 @@ export type KeepNewThreadDraftResult =
 function sameCapturedDraft(left: ComposerStashDraft, right: ComposerStashDraft): boolean {
   return (
     left.text === right.text &&
+    left.typed === right.typed &&
     left.files.length === right.files.length &&
     left.files.every((file, index) => file === right.files[index]) &&
     JSON.stringify(left.context) === JSON.stringify(right.context)
