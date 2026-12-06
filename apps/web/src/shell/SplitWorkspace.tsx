@@ -648,8 +648,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     (active || TOOL_OWNER_SURFACE_KINDS.has(surface.kind));
   // A draft has no panels, and its one tool is Environment (maintainer
   // decision, 2026-12-05). Its button ends the focused draft's header where a
-  // thread's does; the draft draws it into this place.
-  const showDraftTools = active && surface.kind === "draft-thread";
+  // thread's does; the draft draws it into this place. Code's and Work's start
+  // screen draws the same draft from a welcome surface: offered no place, its
+  // Environment stood at the draft's corner until a Project was picked.
+  const showDraftTools =
+    active &&
+    (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
   const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
   const lead = useRef<HTMLDivElement>(null);
@@ -932,7 +936,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   <PaneActionsPlaces />
                 ) : null}
                 <span aria-hidden="true" className="workspace-pane__window-drag-space" />
-                {showTools ? (
+                {showTools && !showDraftTools ? (
                   <PaneDockToolGroup
                     active={active}
                     paneId={pane.paneId}

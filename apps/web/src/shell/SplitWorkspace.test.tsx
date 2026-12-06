@@ -917,12 +917,38 @@ describe("SplitWorkspace", () => {
   });
 
   it("draws controls in the focused pane only when the other pane shows no thread", () => {
+    // Settings in both panes: neither a thread nor a start screen, whose
+    // header ends with the draft's Environment alone.
+    const settingsPane = (paneId: string, nodeId: string, id: string, title: string) => ({
+      kind: "pane",
+      nodeId,
+      paneId,
+      surface: { kind: "settings", id, title },
+    });
+    const layout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: splitNodeId,
+      orientation: "horizontal",
+      ratio: 0.5,
+      first: settingsPane(
+        String(firstPaneId),
+        "00000000-0000-4000-8000-000000000611",
+        "00000000-0000-4000-8000-000000000974",
+        "First",
+      ),
+      second: settingsPane(
+        String(secondPaneId),
+        "00000000-0000-4000-8000-000000000621",
+        "00000000-0000-4000-8000-000000000975",
+        "Second",
+      ),
+    });
     render(
       <PaneDockToolsContext.Provider value={paneTools()}>
         <SplitWorkspace
           {...splitCallbacks()}
           activePaneId={firstPaneId}
-          layout={splitLayout()}
+          layout={layout}
           renderSurface={(surface) => surface.title}
         />
       </PaneDockToolsContext.Provider>,

@@ -488,6 +488,31 @@ describe("New thread's drafts", () => {
     expect(vi.mocked(shell.execute).mock.calls).toHaveLength(sentBefore);
   });
 
+  it("ends the header of Code's start screen with Environment too, before New thread is pressed", async () => {
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    // Code with nothing open shows the same draft as New thread, from a pane
+    // that holds the mode's start screen rather than a draft of its own.
+    await screen.findByRole("textbox", { name: "First message" });
+    const tools = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        '.workspace-pane[data-active="true"] .workspace-pane__header .workspace-pane__header-tools',
+      );
+      if (found === null) throw new Error("The start screen's header has no controls");
+      return found;
+    });
+    expect(within(tools).getByRole("button", { name: "Environment" })).toBeVisible();
+    expect(document.querySelectorAll('[data-dock-tool="environment"]')).toHaveLength(1);
+  });
+
   it("returns to an unsent draft on New thread without listing Projects", async () => {
     const user = userEvent.setup();
     render(
