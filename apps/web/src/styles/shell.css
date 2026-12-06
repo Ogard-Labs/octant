@@ -1379,6 +1379,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
+  container-type: inline-size;
 }
 
 .sidebar-search__icon {
@@ -1396,11 +1397,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline-end: var(--oct-space-8);
 }
 
+/* Reserve room for the three-glyph shortcut hint ("⌘⇧K") while it is shown,
+   and hide the hint when the field narrows below 160px so it never overlaps
+   the "Search threads" placeholder. */
+.sidebar-search:has(.sidebar-search__hint) .sidebar-search__field {
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-4));
+}
+
 /* The key that finds a thread, inside the field's end while it is empty. */
 .sidebar-search__hint {
   position: absolute;
   inset-inline-end: var(--oct-space-2);
   pointer-events: none;
+}
+
+@container (max-width: 159px) {
+  .sidebar-search__hint {
+    display: none;
+  }
+
+  .sidebar-search:has(.sidebar-search__hint) .sidebar-search__field {
+    padding-inline-end: var(--oct-space-3);
+  }
 }
 
 /* Clear stands where the hint stood once there is text: 24px, inside the
@@ -4356,16 +4374,47 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--oct-space-2);
-  width: 100%;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  width: min(100%, var(--oct-composer-width));
   margin: var(--oct-space-3) auto 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
+  text-align: start;
+}
+
+.code-home__project-setup-copy {
+  display: grid;
+  flex: 1 1 16rem;
+  min-width: 0;
+  gap: 2px;
 }
 
 .code-home__project-setup p {
   margin: 0;
+}
+
+.code-home__project-setup-title {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+.code-home__project-setup-note {
+  color: var(--oct-muted);
+  line-height: var(--oct-leading-snug);
+}
+
+.code-home__project-setup-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 [role="menuitem"][aria-current="page"] {

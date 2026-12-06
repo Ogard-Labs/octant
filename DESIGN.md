@@ -579,7 +579,7 @@ under the fill).
   under Glass the window lets the apps behind it through, and no blur in the
   page can reach them. An 80% fill over a 28px backdrop blur, then a 96% fill,
   both left another app's text readable through Settings. A dialog opened over the sheet is solid as well: the sheet is not
-  one of the layers blurred behind a dialog, so at 66% Settings' rows read through every line of it (seen 2026-11-30). Where a ground is drawn (a picture, pixels or characters) a
+  one of the layers blurred behind a dialog, so at 66% Settings' rows read through every line of it (seen 2026-11-30). Outside the desktop window (paired browser and local CLI browser), the Settings sheet and dialogs stay solid floats with no blur for the same reason: browser dialogs do not blur the shell behind them, so 66% translucent modals let headings bleed into Settings, first-run onboarding and the command palette. Where a ground is drawn (a picture, pixels or characters) a
   modal is the dense float with no blur. The ground stays one layer under the
   sidebar, the stage, the sheet and its scrim, never over any of them. Only
   paint changes: the content stays in place and inert, focus returns to its

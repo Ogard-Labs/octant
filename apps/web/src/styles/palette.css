@@ -106,11 +106,13 @@
   flex: none;
 }
 
+/* Keep the control corner token rather than 0 so the shared keyboard focus ring
+   rounds cleanly inside the palette header instead of drawing a hard square box. */
 .command-palette__field > input {
   height: auto;
-  padding: 0;
+  padding: 0 var(--oct-space-1);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--oct-radius-sm);
 }
 
 .command-palette__scope {

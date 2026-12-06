@@ -501,7 +501,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 
 .extensions-settings__switch {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   margin-bottom: var(--oct-space-3);
 }
 

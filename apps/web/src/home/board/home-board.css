@@ -25,7 +25,7 @@
   min-width: 0;
   flex: 1 1 auto;
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
@@ -290,7 +290,9 @@
   padding: var(--oct-space-2) var(--oct-space-3);
 }
 
-@container home-tile (width >= 30rem) {
+/* Stay 2x2 on two-column Wide tiles (~520-560px) so four labeled KPIs never
+   clip to "Pull requests me..."; open to four across only on full-width tiles. */
+@container home-tile (width >= 44rem) {
   .home-figures[data-piece="counts"][data-count="4"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -322,7 +324,7 @@
   min-width: 0;
   height: 28px;
   align-items: center;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xl);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-medium);
@@ -455,7 +457,7 @@
 }
 
 .home-chart__total {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xl);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-medium);
@@ -477,12 +479,16 @@
   align-items: flex-end;
   gap: 2px;
   border-bottom: 1px solid var(--oct-hairline);
+  background-image: linear-gradient(to bottom, var(--oct-hairline) 1px, transparent 1px);
+  background-position: 0 50%;
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
 }
 
 .home-chart__bar {
   min-width: 1px;
   flex: 1 1 0;
-  border-radius: 2px 2px 0 0;
+  border-radius: 3px 3px 0 0;
   background: var(--oct-accent);
 }
 

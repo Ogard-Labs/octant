@@ -111,6 +111,27 @@ describe("Your pull requests on Home", () => {
     );
   });
 
+  it("marks a passing pull request waiting on your review with the waiting tone rather than positive", async () => {
+    const view = pullRequestView([
+      pullRequest(12, {
+        title: "Ready for review",
+        author: "grace",
+        headBranch: "feature/review-ready",
+        checks: "passing",
+        review: "pending",
+        reviewRequestedFrom: ["ada"],
+      }),
+    ]);
+    renderWidget("pull-requests", "wide", withView(view));
+    const tile = await findWidget("Your pull requests");
+    const review = await within(tile).findByRole("button", { name: /Ready for review/ });
+    expect(within(review).getByRole("img", { name: "Passed" })).toHaveAttribute(
+      "data-tone",
+      "warning",
+    );
+    expect(within(tile).getByText("Waiting on your review")).toBeInTheDocument();
+  });
+
   it("says GitHub is off in its box and reads nothing", async () => {
     const load = vi.fn(async () => reviewAndOwn());
     renderWidget(

@@ -808,14 +808,15 @@
   white-space: nowrap;
 }
 
-/* Every tray control shares the row's one trigger size: icon, label. */
+/* Every tray control shares the row's one trigger size: icon, label. Allow
+   longer worktree/branch chips to use available tray space before truncating. */
 .composer-tray__item,
 .composer-tray .create-from-issue-control__bar > [data-slot="popover-trigger"] {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 0;
-  max-width: 16rem;
+  max-width: 28rem;
   min-height: var(--oct-composer-cell);
   height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-2);
@@ -1894,11 +1895,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   white-space: nowrap;
 }
 
+/* Known counts read inline in strong ink without a fixed 2ch leading gap after
+   the dot separator; only a pending skeleton reserves 2ch while loading. */
 .home-status__count {
+  color: var(--oct-fg-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-status__count:has(> .skeleton) {
   display: inline-block;
   min-width: 2ch;
-  font-variant-numeric: tabular-nums;
-  text-align: end;
 }
 
 .home-status__count > .skeleton {

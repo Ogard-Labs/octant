@@ -2002,6 +2002,7 @@ function ActiveSectionContent({
                 settingId="runtime-turns-per-turn"
               >
                 <OctantNumberStepper
+                  field
                   label="Turns a runtime starts by itself"
                   max={MAX_RUNTIME_TURNS_PER_TURN_SETTING}
                   min={1}

@@ -183,12 +183,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 @property --settings-rail-fade-bottom {
   syntax: "<length>";
   inherits: false;
-  initial-value: 0px;
+  initial-value: 24px;
 }
 
 .settings-view__navigation-scroll {
   min-height: 0;
   flex: 1 1 auto;
+  padding-bottom: var(--oct-space-6);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -208,7 +209,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   animation-timeline: scroll(self block), scroll(self block);
 }
 
-/* Each keyframe names one end; the other is the property's 0px rest. */
+/* Each keyframe names one end; the bottom keeps a 24px fade at rest (including
+   under reduced motion) and clears as the list reaches its padded end. */
 @keyframes settings-rail-fade-top {
   to {
     --settings-rail-fade-top: var(--oct-space-6);
@@ -216,8 +218,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 @keyframes settings-rail-fade-bottom {
-  from {
-    --settings-rail-fade-bottom: var(--oct-space-6);
+  to {
+    --settings-rail-fade-bottom: 0px;
   }
 }
 

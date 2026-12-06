@@ -8,7 +8,10 @@
    reach past a card's sides ends at the scroll area's edge. A tall
    questionnaire scrolls inside the stack rather than pushing its answers and
    the composer out of a short or split pane, so at least two fifths of the
-   pane stays for the transcript. It draws nothing while nothing asks. */
+   pane stays for the transcript. Because the stack reserves 24px of bottom
+   padding, a matching bottom mask leaves non-overflowing cards untouched while
+   softly fading any card sliced at the scroll edge (including under reduced
+   motion). It draws nothing while nothing asks. */
 .ask-stack.thread-pending-requests {
   display: grid;
   flex: 0 1 auto;
@@ -20,6 +23,11 @@
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--oct-fg) calc(100% - var(--oct-space-6)),
+    transparent
+  );
 }
 
 /* The room under the last card is given back only to a composer straight

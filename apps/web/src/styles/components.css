@@ -722,6 +722,20 @@ html[data-octant-native-host="true"]:not(
   -webkit-backdrop-filter: none;
 }
 
+/* Outside the desktop window (paired browser / local CLI browser), dialogs do
+   not blur the shell behind them, and a 66% translucent sheet or modal lets
+   sharp workspace headings bleed directly through Settings, Welcome, and
+   Command Palette. Paint browser sheets and dialogs as solid floats. */
+html:not([data-octant-desktop-window="true"]):not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  :is(.octant-sheet__popup, .octant-dialog__popup) {
+  background: var(--octant-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* A popup grows out of the point it is anchored to; a dialog has no anchor
    and settles about its own centre. */
 :is(
