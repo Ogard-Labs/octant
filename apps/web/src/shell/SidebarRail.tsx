@@ -379,9 +379,15 @@ function RailButton(props: {
         variant="rail"
       >
         <span aria-hidden="true" className="sidebar-rail__face">
-          {/* The current place keeps the same glyph and stroke; only the face's
-              fill and ink change. */}
-          {Icon === undefined ? null : <Icon size={18} />}
+          {/* Render rail glyphs 1:1 at 18px and step the active or expanded
+              destination up to the selected stroke weight so the current place
+              reads cleanly against resting rail marks. */}
+          {Icon === undefined ? null : (
+            <Icon
+              size={18}
+              {...(props.active === true || props.expanded === true ? { weight: "fill" } : {})}
+            />
+          )}
           {props.children}
           {props.badge === undefined || props.badge === 0 ? null : (
             <span className="sidebar-rail__badge">{props.badge > 99 ? "99+" : props.badge}</span>

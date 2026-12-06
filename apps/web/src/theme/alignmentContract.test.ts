@@ -400,8 +400,8 @@ describe("the shell's edges and gaps", () => {
     expect(6 + 32 + 3 + 2 + 1).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph at its own 20px in the 32px face, and a mode's at 16px in the tray", () => {
-    expect(octant).toMatch(/--oct-icon-rail:\s*20px;/);
+  it("draws a rail glyph 1:1 at 18px in the 32px face, and a mode's at 16px in the tray", () => {
+    expect(octant).toMatch(/--oct-icon-rail:\s*18px;/);
     const glyph = rule(shell, ".sidebar-rail__face > svg");
     expect(glyph).toContain("width: var(--oct-icon-rail);");
     expect(glyph).toContain("height: var(--oct-icon-rail);");
@@ -498,35 +498,22 @@ describe("the shell's edges and gaps", () => {
     expect(foot).toMatch(/white-space:\s*nowrap/);
   });
 
-  it("keeps Home in one place on New thread's foot line whatever the counts say", () => {
-    // Centred as one run, Home moved about 100px right when the first counts
-    // arrived and again whenever a thread started or stopped working. It holds
-    // the middle column, and the counts grow leftward from it.
-    expect(rule(surface, ".new-thread-foot")).toMatch(
-      /grid-template-columns:\s*minmax\(0, 1fr\) auto minmax\(0, 1fr\)/,
-    );
-    expect(rule(surface, ".new-thread-foot__counts")).toMatch(/text-align:\s*end/);
+  it("centres New thread's foot line as one run, shortens counts on narrow widths, and keeps Home's focus edge unclipped", () => {
+    const foot = rule(surface, ".new-thread-foot");
+    expect(foot).toMatch(/display:\s*flex/);
+    expect(foot).toMatch(/justify-content:\s*center/);
+    expect(foot).not.toMatch(/overflow:/);
+    const counts = rule(surface, ".new-thread-foot__counts");
+    expect(counts).toMatch(/min-width:\s*0/);
+    expect(counts).toMatch(/overflow:\s*hidden/);
+    expect(counts).toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule(surface, ".new-thread-foot__count")).toContain("color: var(--oct-fg-strong);");
     // The link fits the line's 28px: at its own height, with the recipe's 1px
     // border, it stood 30px tall, and the line, which clipped, cut the bottom
     // off its focus edge.
-    expect(rule(surface, ".new-thread-foot__home")).toMatch(/height:\s*var\(--oct-composer-cell\)/);
-    expect(rule(surface, ".new-thread-foot")).not.toMatch(/overflow:/);
-  });
-
-  it("ends New thread's foot line with Home on a column too narrow for the counts to fit half of it", () => {
-    // On a 390px phone the column is about 350px, and the middle column left
-    // the counts half the line: "2 threads need you · 1 working" was cut to
-    // "2 threads need you · 1…" while the line's right third stayed empty.
-    // The column is the container, so two panes side by side ask their own
-    // width, and the width is in em so the step follows the window's text size.
-    expect(rule(surface, ".welcome")).toMatch(/container:\s*new-thread \/ inline-size/);
-    const from = surface.indexOf("\n@container new-thread (");
-    expect(from, "the foot line has a narrow-column rule").toBeGreaterThanOrEqual(0);
-    const narrow = surface.slice(from, surface.indexOf("\n}", from));
-    expect(narrow).toMatch(/^\n@container new-thread \(width < [\d.]+em\) \{/);
-    expect(narrow).toMatch(
-      /\.new-thread-foot \{\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;/,
-    );
+    const home = rule(surface, ".new-thread-foot__home");
+    expect(home).toMatch(/height:\s*var\(--oct-composer-cell\)/);
+    expect(home).toMatch(/flex:\s*none/);
   });
   it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {
     // The card's body takes 8px and each row 8px more; a row at 12px put its

@@ -880,13 +880,13 @@ were split:
 - Environment dock tool: a tower (`HostTower`, the computer the thread runs
   on), apart from the sliders of Settings and the composer's options.
 
-| Size | Token             | Where                                                                                      |
-| ---- | ----------------- | ------------------------------------------------------------------------------------------ |
-| 12   | `--oct-icon-xs`   | Disclosure chevrons, marks inside a chip, 20px buttons                                     |
-| 14   | `--oct-icon-sm`   | Inside a 24px control, inline in 13px text, a tab's leading icon                           |
-| 16   | `--oct-icon-md`   | The default: buttons, menu rows, navigation rows, tool buttons                             |
-| 20   | `--oct-icon-rail` | The icon rail alone: a glyph that stands by itself in a 32px face, with no label beside it |
-| 20   | `--oct-icon-lg`   | An empty state, a dialog header, a page's empty mark                                       |
+| Size | Token             | Where                                                                             |
+| ---- | ----------------- | --------------------------------------------------------------------------------- |
+| 12   | `--oct-icon-xs`   | Disclosure chevrons, marks inside a chip, 20px buttons                            |
+| 14   | `--oct-icon-sm`   | Inside a 24px control, inline in 13px text, a tab's leading icon                  |
+| 16   | `--oct-icon-md`   | The default: buttons, menu rows, navigation rows, tool buttons                    |
+| 18   | `--oct-icon-rail` | The icon rail alone: a glyph rendered 1:1 in a 32px face, with no label beside it |
+| 20   | `--oct-icon-lg`   | An empty state, a dialog header, a page's empty mark                              |
 
 A tick inside a filled mark asks for `MARK_TICK_STROKE_WIDTH` (2.5), which the
 module draws as the bold weight at any size; a selected glyph's stroke is
@@ -1296,12 +1296,11 @@ by its empty run too. Test the row's controls in the packaged app.
 
 **Icon rail.** `--oct-rail-w`, 44px, from y 34 to the window's bottom edge, with no
 fill and no line. Its faces are 32px (`--oct-rail-face-h`) at the control radius with
-20px glyphs (`--oct-icon-rail`), 4px apart (the button's `rail` variant), so the first
-stands at y 38. At 28px with 18px glyphs the rail read as small and thin beside the
-list (maintainer request, 2026-12-03). A divider is a 16px rule centred in an 8px box, which keeps every face under
+18px glyphs rendered 1:1 (`--oct-icon-rail`), 4px apart (the button's `rail` variant), so the first
+stands at y 38 and every glyph has 7px breathing room inside its face (maintainer request, 2026-12-06). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
-`--oct-wash-selected`, the pointed-at face `--oct-wash-hover`, no border.
-A control whose menu is open keeps `--oct-wash-selected`. A count is a 16px badge
+`--oct-wash-selected`, a subtle hairline rim (`--oct-hairline`), strong ink and the selected stroke weight (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+A control whose menu is open keeps the active face treatment. A count is a 16px badge
 at the face's top right with a 2px ring of the ground round it, which ends where
 the hairline between the rail and the list starts. The mode tray a
 hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
@@ -2049,12 +2048,12 @@ is costly to render mounts only while open.
   `AskCardQuestion` and `AskCardError`, with its place in the stack read by
   `useAskPlace`; `AskStack` is the stack that gives each card that place.
 - **Answers.** `AskAnswer` with a `tone`: `way-out` (outline), `proceed`
-  (solid, the ink) or `quiet` (ghost), all at the default 28px, the way out
+  (solid, the ink) or `quiet` (secondary), all at the default 28px, the way out
   and the one that proceeds at least 72px wide. A provider approval reads
-  Deny, Remember for this Project (quiet) when the ask can be remembered, and
+  Deny, Remember for this Project (secondary) when the ask can be remembered, and
   Allow once last, or Approve when it cannot be remembered; a level change
   reads Keep working or Keep planning, then Switch to Plan or Approve plan;
-  a harness approval reads Deny, Allow for this session (quiet, on the lead's
+  a harness approval reads Deny, Allow for this session (secondary, on the lead's
   own unless it is single-use), then Allow. No answer is bare text, and none has a keyboard shortcut:
   Enter never grants access.
 - **States.** The stack's: the dense float with the pop shadow, its rim lit
@@ -2297,13 +2296,12 @@ narrowest pane's width.
 - **Inside**: attach, the frameless prompt, then the microphone and send at the
   trailing edge. The prompt and its placeholder are at the transcript size on a
   line of 1.4 times it, to the nearest 2px (20px at Medium), so the one-row box
-  is 44px at Medium, 42px at Small and 46px at Large. Attach, the microphone and send are round 28px buttons (`--oct-composer-cell`), 8px
-  (`--oct-composer-inset`) from the box's edge, the one place a control is a
-  circle, like the send arrow's own disc. Their glyphs are 16px at the shared 2 stroke. Attach is a quiet fill (ink 6%) with a hover
-  step (11%). The microphone is a ghost with a round hover fill (8%). Send is the
-  ink as its fill (`--octant-text-primary`) with the page colour as its arrow, at
-  20% opacity while there is nothing to send, and it grows to 106% on hover (not
-  under reduced motion); Stop takes the same round shape.
+  is 44px at Medium, 42px at Small and 46px at Large. Attach, the microphone and send are 28px buttons (`--oct-composer-cell`) with concentric 8px corners (`--oct-radius-sm`), 8px
+  (`--oct-composer-inset`) inside the 16px box (maintainer decision, 2026-12-06). Their glyphs are 16px at the shared 2 stroke. Attach is a quiet fill (ink 6%) with a hover
+  step (11%). The microphone is a ghost with a hover fill (8%). Send is the
+  ink as its fill (`--octant-text-strong`) with the page colour as its arrow, at
+  a quiet ink-8% fill with a secondary-ink arrow while there is nothing to send, and it grows to 106% on hover (not
+  under reduced motion); Stop takes the same 8px corner shape.
 - **The row under the box**: 28px, 4px below, no fill or edge, on the box's
   columns, the context ring last under send. On a start screen it is the one
   row of controls (maintainer request, 2026-11-29): where the thread runs
@@ -2515,17 +2513,17 @@ harness lead's steering notes and its restart notice) asks nothing. The
 composer's notices (`OctantAlert`) stand above the box with it, outside the
 stack, because a notice asks nothing either.
 
-- **Stack.** As wide as the composer; its cards stand 8px in from the
-  composer's sides and 16px above its box (the drawing's 10px and 18px on the
-  4px scale), 12px apart. The room round the cards is padding inside the
-  stack, so their shadow is not clipped. The stack is at most 60% of the pane
-  tall and scrolls inside itself, so a tall questionnaire never pushes its
-  answers or the composer out of a short or split pane. It draws nothing while
-  nothing asks. The cards keep one order, whichever component drew them: the
-  provider's own approvals and questions, then the Browser asks, sign-ins, tool
-  approvals, proposals and offers, then what the pane adds (a harness lead's
-  approval and question, a coordinator's workers' requests, the thread's
-  children's requests).
+- **Stack.** Its cards align flush 1:1 with the composer's sides and stand 16px
+  above its box (maintainer decision, 2026-12-06), 12px apart. The stack widens
+  by 8px on each side (bounded by the pane width) and pads 8px horizontally
+  inside the scroll area so a card's ring and floating shadow are never clipped.
+  The stack is at most 60% of the pane tall and scrolls inside itself, so a tall
+  questionnaire never pushes its answers or the composer out of a short or split
+  pane. It draws nothing while nothing asks. The cards keep one order, whichever
+  component drew them: the provider's own approvals and questions, then the
+  Browser asks, sign-ins, tool approvals, proposals and offers, then what the
+  pane adds (a harness lead's approval and question, a coordinator's workers'
+  requests, the thread's children's requests).
 - **Material.** The Environment card's: the float fill and its frost
   (`--octant-float-glass` with the backdrop token, so 96% with no blur in the
   desktop app, Glass on or off), `--oct-radius-md`, and `--octant-shadow-pop`,
@@ -2572,12 +2570,13 @@ stack, because a notice asks nothing either.
   choice; that a secret answer goes only to the agent. A card never names a
   place its request does not carry, so a provider approval, which carries no
   working folder, shows none.
-- **Answers** (maintainer decision, 2026-12-03). Each is an `AskAnswer`, a
-  28px button: the way out has an edge (outline), the answer that proceeds is
-  the ink (solid), and a further choice between them (Remember for this
-  Project, Allow for this session, Always allow, Back) is quiet (ghost); the
-  way out and the one that proceeds are at least 72px wide, so they read as
-  buttons and not tags. The accent is never an answer's colour. They stand in
+- **Answers** (maintainer decision, 2026-12-03; secondary middle choice,
+  2026-12-06). Each is an `AskAnswer`, a 28px button: the way out has an edge
+  (outline), the answer that proceeds is the ink (solid), and a further choice
+  between them (Remember for this Project, Allow for this session, Always allow,
+  Back) is a subtle filled button (secondary); the way out and the one that
+  proceeds are at least 72px wide, so they read as buttons and not tags. The
+  accent is never an answer's colour. They stand in
   a dialog's order at the trailing edge, 8px apart and wrapping from that
   edge: the way out first (Deny, Decline, Dismiss, Cancel, Keep working), any
   further choice, and the one that proceeds last. None is bare text. A waiting

@@ -645,19 +645,16 @@
 
 /* New thread's foot line: what needs the person, what is working, and Home.
    One height whatever it says, at the column's foot, so a count that comes or
-   goes moves nothing above it. Home is placed by the column's width alone and
-   the counts end against it, so a count that changes never moves Home:
-   centred as one run of text, Home moved about 100px right when the window's
-   first counts arrived, and again whenever a thread started or stopped
-   working. Where two-digit counts of both kinds (211px at the default text
-   size, Home 46px) fit in half the line, Home holds the middle. On a narrower
-   column (a phone's 350px, or two panes side by side) half the line cut
-   "2 threads need you · 1 working" to "2 threads need you · 1…" and left the
-   right third empty, so there Home ends the line and the counts take the
-   rest. The step is in the column's em, so it follows the window's text size. */
+   goes moves nothing above it. The full run centres symmetrically beneath the
+   composer (maintainer decision, 2026-12-06); holding Home fixed on a 3-column
+   grid pushed the entire count run into the left half and left the right half
+   empty. On narrow columns the counts shorten gracefully while Home stays whole
+   at the end. */
 .new-thread-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
   height: var(--oct-composer-cell);
   margin: auto 0 0;
   color: var(--oct-meta);
@@ -666,16 +663,21 @@
   white-space: nowrap;
 }
 
-@container new-thread (width < 34em) {
-  .new-thread-foot {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
+.new-thread-foot__counts {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.new-thread-foot__counts {
-  overflow: hidden;
-  text-align: end;
-  text-overflow: ellipsis;
+.new-thread-foot__counts:empty {
+  display: none;
+}
+
+.new-thread-foot__count {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The link is the line's one cell tall, its recipe's border inside it: at
@@ -685,6 +687,7 @@
    its inset edge off the letters and stands for the space after the last
    count's dot, which the line's end drops. */
 .new-thread-foot__home {
+  flex: none;
   height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-1);
   font: inherit;

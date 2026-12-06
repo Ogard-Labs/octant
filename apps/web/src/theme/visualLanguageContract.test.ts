@@ -914,14 +914,14 @@ describe("the public-block visual language", () => {
     expect(css).not.toMatch(/\.composer-status\b/);
   });
 
-  it("draws the composer's controls as 28px circles with send as the ink, and the grown box with its controls in a row below the prompt", () => {
+  it("draws the composer's controls as concentric 28px rounded squares with send as the ink, and the grown box with its controls in a row below the prompt", () => {
     const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const controls =
       /\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\s*\{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
-    expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-pill\)/);
+    expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
     // The box keeps the standard 10% hairline in both schemes, not the 5% one
     // that all but vanishes against a dark pane.

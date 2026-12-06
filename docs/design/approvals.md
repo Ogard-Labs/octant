@@ -1735,7 +1735,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   checks the window or device and the request before anything runs, and a card
   never takes focus when it appears, so a keystroke meant for the composer
   never answers it. Answers stand in a dialog's order: the way out first, a
-  further choice quiet between (Remember for this Project, Allow for this
+  further choice as a secondary button between (Remember for this Project, Allow for this
   session, Always allow), and the answer that proceeds last; for a provider
   approval that can be remembered, Deny, Remember for this Project, Allow once.
   The drawing put Remember first; the earlier order was kept so the answer

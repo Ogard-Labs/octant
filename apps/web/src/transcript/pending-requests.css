@@ -1,22 +1,21 @@
-/* The stack every card that asks stands in, above the composer. It is as wide
-   as the composer, and its cards stand 8px in from the composer's sides and
-   16px above its box, so each reads as a panel floating over the foot of the
-   conversation and not as a part of the composer (maintainer decision,
-   2026-12-04; the drawing's 10px and 18px, on the 4px scale). The room round
-   the cards is padding inside the scrolling stack, so a card's ring and the
-   near part of its floating shadow are not clipped; the shadow's faint far
-   reach past a card's sides ends at the scroll area's edge. A tall
-   questionnaire scrolls inside the stack rather than pushing its answers and
-   the composer out of a short or split pane, so at least two fifths of the
-   pane stays for the transcript. Because the stack reserves 24px of bottom
-   padding, a matching bottom mask leaves non-overflowing cards untouched while
-   softly fading any card sliced at the scroll edge (including under reduced
-   motion). It draws nothing while nothing asks. */
+/* The stack every card that asks stands in, above the composer. Its cards align
+   flush 1:1 with the composer's sides and stand 16px above its box, so each
+   reads as a crisp floating panel anchored to the composer column (maintainer
+   decision, 2026-12-06). The stack widens by 8px on each side (16px total,
+   bounded by the pane's width) and pads 8px horizontally inside the scroll area
+   so each card's ring and floating shadow are never clipped while its edges stay
+   flush with the composer below. A tall questionnaire scrolls inside the stack
+   rather than pushing its answers and the composer out of a short or split pane,
+   so at least two fifths of the pane stays for the transcript. Because the stack
+   reserves 24px of bottom padding, a matching bottom mask leaves non-overflowing
+   cards untouched while softly fading any card sliced at the scroll edge
+   (including under reduced motion). It draws nothing while nothing asks. */
 .ask-stack.thread-pending-requests {
   display: grid;
   flex: 0 1 auto;
   gap: var(--oct-space-3);
-  width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
+  width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-4));
+  max-width: 100%;
   max-height: 60%;
   min-height: 0;
   margin: 0 auto;

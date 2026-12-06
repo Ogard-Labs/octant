@@ -81,11 +81,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-block__note::before",
   // A notice's tone icon sits on a small round dot of its tone.
   ".callout > svg",
-  // The composer's attach, microphone, send and stop: round marks on the box,
-  // like the send arrow's own disc.
-  '.composer-field__attach :is(button, [role="button"]), .composer-field__actions :is(button, [role="button"])',
   // The page's annotation toolbar under a Browser page: one pill, and the
-  // tools in it are circles for the same reason the composer's are.
+  // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
   ".browser-annotate__tool",
   ".chat-composer__model-options-dot",

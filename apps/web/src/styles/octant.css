@@ -346,11 +346,11 @@
   --oct-icon-xs: 12px;
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  /* The icon rail's alone: a glyph that stands by itself in a 32px face, with
-     no label beside it, is larger than the 16px one that has one. At 18px in a
-     28px face the rail read as small and thin beside the list (maintainer
-     request, 2026-12-03). */
-  --oct-icon-rail: 20px;
+  /* The icon rail's alone: an 18px glyph rendered 1:1 inside a 32px face gives
+     crisp geometry and 7px breathing room on every side, larger than a 16px
+     labelled row icon without looking crowded or soft (maintainer request,
+     2026-12-06). */
+  --oct-icon-rail: 18px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first
@@ -4931,19 +4931,19 @@ octant-composer-input.composer-input[disabled] {
 .composer-field__prompt .composer-input {
   padding-inline-end: var(--oct-space-1);
 }
-/* The composer's attach, microphone, send and stop are round 28px buttons, 8px
-   in from the box's edge: the one place a control is a circle, because the box
-   they sit in is a pill. Attach is a quiet fill (ink 6%) with a hover step; the
-   microphone is a ghost with a round hover fill; send is the ink as its fill
-   and the page colour as its arrow, and a quiet ink-8% disc with a
-   secondary-ink arrow when there is nothing to send ("not yet", not broken);
-   it grows a hair on hover (not under reduced motion). */
+/* The composer's attach, microphone, send and stop are 28px controls with
+   concentric 8px corners (--oct-radius-sm) inset 8px inside the 16px composer
+   box. Attach is a quiet fill (ink 6%) with a hover step; the microphone is a
+   ghost with a hover fill; send is the ink as its fill and the page colour as
+   its arrow, and a quiet ink-8% tile with a secondary-ink arrow when there is
+   nothing to send ("not yet", not broken); it grows a hair on hover (not under
+   reduced motion). */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions :is(button, [role="button"]) {
   min-height: var(--oct-composer-cell);
   height: var(--oct-composer-cell);
   border-color: transparent;
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }
 .composer-field__attach :is(button, [role="button"])[data-variant="secondary"] {

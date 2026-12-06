@@ -933,7 +933,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const needsProjectSetup = selectedProjectId === undefined && compatibleProjects.length === 0;
     const composer = (
       <CodeComposerAdapter
-        {...(needsProjectSetup ? {} : { suggestions: CODE_SUGGESTIONS })}
+        suggestions={CODE_SUGGESTIONS}
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }
           : {})}

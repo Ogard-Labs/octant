@@ -663,8 +663,13 @@ describe("Home's board", () => {
           element.textContent === "2 need you · 3 working · 3 open pull requests",
       ),
     ).toBeVisible();
-    expect(screen.getByText(/2 threads need you/)).toBeVisible();
-    expect(screen.getByText(/3 working/, { selector: ".new-thread-foot__counts" })).toBeVisible();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.classList.contains("new-thread-foot__counts") === true &&
+          element.textContent === "2 threads need you · 3 working · ",
+      ),
+    ).toBeVisible();
   });
 
   it("leaves the pull requests out of the status line when they cannot be read", () => {

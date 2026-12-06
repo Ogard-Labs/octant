@@ -254,7 +254,7 @@ by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
 all, and the answers in the foot at the trailing edge in a dialog's
-order: Deny with an edge, Remember for this Project quiet when the ask can be
+order: Deny with an edge, Remember for this Project as a secondary button when the ask can be
 remembered, and Allow once last in the ink (Approve when it cannot be
 remembered). The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it

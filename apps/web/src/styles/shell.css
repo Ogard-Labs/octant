@@ -679,31 +679,37 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px; the rail keeps the size it asks for: 20px in
-   its 32px face. At 16px the rail read as a column of small marks beside the
-   rows' own 16px icons (maintainer request, 2026-11-30), and at 18px in a 28px
-   face it still read as small and thin (maintainer request, 2026-12-03). */
+   drew the rail's icons at 13px; the rail renders its icons 1:1 at 18px inside
+   the 32px face with geometricPrecision so strokes stay crisp and uncrowded
+   (maintainer request, 2026-12-06). */
 .sidebar-rail__face > svg {
   width: var(--oct-icon-rail);
   height: var(--oct-icon-rail);
+  shape-rendering: geometricPrecision;
 }
 
 .sidebar-rail__button:hover .sidebar-rail__face,
 .sidebar-rail__button:focus-visible .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
 }
 
 .sidebar-rail__button:active .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-pressed);
 }
 
-/* A face whose menu is open stays held: focus has moved into the menu, so
-   neither hover nor focus draws it any more. */
+/* A face whose menu is open or that names the current place lifts to strong
+   ink with a subtle hairline rim so the active destination reads crisply
+   against resting rail marks in both dark and light schemes. */
 .sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face,
 .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-selected);
-  color: var(--oct-fg);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+  color: var(--oct-fg-strong);
+}
+
+.sidebar-rail__modes .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
+  box-shadow: none;
 }
 
 /* A count is a small filled badge on the face's top-right corner, covering the
@@ -1393,8 +1399,26 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   min-width: 0;
   height: var(--oct-rail-button-h);
+  padding-block: var(--oct-space-1);
   padding-inline-start: calc(var(--oct-space-3) + 20px);
   padding-inline-end: var(--oct-space-8);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
+}
+
+.sidebar-search__field:hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
+}
+
+.sidebar-search__field:focus-visible {
+  border-color: var(--octant-border-strong);
+  background: var(--oct-fill-2);
+}
+
+.sidebar-search__field:focus-visible::placeholder {
+  color: var(--octant-text-primary);
 }
 
 /* Reserve room for the three-glyph shortcut hint ("⌘⇧K") while it is shown,
@@ -1656,6 +1680,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 
 /* A press shows on the open row too. Its selected fill has the weight of the

@@ -195,17 +195,14 @@ Switching to a mode opens no draft of its own, and a draft left with no text or
 images counts as nothing chosen: switching back gives the pane to New thread
 with no Project, while a draft with text stays as it is.
 
-**The foot line.** One line of meta ink: "2 threads need you · 3 working ·
-Home". The counts are the rail's own (the Inbox's waiting threads and the
-sidebar's Running tile), so nothing is read for them. A count of none is left
-out, and the line keeps its one height whatever it says. **Home** opens
-[Home](#home) as the rail's Home does. It is placed by the column's width
-alone and the counts end against it, so a count that comes or goes never moves
-it: where two-digit counts of both kinds fit in half the line, Home holds the
-middle; on a narrower column (a phone, or one of two panes side by side), Home
-ends the line and the counts take the rest. Centred as one run of text, Home
-moved about 100px when the window's first counts arrived. The step is in the
-column's em, so it follows the text size.
+**The foot line.** One line of meta ink with strong-ink count figures: "2
+threads need you · 3 working · Home". The counts are the rail's own (the Inbox's
+waiting threads and the sidebar's Running tile), so nothing is read for them. A
+count of none is left out, and the line keeps its one height whatever it says.
+**Home** opens [Home](#home) as the rail's Home does. The whole run centres
+symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
+columns the counts shorten with an ellipsis while **Home** stays whole at the
+end.
 
 **While the composer loads.** New thread draws its own outline from start-up
 styles: a bar where the question stands, the box's outline at its size with
@@ -943,9 +940,9 @@ Chat, Work, and Code start a thread on the same screen, [New thread](#new-thread
 one question at the top of a column with one soft composer directly under it;
 once a thread starts, its composer is docked at the pane's foot. No mark stands over
 the question. The hero asks "What are we building today?"
-(the hero role: regular weight, -0.012em tracking, the primary ink in every
-style and never the accent) at a window title's size, `--oct-text-xl` (20px)
-on a 26px line, at every width. Until 2026-11-16 the Octant aperture stood
+(the hero role: strong ink, medium weight, tight tracking `--oct-tracking-tight`,
+never the accent in any style; maintainer decision, 2026-12-06) at a window
+title's size, `--oct-text-xl` (20px) on a 26px line, at every width. Until 2026-11-16 the Octant aperture stood
 above it at 22px and the question was 26px (24px approved, which the type
 scale has no step for); a logo over a large centred headline read as a web
 page's hero, and the app's mark is already in the Dock and the window
