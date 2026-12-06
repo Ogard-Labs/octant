@@ -1311,6 +1311,7 @@ function LaunchedShell(
     paneId?: PaneId,
     outcome: "keep" | "sent" | "discarded" = "keep",
     takeIn?: SavedComposerDraft,
+    expectedGeneration?: number,
   ): KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult> {
     const scope = newThreadDraftScope(mode);
     const clearCodeDraftState = () => {
@@ -1372,18 +1373,25 @@ function LaunchedShell(
         return result;
       });
     }
-    if (todoStartRef.current !== undefined) setTodoStart(undefined);
-    if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
     // Only New thread's own composer sends the window's draft. A welcome sends
     // its own words: clearing the draft then deleted one written in a New
-    // thread pane closed before, with its record.
+    // thread pane closed before, with its record. When a newer draft replaced
+    // the submitted one while creation was in flight, leave that newer draft
+    // and its to-do link intact.
     const sentDraft =
       paneId !== undefined &&
       controller.workspace !== undefined &&
       findWorkspacePane(controller.workspace.layouts[mode], paneId)?.surface.kind ===
         "draft-thread";
-    if (outcome === "discarded" || sentDraft) clear();
-    else clearCodeDraftState();
+    const draftStillCurrent =
+      expectedGeneration === undefined || newTaskDrafts.generation(scope) === expectedGeneration;
+    if (outcome === "discarded" || (sentDraft && draftStillCurrent)) {
+      clear();
+    } else if (!sentDraft) {
+      if (todoStartRef.current !== undefined) setTodoStart(undefined);
+      if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
+      clearCodeDraftState();
+    }
     return { status: "nothing" };
   }
   // The Project an unbound draft composer targets, per mode. The draft lives
@@ -9769,6 +9777,7 @@ function LaunchedShell(
           (controller.workspace === undefined || activePaneId === undefined
             ? undefined
             : activeDraftProjectId(controller.workspace.layouts.chat, activePaneId));
+        const submittedChatDraftGeneration = newTaskDrafts.generation(newThreadDraftScope("chat"));
         const result = await chatController.execute({
           kind: "create-chat-thread",
           title,
@@ -9784,7 +9793,13 @@ function LaunchedShell(
         // Clear the pane that submitted this create. Welcome panes cannot
         // become active, and another Chat pane can be current by the time
         // create finishes, so the caller passes the submitting pane.
-        void resetNewTaskDraft("chat", paneToReset, "sent");
+        void resetNewTaskDraft(
+          "chat",
+          paneToReset,
+          "sent",
+          undefined,
+          submittedChatDraftGeneration,
+        );
         let thread = result.thread;
         if (
           draftSelection !== undefined &&

@@ -23,6 +23,7 @@ const saved = vi.hoisted(() => ({
   draft: undefined as unknown,
   recovery: undefined as unknown,
   revised: undefined as unknown,
+  revisedLocation: undefined as ComposerStashLocation | undefined,
   revision: 1,
   // The first write of a New thread draft's record, answered when a test says so.
   tracking: [] as Array<{ readonly draft: unknown; readonly answer: (record: unknown) => void }>,
@@ -57,6 +58,7 @@ vi.mock("./composerStashStore", () => ({
       location = previous.location,
     ) => {
       saved.revised = draft;
+      saved.revisedLocation = location;
       saved.revision += 1;
       return {
         ...previous,
@@ -79,8 +81,10 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   forgetTypedComposerText();
+  saved.draft = undefined;
   saved.recovery = undefined;
   saved.revised = undefined;
+  saved.revisedLocation = undefined;
   saved.revision = 1;
   saved.tracking.length = 0;
 });
@@ -202,6 +206,61 @@ describe("New thread's draft after its composer mounts again", () => {
     await waitFor(() =>
       expect(saved.revised).toMatchObject({ text: `${draft.text}, then ship it` }),
     );
+  });
+
+  it("rebinds recovery to the new Project so Save draft succeeds after moving a draft that names a thread", async () => {
+    const location = (projectId: string): ComposerStashLocation => ({
+      host: "local",
+      mode: "work",
+      projectId,
+      composerId: "work:new-thread",
+      threadId: null,
+      windowId: "window-1",
+    });
+    const draft: ComposerStashDraft = {
+      text: "Pick up where this left off",
+      caret: 27,
+      files: [],
+      context: [
+        {
+          kind: "thread",
+          value: {
+            threadId: "thread-1" as ThreadMentionChip["threadId"],
+            title: "Parser",
+            mode: "work",
+            placementLabel: "Planning",
+          },
+        },
+      ],
+    };
+    saved.recovery = {
+      location: location("project-a"),
+      revision: "1",
+      updatedAt: 1,
+      beforeText: "",
+      draft,
+    } satisfies ComposerDraftRecovery;
+
+    const { result } = renderHook(() =>
+      useComposerStash({
+        target: {
+          location: location("project-b"),
+          attachmentLimit: 10,
+          attachmentByteLimit: 1_000_000,
+          readsImages: true,
+          context: ["thread"],
+        },
+        draft,
+        newThreadDraft: { onDiscard: () => undefined, save: { current: undefined } },
+        prepare: () => ({ kind: "ready", apply: () => undefined }),
+      }),
+    );
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(saved.revisedLocation?.projectId).toBe("project-b");
+
+    await act(async () => result.current.move());
+    expect(result.current.notice).toMatchObject({ tone: "success" });
+    expect(saved.draft).toMatchObject({ text: "Pick up where this left off" });
   });
 });
 

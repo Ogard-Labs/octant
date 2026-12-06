@@ -397,6 +397,74 @@ describe("New thread's drafts", () => {
     ]);
   });
 
+  it("keeps a newer draft started while an earlier Chat send is still in flight", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "work");
+    const base = chats();
+    let resolveCreate: (() => void) | undefined;
+    const chatApi = {
+      ...base,
+      execute: vi.fn<typeof base.execute>(async (command) => {
+        if (command.kind === "create-chat-thread") {
+          const created = await base.execute(command);
+          return new Promise((resolve) => {
+            resolveCreate = () => resolve(created);
+          });
+        }
+        return base.execute(command);
+      }),
+    };
+    render(
+      <App
+        chatClient={chatApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects(twoChatProjects())}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New chat");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Planning/,
+      }),
+    );
+    await user.type(await screen.findByRole("textbox", { name: "First message" }), "First prompt");
+    await waitFor(() =>
+      expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain("First prompt"),
+    );
+
+    // Start creating the first thread, leaving its host answer pending.
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(resolveCreate).toBeDefined());
+
+    // While the first create is pending, start a fresh draft from another Project's row.
+    await user.click(screen.getByRole("button", { name: "New chat in Site" }));
+    const secondComposer = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() => expect(secondComposer).toHaveValue(""));
+    await user.type(secondComposer, "Second prompt");
+    await waitFor(() =>
+      expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain(
+        "Second prompt",
+      ),
+    );
+
+    // The earlier send finishes: it must not wipe the newer draft.
+    await act(async () => {
+      resolveCreate?.();
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(
+      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+        name: "Draft: Second prompt, in Site",
+      }),
+    ).toBeVisible();
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain("Second prompt");
+  });
+
   it("keeps every key typed straight after Save draft, in order, in the next draft", async () => {
     const user = userEvent.setup();
     render(

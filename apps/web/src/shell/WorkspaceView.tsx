@@ -2468,10 +2468,18 @@ function renderNonCodeTab(
     const draftScope = newThreadDraftScope(tab.mode);
     // The draft goes with its words: once the thread is created, nothing of
     // it waits in the window. A Code start that stays on the draft has
-    // already cleared it for the next one.
-    const dropOnceCreated = <Result,>(created: Result): Result => {
+    // already cleared it for the next one. Only the draft generation captured
+    // at submission is cleared, so a newer draft started while creation is
+    // still in flight is never wiped.
+    const dropOnceCreated = <Result,>(created: Result, submittedGeneration?: number): Result => {
       void Promise.resolve(created).then((accepted) => {
-        if (accepted !== false) discardNewThreadDraft(drafts, tab.mode);
+        if (
+          accepted !== false &&
+          (submittedGeneration === undefined ||
+            drafts?.generation(draftScope) === submittedGeneration)
+        ) {
+          discardNewThreadDraft(drafts, tab.mode);
+        }
       });
       return created;
     };
@@ -2591,8 +2599,11 @@ function renderNonCodeTab(
             ? {}
             : {
                 onCreateCodeThread: (input, projectId) => {
+                  const submittedGeneration = drafts?.generation(draftScope);
                   const created = props.onDraftCreateCodeThread?.(input, projectId);
-                  return input.stay === undefined ? dropOnceCreated(created) : created;
+                  return input.stay === undefined
+                    ? dropOnceCreated(created, submittedGeneration)
+                    : created;
                 },
                 // The window's own create path starts a thread without opening
                 // it and on a named model.
@@ -2624,6 +2635,7 @@ function renderNonCodeTab(
             if (props.onDraftCreateThread === undefined) {
               throw new Error("Draft thread creation is not wired to this workspace.");
             }
+            const submittedGeneration = drafts?.generation(draftScope);
             const created = props.onDraftCreateThread(
               tab.mode,
               prompt,
@@ -2642,7 +2654,7 @@ function renderNonCodeTab(
               terminalSession,
               workingFolder,
             );
-            return dropOnceCreated(created);
+            return dropOnceCreated(created, submittedGeneration);
           }}
           {...(props.onCreateProject === undefined
             ? {}

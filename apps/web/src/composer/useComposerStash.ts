@@ -144,6 +144,39 @@ export function useComposerStash(
     let observing = true;
     if (store === undefined) return;
     if (hydrated.current && recoveryApplied.current) {
+      const current = latest.current;
+      const existing = recovery.current;
+      if (
+        current.newThreadDraft !== undefined &&
+        (existing === undefined || !sameScope(existing.location, current.target.location))
+      ) {
+        // Choosing another Project from the draft's heading moves the draft in
+        // place: rebind the recovery record's location so Save draft stays valid.
+        write.current = write.current
+          .then(async () => {
+            const previous = recovery.current;
+            const live = latest.current;
+            if (
+              previous === undefined ||
+              moving.current ||
+              sameScope(previous.location, live.target.location)
+            ) {
+              return;
+            }
+            const next =
+              previous.draft.typed === true && sameDraft(previous.draft, live.draft)
+                ? { ...live.draft, typed: true as const }
+                : withTypedNote(live.draft, live.typedScope);
+            const rebound = await store.revise(
+              previous,
+              next,
+              previous.beforeText,
+              live.target.location,
+            );
+            if (rebound !== undefined) recovery.current = rebound;
+          })
+          .catch(() => report("Changes to the restored draft could not be saved on this client."));
+      }
       return () => {
         mounted.current = false;
       };
@@ -169,8 +202,27 @@ export function useComposerStash(
       // A composer mounted again over the draft its record holds has nothing
       // to bring back. Planned as a restore, a New thread draft the window had
       // moved to another Project was refused for the thread or Create from it
-      // named, and its later edits were no longer kept.
+      // named, and its later edits were no longer kept. Rebind its recovery
+      // location when the draft moved to another Project so Save draft stays valid.
       if (sameDraft(record.draft, current.draft)) {
+        if (record.draft.typed === true) restoreTypedNote(record.draft, current.typedScope);
+        if (
+          current.newThreadDraft !== undefined &&
+          !sameScope(record.location, current.target.location)
+        ) {
+          const next =
+            record.draft.typed === true
+              ? { ...current.draft, typed: true as const }
+              : withTypedNote(current.draft, current.typedScope);
+          const rebound = await store.revise(
+            record,
+            next,
+            record.beforeText,
+            current.target.location,
+          );
+          if (!observing) return;
+          if (rebound !== undefined) recovery.current = rebound;
+        }
         recoveryApplied.current = true;
         return;
       }
@@ -240,7 +292,7 @@ export function useComposerStash(
       const tracked =
         hasComposerStashContent(previous.draft) ||
         (followsFromFirstWord && hasComposerStashContent(draft));
-      const compatible = canRecoverContext(previous, target);
+      const compatible = followsFromFirstWord || canRecoverContext(previous, target);
       const location = compatible ? target.location : previous.location;
       const next = withTypedNote(
         compatible ? draft : { ...draft, context: previous.draft.context },
@@ -320,6 +372,7 @@ export function useComposerStash(
 
   async function move(entry?: SavedComposerDraft): Promise<void> {
     await hydration.current;
+    if (latest.current.newThreadDraft !== undefined) await write.current;
     if (!mounted.current || moving.current) return;
     if (store === undefined) {
       report("Saved drafts are unavailable in this browser profile.");

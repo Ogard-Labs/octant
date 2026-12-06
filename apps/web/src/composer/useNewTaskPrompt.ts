@@ -129,6 +129,9 @@ export interface NewTaskDrafts {
    */
   readonly readEnvironmentOpen: (scope: string) => boolean;
   readonly writeEnvironmentOpen: (scope: string, open: boolean) => void;
+  /** Monotonic counter for a scope, incremented on edits and resets. */
+  readonly generation: (scope: string) => number;
+  readonly bumpGeneration: (scope: string) => void;
   readonly subscribe: (onStoreChange: () => void) => () => void;
 }
 
@@ -166,7 +169,11 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const mentionChips = new Map<string, ReadonlyArray<NewTaskMentionChip>>();
   const extensionReceipts = new Map<string, ReadonlyArray<ComposerExtensionSelection>>();
   const environmentOpen = new Set<string>();
+  const generations = new Map<string, number>();
   const listeners = new Set<() => void>();
+  const bump = (scope: string) => {
+    generations.set(scope, (generations.get(scope) ?? 0) + 1);
+  };
   const notify = () => {
     for (const listener of listeners) listener();
   };
@@ -178,6 +185,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (text === current) return;
       if (text.length === 0) drafts.delete(scope);
       else drafts.set(scope, text);
+      bump(scope);
       notify();
     },
     readImages: (scope) => images.get(scope) ?? NO_IMAGES,
@@ -186,6 +194,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (sameDraftFiles(current, files)) return;
       if (files.length === 0) images.delete(scope);
       else images.set(scope, files);
+      bump(scope);
       notify();
     },
     readCreateFrom: (scope) => createFrom.get(scope),
@@ -220,6 +229,8 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       else environmentOpen.delete(scope);
       notify();
     },
+    generation: (scope) => generations.get(scope) ?? 0,
+    bumpGeneration: bump,
     subscribe: (onStoreChange) => {
       listeners.add(onStoreChange);
       return () => {
@@ -233,6 +244,7 @@ export const NewTaskDraftsContext = createContext<NewTaskDrafts | undefined>(und
 export const NewTaskDraftScopeContext = createContext<string | undefined>(undefined);
 
 function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
+  drafts.bumpGeneration(scope);
   drafts.write(scope, "");
   drafts.writeImages(scope, []);
   drafts.writeCreateFrom(scope, undefined);
