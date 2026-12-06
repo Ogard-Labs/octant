@@ -39,6 +39,34 @@ describe("GitHub catalogue contracts", () => {
     });
   });
 
+  it("carries an optional UTC pushedAt timestamp on repository rows and refuses malformed dates", () => {
+    const pushedAt = "2026-12-05T14:30:00.000Z";
+    const decoded = decodeGithubCatalogueReadResponse({
+      kind: "repositories",
+      page: {
+        rows: [{ ...repositoryRow, pushedAt }],
+        hasNextPage: false,
+        sort: "pushed-desc",
+        freshness: { status: "fresh" },
+      },
+    });
+    expect(decoded).toMatchObject({
+      kind: "repositories",
+      page: { rows: [{ nodeId: "R_kgDOG8x1Aa", pushedAt }] },
+    });
+    expect(() =>
+      decodeGithubCatalogueReadResponse({
+        kind: "repositories",
+        page: {
+          rows: [{ ...repositoryRow, pushedAt: "not-a-timestamp" }],
+          hasNextPage: false,
+          sort: "pushed-desc",
+          freshness: { status: "fresh" },
+        },
+      }),
+    ).toThrow();
+  });
+
   it("labels a served stale page with an explicit reason", () => {
     expect(
       decodeGithubCatalogueReadResponse({

@@ -198,6 +198,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home's board holding the gallery's widgets: CI failures with its rows, the
   // others answered or saying in one sentence why they cannot read here.
   { id: "home-cards", narrow: true },
+  // Home's board holding Your repositories, Branches with work to push,
+  // Routines due today, and Pinned threads, all answered.
+  { id: "home-more-widgets", narrow: true },
   // Home's own page: the header with its date and actions, the status line
   // and the board of fixed tiles.
   { id: "home-page", narrow: true },

@@ -8,7 +8,7 @@ import { useActiveAgentRuns } from "../../useActiveAgentRuns";
 import { buildWorkingNowRows, type WorkingNowRow, type WorkingNowThread } from "../../workingNow";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import { boardRowOf } from "./rows";
-import type { HomeBoardSources, WorkingThreadsReadSource } from "./sources";
+import type { HomeBoardSources, PinnedCodeThreadEntry, WorkingThreadsReadSource } from "./sources";
 
 /**
  * Threads that are running, then agent runs whose thread is resting, from the
@@ -120,5 +120,69 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
         };
       });
     return readyReading(rows);
+  }, [now, source]);
+}
+
+function pinnedThreadState(entry: PinnedCodeThreadEntry): {
+  readonly glyph: HomeBoardRow["glyph"];
+  readonly tone: HomeBoardRow["tone"];
+  readonly label: string;
+} {
+  if (entry.awaitingInput === true || entry.awaitingKind !== undefined) {
+    return {
+      glyph: "ask",
+      tone: "warning",
+      label:
+        entry.awaitingKind === "user-input" ? "Waiting for your answer" : "Waiting for approval",
+    };
+  }
+  if (entry.executing === true) {
+    return { glyph: "running", tone: "running", label: "Working" };
+  }
+  if (entry.markedDone === true || entry.completedAt !== undefined) {
+    return { glyph: "thread", tone: "positive", label: "Done" };
+  }
+  return { glyph: "thread", tone: "neutral", label: "Pinned thread" };
+}
+
+/**
+ * Active Code threads the person pinned, read directly from window memory so
+ * Home lists the same pinned threads across Chat, Work, and Code.
+ */
+export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetReading {
+  const source = sources.pinnedThreads;
+  const now = useMinuteNow(sources.now);
+  return useMemo(() => {
+    const pinned = source.threads
+      .filter(
+        (entry) =>
+          entry.pinned === true &&
+          entry.lifecycle !== "archived" &&
+          entry.projectConversation !== true,
+      )
+      .toSorted(
+        (left, right) =>
+          (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") ||
+          left.title.localeCompare(right.title),
+      );
+    return readyReading(
+      pinned.map((entry): HomeBoardRow => {
+        const state = pinnedThreadState(entry);
+        return {
+          id: `pinned:${entry.threadId}`,
+          glyph: state.glyph,
+          tone: state.tone,
+          label: state.label,
+          title: entry.title,
+          meta: [
+            source.projectNames.get(entry.projectId) ?? "",
+            entry.branch ?? "",
+            entry.updatedAt === undefined ? "" : compactRelativeTimeLabel(entry.updatedAt, now),
+          ],
+          ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
+          onOpen: () => source.onOpenThread(entry.threadId),
+        };
+      }),
+    );
   }, [now, source]);
 }

@@ -212,6 +212,7 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestRow,
+  GithubRepositoryRow,
   LocalServerOpenTarget,
   RunningService,
   RemoteServerGrantSource,
@@ -683,6 +684,10 @@ import { buildReviewEntries } from "./review/reviewModel";
 import { createReviewSource } from "./review/reviewSource";
 import type { ReviewActionOutcome } from "./review/ReviewPage";
 import { pullRequestCardCapability, type PullRequestCardCapability } from "./home/pullRequests";
+import {
+  repositoryCatalogueCardCapability,
+  type RepositoryCatalogueCapability,
+} from "./home/repositories";
 import { remoteHostLabel, type WorkingNowThread } from "./home/workingNow";
 import { ComputerUseActivitySurface } from "./computerUse/ComputerUseActivitySurface";
 import {
@@ -1281,13 +1286,21 @@ function LaunchedShell(
     undefined,
   );
   const [projectCreateBulk, setProjectCreateBulk] = useState(false);
+  const [projectCreateInitialRepository, setProjectCreateInitialRepository] = useState<
+    GithubRepositoryRow | undefined
+  >(undefined);
   function openProjectCreate(
     mode?: OctantMode,
-    options?: { readonly source?: "folder" | "github"; readonly bulk?: boolean },
+    options?: {
+      readonly source?: "folder" | "github";
+      readonly bulk?: boolean;
+      readonly initialRepository?: GithubRepositoryRow;
+    },
   ) {
     setProjectCreateMode(mode);
     setProjectCreateSource(options?.source);
     setProjectCreateBulk(options?.bulk === true);
+    setProjectCreateInitialRepository(options?.initialRepository);
     setCreateOpen(true);
   }
   const [draftCreating, setDraftCreating] = useState(false);
@@ -1495,6 +1508,9 @@ function LaunchedShell(
   // answer rather than saying GitHub cannot be read and then filling in.
   const [githubPullRequestCapability, setGithubPullRequestCapability] = useState<
     PullRequestCardCapability | undefined
+  >(undefined);
+  const [githubRepositoryCatalogueCapability, setGithubRepositoryCatalogueCapability] = useState<
+    RepositoryCatalogueCapability | undefined
   >(undefined);
   const [linearIssuesOpen, setLinearIssuesOpen] = useState(false);
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
@@ -2673,6 +2689,7 @@ function LaunchedShell(
       ) => {
         const snapshot = await synced.executeAuthenticationCommand(command);
         setGithubPullRequestCapability(pullRequestCardCapability(snapshot));
+        setGithubRepositoryCatalogueCapability(repositoryCatalogueCardCapability(snapshot));
         return snapshot;
       },
     };
@@ -2767,6 +2784,7 @@ function LaunchedShell(
       setGithubIssuesReadAvailable(false);
       // Switched back on, GitHub is not known again until it answers.
       setGithubPullRequestCapability(undefined);
+      setGithubRepositoryCatalogueCapability(undefined);
       setGithubIssuesOpen(false);
       return;
     }
@@ -2777,11 +2795,13 @@ function LaunchedShell(
         if (cancelled) return;
         setGithubIssuesReadAvailable(snapshotAllowsGithubIssuesRead(snapshot));
         setGithubPullRequestCapability(pullRequestCardCapability(snapshot));
+        setGithubRepositoryCatalogueCapability(repositoryCatalogueCardCapability(snapshot));
       })
       .catch(() => {
         if (!cancelled) {
           setGithubIssuesReadAvailable(false);
           setGithubPullRequestCapability({ readable: false });
+          setGithubRepositoryCatalogueCapability({ readable: false });
         }
       });
     return () => {
@@ -7390,6 +7410,14 @@ function LaunchedShell(
     }),
     [sidebarTileCounts.running, threadsNeedingYouCount],
   );
+  const homeActiveCodeProjects = useMemo(
+    () =>
+      allProjects.filter(
+        (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
+          project.type === "code" && project.lifecycle === "active",
+      ),
+    [allProjects],
+  );
   const homeSources = useRetainedRecord<HomeSources>({
     ...(homeStartHub === undefined || props.hostBridge === undefined
       ? {}
@@ -7398,6 +7426,8 @@ function LaunchedShell(
     onOpenRoutine: actions.openRoutine,
     actions,
     activeMode,
+    ...(activeProjectId === undefined ? {} : { activeProjectId }),
+    allProjectNames: projectNamesById,
     threadBoardAvailable,
     activePaneId,
     agentRunClient,
@@ -7405,12 +7435,19 @@ function LaunchedShell(
     chatClient,
     codeCheckouts: codeController.bootstrap?.checkouts ?? NO_CODE_CHECKOUTS,
     codeClient,
+    codeNavigation: codeController.navigation,
     codeNavigationRevision: machineChanges.codeNavigation,
+    codeProjects: homeActiveCodeProjects,
     codeThreads: codeController.bootstrap?.threads ?? NO_CODE_THREADS,
     counts: threadCounts,
     feedRevision: pendingRequestFeedRevision,
     computerSnapshots,
+    ...(githubPluginEffective ? { githubClient } : {}),
+    ...(projectCreateGithub?.cloneClient === undefined
+      ? {}
+      : { githubCloneClient: projectCreateGithub.cloneClient }),
     githubPullRequestCapability,
+    githubRepositoryCatalogueCapability,
     githubPluginEffective: firstPartyPluginsEffective.get("github-integration") === true,
     hostFederationTransports,
     hostResourceClient,
@@ -11246,6 +11283,9 @@ function LaunchedShell(
               ? {}
               : { createInitialSource: projectCreateSource })}
             {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
+            {...(projectCreateInitialRepository === undefined
+              ? {}
+              : { createInitialGithubRepository: projectCreateInitialRepository })}
             folderBrowseClient={folderBrowseClient}
             {...(projectCreateGithub === undefined ? {} : { github: projectCreateGithub })}
             hostId={createHostId}
@@ -11260,6 +11300,7 @@ function LaunchedShell(
               setProjectCreateMode(undefined);
               setProjectCreateSource(undefined);
               setProjectCreateBulk(false);
+              setProjectCreateInitialRepository(undefined);
             }}
             onCreateProject={(mode, name, receiptId, initializeGit) => {
               const destinationHostId = refuseUnlessCreatableDestination({

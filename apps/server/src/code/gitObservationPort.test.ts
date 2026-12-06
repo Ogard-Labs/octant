@@ -86,6 +86,49 @@ describe("GitObservationPort", () => {
     expect(gitOutput(repository, "status", "--porcelain=v1")).toContain("tracked.txt");
   });
 
+  it("reports commits ahead of a tracked upstream locally and ignores up-to-date, untracked, and detached checkouts", async () => {
+    const root = temporaryDirectory();
+    const repository = join(root, "repository");
+    const remote = join(root, "remote.git");
+    mkdirSync(repository);
+    git(repository, "init", "--initial-branch=main");
+    git(repository, "config", "user.name", "Octant Test");
+    git(repository, "config", "user.email", "test@octant.local");
+    writeFileSync(join(repository, "tracked.txt"), "one\n");
+    git(repository, "add", "--", "tracked.txt");
+    git(repository, "commit", "-m", "initial");
+    execFileSync("git", ["init", "--bare", remote]);
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--set-upstream", "origin", "main");
+
+    const port = new GitObservationPort(confinedOptions());
+
+    // Up to date with upstream: nothing to push.
+    expect(await port.observeBranchAhead(repository)).toEqual({ status: "none" });
+
+    // Local commits ahead of tracked upstream.
+    writeFileSync(join(repository, "tracked.txt"), "two\n");
+    git(repository, "commit", "-am", "second");
+    writeFileSync(join(repository, "tracked.txt"), "three\n");
+    git(repository, "commit", "-am", "third");
+    expect(await port.observeBranchAhead(repository)).toEqual({
+      status: "ahead",
+      branch: "main",
+      upstream: "origin/main",
+      commitsAhead: 2,
+    });
+
+    // Named branch without any upstream tracking ref: excluded.
+    git(repository, "checkout", "-b", "local-only");
+    writeFileSync(join(repository, "tracked.txt"), "four\n");
+    git(repository, "commit", "-am", "fourth");
+    expect(await port.observeBranchAhead(repository)).toEqual({ status: "none" });
+
+    // Detached HEAD: excluded.
+    git(repository, "checkout", "--detach", "HEAD");
+    expect(await port.observeBranchAhead(repository)).toEqual({ status: "none" });
+  });
+
   it("leaves whitespace-only edits out of the diff when asked, without changing the state token", async () => {
     const repository = join(temporaryDirectory(), "repository");
     mkdirSync(repository);

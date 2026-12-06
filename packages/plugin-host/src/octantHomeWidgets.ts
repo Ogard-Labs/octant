@@ -72,6 +72,28 @@ const OCTANT_HOME_WIDGETS = {
     widget("automations", "Automations", "automation", ["small", "wide", "large"], "automations"),
     widget("open-issues", "Open issues", "issue", ["small", "wide", "large"], "open-issues"),
     widget("ci-failures", "CI failures", "check-failed", ["wide", "large"], "failing-checks"),
+    widget(
+      "your-repositories",
+      "Your repositories",
+      "repository",
+      ["wide", "large"],
+      "your-repositories",
+    ),
+    widget(
+      "branches-to-push",
+      "Branches with work to push",
+      "branch",
+      ["wide", "large"],
+      "branches-to-push",
+    ),
+    widget(
+      "routines-due-today",
+      "Routines due today",
+      "automation",
+      ["small", "wide", "large"],
+      "routines-due-today",
+    ),
+    widget("pinned-threads", "Pinned threads", "pin", ["small", "wide", "large"], "pinned-threads"),
   ],
 };
 

@@ -1,5 +1,6 @@
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
+import { UtcTimestamp } from "./events";
 import {
   GithubCapability,
   GithubCapabilityKind,
@@ -109,6 +110,8 @@ export const GithubRepositoryRow = Schema.Struct({
   name: GithubRepositoryName,
   visibility: GithubRepositoryVisibility,
   defaultBranch: Schema.optional(branchName),
+  /** When commits were last pushed; absent when GitHub reported none or from an older host. */
+  pushedAt: Schema.optional(UtcTimestamp),
   viewerPermission: GithubViewerPermission,
   capabilities: Schema.Array(GithubCapability).check(Schema.isMaxLength(4)),
   /** Present when read for a specific connected `gh` profile; absent implies github.com. */

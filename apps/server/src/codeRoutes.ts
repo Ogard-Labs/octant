@@ -11,6 +11,8 @@ import {
   type ActivityQuery,
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
+import { decodeCodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
+import type { CodeBranchesToPushReadOutcome } from "./code/codeBranchesToPushService";
 import {
   decodeCodeProviderFileReviewRequest,
   decodeCodeProviderFileReviewRead,
@@ -733,6 +735,16 @@ export interface CodeRouteDependencies {
       admission: () => boolean,
       signal?: AbortSignal,
     ) => Promise<ActivityView>;
+  };
+  /**
+   * Local-only host Git read for Home's "Branches with work to push" widget;
+   * absent on hosts that do not support it, which answer `unavailable` (503).
+   */
+  readonly branchesToPush?: {
+    readonly read: (
+      windowId: WindowId,
+      signal?: AbortSignal,
+    ) => Promise<CodeBranchesToPushReadOutcome>;
   };
   /** Submodule status listing and on-demand retry init for a thread checkout. */
   readonly checkoutSubmodules?: {
@@ -2646,6 +2658,50 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           return jsonResponse(encodeActivityView(view), 200, origin);
         }
+        case "branches-to-push": {
+          requireMethodAndEmptyQuery(request, url, "GET");
+          // Bounded local Git inspection belongs strictly to a local window on
+          // this computer; remote, paired, and agent-grant callers are refused.
+          if (agentGrantSession || callerKind !== "local-window") {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Branches with work to push is only available on this computer.",
+              },
+              403,
+              origin,
+            );
+          }
+          if (dependencies.branchesToPush === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Branches with work to push is unavailable." },
+              503,
+              origin,
+            );
+          }
+          if (!admissionCurrent()) {
+            throw new CodeRouteRejected("Branches-to-push admission ended before the read.", 409);
+          }
+          const outcome = await dependencies.branchesToPush.read(
+            authenticatedWindowId,
+            AbortSignal.any(
+              principalAbortSignal === undefined
+                ? [request.signal]
+                : [request.signal, principalAbortSignal],
+            ),
+          );
+          if (!admissionCurrent()) {
+            throw new CodeRouteRejected("Branches-to-push admission ended during the read.", 409);
+          }
+          if (outcome.status === "failed") {
+            return failureResponse(
+              { category: "failed", message: outcome.message },
+              outcome.reason === "timeout" ? 504 : 500,
+              origin,
+            );
+          }
+          return jsonResponse(decodeCodeBranchesToPushView(outcome.view), 200, origin);
+        }
         case "composer-activity": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -3203,6 +3259,7 @@ type MatchedRoute =
         | "project-pull-requests-auto-fix"
         | "composer-activity"
         | "home-activity"
+        | "branches-to-push"
         | "provider-file-review";
     }>
   | Readonly<{ kind: "planner"; projectId: string }>
@@ -3374,6 +3431,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   if (pathname === "/api/code/composer-activity") return { kind: "composer-activity" };
   if (pathname === "/api/code/home-activity") return { kind: "home-activity" };
+  if (pathname === "/api/code/branches-to-push") return { kind: "branches-to-push" };
   if (pathname === "/api/code/provider-file-review") return { kind: "provider-file-review" };
   if (pathname === "/api/code/language/documents") return { kind: "language-documents" };
   if (pathname === "/api/code/language/read") return { kind: "language-read" };

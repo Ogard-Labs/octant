@@ -51,6 +51,8 @@ export interface GhRepositoryObservationRow {
   readonly name: string;
   readonly visibility: "public" | "private" | "internal";
   readonly defaultBranch?: string;
+  /** Canonical UTC ISO-8601 timestamp with milliseconds, when GitHub reported `pushed_at`. */
+  readonly pushedAt?: string;
   readonly viewerPermission: "admin" | "maintain" | "write" | "triage" | "read" | "none";
   readonly host?: string;
   readonly accountLogin?: string;
@@ -924,14 +926,25 @@ function decodeRepositoryItem(item: unknown): GhRepositoryObservationRow | "skip
     typeof item.default_branch === "string" && isValidBranch(item.default_branch)
       ? item.default_branch
       : undefined;
+  // `user/repos` and `repos/{owner}/{name}` both include `pushed_at`, so
+  // carrying it costs no extra GitHub call. Empty repos report `null`; omit
+  // missing or malformed values rather than dropping the repository.
+  const pushedAt = normalizeUtcTimestamp(item.pushed_at);
   return {
     nodeId: item.node_id,
     owner,
     name: item.name,
     visibility,
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
+    ...(pushedAt === undefined ? {} : { pushedAt }),
     viewerPermission: viewerPermission(item.permissions),
   };
+}
+
+function normalizeUtcTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string" || !ISO_PATTERN.test(value)) return undefined;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : undefined;
 }
 
 function decodeIssueItem(item: unknown): GhIssueObservationRow | "skip" | undefined {
