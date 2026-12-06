@@ -83,6 +83,20 @@ export type KeepNewThreadDraftResult =
   | { readonly status: "unavailable" }
   | { readonly status: "failed" };
 
+let loadedStore: typeof import("./composerStashStore") | undefined;
+
+/**
+ * Loads the drafts' store ahead of a keep. The window's draft composer calls
+ * it when it mounts, so the keep can run in the turn of the press that asks
+ * for it: Chromium let a queued task run before even an import of a module it
+ * had already loaded resolved (every time in twenty), and a key typed in that
+ * gap went into the draft being kept instead of the next one.
+ */
+export async function loadNewThreadDraftStore(): Promise<typeof import("./composerStashStore")> {
+  loadedStore ??= await import("./composerStashStore");
+  return loadedStore;
+}
+
 /**
  * Keep the window's open draft as a saved draft before the window starts
  * another. The composer is cleared as soon as the keep is under way; a draft
@@ -103,7 +117,8 @@ export async function keepNewThreadDraft(input: {
   if (globalThis.indexedDB === undefined) return { status: "unavailable" };
   let store: ReturnType<typeof import("./composerStashStore").createComposerStashStore>;
   try {
-    const { createComposerStashStore } = await import("./composerStashStore");
+    // Awaited only while the store has yet to load; see loadNewThreadDraftStore.
+    const { createComposerStashStore } = loadedStore ?? (await loadNewThreadDraftStore());
     store = createComposerStashStore(globalThis.indexedDB);
   } catch {
     return { status: "failed" };

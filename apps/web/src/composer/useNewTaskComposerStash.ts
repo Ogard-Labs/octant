@@ -1,4 +1,4 @@
-import { useContext, useRef, type RefObject } from "react";
+import { useContext, useEffect, useRef, type RefObject } from "react";
 import type { ComposerInputElement } from "./ComposerInput";
 import type { ComposerExtensionSelection } from "./composerExtensionSelection";
 import {
@@ -8,7 +8,7 @@ import {
   type ComposerStashTodo,
 } from "./composerStashDraft";
 import { applyComposerCaret, type ComposerDraftMode } from "./composerThreadDraftStore";
-import { NewThreadDraftContext } from "./newThreadDrafts";
+import { loadNewThreadDraftStore, NewThreadDraftContext } from "./newThreadDrafts";
 import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
@@ -70,6 +70,12 @@ export function useNewTaskComposerStash(options: {
     newThread !== undefined && draftScope === newThreadDraftScope(options.mode)
       ? { ...newThread, save }
       : undefined;
+  // Loaded with the window's draft, the store lets keeping the draft run in
+  // the turn of the press that asks for it (see loadNewThreadDraftStore).
+  const keepsWindowDraft = newThreadDraft !== undefined;
+  useEffect(() => {
+    if (keepsWindowDraft) void loadNewThreadDraftStore().catch(() => undefined);
+  }, [keepsWindowDraft]);
   const parts: ComposerStashContext[] = [
     ...(options.source?.current === undefined
       ? []
