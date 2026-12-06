@@ -963,6 +963,65 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
           inputJson: JSON.stringify({ operation: "preview", path: "leak.html" }),
         }),
       ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+
+      // Local workspace raster images inline as data URIs for preview and declare
+      // project-file CanvasDesignAssets for render, while secret/outside paths are skipped.
+      const tinyPng = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      writeFileSync(path.join(wsDir, "before.png"), tinyPng);
+      writeFileSync(path.join(outsideDir, "outside.png"), tinyPng);
+      writeFileSync(path.join(wsDir, ".env"), "SECRET=1\n", "utf8");
+      const previewSeenHtml: string[] = [];
+      const renderCalls: Array<{
+        readonly html: string;
+        readonly assets?: ReadonlyArray<unknown>;
+      }> = [];
+      const visualTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        previewHtml: async ({ html, width, appearance }) => {
+          previewSeenHtml.push(html);
+          return { status: "previewed", width, appearance, contentHeight: 420 };
+        },
+        renderInlineHtml: async ({ html, assets }) => {
+          renderCalls.push({ html, ...(assets === undefined ? {} : { assets }) });
+          return { status: "rendered", canvasId: "canvas-visual-1" };
+        },
+      });
+      const richHtml = [
+        '<div class="audit">',
+        '<img src="before.png" alt="Before">',
+        '<img src="../outside.png" alt="Outside">',
+        '<img src=".env" alt="Secret">',
+        `<!-- ${"a".repeat(140_000)} -->`,
+        "</div>",
+      ].join("");
+      const previewed = await visualTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "preview", html: richHtml, appearance: "dark" }),
+      });
+      expect(previewed.isError).toBe(false);
+      expect(previewSeenHtml[0]).toContain("data:image/png;base64,");
+      expect(previewSeenHtml[0]).not.toContain("SECRET=1");
+
+      const rendered = await visualTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "render",
+          title: "Interface Audit",
+          height: 420,
+          html: richHtml,
+        }),
+      });
+      expect(rendered).toMatchObject({
+        isError: false,
+        result: { status: "rendered", canvasId: "canvas-visual-1" },
+      });
+      expect(renderCalls[0]?.html).toContain('src="octant-asset:img-1"');
+      expect(renderCalls[0]?.assets).toEqual([
+        { assetId: "img-1", source: { kind: "project-file", path: "before.png" } },
+      ]);
     } finally {
       rmSync(wsDir, { recursive: true, force: true });
       rmSync(outsideDir, { recursive: true, force: true });
