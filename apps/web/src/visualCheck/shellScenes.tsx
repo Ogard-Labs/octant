@@ -466,6 +466,10 @@ function ShellWindowScene(props: {
   // A reader page is about many threads, so it hides one thread's tools, as
   // the side panel's toggle in the thread's header does.
   const dockOnScreen = !reader && props.window.panelHidden !== true;
+  // The panel takes its column when a tool is open or its toggle asked for it
+  // beside the card alone, as `dockColumnOpen` decides in the app. On tools
+  // alone, the asked panel was drawn as a strip that held only its +.
+  const panelShown = dockOnScreen && (toolsShown || props.window.panelAsked === true);
   const dockWidth = resolveDockPresentationWidth({
     storedWidth: settings.contextSidebarWidth,
     widthChosen: false,
@@ -488,7 +492,7 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       environmentSection: true,
     }),
-    sidePanelShown: dockOnScreen && (toolsShown || props.window.panelAsked === true),
+    sidePanelShown: panelShown,
     bottomPanelShown: false,
     onMenuAction: noop,
     onPress: noop,
@@ -625,7 +629,7 @@ function ShellWindowScene(props: {
           // to the default theme, and a light window held a dark terminal.
           theme={props.theme}
           typography={props.theme.typography}
-          wideContextOpen={dockOnScreen && toolsShown}
+          wideContextOpen={panelShown}
           workspace={
             <>
               <div className="primary-workspace-layer">
