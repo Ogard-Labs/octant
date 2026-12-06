@@ -33,14 +33,14 @@ const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a");
 const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
 
-function codeTab(): Extract<WorkspaceTab, { readonly mode: "code" }> {
+function codeTab(): Extract<WorkspaceTab, { readonly kind: "code-overview" }> {
   return decodeWorkspaceTab({
     kind: "code-overview",
     id: tabId,
     threadId: codeThreadId,
     mode: "code",
     title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly mode: "code" }>;
+  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
 }
 
 function codeProject(id: ProjectId = codeProjectId): ProjectSummary {
@@ -1609,7 +1609,10 @@ describe("CodeThreadEnvironment branch and move actions", () => {
       refreshProjectPullRequests: vi.fn(),
     };
     const agentRunClient = {
-      parentSummary: vi.fn(async () => ({ parentThreadId: String(codeThreadId) as never, entries: [] })),
+      parentSummary: vi.fn(async () => ({
+        parentThreadId: String(codeThreadId) as never,
+        entries: [],
+      })),
     } as unknown as AgentRunClient;
     const { container } = render(
       <ComposerContextMeterProvider
@@ -1675,8 +1678,8 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     const onOpenGit = vi.fn();
     const onCreatePullRequest = vi.fn();
     const onOpenPullRequests = vi.fn();
-    const onLinkIssue = vi.fn(async () => ({ status: "ok" as const }));
-    const onUnlinkIssue = vi.fn(async () => ({ status: "ok" as const }));
+    const onLinkIssue = vi.fn(async (): Promise<string | undefined> => undefined);
+    const onUnlinkIssue = vi.fn(async (): Promise<string | undefined> => undefined);
     const onNewThreadInProject = vi.fn();
     const onOpenWorktrees = vi.fn();
     const onNewTaskOnBranch = vi.fn();
@@ -1740,7 +1743,10 @@ describe("CodeThreadEnvironment branch and move actions", () => {
       list: vi.fn(async () => ({ items: [] })),
     } as unknown as AutomationClient;
     const agentRunClient = {
-      parentSummary: vi.fn(async () => ({ parentThreadId: String(codeThreadId) as never, entries: [] })),
+      parentSummary: vi.fn(async () => ({
+        parentThreadId: String(codeThreadId) as never,
+        entries: [],
+      })),
     } as unknown as AgentRunClient;
     const pullRequestReviewClient = {
       readSettings: vi.fn(async () => ({
@@ -1760,13 +1766,13 @@ describe("CodeThreadEnvironment branch and move actions", () => {
             agentRunClient={agentRunClient}
             automationClient={automationClient}
             checkoutKind="existing-worktree"
-            deliveryOutcome="pull-request"
+            deliveryOutcome="opened-pr"
             environmentOpen
             onCreatePullRequest={onCreatePullRequest}
             onExecute={onExecute as never}
             onLinkIssue={onLinkIssue}
             onMoveToProject={onMoveToProject}
-            onMoveToWorktree={vi.fn(async () => ({ status: "ok" as const, branch: "feat/a" }))}
+            onMoveToWorktree={vi.fn(async () => ({ status: "moved" as const, branch: "feat/a" }))}
             onNewTaskOnBranch={onNewTaskOnBranch}
             onNewThreadInProject={onNewThreadInProject}
             onObserveBranchState={vi.fn()}

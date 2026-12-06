@@ -225,6 +225,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".code-editor-pane .monaco-editor .view-line span[class^='mtk']:not(.mtk1)",
   },
   { id: "review-pane", narrow: true },
+  { id: "pull-request-side-panel", narrow: true },
+  { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
   { id: "browser-pane", narrow: true },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.

@@ -90,7 +90,7 @@ export function buildPullRequestCatalog(input: {
       project.connectedRepository !== undefined
     ) {
       const repoKey =
-        `${project.connectedRepository.owner}/${project.connectedRepository.name}`.toLowerCase();
+        `${project.connectedRepository.owner}/${project.connectedRepository.repository}`.toLowerCase();
       if (!connectedRepositories.has(repoKey)) connectedRepositories.set(repoKey, project.id);
     }
   }
@@ -212,7 +212,7 @@ function reviewCopy(
 
 export interface PullRequestReferenceChipProps {
   readonly fact: HeldPullRequestFact;
-  /** Text rendered inside the chip beside the state glyph (e.g. `#3101`). */
+  /** Text rendered inside the chip beside the state glyph (e.g. `#42`). */
   readonly label: ReactNode;
 }
 

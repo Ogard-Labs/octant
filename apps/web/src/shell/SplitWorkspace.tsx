@@ -687,7 +687,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
       <GripVertical aria-hidden="true" size={14} />
     ) : null;
   let codePaneThreadId: CodeThreadId | undefined;
-  if (surface.mode === "code" && "threadId" in surface && surface.threadId !== undefined) {
+  if (
+    "mode" in surface &&
+    surface.mode === "code" &&
+    "threadId" in surface &&
+    surface.threadId !== undefined
+  ) {
     try {
       codePaneThreadId = decodeCodeThreadId(String(surface.threadId));
     } catch {

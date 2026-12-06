@@ -1588,7 +1588,7 @@ function coordinatorWorkersFor(
  * request rows, only a thread on this window's host reads them.
  */
 function coordinatorWorkersSourceFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: WorkspaceTab,
   props: WorkspaceViewProps,
 ): CoordinatorWorkersSource | undefined {
   if (tab.kind !== "code-overview") return undefined;
@@ -1641,10 +1641,7 @@ function coordinatorWorkerRequestsFor(
  * Like the card above the composer, only a thread on this window's host reads
  * them.
  */
-function coordinatorWorkerAsksFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
-  props: WorkspaceViewProps,
-): ReactNode {
+function coordinatorWorkerAsksFor(tab: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (tab.kind !== "code-overview" || props.workerRequestSource === undefined) return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const coordinator = coordinatorWorkersFor(String(tab.threadId), props);

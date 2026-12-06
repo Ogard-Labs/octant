@@ -6628,7 +6628,7 @@ function LaunchedShell(
     return () => {
       active = false;
     };
-  }, [codeClient, codeController.navigationRevision, controller.status]);
+  }, [codeClient, codeController.navigation, controller.status]);
 
   const pullRequestCatalog = useMemo(
     () =>

@@ -138,7 +138,9 @@ describe("GitEnvironmentPort", () => {
 
     const withoutUpstream = await port.observe(realpathSync(repository));
     expect(withoutUpstream).toMatchObject({ status: "ready" });
-    expect("commitsAhead" in withoutUpstream ? withoutUpstream.commitsAhead : undefined).toBeUndefined();
+    expect(
+      "commitsAhead" in withoutUpstream ? withoutUpstream.commitsAhead : undefined,
+    ).toBeUndefined();
 
     git(repository, "remote", "add", "origin", remote);
     git(repository, "push", "-u", "origin", "main");

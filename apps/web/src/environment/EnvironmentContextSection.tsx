@@ -21,7 +21,8 @@ export function EnvironmentContextSection(props: { readonly children?: ReactNode
   // The compaction dialog is owned here, not by the composer's popover: this
   // button asks the same host path, through the same confirmation.
   const [confirming, setConfirming] = useState<ContextCompactionExecutor | undefined>(undefined);
-  const hasChildren = props.children !== undefined && props.children !== null && props.children !== false;
+  const hasChildren =
+    props.children !== undefined && props.children !== null && props.children !== false;
   if (!scope.visible && !hasChildren) return null;
 
   const reading = scope.visible
@@ -94,10 +95,7 @@ export function EnvironmentContextSection(props: { readonly children?: ReactNode
             </span>
           )}
           {segments.length === 0 ? null : (
-            <ul
-              aria-label="What fills the context window"
-              className="environment-context__legend"
-            >
+            <ul aria-label="What fills the context window" className="environment-context__legend">
               {segments.map((segment) => (
                 <CategoryLegendItem key={segment.key} segment={segment} />
               ))}

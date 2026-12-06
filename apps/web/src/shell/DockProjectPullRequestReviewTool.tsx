@@ -175,8 +175,9 @@ function provisionalViewFromFact(
 function provisionalViewFromRow(
   query: CodeProjectPullRequestDetailQuery,
   row: CodeProjectPullRequestRow,
-): CodeProjectPullRequestDetailView {
-  const pullRequestState = row.draft ? "draft" : row.state;
+): CodeProjectPullRequestDetailView | undefined {
+  const pullRequestState = row.draft ? "draft" : row.state === "unknown" ? undefined : row.state;
+  if (pullRequestState === undefined) return undefined;
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
   const url =
     githubPullRequestUrl(query) ?? `https://github.com/${repo}/pull/${String(query.number)}`;
@@ -360,12 +361,14 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
         setWorkspace((previous) => {
           // Only seed or enrich while we do not yet hold real server detail.
           if (previous.status === "loading" || detailStateProvisional(previous)) {
+            const provisional = provisionalViewFromRow(
+              { projectId, repositoryOwner, repositoryName, number },
+              row,
+            );
+            if (provisional === undefined) return previous;
             return {
               status: "refreshing",
-              view: provisionalViewFromRow(
-                { projectId, repositoryOwner, repositoryName, number },
-                row,
-              ),
+              view: provisional,
               provisional: true,
             };
           }

@@ -88,7 +88,7 @@ function EnvironmentSubagentsBody(
       await controller.cancelRun(row.id);
       return;
     }
-    if (row.child.stoppable === true && props.client.stopObserved !== undefined) {
+    if (row.child.control === "stop" && props.client.stopObserved !== undefined) {
       setStoppingObservedId(row.id);
       try {
         await props.client.stopObserved({
@@ -136,7 +136,7 @@ function EnvironmentSubagentsBody(
               canStop={
                 row.kind === "octant-started"
                   ? row.entry.executionKind === "octant-managed"
-                  : row.child.stoppable === true && props.client.stopObserved !== undefined
+                  : row.child.control === "stop" && props.client.stopObserved !== undefined
               }
               key={row.id}
               now={now}

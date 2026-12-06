@@ -15,6 +15,7 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
+import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
@@ -44,6 +45,7 @@ import {
   CODE_PROJECT,
   CODE_SOURCES,
   CODE_TAB,
+  CODE_THREAD_PULL_REQUESTS,
   FIRST_RUN_READINESS,
   codeProjectClient,
   localUsageHistoryFixture,
@@ -610,30 +612,52 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     // The side panel is the dock's Environment tool. The panel renders in place
     // when no dock host exists, so it is drawn on its own in a dock-width pane.
     id: "code-side-panel",
-    render: () => (
-      <Pane>
-        <div style={{ width: 320 }}>
-          <CodeThreadEnvironment
-            active
-            automationClient={threadRoutinesClient()}
-            deliveryOutcome="opened-pr"
-            environmentOpen
-            onExecute={async () => undefined}
-            onOpenRoutine={noop}
-            onOpenUsageDashboard={noop}
-            project={CODE_PROJECT}
-            projectClient={codeProjectClient()}
-            pullRequestReviewClient={pullRequestReviewClient()}
-            sourceClient={codeSourceClient()}
-            sources={CODE_SOURCES}
-            tab={CODE_TAB}
-            usageDashboardClient={threadUsageClient()}
-          >
-            {null}
-          </CodeThreadEnvironment>
-        </div>
-      </Pane>
-    ),
+    render: () => {
+      const pullRequestActions: PullRequestActions = {
+        activeMode: "code",
+        openInSidePanel: noop,
+        openAsTab: noop,
+        openInBrowser: noop,
+        openInSystemBrowser: noop,
+        copyLink: noop,
+      };
+      return (
+        <Pane>
+          <div style={{ width: 320 }}>
+            <PullRequestActionsContext.Provider value={pullRequestActions}>
+              <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+                <CodeThreadEnvironment
+                  active
+                  agentRunClient={SCENE_SUBAGENTS_CLIENT}
+                  automationClient={threadRoutinesClient()}
+                  deliveryOutcome="opened-pr"
+                  environmentOpen
+                  onExecute={async () => undefined}
+                  onOpenAgents={noop}
+                  onOpenChanges={noop}
+                  onOpenGit={noop}
+                  onOpenPullRequests={noop}
+                  onOpenRoutine={noop}
+                  onOpenThreadPullRequest={noop}
+                  onOpenUsageDashboard={noop}
+                  onCreatePullRequest={noop}
+                  project={CODE_PROJECT}
+                  projectClient={codeProjectClient()}
+                  pullRequestReviewClient={pullRequestReviewClient()}
+                  sourceClient={codeSourceClient()}
+                  sources={CODE_SOURCES}
+                  tab={CODE_TAB}
+                  threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                  usageDashboardClient={threadUsageClient()}
+                >
+                  {null}
+                </CodeThreadEnvironment>
+              </ThreadSubagentsContext>
+            </PullRequestActionsContext.Provider>
+          </div>
+        </Pane>
+      );
+    },
   },
   {
     id: "settings-appearance",
@@ -1033,7 +1057,7 @@ function SubagentProgressScene() {
         <EnvironmentSubagents
           client={SCENE_SUBAGENTS_CLIENT}
           onOpenAgents={noop}
-          threadId={String(SUBAGENT_TRAY_ENTRIES[0]?.parentThreadId ?? "00000000-0000-4000-8000-000000000001")}
+          threadId={String(CODE_TAB.threadId)}
         />
       </ThreadSubagentsContext>
     </Pane>

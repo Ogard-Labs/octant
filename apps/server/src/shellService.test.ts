@@ -715,7 +715,11 @@ describe("ShellService", () => {
       kind: "workspace-replaced",
       workspace: {
         contextByMode: {
-          code: { projectId: activeProject.id, boundRoot: activeProject.binding.canonicalRoot },
+          code: {
+            projectId: activeProject.id,
+            boundRoot:
+              activeProject.type === "code" ? activeProject.binding.canonicalRoot : undefined,
+          },
         },
       },
     });

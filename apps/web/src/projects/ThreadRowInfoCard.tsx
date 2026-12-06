@@ -205,19 +205,18 @@ function ThreadRowPullRequests(props: {
   readonly actions: ThreadRowActions;
   readonly summaries: ThreadBoardPullRequestSummaries;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }) {
   const pullRequestActions = usePullRequestActions();
   const openInReview = props.actions.onOpenPullRequest;
   const openOnGithub = props.actions.onOpenPullRequestOnGithub;
   let codeThreadId: CodeThreadId | undefined;
-  if (props.thread.mode === "code") {
-    try {
-      codeThreadId = decodeCodeThreadId(props.thread.threadId);
-    } catch {
-      codeThreadId = undefined;
-    }
+  try {
+    codeThreadId = decodeCodeThreadId(props.thread.threadId);
+  } catch {
+    codeThreadId = undefined;
   }
-  const threadInView = props.thread.active === true && codeThreadId !== undefined;
+  const threadInView = props.threadInView === true && codeThreadId !== undefined;
   const repositories = new Set(
     props.summaries.items.map(
       (summary) => `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`,
@@ -452,6 +451,7 @@ export function ThreadRowInfoCard(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }) {
   const states = threadRowStates(props.thread);
   const issues = threadCardIssues(props.thread);
@@ -508,6 +508,7 @@ export function ThreadRowInfoCard(props: {
           actions={props.actions}
           summaries={props.thread.pullRequests}
           thread={props.thread}
+          {...(props.threadInView === true ? { threadInView: true } : {})}
         />
       )}
       {issues.length === 0 ? null : (

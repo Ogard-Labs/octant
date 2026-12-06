@@ -92,7 +92,9 @@ export function EnvironmentCard(props: {
 }) {
   const captionId = useId();
   const hasHeader =
-    props.caption !== undefined || props.headerMeta !== undefined || props.titleAction !== undefined;
+    props.caption !== undefined ||
+    props.headerMeta !== undefined ||
+    props.titleAction !== undefined;
   return (
     <div
       aria-labelledby={props.caption === undefined ? undefined : captionId}

@@ -16,6 +16,7 @@ import type {
   CodeDeliveryOutcomeKind,
   CodeOperationId,
   CodeProjectPullRequestRow,
+  CodeThreadId,
   CodeWorktreeRef,
   LocalServerOpenTarget,
   ProjectSummary,
@@ -97,7 +98,9 @@ const LinkedIssuesDialog = lazy(() =>
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
 import { CODE_DELIVERY_OUTCOME_OPTIONS } from "../code/composer/CodeDeliveryOutcomeSelector";
 
-type CodeThreadWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }>;
+type CodeThreadWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }> & {
+  readonly threadId: CodeThreadId;
+};
 
 export interface CodeThreadEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no Computer card. */
@@ -361,7 +364,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     prSnapshot === undefined || project === undefined
       ? undefined
       : projectFreshnessFor(prSnapshot, project.id);
-  const prAgeLabel = compactRefreshAge(prFreshness?.refreshedAt);
+  const prAgeLabel = compactRefreshAge(prFreshness?.lastSuccessfulRefreshAt);
   const [switchBranchOpen, setSwitchBranchOpen] = useState(false);
   // The move held while its dialog is open: a successful move makes the
   // checkout managed, which withdraws `onMoveToWorktree`, and the dialog must
@@ -892,7 +895,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       size="icon"
                       title="Refresh this Project's pull requests"
                       type="button"
-                      variant="ghost"
+                      variant="bare"
                     >
                       <RefreshCw aria-hidden="true" size={14} />
                     </OctantButton>
@@ -1082,12 +1085,9 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
       ) : null}
       {prReviewSettingsOpen && props.pullRequestReviewClient !== undefined ? (
         <OctantDialog
-          onOpenChange={(open) => {
-            if (!open) setPrReviewSettingsOpen(false);
-          }}
+          label="Pull request review settings"
+          onClose={() => setPrReviewSettingsOpen(false)}
           open
-          size="md"
-          title="Pull request review settings"
         >
           <ThreadPullRequestReviewerSection
             client={props.pullRequestReviewClient}

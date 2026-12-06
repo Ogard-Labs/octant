@@ -550,11 +550,11 @@
 }
 
 .pr-detail__prose :not(pre) > code {
-  padding: 1px 5px;
-  border-radius: var(--oct-radius-xs, 4px);
+  padding: 0 4px;
+  border-radius: var(--oct-radius-sm);
   background: var(--oct-wash-hover);
   font-family: var(--oct-font-mono);
-  font-size: 0.9em;
+  font-size: var(--oct-text-xs);
 }
 
 .pr-detail__prose blockquote {

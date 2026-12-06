@@ -83,15 +83,23 @@ describe("EnvironmentSubagents", () => {
 
     expect(await screen.findByText("2 working · 1 to review · 2 done")).toBeVisible();
     const first = await screen.findByRole("button", {
-      name: new RegExp(`^Task ${String(liveRunId)}\\. Codex, GPT Astra, Working, 4m.*Open in Agents$`),
+      name: new RegExp(
+        `^Task ${String(liveRunId)}\\. Codex, GPT Astra, Working, 4m.*Open in Agents$`,
+      ),
     });
     const second = screen.getByRole("button", {
-      name: new RegExp(`^Task ${String(otherLiveRunId)}\\. Claude, Opus Sonata, Working, 4m.*Open in Agents$`),
+      name: new RegExp(
+        `^Task ${String(otherLiveRunId)}\\. Claude, Opus Sonata, Working, 4m.*Open in Agents$`,
+      ),
     });
     expect(first.querySelector("svg[data-driver-kind='codex']")).not.toBeNull();
     expect(second.querySelector("svg[data-driver-kind='claude']")).not.toBeNull();
-    expect(within(screen.getByRole("list", { name: "Running agents" })).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(screen.getByRole("list", { name: "Previous agents" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      within(screen.getByRole("list", { name: "Running agents" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
+    expect(
+      within(screen.getByRole("list", { name: "Previous agents" })).getAllByRole("listitem"),
+    ).toHaveLength(3);
 
     await user.click(first);
     expect(onOpenAgents).toHaveBeenCalledWith(String(liveRunId));
