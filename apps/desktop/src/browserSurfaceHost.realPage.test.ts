@@ -225,10 +225,14 @@ const pages: Record<string, string> = {
     <h1 style="font-size:64px">Fast enough</h1>
     <img src="/pixel.svg?token=s3cret" width="300" height="200" alt="Pixel">
     <script>
-      addEventListener("load", () => setTimeout(() => {
+      // A layout shift is only recorded for content moving from where a painted
+      // frame showed it. On a loaded runner the first frame was not yet painted
+      // 100ms after load, so the move recorded no shift; wait for the paint entry.
+      addEventListener("load", () => new PerformanceObserver((_, observer) => {
+        observer.disconnect();
         document.getElementById("above").style.height = "120px";
         const start = performance.now(); while (performance.now() - start < 150) {}
-      }, 100));
+      }).observe({ type: "paint", buffered: true }));
     </script></html>`,
   "/red": `<!doctype html><title>Red</title><style>html, body { margin: 0; height: 100%; background: rgb(220, 30, 30); }</style><p>Approved</p>`,
   "/blue": `<!doctype html><title>Blue</title><style>html, body { margin: 0; height: 100%; background: rgb(30, 30, 220); }</style><p>Elsewhere</p>`,
