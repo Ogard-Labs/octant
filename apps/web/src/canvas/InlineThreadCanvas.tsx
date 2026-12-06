@@ -20,6 +20,7 @@ import { CanvasThreadReferenceCard as CanvasReferenceRow } from "./CanvasThreadR
 import { CanvasView } from "./CanvasView";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
+import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
@@ -339,8 +340,18 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     view !== "card" && (inline || view === "expanded"),
   );
   const digest = loaded.kind === "ready" ? canvasDigest(loaded.definition) : undefined;
-  // A prototype in the thread waits for the person to press Run.
   const loadedVersionId = loaded.kind === "ready" ? String(loaded.versionId) : undefined;
+  // An inline HTML visual produced by `octant_html` is a single `inline-visual`
+  // document block: it runs immediately in place without a manual Run click and
+  // renders chromeless on the conversation surface. Regular prototypes and
+  // third-party HTML imports keep the manual Run gate and card chrome.
+  const isInlineVisual =
+    inline &&
+    loaded.kind === "ready" &&
+    loaded.definition.blocks.length === 1 &&
+    loaded.definition.blocks[0]?.kind === "design" &&
+    loaded.definition.blocks[0].size === "document" &&
+    String(loaded.definition.blocks[0].blockId) === "inline-visual";
   // The switch is set in the sidebar; a prototype here still says when its
   // Canvas's network is on, because the host serves this page the same way.
   const network = useCanvasNetworkAccess({
@@ -352,6 +363,21 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         (block) => block.kind === "design" && block.runsScript === true,
       ),
   });
+  const designAssetRuntime = useMemo<DesignAssetRuntime | undefined>(() => {
+    const designAssets = client.designAssets;
+    if (designAssets === undefined || loadedVersionId === undefined) return undefined;
+    return {
+      resolve: async (blockId) => {
+        const outcome = await designAssets({
+          canvasId: card.canvasId,
+          versionId: loadedVersionId,
+          blockId,
+          marks: "recorded",
+        });
+        return outcome.kind === "ready" ? outcome.assets : undefined;
+      },
+    };
+  }, [card.canvasId, client.designAssets, loadedVersionId]);
   const designRunRuntime = useMemo(
     () =>
       loadedVersionId === undefined
@@ -359,10 +385,10 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         : designRunRuntimeFor(client, {
             canvasId: card.canvasId,
             versionId: loadedVersionId,
-            runsOnOpen: false,
+            runsOnOpen: isInlineVisual,
             networkOn: network.allowed === true,
           }),
-    [card.canvasId, client, loadedVersionId, network.allowed],
+    [card.canvasId, client, isInlineVisual, loadedVersionId, network.allowed],
   );
   const mapTileRuntime = useMemo<CanvasMapTileRuntime | undefined>(() => {
     const fetchTile = client.mapTile;
@@ -446,6 +472,10 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   // take the wheel from the thread. Content past the cap fades; expanded, it
   // scrolls only once the person focuses the region.
   useEffect(() => {
+    if (isInlineVisual) {
+      setClipped(false);
+      return;
+    }
     const body = bodyRef.current;
     if (body === null || loaded.kind !== "ready") return;
     const measure = () => setClipped(body.scrollHeight > body.clientHeight + 1);
@@ -455,7 +485,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     observer.observe(body);
     for (const child of body.children) observer.observe(child);
     return () => observer.disconnect();
-  }, [loaded, view]);
+  }, [isInlineVisual, loaded, view]);
 
   const show = (next: ThreadCanvasView) => {
     rememberCanvasExpanded(canvasId, next === "expanded");
@@ -484,6 +514,116 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   }
 
   const openLabel = props.openLabel ?? "Open in sidebar";
+  if (isInlineVisual && view !== "card") {
+    return (
+      <section
+        aria-label={`Canvas: ${card.title}`}
+        className="thread-canvas thread-canvas--visual"
+        data-kind={digest?.kind}
+        data-shown-as="inline"
+        data-testid="thread-canvas"
+        data-visual="true"
+      >
+        <div className="thread-canvas__viewport">
+          <div className="thread-canvas__body">
+            <CanvasView
+              input={loaded.definition}
+              placement="thread"
+              {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+              {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+              {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+              {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+            />
+          </div>
+        </div>
+        {restore.conflict !== undefined ? (
+          <div
+            className="canvas-ref__restore-bar"
+            data-testid="canvas-card-restore-conflict"
+            role="status"
+          >
+            <span>{restore.conflict.message}</span>
+            <span className="canvas-ref__restore-actions">
+              <OctantButton
+                disabled={restore.busy}
+                onClick={restore.conflict.onConfirm}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Restore anyway
+              </OctantButton>
+              <OctantButton
+                disabled={restore.busy}
+                onClick={restore.conflict.onCancel}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Cancel
+              </OctantButton>
+            </span>
+          </div>
+        ) : restore.notice !== undefined ? (
+          <p
+            className="canvas-ref__restore-note"
+            data-testid="canvas-card-restore-status"
+            role="status"
+          >
+            {restore.notice}
+          </p>
+        ) : null}
+        <footer className="thread-canvas__visual-footer">
+          <span className="thread-canvas__visual-title">{card.title}</span>
+          <div className="thread-canvas__actions">
+            <OctantTooltip label="Show as card" side="top">
+              <OctantButton
+                aria-expanded
+                aria-label="Show as card"
+                className="thread-canvas__action"
+                onClick={() => show("card")}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <ChevronsDownUp aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+            {restore.onRestore === undefined ? null : (
+              <OctantTooltip label="Restore before this turn" side="top">
+                <OctantButton
+                  aria-label="Restore before this turn"
+                  className="thread-canvas__action"
+                  data-testid="canvas-card-restore"
+                  disabled={restore.busy}
+                  onClick={restore.onRestore}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <RotateCcw aria-hidden="true" size={14} />
+                </OctantButton>
+              </OctantTooltip>
+            )}
+            {props.onOpen === undefined ? null : (
+              <OctantTooltip label={openLabel} side="top">
+                <OctantButton
+                  aria-label={openLabel}
+                  className="thread-canvas__action"
+                  onClick={() => props.onOpen?.(card)}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <PanelRightOpen aria-hidden="true" size={14} />
+                </OctantButton>
+              </OctantTooltip>
+            )}
+          </div>
+        </footer>
+      </section>
+    );
+  }
   // A row expanded in place folds straight back to its row, which is its card.
   const toggle = !inline
     ? { label: "Show as card", next: "rest" as const, icon: ChevronsDownUp }
@@ -642,6 +782,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               input={loaded.definition}
               placement="thread"
               {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+              {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
               {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
               {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
             />
@@ -658,6 +799,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               input={loaded.definition}
               placement="thread"
               {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+              {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
               {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
               {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
             />

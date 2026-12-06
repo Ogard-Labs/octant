@@ -8,10 +8,12 @@ import {
   type CanvasHtmlImportRefusalReason,
 } from "@octant/contracts/canvas-cards";
 import {
+  CANVAS_DESIGN_ASSET_SCHEME,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   CANVAS_MAX_MOCKUP_TEXT_LENGTH,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
+  type CanvasDesignAsset,
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
@@ -131,7 +133,12 @@ class Unparseable extends Error {}
 
 export function importCanvasHtmlPage(
   html: string,
-  options: { readonly title?: string } = {},
+  options: {
+    readonly title?: string;
+    readonly blockId?: string;
+    readonly theme?: "none" | "workspace";
+    readonly assets?: ReadonlyArray<CanvasDesignAsset>;
+  } = {},
 ): CanvasHtmlImport {
   if (new TextEncoder().encode(html).byteLength > CANVAS_HTML_IMPORT_MAX_BYTES) {
     return refusal(
@@ -143,9 +150,10 @@ export function importCanvasHtmlPage(
   if (html.includes("\u0000") || !/<[A-Za-z]/.test(html)) {
     return refusal("not-html", "This is not an HTML page: it holds no HTML elements.");
   }
+  const declaredAssetIds = new Set((options.assets ?? []).map((asset) => String(asset.assetId)));
   let page: ReadPage;
   try {
-    page = readPage(html);
+    page = readPage(html, declaredAssetIds);
   } catch (error) {
     if (error instanceof Unparseable) return refusal("unparseable", error.message);
     throw error;
@@ -166,21 +174,28 @@ export function importCanvasHtmlPage(
   }
   const runsScript = page.runsScript;
   const refused =
-    (styles.length === 0 ? undefined : canvasDesignStylesheetRefusal(styles)) ??
-    canvasDesignMarkupRefusal(markup, new Set(), runsScript);
+    (styles.length === 0 ? undefined : canvasDesignStylesheetRefusal(styles, declaredAssetIds)) ??
+    canvasDesignMarkupRefusal(markup, declaredAssetIds, runsScript);
   if (refused !== undefined) {
     return refusal("unsupported", `Octant cannot draw this page as a design: it ${refused}`);
   }
-  const title = page.title ?? shortened(options.title?.trim() ?? "", CANVAS_MAX_MOCKUP_TEXT_LENGTH);
+  const requestedTitle = shortened(options.title?.trim() ?? "", CANVAS_MAX_MOCKUP_TEXT_LENGTH);
+  const title =
+    options.blockId === "inline-visual" && requestedTitle.length > 0
+      ? requestedTitle
+      : (page.title ?? requestedTitle);
   const block = decodeCanvasBlock({
-    blockId: "imported-page",
+    blockId: options.blockId ?? "imported-page",
     schemaVersion: CANVAS_SCHEMA_VERSION,
     kind: "design",
     title: title.length === 0 ? "Imported page" : title,
     size: "document",
-    theme: "none",
+    theme: options.theme ?? "none",
     ...(runsScript ? { runsScript: true } : {}),
     ...(styles.length === 0 ? {} : { styles }),
+    ...(options.assets === undefined || options.assets.length === 0
+      ? {}
+      : { assets: options.assets }),
     frames: [{ frameId: "page", title: "Page", html: markup }],
   });
   if (block.kind !== "design") throw new Error("An imported page decoded as another block.");
@@ -207,7 +222,7 @@ interface ReadPage {
  * wrapping element and a load listener, because the host writes the frame's
  * real `body`.
  */
-function readPage(html: string): ReadPage {
+function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
   const lower = html.toLowerCase();
   const drops = new Map<CanvasHtmlImportDropKind, { count: number; examples: string[] }>();
   const drop = (kind: CanvasHtmlImportDropKind, example?: string) => {
@@ -326,7 +341,7 @@ function readPage(html: string): ReadPage {
     if (foreign === 0 && name === "style") {
       const { close, after } = textEnd("style", cursor);
       const media = attributeValue(tag.attributes, "media");
-      const css = cssWithoutLoads(html.slice(cursor, close), drop);
+      const css = cssWithoutLoads(html.slice(cursor, close), drop, declaredAssets);
       styles.push(
         media === undefined || /^\s*(?:all|screen)?\s*$/i.test(media)
           ? css
@@ -347,7 +362,9 @@ function readPage(html: string): ReadPage {
         drop("script-file", source);
       } else {
         runsScript = true;
-        emit(`<${tag.name}${keptAttributes(tag, drop)}>${html.slice(cursor, close)}</${tag.name}>`);
+        emit(
+          `<${tag.name}${keptAttributes(tag, drop, declaredAssets)}>${html.slice(cursor, close)}</${tag.name}>`,
+        );
       }
       cursor = after;
       continue;
@@ -400,12 +417,12 @@ function readPage(html: string): ReadPage {
     if (foreign > 0 && name === "style") {
       const { close, after } = textEnd("style", cursor);
       emit(
-        `<${tag.name}${keptAttributes(tag, drop)}>${cssWithoutLoads(html.slice(cursor, close), drop)}</${tag.name}>`,
+        `<${tag.name}${keptAttributes(tag, drop, declaredAssets)}>${cssWithoutLoads(html.slice(cursor, close), drop, declaredAssets)}</${tag.name}>`,
       );
       cursor = after;
       continue;
     }
-    const attributes = keptAttributes(tag, drop);
+    const attributes = keptAttributes(tag, drop, declaredAssets);
     if (tag.attributes.some(isEventHandler)) runsScript = true;
     emit(`<${tag.name}${attributes}${tag.selfClosing ? " />" : ">"}`);
     if (foreign === 0 && RAW_TEXT_ELEMENTS.has(name) && !tag.selfClosing) {
@@ -422,6 +439,7 @@ function readPage(html: string): ReadPage {
   const look = keptAttributes(
     { attributes: bodyAttributes.filter((attribute) => !isEventHandler(attribute)), local: "div" },
     drop,
+    declaredAssets,
   );
   const listeners = handlers.map(
     (handler) =>
@@ -526,9 +544,16 @@ function attributeValue(attributes: ReadonlyArray<Attribute>, lower: string): st
  * Links that leave the page, sources that are not inline images, and
  * destinations a form or ping would send to are taken out and counted.
  */
+function isDeclaredAssetAddress(value: string, declaredAssets: ReadonlySet<string>): boolean {
+  if (!value.startsWith(CANVAS_DESIGN_ASSET_SCHEME)) return false;
+  const id = value.slice(CANVAS_DESIGN_ASSET_SCHEME.length);
+  return declaredAssets.has(id);
+}
+
 function keptAttributes(
   tag: Pick<Tag, "attributes" | "local">,
   drop: (kind: CanvasHtmlImportDropKind, example?: string) => void,
+  declaredAssets: ReadonlySet<string>,
 ): string {
   let kept = "";
   for (const attribute of tag.attributes) {
@@ -538,7 +563,11 @@ function keptAttributes(
       if (FRAGMENT.test(plain)) {
         kept += written(attribute.name, value);
       } else if (HREF_LOADS.has(tag.local)) {
-        drop("file", plain);
+        if (isDeclaredAssetAddress(plain, declaredAssets)) {
+          kept += written(attribute.name, value);
+        } else {
+          drop("file", plain);
+        }
       } else if (plain.length > 0 && plain !== "#" && !/^javascript:/i.test(plain)) {
         // An empty, bare `#`, or `javascript:` link goes nowhere, so taking
         // it out leaves nothing to report; the element keeps its handlers.
@@ -547,14 +576,22 @@ function keptAttributes(
       continue;
     }
     if (SOURCE_ATTRIBUTES.has(attribute.lower)) {
-      if (plain.toLowerCase().startsWith("data:image/")) kept += written(attribute.name, value);
-      else drop("file", plain);
+      if (
+        plain.toLowerCase().startsWith("data:image/") ||
+        isDeclaredAssetAddress(plain, declaredAssets)
+      ) {
+        kept += written(attribute.name, value);
+      } else {
+        drop("file", plain);
+      }
       continue;
     }
     if (attribute.lower === "srcset") {
       const candidates = Array.from(plain.matchAll(SRCSET_CANDIDATE), (match) => match[1] ?? "");
       const outside = candidates.find(
-        (candidate) => !candidate.toLowerCase().startsWith("data:image/"),
+        (candidate) =>
+          !candidate.toLowerCase().startsWith("data:image/") &&
+          !isDeclaredAssetAddress(candidate, declaredAssets),
       );
       if (outside === undefined) kept += written(attribute.name, value);
       else drop("file", outside);
@@ -565,7 +602,7 @@ function keptAttributes(
       continue;
     }
     if (attribute.lower === "style" && value !== undefined) {
-      kept += written(attribute.name, cssWithoutLoads(value, drop));
+      kept += written(attribute.name, cssWithoutLoads(value, drop, declaredAssets));
       continue;
     }
     kept += written(attribute.name, value);
@@ -585,6 +622,7 @@ function written(name: string, value: string | undefined): string {
 function cssWithoutLoads(
   css: string,
   drop: (kind: CanvasHtmlImportDropKind, example?: string) => void,
+  declaredAssets: ReadonlySet<string>,
 ): string {
   return css
     .replace(CSS_IMPORT, (_statement, _quote: string, address: string) => {
@@ -603,7 +641,13 @@ function cssWithoutLoads(
           .trim()
           .replace(/^["']|["']$/g, "");
         const lowerAddress = address.toLowerCase();
-        if (lowerAddress.startsWith("data:") || lowerAddress.startsWith("#")) return call;
+        if (
+          lowerAddress.startsWith("data:") ||
+          lowerAddress.startsWith("#") ||
+          isDeclaredAssetAddress(address, declaredAssets)
+        ) {
+          return call;
+        }
         drop("file", address);
         return "none";
       },

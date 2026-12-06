@@ -894,6 +894,7 @@ Frames run nothing unless a design declares script. A running design never reach
 - Allow network is per Canvas, off by default and journaled; only the person sets it, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12).
 - While on, the page reaches the network only through the host's filtering proxy (maintainer decision, 2026-11-13), which refuses private addresses and the host's listeners and sends no credential.
 - A remote browser cannot network-contain a running frame; the Run control says so.
+- Inline HTML visuals authored via `octant_html` (`blockId: "inline-visual"`, `size: "document"`, `theme: "workspace"`) run immediately in their thread under the same opaque-origin and desktop prototype host containment, validated `frameTheme` token injection, and visible host-owned Running/Stop chrome strictly outside the frame; third-party HTML imports and regular Canvas prototypes keep the manual Run gate.
 - Import HTML fetches nothing it references; a device the host's own person paired imports into the Project it names (maintainer decision, 2026-11-12).
 - A share carries a design only with the sharer's acknowledgement. A public link is off by default and published only from the person's approval card, never by an agent (maintainer decision, 2026-11-12).
 

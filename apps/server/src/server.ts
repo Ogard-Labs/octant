@@ -88,6 +88,8 @@ import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import {
+  CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+  CANVAS_DESIGN_FRAME_MIN_HEIGHT,
   CANVAS_SCHEMA_VERSION,
   LOCAL_HOST_ID,
   decodeCanvasActor,
@@ -109,7 +111,11 @@ import {
 import { createProjectsHostPort } from "./projects/projectAgentTools";
 import { createEnvironmentHostPort } from "./environment/environmentAgentTools";
 import { createThemeHostPort } from "./theme/themeAgentTools";
-import { createHtmlVisualHostPort } from "./canvas/htmlVisualTools";
+import {
+  createHtmlVisualHostPort,
+  createHtmlVisualTools,
+  type HtmlVisualToolDeps,
+} from "./canvas/htmlVisualTools";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
@@ -1600,6 +1606,158 @@ export function startOctantServer(
       isHarnessProvider,
       windowCurrent: threadSecretScopeCurrent,
     };
+    const buildInlineHtmlToolDeps = (input: {
+      readonly mode: "code" | "work" | "chat";
+      readonly threadId: string;
+      readonly projectId: string | null;
+      readonly workspaceRoot?: string;
+    }): HtmlVisualToolDeps => ({
+      ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
+      previewHtml: async ({ html, width, appearance }) => {
+        const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
+          html,
+          width,
+          appearance,
+        });
+        if (rendered === undefined || rendered.kind !== "rendered") {
+          return {
+            status: "unavailable",
+            message:
+              rendered?.reason === "no-browser"
+                ? "No headless Chromium executable was found on this host to preview HTML."
+                : "HTML preview failed to render.",
+          };
+        }
+        const warnings =
+          rendered.overflowWidth === undefined
+            ? undefined
+            : [
+                `Content overflows horizontally (${rendered.overflowWidth}px > ${width}px); use fluid widths inside the frame.`,
+              ];
+        return {
+          status: "previewed",
+          contentHeight: rendered.height,
+          width,
+          appearance,
+          image: {
+            mimeType: "image/png",
+            data: Buffer.from(rendered.png).toString("base64"),
+          },
+          consoleOutput: rendered.consoleOutput,
+          ...(warnings === undefined ? {} : { warnings }),
+        };
+      },
+      renderInlineHtml: async ({ title, html, height, assets }) => {
+        const imported = importCanvasHtmlPage(html, {
+          title,
+          blockId: "inline-visual",
+          theme: "workspace",
+          ...(assets === undefined || assets.length === 0 ? {} : { assets }),
+        });
+        if (imported.status === "refused") {
+          return { status: "refused", message: imported.message };
+        }
+        const firstFrame = imported.block.frames[0];
+        const roundedHeight = Math.round(height);
+        const block =
+          firstFrame === undefined || roundedHeight < CANVAS_DESIGN_FRAME_MIN_HEIGHT
+            ? imported.block
+            : {
+                ...imported.block,
+                frames: [
+                  {
+                    ...firstFrame,
+                    customSize: {
+                      width: 728,
+                      height: Math.min(CANVAS_DESIGN_FRAME_MAX_HEIGHT, roundedHeight),
+                    },
+                  },
+                  ...imported.block.frames.slice(1),
+                ],
+              };
+        const resolvedWorkspace = await resolveCanvasWorkspace({
+          mode: input.mode,
+          threadId: input.threadId,
+        });
+        if (resolvedWorkspace === undefined) {
+          return {
+            status: "refused",
+            message: "Thread workspace is unavailable for inline HTML.",
+          };
+        }
+        const project =
+          input.projectId === null
+            ? undefined
+            : (() => {
+                const found = persistence.readProject(decodeProjectId(input.projectId));
+                return found === undefined
+                  ? undefined
+                  : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
+              })();
+        if (
+          input.projectId !== null &&
+          (project === undefined || project.lifecycle !== "active" || project.type !== input.mode)
+        ) {
+          return {
+            status: "refused",
+            message: "The Canvas Project is unavailable.",
+          };
+        }
+        const workspace =
+          input.mode === "chat" && input.projectId !== null
+            ? ({ kind: "chat-virtual", projectId: decodeProjectId(input.projectId) } as const)
+            : resolvedWorkspace;
+        const created = canvasService.create(
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "canvas-create",
+            requestId: randomUUID(),
+            intent: "blank",
+            hostId: LOCAL_HOST_ID,
+            mode: input.mode,
+            workspace,
+            originThreadId: input.threadId,
+            title,
+            sourceManifest: [],
+            requestedAuthority: {
+              filesystem: false,
+              shell: false,
+              git: false,
+              network: false,
+              tools: false,
+              subagents: false,
+              executionPolicy: "plan",
+              permissionPersistence: "current-session",
+            },
+          },
+          {
+            mode: input.mode,
+            projectId: input.projectId,
+            hostId: String(LOCAL_HOST_ID),
+            workspace,
+            originThreadId: input.threadId,
+          },
+          project,
+          [block],
+          decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
+          "inline",
+        );
+        if (created.kind !== "accepted") {
+          return { status: "refused", message: created.message };
+        }
+        return {
+          status: "rendered",
+          canvasId: String(created.card.canvasId),
+          versionId: String(created.card.versionId),
+        };
+      },
+    });
+    const buildInlineHtmlHostPort = (input: {
+      readonly mode: "code" | "work" | "chat";
+      readonly threadId: string;
+      readonly projectId: string | null;
+      readonly workspaceRoot?: string;
+    }) => createHtmlVisualHostPort(buildInlineHtmlToolDeps(input));
     const {
       canOpenWorkOrCodeThread,
       fileMentionRoutes,
@@ -1626,6 +1784,23 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      htmlVisualToolsFor: (input) =>
+        taintAppManagedToolResults({
+          tools: createHtmlVisualTools({
+            ...buildInlineHtmlToolDeps({
+              mode: "work",
+              threadId: input.threadId,
+              projectId: input.projectId,
+              ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
+            }),
+            mode: "work",
+            ...(input.allowed === undefined ? {} : { allowed: input.allowed }),
+          }),
+          threadId: input.threadId,
+          recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
+          uuid: randomUUID,
+          resultTaintsThread: platformToolResultTaintsThread,
+        }),
       projectHooks,
       connectorHistory,
       threadFollowUpSuggestions,
@@ -2325,125 +2500,6 @@ export function startOctantServer(
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",
       }),
     );
-    const buildInlineHtmlHostPort = (input: {
-      readonly mode: "code" | "chat";
-      readonly threadId: string;
-      readonly projectId: string | null;
-      readonly workspaceRoot?: string;
-    }) =>
-      createHtmlVisualHostPort({
-        ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
-        previewHtml: async ({ html, width, appearance }) => {
-          const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
-            html,
-            width,
-            appearance,
-          });
-          if (rendered === undefined || rendered.kind !== "rendered") {
-            return {
-              status: "unavailable",
-              message:
-                rendered?.reason === "no-browser"
-                  ? "No headless Chromium executable was found on this host to preview HTML."
-                  : "HTML preview failed to render.",
-            };
-          }
-          return {
-            status: "previewed",
-            contentHeight: rendered.height,
-            width,
-            appearance,
-            image: {
-              mimeType: "image/png",
-              data: Buffer.from(rendered.png).toString("base64"),
-            },
-            consoleOutput: rendered.consoleOutput,
-          };
-        },
-        renderInlineHtml: async ({ title, html, height }) => {
-          const imported = importCanvasHtmlPage(html, { title });
-          if (imported.status === "refused") {
-            return { status: "refused", message: imported.message };
-          }
-          const firstFrame = imported.block.frames[0];
-          const clampedHeight = Math.max(240, Math.min(4_096, Math.round(height)));
-          const block =
-            firstFrame === undefined
-              ? imported.block
-              : {
-                  ...imported.block,
-                  frames: [
-                    {
-                      ...firstFrame,
-                      customSize: { width: 728, height: clampedHeight },
-                    },
-                    ...imported.block.frames.slice(1),
-                  ],
-                };
-          const workspace = await resolveCanvasWorkspace({
-            mode: input.mode,
-            threadId: input.threadId,
-          });
-          if (workspace === undefined) {
-            return {
-              status: "refused",
-              message: "Thread workspace is unavailable for inline HTML.",
-            };
-          }
-          const project =
-            input.projectId === null
-              ? undefined
-              : (() => {
-                  const found = persistence.readProject(decodeProjectId(input.projectId));
-                  return found === undefined
-                    ? undefined
-                    : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
-                })();
-          const created = canvasService.create(
-            {
-              schemaVersion: CANVAS_SCHEMA_VERSION,
-              kind: "canvas-create",
-              requestId: randomUUID(),
-              intent: "blank",
-              hostId: LOCAL_HOST_ID,
-              mode: input.mode,
-              workspace,
-              originThreadId: input.threadId,
-              title,
-              sourceManifest: [],
-              requestedAuthority: {
-                filesystem: false,
-                shell: false,
-                git: false,
-                network: false,
-                tools: false,
-                subagents: false,
-                executionPolicy: "plan",
-                permissionPersistence: "current-session",
-              },
-            },
-            {
-              mode: input.mode,
-              projectId: input.projectId,
-              hostId: String(LOCAL_HOST_ID),
-              workspace,
-              originThreadId: input.threadId,
-            },
-            project,
-            [block],
-            decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
-            "inline",
-          );
-          if (created.kind !== "accepted") {
-            return { status: "refused", message: created.message };
-          }
-          return {
-            status: "rendered",
-            canvasId: String(created.card.canvasId),
-            versionId: String(created.card.versionId),
-          };
-        },
-      });
     const buildPlatformTools = (input: {
       readonly windowId: WindowId;
       readonly mode: "code" | "chat";

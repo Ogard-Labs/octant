@@ -10,6 +10,7 @@ import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { decodeBrowserThreadId } from "@octant/contracts";
 import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
+import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
@@ -365,6 +366,14 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    /** Inline HTML visual preview and render tool for one Work turn. */
+    readonly htmlVisualToolsFor?: (input: {
+      readonly windowId: WindowId;
+      readonly threadId: string;
+      readonly projectId: string;
+      readonly workspaceRoot?: string;
+      readonly allowed?: () => boolean;
+    }) => AppManagedToolSet | undefined;
   };
 
 export function wireWork(deps: WorkDependencies) {
@@ -1289,6 +1298,31 @@ export function wireWork(deps: WorkDependencies) {
               },
               port: canvasAgentToolPort,
             });
+        const htmlVisualTools = !browserSupported
+          ? undefined
+          : deps.htmlVisualToolsFor?.({
+              windowId: input.windowId,
+              threadId: String(input.thread.id),
+              projectId: String(input.thread.projectId),
+              ...(input.projectRoot.length > 0 ? { workspaceRoot: input.projectRoot } : {}),
+              allowed: () => {
+                const active = runningWorkTurns.get(String(input.thread.id));
+                const thread = workThreadProjection.read(input.thread.id);
+                return (
+                  active !== undefined &&
+                  thread?.lifecycle === "active" &&
+                  (isRoutineHostScope(input.windowId)
+                    ? true
+                    : isPairedDeviceScope(input.windowId)
+                      ? !isRestrictedDeviceScope(input.windowId)
+                      : windowAuthorityStore.listWindowIds().includes(input.windowId) &&
+                        authorizeWorkThreadForWindow({
+                          windowId: input.windowId,
+                          threadId: String(input.thread.id),
+                        }))
+                );
+              },
+            });
         const pinnedRoot =
           input.projectRoot.length > 0
             ? threadWorkingDirectoryCurrent(input.projectRoot, input.projectRoot)
@@ -1701,6 +1735,7 @@ export function wireWork(deps: WorkDependencies) {
           agentsTools === undefined &&
           computer === undefined &&
           canvasTools === undefined &&
+          htmlVisualTools === undefined &&
           imageTools === undefined &&
           videoTools === undefined &&
           narration === undefined &&
@@ -1717,6 +1752,7 @@ export function wireWork(deps: WorkDependencies) {
           routineTools,
           agentsTools,
           canvasTools,
+          htmlVisualTools,
           imageTools,
           videoTools,
           narration,

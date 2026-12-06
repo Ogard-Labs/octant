@@ -2113,13 +2113,29 @@ describe("canvas routes", () => {
       ],
     };
     const still = { ...checkout, blockId: "still" as never, runsScript: undefined };
+    const inlineVisual = {
+      blockId: "inline-visual" as never,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design" as const,
+      title: "Audit Comparison",
+      size: "document" as const,
+      theme: "workspace" as const,
+      runsScript: true as const,
+      frames: [
+        {
+          frameId: "page" as never,
+          title: "Audit Comparison",
+          html: '<button onclick="flip()">Compare</button><script>function flip() {}</script>',
+        },
+      ],
+    };
     projection.applyVersionAppended({
       canvasId,
       version: {
         ...current,
         versionId: versionId as never,
         sequence: 2,
-        definition: { ...current.definition, blocks: [checkout, still] },
+        definition: { ...current.definition, blocks: [checkout, still, inlineVisual] },
       },
     });
     const store = new WindowAuthorityStore();
@@ -2268,6 +2284,31 @@ describe("canvas routes", () => {
     expect((await run({ ...asked, frameId: "missing" })).body).toMatchObject({
       kind: "unavailable",
     });
+
+    // A workspace-themed inline visual receives the window's frameTheme and
+    // renders with semantic aliases and the 8px html gutter.
+    const themed = await run({
+      canvasId: String(canvasId),
+      versionId,
+      blockId: "inline-visual",
+      frameTheme: {
+        scheme: "dark",
+        tokens: [
+          ["--oct-bg", "#141416"],
+          ["--oct-fg", "#f2f2f5"],
+          ["--oct-surface", "#1c1c20"],
+        ],
+      },
+    });
+    expect(themed.status).toBe(200);
+    const themedServed = await load(themed.body.page as string);
+    expect(themedServed.status).toBe(200);
+    const themedHtml = await themedServed.text();
+    expect(themedHtml).toContain("color-scheme: dark;");
+    expect(themedHtml).toContain("--oct-bg: #141416;");
+    expect(themedHtml).toContain("--background: var(--oct-bg);");
+    expect(themedHtml).toContain("padding: 8px;");
+    expect(themedHtml).toContain('content="width=device-width"');
     expect((await run({ ...asked, extra: true })).status).toBe(400);
 
     // An unknown window, a window in another Project, or one in another mode

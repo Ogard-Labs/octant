@@ -55,7 +55,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_github:
     "Read, create, comment, close, or link the repository's GitHub issues with octant_github.",
   octant_html:
-    "Preview and render self-contained HTML visuals inline in the thread with octant_html.",
+    "Preview and render interactive HTML visuals inline above your reply with octant_html.",
   octant_linear:
     "Read, create, update, comment, or link this Project's Linear issues with octant_linear.",
   octant_look: LOOK_TOOL_HOST_LINE,

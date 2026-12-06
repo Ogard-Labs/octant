@@ -2095,14 +2095,23 @@ screens shares.
 Version 18 lets a design declare `runsScript: true`, which makes it a running
 prototype. For it alone, the markup policy admits inline `<script>` elements
 and event handlers; a script file, every remote load, `meta`, `base`,
-embedded documents, and links that leave the design stay refused, and it
-cannot take the `workspace` theme, which only the reader's renderer can
-write. A `srcdoc` page inherits the app policy (`script-src 'self'`), so the
-host serves the page itself. `POST /api/canvas/design-run` names the
-version, block, and optional start frame; it runs the same window
+embedded documents, and links that leave the design stay refused. Device-size
+running prototypes cannot take the `workspace` theme; running `document`
+designs (`size: "document"`, `runsScript: true`) may declare `theme: "workspace"`
+so interactive inline HTML visuals follow Octant's appearance. A `srcdoc` page
+inherits the app policy (`script-src 'self'`), so the host serves the page
+itself. `POST /api/canvas/design-run` names the version, block, optional start
+frame, and optional validated `frameTheme` (`scheme` and allowlisted `--oct-*`
+token values for workspace-themed running documents); it runs the same window
 authorization as `get` (mode, Project, window, and a paired device's Canvas
 read grant) and returns a path holding a single-use ticket of 32 random bytes
-that expires in 10 seconds and authorizes that one page. The ticket is held in
+that expires in 10 seconds and authorizes that one page. When serving a
+workspace-themed running document, the host injects the validated `--oct-*`
+tokens, semantic visual theme aliases (`--background`, `--foreground`,
+`--card`, `--border`, `--primary`, semantic tone/surface pairs, `--chart-1..6`,
+`--radius`, `--font-sans`, `--font-mono`), a transparent root, and (for
+`inline-visual` blocks) an overridable `8px` `html` gutter ahead of the
+author's stylesheet. The ticket is held in
 memory only and is forgotten when redeemed, so a replayed or expired one is
 refused; the window credential never enters the address. `GET
 /api/canvas/design-page?ticket=` redeems it only for a frame load
@@ -2134,18 +2143,28 @@ place of its own; its document policy adds `frame-src` for that path on its
 own origin. The renderer's policy adds `frame-src 'self'` and the loopback
 design-page path, which the packaged `file://` and Vite renderers reach on the
 loopback host. The host writes a bridge script first in the page; it posts the
-page's height, uncaught errors cut to 280 characters, and a heartbeat every
-second on the `octant-design-frame@1` channel and grants nothing. The
-renderer reads only typed, bounded messages (below), clamps height to
-48–12,000px, and shows errors as text. A page with no heartbeat for 5 seconds
+page's height (including root vertical padding and re-measuring on DOM or
+layout mutations as tabs and toggles switch), uncaught errors cut to 280
+characters, and a heartbeat every second on the `octant-design-frame@1`
+channel, listens for host-to-frame `theme` updates so browser iframes adapt to
+dark/light switches without reloading or dropping interactive state, and grants
+nothing. The renderer reads only typed, bounded messages (below), clamps height
+to 48–12,000px, and shows errors as text. A page with no heartbeat for 5 seconds
 (10 for the first) while the window is visible is removed and shown as stopped
 with **Run again**, as is a page that posts more than 250 messages in a second,
 which would starve the renderer that holds **Stop**, and a page that loads a
-second time, which is a page it navigated to. Host chrome holds a running label
-and **Stop**. In the thread a prototype starts only on **Run**; the sidebar
-runs it on open. A running page is in the tab order, right after Stop, and Octant
-never moves focus into it when it opens; in a browser, page script can still
-take focus on its own in some cases (see the frame threat model, F10).
+second time, which is a page it navigated to. Host chrome holds a visible
+running label and **Stop** strictly outside the frame. In the thread, a regular
+prototype or third-party imported page starts only on **Run**; the sidebar runs
+it on open. A thread's own `octant_html` inline visual (a single inline
+`document` block with `blockId: "inline-visual"`) runs immediately on open so
+tabs, toggles, and comparisons are directly clickable above the reply, renders
+chromeless on the conversation surface with its host-owned **Running**/**Stop**
+and card/sidebar actions in a quiet footer outside the frame, and leaves wheel
+scrolling with the thread on desktop. A running page is in the tab order, right
+after Stop, and Octant never moves focus into it when it opens; in a browser,
+page script can still take focus on its own in some cases (see the frame threat
+model, F10).
 
 In a browser the page is drawn in a frame sandboxed to `allow-scripts` alone,
 and the renderer accepts only messages whose `source` is that frame's window

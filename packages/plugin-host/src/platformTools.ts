@@ -37,7 +37,7 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
-const MAX_HTML_BYTES = 128 * 1024;
+const MAX_HTML_BYTES = 256 * 1024;
 const MIN_HTML_WIDTH = 240;
 const MAX_HTML_WIDTH = 1_600;
 const DEFAULT_HTML_WIDTH = 728;
@@ -228,7 +228,7 @@ export const THEME_TOOL_HELP = [
 export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
   name: HTML_VISUAL_TOOL_NAME,
   description:
-    "Preview and render self-contained HTML visuals (charts, diagrams, interactive mockups) inline in this thread. Call preview first to verify layout (returns PNG image, measured contentHeight, and console output; Plan-safe), then render to display it inline above your final reply.",
+    "Preview and render interactive self-contained HTML visuals (charts, comparisons with tabs/toggles, mockups) inline above your reply. Call preview first (PNG, contentHeight, warnings; Plan-safe), then render. Call help for theme CSS variables and layout rules.",
   inputSchema: {
     type: "object",
     properties: {
@@ -246,8 +246,10 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const HTML_VISUAL_TOOL_HELP = [
-  "preview { html or path, width? (240-1600, default 728), appearance? (dark|light, default dark) }: renders a self-contained HTML document in Octant's sandboxed previewer and returns a PNG screenshot, measured contentHeight, and console output (Plan-safe).",
-  "render { title, height (80-2000), html or path }: displays the finished HTML visual inline in this thread above your final reply via Octant's inline Canvas design frame. Avoid vh units or height:100% on html/body; use fluid widths and theme CSS variables.",
+  "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns PNG, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline <style> and <script>; in Work and Code, local workspace image paths are resolved offline.",
+  "render { title, height (80-2000; pass contentHeight from preview), html or path }: displays the finished HTML visual live and interactive inline in this thread above your final reply, on the thread background (auto-sizing up to 12000px as tabs/controls toggle). Do not announce or restate its contents.",
+  "Layout rules: leave html, body, and outer wrapper with no background color, outer card border, banner title, or side padding (Octant adds an overridable 8px html gutter for focus rings/shadows). Use fluid widths, give boxes needing a card surface 16px padding and var(--radius) corners, give charts fixed pixel heights, and never use vh units or height:100% on html/body.",
+  "Injected :root theme CSS variables (both dark and light): --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --border, --ring, --primary, --primary-foreground, --accent, --accent-foreground, --accent-surface, --destructive, --destructive-foreground, --destructive-surface, --warning, --warning-foreground, --warning-surface, --success, --success-foreground, --success-surface, --info, --info-foreground, --info-surface, --code-background, --chart-1 to --chart-6, --radius, --font-sans, --font-mono (plus --oct-* tokens).",
 ].join("\n");
 
 export const SUBMIT_OUTPUT_TOOL_DEFINITION: ProviderToolDefinition = {

@@ -29,6 +29,7 @@ import {
   detectHtmlInlineLayoutIssues,
   HTML_VISUAL_TOOL_NAME,
 } from "../canvas/htmlVisualTools";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("20000000-0000-4000-8000-000000000001");
@@ -963,6 +964,125 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
           inputJson: JSON.stringify({ operation: "preview", path: "leak.html" }),
         }),
       ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+
+      // Local workspace raster images inline as data URIs for preview and declare
+      // project-file CanvasDesignAssets for render, while secret/outside paths are skipped.
+      const tinyPng = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      writeFileSync(path.join(wsDir, "before.png"), tinyPng);
+      writeFileSync(path.join(outsideDir, "outside.png"), tinyPng);
+      writeFileSync(path.join(wsDir, ".env"), "SECRET=1\n", "utf8");
+      const previewSeenHtml: string[] = [];
+      const renderCalls: Array<{
+        readonly html: string;
+        readonly assets?: ReadonlyArray<unknown>;
+      }> = [];
+      const visualTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        previewHtml: async ({ html, width, appearance }) => {
+          previewSeenHtml.push(html);
+          return { status: "previewed", width, appearance, contentHeight: 420 };
+        },
+        renderInlineHtml: async ({ html, assets }) => {
+          renderCalls.push({ html, ...(assets === undefined ? {} : { assets }) });
+          return { status: "rendered", canvasId: "canvas-visual-1" };
+        },
+      });
+      const richHtml = [
+        '<div class="audit">',
+        '<img src="before.png" alt="Before">',
+        "<div style=\"background-image: url('before.png')\">Single-quoted CSS URL</div>",
+        "<div style='background-image: url(\"before.png\")'>Double-quoted CSS URL</div>",
+        '<div style="background-image: url(before.png)">Bare CSS URL</div>',
+        '<img src="../outside.png" alt="Outside">',
+        '<img src=".env" alt="Secret">',
+        `<!-- ${"a".repeat(140_000)} -->`,
+        "</div>",
+      ].join("");
+      const previewed = await visualTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "preview", html: richHtml, appearance: "dark" }),
+      });
+      expect(previewed.isError).toBe(false);
+      expect(previewSeenHtml[0]).toContain("data:image/png;base64,");
+      expect(previewSeenHtml[0]).toContain(`style="background-image: url('data:image/png;base64,`);
+      expect(previewSeenHtml[0]).toContain(`style='background-image: url("data:image/png;base64,`);
+      expect(previewSeenHtml[0]).toContain(`style="background-image: url(data:image/png;base64,`);
+      expect(previewSeenHtml[0]).not.toContain("SECRET=1");
+
+      const rendered = await visualTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "render",
+          title: "Interface Audit",
+          height: 420,
+          html: richHtml,
+        }),
+      });
+      expect(rendered).toMatchObject({
+        isError: false,
+        result: { status: "rendered", canvasId: "canvas-visual-1" },
+      });
+      expect(renderCalls[0]?.html).toContain('src="octant-asset:img-1"');
+      expect(renderCalls[0]?.html).toContain(
+        `<div style="background-image: url('octant-asset:img-1')">Single-quoted CSS URL</div>`,
+      );
+      expect(renderCalls[0]?.html).toContain(
+        `<div style='background-image: url("octant-asset:img-1")'>Double-quoted CSS URL</div>`,
+      );
+      expect(renderCalls[0]?.html).toContain(
+        `<div style="background-image: url(octant-asset:img-1)">Bare CSS URL</div>`,
+      );
+      expect(renderCalls[0]?.assets).toEqual([
+        { assetId: "img-1", source: { kind: "project-file", path: "before.png" } },
+      ]);
+
+      // A concurrent inode swap between confinement check and openFile is refused
+      // by readConfinedWorkFile for both workspace images and .html file reads.
+      const racedFilesystem: WorkFilesystemPort = {
+        ...liveWorkFilesystem,
+        openFile: async (canonicalPath) => {
+          const opened = await liveWorkFilesystem.openFile(canonicalPath);
+          return {
+            stat: async () => {
+              const info = await opened.stat();
+              return { ...info, inode: info.inode + 1n };
+            },
+            read: (max) => opened.read(max),
+            close: () => opened.close(),
+          };
+        },
+      };
+      const racedPreviewHtml: string[] = [];
+      const racedTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        filesystem: racedFilesystem,
+        previewHtml: async ({ html, width, appearance }) => {
+          racedPreviewHtml.push(html);
+          return { status: "previewed", width, appearance, contentHeight: 120 };
+        },
+        renderInlineHtml,
+      });
+      expect(
+        await racedTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "preview", path: "chart.html" }),
+        }),
+      ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+      const racedImagePreview = await racedTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "preview",
+          html: '<img src="before.png" alt="Swapped">',
+        }),
+      });
+      expect(racedImagePreview.isError).toBe(false);
+      expect(racedPreviewHtml[0]).not.toContain("data:image/png;base64,");
+      expect(racedImagePreview.result).toMatchObject({
+        warnings: [expect.stringContaining('Local image "before.png" could not be resolved')],
+      });
     } finally {
       rmSync(wsDir, { recursive: true, force: true });
       rmSync(outsideDir, { recursive: true, force: true });

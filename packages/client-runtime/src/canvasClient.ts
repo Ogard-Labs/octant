@@ -7,6 +7,7 @@ import {
   CanvasDesignFontCatalogOutcome,
   CanvasDesignFontDownloadOutcome,
   type CanvasDesignFontDownloadRequest,
+  type CanvasFrameTheme,
   CanvasGetOutcome,
   CanvasHistoryOutcome,
   type CanvasId,
@@ -140,6 +141,7 @@ export interface CanvasClient {
     readonly versionId: string;
     readonly blockId: string;
     readonly frameId?: string;
+    readonly frameTheme?: CanvasFrameTheme;
   }): Promise<CanvasDesignRunStart>;
   /**
    * Mints a short-lived ranged clip ticket for a generated video block on this
@@ -371,22 +373,40 @@ export function createCanvasClient(
       }
     },
     async runDesign(input) {
-      const outcome = await request(
-        options.fetch,
-        new URL("/api/canvas/design-run", options.baseUrl).toString(),
-        {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          cache: "no-store",
-          body: JSON.stringify({
-            canvasId: String(input.canvasId),
-            versionId: input.versionId,
-            blockId: input.blockId,
-            ...(input.frameId === undefined ? {} : { frameId: input.frameId }),
-          }),
-        },
-        decodeHostAnswer(CanvasDesignRunOutcome),
-      );
+      const post = (withTheme: boolean) =>
+        request(
+          options.fetch,
+          new URL("/api/canvas/design-run", options.baseUrl).toString(),
+          {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({
+              canvasId: String(input.canvasId),
+              versionId: input.versionId,
+              blockId: input.blockId,
+              ...(input.frameId === undefined ? {} : { frameId: input.frameId }),
+              ...(withTheme && input.frameTheme !== undefined
+                ? { frameTheme: input.frameTheme }
+                : {}),
+            }),
+          },
+          decodeHostAnswer(CanvasDesignRunOutcome),
+        );
+      let outcome: typeof CanvasDesignRunOutcome.Type;
+      try {
+        outcome = await post(true);
+      } catch (error) {
+        if (
+          input.frameTheme !== undefined &&
+          error instanceof CanvasClientFailure &&
+          error.status === 400
+        ) {
+          outcome = await post(false);
+        } else {
+          throw error;
+        }
+      }
       return outcome.kind === "ready"
         ? { kind: "ready", url: new URL(outcome.page, options.baseUrl).toString() }
         : {

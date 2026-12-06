@@ -7,7 +7,11 @@ import {
   type CanvasProvenance,
 } from "@octant/contracts/canvas";
 import type { ProviderToolImage } from "@octant/contracts";
-import { effectiveCanvasPresentation, referencedBundledDesignFonts } from "@octant/domain";
+import {
+  defaultWorkspaceFrameTheme,
+  effectiveCanvasPresentation,
+  referencedBundledDesignFonts,
+} from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
 import type {
   CanvasAuthorizationContext,
@@ -288,6 +292,9 @@ export function createCanvasPreviewService(
                   designAssets.get(id) ?? [],
                   undefined,
                   designFonts.get(id),
+                  block.theme === "workspace"
+                    ? defaultWorkspaceFrameTheme(request.theme)
+                    : undefined,
                 ),
               };
             }),
