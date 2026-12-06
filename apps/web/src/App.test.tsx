@@ -116,6 +116,15 @@ const paneBoundary = vi.hoisted(() => ({
   renders: 0,
   latest: undefined as import("./app/ThreadPaneContainer").ThreadPaneContainerProps | undefined,
 }));
+// A reply's code block colours its code through Monaco, whose theme service
+// reads matchMedia, which jsdom lacks. Monaco reported that from a timer of its
+// own, past the code block's catch: "mainWindow.matchMedia is not a function",
+// twice a run, failing the file although every test passed. The code stays
+// plain text here; colouring has its own tests.
+vi.mock("./code/monacoRuntime", async (original) => ({
+  ...(await original<typeof import("./code/monacoRuntime")>()),
+  colorizeCode: async () => undefined,
+}));
 vi.mock("./app/ThreadPaneContainer", async (original) => {
   const actual = await original<typeof import("./app/ThreadPaneContainer")>();
   const { createElement } = await import("react");
