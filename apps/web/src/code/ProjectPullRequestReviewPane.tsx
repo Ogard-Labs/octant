@@ -99,6 +99,8 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly layout?: "dock" | "page" | "side-panel";
   /** When the list last saw the pull request change; the page's meta line says it. */
   readonly updatedAt?: string;
+  /** True while full GitHub detail is arriving behind held header/status facts. */
+  readonly loadingDetails?: boolean;
   /** The stack this pull request is a layer of, when the snapshot holds one. */
   readonly stack?: Pick<
     ProjectPullRequestStackProps,

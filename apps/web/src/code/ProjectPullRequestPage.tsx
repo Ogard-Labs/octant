@@ -258,10 +258,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             <OctantTabsTab value="summary">Summary</OctantTabsTab>
             <OctantTabsTab value="changes">
               Changes
-              <span className="pr-detail__delta">
-                <span data-tone="added">+{added}</span>
-                <span data-tone="removed">−{removed}</span>
-              </span>
+              {props.loadingDetails === true && detail.files.length === 0 ? null : (
+                <span className="pr-detail__delta">
+                  <span data-tone="added">+{added}</span>
+                  <span data-tone="removed">−{removed}</span>
+                </span>
+              )}
             </OctantTabsTab>
             <OctantTabsTab value="timeline">Timeline</OctantTabsTab>
             {guideClient === undefined || guideTarget === undefined ? null : (
@@ -542,10 +544,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               {props.updatedAt === undefined ? null : (
                 <span>{relativeTimeLabel(props.updatedAt)}</span>
               )}
-              <span className="pr-detail__branches">
-                <GitBranch aria-hidden="true" size={12} />
-                {detail.headBranch} → {detail.baseBranch}
-              </span>
+              {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
+                <span className="pr-detail__branches">
+                  <GitBranch aria-hidden="true" size={12} />
+                  {detail.headBranch} → {detail.baseBranch}
+                </span>
+              )}
             </p>
           </header>
 
@@ -562,7 +566,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 )}
                 {status.text}
               </p>
-              {waiting ? (
+              {waiting && props.loadingDetails !== true ? (
                 <p className="pr-detail__quiet" role="status">
                   Waiting on a fresh GitHub observation.
                   {detail.freshness === "stale"
@@ -697,9 +701,21 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             <OctantTabsPanel className="pr-detail__panel" value="summary">
               {stale("description") ? <StaleTag section="description" /> : null}
               {detail.description.length === 0 ? (
-                <p className="pr-detail__quiet" role="status">
-                  No description provided.
-                </p>
+                props.loadingDetails === true ? (
+                  <div
+                    aria-label="Loading pull request description"
+                    className="pr-detail__placeholders"
+                    role="status"
+                  >
+                    <span className="pr-detail__placeholder" style={{ width: "86%" }} />
+                    <span className="pr-detail__placeholder" style={{ width: "94%" }} />
+                    <span className="pr-detail__placeholder" style={{ width: "68%" }} />
+                  </div>
+                ) : (
+                  <p className="pr-detail__quiet" role="status">
+                    No description provided.
+                  </p>
+                )
               ) : (
                 <Markdown body={detail.description} className="pr-detail__prose" skipHtml />
               )}
@@ -809,7 +825,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         </span>
                       </p>
                       {review.body.length === 0 ? null : (
-                        <Markdown body={review.body} className="pr-detail__prose" />
+                        <Markdown body={review.body} className="pr-detail__prose" skipHtml />
                       )}
                     </li>
                   ))}
@@ -822,7 +838,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         <span className="oct-meta">commented</span>
                       </p>
                       {comment.body.length === 0 ? null : (
-                        <Markdown body={comment.body} className="pr-detail__prose" />
+                        <Markdown body={comment.body} className="pr-detail__prose" skipHtml />
                       )}
                     </li>
                   ))}

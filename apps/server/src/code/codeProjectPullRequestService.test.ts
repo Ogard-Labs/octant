@@ -2460,4 +2460,41 @@ describe("CodeProjectPullRequestService", () => {
     });
     expect(await throwing.service.observeViewerLogin(new AbortController().signal)).toBeUndefined();
   });
+
+  it("does not re-read every Project's remotes to open a pull request", async () => {
+    const remoteLookup = vi.fn(async (root: string) =>
+      root === "/repo-a"
+        ? [
+            {
+              name: "origin",
+              fetchUrl: "https://github.com/octant/octant.git",
+              pushUrl: "https://github.com/octant/octant.git",
+            },
+          ]
+        : [
+            {
+              name: "origin",
+              fetchUrl: "https://github.com/octant/other.git",
+              pushUrl: "https://github.com/octant/other.git",
+            },
+          ],
+    );
+    const { service } = serviceFixture({
+      projects: [
+        codeProject({ id: projectA, name: "Octant", root: "/repo-a" }),
+        codeProject({ id: projectB, name: "Other", root: "/repo-b" }),
+      ],
+      remoteLookup,
+      detail: async () => observedDetail,
+    });
+
+    await service.queryDetail(windowId, detailQuery);
+    expect(remoteLookup).toHaveBeenCalledWith("/repo-a");
+    expect(remoteLookup).not.toHaveBeenCalledWith("/repo-b");
+    expect(remoteLookup).toHaveBeenCalledTimes(1);
+
+    await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
+    expect(remoteLookup).not.toHaveBeenCalledWith("/repo-b");
+    expect(remoteLookup).toHaveBeenCalledTimes(1);
+  });
 });
