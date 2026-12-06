@@ -267,6 +267,12 @@ export function recognizePullRequestTextReferences(
   return spans.slice(0, MAX_TRACKER_REFERENCES_PER_RESOLUTION);
 }
 
+const TRAILING_SENTENCE_PUNCTUATION = new Set([".", ",", ";", ":", "!", "?"]);
+
 function stripTrailingSentencePunctuation(raw: string): string {
-  return raw.replace(/[.,;:!?]+$/, "");
+  let end = raw.length;
+  while (end > 0 && TRAILING_SENTENCE_PUNCTUATION.has(raw[end - 1] ?? "")) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
 }

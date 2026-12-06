@@ -110,6 +110,14 @@ describe("pull request references in thread text", () => {
       "Move the phone app to the new tab bar",
     );
 
+    // Cmd-click and Ctrl-click open in system browser without opening side panel again.
+    fireEvent.click(chips[0] as HTMLElement, { metaKey: true });
+    fireEvent.click(chips[0] as HTMLElement, { ctrlKey: true });
+    expect(actions.openInSystemBrowser).toHaveBeenCalledTimes(2);
+    expect(actions.openInSystemBrowser).toHaveBeenNthCalledWith(1, identity3101);
+    expect(actions.openInSystemBrowser).toHaveBeenNthCalledWith(2, identity3101);
+    expect(actions.openInSidePanel).toHaveBeenCalledTimes(1);
+
     // Right-click opens the shared 6-item menu including Unlink since #3101 is linked to this thread.
     fireEvent.contextMenu(chips[0] as HTMLElement);
     const items = await screen.findAllByRole("menuitem");

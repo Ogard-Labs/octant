@@ -269,7 +269,13 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
         aria-label={accessibleName}
         className="pr-mention-chip window-no-drag"
         data-pr-state={mark.tone}
-        onClick={() => actions?.openInSidePanel(identity, fact.title)}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey) {
+            actions?.openInSystemBrowser(identity);
+            return;
+          }
+          actions?.openInSidePanel(identity, fact.title);
+        }}
         type="button"
         variant="bare"
       >
