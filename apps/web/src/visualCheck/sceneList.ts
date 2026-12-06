@@ -84,7 +84,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },
-  { id: "new-thread-environment", open: '[data-dock-tool="environment"]' },
+  {
+    id: "new-thread-environment",
+    open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
+  },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   { id: "settings-appearance" },

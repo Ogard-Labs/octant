@@ -1,6 +1,6 @@
-/* A draft's Environment button: at the title bar's end in a wide window, as
-   a thread's tools stand there, and at the draft's own top corner where the
-   window has no slot in its bar. */
+/* A draft's Environment button: at the end of the draft pane's header, as a
+   thread's stands there, and at the draft's own top corner where the draft is
+   drawn with no pane around it (a to-do's draft). */
 .draft-environment__button {
   display: flex;
   flex: 0 0 auto;

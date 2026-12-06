@@ -148,10 +148,11 @@ No list, card, tile or activity panel stands on New thread. What waits on the
 person and what is working are on [Home](#home), one press away on the foot
 line.
 
-**Environment.** A draft's one tool is Environment: its button ends the
-window's header where a thread's tools stand (at the pane's top corner in a
-narrow window), and its card floats over the stage's corner as a thread's
-does. The card says where the thread will start: the computer, the Project and
+**Environment.** A draft's one tool is Environment: its button ends the draft
+pane's header, the same button in the place a thread's header ends with, and
+the header holds nothing else, since a draft has no side panel or bottom panel
+to show or hide. Its card floats over the stage's top-right corner, under the
+sheet's top row, and stays open until it is closed, as a thread's does. The card says where the thread will start: the computer, the Project and
 its folder and, in Code, the branch and whether the thread starts on a new
 worktree or in the Project's folder, following the composer's Where. It is read
 from the draft alone; showing it starts no provider and makes no worktree. If

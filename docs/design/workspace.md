@@ -1996,8 +1996,9 @@ its own thread's mode (a Chat thread beside a Code thread has no Environment and
 no bottom panel toggle). A pane at rest reads both panels as hidden, because the
 panels on screen hold the focused thread's tools, and a press there focuses that
 pane and only ever shows, never hides. A start screen has no title, so its
-header is these controls alone, laid over the sheet's top row, and it has none
-of them (above).
+header is its controls alone, laid over the sheet's top row: a draft's header
+ends with Environment and holds nothing else, the same button a thread's ends
+with, and any other start screen's holds none (above).
 
 A row of tool buttons stood at the sheet's top-right corner until 2026-12-05,
 one tray of segments for Terminal, Review, Browser and Files with **More tools**

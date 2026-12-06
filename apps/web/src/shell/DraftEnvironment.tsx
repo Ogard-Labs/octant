@@ -7,6 +7,7 @@ import { homeRelativePath } from "../lib/homeRelativePath";
 import { Folder, GitBranch, Laptop } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import type { DockToolButton } from "./dockToolButtonsModel";
+import { DraftHeaderToolsContext } from "./draftHeaderTools";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import "./draftEnvironment.css";
 
@@ -39,9 +40,7 @@ const NO_DRAFTS_SUBSCRIPTION = () => () => {};
  */
 export function DraftEnvironment(props: DraftEnvironmentProps) {
   const [ownOpen, setOwnOpen] = useState(false);
-  // The tool tray the button stood in is gone with the tabbed side panel;
-  // until the draft's header offers a place, it stands at the draft's corner.
-  const slot: HTMLElement | null = null;
+  const slot = useContext(DraftHeaderToolsContext);
   const drafts = useContext(NewTaskDraftsContext);
   const scope = useContext(NewTaskDraftScopeContext);
   // The window's draft keeps the card open with it. Held by this component,

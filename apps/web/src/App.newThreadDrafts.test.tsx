@@ -423,6 +423,51 @@ describe("New thread's drafts", () => {
     ).toHaveLength(1);
   });
 
+  it("ends the draft pane's header with Environment alone, and opens its card from there", async () => {
+    const user = userEvent.setup();
+    const shell = client(codeHomeShellBootstrap());
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={shell}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await waitFor(() => composeButton("New thread")));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Octant/,
+      }),
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+
+    // The button stands where a thread's does, at the end of the pane's header.
+    const header = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        '.workspace-pane[data-active="true"] .workspace-pane__header',
+      );
+      if (found === null) throw new Error("The draft's pane has no header");
+      return found;
+    });
+    const tools = header.querySelector<HTMLElement>(".workspace-pane__header-tools");
+    if (tools === null) throw new Error("The draft's header has no controls");
+    const environment = within(tools).getByRole("button", { name: "Environment" });
+    // A start screen has no panels, so nothing toggles one.
+    expect(
+      within(header).queryByRole("button", { name: /(Show|Hide) (side|bottom) panel/ }),
+    ).toBeNull();
+
+    const sentBefore = vi.mocked(shell.execute).mock.calls.length;
+    await user.click(environment);
+    expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
+    expect(environment).toHaveAttribute("aria-pressed", "true");
+    // Showing where the thread will start asks the host nothing.
+    expect(vi.mocked(shell.execute).mock.calls).toHaveLength(sentBefore);
+  });
+
   it("returns to an unsent draft on New thread without listing Projects", async () => {
     const user = userEvent.setup();
     render(

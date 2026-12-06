@@ -45,6 +45,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
 import { allDockToolButtons } from "./dockToolButtonsModel";
+import { DraftHeaderToolsContext } from "./draftHeaderTools";
 import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
@@ -645,6 +646,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     paneTools !== undefined &&
     allDockToolButtons(paneTools.model).length > 0 &&
     (active || TOOL_OWNER_SURFACE_KINDS.has(surface.kind));
+  // A draft has no panels, and its one tool is Environment (maintainer
+  // decision, 2026-12-05). Its button ends the focused draft's header where a
+  // thread's does; the draft draws it into this place.
+  const showDraftTools = active && surface.kind === "draft-thread";
+  const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
   const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
   const lead = useRef<HTMLDivElement>(null);
   const nameFolded = usePaneNameFold(
@@ -705,7 +711,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
         onKeyDownCapture={(event) => activateUnlessClosing(event.target)}
         onPointerDownCapture={(event) => activateUnlessClosing(event.target)}
       >
-        {showHeader || showTabs || showTools ? (
+        {showHeader || showTabs || showTools || showDraftTools ? (
           <OctantContextMenuRoot onOpenChange={setMenuOpen}>
             <OctantContextMenuTrigger
               aria-expanded={menuOpen}
@@ -933,6 +939,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                     threadMode={TOOL_OWNER_MODES[surface.kind]}
                   />
                 ) : null}
+                {showDraftTools ? (
+                  <span
+                    className="workspace-pane__header-tools window-no-drag"
+                    ref={setDraftTools}
+                  />
+                ) : null}
               </div>
               {/* Alone in the window there is nothing to close into; the × is a
                 split's control, for giving one pane's room back to the other. */}
@@ -977,7 +989,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             }
           >
             <DockModuleBoundary resetKey={`${String(pane.paneId)}:${String(surface.id)}`}>
-              {props.renderSurface(surface, pane.paneId)}
+              <DraftHeaderToolsContext.Provider value={showDraftTools ? draftTools : null}>
+                {props.renderSurface(surface, pane.paneId)}
+              </DraftHeaderToolsContext.Provider>
             </DockModuleBoundary>
           </TerminalSlot>
         </div>
