@@ -310,11 +310,17 @@ describe("DevicePane", () => {
     screen.getByRole("button", { name: "More" }).focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("menuitem", { name: "Volume down" }));
-    await waitFor(() =>
-      expect(onInput.mock.calls.map(([input]) => input)).toEqual([
-        { kind: "key-press", key: "volume-up" },
-        { kind: "key-press", key: "volume-down" },
-      ]),
+    // No host here goes busy, so Volume down waits out the pane's one second
+    // for an unanswered input before it is sent. The default one-second wait
+    // ended at about the same moment and, once, under the whole suite's load,
+    // before it: only "volume-up" had been sent.
+    await waitFor(
+      () =>
+        expect(onInput.mock.calls.map(([input]) => input)).toEqual([
+          { kind: "key-press", key: "volume-up" },
+          { kind: "key-press", key: "volume-down" },
+        ]),
+      { timeout: 3_000 },
     );
   });
 
