@@ -5797,6 +5797,22 @@ describe("CodeService checkout rebind", () => {
     expect(result.outcome.thread.repositoryId).toEqual(otherRepository);
   });
 
+  it("ends the thread's shells in the checkout a rebind moves it away from", async () => {
+    const fixture = serviceFixture({ threads: [thread()], observedCheckout: superseding });
+
+    const result = await fixture.service.execute(ids.window, {
+      kind: "rebind-code-thread-checkout",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+
+    expect(result).toMatchObject({ outcome: { status: "rebound" } });
+    expect(fixture.onThreadCheckoutLeft).toHaveBeenCalledExactlyOnceWith({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+    });
+  });
+
   it("drops a session grant of Full access when the thread moves to another checkout", async () => {
     // The grant was minted against the checkout the thread just left. Recovery
     // discards rather than revalidates, so the thread lands on its persisted
@@ -7660,6 +7676,7 @@ function serviceFixture(
   };
   const onWorkingDirectoryChanged = vi.fn(async () => undefined);
   const onThreadArchived = vi.fn();
+  const onThreadCheckoutLeft = vi.fn();
   const content = new CodeContentStore({
     maximumBytes: 1024,
     maximumEntries: 4,
@@ -7687,6 +7704,7 @@ function serviceFixture(
     workingDirectories,
     onWorkingDirectoryChanged,
     onThreadArchived,
+    onThreadCheckoutLeft,
     ...(options.sessionAuthority === undefined
       ? {}
       : { sessionAuthority: options.sessionAuthority }),
@@ -7756,6 +7774,7 @@ function serviceFixture(
     workingDirectories,
     onWorkingDirectoryChanged,
     onThreadArchived,
+    onThreadCheckoutLeft,
   };
 }
 

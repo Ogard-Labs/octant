@@ -3037,6 +3037,32 @@ export class CodeOperationService {
     return this.#options.terminals.attach(input.terminalId);
   }
 
+  /**
+   * Ends every shell the thread started under a checkout it has since left.
+   * Each command reaches a shell only under the thread's current checkout, so
+   * a shell left behind would run until the host exits and keep the old
+   * folder looking busy. A shell still starting is ended once it has started.
+   */
+  async endThreadTerminalsIn(left: {
+    readonly threadId: CodeThreadId;
+    readonly checkoutId: CodeCheckoutId;
+  }): Promise<void> {
+    const leftBehind = [...this.#terminalOwners].filter(
+      ([, owner]) =>
+        owner.threadId === String(left.threadId) && owner.checkoutId === String(left.checkoutId),
+    );
+    await Promise.all(
+      leftBehind.map(async ([terminalId, owner]) => {
+        try {
+          await owner.starting;
+        } catch {
+          // The start operation journaled the launch's own failure.
+        }
+        if (this.#terminalOwners.get(terminalId) === owner) this.#abandonTerminal(terminalId);
+      }),
+    );
+  }
+
   async terminateTerminal(
     windowId: WindowId,
     input: {
