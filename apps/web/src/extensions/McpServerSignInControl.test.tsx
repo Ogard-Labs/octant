@@ -9,6 +9,26 @@ const extensionId = "44000000-0000-4000-8000-000000000002";
 const componentId = "mcp-docs";
 
 describe("Sign in to a hosted server", () => {
+  it("says one sign-in reaches every agent that can carry Octant's tools", async () => {
+    render(
+      <McpServerSignInControl
+        client={{
+          mcpServerSignIn: vi.fn(async () => ({ kind: "signed-out" }) as const),
+        }}
+        extensionId={extensionId}
+        componentId={componentId}
+        disabled={false}
+      />,
+    );
+    expect(await screen.findByText("Not signed in")).toBeInTheDocument();
+    expect(
+      screen.getByText(/One sign-in here reaches every agent that can carry Octant's tools/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/No token is written into those agents' own files/),
+    ).toBeInTheDocument();
+  });
+
   it("offers only explicit cleanup retry for an unconfirmed completed sign-out", async () => {
     const user = userEvent.setup();
     const pending = {

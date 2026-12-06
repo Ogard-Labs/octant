@@ -1535,6 +1535,7 @@ describe("servers and plugins found on this computer", () => {
         needsValues: [],
         unsupportedPlaceholders: [],
         secretNames: ["DOCS_TOKEN"],
+        alsoFound: [],
       },
     ],
     plugins: [
