@@ -299,7 +299,7 @@ const BRIDGE_SCRIPT = `(function () {
           typeof pair[0] === "string" &&
           /^--oct-[a-z0-9-]{1,40}$/.test(pair[0]) &&
           typeof pair[1] === "string" &&
-          /^[^<>{};\\]*$/.test(pair[1])
+          /^[^<>{};\\\\]*$/.test(pair[1])
         ) {
           root.style.setProperty(pair[0], pair[1]);
         }

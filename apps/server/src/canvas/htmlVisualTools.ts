@@ -1,4 +1,3 @@
-import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
@@ -24,6 +23,9 @@ import {
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
+import { readConfinedWorkFile } from "../work/workConfinedRead";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
+import { resolveContainedWorkPath } from "../work/workPathConfinement";
 
 export { HTML_VISUAL_TOOL_DEFINITION, HTML_VISUAL_TOOL_NAME, detectHtmlInlineLayoutIssues };
 export type HtmlPreviewOutcome = PlatformHtmlPreviewOutcome;
@@ -32,6 +34,8 @@ const MAX_HTML_BYTES = 256 * 1024;
 
 export interface HtmlVisualToolDeps {
   readonly workspaceRoot?: string;
+  /** Confined filesystem port for reading workspace `.html` files and images; defaults to `liveWorkFilesystem`. */
+  readonly filesystem?: WorkFilesystemPort;
   readonly previewHtml: (input: {
     readonly html: string;
     readonly width: number;
@@ -72,48 +76,76 @@ interface ResolvedLocalImage {
   readonly bytes: Uint8Array;
 }
 
+function normalizeWorkspaceCandidate(
+  rawPath: string,
+  resolvedRoot: string,
+  canonicalRoot: string,
+  baseDir?: string,
+): string | undefined {
+  let candidate: string;
+  if (path.isAbsolute(rawPath)) {
+    const resolved = path.resolve(rawPath);
+    if (resolved === resolvedRoot || resolved.startsWith(`${resolvedRoot}${path.sep}`)) {
+      candidate = path.join(canonicalRoot, path.relative(resolvedRoot, resolved));
+    } else if (resolved === canonicalRoot || resolved.startsWith(`${canonicalRoot}${path.sep}`)) {
+      candidate = resolved;
+    } else {
+      return undefined;
+    }
+  } else {
+    candidate = path.resolve(baseDir ?? canonicalRoot, rawPath);
+  }
+  if (candidate !== canonicalRoot && !candidate.startsWith(`${canonicalRoot}${path.sep}`)) {
+    return undefined;
+  }
+  return candidate;
+}
+
 async function readConfinedWorkspaceImage(
+  filesystem: WorkFilesystemPort,
   candidate: string,
+  workspaceRoot: string,
   canonicalRoot: string,
   baseDir: string | undefined,
 ): Promise<ResolvedLocalImage | undefined> {
   const stripped = candidate.trim().split(/[?#]/, 1)[0] ?? "";
   if (stripped.length === 0) return undefined;
   const attempts = path.isAbsolute(stripped)
-    ? [path.resolve(stripped)]
+    ? [normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot)]
     : [
-        ...(baseDir === undefined ? [] : [path.resolve(baseDir, stripped)]),
-        path.resolve(canonicalRoot, stripped),
+        ...(baseDir === undefined
+          ? []
+          : [normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot, baseDir)]),
+        normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot),
       ];
-  for (const resolved of attempts) {
-    if (resolved !== canonicalRoot && !resolved.startsWith(`${canonicalRoot}${path.sep}`)) {
-      continue;
+  for (const attempt of attempts) {
+    if (attempt === undefined) continue;
+    const resolved = await resolveContainedWorkPath(filesystem, canonicalRoot, attempt);
+    if (resolved === undefined || !resolved.stat.isFile) continue;
+    if (isProtectedSecretPath(attempt) || isProtectedSecretPath(resolved.canonical)) continue;
+    if (resolved.stat.size === 0 || resolved.stat.size > CANVAS_DESIGN_ASSET_MAX_BYTES) continue;
+    if ((await filesystem.realpath(workspaceRoot).catch(() => undefined)) !== canonicalRoot) {
+      return undefined;
     }
-    try {
-      const canonicalFile = await realpath(resolved);
-      if (
-        canonicalFile !== canonicalRoot &&
-        !canonicalFile.startsWith(`${canonicalRoot}${path.sep}`)
-      ) {
-        continue;
-      }
-      if (isProtectedSecretPath(canonicalFile)) continue;
-      const info = await stat(canonicalFile);
-      if (!info.isFile() || info.size === 0 || info.size > CANVAS_DESIGN_ASSET_MAX_BYTES) continue;
-      const bytes = new Uint8Array(await readFile(canonicalFile));
-      const mediaType = sniffGeneratedImageMediaType(bytes);
-      if (mediaType === undefined) continue;
-      const relativePath = path.relative(canonicalRoot, canonicalFile).split(path.sep).join("/");
-      if (relativePath.length === 0 || relativePath.startsWith("..")) continue;
-      return { relativePath, mediaType, bytes };
-    } catch {
-      // Try next candidate base directory; unresolved images stay untouched.
-    }
+    const bytes = await readConfinedWorkFile({
+      filesystem,
+      canonicalPath: resolved.canonical,
+      expected: resolved.stat,
+      maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+      ...(resolved.stat.changedAt === undefined ? {} : { unchangedSince: resolved.stat.changedAt }),
+    });
+    if (bytes === undefined || bytes.byteLength === 0) continue;
+    const mediaType = sniffGeneratedImageMediaType(bytes);
+    if (mediaType === undefined) continue;
+    const relativePath = path.relative(canonicalRoot, resolved.canonical).split(path.sep).join("/");
+    if (relativePath.length === 0 || relativePath.startsWith("..")) continue;
+    return { relativePath, mediaType, bytes };
   }
   return undefined;
 }
 
 async function rewriteWorkspaceImages(input: {
+  readonly filesystem: WorkFilesystemPort;
   readonly html: string;
   readonly workspaceRoot: string;
   readonly baseDir?: string;
@@ -123,9 +155,10 @@ async function rewriteWorkspaceImages(input: {
   readonly assets: ReadonlyArray<CanvasDesignAsset>;
   readonly warnings: ReadonlyArray<string>;
 }> {
+  const resolvedRoot = path.resolve(input.workspaceRoot);
   let canonicalRoot: string;
   try {
-    canonicalRoot = await realpath(path.resolve(input.workspaceRoot));
+    canonicalRoot = await input.filesystem.realpath(resolvedRoot);
   } catch {
     return { html: input.html, assets: [], warnings: [] };
   }
@@ -149,7 +182,13 @@ async function rewriteWorkspaceImages(input: {
   let totalBytes = 0;
 
   for (const raw of candidates) {
-    const resolved = await readConfinedWorkspaceImage(raw, canonicalRoot, input.baseDir);
+    const resolved = await readConfinedWorkspaceImage(
+      input.filesystem,
+      raw,
+      resolvedRoot,
+      canonicalRoot,
+      input.baseDir,
+    );
     if (resolved === undefined) {
       warnings.push(
         `Local image "${raw.slice(0, 120)}" could not be resolved inside the thread workspace.`,
@@ -216,7 +255,11 @@ async function rewriteWorkspaceImages(input: {
         const raw = doubled ?? single ?? bare ?? "";
         const next = replacements.get(raw);
         if (next === undefined) return whole;
-        return `${lead}"${next}"${tail}`;
+        // Preserve original quoting so a single-quoted or bare url() inside a
+        // double-quoted HTML style="..." attribute never terminates the attribute.
+        if (doubled !== undefined) return `${lead}"${next}"${tail}`;
+        if (single !== undefined) return `${lead}'${next}'${tail}`;
+        return `${lead}${next}${tail}`;
       },
     );
 
@@ -225,10 +268,11 @@ async function rewriteWorkspaceImages(input: {
 
 /**
  * Host-side capability adapter for `PlatformHtmlVisualHostPort`. Enforces
- * workspace-folder confinement when reading `.html` files and resolving local
- * workspace image references.
+ * race-safe workspace-folder confinement when reading `.html` files and
+ * resolving local workspace image references.
  */
 export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtmlVisualHostPort {
+  const filesystem = deps.filesystem ?? liveWorkFilesystem;
   const sourceDirByHtml = new Map<string, string>();
   const rememberSourceDir = (html: string, dir: string) => {
     if (sourceDirByHtml.size >= 8) {
@@ -270,48 +314,9 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         };
       }
       const root = path.resolve(deps.workspaceRoot);
-      const resolved = path.isAbsolute(filePath)
-        ? path.resolve(filePath)
-        : path.resolve(root, filePath);
-      if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
-        return {
-          ok: false,
-          error: "invalid-input",
-          message: "path must stay inside this thread's workspace folder.",
-        };
-      }
+      let canonicalRoot: string;
       try {
-        const [canonicalRoot, canonicalFile] = await Promise.all([
-          realpath(root),
-          realpath(resolved),
-        ]);
-        if (
-          canonicalFile !== canonicalRoot &&
-          !canonicalFile.startsWith(`${canonicalRoot}${path.sep}`)
-        ) {
-          return {
-            ok: false,
-            error: "invalid-input",
-            message: "path must stay inside this thread's workspace folder.",
-          };
-        }
-        if (isProtectedSecretPath(canonicalFile)) {
-          return {
-            ok: false,
-            error: "invalid-input",
-            message: "path refers to a protected secret file.",
-          };
-        }
-        const content = await readFile(canonicalFile, "utf8");
-        if (content.trim().length === 0 || Buffer.byteLength(content, "utf8") > MAX_HTML_BYTES) {
-          return {
-            ok: false,
-            error: "invalid-input",
-            message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes.`,
-          };
-        }
-        rememberSourceDir(content, path.dirname(canonicalFile));
-        return { ok: true, html: content };
+        canonicalRoot = await filesystem.realpath(root);
       } catch {
         return {
           ok: false,
@@ -319,6 +324,69 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
           message: `Could not read HTML file "${filePath}".`,
         };
       }
+      const candidate = normalizeWorkspaceCandidate(filePath, root, canonicalRoot);
+      if (candidate === undefined) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: "path must stay inside this thread's workspace folder.",
+        };
+      }
+      const resolved = await resolveContainedWorkPath(filesystem, canonicalRoot, candidate);
+      if (resolved === undefined || !resolved.stat.isFile) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: "path must stay inside this thread's workspace folder.",
+        };
+      }
+      if (isProtectedSecretPath(candidate) || isProtectedSecretPath(resolved.canonical)) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: "path refers to a protected secret file.",
+        };
+      }
+      if (resolved.stat.size === 0 || resolved.stat.size > MAX_HTML_BYTES) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes.`,
+        };
+      }
+      if ((await filesystem.realpath(root).catch(() => undefined)) !== canonicalRoot) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: "path must stay inside this thread's workspace folder.",
+        };
+      }
+      const bytes = await readConfinedWorkFile({
+        filesystem,
+        canonicalPath: resolved.canonical,
+        expected: resolved.stat,
+        maximumBytes: MAX_HTML_BYTES,
+        ...(resolved.stat.changedAt === undefined
+          ? {}
+          : { unchangedSince: resolved.stat.changedAt }),
+      });
+      if (bytes === undefined || bytes.byteLength === 0 || bytes.byteLength > MAX_HTML_BYTES) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: `Could not read HTML file "${filePath}".`,
+        };
+      }
+      const content = Buffer.from(bytes).toString("utf8");
+      if (content.trim().length === 0) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes.`,
+        };
+      }
+      rememberSourceDir(content, path.dirname(resolved.canonical));
+      return { ok: true, html: content };
     },
     preview: async (input, signal) => {
       const baseDir = sourceDirByHtml.get(input.html);
@@ -326,6 +394,7 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         deps.workspaceRoot === undefined
           ? { html: input.html, warnings: [] as ReadonlyArray<string> }
           : await rewriteWorkspaceImages({
+              filesystem,
               html: input.html,
               workspaceRoot: deps.workspaceRoot,
               ...(baseDir === undefined ? {} : { baseDir }),
@@ -350,6 +419,7 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         deps.workspaceRoot === undefined
           ? { html: input.html, assets: [] as ReadonlyArray<CanvasDesignAsset> }
           : await rewriteWorkspaceImages({
+              filesystem,
               html: input.html,
               workspaceRoot: deps.workspaceRoot,
               ...(baseDir === undefined ? {} : { baseDir }),

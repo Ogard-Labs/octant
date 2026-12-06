@@ -555,5 +555,69 @@ describe("a brand design's export", () => {
     expect(page).toContain('event.data.type !== "theme"');
     expect(page).toContain("paddingTop");
     expect(page).toContain("MutationObserver");
+    // The emitted bridge script must parse as valid JavaScript and emit
+    // heartbeats, root-padded size measurements, and live theme updates.
+    const bridgeScript = /<script>([\s\S]*?)<\/script>/.exec(page)?.[1];
+    expect(bridgeScript).toBeDefined();
+    const posted: Array<unknown> = [];
+    const listeners = new Map<string, Array<(event: unknown) => void>>();
+    const docListeners = new Map<string, Array<() => void>>();
+    const styleProps = new Map<string, string>();
+    const rootStyle = {
+      colorScheme: "",
+      setProperty: (name: string, value: string) => styleProps.set(name, value),
+    };
+    const fakeHost = {
+      postMessage: (msg: unknown) => posted.push(msg),
+    };
+    const fakeWindow = {
+      parent: fakeHost,
+      setInterval: () => 1,
+      addEventListener: (type: string, fn: (event: unknown) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      getComputedStyle: () => ({ paddingTop: "8px", paddingBottom: "8px" }),
+    };
+    const fakeDocument = {
+      documentElement: { style: rootStyle },
+      body: { getBoundingClientRect: () => ({ height: 320 }) },
+      addEventListener: (type: string, fn: () => void) => {
+        const list = docListeners.get(type) ?? [];
+        list.push(fn);
+        docListeners.set(type, list);
+      },
+    };
+    const runBridge = new Function(
+      "window",
+      "document",
+      "ResizeObserver",
+      "MutationObserver",
+      bridgeScript ?? "",
+    );
+    runBridge(fakeWindow, fakeDocument, undefined, undefined);
+    expect(posted).toContainEqual({ channel: "octant-design-frame@1", type: "heartbeat" });
+    for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
+    expect(posted).toContainEqual({ channel: "octant-design-frame@1", type: "size", height: 336 });
+    for (const fn of listeners.get("message") ?? []) {
+      fn({
+        source: fakeHost,
+        data: {
+          channel: "octant-design-frame@1",
+          type: "theme",
+          scheme: "light",
+          tokens: [
+            ["--oct-bg", "#ffffff"],
+            ["--oct-fg", "bad; }"],
+            ["--other", "#000000"],
+          ],
+        },
+      });
+    }
+    expect(rootStyle.colorScheme).toBe("light");
+    expect(styleProps.get("--oct-bg")).toBe("#ffffff");
+    expect(styleProps.has("--oct-fg")).toBe(false);
+    expect(styleProps.has("--other")).toBe(false);
   });
 });
