@@ -1119,9 +1119,37 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
   });
 }
 
+export type CodeRestartContinuationDependencies = {
+  readonly persistence: Pick<
+    ContinuationDependencies["persistence"],
+    | "codeTurnsCutOffByRestart"
+    | "readCodeThread"
+    | "readCodeRuntimeWorks"
+    | "readCodeSettings"
+    | "connection"
+  >;
+  readonly codeBoardEventStore: Pick<
+    ContinuationDependencies["codeBoardEventStore"],
+    "providerSessionForThread"
+  >;
+  readonly codeOperationRuntime:
+    | Pick<NonNullable<ContinuationDependencies["codeOperationRuntime"]>, "settleCutOffTurns">
+    | undefined;
+  readonly routeCodeService: Pick<
+    ContinuationDependencies["routeCodeService"],
+    "bootstrap" | "stageEvidence" | "executeOperation"
+  >;
+  readonly threadMessageQueue: Pick<
+    ContinuationDependencies["threadMessageQueue"],
+    "read" | "execute"
+  >;
+  readonly liftRestartRecovery: ContinuationDependencies["liftRestartRecovery"];
+  readonly personSentTurns: Pick<PersonSentTurns, "note" | "sent">;
+} & Parameters<typeof cutOffToolCallHold>[0];
+
 /** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
-function continueCodeTurns(
-  deps: ContinuationDependencies,
+export function continueCodeTurns(
+  deps: CodeRestartContinuationDependencies,
   quitByPerson: boolean,
 ): Promise<HostRestartRecovery | undefined> {
   const {
