@@ -7068,6 +7068,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ? undefined
               : this.#options.standingMergeAllowance?.(current)[0];
           },
+          strict: () => this.#strict(active.thread.id),
           projectAllowsComments: () => {
             const current = this.#effectiveThread(active.windowId, active.thread.id);
             return (
@@ -7158,18 +7159,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {
                 pullRequestExtended,
                 pullRequestExtendedApproval: {
-                  request: (summary, signal, ask) => {
+                  request: (summary, signal) => {
                     const bounded = boundProviderSummary(summary);
                     if (bounded === undefined || bounded !== summary.trim()) {
                       return Promise.resolve("too-large" as const);
                     }
-                    return this.#askToolApproval(
-                      active,
-                      bounded,
-                      undefined,
-                      signal,
-                      ask?.personOnly,
-                    );
+                    return this.#askToolApproval(active, bounded, undefined, signal);
                   },
                 },
               }),

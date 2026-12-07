@@ -700,6 +700,45 @@ describe("extended pull-request forge actions", () => {
     expect(review).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses an approval whose head moved since the agent read it, and posts nothing", async () => {
+    const thread = makeThread();
+    const review = vi.fn(async () => ({ status: "done" as const }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: {
+        summary: async () => ({
+          status: "read",
+          state: "open",
+          headSha: "b".repeat(40),
+          baseBranch: "main",
+          headBranch: "feature/test",
+          url: "https://github.com/octant/core/pull/42",
+        }),
+        review,
+      } as never,
+    });
+
+    expect(
+      await service.review({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        verdict: "approve",
+        expectedHeadSha: "a".repeat(40),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-stale" } });
+    expect(review).not.toHaveBeenCalled();
+  });
+
   it("confines linking and all pull-request operations to the thread's connected repository", async () => {
     const thread = makeThread();
     const sha = "f".repeat(40);
@@ -930,9 +969,11 @@ describe("extended pull-request forge actions", () => {
 });
 
 describe("extended octant_pull_request tool operations", () => {
+  /** `strict` left out leaves the option absent, which reads as Strict. */
   function setup(
     executionPolicy: CodeThread["executionPolicy"] = "full-access",
     turnWindowId: WindowId = windowId,
+    strict?: boolean,
   ) {
     const t = makeThread({ executionPolicy });
     const extended: CodePullRequestExtendedPort = {
@@ -976,11 +1017,7 @@ describe("extended octant_pull_request tool operations", () => {
       })),
     };
     const askExtended = vi.fn(
-      async (
-        _summary: string,
-        _signal?: AbortSignal,
-        _ask?: { readonly personOnly: true },
-      ): Promise<"approved" | "denied"> => "approved",
+      async (_summary: string, _signal?: AbortSignal): Promise<"approved" | "denied"> => "approved",
     );
     const tools = createCodeAppManagedTools({
       windowId: turnWindowId,
@@ -992,6 +1029,7 @@ describe("extended octant_pull_request tool operations", () => {
       pullRequestApproval: { request: vi.fn() },
       pullRequestExtended: extended,
       pullRequestExtendedApproval: { request: askExtended },
+      ...(strict === undefined ? {} : { strict: () => strict }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -1171,31 +1209,46 @@ describe("extended octant_pull_request tool operations", () => {
     expect(extended.respondThread).not.toHaveBeenCalled();
     expect(extended.review).toHaveBeenCalledTimes(1);
   });
-  it("asks the person before an agent's approving review at Full access, and sends nothing to GitHub when they decline", async () => {
-    const { run, extended, askExtended } = setup("full-access");
+  it("posts an agent's approving review with no card at Ask first and at Full access when Strict is off, with or without a number", async () => {
     const sha = "e".repeat(40);
-    askExtended.mockResolvedValueOnce("denied");
-    expect(
-      await run({
-        operation: "review",
-        number: 42,
-        verdict: "approve",
-        expectedHeadSha: sha,
-        body: "Ship it.",
-      }),
-    ).toMatchObject({ isError: true, result: { error: "pull-request-approval-denied" } });
-    expect(askExtended).toHaveBeenCalledTimes(1);
-    const [summary, , ask] = askExtended.mock.calls[0] ?? [];
-    expect(String(summary).split("\n")[0]).toBe(
-      `Approve PR #42 at head ${sha.slice(0, 12)} as you on GitHub?`,
-    );
-    expect(String(summary)).toContain("Ship it.");
-    expect(ask).toEqual({ personOnly: true });
-    expect(extended.review).not.toHaveBeenCalled();
+    for (const level of ["approval-gated", "full-access"] as const) {
+      const { run, extended, askExtended } = setup(level, windowId, false);
+      expect(
+        await run({
+          operation: "review",
+          number: 42,
+          verdict: "approve",
+          expectedHeadSha: sha,
+          body: "Ship it.",
+        }),
+      ).toMatchObject({ isError: false });
+      expect(extended.review).toHaveBeenLastCalledWith(
+        expect.objectContaining({ number: 42, verdict: "approve", expectedHeadSha: sha }),
+        undefined,
+      );
+      expect(
+        await run({ operation: "review", verdict: "approve", expectedHeadSha: sha }),
+      ).toMatchObject({ isError: false });
+      expect(askExtended, level).not.toHaveBeenCalled();
+      expect(extended.review).toHaveBeenCalledTimes(2);
+    }
   });
 
-  it("refuses an approving review that names no pull request number, without asking the person and without reaching GitHub", async () => {
-    const { run, extended, askExtended } = setup("full-access");
+  it("posts an approving review with no card at Full access under Strict", async () => {
+    const { run, extended, askExtended } = setup("full-access", windowId, true);
+    const sha = "e".repeat(40);
+    expect(
+      await run({ operation: "review", number: 42, verdict: "approve", expectedHeadSha: sha }),
+    ).toMatchObject({ isError: false });
+    expect(
+      await run({ operation: "review", verdict: "approve", expectedHeadSha: sha }),
+    ).toMatchObject({ isError: false });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.review).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an approving review that names no pull request number under Strict below Full access, before asking and without reaching GitHub", async () => {
+    const { run, extended, askExtended } = setup("approval-gated");
     expect(
       await run({ operation: "review", verdict: "approve", expectedHeadSha: "e".repeat(40) }),
     ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
@@ -1203,45 +1256,65 @@ describe("extended octant_pull_request tool operations", () => {
     expect(extended.review).not.toHaveBeenCalled();
   });
 
-  it("asks the person before an approving review in a turn Octant started on its own", async () => {
-    const { run, extended, askExtended } = setup("full-access", ROUTINE_HOST_SCOPE_ID);
-    askExtended.mockResolvedValueOnce("denied");
-    expect(
-      await run({
-        operation: "review",
-        number: 42,
-        verdict: "approve",
-        expectedHeadSha: "e".repeat(40),
-      }),
-    ).toMatchObject({ isError: true, result: { error: "pull-request-approval-denied" } });
-    expect(askExtended).toHaveBeenCalledTimes(1);
-    expect(askExtended.mock.calls[0]?.[2]).toEqual({ personOnly: true });
-    expect(extended.review).not.toHaveBeenCalled();
+  it("posts an approving review with no card in a turn Octant started on its own when Strict is off", async () => {
+    for (const level of ["approval-gated", "full-access"] as const) {
+      const { run, extended, askExtended } = setup(level, ROUTINE_HOST_SCOPE_ID, false);
+      expect(
+        await run({
+          operation: "review",
+          number: 42,
+          verdict: "approve",
+          expectedHeadSha: "e".repeat(40),
+        }),
+      ).toMatchObject({ isError: false });
+      expect(askExtended, level).not.toHaveBeenCalled();
+      expect(extended.review).toHaveBeenCalledTimes(1);
+    }
   });
 
-  it("asks again for a second approval in the same turn", async () => {
-    const { run, extended, askExtended } = setup("full-access");
+  it("asks before each approval under Strict below Full access, again for a second one, and sends nothing to GitHub when the person declines", async () => {
+    const { run, extended, askExtended } = setup("approval-gated", windowId, true);
+    const sha = "e".repeat(40);
     const approve = {
       operation: "review",
       number: 42,
       verdict: "approve",
-      expectedHeadSha: "f".repeat(40),
+      expectedHeadSha: sha,
+      body: "Ship it.",
     };
     expect(await run(approve)).toMatchObject({ isError: false });
     expect(await run(approve)).toMatchObject({ isError: false });
     expect(askExtended).toHaveBeenCalledTimes(2);
     expect(extended.review).toHaveBeenCalledTimes(2);
+    const asked = askExtended.mock.calls[0] ?? [];
+    expect(asked).toHaveLength(2);
+    expect(String(asked[0]).split("\n")[0]).toBe(
+      `Submit approve review on PR #42 at head ${sha.slice(0, 12)}?`,
+    );
+    expect(String(asked[0])).toContain("Ship it.");
+
+    askExtended.mockResolvedValueOnce("denied");
+    expect(await run(approve)).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-denied" },
+    });
+    expect(askExtended).toHaveBeenCalledTimes(3);
+    expect(extended.review).toHaveBeenCalledTimes(2);
   });
 
-  it("posts comment and request-changes reviews at Full access unasked", async () => {
-    const { run, extended, askExtended } = setup("full-access");
+  it("posts comment and request-changes reviews with no card at Ask first when Strict is off, and asks for them under Strict", async () => {
+    const review = (run: ReturnType<typeof setup>["run"], verdict: string) =>
+      run({ operation: "review", number: 42, verdict, body: "Please rename this." });
+    const off = setup("approval-gated", windowId, false);
+    const strict = setup("approval-gated", windowId, true);
     for (const verdict of ["comment", "request-changes"]) {
-      expect(
-        await run({ operation: "review", number: 42, verdict, body: "Please rename this." }),
-      ).toMatchObject({ isError: false });
+      expect(await review(off.run, verdict)).toMatchObject({ isError: false });
+      expect(await review(strict.run, verdict)).toMatchObject({ isError: false });
     }
-    expect(askExtended).not.toHaveBeenCalled();
-    expect(extended.review).toHaveBeenCalledTimes(2);
+    expect(off.askExtended).not.toHaveBeenCalled();
+    expect(off.extended.review).toHaveBeenCalledTimes(2);
+    expect(strict.askExtended).toHaveBeenCalledTimes(2);
+    expect(strict.extended.review).toHaveBeenCalledTimes(2);
   });
 });
 

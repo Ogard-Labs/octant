@@ -117,7 +117,7 @@ describe("pull-request merge policy", () => {
     });
   });
 
-  it("refuses an agent merging on its own initiative", () => {
+  it("refuses an agent's merge that neither the person nor a stored choice allowed", () => {
     expect(
       decideRemotePullRequestMerge({
         caller: "agent-on-its-own",
@@ -127,9 +127,8 @@ describe("pull-request merge policy", () => {
     ).toEqual({ decision: "refuse", reason: "not-authorized" });
   });
 
-  it("asks for the person at every level for a merge and an approving review", () => {
+  it("asks for the person at every level for a merge only", () => {
     expect(pullRequestChangeNeedsPerActApproval("merge")).toBe(true);
-    expect(pullRequestChangeNeedsPerActApproval("approve")).toBe(true);
     expect(pullRequestChangeNeedsPerActApproval("comment")).toBe(false);
     expect(pullRequestChangeNeedsPerActApproval("labels")).toBe(false);
     expect(pullRequestChangeNeedsPerActApproval("close")).toBe(false);

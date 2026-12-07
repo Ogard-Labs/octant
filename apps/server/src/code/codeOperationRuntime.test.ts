@@ -16807,7 +16807,7 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
-  it("leaves an approving-review ask open when a device the hub introduced allows it", async () => {
+  it("posts an agent's approving review at Ask first with no card when the thread's Strict is off", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const review = vi.fn(async () => ({
@@ -16817,11 +16817,10 @@ describe("the threads tool on Code turns", () => {
     const unused = vi.fn(async () => {
       throw new Error("not used by this test");
     });
-    const hubWindow = "10000000-0000-4000-8000-0000000000ab" as WindowId;
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
-      actsAsPerson: (candidate) => String(candidate) !== String(hubWindow),
+      resolveStrict: () => false,
       pullRequestExtended: {
         read: unused,
         list: unused,
@@ -16836,7 +16835,7 @@ describe("the threads tool on Code turns", () => {
         writeGuides: unused,
       },
     });
-    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
     const startOperation = operationId(1311);
     try {
       await fixture.runtime.execute(windowId, {
@@ -16864,42 +16863,9 @@ describe("the threads tool on Code turns", () => {
           }),
         ),
       );
-      let frames: readonly OperationFrame[] = [];
-      await vi.waitFor(async () => {
-        frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
-        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
-      });
-      const approval = frames.find(
-        (
-          frame,
-        ): frame is OperationFrame & {
-          event: { kind: "approval-requested"; approvalId: string; summary: string };
-        } => frame.event.kind === "approval-requested",
-      );
-      if (approval === undefined) throw new Error("expected an approval");
-      expect(approval.event.summary).toContain("Approve PR #42");
-      expect(
-        JSON.stringify(
-          await fixture.runtime.execute(hubWindow, {
-            kind: "answer-provider-approval",
-            operationId: operationId(1313),
-            threadId,
-            checkoutId,
-            approvalId: approval.event.approvalId,
-            decision: "approved",
-          }),
-        ),
-      ).toContain("Only you");
-      expect(review).not.toHaveBeenCalled();
-      await fixture.runtime.execute(windowId, {
-        kind: "answer-provider-approval",
-        operationId: operationId(1312),
-        threadId,
-        checkoutId,
-        approvalId: approval.event.approvalId,
-        decision: "approved",
-      });
       await vi.waitFor(() => expect(review).toHaveBeenCalledOnce());
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(false);
     } finally {
       await fixture.runtime.close();
       fixture.close();
