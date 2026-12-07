@@ -553,29 +553,55 @@ CI or reviewers should be woken, not left polling; maintainer request,
   (`watched-by-another-thread`). The host checks the Project and the link,
   asks nobody at any level, then reads the pull
   request once and journals what is already true (settled checks, the review
-  decision, a conflict) as the baseline it never wakes for. It shares Auto-fix's
+  decision, a conflict, a branch behind its base, a workflow run awaiting
+  approval) as the baseline it never wakes for. It shares Auto-fix's
   pass, its pauses (a turn running or ambiguous, compaction, a minute after the
   person typed), its outside-content mark (label `pull-request-watch`), and its
   host path for the turn, but it fixes nothing: the turn names the pull
   request and the wake, tells the agent to decide what its task needs under its
   usual rules and how to `unwatch`, and puts everything the forge supplied
-  (check names, logins, review and comment text up to 2 KB each) inside the
-  outside-content block. A pass reads `gh pr view --json statusCheckRollup,…`
+  (check names, workflow names, logins, a merge queue removal's reason, review
+  and comment text up to 2 KB each) inside the outside-content block. A pass
+  reads `gh pr view --json statusCheckRollup,mergeStateStatus,mergeCommit,mergedBy,…`
   (every check on the head, not only required ones) and one GraphQL query for
   the newest 50 reviews and 50 comments, whose bodies `gh`'s own jq cuts before
   they reach the host. Asking `gh pr view` for reviews and comments instead
-  would page through the whole history and, past 1 MiB, fail every pass. A
-  watch skips the required-check, review-thread, and log reads it alone does
-  not need.
+  would page through the whole history and, past 1 MiB, fail every pass. While
+  the pull request is open, a second GraphQL query reads the host's own login,
+  the newest 10 merge queue removals, and up to 50 check suites on the head
+  with whether each run awaits approval; if it fails, the pass still observes
+  everything else, without those facts. A watch skips the required-check,
+  review-thread, and log reads it alone does not need.
 - **What wakes a watch.** Checks on the head settling (none still running),
   once per head and outcome, passed or failed; the review decision changing
   from the one the thread last heard; a review or a comment posted after the
   watch began, once per id (a pending review is not counted, nor a comment the
   host's own `gh` login wrote, which is the person or the agent under their
-  name); a conflict with the base, once per head. Everything new on one pass
-  goes into one turn (at most 32 signals). A wake that started no turn is tried
-  again and spends nothing, as for Auto-fix.
-- **Watch limits.** A watch ends when the pull request merges or closes, when
+  name); a conflict with the base, once per head; the branch falling behind,
+  once per head, when GitHub reports merge state `BEHIND` (the base requires
+  an up-to-date branch), never while it conflicts or while the state is
+  unknown (maintainer decision, 2026-12-07); a workflow run on the head
+  waiting for a person's approval (a run held for approval, or one waiting for
+  an environment's reviewers), once per head, naming the workflows; and the
+  merge queue removing the pull request after the watch began, once per
+  removal, except a removal the host's own `gh` login made or the one the
+  queue logs when it merges the pull request (the merge has its own wake).
+  Everything new on one pass goes into one turn (at most 32 signals). A wake
+  that started no turn is tried again and spends nothing, as for Auto-fix.
+  When the pull request merges or closes, nothing else is considered: the
+  thread gets one final wake that names the merge commit, base branch and
+  merging login, or says it closed without merging, and says the watch has
+  ended (it does not ask the agent to `unwatch`); the watch then stops as
+  `merged` or `closed`. The final wake is held while a turn runs or the person
+  types and retried while it starts no turn. It is skipped when no wake is
+  left, when the watch is past its lifetime, and when the thread's own
+  pull-request tool call merged it (a plain merge, not auto-merge or a stack)
+  or closed it: that call ends the watch as the agent's own `disabled`
+  change, because the wake would only tell it what it just did (maintainer
+  decision, 2026-12-07). A thread that also has a resume-after-merge wake-up
+  gets both turns on a merge.
+- **Watch limits.** A watch ends when the pull request merges or closes (after
+  its final wake, above), when
   the thread is archived, completed, or gone, when the Project no longer
   connects the repository (`authority-lost`), when the agent calls `unwatch`,
   when the person stops it from the thread,
@@ -684,7 +710,15 @@ CI or reviewers should be woken, not left polling; maintainer request,
   was refused, or was never sent because the mark was refused; stopped with
   its reason), and `code.project-pull-request-watch-recorded@1` (enabled with
   its baseline signals, disabled, woke with the head, signal identities, wake
-  number, and result; stopped with its reason). Clicks are journaled as the
+  number, and result; stopped with its reason). A merge or close journals
+  `woke` with its one `merged` (keyed by the merge commit, or the head when
+  GitHub names none) or `closed` signal, then `stopped`; a stop lost between
+  the two is repaired on the next pass with no second turn. Signal kinds
+  added later (`behind`, `workflow-approval`, `merge-queue-removed`,
+  `merged`, `closed`) joined `@1` without a version change; a host built
+  before them fails strict decoding while replaying such a journal, so its
+  Code runtime does not start until a build that knows them runs again.
+  Clicks are journaled as the
   local user, a watch's enabled and disabled as the thread's agent (an `agent`
   actor naming its provider instance and thread), observations as the host. Payloads carry no log, comment, or credential text. The host rebuilds
   both switches, every attempt count, and every watch's baseline, seen signals,
