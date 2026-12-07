@@ -5,11 +5,11 @@
 ## Git and pull requests
 
 **Git and pull requests.** A Code thread may push its own branch and open,
-update, and stack pull requests from it, and merge them when the person asked
-for it (maintainer decision, 2026-10-31: pull requests are larger now, and the
-native apps already merge on request). The line sits at an agent acting on its
-own initiative and at other people's branches, because those are where an
-agent could land work nobody asked for or destroy someone else's. Every forge
+update, and stack pull requests from it, and merge them unless the person turned
+the Project's Agents may merge switch off (maintainer decisions, 2026-10-31 and
+2026-12-07). The line sits at force-pushes the person did not ask for and at
+other people's branches, because those are where an agent could destroy someone
+else's work. Every forge
 change goes through one journaled Octant pull-request tool, and these rules
 hold for every action in it:
 
@@ -17,8 +17,9 @@ hold for every action in it:
   inside that repository.
 - **Whose branch.** A thread owns the branch its checkout works on, the head
   of its delivery target. It never acts on another thread's branch, and acts
-  on the default or a protected branch only through a merge or force-push the
-  person asked for (the forge's own protection still applies); a stacked pull
+  on the default or a protected branch only through a merge under the rule below
+  or a force-push the person asked for (the forge's own protection still
+  applies); a stacked pull
   request may only target
   the branch of the thread or linked thread it stacks on.
 - **Refusals.** Plan mode refuses every action except `unwatch` and `guide`, and revoked
@@ -140,18 +141,21 @@ hold for every action in it:
   none of it: text too long for the approval prompt (the 2 KB summary bound) is
   refused rather than shown cut, because an approval never covers text the
   person could not read.
-- **Merging on the person's say.** A Code thread may merge, turn on
-  auto-merge, or merge a whole stack only when the person allowed it: in the
-  request itself, through the Project's "agents may merge" setting, or
-  through a routine the person created with merging allowed
+- **Merging on the person's say.** A Code thread may merge, turn on auto-merge,
+  or merge a whole stack with no card while the Project's Agents may merge
+  switch is on, which it is unless the person turned it off (maintainer
+  decision, 2026-12-07). With it off, it merges when the person allowed that one
+  merge in the thread, or through a routine the person created with merging
+  allowed
   ([Routines](routines.md#routines-and-the-automation-center)). The merge must match the reviewed
   head SHA and the repository's required checks, and is journaled with who
-  allowed it. Built: an agent merges on the request in the turn, and only
-  after the person approves that one merge in the thread, at every guardrail
-  level (`merge-pull-request`). The approval names the method and the head;
+  allowed it. Built: with the switch off, an agent merges only after the person
+  approves that one merge in the thread, at every guardrail level
+  (`merge-pull-request`). The approval names the method and the head;
   the host refuses unless the head is still that one and the required checks
   pass. Also built: a Code Project's **Agents may merge** switch
-  (`agentMerge` on the Project, `change-code-project-agent-merge`, journaled as
+  (`agentMerge` on the Project, where an absent value reads as on,
+  `change-code-project-agent-merge`, journaled as
   `project.code-agent-merge-changed@1`) and a Code routine's **Merge the pull
   requests it opens** choice (`agentMerge: "allowed"` on the routine
   definition, copied into every run's snapshot). Each is its own stored
@@ -172,48 +176,34 @@ hold for every action in it:
   auto-merge on a named head through the same service. The person turns on
   Merge when ready (below) from the pull request's review, from a paired
   device that sends `confirmed: true` for the head it reviewed, or from the
-  thread's follow-up offer. An agent's `merge` with `auto: true` asks for that
-  one act at every level unless the Project's Agents may merge switch or the
-  routine's merge choice above allows it. Babysitting stops at a ready head
-  with a follow-up and never merges. No stored choice covers an approving
-  review: where the repository requires one, the forge waits for a review the
-  person gave or allowed.
-  An agent's approving review (`review` with `verdict: "approve"`) asks the
-  person for that one act in every turn outside Plan, at every level, Full
-  access and host-started turns included, and only the person can allow it,
-  from a local window or a device they paired at Full; a device paired below
-  Full, or one the hub introduced, leaves the ask open. No stored choice stands in for it and nothing is
-  remembered, so a second approval asks again. The ask names the pull request
-  and the head it approves ("Approve PR #42 at head … as you on GitHub?") and
-  shows the whole body and every line comment, or is refused as too large;
-  the host refuses the review when the head has moved. An approval that names
-  no pull request number, or no head, is refused before anything asks or
-  reaches GitHub, because the target would otherwise be resolved only after
-  the ask and the person could allow an approval of a pull request the card
-  never named; this refusal applies with Strict off and protects the same
-  hard line as the ask. Rationale: where a
-  branch requires a review, the approval is the gate before a merge, given
-  under the person's GitHub identity, so it protects the hard line that an
-  agent never merges or force-pushes on its own initiative. An agent's
-  `request-changes` or `comment` review asks below Full access and not at it.
+  thread's follow-up offer. An agent's `merge` with `auto: true` follows the
+  same rule: no card while the switch is on, and an ask for that one act when it
+  is off and no routine's merge choice allows it. Babysitting stops at a ready
+  head with a follow-up and never merges.
+  An agent's review (`review`, any verdict) shows no card outside Strict at
+  any level (maintainer decision, 2026-12-07). An approval needs
+  `expectedHeadSha`, and the host refuses it when the head has moved. Under
+  Strict a review asks below Full access and not at it, and an approval there
+  must name its pull request number, so the card names what it approves. Plan
+  refuses.
   The forge does not let a pull request's author approve their own.
 
-| Action                                     | Who                                                                                          | Approval                                                                                                                                                                                                     | Still refused                                                          | Built                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fast-forward push to its own branch        | Agent or person                                                                              | Approval-gated asks for each act; remembered Full access does not ask                                                                                                                                        | A branch the thread does not own; any force option                     | Yes (`push-git`)                                                                                                                                                                                                                                                                                                                             |
-| Open a pull request                        | Agent or person                                                                              | As for push                                                                                                                                                                                                  | A repository outside the binding; a base outside it                    | Yes, ready or draft (`create-pull-request`)                                                                                                                                                                                                                                                                                                  |
-| Open a draft pull request                  | Agent or person                                                                              | As for push                                                                                                                                                                                                  | As for opening                                                         | Yes (`create-pull-request` with `draft`)                                                                                                                                                                                                                                                                                                     |
-| Mark ready for review                      | Agent or person                                                                              | As for push                                                                                                                                                                                                  | A pull request the thread does not own                                 | Yes (`update-pull-request`, `draft: false`)                                                                                                                                                                                                                                                                                                  |
-| Stacked pull request on its parent         | Agent or person                                                                              | As for push                                                                                                                                                                                                  | A parent branch no thread or linked thread of this one owns            | Yes (`create-pull-request` with `base`; the parent branch needs an open pull request)                                                                                                                                                                                                                                                        |
-| Amend and push with force-with-lease       | Agent or person, own branch only                                                             | As for push                                                                                                                                                                                                  | A protected or a shared branch; any other thread's branch              | Yes (`push-git` with `force: with-lease`)                                                                                                                                                                                                                                                                                                    |
-| Plain force-push, or to the default branch | Agent or person, when the person asks in that turn                                           | The person's approval for this one act, at every level; a push to the default branch follows the Project switch "Agents may push to the default branch"                                                      | Without that approval; another thread's branch                         | Yes (`push-git`; a standing Full access grant does not cover it, and the Project switch covers only an ordinary push to the default branch)                                                                                                                                                                                                  |
-| Edit title or body                         | Agent or person                                                                              | As for push                                                                                                                                                                                                  | A pull request the thread did not open and is not linked to            | Yes (`update-pull-request`)                                                                                                                                                                                                                                                                                                                  |
-| Add or remove labels                       | Agent or person                                                                              | As for push                                                                                                                                                                                                  | Creating repository-wide labels                                        | Yes (`update-pull-request` with labels; the person's `actions` route)                                                                                                                                                                                                                                                                        |
-| Review replies and comments                | Agent or person                                                                              | None at Full access; below it the Project switch "Agents may comment on pull requests" on a thread that has read no outside content, else each post asks                                                     | An approving review, which has its own row                             | Yes (`comment-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                                   |
-| Approve or request changes                 | Person; agent                                                                                | An agent's approval asks the person for that one act at every level, allowed only from a local window or a device the person paired; an agent's request for changes or review comment asks below Full access | The pull request's own author, by the forge's rule; a moved head; Plan | Yes: the person's `actions` route, on the head they read; an agent's `review` (approval asks each time)                                                                                                                                                                                                                                      |
-| Close or reopen                            | Person, or agent with approval                                                               | Asks below Full access; at Full access, done when the person asked                                                                                                                                           | Deleting the branch; reopening a merged pull request                   | Yes (`update-pull-request` with `state`; the person's `actions` route)                                                                                                                                                                                                                                                                       |
-| Watch its own pull request                 | Agent or person                                                                              | None at any level                                                                                                                                                                                            | Plan; a host-started turn; another pull request                        | Yes (the tool's `watch` and `unwatch`; see Merge when ready and Auto-fix)                                                                                                                                                                                                                                                                    |
-| Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread when the person allowed it | The person's confirmation, request, Project setting, or routine; reviewed head SHA and required checks                                                                                                       | An agent on its own initiative; hub or peer hosts                      | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge on request (`merge-pull-request`, asks each time), or without asking when a Project's Agents may merge switch or a routine's merge choice allows it |
+| Action                                     | Who                                                                                                             | Approval                                                                                                                                                                                    | Still refused                                                          | Built                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fast-forward push to its own branch        | Agent or person                                                                                                 | Approval-gated asks for each act; remembered Full access does not ask                                                                                                                       | A branch the thread does not own; any force option                     | Yes (`push-git`)                                                                                                                                                                                                                                                                                                                      |
+| Open a pull request                        | Agent or person                                                                                                 | As for push                                                                                                                                                                                 | A repository outside the binding; a base outside it                    | Yes, ready or draft (`create-pull-request`)                                                                                                                                                                                                                                                                                           |
+| Open a draft pull request                  | Agent or person                                                                                                 | As for push                                                                                                                                                                                 | As for opening                                                         | Yes (`create-pull-request` with `draft`)                                                                                                                                                                                                                                                                                              |
+| Mark ready for review                      | Agent or person                                                                                                 | As for push                                                                                                                                                                                 | A pull request the thread does not own                                 | Yes (`update-pull-request`, `draft: false`)                                                                                                                                                                                                                                                                                           |
+| Stacked pull request on its parent         | Agent or person                                                                                                 | As for push                                                                                                                                                                                 | A parent branch no thread or linked thread of this one owns            | Yes (`create-pull-request` with `base`; the parent branch needs an open pull request)                                                                                                                                                                                                                                                 |
+| Amend and push with force-with-lease       | Agent or person, own branch only                                                                                | As for push                                                                                                                                                                                 | A protected or a shared branch; any other thread's branch              | Yes (`push-git` with `force: with-lease`)                                                                                                                                                                                                                                                                                             |
+| Plain force-push, or to the default branch | Agent or person, when the person asks in that turn                                                              | The person's approval for this one act, at every level; a push to the default branch follows the Project switch "Agents may push to the default branch"                                     | Without that approval; another thread's branch                         | Yes (`push-git`; a standing Full access grant does not cover it, and the Project switch covers only an ordinary push to the default branch)                                                                                                                                                                                           |
+| Edit title or body                         | Agent or person                                                                                                 | As for push                                                                                                                                                                                 | A pull request the thread did not open and is not linked to            | Yes (`update-pull-request`)                                                                                                                                                                                                                                                                                                           |
+| Add or remove labels                       | Agent or person                                                                                                 | As for push                                                                                                                                                                                 | Creating repository-wide labels                                        | Yes (`update-pull-request` with labels; the person's `actions` route)                                                                                                                                                                                                                                                                 |
+| Review replies and comments                | Agent or person                                                                                                 | None at Full access; below it the Project switch "Agents may comment on pull requests" on a thread that has read no outside content, else each post asks                                    | An approving review, which has its own row                             | Yes (`comment-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                            |
+| Approve or request changes                 | Person; agent                                                                                                   | An agent's review shows no card outside Strict; under Strict it asks below Full access                                                                                                      | The pull request's own author, by the forge's rule; a moved head; Plan | Yes: the person's `actions` route, on the head they read; an agent's `review`                                                                                                                                                                                                                                                         |
+| Close or reopen                            | Person, or agent with approval                                                                                  | Asks below Full access; at Full access, done when the person asked                                                                                                                          | Deleting the branch; reopening a merged pull request                   | Yes (`update-pull-request` with `state`; the person's `actions` route)                                                                                                                                                                                                                                                                |
+| Watch its own pull request                 | Agent or person                                                                                                 | None at any level                                                                                                                                                                           | Plan; a host-started turn; another pull request                        | Yes (the tool's `watch` and `unwatch`; see Merge when ready and Auto-fix)                                                                                                                                                                                                                                                             |
+| Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread unless the person turned Agents may merge off | None while the Project's Agents may merge switch is on (the default); otherwise the person's approval for that one merge or a routine's merge choice; reviewed head SHA and required checks | Hub or peer hosts                                                      | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge with no card under the switch or a routine's merge choice, and with the person's approval of that one merge (`merge-pull-request`) otherwise |
 
 Which path reaches the forge depends on the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict):
@@ -250,9 +240,14 @@ Which path reaches the forge depends on the thread's
   are the person's choice, as they would be outside Octant. Octant journals
   each push or pull-request change it observes (a shell command whose
   activity the provider reports), with the actor and the command, and the
-  hard lines still hold: Octant refuses a merge or a plain force-push the
-  person did not ask for and a push to another thread's branch when it can
-  see them before they run, and records what it could not see. Built: every
+  hard lines still hold: Octant refuses a plain force-push the person did not
+  ask for and a push to another thread's branch when it can see them before they
+  run, and records what it could not see. A merge from the shell follows the
+  Project's Agents may merge switch (maintainer decision, 2026-12-07): while the
+  switch is on, as it is by default, the merge runs and is journaled; where the
+  person turned it off, Octant refuses the merge before it runs, and the agent
+  uses Octant's merge tool, which asks for that one merge. A Work thread has no
+  such switch, so its shell merge runs and is journaled. Built: every
   push, merge, and pull-request change Octant reads in a shell command
   (`forgeShellChanges` in `packages/domain/src/forgeShellChangePolicy.ts`:
   `git push` with its branches and force options, `gh pr` and `gh api`
@@ -263,10 +258,11 @@ Which path reaches the forge depends on the thread's
   `shield-forge-changes.observed@1` with who ran it (`octant-harness` or
   `provider-runtime`), the kinds and branches, the command redacted and cut
   to 2 KB, and what happened. An Octant Harness command is read before it
-  runs: at Full access one that merges, force-pushes plainly, forces or
-  deletes a branch other than the thread's own, or names another active Code
-  thread's branch in the same Project (`--all` and `--mirror` count when
-  there is one) is refused as `forge-<line>` with a message that names the
+  runs: at Full access one that force-pushes plainly, forces or deletes a branch
+  other than the thread's own, names another active Code thread's branch in the
+  same Project (`--all` and `--mirror` count when there is one), or merges where
+  the Project's Agents may merge switch is off or cannot be read, is refused as
+  `forge-<line>` with a message that names the
   merge or push tool, which asks the person, and journaled `refused`; every
   other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
@@ -274,7 +270,7 @@ Which path reaches the forge depends on the thread's
   unavailable authority never becomes an empty branch list. A provider runtime
   reports a command only as it starts, and only the first line its tool
   start names, so a change on a later line goes unseen; Octant journals it `seen-after-start` and, at Full access,
-  names the hard line it crossed; it cannot stop it. A target behind an
+  names the line it crossed; it cannot stop it. A target behind an
   expansion (`git push origin "$BRANCH"`) is journaled `unreadable` and not
   refused, since a word check cannot tell where it goes. _Rationale:_ a
   refusal is not a prompt, so Full access still asks nothing; the agent is

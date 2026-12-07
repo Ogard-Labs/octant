@@ -201,10 +201,11 @@ Intentionally out of scope; changing this requires an approved design change.
   designated Code thread per Code Project that reads the Project's board and
   proposes work the user must explicitly confirm. It launches and redirects
   nothing.
-- **Merges and force-pushes an agent starts on its own initiative** — and any
-  merge a hub or peer host starts. A Code thread's own pull-request work, a
-  merge or plain force-push the person asked for or allowed, and a person's
-  merge from any of their clients are allowed under
+- **Force-pushes an agent starts on its own initiative** — and any merge a hub
+  or peer host starts. A Code thread's own pull-request work, its merges unless
+  the person turned the Project's Agents may merge switch off, a plain
+  force-push the person asked for or allowed, and a person's merge from any of
+  their clients are allowed under
   [Git and pull requests](design/pull-requests.md#git-and-pull-requests).
 - **Octant-operated cloud accounts or telemetry** — the product stays
   local-first and privacy-preserving by default.
