@@ -1791,6 +1791,21 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   };
   const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
+  const executionPolicyRank: Record<ProviderExecutionPolicy, number> = {
+    plan: 0,
+    "approval-gated": 1,
+    "auto-accept-edits": 2,
+    "full-access": 3,
+  };
+  const lowerExecutionPolicy = (
+    helper: ProviderExecutionPolicy | undefined,
+    parent: ProviderExecutionPolicy | undefined,
+  ): ProviderExecutionPolicy | undefined =>
+    helper === undefined || parent === undefined
+      ? (parent ?? helper)
+      : executionPolicyRank[helper] < executionPolicyRank[parent]
+        ? helper
+        : parent;
   // Which parent turn `wait` told about which helper's pending question; a
   // report ends when its question settles, however it settled.
   const childQuestionReports = new ChildQuestionReports();
@@ -1884,7 +1899,13 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       parentThreadId: input.parentThreadId,
       // A child runs at most at its parent's live level, so a runtime whose
       // Octant tools are `mixed` is offered to a Full access parent only.
-      listTargets: () => agentRunTargetsFor(input.projectId, parentExecutionPolicy()).targets,
+      // A helper at a chosen level is judged at that level, never above the
+      // parent's; a level above it is refused when the helper is admitted.
+      listTargets: (executionPolicy) =>
+        agentRunTargetsFor(
+          input.projectId,
+          lowerExecutionPolicy(executionPolicy, parentExecutionPolicy()),
+        ).targets,
       listUnavailableTargets: () =>
         agentRunTargetsFor(input.projectId, parentExecutionPolicy()).unavailable,
       projectId: input.projectId,

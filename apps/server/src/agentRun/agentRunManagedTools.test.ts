@@ -18,6 +18,7 @@ import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManag
 import { childWaitsOnPerson } from "./childPendingRequests";
 import { ChildQuestionReports } from "./childQuestionReports";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
+import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunParentSummaryEntry } from "./agentRunProjection";
@@ -109,6 +110,9 @@ function tool(
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
     structuredOutputs?: StructuredOutputStore;
     waitReads?: Parameters<typeof childWaitsOnPerson>[0];
+    parent?: Partial<AgentRunControlParentFacts>;
+    workspace?: AgentRunControlAdmissionDependencies["workspace"];
+    listTargetsAt?: (executionPolicy?: string) => ReadonlyArray<AgentsToolTarget>;
     questionReports?: ChildQuestionReports;
     parentTurnId?: string;
   } = {},
@@ -116,19 +120,23 @@ function tool(
   const calls: string[] = [];
   const ingested: string[] = [];
   const settlements: AgentRunCommand[] = [];
+  const admitted: Array<{ readonly liveAuthority?: AgentRunAuthority }> = [];
   const runs = [...(options.runs ?? [])];
   return {
     calls,
+    admitted,
     settlements,
     ingested,
     currentRuns: () => runs,
     set: createAgentsManagedTools({
       admission: {
         ...(options.drainRefusal === undefined ? {} : { drainRefusal: options.drainRefusal }),
+        ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
         persistence: { getByRequestId: () => undefined },
         orchestration: {
-          admit: (input: { command: unknown }) => {
+          admit: (input: { command: unknown; liveAuthority?: AgentRunAuthority }) => {
             calls.push("admit");
+            admitted.push(input);
             const admit = options.admitted?.admit;
             if (admit !== undefined) return admit(input.command);
             return { kind: "run-accepted", run: queuedRun() } as never;
@@ -139,7 +147,7 @@ function tool(
         uuid: () => "00000000-0000-4000-8000-0000000000ff",
         authorizeCreation: () => {
           calls.push("authorize");
-          return parentFacts();
+          return { ...parentFacts(), ...options.parent };
         },
         nativeEvidence: () => ineligibleNative,
       },
@@ -192,7 +200,8 @@ function tool(
       ...(options.structuredOutputs === undefined
         ? {}
         : { structuredOutputs: options.structuredOutputs }),
-      listTargets: () => options.targets ?? TARGETS,
+      listTargets: (executionPolicy) =>
+        options.listTargetsAt?.(executionPolicy) ?? options.targets ?? TARGETS,
       isTainted: () => options.tainted ?? false,
       ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
       ...(options.childMarked === undefined
@@ -2041,5 +2050,180 @@ describe("a helper waiting on its person", () => {
     expect(listed.result).toMatchObject({
       remoteChildren: [{ requestId: "remote-1", waitingOn: { kind: "person-at-member" } }],
     });
+  });
+});
+
+describe("a helper started at a chosen level", () => {
+  const fullAccess: AgentRunAuthority = {
+    filesystem: true,
+    shell: true,
+    git: true,
+    network: true,
+    tools: true,
+    subagents: true,
+    executionPolicy: "full-access",
+    permissionPersistence: "current-session",
+  };
+  // A Work parent: its helpers share the thread's Project folder.
+  const at = (
+    executionPolicy: AgentRunAuthority["executionPolicy"],
+  ): Partial<AgentRunControlParentFacts> => ({
+    parentMode: "work",
+    parentAuthority: fullAccess,
+    liveAuthority: { ...fullAccess, executionPolicy },
+    workspaceParent: {
+      threadId: ids.thread,
+      mode: "work",
+      projectId: ids.project,
+      bindingRevisionId: "00000000-0000-4000-8000-0000000000d1",
+      canonicalRoot: "/projects/notes",
+    },
+    parentRoute: {
+      providerInstanceId: ids.provider,
+      modelId: decodeProviderModelId("gpt-4o"),
+      projectId: ids.project,
+    },
+  });
+  const workRoot = {
+    kind: "work-root",
+    mode: "work",
+    receiptId: "00000000-0000-4000-8000-0000000000d2",
+    projectId: ids.project,
+    bindingRevisionId: "00000000-0000-4000-8000-0000000000d1",
+    canonicalRoot: "/projects/notes",
+  };
+  const workspace = {
+    prepare: async () => ({ status: "prepared", workspace: workRoot }) as never,
+    confirm: async () => ({ status: "refused", reason: "unsupported" }) as never,
+    admit: async () => ({ status: "admitted", workspace: workRoot }) as never,
+  } as unknown as NonNullable<AgentRunControlAdmissionDependencies["workspace"]>;
+
+  it("starts a helper in Plan under a Full access parent, with no shell, Git or network", async () => {
+    const { set, admitted, calls } = tool({ workspace, parent: at("full-access") });
+
+    const result = await call(set, {
+      operation: "delegate",
+      task: "Read the notes",
+      level: "plan",
+    });
+
+    expect(result.result).toMatchObject({ status: "accepted" });
+    expect(calls).toContain("start");
+    expect(admitted[0]?.liveAuthority).toMatchObject({
+      executionPolicy: "plan",
+      shell: false,
+      git: false,
+      network: false,
+    });
+  });
+
+  it("refuses a helper level above its parent's and starts nothing", async () => {
+    const { set, calls } = tool({ workspace, parent: at("approval-gated") });
+
+    const result = await call(set, {
+      operation: "delegate",
+      task: "Push the branch",
+      level: "full-access",
+    });
+
+    expect(result.result).toMatchObject({ status: "refused", reason: "level-above-parent" });
+    expect(calls).not.toContain("admit");
+    expect(calls).not.toContain("start");
+  });
+
+  it("starts a helper at Full access under a Full access parent", async () => {
+    const { set, admitted } = tool({ workspace, parent: at("full-access") });
+
+    await call(set, { operation: "delegate", task: "Ship it", level: "full-access" });
+
+    expect(admitted[0]?.liveAuthority).toEqual(fullAccess);
+  });
+
+  it("starts a helper at Auto under an Auto parent with the parent's reviewer", async () => {
+    const { set, admitted } = tool({
+      workspace,
+      parent: { ...at("approval-gated"), parentReviewed: true },
+    });
+
+    const result = await call(set, { operation: "delegate", task: "Fix the test", level: "auto" });
+
+    expect(result.isError).not.toBe(true);
+    // Auto is the parent's own level: Ask first, with the parent's reviewer answering.
+    expect(admitted[0]?.liveAuthority).toEqual({
+      ...fullAccess,
+      executionPolicy: "approval-gated",
+    });
+  });
+
+  it("refuses the levels a run cannot record yet", async () => {
+    const underAuto = tool({
+      workspace,
+      parent: { ...at("approval-gated"), parentReviewed: true },
+    });
+    const underFull = tool({ workspace, parent: at("full-access") });
+
+    const acceptEdits = await call(underAuto.set, {
+      operation: "delegate",
+      task: "Edit",
+      level: "auto-accept-edits",
+    });
+    const auto = await call(underFull.set, { operation: "delegate", task: "Edit", level: "auto" });
+
+    expect(acceptEdits.result).toMatchObject({ status: "refused", reason: "level-unavailable" });
+    expect(auto.result).toMatchObject({ status: "refused", reason: "level-unavailable" });
+    expect([...underAuto.calls, ...underFull.calls]).not.toContain("start");
+  });
+
+  it("refuses a level on a helper on another member", async () => {
+    const started: unknown[] = [];
+    const remote: RemoteDelegationPort = {
+      start: async (input) => {
+        started.push(input);
+        return { status: "refused", reason: "unused", message: "unused" } as never;
+      },
+    };
+    const { set } = tool({ workspace, parent: at("full-access"), remote });
+
+    const result = await call(set, {
+      operation: "delegate",
+      task: "Summarize",
+      level: "plan",
+      targetMemberId: ids.member,
+      targetProjectId: ids.targetProject,
+    });
+
+    expect(result.result).toMatchObject({
+      status: "refused",
+      reason: "remote-delegation-options-unsupported",
+    });
+    expect(started).toEqual([]);
+  });
+
+  it("offers a helper only the targets that carry Octant's tools at its level", async () => {
+    const judgedAt: Array<string | undefined> = [];
+    const { set, calls } = tool({
+      workspace,
+      parent: at("full-access"),
+      listTargetsAt: (executionPolicy) => {
+        judgedAt.push(executionPolicy);
+        // This runtime carries Octant's tools only at Full access.
+        return executionPolicy === undefined || executionPolicy === "full-access" ? TARGETS : [];
+      },
+    });
+
+    const result = await call(set, {
+      operation: "delegate",
+      task: "Edit",
+      level: "auto-accept-edits",
+      providerInstanceId: String(ids.provider),
+      modelId: "gpt-4o",
+    });
+
+    expect(result.result).toMatchObject({
+      status: "error",
+      error: "delegate-target-unavailable",
+    });
+    expect(judgedAt).toContain("auto-accept-edits");
+    expect(calls).not.toContain("start");
   });
 });

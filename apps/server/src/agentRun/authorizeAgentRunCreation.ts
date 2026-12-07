@@ -132,6 +132,27 @@ const workParentGrantFor = (
   return workParentLiveGrant(level, keepsSandbox, strict);
 };
 
+/**
+ * Whether a Work parent's helpers run under Auto: the thread stores Auto, its
+ * running turn (if any) holds no lower level, and the grant is Ask first.
+ * Strict keeps the grant at Ask first, so an Auto thread under Strict still
+ * ranks as Auto. A read that fails ranks it as Ask first.
+ */
+const workParentReviewed = (
+  reads: WorkParentGrantReads,
+  threadId: string,
+  thread: Pick<WorkThread, "access">,
+  grant: AgentRunAuthority,
+): boolean => {
+  if (thread.access !== "auto" || grant.executionPolicy !== "approval-gated") return false;
+  try {
+    const running = reads.runningWorkTurnAccess?.(threadId);
+    return running === undefined || (running !== "ask-first" && running !== "plan");
+  } catch {
+    return false;
+  }
+};
+
 const codeParentLiveGrant = (
   executionPolicy: CodeThread["executionPolicy"],
   permissionPersistence: CodeThread["permissionPersistence"],
@@ -298,6 +319,9 @@ function authorizeParentThread(
       parentMode: "work",
       parentAuthority,
       liveAuthority,
+      ...(workParentReviewed(input, String(workThread.id), workThread, liveAuthority)
+        ? { parentReviewed: true }
+        : {}),
       workspaceParent: {
         threadId: String(input.parentThreadId),
         mode: "work",
@@ -342,6 +366,9 @@ function authorizeParentThread(
       parentMode: "code",
       parentAuthority,
       liveAuthority,
+      ...(effectiveThread.autoApprove === true && liveAuthority.executionPolicy === "approval-gated"
+        ? { parentReviewed: true }
+        : {}),
       workspaceParent: {
         threadId: String(input.parentThreadId),
         mode: "code",

@@ -10,7 +10,9 @@ import {
   type AgentRunLifecycleStatus,
   type AgentRunRole,
   type OctantMode,
+  type ProviderExecutionPolicy,
 } from "@octant/contracts";
+import { AGENT_RUN_HELPER_LEVELS, type AgentRunHelperLevel } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import {
@@ -51,7 +53,10 @@ export interface AgentsManagedToolsOptions {
   readonly mode: OctantMode;
   readonly windowId: string;
   readonly parentThreadId: string;
-  readonly listTargets: () => ReadonlyArray<AgentsToolTarget>;
+  /** Judged at `executionPolicy` when given, never above the parent's level; else at the parent's. */
+  readonly listTargets: (
+    executionPolicy?: ProviderExecutionPolicy,
+  ) => ReadonlyArray<AgentsToolTarget>;
   readonly listUnavailableTargets?: () => ReadonlyArray<AgentsToolUnavailableTarget>;
   readonly isTainted: () => boolean;
   readonly askMarkedDelegation?: (signal?: AbortSignal) => Promise<boolean>;
@@ -172,6 +177,11 @@ export const AGENTS_TOOL_DEFINITION = {
         description:
           "Same label on sibling delegate calls whose results the person should compare side by side.",
       },
+      level: {
+        type: "string",
+        enum: [...AGENT_RUN_HELPER_LEVELS],
+        description: "At most this thread's level.",
+      },
       includeParentContext: {
         type: "boolean",
         description: "Give the child this thread's recent conversation.",
@@ -274,6 +284,7 @@ interface AgentsToolInput {
   readonly reasoning?: string;
   readonly after?: ReadonlyArray<string>;
   readonly compareGroup?: string;
+  readonly level?: AgentRunHelperLevel;
   readonly targetMemberId?: string;
   readonly targetProjectId?: string;
   readonly runId?: string;
@@ -352,6 +363,12 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     (typeof compareGroup !== "string" ||
       compareGroup.trim().length === 0 ||
       compareGroup.trim().length > 64)
+  )
+    return undefined;
+  const level = record.level;
+  if (
+    level !== undefined &&
+    (operation !== "delegate" || !AGENT_RUN_HELPER_LEVELS.some((known) => known === level))
   )
     return undefined;
   const includeParentContext = record.includeParentContext;
@@ -438,6 +455,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(reasoning === undefined ? {} : { reasoning }),
     ...(after === undefined ? {} : { after }),
     ...(compareGroup === undefined ? {} : { compareGroup: compareGroup.trim() }),
+    ...(level === undefined ? {} : { level: level as AgentRunHelperLevel }),
     ...(targetMemberId === undefined ? {} : { targetMemberId }),
     ...(targetProjectId === undefined ? {} : { targetProjectId }),
     ...(runId === undefined ? {} : { runId }),
@@ -865,7 +883,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             status: "refused",
             reason: "remote-delegation-options-unsupported",
             message:
-              "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
+              "A helper on another member takes only a task: it cannot name a model or a level, wait on siblings, request structured output, or receive this thread's conversation.",
           });
         }
         const taskText =

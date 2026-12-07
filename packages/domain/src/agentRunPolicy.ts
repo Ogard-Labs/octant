@@ -89,6 +89,84 @@ export function assertCreationPostureAllowsAdmission(
   }
 }
 
+/**
+ * The guardrail levels a parent may start one helper at, lowest first: Plan,
+ * Ask first, Accept edits, Auto (Ask first with the parent's reviewer
+ * answering), Full access.
+ */
+export const AGENT_RUN_HELPER_LEVELS = [
+  "plan",
+  "approval-gated",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+] as const;
+export type AgentRunHelperLevel = (typeof AGENT_RUN_HELPER_LEVELS)[number];
+
+export type AgentRunGrantNarrowing =
+  | { readonly status: "narrowed"; readonly authority: AgentRunAuthority }
+  | {
+      /**
+       * `level-above-parent`: the level ranks above the parent's own.
+       * `level-unavailable`: within the parent's level, but a run cannot
+       * record it yet (Accept edits under an Auto parent, whose own policy is
+       * Ask first; Auto under a Full access parent, which has no reviewer to
+       * pass on).
+       */
+      readonly status: "refused";
+      readonly reason: "level-above-parent" | "level-unavailable";
+    };
+
+const helperLevelRank: Record<AgentRunHelperLevel, number> = {
+  plan: 0,
+  "approval-gated": 1,
+  "auto-accept-edits": 2,
+  auto: 3,
+  "full-access": 4,
+};
+
+/**
+ * One helper's grant at `level`, narrowed from its parent's live grant. A level
+ * above the parent's own is refused, never run as something smaller. Plan gives
+ * the read-only grant a Plan parent's helper gets: no shell, Git or network.
+ * Only the execution policy narrows otherwise, so under an Auto parent the
+ * helper keeps the parent's reviewer (`parentReviewed`: the parent runs at
+ * Auto, Ask first with its reviewer answering).
+ */
+export function narrowAgentRunGrant(input: {
+  readonly grant: AgentRunAuthority;
+  readonly level: AgentRunHelperLevel;
+  readonly parentReviewed: boolean;
+}): AgentRunGrantNarrowing {
+  const { grant, level } = input;
+  const reviewed = input.parentReviewed && grant.executionPolicy === "approval-gated";
+  const parentLevel: AgentRunHelperLevel = reviewed ? "auto" : grant.executionPolicy;
+  if (helperLevelRank[level] > helperLevelRank[parentLevel]) {
+    return { status: "refused", reason: "level-above-parent" };
+  }
+  if (
+    (level === "auto-accept-edits" && reviewed) ||
+    (level === "auto" && parentLevel === "full-access")
+  ) {
+    return { status: "refused", reason: "level-unavailable" };
+  }
+  if (level === parentLevel) return { status: "narrowed", authority: grant };
+  if (level === "plan") {
+    return {
+      status: "narrowed",
+      authority: { ...grant, shell: false, git: false, network: false, executionPolicy: "plan" },
+    };
+  }
+  // `auto` reaches here only as the parent's own level, handled above.
+  return {
+    status: "narrowed",
+    authority: {
+      ...grant,
+      executionPolicy: level === "auto" ? "approval-gated" : level,
+    },
+  };
+}
+
 export function clampAgentRunAuthority(input: {
   readonly parentAuthority: AgentRunAuthority;
   readonly requestedAuthority: AgentRunAuthority;
