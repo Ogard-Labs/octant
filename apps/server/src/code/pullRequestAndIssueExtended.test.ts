@@ -213,7 +213,18 @@ describe("extended pull-request forge actions", () => {
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
       resolveRepository: async () => ({ owner: "octant", name: "core" }),
-      refreshBoard: vi.fn(),
+      refreshBoard: vi.fn(async () => ({
+        rows: [
+          {
+            number: 42,
+            state: "open",
+            repositoryOwner: "octant",
+            repositoryName: "core",
+            headBranch: "feat/demo",
+            baseBranch: "main",
+          },
+        ],
+      })) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(async () => ({
         status: "merged" as const,
@@ -221,9 +232,10 @@ describe("extended pull-request forge actions", () => {
         method: "squash" as const,
         mergedAt: "2026-11-01T10:00:00.000Z",
       })) as never,
-      mergeStack: vi.fn(),
+      mergeStack: vi.fn(async () => ({ status: "merged" as const, merged: [42] })),
       setMergeWhenReady: vi.fn(async () => ({ status: "applied" })) as never,
       actions: {
+        summary: vi.fn(async () => ({ status: "read", headSha: "a".repeat(40) })),
         setState: vi.fn(async () => ({ status: "done" })),
         edit: vi.fn(async () => ({ status: "done" })),
       } as never,
@@ -238,6 +250,17 @@ describe("extended pull-request forge actions", () => {
       number: 42,
     });
 
+    // A stack merge is not the plain merge the decision names: the watch stays on.
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+        stack: true,
+      }),
+    ).toMatchObject({ isError: false, result: { status: "merged", layers: [42] } });
     // Turning auto-merge on or editing the title merges and closes nothing.
     await service.mergeExtended({
       windowId,

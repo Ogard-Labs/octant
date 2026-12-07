@@ -708,6 +708,38 @@ describe("forge switch port", () => {
     expect((await settledStanding(undefined, "MERGEABLE"))?.behind).toBeUndefined();
   });
 
+  it("names at most ten workflows awaiting approval and counts the rest", async () => {
+    const answer = standing();
+    const suites = answer.data.repository.pullRequest.commits.nodes[0]?.commit.checkSuites.nodes;
+    if (suites === undefined) throw new Error("expected check suites");
+    suites.splice(
+      0,
+      suites.length,
+      ...Array.from({ length: 12 }, (_, index) => ({
+        status: "COMPLETED",
+        conclusion: "ACTION_REQUIRED",
+        workflowRun: {
+          workflow: { name: `Workflow ${String(index).padStart(2, "0")}` },
+          pendingDeploymentRequests: { totalCount: 0 },
+        },
+      })),
+    );
+    const { port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) {
+        return { exitCode: 0, stdout: JSON.stringify(answer) };
+      }
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "CLEAN" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity?.awaitingApproval).toHaveLength(10);
+    expect(observation.activity?.awaitingApprovalUnnamed).toBe(2);
+  });
+
   it("still observes the pull request when the extra read fails", async () => {
     const { run, port: forge } = port((arguments_) => {
       const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";

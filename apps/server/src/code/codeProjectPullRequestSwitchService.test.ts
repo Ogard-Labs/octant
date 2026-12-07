@@ -1287,6 +1287,21 @@ describe("a thread watching its own pull request", () => {
     expect(JSON.stringify(woke)).not.toMatch(/Tests from a fork|failed checks/);
   });
 
+  it("says how many more workflows await approval than the wake names", async () => {
+    const f = fixture();
+    f.observe(activity());
+    await watching(f);
+    f.observe(
+      activity({
+        awaitingApproval: Array.from({ length: 10 }, (_, index) => `Workflow ${index}`),
+        awaitingApprovalUnnamed: 3,
+      }),
+    );
+    await f.service.tick(signal);
+    const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
+    expect(text).toContain("Workflow 9, and 3 more.");
+  });
+
   it("does not wake again for the same head after a restart", async () => {
     const f = fixture();
     f.observe(activity());
@@ -1346,6 +1361,7 @@ describe("a thread watching its own pull request", () => {
     const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
     expect(text).toMatch(/closed without merging/i);
     expect(text).toMatch(/watch has ended/i);
+    expect(text).not.toContain("unwatch");
     expect(
       f
         .recorded(WATCH)
@@ -1357,6 +1373,25 @@ describe("a thread watching its own pull request", () => {
       }),
       expect.objectContaining({ change: { kind: "stopped", reason: "closed" } }),
     ]);
+  });
+
+  it("ends as expired, with its notice and no final wake, when the pull request merged after the watch's lifetime ran out", async () => {
+    const f = fixture();
+    f.observe(activity());
+    await watching(f);
+    f.advance(3 * 24 * 60 * 60 * 1000);
+    f.observe(
+      activity({ merged: { commit: "c".repeat(40), by: "maintainer" } }, { state: "merged" }),
+    );
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).not.toHaveBeenCalled();
+    expect(f.recorded(WATCH).at(-1)?.payload).toMatchObject({
+      change: { kind: "stopped", reason: "expired" },
+    });
+    expect(f.threads.notifyPerson).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining("3 days"),
+    );
   });
 
   it("holds the final wake while a turn runs, then starts it", async () => {

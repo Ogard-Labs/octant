@@ -589,6 +589,23 @@ describe("pull-request watch policy", () => {
     });
   });
 
+  it("wakes once when a branch whose merge state was unknown as the watch began is then reported behind", () => {
+    // The first read could not see the merge state, so it is not in the baseline.
+    const baseline = pullRequestWatchBaseline(observation());
+    expect(baseline).toEqual([]);
+    expect(decide([watchEnabled(baseline)], observation({ behind: true }))).toEqual({
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "behind", key: "a1" }],
+    });
+    expect(
+      decide(
+        [watchEnabled(baseline), watchWoke("a1", [{ kind: "behind", key: "a1" }], 1)],
+        observation({ behind: true }),
+      ),
+    ).toEqual({ kind: "idle" });
+  });
+
   it("stays quiet for what was already behind or awaiting approval when the watch began", () => {
     const began = observation({ behind: true, workflowApproval: true });
     const baseline = pullRequestWatchBaseline(began);

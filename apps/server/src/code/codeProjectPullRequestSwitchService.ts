@@ -2449,7 +2449,11 @@ export function watchTurnText(
       case "behind":
         return `The branch ${observation.headBranch || "of this pull request"} is behind ${observation.baseBranch || "its base"}, which must be up to date before it can merge.`;
       case "workflow-approval":
-        return `Workflow runs on ${head} wait for a person's approval on the forge: ${activity.awaitingApproval?.join(", ") || "unnamed workflows"}.`;
+        return `Workflow runs on ${head} wait for a person's approval on the forge: ${activity.awaitingApproval?.join(", ") || "unnamed workflows"}${
+          activity.awaitingApprovalUnnamed === undefined
+            ? ""
+            : `, and ${activity.awaitingApprovalUnnamed} more`
+        }.`;
       case "merge-queue-removed": {
         const removal = activity.queueRemovals?.find((entry) => entry.id === signal.key);
         return removal === undefined || removal.reason === ""

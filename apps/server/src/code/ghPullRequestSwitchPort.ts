@@ -90,6 +90,8 @@ export interface GhPullRequestActivity {
    * text. Absent when the branch's standing could not be read.
    */
   readonly awaitingApproval?: ReadonlyArray<string>;
+  /** Further workflows awaiting approval past the ones named; absent when none. */
+  readonly awaitingApprovalUnnamed?: number;
   /**
    * The newest times the merge queue removed the pull request, leaving out
    * removals the host's own login made and the removal a merge logs. `reason` is forge text. Absent when
@@ -1263,7 +1265,10 @@ export class GhPullRequestSwitchPort {
     request: GhPullRequestSwitchRequest,
     headSha: string,
     signal: AbortSignal,
-  ): Promise<Pick<GhPullRequestActivity, "awaitingApproval" | "queueRemovals"> | undefined> {
+  ): Promise<
+    | Pick<GhPullRequestActivity, "awaitingApproval" | "awaitingApprovalUnnamed" | "queueRemovals">
+    | undefined
+  > {
     const result = await this.#run(
       [
         "api",
@@ -1325,13 +1330,14 @@ export class GhPullRequestSwitchPort {
           (typeof pendingDeployments === "number" && pendingDeployments > 0))
       ) {
         const workflow = checkName(name);
-        if (workflow !== "" && awaitingApproval.size < MAX_AWAITING_APPROVAL) {
-          awaitingApproval.add(workflow);
-        }
+        if (workflow !== "") awaitingApproval.add(workflow);
       }
     }
+    const named = [...awaitingApproval].toSorted();
+    const unnamed = named.length - MAX_AWAITING_APPROVAL;
     return {
-      awaitingApproval: [...awaitingApproval].toSorted(),
+      awaitingApproval: named.slice(0, MAX_AWAITING_APPROVAL),
+      ...(unnamed > 0 && { awaitingApprovalUnnamed: unnamed }),
       queueRemovals: queueRemovals.slice(-MAX_QUEUE_REMOVALS),
     };
   }
