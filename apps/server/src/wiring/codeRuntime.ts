@@ -2614,15 +2614,20 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                     }
                     return await stage(targetWindowId, targetThreadId, text);
                   },
-                  readTranscript: (targetThreadId, view) =>
-                    codeTranscriptEntries(
-                      codeThreadTurns(
-                        (page) => codeBoardEventStore.conversation(page),
-                        targetThreadId,
-                      ) ?? [],
-                      view,
-                      (part) => codeEvidence.read(part),
-                    ),
+                  readTranscript: (targetThreadId, view, newestTurns) => {
+                    const turns = codeThreadTurns(
+                      (page) => codeBoardEventStore.conversation(page),
+                      targetThreadId,
+                    );
+                    return turns === undefined
+                      ? undefined
+                      : codeTranscriptEntries(
+                          turns,
+                          view,
+                          (part) => codeEvidence.read(part),
+                          newestTurns,
+                        );
+                  },
                   ...(deps.threadQueueSlot === undefined
                     ? {}
                     : {

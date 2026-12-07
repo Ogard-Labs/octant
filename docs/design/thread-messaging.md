@@ -303,8 +303,9 @@ worker thread under the rules in
 [Coordinator threads](coordinator-threads.md#starting-workers).
 
 - **Search and paged reads.** `search` finds open threads by title (in Code
-  also branch and repository) or by message text, in the caller's own Project
-  or in a Project it names, at most 50 a call. A `read` that names `view`, a
+  also branch and repository) or by message text (in Code, the text of the
+  newest 12 turns, which a `#thread` mention quotes), in the caller's own
+  Project or in a Project it names, at most 50 a call. A `read` that names `view`, a
   position, `limit`, `itemId`, or `textOffset` returns one page of the
   thread's transcript: the newest 20 items by default (`limit` 1 to 100),
   `beforePosition` back toward the first item, `afterPosition` forward from
@@ -319,11 +320,12 @@ worker thread under the rules in
   The connector-sharing check at admission sees the providers of the
   completed answers a `#thread` mention quotes: every turn of a Work thread,
   the newest 12 of a Code thread. When those answers all came from one
-  provider, what a turn on another provider wrote is left out, and the page
-  says so. Search and
+  provider, what a turn on another provider wrote (its answer, tool calls and
+  failure) is left out, and the page says so. A Code thread too long to walk
+  is refused `thread-unreadable` rather than paged as empty. Search and
   paged reads admit exactly what plain `read` admits for the turn, through the
   same rule, mark the caller before they return, and frame the text as data,
-  so neither reads more than `read`. Every Work turn and every Code turn that
+  so neither admits a thread `read` refuses. Every Work turn and every Code turn that
   has the thread actions below gets them.
 - **Thread actions (Code).** A Code turn a person started also gets the
   thread actions, each on a thread of its own Project: `launch` (1 to 8
@@ -513,9 +515,9 @@ worker thread under the rules in
   2026-11-12); the next refuses `rate-limited`. Outside Strict neither is
   capped (maintainer decision, 2026-11-19). Every `read` and `wait` whose input
   decodes counts, refused or not, so probing references spends the same
-  budget as reading them; only a paged `read` of a thread whose mode this
-  turn cannot page gives its count back, since it is refused before anything
-  is read. `list` is not counted, and neither is `search`: its excerpts, at
+  budget as reading them. A paged `read` of the caller's own thread is not
+  counted, and a paged `read` of a thread whose mode this turn cannot page
+  gives its count back, since it is refused before anything is read. `list` is not counted, and neither is `search`: its excerpts, at
   most 240 characters of each match, are not counted against the cap. Each answered `read` and
   `wait` is journaled as `thread.sibling-observed@1` on the reader's own
   `sibling-thread-observation` stream with reader, target, action, time, and

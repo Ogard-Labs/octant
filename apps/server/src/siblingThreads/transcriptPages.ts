@@ -295,7 +295,10 @@ export function transcriptEntries(
     const leftOut =
       !shown &&
       ((turn.completed && turn.answerTexts.length > 0) ||
-        (view === "activity" && (turn.toolCalls.length > 0 || turn.answerTexts.length > 0)));
+        (view === "activity" &&
+          (turn.toolCalls.length > 0 ||
+            turn.answerTexts.length > 0 ||
+            turn.failure !== undefined)));
     if (leftOut) {
       entries.push({
         id: `${turn.key}:withheld`,
@@ -326,7 +329,9 @@ export function transcriptEntries(
         });
       });
     }
-    if (view === "activity" && turn.failure !== undefined) {
+    // A failure's message is as the provider reported it, so it is that
+    // provider's text too.
+    if (view === "activity" && shown && turn.failure !== undefined) {
       entries.push({
         id: `${turn.key}:failure`,
         role: "system",

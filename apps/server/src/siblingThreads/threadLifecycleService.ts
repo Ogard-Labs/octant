@@ -96,16 +96,22 @@ export interface CodeThreadLifecycleDeps {
     threadId: CodeThreadId,
     text: string,
   ) => Promise<Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>["prompt"]>;
-  /** The thread's transcript for one view, every turn from the first. */
+  /**
+   * The thread's transcript for one view, every turn from the first, or only
+   * the newest `newestTurns`. `undefined` when the thread is too long to walk.
+   */
   readonly readTranscript: (
     threadId: CodeThreadId,
     view: "messages" | "activity",
-  ) => ReadonlyArray<{
-    readonly id: string;
-    readonly role: string;
-    readonly text: string;
-    readonly kind?: string;
-  }>;
+    newestTurns?: number,
+  ) =>
+    | ReadonlyArray<{
+        readonly id: string;
+        readonly role: string;
+        readonly text: string;
+        readonly kind?: string;
+      }>
+    | undefined;
   readonly queue?: {
     readonly read: (scope: ThreadMessageQueueScope) => Promise<ThreadMessageQueueSnapshot>;
     readonly execute: (command: ThreadMessageQueueCommand) => Promise<ThreadMessageQueueResult>;
@@ -378,8 +384,17 @@ export function createCodeThreadLifecyclePort(
             input.canReadTranscript === undefined ||
             (await input.canReadTranscript(reference));
           if (!mayReadText) continue;
-          const transcript = deps.readTranscript(thread.id, "messages");
-          const hit = transcript.find((entry) => entry.text.toLowerCase().includes(needle));
+          // Search reads the turns a `#thread` mention quotes, not the whole
+          // history: every stored part is a database read, and a search walks
+          // every candidate thread.
+          const transcript = deps.readTranscript(
+            thread.id,
+            "messages",
+            MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
+          );
+          const hit = transcript?.find(
+            (entry) => entry.kind !== "withheld" && entry.text.toLowerCase().includes(needle),
+          );
           if (hit !== undefined) {
             matchedBy = "message";
             excerpt = hit.text.slice(0, 240);
@@ -410,6 +425,9 @@ export function createCodeThreadLifecyclePort(
       const reference = `${String(thread.id)}@${String(thread.projectId)}`;
       const view = input.view ?? "messages";
       const all = deps.readTranscript(thread.id, view);
+      if (all === undefined) {
+        return fail("thread-unreadable", "That thread is too long to page.");
+      }
       return pageTranscript({
         reference,
         title: thread.title,
@@ -1542,15 +1560,20 @@ export function codeTranscriptEntries<TPart>(
   }>,
   view: "messages" | "activity",
   readPart: (part: TPart) => string | undefined,
+  newestTurns?: number,
 ): ReadonlyArray<TranscriptPageEntry> {
   return transcriptEntries(
-    turns.map((turn) => {
+    (newestTurns === undefined ? turns : turns.slice(-newestTurns)).map((turn) => {
       const prompt = readPart(turn.prompt)?.trim();
-      const answer = turn.assistant
-        .map((part) => readPart(part) ?? "")
-        .filter((part) => part.length > 0)
-        .join("\n")
-        .trim();
+      // The messages view never shows an unfinished answer, so its stored
+      // parts are not read. Parts are pieces of one stream, joined as written.
+      const answer =
+        view === "messages" && turn.status !== "completed"
+          ? ""
+          : turn.assistant
+              .map((part) => readPart(part) ?? "")
+              .join("")
+              .trim();
       return {
         key: String(turn.operationId),
         provider: String(turn.providerInstanceId),
