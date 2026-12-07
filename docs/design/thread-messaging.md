@@ -313,7 +313,10 @@ worker thread under the rules in
   the text of completed answers; `view: "activity"` is every item the turns
   carry. A Work thread's pages reach its first turn, and its activity view
   adds an unfinished turn's partial answer, each tool call with the input and
-  output the host kept for it, and a turn's failure. A Code thread's pages
+  output the host kept for it, and a turn's failure. When every completed
+  answer came from one provider, the tool calls and partial answer of a turn
+  that ran on another provider are left out, and the page says so: the
+  connector-sharing check sees only the providers of the answers. A Code thread's pages
   cover the turns its `#thread` mention quotes, the newest 12. Search and
   paged reads admit exactly what plain `read` admits for the turn, through the
   same rule, mark the caller before they return, and frame the text as data,

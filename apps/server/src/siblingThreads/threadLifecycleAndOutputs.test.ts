@@ -44,7 +44,7 @@ import {
   formatPendingQuestionResponse,
 } from "./threadLifecycleService";
 import { SIBLING_THREAD_UNREACHABLE, validateQuestionnaireAnswer } from "@octant/domain";
-import { createWorkThreadReadPort } from "./workThreadReadPort";
+import { createWorkThreadReadPort, workTranscriptEntries } from "./workThreadReadPort";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
@@ -2654,6 +2654,7 @@ describe("paged reads of Work threads", () => {
     return {
       requestId: `turn-${String(index)}`,
       status: "completed",
+      authority: { providerInstanceId: "provider-a" },
       transcript: [
         { role: "user", text: `question ${String(index)}` },
         { role: "assistant", text: `answer ${String(index)}` },
@@ -2673,6 +2674,8 @@ describe("paged reads of Work threads", () => {
   function workFixture(options: {
     readonly callerMode: "work" | "code";
     readonly crossProjectThreadReadsEnabled?: boolean;
+    readonly widerView?: boolean;
+    readonly readsPerTurn?: number;
   }) {
     const snapshots = new Map<string, SiblingThreadSnapshot>([
       [
@@ -2705,6 +2708,15 @@ describe("paged reads of Work threads", () => {
           mode: "work",
         },
       ],
+      [
+        String(foreignThreadId),
+        {
+          ...makeSnapshot(foreignThreadId, foreignProjectId, "A Code thread"),
+          windowCanReachProject: true,
+          providerRuleAdmitsCaller: true,
+          crossProjectThreadReadsEnabled: true,
+        },
+      ],
     ]);
     const turnsByThread = new Map<string, ReadonlyArray<never>>([
       [String(workSibling), Array.from({ length: 30 }, (_, index) => workTurn(index))],
@@ -2733,7 +2745,7 @@ describe("paged reads of Work threads", () => {
       projectThreads: (pid) =>
         [...snapshots.values()].filter((entry) => String(entry.projectId) === String(pid)),
       readTranscript: async () => [],
-      ...(options.callerMode === "code" ? { widerView: true } : {}),
+      ...(options.callerMode === "code" || options.widerView === true ? { widerView: true } : {}),
     };
     const { service, close } = createTestSiblingService();
     const tools = createThreadsTools({
@@ -2746,6 +2758,9 @@ describe("paged reads of Work threads", () => {
       profileDisplayName: "Default",
       readPosture: () => "approval-gated",
       workReads,
+      ...(options.readsPerTurn === undefined
+        ? {}
+        : { strict: () => true, readsPerTurn: () => options.readsPerTurn ?? 0 }),
     });
     const run = async (input: Record<string, unknown>) =>
       await tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -2853,6 +2868,66 @@ describe("paged reads of Work threads", () => {
       expect(activity.items[1]?.text).toContain("web_search (completed)");
       expect(activity.items[1]?.text).toContain('Input: {"q":"release dates"}');
       expect(activity.items[1]?.text).toContain("Output: Release is on Friday.");
+    } finally {
+      close();
+    }
+  });
+
+  it("a paged read's activity view leaves out a turn on another provider when every answer came from one", () => {
+    const failedElsewhere = workTurn(1, {
+      status: "failed",
+      authority: { providerInstanceId: "provider-b" },
+      transcript: [
+        { role: "user", text: "question 1" },
+        { role: "assistant", text: "connector output quoted mid-answer" },
+      ],
+      toolSteps: [{ toolCallId: "call-2", toolName: "mail_read", state: "completed" }],
+      failure: { category: "failed", message: "The provider stopped." },
+    });
+    const entries = workTranscriptEntries([workTurn(0), failedElsewhere], "activity", () => [
+      {
+        toolCallId: "call-2",
+        toolName: "mail_read",
+        output: { text: "private mail", truncated: false },
+        recordedAt: "2026-11-01T00:00:00.000Z",
+      } as never,
+    ]);
+    const texts = entries.map((entry) => entry.text).join("\n");
+    expect(texts).not.toContain("private mail");
+    expect(texts).not.toContain("connector output");
+    expect(entries.map((entry) => entry.kind)).toEqual([
+      "message",
+      "message",
+      "message",
+      "withheld",
+      "failure",
+    ]);
+    // With answers from more than one provider, admission has already asked
+    // the connector rule about the whole thread, so nothing is left out.
+    const mixed = workTranscriptEntries(
+      [
+        workTurn(0),
+        workTurn(2, { authority: { providerInstanceId: "provider-b" } }),
+        failedElsewhere,
+      ],
+      "activity",
+    );
+    expect(mixed.map((entry) => entry.kind)).toContain("partial-message");
+    expect(mixed.map((entry) => entry.kind)).not.toContain("withheld");
+  });
+
+  it("a paged read no port can serve is refused without spending the turn's read", async () => {
+    const { run, close } = workFixture({ callerMode: "work", widerView: true, readsPerTurn: 1 });
+    try {
+      const codeReference = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
+      expect(
+        (await run({ operation: "read", reference: codeReference, view: "activity" })).result,
+      ).toMatchObject({ status: "refused", reason: "policy" });
+      expect((await run({ operation: "read", reference: codeReference })).isError).toBe(false);
+      expect((await run({ operation: "read", reference: codeReference })).result).toMatchObject({
+        status: "refused",
+        reason: "rate-limited",
+      });
     } finally {
       close();
     }

@@ -1828,6 +1828,8 @@ export function createThreadsTools(input: {
         const readPaginated =
           targetMode === "work" ? input.workReads?.readPaginated : lifecycle?.readPaginated;
         if (readPaginated === undefined) {
+          // Nothing was read, so the turn keeps the read admission counted.
+          if (admittedTarget !== undefined) readsThisTurn -= 1;
           return policy(
             "Paged reads of that thread are not available here; read it without view or position fields.",
           );

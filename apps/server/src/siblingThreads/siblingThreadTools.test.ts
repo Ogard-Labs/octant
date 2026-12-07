@@ -325,6 +325,7 @@ function workReadsOver(
             {
               requestId: `${String(threadId)}-turn`,
               status: "completed",
+              authority: { providerInstanceId: "provider-a" },
               transcript: [
                 { role: "user", text: "What did you find?" },
                 { role: "assistant", text },

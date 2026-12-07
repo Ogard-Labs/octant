@@ -165,14 +165,33 @@ export function createWorkThreadReadPort(deps: WorkThreadReadDeps): ThreadReadTo
  * answers. `activity` is every item the turns carry: an unfinished turn's
  * partial answer, each tool call with the input and output the host kept for
  * it, and a turn's failure.
+ *
+ * Admission checks connector sharing against the providers of the completed
+ * answers, the text a `#thread` mention quotes. When those all came from one
+ * provider, a turn that ran on another one may hold connector output that
+ * check never saw, so its tool calls and partial answer are left out, and the
+ * page says so.
  */
 export function workTranscriptEntries(
   turns: ReadonlyArray<WorkTurnState>,
   view: "messages" | "activity",
   toolCallRecords?: (requestId: string) => ReadonlyArray<ThreadToolCallRecord>,
 ): ReadonlyArray<TranscriptPageEntry> {
+  const answerProviders = new Set(
+    turns
+      .filter(
+        (turn) =>
+          turn.status === "completed" &&
+          turn.transcript.some((line) => line.role === "assistant" && line.text.trim() !== ""),
+      )
+      .map((turn) => String(turn.authority.providerInstanceId)),
+  );
+  const [onlyAnswerProvider] = answerProviders.size === 1 ? answerProviders : [];
   const entries: TranscriptPageEntry[] = [];
   for (const turn of turns) {
+    const activityShown =
+      onlyAnswerProvider === undefined ||
+      String(turn.authority.providerInstanceId) === onlyAnswerProvider;
     const turnKey = String(turn.requestId);
     const steered: TranscriptPageEntry[] = (turn.steeredMessages ?? []).flatMap((message) =>
       message.body.trim().length === 0
@@ -206,7 +225,7 @@ export function workTranscriptEntries(
       }
       // An unfinished turn's text is a partial stream or an interrupted
       // attempt; only the activity view shows it, and says so.
-      if (turn.status !== "completed" && view === "messages") return;
+      if (turn.status !== "completed" && (view === "messages" || !activityShown)) return;
       answers.push({
         id: `${turnKey}:assistant:${String(index)}`,
         role: "assistant",
@@ -215,7 +234,19 @@ export function workTranscriptEntries(
       });
     });
     if (!steeredPlaced) entries.push(...steered);
-    if (view === "activity") {
+    const heldActivity =
+      (turn.toolSteps ?? []).length > 0 ||
+      (turn.status !== "completed" &&
+        turn.transcript.some((line) => line.role === "assistant" && line.text.trim() !== ""));
+    if (view === "activity" && !activityShown && heldActivity) {
+      entries.push({
+        id: `${turnKey}:withheld`,
+        role: "system",
+        kind: "withheld",
+        text: "This turn ran on another provider; its tool calls and partial answer are left out.",
+      });
+    }
+    if (view === "activity" && activityShown) {
       const records = toolCallRecords?.(turnKey) ?? [];
       for (const step of turn.toolSteps ?? []) {
         const record = records.find((candidate) => candidate.toolCallId === step.toolCallId);
