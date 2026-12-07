@@ -196,7 +196,12 @@ describe("Work request routes", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
-  it("says what an ask can be answered with only to a reader that asked for it, and never to an agent", async () => {
+  // One read carries both marks: the reason (Decline with a reason) and the
+  // session answer (Allow for this session).
+  it.each([
+    "says what an ask can be answered with only to a reader that asked for it, and never to an agent",
+    "offers Allow for this session to every reader that asked for it, and never to an agent",
+  ])("%s", async () => {
     const marked = decodeWorkRequest({
       ...pendingRequest,
       detail: { ...pendingRequest.detail, answers: { reason: true, session: "offered" } },
