@@ -123,6 +123,12 @@ import {
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
+import {
+  declineWaitingApprovals,
+  textOnlyPrompt,
+  type ApprovalDecline,
+  type WaitingApprovalsDeclined,
+} from "@octant/client-runtime";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "../code/ThreadBackgroundWork";
 import {
@@ -1067,6 +1073,10 @@ function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceP
   };
 }
 
+/** Shown when a message sent now could not decline the approvals it found. */
+const APPROVALS_NOT_DECLINED =
+  "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
+
 export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
@@ -1617,6 +1627,62 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         },
       });
     return true;
+  };
+
+  // A message sent now declines the approvals the stack shows, read again
+  // after its declines to see whether a new one arrived. Held in a ref so the
+  // send path reads the requests as they are when it runs.
+  const pendingRequestsRef = useRef(pendingRequests);
+  pendingRequestsRef.current = pendingRequests;
+  const declineForMessageRef = useRef<
+    (reason: string | undefined) => Promise<WaitingApprovalsDeclined>
+  >(async () => "none");
+  declineForMessageRef.current = (reason) =>
+    declineWaitingApprovals({
+      waiting: () =>
+        readOnly || props.requestClient === undefined
+          ? []
+          : pendingRequestsRef.current.flatMap((request) =>
+              request.status === "pending" && request.detail.kind === "approval"
+                ? [
+                    {
+                      id: String(request.requestId),
+                      takesReason: request.detail.answers?.reason === true,
+                    },
+                  ]
+                : [],
+            ),
+      reason,
+      decline: async (approval, declineReason): Promise<ApprovalDecline> => {
+        const request = pendingRequestsRef.current.find(
+          (candidate) => String(candidate.requestId) === approval.id,
+        );
+        // Answered meanwhile, here or elsewhere: nothing is left to decline.
+        if (request === undefined) return "not-delivered";
+        const answered = await resolveWorkRequest(
+          request,
+          { kind: "approval", approved: false },
+          declineReason === undefined ? {} : { declineReason },
+        );
+        if (answered === false) return false;
+        return answered.declineReason === "delivered" ? "delivered" : "not-delivered";
+      },
+    });
+  // Send now on a queued message declines the waiting approvals first, as a
+  // message sent now from the composer does; one the agent took as its
+  // reason leaves the queue instead of being sent again.
+  const sendQueuedNow = async (messageId: string) => {
+    const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
+    const declined = await declineForMessageRef.current(
+      item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
+    );
+    if (declined === "refused") {
+      setStatus(APPROVALS_NOT_DECLINED);
+      return;
+    }
+    await messageQueue.change(
+      declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
+    );
   };
 
   const dismissWorkRequest = useCallback(
@@ -2602,6 +2668,38 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           if (currentThreadKeyRef.current !== sendingThreadId) {
             await discardUploadedAttachments();
             return false;
+          }
+          if (timing !== "next-turn") {
+            const textOnly =
+              orderedAttachmentIds.length === 0 &&
+              threadMentionIds.length === 0 &&
+              fileMentionPaths.length === 0 &&
+              sideChatReturns.length === 0 &&
+              extensionSelections.length === 0 &&
+              continuation.policy !== "text-only";
+            const declined = await declineForMessageRef.current(textOnly ? promptText : undefined);
+            if (currentThreadKeyRef.current !== sendingThreadId) {
+              await discardUploadedAttachments();
+              return false;
+            }
+            const unchanged = composerDraft.revisionFor(sendingThreadId) === draftRevision;
+            if (declined === "delivered") {
+              // The host journaled the message on the asking turn already.
+              retireStashRecovery?.();
+              continuation.reset();
+              if (unchanged) {
+                composerDraft.clear();
+                threadMentions.clear();
+                fileMentions.clear();
+                extensionDraft.clear();
+              }
+              return true;
+            }
+            if (declined === "refused" || (declined === "declined" && !unchanged)) {
+              await discardUploadedAttachments();
+              setStatus(APPROVALS_NOT_DECLINED);
+              return false;
+            }
           }
           const result = await messageQueue.enqueue(
             {
@@ -3968,6 +4066,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 <ThreadMessageQueue
                   connectionLost={connectionLost}
                   queue={messageQueue}
+                  sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
                 />
               </>

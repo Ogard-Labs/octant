@@ -115,6 +115,7 @@ import { threadQueueActions } from "./thread/queuedMessageRows";
 import { threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
 import { useTurnControl } from "./thread/useTurnControl";
+import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage";
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
 import { useThreadTurnActions } from "./thread/useThreadTurnActions";
@@ -718,6 +719,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
     attachmentIds: pendingAttachments.map((attachment) => attachment.id),
     onQueued: () => threadAttachments.attachmentsSent(),
     onStopped: () => void refresh({ quiet: true }),
+    ...(!mayAct || transport === undefined || threadId === undefined
+      ? {}
+      : mode === "code"
+        ? {
+            declineApprovals: (reason: string | undefined) =>
+              declineThreadApprovalsForMessage({ transport, mode: "code", threadId, reason }),
+          }
+        : mode === "work" && work.thread !== undefined
+          ? {
+              declineApprovals: (reason: string | undefined) =>
+                declineThreadApprovalsForMessage({
+                  transport,
+                  mode: "work",
+                  threadId,
+                  projectId: String(work.thread?.projectId),
+                  reason,
+                }),
+            }
+          : {}),
     unanswered: drafts.unanswered(draftKey),
     // The words too: without the queue, or with the files a reopened screen no
     // longer has, they would otherwise go another way as a new message.

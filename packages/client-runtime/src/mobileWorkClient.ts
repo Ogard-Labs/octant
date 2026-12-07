@@ -419,6 +419,8 @@ export async function resolveMobileWorkApproval(input: {
   readonly approved: boolean;
   /** With an allow on a request that offers it: Allow for this session. */
   readonly keepForSession?: boolean;
+  /** With a denial on a request that takes one: why, for the agent. */
+  readonly declineReason?: string;
 }): Promise<MobileWorkRequestAnswer> {
   return sendWorkRequestCommand(input.transport, {
     kind: "resolve-work-request",
@@ -426,6 +428,9 @@ export async function resolveMobileWorkApproval(input: {
     expectedVersion: input.request.version,
     resolution: { kind: "approval", approved: input.approved },
     ...(input.approved && input.keepForSession === true ? { keepForSession: true as const } : {}),
+    ...(!input.approved && input.declineReason !== undefined
+      ? { declineReason: input.declineReason }
+      : {}),
   });
 }
 

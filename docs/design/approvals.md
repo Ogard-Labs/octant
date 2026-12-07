@@ -1772,6 +1772,10 @@ approval-gated` command that undoes it. The terminal shows no one-time
   answers in place offer no reason. The host marks an ask that takes one
   (`answers.reason`) only to a reader that asks for it
   ([Host protocol](host-protocol.md#request-and-response-decoding)).
+  A Work or Code message sent now declines every approval card its thread
+  shows, its text the first one's reason where the runtime takes one, and a
+  message kept for the next turn declines none
+  ([Thread view](thread-view.md#message-queue-and-stop)).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

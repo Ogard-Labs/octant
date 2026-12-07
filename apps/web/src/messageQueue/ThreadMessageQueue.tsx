@@ -27,8 +27,14 @@ export function ThreadMessageQueue({
   queue,
   showUnavailable = false,
   connectionLost = false,
+  sendNow,
 }: {
   readonly queue: QueueState;
+  /**
+   * Send now for a queued message, where the thread declines its waiting
+   * approvals first; the queue's own send-now when absent.
+   */
+  readonly sendNow?: ((messageId: string) => Promise<unknown>) | undefined;
   readonly showUnavailable?: boolean;
   /**
    * The thread already says its host connection is lost. The queue then only
@@ -219,7 +225,9 @@ export function ThreadMessageQueue({
                         aria-label={`Send queued message ${index + 1} now`}
                         disabled={disabled || !editable || held}
                         onClick={() =>
-                          void queue.change({ kind: "send-now", messageId: item.messageId })
+                          void (sendNow === undefined
+                            ? queue.change({ kind: "send-now", messageId: item.messageId })
+                            : sendNow(item.messageId))
                         }
                       >
                         <ArrowUp aria-hidden="true" />

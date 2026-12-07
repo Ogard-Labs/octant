@@ -499,6 +499,34 @@ describe("mobile Work level-change asks", () => {
     expect(bodies[1]).not.toHaveProperty("keepForSession");
   });
 
+  it("gives a reason only with a denial", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { body?: string }) => {
+        bodies.push(JSON.parse(input.body ?? "{}") as Record<string, unknown>);
+        return new Response(JSON.stringify({ code: "stale", message: "Gone." }), { status: 409 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const request = { requestId: pendingLevelChange.requestId, version: 3 } as Parameters<
+      typeof resolveMobileWorkApproval
+    >[0]["request"];
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: false,
+      declineReason: "No.",
+    });
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: true,
+      declineReason: "No.",
+    });
+    expect(bodies[0]).toMatchObject({ declineReason: "No." });
+    expect(bodies[1]).not.toHaveProperty("declineReason");
+  });
+
   it("answers with yes or no against the version the phone read, and nothing else", async () => {
     const bodies: Array<unknown> = [];
     const port: MobileRemoteTransport = {

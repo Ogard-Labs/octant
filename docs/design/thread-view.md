@@ -1478,7 +1478,15 @@ widths. Steering goes through the queue's own send. A message sent now (steered,
 or sent as the next turn) closes the thread's waiting [secret
 card](#secret-cards) when its sender may answer an approval card there; a
 message kept for the next turn, or sent into a paused or held queue, closes
-none.
+none. In Work and Code it also declines every approval card the thread shows,
+on the computer and on the phone, each through its own Deny; the first whose
+runtime takes a reason gets the message as its reason, and a message the
+runtime took that way is not sent again. Otherwise the message follows the
+declines once. A message with files or added context passes no reason. If a
+denial is refused, a new approval arrives meanwhile, or the draft changed,
+nothing is sent and the message stays. Send now on a queued message does the
+same. A message kept for the next turn, a queued message the queue sends later,
+a routine and a host service decline nothing.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Work or Code message sent during a turn does: **Steer** (the

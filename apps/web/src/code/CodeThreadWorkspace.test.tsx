@@ -3619,6 +3619,178 @@ describe("CodeThreadWorkspace", () => {
     expect(host.execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "enqueue" }));
   });
 
+  describe("a message sent now while approvals wait", () => {
+    const withReason = {
+      kind: "approval" as const,
+      approvalId: "30000000-0000-4000-8000-000000000011" as never,
+      summary: "terminal: run bun test",
+      answers: { reason: true as const },
+    };
+    const plain = {
+      kind: "approval" as const,
+      approvalId: "30000000-0000-4000-8000-000000000012" as never,
+      summary: "Use the browser",
+    };
+    const enqueued = (host: ReturnType<typeof queueTestHost>) =>
+      host.execute.mock.calls.filter(([command]) => command.kind === "enqueue");
+
+    it("declines every waiting approval when a message is sent now, with the message as the first one's reason", async () => {
+      const user = userEvent.setup();
+      const host = queueTestHost();
+      const declineProviderApproval = vi.fn(async () => "delivered" as const);
+      const answerProviderRequest = vi.fn(
+        async () => true,
+      ) as CodeController["answerProviderRequest"];
+      render(
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            declineProviderApproval,
+            answerProviderRequest,
+            providerRequests: [plain, withReason],
+          })}
+          messageQueueClient={host}
+          threadId={threadId}
+        />,
+      );
+      const composer = screen.getByLabelText("Follow-up message");
+      await user.type(composer, "Run only the web tests.");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      await waitFor(() => expect(composer).toHaveValue(""));
+      // Each through its own Deny; the first that takes a reason gets the text.
+      expect(answerProviderRequest).toHaveBeenCalledExactlyOnceWith({
+        kind: "approval",
+        approvalId: plain.approvalId,
+        decision: "denied",
+      });
+      expect(declineProviderApproval).toHaveBeenCalledExactlyOnceWith(
+        withReason.approvalId,
+        "Run only the web tests.",
+      );
+      expect(enqueued(host)).toHaveLength(0);
+    });
+
+    it("sends the message after the declines when its reason was not delivered, and not again when it was", async () => {
+      const user = userEvent.setup();
+      for (const outcome of ["not-delivered", "delivered"] as const) {
+        const host = queueTestHost();
+        const declineProviderApproval = vi.fn(async () => outcome);
+        const { unmount } = render(
+          <CodeThreadWorkspace
+            controller={controller({
+              turnStatus: "running",
+              declineProviderApproval,
+              providerRequests: [withReason],
+            })}
+            messageQueueClient={host}
+            threadId={threadId}
+          />,
+        );
+        const composer = screen.getByLabelText("Follow-up message");
+        await user.type(composer, "Not this one.");
+        await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+        await waitFor(() => expect(composer).toHaveValue(""));
+        expect(declineProviderApproval).toHaveBeenCalledOnce();
+        if (outcome === "delivered") {
+          expect(enqueued(host)).toHaveLength(0);
+        } else {
+          expect(enqueued(host)).toHaveLength(1);
+          expect(enqueued(host)[0]?.[0]).toMatchObject({
+            payload: { mode: "code", prompt: "Not this one." },
+          });
+        }
+        unmount();
+      }
+    });
+
+    it("declines nothing for a message kept for the next turn", async () => {
+      writeTurnSendPreference("queue");
+      try {
+        const user = userEvent.setup();
+        const host = queueTestHost();
+        const declineProviderApproval = vi.fn(async () => "delivered" as const);
+        const answerProviderRequest = vi.fn(
+          async () => true,
+        ) as CodeController["answerProviderRequest"];
+        render(
+          <CodeThreadWorkspace
+            controller={controller({
+              turnStatus: "running",
+              declineProviderApproval,
+              answerProviderRequest,
+              providerRequests: [withReason, plain],
+            })}
+            messageQueueClient={host}
+            threadId={threadId}
+          />,
+        );
+        await user.type(screen.getByLabelText("Follow-up message"), "Later.");
+        await user.click(screen.getByRole("button", { name: "Queue for the next turn" }));
+        await waitFor(() => expect(enqueued(host)).toHaveLength(1));
+        expect(enqueued(host)[0]?.[0]).toMatchObject({ timing: "next-turn" });
+        expect(declineProviderApproval).not.toHaveBeenCalled();
+        expect(answerProviderRequest).not.toHaveBeenCalled();
+      } finally {
+        writeTurnSendPreference("steer");
+      }
+    });
+
+    it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {
+      const user = userEvent.setup();
+      // A denial the host refuses.
+      const refusedHost = queueTestHost();
+      const refused = render(
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            answerProviderRequest: vi.fn(
+              async () => false,
+            ) as CodeController["answerProviderRequest"],
+            providerRequests: [plain],
+          })}
+          messageQueueClient={refusedHost}
+          threadId={threadId}
+        />,
+      );
+      await user.type(screen.getByLabelText("Follow-up message"), "Stop that.");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Follow-up message")).toHaveValue("Stop that.");
+      expect(enqueued(refusedHost)).toHaveLength(0);
+      refused.unmount();
+
+      // Another approval arrives while the message declines the first.
+      const host = queueTestHost();
+      const arrived = {
+        kind: "approval" as const,
+        approvalId: "30000000-0000-4000-8000-000000000013" as never,
+        summary: "terminal: rm -rf build",
+      };
+      let rerender: (ui: ReactElement) => void = () => undefined;
+      const declineProviderApproval = vi.fn(async () => {
+        rerender(workspace([withReason, arrived]));
+        return "not-delivered" as const;
+      });
+      const workspace = (providerRequests: CodeController["providerRequests"]) => (
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            declineProviderApproval,
+            providerRequests,
+          })}
+          messageQueueClient={host}
+          threadId={threadId}
+        />
+      );
+      ({ rerender } = render(workspace([withReason])));
+      await user.type(screen.getByLabelText("Follow-up message"), "Stop that.");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Follow-up message")).toHaveValue("Stop that.");
+      expect(enqueued(host)).toHaveLength(0);
+    });
+  });
+
   it("answers a provider's several questions in one card with one send", async () => {
     const user = userEvent.setup();
     const answerProviderRequest = vi.fn(
