@@ -78,6 +78,30 @@ export interface GhPullRequestActivity {
     readonly at: string;
     readonly body: string;
   }>;
+  /**
+   * The open branch lacks base commits the base requires before merging.
+   * Absent while the forge has not worked out the merge state; never true
+   * while the branch conflicts.
+   */
+  readonly behind?: boolean;
+  /**
+   * Workflows on the head waiting for a person's approval on the forge: a run
+   * held for approval, or one waiting for an environment's reviewers. Forge
+   * text. Absent when the branch's standing could not be read.
+   */
+  readonly awaitingApproval?: ReadonlyArray<string>;
+  /**
+   * The newest times the merge queue removed the pull request, leaving out
+   * removals the host's own login made. `reason` is forge text. Absent when
+   * the branch's standing could not be read.
+   */
+  readonly queueRemovals?: ReadonlyArray<{
+    readonly id: string;
+    readonly at: string;
+    readonly reason: string;
+  }>;
+  /** A merged pull request's merge commit and, when the forge names one, who merged it. */
+  readonly merged?: { readonly commit: string; readonly by?: string };
 }
 
 /**
@@ -210,7 +234,7 @@ const CI_LOG_TAIL_BYTES = 256 * 1024;
 
 const VIEW_FIELDS =
   "id,url,state,headRefOid,headRefName,baseRefName,mergeable,autoMergeRequest,reviewDecision";
-const ACTIVITY_VIEW_FIELDS = `${VIEW_FIELDS},statusCheckRollup`;
+const ACTIVITY_VIEW_FIELDS = `${VIEW_FIELDS},statusCheckRollup,mergeStateStatus,mergeCommit,mergedBy`;
 /** The newest reviews and comments a watch keeps from one read. */
 const MAX_ACTIVITY_ENTRIES = 50;
 /**
@@ -230,6 +254,17 @@ const DISCUSSION_QUERY = `query($owner:String!,$name:String!,$number:Int!){repos
  * would also escape `<`, `>` and `&` to six bytes.)
  */
 const DISCUSSION_FILTER = `def cut: (.body // "")[0:${MAX_COMMENT_BYTES + 1}] | explode | map(select(. == 9 or . == 10 or . == 13 or (. > 31 and . != 127))) | implode; .data.repository.pullRequest | {reviewRequests: (.reviewRequests.nodes // []), reviews: [(.reviews.nodes // [])[] | .body = cut], comments: [(.comments.nodes // [])[] | .body = cut]} | tojson`;
+/** Queue removals and workflow names a watch keeps from one read. */
+const MAX_QUEUE_REMOVALS = 10;
+const MAX_AWAITING_APPROVAL = 10;
+const MAX_CHECK_SUITES = 50;
+/**
+ * What a watch reads beside the discussion while the pull request is open:
+ * the host's own login (to leave out its own queue removals), the newest merge
+ * queue removals, and the head's check suites with whether a run waits for a
+ * person. Its own query, so a failure loses only these facts.
+ */
+const STANDING_QUERY = `query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(last:${MAX_QUEUE_REMOVALS},itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{id createdAt reason actor{login}}}} commits(last:1){nodes{commit{oid checkSuites(first:${MAX_CHECK_SUITES}){nodes{status conclusion workflowRun{workflow{name} pendingDeploymentRequests{totalCount}}}}}}}}}}`;
 const PASSING_CHECK_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${REVIEW_THREADS_PAGE},after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved isOutdated path line comments(first:10){nodes{authorAssociation author{login __typename} body}}}}}}}`;
 
@@ -386,7 +421,7 @@ export class GhPullRequestSwitchPort {
       return { status: "unavailable" };
     }
     let fields = reads.activity ? ACTIVITY_VIEW_FIELDS : VIEW_FIELDS;
-    if (reads.babysit) fields += ",isDraft,mergeStateStatus";
+    if (reads.babysit) fields += reads.activity ? ",isDraft" : ",isDraft,mergeStateStatus";
     if (reads.babysit?.requiredLabel !== undefined) fields += ",labels";
     const viewArguments = [
       "pr",
@@ -419,6 +454,15 @@ export class GhPullRequestSwitchPort {
         return { status: "unavailable" };
       }
       activity = pullRequestActivity(pullRequest, discussion, conflicting);
+      if (reads.activity) {
+        const standing =
+          state === "open" ? await this.#branchStanding(request, headSha, signal) : undefined;
+        activity = {
+          ...activity,
+          ...watchStanding(pullRequest, state, conflicting),
+          ...standing,
+        };
+      }
     }
     const pullRequestNodeId =
       typeof pullRequest.id === "string" && /^[A-Za-z0-9+/=_-]{1,128}$/.test(pullRequest.id)
@@ -1210,6 +1254,85 @@ export class GhPullRequestSwitchPort {
     return threads;
   }
 
+  /**
+   * Which workflows on the head await a person's approval and when the merge
+   * queue removed the pull request. A failed read loses only these facts: the
+   * watch still sees everything else on this pass.
+   */
+  async #branchStanding(
+    request: GhPullRequestSwitchRequest,
+    headSha: string,
+    signal: AbortSignal,
+  ): Promise<Pick<GhPullRequestActivity, "awaitingApproval" | "queueRemovals"> | undefined> {
+    const result = await this.#run(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${STANDING_QUERY}`,
+        "-F",
+        `owner=${request.owner}`,
+        "-F",
+        `name=${request.name}`,
+        "-F",
+        `number=${request.number}`,
+      ],
+      signal,
+    );
+    if (result === undefined || result.exitCode !== 0) return undefined;
+    const answer = parseJson(result.stdout);
+    const viewer = readPath(answer, ["data", "viewer", "login"]);
+    const pullRequest = readPath(answer, ["data", "repository", "pullRequest"]);
+    if (typeof viewer !== "string" || viewer === "" || !isRecord(pullRequest)) return undefined;
+    const removals = readPath(pullRequest, ["timelineItems", "nodes"]);
+    const commits = readPath(pullRequest, ["commits", "nodes"]);
+    if (!Array.isArray(removals) || !Array.isArray(commits)) return undefined;
+    const queueRemovals = removals.filter(isRecord).flatMap((removal) =>
+      typeof removal.id !== "string" ||
+      removal.id === "" ||
+      typeof removal.createdAt !== "string" ||
+      readPath(removal, ["actor", "login"]) === viewer
+        ? []
+        : [
+            {
+              id: removal.id.slice(0, 512),
+              at: removal.createdAt,
+              reason: clampBytes(
+                typeof removal.reason === "string" ? removal.reason : "",
+                MAX_COMMENT_BYTES,
+              ),
+            },
+          ],
+    );
+    // Suites of a commit the head has since moved past say nothing about it.
+    const head = commits.filter(isRecord).map((node) => node.commit)[0];
+    const suites =
+      isRecord(head) && head.oid === headSha ? readPath(head, ["checkSuites", "nodes"]) : [];
+    const awaitingApproval = new Set<string>();
+    for (const suite of Array.isArray(suites) ? suites.filter(isRecord) : []) {
+      const name = readPath(suite, ["workflowRun", "workflow", "name"]);
+      const pendingDeployments = readPath(suite, [
+        "workflowRun",
+        "pendingDeploymentRequests",
+        "totalCount",
+      ]);
+      if (
+        typeof name === "string" &&
+        (suite.conclusion === "ACTION_REQUIRED" ||
+          (typeof pendingDeployments === "number" && pendingDeployments > 0))
+      ) {
+        const workflow = checkName(name);
+        if (workflow !== "" && awaitingApproval.size < MAX_AWAITING_APPROVAL) {
+          awaitingApproval.add(workflow);
+        }
+      }
+    }
+    return {
+      awaitingApproval: [...awaitingApproval].toSorted(),
+      queueRemovals: queueRemovals.slice(-MAX_QUEUE_REMOVALS),
+    };
+  }
+
   /** The newest reviews and comments, bodies already cut by `DISCUSSION_FILTER`. */
   async #recentDiscussion(
     request: GhPullRequestSwitchRequest,
@@ -1912,6 +2035,25 @@ function pullRequestActivity(
     reviews,
     comments,
   };
+}
+
+/** Whether the open branch is behind its base, and a merged one's merge commit and merger. */
+function watchStanding(
+  pullRequest: Record<string, unknown>,
+  state: "open" | "merged" | "closed",
+  conflicting: boolean,
+): Pick<GhPullRequestActivity, "behind" | "merged"> {
+  if (state === "merged") {
+    const commit = readPath(pullRequest, ["mergeCommit", "oid"]);
+    if (typeof commit !== "string" || !/^[0-9a-f]{40}$/i.test(commit)) return {};
+    const by = readPath(pullRequest, ["mergedBy", "login"]);
+    return {
+      merged: { commit, ...(typeof by === "string" && by !== "" && { by: by.slice(0, 128) }) },
+    };
+  }
+  const mergeState = pullRequest.mergeStateStatus;
+  if (state !== "open" || typeof mergeState !== "string" || mergeState === "UNKNOWN") return {};
+  return { behind: !conflicting && mergeState === "BEHIND" };
 }
 
 function authorLogin(entry: Record<string, unknown>): string {
