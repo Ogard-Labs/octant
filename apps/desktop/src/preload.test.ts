@@ -2212,11 +2212,14 @@ describe("desktop preload bridge", () => {
     const unsubscribe = bridge.subscribeBrowserSurfaceFind(listener);
     deliver?.({}, { contextId, kind: "matches", active: 2, total: 5 });
     deliver?.({}, { contextId, kind: "open" });
+    deliver?.({}, { contextId, kind: "ended" });
+    deliver?.({}, { contextId, kind: "ended", text: "leak" });
     deliver?.({}, { contextId, kind: "matches", active: 6, total: 5 });
     deliver?.({}, { contextId, kind: "matches", active: 1, total: 2, text: "leak" });
     expect(listener.mock.calls).toEqual([
       [{ contextId, kind: "matches", active: 2, total: 5 }],
       [{ contextId, kind: "open" }],
+      [{ contextId, kind: "ended" }],
     ]);
     unsubscribe();
     expect(ipc.removeListener).toHaveBeenCalledWith(

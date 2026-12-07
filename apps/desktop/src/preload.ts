@@ -2911,6 +2911,8 @@ function decodeBrowserSurfaceFindEvent(value: unknown): BrowserSurfaceFindEvent 
   const keys = Object.keys(value).sort().join("\0");
   if (value.kind === "open" && keys === ["contextId", "kind"].join("\0"))
     return { contextId: value.contextId, kind: "open" };
+  if (value.kind === "ended" && keys === ["contextId", "kind"].join("\0"))
+    return { contextId: value.contextId, kind: "ended" };
   if (
     value.kind === "matches" &&
     keys === ["active", "contextId", "kind", "total"].join("\0") &&

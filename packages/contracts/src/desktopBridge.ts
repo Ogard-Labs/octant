@@ -368,6 +368,8 @@ export type BrowserSurfaceFindRequest =
  */
 export type BrowserSurfaceFindEvent =
   | { readonly contextId: string; readonly kind: "open" }
+  /** The host ended the search: the page navigated, reloaded, or left the front. */
+  | { readonly contextId: string; readonly kind: "ended" }
   | {
       readonly contextId: string;
       readonly kind: "matches";

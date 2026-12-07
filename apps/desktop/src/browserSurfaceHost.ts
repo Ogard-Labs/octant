@@ -286,8 +286,10 @@ export function pageViewShortcutOf(
   const key = value.key;
   if (key.toLowerCase() === "f") return value.shift === true ? undefined : "find";
   if (key === "=" || key === "+") return "zoom-in";
-  if (key === "-") return value.shift === true ? undefined : "zoom-out";
-  if (key === "0") return value.shift === true ? undefined : "zoom-reset";
+  // Shift stays allowed for zoom: some layouts (French, Czech) need it to type
+  // the minus or the zero.
+  if (key === "-") return "zoom-out";
+  if (key === "0") return "zoom-reset";
   return undefined;
 }
 
@@ -575,6 +577,8 @@ interface OwnedTab {
    * search ends, so a late count from an ended search is dropped.
    */
   findRequestId?: number | undefined;
+  /** The person's zoom for this tab, kept until it closes. */
+  zoomFactor?: number | undefined;
   /** Ends the main-only page popup watch on this tab's debugger. */
   releasePopups: () => void;
 }
@@ -1499,9 +1503,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       try {
         await client.sendCommand("DOM.enable");
         await client.sendCommand("Overlay.enable");
+        const point = pagePointOf(view, x, y);
         const hit = await client.sendCommand("DOM.getNodeForLocation", {
-          x: Math.floor(x),
-          y: Math.floor(y),
+          x: Math.floor(point.x),
+          y: Math.floor(point.y),
           includeUserAgentShadowDOM: false,
           ignorePointerEventsNone: false,
         });
@@ -1550,7 +1555,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       const tab = activeTab(owned);
       const contents = tab.contents;
       if (tab.view.human !== undefined || contents.isDestroyed()) return;
-      contents.setZoomFactor?.(nextBrowserZoom(contents.getZoomFactor?.() ?? 1, step));
+      tab.zoomFactor = nextBrowserZoom(contents.getZoomFactor?.() ?? 1, step);
+      contents.setZoomFactor?.(tab.zoomFactor);
       publish(contextId, owned);
     });
 
@@ -1605,12 +1611,31 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
    * window's attention. The incoming tab is given the bounds the outgoing one
    * held, because a view that has only ever been created has none.
    */
+  // The host alone decides when a search ends, so the window's count can
+  // never outlive it: the window is told whenever the tab in front loses one.
+  const endPersonFind = (owned: OwnedSurface, tab: OwnedTab): void => {
+    if (
+      !endFind(tab) ||
+      tab.tabId !== owned.activeTabId ||
+      owned.owner.kind === "execution" ||
+      owned.shellWindow === undefined ||
+      owned.shellWindow.isDestroyed()
+    )
+      return;
+    const contextId = [...surfaces].find(([, candidate]) => candidate === owned)?.[0];
+    if (contextId === undefined) return;
+    owned.shellWindow.webContents.send(DESKTOP_IPC_CHANNELS.browserSurfaceFindEvent, {
+      contextId,
+      kind: "ended",
+    });
+  };
+
   const showTab = (owned: OwnedSurface, incoming: OwnedTab): void => {
     clearPointSelection(owned);
     leaveRecordedTab(owned, incoming);
     for (const tab of owned.tabs) {
       if (tab === incoming) continue;
-      endFind(tab);
+      endPersonFind(owned, tab);
       tab.view.setVisible(false);
       owned.shellWindow?.contentView.removeChildView(tab.view);
     }
@@ -1907,8 +1932,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         }
         // Committed: the named load this document belongs to names no further hops.
         if (event === "did-navigate") {
-          // Matches belong to the document they were found in.
-          endFind(tab);
+          // Matches belong to the document they were found in, even after a
+          // reload at the same address. A change within the page keeps them.
+          endPersonFind(owned, tab);
+          // A tab keeps its zoom until it closes; the engine may start a new
+          // document at its default level, so the tab's own level is restored.
+          if (
+            tab.zoomFactor !== undefined &&
+            !tab.contents.isDestroyed() &&
+            tab.contents.getZoomFactor?.() !== tab.zoomFactor
+          )
+            tab.contents.setZoomFactor?.(tab.zoomFactor);
           const committed = typeof url === "string" ? originOf(url) : undefined;
           const named = tab.namedLoad;
           const namedHere = named?.started === true && named.origin === committed;
@@ -4500,10 +4534,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         return;
       }
       // Electron's `findNext` starts a new session when true; `next` steps
-      // within the one already started.
+      // within the one already started, and a step with none starts one.
       tab.findRequestId = tab.contents.findInPage?.(request.text, {
         forward: request.forward,
-        findNext: !request.next,
+        findNext: !request.next || tab.findRequestId === undefined,
       });
     },
     /**
@@ -4960,11 +4994,31 @@ async function queueSurfaceAction<T>(
   }
 }
 
-/** End the person's search on a tab, clearing its highlight. */
-function endFind(tab: OwnedTab): void {
-  if (tab.findRequestId === undefined) return;
+/**
+ * End the person's search on a tab, clearing its highlight. True when a live
+ * search ended, so the window that shows its count can be told.
+ */
+function endFind(tab: OwnedTab): boolean {
+  if (tab.findRequestId === undefined) return false;
   tab.findRequestId = undefined;
   if (!tab.contents.isDestroyed()) tab.contents.stopFindInPage?.("clearSelection");
+  return true;
+}
+
+/**
+ * A point in the view's own coordinates, as its input events report it, in
+ * the page's CSS pixels, which is what a hit test reads. The view's points do
+ * not change with page zoom; the page's pixels do, so off 100% the raw point
+ * names a different element than the one under the pointer.
+ */
+function pagePointOf(
+  view: BrowserSurfaceViewPort,
+  x: number,
+  y: number,
+): { readonly x: number; readonly y: number } {
+  const factor = view.webContents.getZoomFactor?.() ?? 1;
+  const zoom = Number.isFinite(factor) && factor > 0 ? factor : 1;
+  return { x: x / zoom, y: y / zoom };
 }
 
 function contentsView(owned: OwnedSurface): BrowserSurfaceViewPort {

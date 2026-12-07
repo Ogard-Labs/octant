@@ -3761,7 +3761,64 @@ describe("BrowserSurfaceHost", () => {
           matches: 3,
           finalUpdate: true,
         });
-        expect(findEvents()).toEqual([]);
+        // The window hears that each search ended, and no late count.
+        expect(findEvents()).toEqual([
+          { contextId, kind: "ended" },
+          { contextId, kind: "ended" },
+        ]);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("clears the count and starts the search again on the next step after the page reloads at the same address", async () => {
+      const { created, host, findEvents } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await host.find(contextId, owner, search("octant"));
+        fire(page, "did-navigate", "https://example.com/");
+        expect(findEvents()).toEqual([{ contextId, kind: "ended" }]);
+        // A step sent before the window heard still finds a fresh session.
+        await host.find(contextId, owner, search("octant", true));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: true,
+          findNext: true,
+        });
+        // An address change within the page keeps the search.
+        fire(page, "did-navigate-in-page", "https://example.com/#part");
+        await host.find(contextId, owner, search("octant", true));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: true,
+          findNext: false,
+        });
+        expect(findEvents()).toHaveLength(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("outlines the element under the pointer on a zoomed page, the same one a click there picks", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      try {
+        for (let step = 0; step < 3; step += 1) await host.zoom(contextId, owner, "in");
+        expect(host.state(contextId).zoomFactor).toBe(1.5);
+        host.setPointSelection(contextId, owner, true, "61000000-0000-4000-8000-000000000151");
+        const send = vi.mocked(page.webContents.debugger.sendCommand);
+        send.mockImplementation(async (method) =>
+          method === "DOM.getNodeForLocation" ? { backendNodeId: 9 } : undefined,
+        );
+        fire(page, "before-mouse-event", { type: "mouseMove", x: 300, y: 151 });
+        await vi.waitFor(() =>
+          expect(send).toHaveBeenCalledWith("Overlay.highlightNode", expect.anything()),
+        );
+        // View points over the zoom are the page's CSS pixels.
+        expect(send).toHaveBeenCalledWith("DOM.getNodeForLocation", {
+          x: 200,
+          y: 100,
+          includeUserAgentShadowDOM: false,
+          ignorePointerEventsNone: false,
+        });
       } finally {
         await host.closeAll();
       }
@@ -3877,6 +3934,37 @@ describe("BrowserSurfaceHost", () => {
         await settled();
         expect(host.state(contextId).zoomFactor).toBe(1.1);
         expect(press(page, "0")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("keeps a tab's zoom when its page navigates", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await host.zoom(contextId, owner, "in");
+        // The engine may start a new document at its default level.
+        vi.mocked(page.webContents.getZoomFactor!).mockReturnValue(1);
+        vi.mocked(page.webContents.setZoomFactor!).mockClear();
+        fire(page, "did-navigate", "https://example.com/next");
+        expect(page.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("zooms the page out and back to 100% when the layout needs Shift to type the minus or zero", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+      try {
+        expect(press(page, "-", true)).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(0.9);
+        expect(press(page, "0", true)).toHaveBeenCalled();
         await settled();
         expect(host.state(contextId).zoomFactor).toBe(1);
       } finally {
