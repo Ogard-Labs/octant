@@ -802,6 +802,7 @@ export function wireWork(deps: WorkDependencies) {
           ...routineTurn,
           scheduleMerge: scheduleMergeOnHost(threadWakeups),
           readPosture: readRoutinePosture,
+          readStrict: () => resolveThreadStrict(String(input.thread.id)),
           ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
           routines: {
             hostId: LOCAL_HOST_ID,

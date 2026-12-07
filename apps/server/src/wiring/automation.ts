@@ -1548,6 +1548,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       createRoutineTools({
         ...turn,
         readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+        readStrict: () => resolveThreadStrict(String(thread.id)),
         ...(routineRun === undefined ? {} : { routineRun }),
         routines: {
           hostId: LOCAL_HOST_ID,
