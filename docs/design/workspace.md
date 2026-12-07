@@ -2961,20 +2961,7 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. In a
-window at least 1280px wide it opens in its own panel at the window's right
-edge, 340px to 440px wide, beside the thread and its dock, which move over to
-make room; the sidebar and the icon rail keep their places (the sidebar gives
-width only as **How the width is shared** says), and the window
-stays in use while it is open. In a narrower window it opens as an app-wide
-popover (maintainer request, 2026-12-01: Navigator opens as a popup, or to
-the right in its own panel, and leaves the sidebar and rail alone). It opens
-from its rail icon, the account menu, the command palette's Open Navigator, or
-its chord; the rail icon and the chord close it again. Opening it never
-changes the active Project or thread. The account menu shows
-the Navigator row in every window that has a Navigator, before a model is
-chosen too: Navigator then offers the model chooser in place and saves the
-choice as its default model, and it never picks a model itself. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (from the `+` launcher's **Bots** group, establishing the seam future bots share), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
@@ -2982,16 +2969,14 @@ puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
 head holds its face (the first bot's compass on a round tile), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
-to its edges on the head's inset, and the caret starts in the composer. Closed,
-the panel only hides: its conversation keeps following a reply still on its
+to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
-The panel is Navigator's alone; other bots keep the conversation tab of
-[Bots](bots.md) (maintainer decision, 2026-12-01). The thread menu is not offered, because
+The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Beside its name
 (under it in the popover and in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
-on its way. Above the conversation Navigator shows what is waiting and what is
-in progress on every computer the window reaches, in the Board's words: one
+on its way. Above the conversation in the main workspace Navigator shows what is waiting and what is
+in progress on every computer the window reaches inside a grouped hairline card, in the Board's words: one
 line that counts them, up to four waiting threads that each open their thread,
 and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
@@ -3000,10 +2985,10 @@ Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each waiting thread on this computer also offers **Pin**, which
 puts it on the desk as a thread card through the desk's own pin, unless it is
 there already. A person hands Navigator a thread by typing `#` in its composer, which offers
-the threads any composer in this window reaches. Its composer also shows a chip
-naming the thread the window is showing ("Sees: Fix login bug"); the next
+the threads any composer in this window reaches. When opened as a thread dock tab, Navigator's composer shows a chip
+naming that thread ("Sees: Fix login bug"); the next
 message carries that thread as a `#thread` mention unless the person removes
-the chip, which stays removed until the window shows a different thread. Zen,
+the chip, which stays removed until the dock binds a different thread. Zen,
 Settings and pages over the workspace offer none, and a Settings page or a
 Project is not offered: the mention names threads only (maintainer decision,
 2026-12-01: chip, sent unless removed). Navigator's model also looks
@@ -3029,7 +3014,7 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card. The panel stays open beside what it showed; the popover steps aside.
+card, stepping out of Navigator's workspace view to show it.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
 this computer's active work in the Board's words (or Finished once it is no
@@ -3322,7 +3307,7 @@ This section is how the workspace's screens look. Shared foundations, components
 
 The shell is a CSS grid on the window's ground: the icon rail and the sidebar,
 which stand on the ground itself, then one sheet that holds the central workspace
-and the optional right dock, and beside it Navigator's own sheet while it is open.
+(thread, board, reader, Project overview, or Navigator) and the optional right dock.
 A horizontal bottom panel is an optional sibling below
 the central workspace, on the same sheet. The central pane remains the thread, board, Project
 overview, or Project-level list. Nothing runs across the top of the window: each

@@ -233,7 +233,7 @@ describe("the side panel", () => {
     const groups = within(menu)
       .getAllByRole("group")
       .map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Core tools", "More tools", "Devices"]);
+    expect(groups).toEqual(["Core tools", "Bots", "More tools", "Devices"]);
     // Priority-first core tool order puts Browser, Terminal, Files, Review, Pull requests, Side Chat first.
     const coreNames = within(within(menu).getByRole("group", { name: "Core tools" }))
       .getAllByRole("menuitem")

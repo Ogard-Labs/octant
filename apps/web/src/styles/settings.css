@@ -3976,8 +3976,14 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-6);
 }
 
+/* Give a non-empty status line clean breathing room above Overview so it never
+   touches the section heading while keeping the compact 24px rhythm at rest. */
+.settings-view .provider-history__content:has(> .provider-history__status:not(:empty)) {
+  padding-top: calc(var(--oct-space-6) + var(--oct-space-3));
+}
+
 .settings-view .provider-history__status {
-  top: var(--oct-space-1);
+  top: var(--oct-space-2);
   inset-inline: 0;
   overflow: hidden;
   white-space: nowrap;

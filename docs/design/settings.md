@@ -874,44 +874,13 @@ render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
 
-**Provider limits** pools a provider's accounts across this computer and
-directly paired computers that share their readings with this window. The
-**Environments** menu chooses which computers to show. Each limit window has
-one segment for each reporting account, labeled with its computer. The same
-sign-in on two computers counts twice because Octant does not match account
-identities across computers. A disconnected computer keeps its last reading
-marked **Stale** while the view is open. A missing reading is **Unavailable**.
-Refused access clears the computer's reading.
+**Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
-The page reads like a calm dashboard (maintainer decision, 2026-11-26).
-History leads with the total and provider list beside a daily chart. Each
-provider row adds a second line with its share of the selected measure and the
-other measure ("63% of cost · 5.17B tokens"); an unknown share reads Share
-unavailable. The chart draws one smooth filled area per provider in that
-provider's colour (ink under Mono, where each line and its legend swatch carry
-their own pattern), over round tick values from zero. A tick or cost under a
-cent keeps enough digits not to read as zero. The curve
-never leaves the range between two neighbouring days. A day with no record is
-zero; a record with no price is unknown and leaves a gap, and a provider with no
-priced record is not drawn under Cost. Pointing at a day shows its readings in
-a line above the plot; the plot is one tab stop, the arrow keys, Home and End
-move between days, Escape closes the readout, and each day's mark is named with
-its readings.
+The page reads like a calm dashboard (maintainer decisions, 2026-11-26 and 2026-12-07). Settings › Usage leads directly with the Spending dashboard and places Usage preferences in a **Preferences** section below it. History leads with the total and provider list (each row showing its colour swatch, provider glyph, sessions count, primary reading, and a second line with its share and the other measure, e.g. `"63% of cost · 5.17B tokens"`, or `Share unavailable`) beside a daily chart. The chart draws one smooth filled area per provider in that provider's colour (ink under Mono, where each line and its legend swatch carry their own pattern), over round tick values from zero, with start, midpoint, and end date ticks. A tick or cost under a cent keeps enough digits not to read as zero. The curve never leaves the range between two neighbouring days. A day with no record is zero; a record with no price is unknown and leaves a gap, and a provider with no priced record is not drawn under Cost. Pointing at a day shows its readings in a line above the plot; the plot is one tab stop, the arrow keys, Home and End move between days, Escape closes the readout, and each day's mark is named with its readings.
 
-Token totals follow: processed tokens, input cache hit rate and estimated cache
-savings above one stacked bar of input, cache read, cache write and output, with
-a legend of each. Input already includes cache reads and writes, so input no
-request measured by type is its own part (Input not broken down); a type nobody
-measured reads Unavailable, and a partly measured one says how many requests
-measured it. The bar carries no cost split: the history has one cost per
-request, not one per token type.
+Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
-Cost and Tokens share the same geometry. Model and Day breakdowns are compact
-read-only tables; a model row leads with its rank by the selected measure and
-draws a bar for its share. Individual chart readings also have a disclosed
-table. Unknown prices and missing quota measurements are unavailable, never
-zero. API estimates, provider-recorded costs, pricing revisions, and
-measured-record coverage remain distinguishable.
+Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row leads with its rank by the selected measure, its provider glyph and model name, and draws a proportional provider-coloured share bar directly beneath the model name. Individual chart readings also have a disclosed table. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
 
 Explanations wait behind an info mark that opens on hover or a press: where the
 history comes from, that costs are in USD and are not a subscription invoice,

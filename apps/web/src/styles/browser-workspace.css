@@ -95,7 +95,6 @@
   gap: var(--oct-space-1);
   min-width: 120px;
   max-width: 720px;
-  margin-inline: auto;
   height: var(--oct-rail-button-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);
@@ -203,11 +202,35 @@
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 8px;
+  gap: var(--oct-space-2);
   min-height: 0;
-  padding: 32px;
+  max-width: 420px;
+  margin: auto;
+  padding: var(--oct-space-8) var(--oct-space-6);
   color: var(--oct-muted);
   text-align: center;
+}
+
+.browser-workspace__empty-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--oct-space-1);
+  place-items: center;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  color: var(--oct-muted);
+}
+
+.browser-workspace__empty > [data-slot="button"] {
+  margin-top: var(--oct-space-2);
+}
+
+.browser-workspace__empty-hint {
+  margin-top: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 /* An empty state's title is a row label and its sentence is a detail. */
@@ -221,7 +244,7 @@
 
 .browser-workspace__empty p,
 .browser-workspace__remote-empty p {
-  max-width: 420px;
+  max-width: 360px;
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-detail);
@@ -230,51 +253,81 @@
 .browser-workspace__local {
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: var(--oct-space-2);
   min-height: 0;
-  overflow: auto;
-  padding: 24px;
+  overflow: visible;
+  padding: 0;
 }
 
 .browser-workspace__local-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 24px;
 }
 
 .browser-workspace__local-header h2 {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
+/* One calm grouped hairline card per start-page section, matching Settings and
+   workspace list surfaces instead of stacking separate floating boxes. */
 .browser-workspace__servers {
   display: grid;
-  gap: 8px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
 .browser-workspace__server-row {
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-surface-raised);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.browser-workspace__server-row + .browser-workspace__server-row {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .browser-workspace__server-row > button {
   width: 100%;
   height: auto;
-  min-height: 0;
+  min-height: 52px;
   justify-content: stretch;
-  padding: 8px 12px;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: 0;
+}
+
+.browser-workspace__server-row > button:hover {
+  background: var(--oct-fill-4);
+}
+
+.browser-workspace__item-icon {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .browser-workspace__server {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 12px;
+  gap: var(--oct-space-3);
   min-width: 0;
 }
 
@@ -314,46 +367,38 @@
 }
 
 /* Under Glass the Browser is clear wherever it shows Octant's own start page,
-   and its rows are cards. Its page colour made the dock's Browser a black
-   slab beside a thread of glass on an OLED preset. A loaded page keeps its
-   own opaque canvas (the native view, the remote frame, the preview). */
+   and its grouped list takes the glass card surface. */
 .shell--material-translucent .browser-workspace {
   background: transparent;
 }
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent
-  .browser-workspace__server-row {
+  .browser-workspace__servers {
   background: var(--octant-card);
 }
 
-/* A Browser that has not opened a page is a start page: the running servers,
-   then the pages opened before, then the note. It used to offer only a button
-   and an empty address bar unless a server for this checkout was running. */
+/* A Browser that has not opened a page is a centred start column: recent pages,
+   running local servers, then a quiet note. */
 .browser-workspace__start {
-  display: grid;
-  align-content: start;
-  gap: var(--oct-space-6);
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-6);
+  padding: var(--oct-space-8) var(--oct-space-6);
 }
 
-.browser-workspace__start > .browser-workspace__local {
-  overflow: visible;
-  padding: 0;
+.browser-workspace__start-column {
+  display: grid;
+  width: min(100%, 560px);
+  margin-inline: auto;
+  align-content: start;
+  gap: var(--oct-space-6);
 }
 
-/* The rows keep their content's height. In a short tile they were squeezed
-   below it and the note printed over the server cards. */
-.browser-workspace__start:not(:has(> .browser-workspace__empty)) {
-  grid-auto-rows: max-content;
-}
-
-/* With nothing to suggest, the invitation fills the page as before. */
+/* With nothing to suggest, centre the invitation cleanly in the pane. */
 .browser-workspace__start:has(> .browser-workspace__empty) {
-  align-content: stretch;
-  padding: 0;
+  padding: var(--oct-space-6);
 }
 
 .browser-workspace__recent-icon {
@@ -429,12 +474,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: 0;
 }
 
-/* ─── the Browser's empty and error states are left-aligned lines ─────── */
-.browser-workspace__empty,
+/* ─── remote/native error states keep left-aligned lines ──────────────── */
 .browser-workspace__remote-empty,
 .browser-workspace__native-error {
   place-content: start;
   justify-items: start;
+  margin: 0;
+  max-width: none;
   padding: var(--oct-space-3);
   text-align: start;
 }

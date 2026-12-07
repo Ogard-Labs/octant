@@ -54,6 +54,7 @@ import {
   ArrowRight,
   Camera,
   Globe2,
+  History,
   ExternalLink,
   Ellipsis,
   Eye,
@@ -66,8 +67,10 @@ import {
   MousePointerClick,
   PanelRight,
   PenLine,
+  Radio,
   RefreshCcw,
   Square,
+  SquareTerminal,
   Type,
   RotateCw,
   ShieldCheck,
@@ -649,13 +652,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const committedAddress = activeContext
     ? ((nativeContext ? nativeState?.url : undefined) ?? snapshot?.observation?.url)
     : undefined;
-  // Every page the Browser commits counts as recent, however it was reached:
-  // the address bar, a server row, a conversation link that opened its own
-  // context, or a navigation within the open page.
-  useEffect(() => {
-    if (committedAddress === undefined || !/^https?:/i.test(committedAddress)) return;
-    setRecentPages(recordRecentBrowserPage(committedAddress));
-  }, [committedAddress]);
   // The dock names this tab for the page shown here. A page the person drives
   // natively is known only to the pane, not to the server's last read; title
   // and address come from the same source so a label never pairs one page's
@@ -667,6 +663,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   });
   const liveTitle = livePage?.title;
   const liveAddress = livePage?.url;
+  // Every page the Browser commits counts as recent, however it was reached:
+  // the address bar, a server row, a conversation link that opened its own
+  // context, or a navigation within the open page.
+  useEffect(() => {
+    if (committedAddress === undefined || !/^https?:/i.test(committedAddress)) return;
+    const titleForAddress = committedAddress === liveAddress ? liveTitle : undefined;
+    setRecentPages(
+      recordRecentBrowserPage(committedAddress, undefined, undefined, titleForAddress),
+    );
+  }, [committedAddress, liveAddress, liveTitle]);
   const reportThreadId = props.tab.threadId === undefined ? undefined : String(props.tab.threadId);
   useEffect(() => {
     if (props.dockTabId === undefined || reportThreadId === undefined) return;
@@ -2414,112 +2420,148 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       ) : null}
       {!activeContext ? (
         <div className="browser-workspace__start">
-          {serverSuggestions.length > 0 ? (
-            <section aria-label="Local servers" className="browser-workspace__local">
-              <header className="browser-workspace__local-header">
-                <h2>Local</h2>
-                <OctantButton
-                  aria-label="Refresh local servers"
-                  onClick={() => void localServers.refresh()}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <RotateCw aria-hidden="true" size={14} />
-                </OctantButton>
-              </header>
-              <ul aria-label="Running servers" className="browser-workspace__servers">
-                {serverSuggestions.map((server) => {
-                  const kind = server.framework ?? server.processName;
-                  const name = server.workspaceLabel ?? kind;
-                  const address = serverAddressLabel(server.url);
-                  return (
-                    <li className="browser-workspace__server-row" key={server.listenerId}>
-                      <OctantButton
-                        aria-label={`Open ${name} at ${address}`}
-                        disabled={starting}
-                        onClick={() => void openServer(server)}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <span className="browser-workspace__server">
-                          <span className="browser-workspace__server-text">
-                            <span className="browser-workspace__server-name">{name}</span>
-                            <span className="browser-workspace__server-meta">
-                              <span className="browser-workspace__server-address">{address}</span>
-                              {name === kind ? null : <span>{` · ${kind}`}</span>}
-                            </span>
-                          </span>
-                          {/* Every listed server answered the host's probe, so the
-                              dot marks it running rather than telling rows apart. */}
-                          <OctantStatusDot tone="success" />
-                        </span>
-                      </OctantButton>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-          {recentSuggestions.length > 0 ? (
-            <section aria-label="Recent pages" className="browser-workspace__local">
-              <header className="browser-workspace__local-header">
-                <h2>Recent</h2>
-              </header>
-              <ul aria-label="Recently opened pages" className="browser-workspace__servers">
-                {recentSuggestions.map((page) => {
-                  const address = serverAddressLabel(page.url);
-                  const host = new URL(page.url).host;
-                  return (
-                    <li className="browser-workspace__server-row" key={page.url}>
-                      <OctantButton
-                        aria-label={`Open ${address}`}
-                        disabled={starting}
-                        onClick={() => {
-                          setAddressTyped(true);
-                          void start(page.url);
-                        }}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <span className="browser-workspace__server">
-                          <PageFavicon
-                            fallback={
-                              <Globe2
-                                aria-hidden="true"
-                                className="browser-workspace__recent-icon"
-                                size={14}
-                              />
-                            }
-                            src={
-                              faviconProfile === undefined
-                                ? undefined
-                                : recallPageFavicon(faviconProfile, page.url)
-                            }
-                          />
-                          <span className="browser-workspace__server-text">
-                            <span className="browser-workspace__server-name">{host}</span>
-                            {address === host ? null : (
-                              <span className="browser-workspace__server-meta">
-                                <span className="browser-workspace__server-address">{address}</span>
-                              </span>
-                            )}
-                          </span>
-                        </span>
-                      </OctantButton>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
           {serverSuggestions.length > 0 || recentSuggestions.length > 0 ? (
-            <p className="browser-workspace__local-note">
-              {startNote(props.startFresh === true && threadHasSharedPage)}
-            </p>
+            <div className="browser-workspace__start-column">
+              {recentSuggestions.length > 0 ? (
+                <section aria-label="Recent pages" className="browser-workspace__local">
+                  <header className="browser-workspace__local-header">
+                    <h2>
+                      <History aria-hidden="true" size={14} />
+                      <span>Recently used</span>
+                    </h2>
+                  </header>
+                  <ul aria-label="Recently opened pages" className="browser-workspace__servers">
+                    {recentSuggestions.map((page) => {
+                      const address = serverAddressLabel(page.url);
+                      const host = new URL(page.url).host;
+                      const heading =
+                        page.title !== undefined && page.title.trim() !== ""
+                          ? page.title.trim()
+                          : host;
+                      const age = formatRecentPageAge(page.openedAt);
+                      const showAddress = heading !== address;
+                      return (
+                        <li className="browser-workspace__server-row" key={page.url}>
+                          <OctantButton
+                            aria-label={`Open ${address}`}
+                            disabled={starting}
+                            onClick={() => {
+                              setAddressTyped(true);
+                              void start(page.url);
+                            }}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <span className="browser-workspace__server">
+                              <span className="browser-workspace__item-icon" aria-hidden="true">
+                                <PageFavicon
+                                  fallback={
+                                    <Globe2
+                                      aria-hidden="true"
+                                      className="browser-workspace__recent-icon"
+                                      size={14}
+                                    />
+                                  }
+                                  src={
+                                    faviconProfile === undefined
+                                      ? undefined
+                                      : recallPageFavicon(faviconProfile, page.url)
+                                  }
+                                />
+                              </span>
+                              <span className="browser-workspace__server-text">
+                                <span className="browser-workspace__server-name">{heading}</span>
+                                {showAddress || age !== undefined ? (
+                                  <span className="browser-workspace__server-meta">
+                                    {showAddress ? (
+                                      <span className="browser-workspace__server-address">
+                                        {address}
+                                      </span>
+                                    ) : null}
+                                    {showAddress && age !== undefined ? (
+                                      <span>{` · ${age}`}</span>
+                                    ) : age !== undefined ? (
+                                      <span>{age}</span>
+                                    ) : null}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </span>
+                          </OctantButton>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+              {serverSuggestions.length > 0 ? (
+                <section aria-label="Local servers" className="browser-workspace__local">
+                  <header className="browser-workspace__local-header">
+                    <h2>
+                      <Radio aria-hidden="true" size={14} />
+                      <span>Local servers</span>
+                    </h2>
+                    <OctantButton
+                      aria-label="Refresh local servers"
+                      onClick={() => void localServers.refresh()}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <RotateCw aria-hidden="true" size={14} />
+                    </OctantButton>
+                  </header>
+                  <ul aria-label="Running servers" className="browser-workspace__servers">
+                    {serverSuggestions.map((server) => {
+                      const kind = server.framework ?? server.processName;
+                      const name = server.workspaceLabel ?? kind;
+                      const address = serverAddressLabel(server.url);
+                      return (
+                        <li className="browser-workspace__server-row" key={server.listenerId}>
+                          <OctantButton
+                            aria-label={`Open ${name} at ${address}`}
+                            disabled={starting}
+                            onClick={() => void openServer(server)}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <span className="browser-workspace__server">
+                              <span className="browser-workspace__item-icon" aria-hidden="true">
+                                <SquareTerminal
+                                  aria-hidden="true"
+                                  className="browser-workspace__recent-icon"
+                                  size={14}
+                                />
+                              </span>
+                              <span className="browser-workspace__server-text">
+                                <span className="browser-workspace__server-name">{name}</span>
+                                <span className="browser-workspace__server-meta">
+                                  <span className="browser-workspace__server-address">
+                                    {address}
+                                  </span>
+                                  {name === kind ? null : <span>{` · ${kind}`}</span>}
+                                </span>
+                              </span>
+                              {/* Every listed server answered the host's probe, so the
+                                  dot marks it running rather than telling rows apart. */}
+                              <OctantStatusDot tone="success" />
+                            </span>
+                          </OctantButton>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+              <p className="browser-workspace__local-note">
+                {startNote(props.startFresh === true && threadHasSharedPage)}
+              </p>
+            </div>
           ) : (
             <div className="browser-workspace__empty">
-              <ShieldCheck aria-hidden="true" size={20} />
+              <span className="browser-workspace__empty-icon" aria-hidden="true">
+                <ShieldCheck aria-hidden="true" size={20} />
+              </span>
               <h2>Open a private Browser session</h2>
               <p>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
               {/* The one action of a state in a pane is quiet: the accent
@@ -2532,6 +2574,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               >
                 {starting ? "Starting…" : "Start browser"}
               </OctantButton>
+              <p className="browser-workspace__empty-hint">
+                Enter an address above, or start a local server to see it listed here.
+              </p>
             </div>
           )}
         </div>
@@ -2757,6 +2802,19 @@ function serverAddressLabel(value: string): string {
   const url = new URL(value);
   const path = url.pathname === "/" ? "" : url.pathname;
   return `${url.host}${path}`;
+}
+
+function formatRecentPageAge(openedAt: string): string | undefined {
+  const timestamp = Date.parse(openedAt);
+  if (!Number.isFinite(timestamp)) return undefined;
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1_000));
+  if (elapsedSeconds < 60) return "Just now";
+  const minutes = Math.floor(elapsedSeconds / 60);
+  if (minutes < 60) return `${String(minutes)}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${String(hours)}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${String(days)}d ago`;
 }
 
 /** The Project or Personal profile a context lives in, if it is in one. */

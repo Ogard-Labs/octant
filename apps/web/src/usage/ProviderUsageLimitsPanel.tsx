@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowDownRight, ArrowUpRight, RefreshCw } from "../ui/icons";
 import type {
   ProviderLimitsCaptureStatus,
@@ -27,7 +27,7 @@ import { formatDateTime, type TimestampFormatPreference } from "../theme/timesta
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
-import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { ProviderGlyph, providerGlyphColor } from "../providers/ProviderGlyph";
 import { driverLabel } from "../providers/providerSettingsPresentation";
 import {
   poolProviderLimits,
@@ -425,7 +425,13 @@ export function ProviderUsageLimitsPanel(props: {
                 ? captureNotices[instanceId]
                 : undefined;
             return (
-              <li className="surface-row provider-limits__row" key={account.key}>
+              <li
+                className="surface-row provider-limits__row"
+                key={account.key}
+                style={
+                  { "--usage-limit-color": providerGlyphColor(account.driverKind) } as CSSProperties
+                }
+              >
                 <div className="surface-row__copy">
                   <span className="provider-limits__identity">
                     <ProviderGlyph
@@ -455,6 +461,7 @@ export function ProviderUsageLimitsPanel(props: {
                       </p>
                     ) : (
                       <EntryDetails
+                        compact={props.compact === true}
                         entry={entry}
                         now={now}
                         refreshFailed={staleOf(account)}
@@ -609,7 +616,12 @@ function PooledProviderRow(props: {
   const first = props.provider.accounts[0];
   const runtime = driverLabel(props.provider.driverKind);
   return (
-    <li className="surface-row provider-limits__row provider-limits__row--pooled">
+    <li
+      className="surface-row provider-limits__row provider-limits__row--pooled"
+      style={
+        { "--usage-limit-color": providerGlyphColor(props.provider.driverKind) } as CSSProperties
+      }
+    >
       <div className="surface-row__copy">
         <span className="provider-limits__identity">
           {first === undefined ? null : (
@@ -627,13 +639,19 @@ function PooledProviderRow(props: {
       <div className="surface-row__control">
         <div className="provider-limits__details">
           {props.provider.windows.map((window) => (
-            <PooledWindowBar key={window.window} now={props.now} window={window} />
+            <PooledWindowBar
+              compact={props.compact}
+              key={window.window}
+              now={props.now}
+              window={window}
+            />
           ))}
           <OctantCollapsible className="provider-limits__accounts" summary="Each account">
             {props.provider.accounts.map((account) => (
               <div className="provider-limits__account" key={account.key}>
                 <p className="oct-row-label">{account.displayName}</p>
                 <EntryDetails
+                  compact
                   entry={account.entry}
                   now={props.now}
                   refreshFailed={
@@ -651,25 +669,65 @@ function PooledProviderRow(props: {
   );
 }
 
-function PooledWindowBar(props: { readonly window: PooledWindow; readonly now: number }) {
+function PooledWindowBar(props: {
+  readonly compact: boolean;
+  readonly window: PooledWindow;
+  readonly now: number;
+}) {
   const timestampFormat = useTimestampFormat();
   const label = windowLabel(props.window.window);
+  const measured = props.window.segments.flatMap((segment) =>
+    segment.kind === "reading" &&
+    !segment.awaitingUpdate &&
+    (segment.remainingPercent !== undefined || segment.exhausted)
+      ? [
+          {
+            segment,
+            percent: segment.exhausted ? 0 : shownPercent(segment.remainingPercent ?? 0),
+          },
+        ]
+      : [],
+  );
+  const lead = [...measured].sort((a, b) => a.percent - b.percent)[0];
+  const leadForecast =
+    lead === undefined
+      ? undefined
+      : limitForecast({ ...lead.segment, window: props.window.window }, props.now);
   return (
     <div className="provider-limits__window" data-pooled-window={props.window.window}>
-      <div className="provider-limits__window-heading">
-        <span>{label}</span>
-        {props.window.soonestResetAt === undefined ? null : (
-          <time
-            dateTime={props.window.soonestResetAt}
-            title={formatTime(props.window.soonestResetAt, timestampFormat)}
-          >
-            Soonest reset {formatTime(props.window.soonestResetAt, timestampFormat)} ·{" "}
-            {resetCountdown(props.window.soonestResetAt, props.now)}
-          </time>
+      <div className="provider-limits__window-summary">
+        <div className="provider-limits__window-heading">
+          <span>{label}</span>
+          {props.window.soonestResetAt === undefined ? null : (
+            <time
+              dateTime={props.window.soonestResetAt}
+              title={formatTime(props.window.soonestResetAt, timestampFormat)}
+            >
+              Soonest reset {formatTime(props.window.soonestResetAt, timestampFormat)} ·{" "}
+              {resetCountdown(props.window.soonestResetAt, props.now)}
+            </time>
+          )}
+        </div>
+        {props.compact || lead === undefined ? null : (
+          <div className="provider-limits__window-figure-row">
+            <p className="provider-limits__window-figure">
+              {lead.segment.exhausted ? "Limit reached" : `${lead.percent}%`}
+              {lead.segment.exhausted ? null : <small> min left</small>}
+            </p>
+            {leadForecast?.trend === undefined || leadForecast.trend === "even" ? null : (
+              <span className="provider-limits__trend" data-trend={leadForecast.trend}>
+                {leadForecast.trend === "faster" ? (
+                  <ArrowDownRight aria-hidden="true" size={14} />
+                ) : (
+                  <ArrowUpRight aria-hidden="true" size={14} />
+                )}
+              </span>
+            )}
+          </div>
         )}
       </div>
       <div className="provider-limits__segments">
-        {props.window.segments.map((segment) =>
+        {props.window.segments.map((segment, index) =>
           // A spent account is a meter in its exhausted state, holding what
           // share its window still reports (empty when none), never the dashed
           // outline of an account with no reading: the two must never look
@@ -677,7 +735,11 @@ function PooledWindowBar(props: { readonly window: PooledWindow; readonly now: n
           // screen reader can reach the meter on its own.
           segment.kind === "reading" &&
           (segment.remainingPercent !== undefined || segment.exhausted) ? (
-            <span className="provider-limits__track" key={segment.accountKey}>
+            <span
+              className="provider-limits__track"
+              data-account-series={index % 4}
+              key={segment.accountKey}
+            >
               <meter
                 aria-label={`${segment.account}, ${label} remaining${segment.exhausted ? ", limit reached" : ""}${segment.disconnected ? ", stale" : ""}`}
                 data-state={segment.exhausted ? "exhausted" : "reading"}
@@ -689,6 +751,19 @@ function PooledWindowBar(props: { readonly window: PooledWindow; readonly now: n
                 account={segment.account}
                 forecast={limitForecast({ ...segment, window: props.window.window }, props.now)}
               />
+              {props.compact ? null : (
+                <span aria-hidden="true" className="provider-limits__segment-overlay">
+                  <span className="provider-limits__segment-name">{segment.account}</span>
+                  <span className="provider-limits__segment-pct">
+                    {segment.exhausted ? "0%" : `${shownPercent(segment.remainingPercent ?? 0)}%`}
+                  </span>
+                  {segment.resetsAt === undefined ? null : (
+                    <span className="provider-limits__bar-chip">
+                      {shortResetCountdown(segment.resetsAt, props.now)}
+                    </span>
+                  )}
+                </span>
+              )}
             </span>
           ) : (
             <span
@@ -835,11 +910,13 @@ function windowLabel(window: string): string {
 }
 
 function EntryDetails({
+  compact = false,
   entry,
   runtime,
   now,
   refreshFailed,
 }: {
+  readonly compact?: boolean;
   readonly entry: ProviderUsageLimitsEntry;
   readonly runtime: string;
   readonly now: number;
@@ -867,6 +944,7 @@ function EntryDetails({
         <p>Unavailable</p>
       ) : (
         <LimitBuckets
+          compact={compact}
           limits={limits}
           now={now}
           stale={entry.status === "failed" || refreshFailed}
@@ -880,10 +958,12 @@ function EntryDetails({
 }
 
 function LimitBuckets({
+  compact,
   limits,
   now,
   stale,
 }: {
+  readonly compact: boolean;
   readonly limits: ProviderServiceLimits;
   readonly now: number;
   readonly stale: boolean;
@@ -908,6 +988,7 @@ function LimitBuckets({
       {buckets.map(([label, bucket]) => (
         <LimitBucket
           bucket={bucket}
+          compact={compact}
           key={label}
           label={label}
           now={now}
@@ -919,6 +1000,7 @@ function LimitBuckets({
         const share = rateWindowShare(window);
         return (
           <QuotaWindow
+            compact={compact}
             key={window.window}
             label={windowLabel(window.window)}
             now={now}
@@ -948,6 +1030,7 @@ function LimitBuckets({
 
 function LimitBucket(props: {
   readonly bucket: ServiceLimitBucket;
+  readonly compact: boolean;
   readonly label: string;
   readonly now: number;
   readonly observedAt: string;
@@ -956,6 +1039,7 @@ function LimitBucket(props: {
   if (props.bucket.status === "unavailable") return null;
   return (
     <QuotaWindow
+      compact={props.compact}
       label={capitalize(props.label)}
       now={props.now}
       pace={{
@@ -972,6 +1056,7 @@ function LimitBucket(props: {
 }
 
 function QuotaWindow(props: {
+  readonly compact: boolean;
   readonly label: string;
   readonly now: number;
   readonly pace: Pick<LimitWindowReading, "window" | "observedAt" | "exhausted" | "stale">;
@@ -992,43 +1077,106 @@ function QuotaWindow(props: {
     },
     props.now,
   );
-  return (
-    <div className="provider-limits__window">
-      <div className="provider-limits__window-heading">
-        <span>{props.label}</span>
-        {expired || props.status === undefined ? null : <span>{props.status}</span>}
+  const readingLabel = expired
+    ? "Awaiting updated limits"
+    : remaining === undefined
+      ? props.status === "Exhausted"
+        ? "Limit reached"
+        : "Remaining capacity not reported"
+      : `${shownPercent(remaining)}% left`;
+  if (props.compact) {
+    return (
+      <div className="provider-limits__window">
+        <div className="provider-limits__window-heading">
+          <span>{props.label}</span>
+          {expired || props.status === undefined ? null : <span>{props.status}</span>}
+        </div>
+        {remaining === undefined ? null : (
+          <span className="provider-limits__track">
+            <meter
+              aria-label={`${props.label} remaining`}
+              min={0}
+              max={100}
+              value={shownPercent(remaining)}
+            />
+            <PaceMarker forecast={forecast} />
+          </span>
+        )}
+        <div className="provider-limits__window-reading">
+          <span>{readingLabel}</span>
+          {props.resetsAt === undefined || expired ? null : (
+            <time dateTime={props.resetsAt} title={formatTime(props.resetsAt, timestampFormat)}>
+              {formatTime(props.resetsAt, timestampFormat)} ·{" "}
+              {resetCountdown(props.resetsAt, props.now)}
+            </time>
+          )}
+        </div>
+        <ForecastLine forecast={forecast} />
+        {props.overage === undefined || expired ? null : <p>{props.overage}</p>}
+        {props.detail === undefined || expired ? null : <p>{props.detail}</p>}
       </div>
-      {remaining === undefined ? null : (
-        <span className="provider-limits__track">
-          <meter
-            aria-label={`${props.label} remaining`}
-            min={0}
-            max={100}
-            value={shownPercent(remaining)}
-          />
-          <PaceMarker forecast={forecast} />
-        </span>
-      )}
-      <div className="provider-limits__window-reading">
-        <span>
-          {expired
-            ? "Awaiting updated limits"
-            : remaining === undefined
-              ? props.status === "Exhausted"
-                ? "Limit reached"
-                : "Remaining capacity not reported"
-              : `${shownPercent(remaining)}% left`}
-        </span>
-        {props.resetsAt === undefined || expired ? null : (
-          <time dateTime={props.resetsAt} title={formatTime(props.resetsAt, timestampFormat)}>
-            {formatTime(props.resetsAt, timestampFormat)} ·{" "}
-            {resetCountdown(props.resetsAt, props.now)}
-          </time>
+    );
+  }
+  return (
+    <div className="provider-limits__window provider-limits__window--card">
+      <div className="provider-limits__window-summary">
+        <div className="provider-limits__window-heading">
+          <span>{props.label}</span>
+          {expired || props.status === undefined ? null : (
+            <span className="provider-limits__window-status">{props.status}</span>
+          )}
+        </div>
+        <div className="provider-limits__window-reading">
+          <span className="provider-limits__window-value">{readingLabel}</span>
+          {forecast.trend === undefined || forecast.trend === "even" ? null : (
+            <span className="provider-limits__trend" data-trend={forecast.trend}>
+              {forecast.trend === "faster" ? (
+                <ArrowDownRight aria-hidden="true" size={14} />
+              ) : (
+                <ArrowUpRight aria-hidden="true" size={14} />
+              )}
+            </span>
+          )}
+        </div>
+        <ForecastLine forecast={forecast} />
+        {props.overage === undefined || expired ? null : <p>{props.overage}</p>}
+        {props.detail === undefined || expired ? null : <p>{props.detail}</p>}
+      </div>
+      <div className="provider-limits__window-visual">
+        {remaining === undefined ? (
+          <span aria-hidden="true" className="provider-limits__track provider-limits__track--empty">
+            {props.resetsAt === undefined || expired ? null : (
+              <time
+                className="provider-limits__bar-chip"
+                dateTime={props.resetsAt}
+                title={formatTime(props.resetsAt, timestampFormat)}
+              >
+                {resetCountdown(props.resetsAt, props.now)}
+              </time>
+            )}
+          </span>
+        ) : (
+          <span className="provider-limits__track">
+            <meter
+              aria-label={`${props.label} remaining`}
+              data-state={props.pace.exhausted ? "exhausted" : "reading"}
+              min={0}
+              max={100}
+              value={shownPercent(remaining)}
+            />
+            <PaceMarker forecast={forecast} />
+            {props.resetsAt === undefined || expired ? null : (
+              <time
+                className="provider-limits__bar-chip"
+                dateTime={props.resetsAt}
+                title={formatTime(props.resetsAt, timestampFormat)}
+              >
+                {resetCountdown(props.resetsAt, props.now)}
+              </time>
+            )}
+          </span>
         )}
       </div>
-      <ForecastLine forecast={forecast} />
-      {props.overage === undefined || expired ? null : <p>{props.overage}</p>}
-      {props.detail === undefined || expired ? null : <p>{props.detail}</p>}
     </div>
   );
 }
@@ -1164,6 +1312,17 @@ function overageCopy(
   if (overage.status === "exhausted") return "Overage exhausted";
   if (overage.status === "warning") return "Overage warning";
   return "Overage available";
+}
+
+function shortResetCountdown(resetsAt: string, now: number): string {
+  const minutes = Math.max(0, Math.ceil((Date.parse(resetsAt) - now) / 60_000));
+  if (minutes <= 0) return "resets now";
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const remainder = minutes % 60;
+  if (days > 0) return `${days}d${hours > 0 ? ` ${hours}h` : ""}`;
+  if (hours > 0) return `${hours}h${remainder > 0 ? ` ${remainder}m` : ""}`;
+  return `${minutes}m`;
 }
 
 function resetCountdown(resetsAt: string, now: number): string {

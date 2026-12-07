@@ -4426,7 +4426,7 @@ describe("App", () => {
     expect(within(otherOverview).queryByText("Keep this Project's memory visible.")).toBeNull();
   });
 
-  it("opens Navigator from the profile control without changing the active Project or thread", async () => {
+  it("opens Navigator in the main workspace without changing the active Project or thread, and reuses it on reopen", async () => {
     const user = userEvent.setup();
     const opened = { count: 0 };
     render(
@@ -4437,96 +4437,69 @@ describe("App", () => {
         navigatorAssistantClient={navigatorAssistantClient(opened)}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client({
-          ...codeShellBootstrap(),
-          settings: { ...settingsPastFirstRun(), lastContextSurface: "navigator" },
-        })}
+        shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
+      />,
+    );
+
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    expect(pane).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+
+    const navigator = await screen.findByRole("region", { name: "Navigator" });
+    expect(navigator).toBeVisible();
+    expect(navigator.closest(".navigator-workspace-layer")).not.toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
+    // Opening Navigator in the main workspace asks the host for its conversation once.
+    await waitFor(() => expect(opened.count).toBe(1));
+
+    await user.click(within(navigator).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Navigator" })).toBeNull();
+    // Closing Navigator restores the exact active thread underneath.
+    expect(screen.getByRole("region", { name: "Workspace pane: Controller foundation" })).toBe(
+      pane,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+    expect(await screen.findByRole("region", { name: "Navigator" })).toBe(navigator);
+    // It only hid, so its conversation was not opened a second time.
+    expect(opened.count).toBe(1);
+  });
+
+  it("lets Navigator be added as a thread dock tab bound to that thread's context", async () => {
+    const user = userEvent.setup();
+    const opened = { count: 0 };
+    render(
+      <App
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        navigatorAssistantClient={navigatorAssistantClient(opened)}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
       />,
     );
 
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
-    expect(screen.queryByRole("dialog", { name: "Navigator" })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+    await showRightUtilityDock(user);
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    const addTool = await openAddToolMenu(user, dock);
+    await user.click(within(addTool).getByRole("menuitem", { name: "Navigator" }));
 
-    const navigator = await screen.findByRole("dialog", { name: "Navigator" });
+    expect(await within(dock).findByRole("tab", { name: "Navigator" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const navigator = await within(dock).findByRole("region", { name: "Navigator" });
     expect(navigator).toBeVisible();
-    // Opening the popover is what asks the host for its conversation.
     await waitFor(() => expect(opened.count).toBe(1));
-    // The dialog is modal, so the pane behind it leaves the accessibility
-    // tree while it is open; it is still the pane that was showing.
-    expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Settings" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Navigator" })).not.toBeInTheDocument();
-
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull());
-
-    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
-    expect(await screen.findByRole("dialog", { name: "Navigator" })).toBeVisible();
-    expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
-  });
-
-  it("opens Navigator in its own panel beside the work in a wide window, and keeps its place when closed", async () => {
-    const user = userEvent.setup();
-    const opened = { count: 0 };
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn((query: string) => ({
-      matches: query === "(min-width: 1280px)",
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-    try {
-      render(
-        <App
-          codeClient={codes()}
-          isNarrow={false}
-          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          navigatorAssistantClient={navigatorAssistantClient(opened)}
-          projectClient={projects()}
-          projectWindowCapability={projectWindowCapability}
-          shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
-        />,
-      );
-
-      const pane = await screen.findByRole("region", {
-        name: "Workspace pane: Controller foundation",
-      });
-      await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
-
-      const navigator = await screen.findByRole("region", { name: "Navigator" });
-      expect(navigator).toBeVisible();
-      expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull();
-      // Beside the work, not over it: the pane stays reachable, and the
-      // sidebar keeps its place.
-      expect(screen.getByRole("region", { name: "Workspace pane: Controller foundation" })).toBe(
-        pane,
-      );
-      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
-      expect(document.querySelector(".shell-frame")).toHaveClass("shell--navigator-open");
-      await waitFor(() => expect(opened.count).toBe(1));
-
-      await user.click(within(navigator).getByRole("button", { name: "Close" }));
-      expect(screen.queryByRole("region", { name: "Navigator" })).toBeNull();
-      expect(document.querySelector(".shell-frame")).not.toHaveClass("shell--navigator-open");
-
-      await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
-      expect(await screen.findByRole("region", { name: "Navigator" })).toBe(navigator);
-      // It only hid, so its conversation was not opened a second time.
-      expect(opened.count).toBe(1);
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
   });
 
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
@@ -4950,10 +4923,10 @@ describe("App", () => {
     expect(within(dock).queryByRole("tab", { name: "Navigator" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("tab", { name: "Thread tools" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("button", { name: "Project memory" })).not.toBeInTheDocument();
-    expect(within(dock).queryByRole("button", { name: "Navigator" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("button", { name: "Thread tools" })).not.toBeInTheDocument();
     const addTool = await openAddToolMenu(user, dock);
     expect(within(addTool).getByRole("menuitem", { name: /^Files/ })).toBeVisible();
+    expect(within(addTool).getByRole("menuitem", { name: "Navigator" })).toBeVisible();
     expect(within(addTool).queryByRole("menuitem", { name: /^Plan/ })).not.toBeInTheDocument();
     expect(within(addTool).queryByRole("menuitem", { name: /^Delivery/ })).not.toBeInTheDocument();
     expect(within(addTool).getByRole("menuitem", { name: /^Agents/ })).toBeVisible();

@@ -1238,7 +1238,13 @@ describe("BrowserWorkspace", () => {
   it("offers the pages opened before on its start page and opens the one the person picks", async () => {
     globalThis.localStorage.setItem(
       "octant.browser.recent-pages.v1",
-      JSON.stringify([{ url: "https://example.com/docs", openedAt: "2026-10-22T08:00:00.000Z" }]),
+      JSON.stringify([
+        {
+          url: "https://example.com/docs",
+          title: "Example Docs",
+          openedAt: "2026-10-22T08:00:00.000Z",
+        },
+      ]),
     );
     const browser = client();
     render(
@@ -1254,6 +1260,7 @@ describe("BrowserWorkspace", () => {
       />,
     );
     const recent = screen.getByRole("region", { name: "Recent pages" });
+    expect(within(recent).getByText("Example Docs")).toBeVisible();
     fireEvent.click(within(recent).getByRole("button", { name: "Open example.com/docs" }));
     await waitFor(() => expect(browser.create).toHaveBeenCalledOnce());
     await waitFor(() =>

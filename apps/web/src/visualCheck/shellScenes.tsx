@@ -1,4 +1,3 @@
-import { decodeMentionableThreadId } from "@octant/contracts";
 import type { SidebarCollapsedPresentation } from "@octant/contracts/shell";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
@@ -183,7 +182,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     reader: true,
   },
   {
-    // At 1600 wide the stage holds the thread and Environment beside Navigator.
+    // Navigator opened as a primary workspace thread, with Home leading the rail
+    // and Navigator anchored in the lower rail above the usage rings.
     id: "shell-navigator",
     iconRail: "always",
     sidebarHidden: false,
@@ -463,9 +463,9 @@ function ShellWindowScene(props: {
   const environmentOpen = split.environmentTabId !== undefined;
   const toolsShown = split.toolTabIds.length > 0;
   const tabs = describeUtilityTabs(dock.tabs);
-  // A reader page is about many threads, so it hides one thread's tools, as
-  // the side panel's toggle in the thread's header does.
-  const dockOnScreen = !reader && props.window.panelHidden !== true;
+  // A reader page or Navigator's workspace view replaces the active thread, so
+  // it hides that thread's dock tools.
+  const dockOnScreen = !reader && !navigator && props.window.panelHidden !== true;
   // The panel takes its column when a tool is open or its toggle asked for it
   // beside the card alone, as `dockColumnOpen` decides in the app. On tools
   // alone, the asked panel was drawn as a strip that held only its +.
@@ -535,25 +535,6 @@ function ShellWindowScene(props: {
           }
           contextSidebarWidth={dockWidth}
           material={material}
-          {...(navigator
-            ? {
-                navigatorPanelOpen: true,
-                navigatorPanel: (
-                  <NavigatorSidePanel
-                    controller={SHELL_NAVIGATOR}
-                    conversation={SHELL_NAVIGATOR_CONVERSATION}
-                    onChooseModel={noop}
-                    onClose={noop}
-                    onOpenSettings={noop}
-                    open
-                    pageThread={{
-                      threadId: decodeMentionableThreadId(SHELL_THREAD_ID),
-                      title: SHELL_THREAD.title,
-                    }}
-                  />
-                ),
-              }
-            : {})}
           onCommitSidebarWidth={noop}
           onPreviewSidebarWidth={noop}
           onSidebarCollapsedChange={noop}
@@ -634,6 +615,17 @@ function ShellWindowScene(props: {
           workspace={
             <>
               <div className="primary-workspace-layer">
+                {navigator ? (
+                  <NavigatorSidePanel
+                    controller={SHELL_NAVIGATOR}
+                    conversation={SHELL_NAVIGATOR_CONVERSATION}
+                    onChooseModel={noop}
+                    onClose={noop}
+                    onOpenSettings={noop}
+                    open
+                    presentation="workspace"
+                  />
+                ) : null}
                 {reader ? (
                   <div className="inbox-layer">
                     <InboxView
@@ -645,8 +637,8 @@ function ShellWindowScene(props: {
                     />
                   </div>
                 ) : null}
-                {/* The thread stays mounted behind a reader page, as the app keeps it. */}
-                <main className="workspace" hidden={reader}>
+                {/* The thread stays mounted behind a reader page or Navigator, as the app keeps it. */}
+                <main className="workspace" hidden={reader || navigator}>
                   <SplitWorkspace
                     activePaneId={SHELL_WORKSPACE.activePaneIds.code}
                     contextLabel={CODE_PROJECT.name}

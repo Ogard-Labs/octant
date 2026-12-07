@@ -25,7 +25,7 @@ describe("SidebarRail", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("octant");
   });
 
-  it("leads the places with Navigator, opens and closes its panel, and says what it is doing", async () => {
+  it("anchors Navigator in the lower rail above the account control and reports its activity", async () => {
     const onToggle = vi.fn();
     const quietActivity = { asks: 0, replying: false, failed: false, unread: false };
     const rail = (activity = quietActivity, open = false) => (
@@ -44,22 +44,21 @@ describe("SidebarRail", () => {
     );
     const { rerender } = render(rail());
 
+    const home = screen.getByRole("button", { name: "Home" });
     const quiet = screen.getByRole("button", { name: "Navigator" });
-    // Navigator stands before Home, the first of the places.
-    expect(
-      quiet.compareDocumentPosition(screen.getByRole("button", { name: "Home" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(quiet).toHaveAttribute("aria-expanded", "false");
+    const settings = screen.getByRole("button", { name: "Settings" });
+    // Home leads the rail; Navigator sits in the lower foot above Settings/account.
+    expect(home.compareDocumentPosition(quiet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(quiet.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(quiet.closest(".sidebar-rail__foot")).not.toBeNull();
+    expect(quiet).not.toHaveAttribute("aria-current");
     await userEvent.click(quiet);
     expect(onToggle).toHaveBeenCalledTimes(1);
 
     rerender(rail({ ...quietActivity, asks: 2, replying: true }, true));
     const asking = screen.getByRole("button", { name: "Navigator, 2 waiting for you" });
     expect(asking).toHaveTextContent("2");
-    expect(asking).toHaveAttribute("aria-expanded", "true");
-    // Navigator's panel is not a place, so the rail's current place stays put.
-    expect(asking).not.toHaveAttribute("aria-current");
+    expect(asking).toHaveAttribute("aria-current", "page");
 
     rerender(rail({ ...quietActivity, replying: true }));
     expect(screen.getByRole("button", { name: "Navigator, replying" })).toBeInTheDocument();
@@ -67,7 +66,7 @@ describe("SidebarRail", () => {
     expect(screen.getByRole("button", { name: "Navigator, new reply" })).toBeInTheDocument();
   });
 
-  it("leads the rail with Navigator alone and keeps one rail in both sidebar states", () => {
+  it("leads the rail with Home and keeps one rail in both sidebar states", () => {
     const place = (name: string) => ({
       id: name.toLowerCase(),
       name,
@@ -98,33 +97,28 @@ describe("SidebarRail", () => {
         tiles={[{ id: "inbox", count: 3, onSelect: vi.fn() }]}
       />
     );
-    /** What stands in the rail from the top, with a rule written as a dash. */
+    /** What stands in the scrollable rail from the top, with a rule written as a dash. */
     const column = () =>
       [
         ...document.querySelectorAll(".sidebar-rail__scroll :is(button, .sidebar-rail__divider)"),
       ].map((item) =>
         item.tagName === "BUTTON" ? (item.getAttribute("aria-label") ?? item.textContent) : "-",
       );
-    const shared = [
-      "Navigator",
-      "-",
-      "Home",
-      "Inbox, 3",
-      "To-dos",
-      "Board",
-      "-",
-      "Projects",
-      "More",
-      "-",
-      "Harbor",
-    ];
+    const foot = () =>
+      [...document.querySelectorAll(".sidebar-rail__foot :is(button, .sidebar-rail__divider)")].map(
+        (item) =>
+          item.tagName === "BUTTON" ? (item.getAttribute("aria-label") ?? item.textContent) : "-",
+      );
+    const shared = ["Home", "Inbox, 3", "To-dos", "Board", "-", "Projects", "More", "-", "Harbor"];
 
     const { rerender } = render(rail("beside"));
     // New thread and Search are the list's, or the window's while it is hidden.
     expect(column()).toEqual(shared);
+    expect(foot()).toEqual(["Navigator", "-", "Settings"]);
     rerender(rail("collapsed"));
     // Hiding the sidebar moves nothing: the mode switch and the other Projects follow.
     expect(column()).toEqual([...shared, "Work", "Code", "Alpha", "Beta"]);
+    expect(foot()).toEqual(["Navigator", "-", "Settings"]);
   });
 
   it("draws no rule where nothing stands on one side of it", () => {

@@ -48,6 +48,7 @@ export function UsageTokenBar(props: { readonly totals: LocalUsageHistoryTokenTo
   const total = drawn.reduce((sum, part) => sum + part.value, 0);
   return (
     <div className="provider-history__tokens">
+      <p className="provider-history__tokens-label">Tokens by type</p>
       {total === 0 ? null : (
         <div
           className="provider-history__token-bar"

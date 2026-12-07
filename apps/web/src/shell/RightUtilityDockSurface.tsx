@@ -83,6 +83,7 @@ export interface RightUtilityDockSurfaceProps {
   readonly overview?: ReactNode;
   readonly plan?: ReactNode;
   readonly resolution: RightUtilityDockResolution;
+  readonly navigator?: ReactNode;
   readonly sideChat?: ReactNode;
   readonly renderTab?: (tab: RightUtilityDockTabDescriptor) => ReactNode;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
@@ -224,6 +225,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     artifacts: props.artifacts,
     tasks: props.tasks,
     plan: props.plan,
+    navigator: props.navigator,
     "side-chat": props.sideChat,
     terminal: props.terminal,
     tests: props.tests,

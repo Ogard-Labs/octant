@@ -33,8 +33,9 @@ export interface SidebarRailProps {
   readonly modes: ReadonlyArray<OctantMode>;
   readonly onSelectMode: (mode: VisibleMode) => void;
   /**
-   * Navigator, the first bot, which leads the rail. Its icon opens and closes
-   * Navigator's own panel, and its face says what Navigator is doing.
+   * Navigator, the lead bot, anchored in the lower rail directly above the
+   * usage rings and account control. Its icon opens and closes Navigator's
+   * workspace conversation, and its badge says what Navigator is doing.
    */
   readonly navigator?: {
     readonly onToggle: () => void;
@@ -154,10 +155,12 @@ function railProjectTiles(
 }
 
 /**
- * The window's places, as one column of icons at its left edge: Navigator
- * alone, then Home and the places, then Projects and More. It is one rail in
- * both sidebar states. With a rail of its own for each, every icon stood at two
- * heights, and the eye had to find it again each time the sidebar was hidden.
+ * The window's places, as one column of icons at its left edge: Home and the
+ * places at the top, then Projects and More, and in the foot Navigator (and
+ * future pinned bots) above the usage rings and account control. It is one
+ * rail in both sidebar states. With a rail of its own for each, every icon
+ * stood at two heights, and the eye had to find it again each time the sidebar
+ * was hidden.
  *
  * What a hidden sidebar takes with it comes after More: the mode switch and the
  * first Projects. Search and New thread are the list's, and the window draws
@@ -184,22 +187,6 @@ export function SidebarRail(props: SidebarRailProps) {
         className="sidebar-rail__column"
       >
         <div className="sidebar-rail__scroll">
-          {/* Alone above the rule: Navigator is someone, not a place. */}
-          {props.navigator === undefined ? null : (
-            <>
-              <RailButton
-                badge={props.navigator.activity.asks}
-                expanded={props.navigator.open}
-                icon={Compass}
-                item="navigator"
-                label={botAccessibleName("Navigator", props.navigator.activity)}
-                onSelect={props.navigator.onToggle}
-              >
-                <BotStatusMark activity={props.navigator.activity} />
-              </RailButton>
-              <RailDivider />
-            </>
-          )}
           {props.home === undefined ? null : (
             <RailButton
               active={props.home.active}
@@ -289,6 +276,23 @@ export function SidebarRail(props: SidebarRailProps) {
           ))}
         </div>
         <div className="sidebar-rail__foot">
+          {/* Anchored bots zone above the usage rings and account control, so
+              Home leads the top of the rail while Navigator stays one click away. */}
+          {props.navigator === undefined ? null : (
+            <>
+              <RailButton
+                active={props.navigator.open}
+                badge={props.navigator.activity.asks}
+                icon={Compass}
+                item="navigator"
+                label={botAccessibleName("Navigator", props.navigator.activity)}
+                onSelect={props.navigator.onToggle}
+              >
+                <BotStatusMark activity={props.navigator.activity} />
+              </RailButton>
+              <RailDivider />
+            </>
+          )}
           {props.usage}
           {props.account ?? (
             <RailButton icon={Settings} label="Settings" onSelect={props.onOpenSettings} />

@@ -176,7 +176,6 @@ import { decodeContextSubjectRef, type ContextHealth } from "@octant/contracts/c
 import {
   decodeBrowserContextId,
   decodeBrowserThreadId,
-  decodeMentionableThreadId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
   decodeWorkThreadId,
@@ -401,7 +400,6 @@ import {
   useHostWindowActive,
   useHostReportedSidebarVibrancy,
   useNarrowViewport,
-  useNavigatorPanelViewport,
   useSidebarDrawerViewport,
   useBackgroundImageLibrary,
   usePrefersReducedMotion,
@@ -628,8 +626,8 @@ import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { useNavigatorAsks, type NavigatorShown } from "./navigator/useNavigatorAsks";
 import type { NavigatorActiveWorkProps } from "./navigator/NavigatorActiveWork";
-import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import { NavigatorSidePanel } from "./navigator/NavigatorSidePanel";
+import type { NavigatorDockContext } from "./shell/dockModuleContext";
 import { useNavigatorActivity } from "./navigator/useNavigatorActivity";
 import {
   navigatorConfigurationKey,
@@ -1725,10 +1723,6 @@ function LaunchedShell(
   const [previewBottomPanelHeight, setPreviewBottomPanelHeight] = useState<number>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const navigatorOpener = useRef<HTMLElement | null>(null);
-  // Navigator opens in its own panel at the window's right edge where the
-  // window holds it beside a thread, and as the popover where it does not.
-  const navigatorPanelFits = useNavigatorPanelViewport();
-  const navigatorInPanel = navigatorPanelFits && !isNarrow;
   const navigatorActivity = useNavigatorActivity(navigatorOpen);
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
@@ -2423,6 +2417,12 @@ function LaunchedShell(
     enabled: controller.status === "ready",
     configuration: navigatorConfigurationKey(controller.settings?.navigatorAssistant),
   });
+  // A window with no Navigator client has nothing to open; every other state,
+  // the one with no model chosen included, is somewhere the person can act.
+  const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  // By default Navigator opens as a full-width primary thread in the main
+  // workspace; it can also be added as a tab inside any thread's side dock.
+  const navigatorWorkspaceOpen = navigatorAvailable && navigatorOpen;
   // The one Zen plugin switch. Every Zen entry point below reads `zen.enabled`
   // (derived from `zenSwitchedOn`) rather than the plugin map again.
   const zen = useZenController({
@@ -3532,7 +3532,8 @@ function LaunchedShell(
     // were left out of this list, so the thread underneath
     // stayed in the tab order and the page had two h1s.
     artifactLibraryOpen ||
-    imageLibraryOpen;
+    imageLibraryOpen ||
+    navigatorWorkspaceOpen;
   // The threads whose panes are on screen, for the sidebar's inline answers.
   // A page that covers the workspace keeps the panes behind it, so their
   // threads stay open in the sidebar while none of their cards can be seen.
@@ -4266,6 +4267,7 @@ function LaunchedShell(
       hasChildRuns: dockHasChildRuns,
       hasDelivery: dockHasDelivery,
       hasExistingThread: dockHasExistingThread,
+      hasNavigator: navigatorAvailable,
       hasPlanArtifact: dockHasPlanArtifact,
       hasWrittenDocument: dockHasWrittenDocument,
     }),
@@ -4280,6 +4282,7 @@ function LaunchedShell(
       dockHasWrittenDocument,
       dockServerCheckout,
       dockServerWork,
+      navigatorAvailable,
       writtenCanvasKind,
     ],
   );
@@ -5164,17 +5167,11 @@ function LaunchedShell(
       providerController.snapshot,
     ],
   );
-  // A window with no Navigator client has nothing to open; every other state,
-  // the one with no model chosen included, is somewhere the person can act.
-  const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
   // Navigator shows a thread or a Settings page by asking this window to; the
-  // window leaves Navigator and opens it the way a click would.
+  // window leaves Navigator's workspace view and opens it the way a click would.
   showForNavigator.current = (open) => {
-    // Beside the thread Navigator's panel stays open: what it shows opens next
-    // to it, the way Navigator is meant to be used. The popover covers the
-    // window, so it steps aside.
     if (zen.active) zen.exitZen();
-    else if (!navigatorInPanel) setNavigatorOpen(false);
+    else setNavigatorOpen(false);
     if (open.kind === "open-settings") void controller.openSettings(open.target);
     else showNavigatorThread(open.mode, open.threadId);
   };
@@ -6933,34 +6930,62 @@ function LaunchedShell(
     providerController.instances,
     workNavigation.navigation,
   ]);
-  // Navigator's composer offers the thread in front as what the person is
-  // looking at: the same thread reply detail acts on, so Settings, Usage, Zen
-  // and a page over the workspace offer none. Kept to the id and the title so
-  // a streamed event that leaves both alone does not re-render Navigator.
-  const navigatorPageThreadId = replyDetailThread?.threadId;
-  const navigatorPageSurface =
-    controller.workspace === undefined || activePaneId === undefined
-      ? undefined
-      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface;
-  const navigatorPageThreadTitle =
-    navigatorPageThreadId === undefined
-      ? undefined
-      : (navigationModel.liveThreadTitles.get(navigatorPageThreadId) ??
-        (navigatorPageSurface !== undefined &&
-        "threadId" in navigatorPageSurface &&
-        String(navigatorPageSurface.threadId) === navigatorPageThreadId
-          ? navigatorPageSurface.title
-          : undefined));
-  const navigatorPageThread = useMemo(
+  const chooseNavigatorModelRef = useRef((model: NavigatorAssistantModelRef) => {
+    void model;
+  });
+  chooseNavigatorModelRef.current = (defaultProvider) => {
+    void controller.updateSettings({
+      navigatorAssistant: {
+        ...controller.settings?.navigatorAssistant,
+        defaultProvider,
+      },
+    });
+  };
+  const chooseNavigatorModel = useCallback(
+    (defaultProvider: NavigatorAssistantModelRef) =>
+      chooseNavigatorModelRef.current(defaultProvider),
+    [],
+  );
+  const openNavigatorSettings = useCallback(
+    (target: Parameters<typeof controller.openSettings>[0]) => void controller.openSettings(target),
+    [controller],
+  );
+  const navigatorDock = useMemo<NavigatorDockContext | undefined>(
     () =>
-      navigatorPageThreadId === undefined || navigatorPageThreadTitle === undefined
+      !navigatorAvailable
         ? undefined
         : {
-            threadId: decodeMentionableThreadId(navigatorPageThreadId),
-            title: navigatorPageThreadTitle,
+            controller: navigatorAssistant,
+            ...(navigatorConversation === undefined ? {} : { conversation: navigatorConversation }),
+            onActivity: navigatorActivity.note,
+            onChooseModel: chooseNavigatorModel,
+            onOpenSettings: openNavigatorSettings,
           },
-    [navigatorPageThreadId, navigatorPageThreadTitle],
+    [
+      chooseNavigatorModel,
+      navigatorActivity.note,
+      navigatorAssistant,
+      navigatorAvailable,
+      navigatorConversation,
+      openNavigatorSettings,
+    ],
   );
+  // The thread's own title, handed to thread-scoped dock bots such as Navigator.
+  const dockThreadTitle =
+    dockThread === undefined
+      ? undefined
+      : (navigationModel.liveThreadTitles.get(dockThread.threadId) ??
+        (dockThread.mode === "code"
+          ? codeController.bootstrap?.threads.find(
+              (thread) => String(thread.id) === dockThread.threadId,
+            )?.title
+          : dockThread.mode === "work"
+            ? workNavigation.bootstrap?.threads.find(
+                (thread) => String(thread.id) === dockThread.threadId,
+              )?.title
+            : chatController.bootstrap?.threads.find(
+                (thread) => String(thread.id) === dockThread.threadId,
+              )?.title));
 
   const threadReferences = useThreadReferenceLists({
     chat: navigationModel.markedChatNavigation,
@@ -7662,7 +7687,8 @@ function LaunchedShell(
     automationCenterOpen ||
     agentsCenterOpen ||
     artifactLibraryOpen ||
-    imageLibraryOpen;
+    imageLibraryOpen ||
+    navigatorWorkspaceOpen;
   // Names the open reader, so a failed reader boundary clears when the sidebar
   // switches readers: that switch never renders with none open.
   const readerKey = [
@@ -8267,15 +8293,18 @@ function LaunchedShell(
 
   const activeSurface = searchOpen
     ? "Search threads"
-    : activeSurfaceTitle(
-        controller.workspace.layouts[activeMode],
-        controller.workspace.activePaneIds[activeMode],
-        navigationModel.liveThreadTitles,
-      );
+    : navigatorWorkspaceOpen
+      ? "Navigator"
+      : activeSurfaceTitle(
+          controller.workspace.layouts[activeMode],
+          controller.workspace.activePaneIds[activeMode],
+          navigationModel.liveThreadTitles,
+        );
   const visibleComputerUseSessions =
     controller.settingsOpen ||
     zen.active ||
     homeOpen ||
+    navigatorWorkspaceOpen ||
     railPlaceholder !== undefined ||
     codeBoardOpen ||
     codePullRequestsOpen ||
@@ -8678,6 +8707,7 @@ function LaunchedShell(
     setGithubIssuesOpen(false);
     setLinearIssuesOpen(false);
     setArchiveOpen(false);
+    setNavigatorOpen(false);
   }
 
   /** New coordinator: an ordinary Code draft whose thread becomes a coordinator. */
@@ -9177,20 +9207,13 @@ function LaunchedShell(
         ? active
         : (document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
           document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item"));
+    closeWorkspaceReaders();
     setNavigatorOpen(true);
   }
-  function chooseNavigatorModel(defaultProvider: NavigatorAssistantModelRef) {
-    void controller.updateSettings({
-      navigatorAssistant: {
-        ...controller.settings?.navigatorAssistant,
-        defaultProvider,
-      },
-    });
-  }
   function closeNavigator() {
-    // The popover hands focus back itself. The panel only hides, and focus in
-    // a hidden panel would fall to the page, so it is handed back first.
-    if (navigatorInPanel && document.activeElement?.closest(".navigator-side-panel") != null) {
+    // Navigator stays mounted while hidden, so hand focus back before hiding
+    // so keyboard focus never drops to document.body.
+    if (document.activeElement?.closest(".navigator-workspace-layer") != null) {
       const opener = navigatorOpener.current;
       (opener?.isConnected === true
         ? opener
@@ -10966,30 +10989,6 @@ function LaunchedShell(
                 onSidebarCollapsedChange: (collapsed: boolean) =>
                   setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
               })}
-          {...(navigatorInPanel && navigatorAvailable
-            ? {
-                navigatorPanelOpen: navigatorOpen,
-                navigatorPanel: (
-                  <NavigatorSidePanel
-                    controller={navigatorAssistant}
-                    {...(navigatorConversation === undefined
-                      ? {}
-                      : { conversation: navigatorConversation })}
-                    onActivity={navigatorActivity.note}
-                    onChooseModel={chooseNavigatorModel}
-                    onClose={closeNavigator}
-                    onOpenSettings={(target) => void controller.openSettings(target)}
-                    open={navigatorOpen}
-                    {...(navigatorPageThread === undefined
-                      ? {}
-                      : { pageThread: navigatorPageThread })}
-                  >
-                    {/* Beside the thread a row opens next to Navigator, which stays. */}
-                    {navigatorActiveWork(() => {})}
-                  </NavigatorSidePanel>
-                ),
-              }
-            : {})}
           sidebarCollapsed={presentedSidebarCollapsed}
           sidebarRail={sidebarRail}
           sidebarRailBeside={sidebarRailBeside}
@@ -11090,7 +11089,23 @@ function LaunchedShell(
             <ThreadNativeSetupProvider services={threadNativeSetupServices}>
               <ThreadNotesProvider services={launchedClients.threadNotesClient}>
                 <div className="primary-workspace-layer">
-                  {readerOpen ? (
+                  {navigatorAvailable ? (
+                    <NavigatorSidePanel
+                      controller={navigatorAssistant}
+                      {...(navigatorConversation === undefined
+                        ? {}
+                        : { conversation: navigatorConversation })}
+                      onActivity={navigatorActivity.note}
+                      onChooseModel={chooseNavigatorModel}
+                      onClose={closeNavigator}
+                      onOpenSettings={openNavigatorSettings}
+                      open={navigatorWorkspaceOpen}
+                      presentation="workspace"
+                    >
+                      {navigatorActiveWork(() => setNavigatorOpen(false))}
+                    </NavigatorSidePanel>
+                  ) : null}
+                  {readerOpen && !navigatorWorkspaceOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
                       <Suspense
                         fallback={
@@ -11334,25 +11349,6 @@ function LaunchedShell(
                     />
                   </WorktreeLaunchContext.Provider>
                 </div>
-                <NavigatorPopover
-                  controller={navigatorAssistant}
-                  {...(navigatorConversation === undefined
-                    ? {}
-                    : { conversation: navigatorConversation })}
-                  onChooseModel={chooseNavigatorModel}
-                  onClose={() => setNavigatorOpen(false)}
-                  onOpenSettings={(target) => {
-                    setNavigatorOpen(false);
-                    void controller.openSettings(target);
-                  }}
-                  open={navigatorOpen && !navigatorInPanel}
-                  {...(navigatorPageThread === undefined
-                    ? {}
-                    : { pageThread: navigatorPageThread })}
-                  restoreFocus={navigatorOpener}
-                >
-                  {navigatorActiveWork(() => setNavigatorOpen(false))}
-                </NavigatorPopover>
                 <TabActivationProvider registry={dockTabActivation}>
                   <DockContainer
                     focusedTool={focusedDockTool}
@@ -11402,10 +11398,14 @@ function LaunchedShell(
                     {...(dockThreadHost === undefined ? {} : { dockThreadHost })}
                     {...(dockThreadHostId === undefined ? {} : { dockThreadHostId })}
                     dockThreadOnThisComputer={dockThreadHostId === String(LOCAL_HOST_ID)}
+                    {...(dockThreadTitle === undefined ? {} : { dockThreadTitle })}
                     {...(dockThreadKey === undefined ? {} : { dockThreadKey })}
                     {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                     isNarrow={isNarrow}
                     navigation={navigationModel}
+                    {...(presentedToolSurfaces.includes("navigator") && navigatorDock !== undefined
+                      ? { navigatorDock }
+                      : {})}
                     {...(dockOverviewThread === undefined
                       ? {}
                       : { overviewThread: dockOverviewThread })}

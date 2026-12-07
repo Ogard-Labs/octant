@@ -2019,6 +2019,9 @@ describe("SettingsView", () => {
     navigateTo("Usage");
 
     const toggle = await screen.findByRole("switch", { name: "Show spend ceiling" });
+    // The Usage preferences group lives inside an open Settings kit section so
+    // it keeps the same rounded card and row inset as every other Settings page.
+    expect(toggle.closest(".settings-card-section--open")).not.toBeNull();
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
 

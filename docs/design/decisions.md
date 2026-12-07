@@ -3317,25 +3317,25 @@ Status: Built. Since: 2026-11-24. Detail: [Workspace: Reserved keybindings](work
 
 ### Navigator panel
 
-Navigator is one host-owned conversation, shown with the Chat thread workspace in its own panel at the window's right edge, or as an app-wide popover in a window narrower than 1280px (maintainer decisions, 2026-11-30 and 2026-12-01).
+Navigator is one host-owned conversation, shown with the Chat thread workspace as a primary thread in the main workspace by default and addable as a thread dock tab bound to that thread's context (maintainer decisions, 2026-11-30, 2026-12-01, and 2026-12-07).
 
-- The panel is a column of its own beside the workspace, which gives it the room; the sidebar and the icon rail keep their places, the sidebar giving width only once the thread and the dock are at their least, and the window stays in use while it is open (maintainer request, 2026-12-01: open as a popup, or to the right in its own panel, and leave the sidebar and rail alone). Closed, it only hides, so its conversation keeps following a reply and opens again where it was. The panel is Navigator's alone: other bots keep the conversation tab of [Bots](#bots) (maintainer decision, 2026-12-01).
-- The account menu offers Navigator in every window that has one, before a model is chosen too; Navigator then offers the model chooser in place, and never picks a model itself.
+- By default Navigator opens in the main workspace stage at every window width, using the full centered thread column while keeping the sidebar and icon rail in place; closed, it only hides so its conversation keeps following a reply and reopens where it left off. Navigator can also be added as a tab in any thread's side dock (from the `+` launcher's **Bots** group, establishing the seam future bots share), automatically binding that thread's context chip (maintainer decision, 2026-12-07).
+- The account menu offers Navigator in every window that has one, before a model is chosen too; Navigator then centers a setup card with the model chooser in place, and never picks a model itself.
 - Opening Navigator creates the conversation if the host has none and puts it on the configured model; the composer offers no other model.
 - A turn is an ordinary Chat turn on that thread. Navigator has no command that changes app state.
 - Navigator's model sees the person's open Work and Code threads through the read operations of `octant_threads`, as [Messaging and sibling threads](#messaging-and-sibling-threads) says.
 - Navigator steers and changes settings only by asking: `octant_navigator` raises a card for a message into a thread, a stop, or a change to an app setting, and only the person's confirm acts, as their window, through the thread's own send or Stop or the shell's settings command (maintainer decision, 2026-12-01).
 - The settings Navigator may read and ask to change are a closed list for appearance and thread behaviour; access levels, limits on agents, grants, provider launch settings, updates, modes, the profile and its own model stay with the person in Settings.
-- Navigator shows a thread or a Settings page in the window that sent its turn, with no card, because showing changes nothing (maintainer request, 2026-12-01). The panel stays open beside what it showed; the popover steps aside.
+- Navigator shows a thread or a Settings page in the window that sent its turn, with no card, because showing changes nothing (maintainer request, 2026-12-01), stepping out of Navigator's workspace view to show it.
 - Navigator starts threads only by asking: the card names each thread's Project, title and first message, up to four, and a confirm starts them in order on the mode's default model at the level a new thread in that Project gets; one that cannot start is reported while the rest start, and nothing is retried. Navigator names no model and no level (maintainer request, 2026-12-01).
 - The window that confirmed a start or a message follows those threads in a Following list, the newest eight, held in memory; **Report back** sends a request for a report as the person's own turn. Navigator takes no turn of its own (maintainer decision, 2026-12-01).
-- Navigator's composer offers the thread the window shows as a chip, sent as a `#thread` mention unless removed, within the per-turn mention limit; a Settings page or a Project is not offered (maintainer decision, 2026-12-01).
+- When opened as a thread dock tab, Navigator's composer offers that thread as a chip, sent as a `#thread` mention unless removed, within the per-turn mention limit; a Settings page or a Project is not offered (maintainer decisions, 2026-12-01 and 2026-12-07).
 - On Zen's desk a waiting thread on this computer in Navigator's list can be pinned to the desk through the desk's own pin.
 - Following up with a turn of Navigator's own and acting without a card under an access level are the [Bots](#bots) decision and are not built.
 - Navigator is one surface with the caret in its composer; its head holds its round face, its name, read replies aloud, Change model and Close, and the thread menu is not offered.
 - The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads, drawn by the window.
 - Navigator's composer takes `#thread` mentions under the composer's ordinary reach.
-- Navigator, the first bot, leads the icon rail; its icon opens and closes it, and its round face says, in the [Bots](#bots) status words and in its accessible name, the count of asks waiting on the person, a reply on its way, a reply that failed, or a reply that ended while it was closed (maintainer request, 2026-12-01). It shows only what this window saw.
+- Navigator, the lead bot, sits anchored in the lower icon rail directly above the usage rings and account control (leaving Home first at the top); its icon opens and closes Navigator's workspace view, and its status badge says, in the [Bots](#bots) status words and in its accessible name, the count of asks waiting on the person, a reply on its way, a reply that failed, or a reply that ended while it was closed (maintainer decisions, 2026-12-01 and 2026-12-07). It shows only what this window saw.
 - In Zen the Navigator panel docks at the desk's left edge and a wall stands beside it.
 - The command palette's Open Navigator opens it and the Navigator chord opens and closes it; inside Zen both open Zen's Navigator panel on the same conversation. The palette opens on Zen's desk too, and a command that acts on the workspace leaves Zen first (maintainer request, 2026-12-01).
 - Navigator's move to a Work conversation as the lead bot is the [Bots](#bots) decision and is not built.
@@ -4331,7 +4331,7 @@ A bot is a lasting, app-wide assistant on one host with its own name, role, inst
 - A bot desktop reaches the web only through a host proxy that refuses private and host addresses, and holds no host credential or checkout.
 - A bot signs in only with logins the person gave it, on those logins' sites; the model never reads them.
 - Paired browsers and phones may create bots and answer their cards, except billed desktop starts and login grants.
-- The first step is built on Navigator: its own panel at the window's right edge ([Navigator panel](#navigator-panel)) and its round face on the rail with the status words a bot's face uses: the count of what it waits on the person for, replying, reply failed and new reply (maintainer request, 2026-12-01).
+- The first step is built on Navigator: its main-workspace thread view, its lower-rail anchor above usage and account with bot status badges (waiting asks, replying, reply failed, new reply), and its thread-dock tab under **Bots** bound to the active thread's context ([Navigator panel](#navigator-panel); maintainer decisions, 2026-12-01 and 2026-12-07).
 
 Not built yet:
 

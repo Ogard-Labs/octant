@@ -3757,55 +3757,6 @@ function UsageSettingsSection(props: {
   );
   return (
     <div className="settings-usage-stack" id="settings-usage">
-      <div className="setgroup">
-        <SettingRow
-          description="Show the spend ceiling row on threads and Projects."
-          more="A ceiling that is set always shows."
-          focused={props.focusedSetting === settingId("spend-ceiling-shown")}
-          label="Show spend ceiling"
-          scope="app"
-          settingId="spend-ceiling-shown"
-        >
-          <OctantSwitch
-            checked={props.settings.spendCeilingShown}
-            describedBy="spend-ceiling-shown-description"
-            label="Show spend ceiling"
-            onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
-          />
-        </SettingRow>
-        <SettingRow
-          description="When a provider's usage limit stops a turn you sent and says when it resets, schedule the resume at that reset."
-          focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
-          label="Resume at reset by default"
-          more="Never for a billing problem, a turn an automation or an agent started, or a provider that refuses Octant's own continuations."
-          scope="host"
-          settingId="usage-limit-resume-by-default"
-        >
-          <OctantSwitch
-            checked={props.settings.usageLimitResumeAtResetByDefault === true}
-            label="Resume at reset by default"
-            onCheckedChange={(checked) =>
-              props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
-            }
-          />
-        </SettingRow>
-        <SettingRow
-          description="When a provider's usage limit stops a turn you sent and says when it resets, hide the thread until then."
-          focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
-          label="Snooze until reset by default"
-          more="It starts nothing."
-          scope="host"
-          settingId="usage-limit-snooze-by-default"
-        >
-          <OctantSwitch
-            checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
-            label="Snooze until reset by default"
-            onCheckedChange={(checked) =>
-              props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
-            }
-          />
-        </SettingRow>
-      </div>
       {source === "diagnostics" ? (
         <TurnDiagnosticsWorkspace
           client={props.client}
@@ -3837,15 +3788,66 @@ function UsageSettingsSection(props: {
         />
       ) : (
         <>
-          {sourceControl}
           <UsageDashboard
             client={props.client}
             {...(props.isNarrow === undefined ? {} : { isNarrow: props.isNarrow })}
             showHeading={false}
+            sourceControl={sourceControl}
           />
           {props.limits}
         </>
       )}
+      <SettingsSection ariaLabel="Usage preferences" title="Preferences">
+        <div className="setgroup">
+          <SettingRow
+            description="Show the spend ceiling row on threads and Projects."
+            more="A ceiling that is set always shows."
+            focused={props.focusedSetting === settingId("spend-ceiling-shown")}
+            label="Show spend ceiling"
+            scope="app"
+            settingId="spend-ceiling-shown"
+          >
+            <OctantSwitch
+              checked={props.settings.spendCeilingShown}
+              describedBy="spend-ceiling-shown-description"
+              label="Show spend ceiling"
+              onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
+            />
+          </SettingRow>
+          <SettingRow
+            description="When a provider's usage limit stops a turn you sent and says when it resets, schedule the resume at that reset."
+            focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
+            label="Resume at reset by default"
+            more="Never for a billing problem, a turn an automation or an agent started, or a provider that refuses Octant's own continuations."
+            scope="host"
+            settingId="usage-limit-resume-by-default"
+          >
+            <OctantSwitch
+              checked={props.settings.usageLimitResumeAtResetByDefault === true}
+              label="Resume at reset by default"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            description="When a provider's usage limit stops a turn you sent and says when it resets, hide the thread until then."
+            focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
+            label="Snooze until reset by default"
+            more="It starts nothing."
+            scope="host"
+            settingId="usage-limit-snooze-by-default"
+          >
+            <OctantSwitch
+              checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+              label="Snooze until reset by default"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
+              }
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
     </div>
   );
 }

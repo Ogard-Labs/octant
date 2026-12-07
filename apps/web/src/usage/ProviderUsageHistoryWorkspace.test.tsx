@@ -602,6 +602,38 @@ describe("Local provider usage history", () => {
     expect(screen.getByRole("heading", { name: "Unavailable" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "$0.00" })).not.toBeInTheDocument();
   });
+
+  it("shows Cached input, Uncached input, and Output alongside Processed tokens in Totals", async () => {
+    render(
+      <ProviderUsageHistoryWorkspace client={{ load: vi.fn().mockResolvedValue(history()) }} />,
+    );
+    await screen.findByRole("heading", { name: "$1.25" });
+    expect(screen.getByText("Cached input").parentElement).toHaveTextContent("600");
+    expect(screen.getByText("Uncached input").parentElement).toHaveTextContent("400");
+    expect(screen.getAllByText("Output")[0]?.parentElement).toHaveTextContent("200");
+  });
+
+  it("switches to a dedicated Limits view and hides the history period controls while Limits is active", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProviderUsageHistoryWorkspace
+        client={{ load: vi.fn().mockResolvedValue(history()) }}
+        limits={<section aria-label="Provider limits">Live limits body</section>}
+      />,
+    );
+    await screen.findByRole("heading", { name: "$1.25" });
+    expect(screen.getByRole("group", { name: "Usage period" })).toBeVisible();
+    expect(screen.queryByText("Live limits body")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Limits" }));
+    expect(screen.getByText("Live limits body")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Usage period" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "$1.25" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Cost" }));
+    expect(await screen.findByRole("heading", { name: "$1.25" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Usage period" })).toBeVisible();
+  });
 });
 
 describe("Provider usage history chart layout", () => {
