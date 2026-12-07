@@ -8148,6 +8148,116 @@ describe("Claude's own plan mode as level changes", () => {
     }
   });
 
+  it("refuses a call Plan forbids after entering Plan in place, though the person kept it for the session", async () => {
+    const f = harness("subscription", "current-session");
+    const acquired = await acquire(f.driver, "code");
+    const scope = Effect.runSync(Scope.make());
+    try {
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+          levelChanges: true,
+        }),
+      );
+      const seen: ProviderRuntimeEvent[] = [];
+      const events = await Effect.runPromise(Scope.provide(acquired.connection.subscribe, scope));
+      Effect.runFork(Stream.runForEach(events, (event) => Effect.sync(() => seen.push(event))));
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "fix it", attachments: [], tools: [] }),
+      );
+      const open = f.opens[0]!;
+      const signal = new AbortController().signal;
+      const shell = { command: "npm test" };
+      // The asks in the order they were raised.
+      const asks = () => seen.filter((event) => event.kind === "approval-request");
+      const answer = async (nth: number, keepForSession: boolean) => {
+        await vi.waitFor(() => expect(asks().length).toBeGreaterThan(nth));
+        const request = asks()[nth];
+        await Effect.runPromise(
+          acquired.connection.answerApproval({
+            sessionId,
+            requestId: request?.kind === "approval-request" ? request.requestId : "",
+            approved: true,
+            ...(keepForSession
+              ? { persistence: "current-session" as const }
+              : { scope: "once" as const }),
+          }),
+        );
+      };
+      // The person keeps `npm test` for the session: the same call then runs
+      // without asking again.
+      await open.preToolUse({
+        sessionId: "sdk-session-1",
+        projectRoot,
+        toolName: "Bash",
+        input: shell,
+        toolUseId: "kept",
+        signal,
+      });
+      const kept = open.canUseTool({ toolName: "Bash", input: shell, toolUseId: "kept", signal });
+      await answer(0, true);
+      await expect(kept).resolves.toMatchObject({ behavior: "allow" });
+      await open.preToolUse({
+        sessionId: "sdk-session-1",
+        projectRoot,
+        toolName: "Bash",
+        input: shell,
+        toolUseId: "reused",
+        signal,
+      });
+      await expect(
+        open.canUseTool({ toolName: "Bash", input: shell, toolUseId: "reused", signal }),
+      ).resolves.toMatchObject({ behavior: "allow" });
+      expect(asks()).toHaveLength(1);
+
+      await open.preToolUse({
+        sessionId: "sdk-session-1",
+        projectRoot,
+        toolName: "EnterPlanMode",
+        input: {},
+        toolUseId: "level-1",
+        signal,
+      });
+      const entering = open.canUseTool({
+        toolName: "EnterPlanMode",
+        input: {},
+        toolUseId: "level-1",
+        signal,
+      });
+      await vi.waitFor(() => expect(asks()).toHaveLength(2));
+      await expect(
+        Effect.runPromise(
+          acquired.connection.changeLevelInPlace!({ sessionId, change: "enter-plan" }),
+        ),
+      ).resolves.toEqual({ status: "applied" });
+      await answer(1, false);
+      await expect(entering).resolves.toMatchObject({ behavior: "deny" });
+
+      // Plan's refusal comes before the kept answer, in the tool hook and in
+      // the permission callback alike.
+      await expect(
+        open.preToolUse({
+          sessionId: "sdk-session-1",
+          projectRoot,
+          toolName: "Bash",
+          input: shell,
+          toolUseId: "in-plan",
+          signal,
+        }),
+      ).resolves.toEqual({ behavior: "deny", message: CLAUDE_IN_PLACE_PLAN_REFUSAL });
+      await expect(
+        open.canUseTool({ toolName: "Bash", input: shell, toolUseId: "in-plan-callback", signal }),
+      ).resolves.toEqual({ behavior: "deny", message: CLAUDE_IN_PLACE_PLAN_REFUSAL });
+      expect(asks()).toHaveLength(2);
+    } finally {
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+      await acquired.close();
+    }
+  });
+
   it("reports a refused plan-mode switch as failed and still holds the session to Plan", async () => {
     const { acquired, call, changed, decision, scope } = await enteredPlanInPlace(true);
     try {
