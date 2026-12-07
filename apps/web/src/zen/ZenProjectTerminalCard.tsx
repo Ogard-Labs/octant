@@ -20,6 +20,7 @@ import { useTerminalPreferences } from "../code/terminalPreferences";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
+  type TerminalPaneCommand,
   type XtermAdapterRuntime,
 } from "../code/XtermTerminalAdapter";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -69,6 +70,11 @@ export interface ZenProjectTerminalCardProps {
   readonly startedHere?: boolean;
   /** Told once the card has drawn the opening of a shell it was told it started. */
   readonly onStartDrawn?: () => void;
+  /**
+   * Closes the tab this terminal stands in, for the terminal's close chord.
+   * Absent on a card, where the chord is left to the window.
+   */
+  readonly onCloseTab?: () => void;
 }
 
 /**
@@ -410,6 +416,13 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           ariaLabel="Project terminal"
           interactive={running}
           {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+          {...(props.onCloseTab === undefined
+            ? {}
+            : {
+                onCommand: (command: TerminalPaneCommand) => {
+                  if (command === "terminal-close") props.onCloseTab?.();
+                },
+              })}
           onData={write}
           onOutputSink={(sink) => {
             outputSinkRef.current = sink;

@@ -2,6 +2,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { readTerminalSplits, writeTerminalSplits } from "./terminalSplits";
 import { noteShellStarted, stopTabShells } from "./terminalTabShells";
 
 const terminalId = Schema.decodeUnknownSync(CodeTerminalId);
@@ -32,6 +33,46 @@ const stoppedIds = (sent: ReadonlyArray<Command>) =>
   sent.map((command) => ("terminalId" in command ? String(command.terminalId) : ""));
 
 describe("stopping the shells a Terminal tab ran", () => {
+  it("stops the splits a reload restored, which this window never started", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    });
+    try {
+      const tab = terminalId("50000000-0000-4000-8000-0000000000a1");
+      const split = terminalId("50000000-0000-4000-8000-0000000000a2");
+      const tabId = "d0000000-0000-4000-8000-0000000000a1";
+      writeTerminalSplits(tabId, String(tab), {
+        kind: "split",
+        direction: "right",
+        first: { kind: "shell", terminalId: String(tab) },
+        second: { kind: "shell", terminalId: String(split) },
+      });
+      const { client, sent } = host();
+
+      await expect(
+        stopTabShells({
+          client,
+          tabTerminalId: tab,
+          tabId,
+          threadId,
+          checkoutId: threadCheckout,
+          onlySplits: true,
+        }),
+      ).resolves.toEqual({ status: "stopped" });
+
+      expect(stoppedIds(sent)).toEqual([String(split)]);
+      expect(readTerminalSplits(tabId, String(tab))).toEqual({
+        kind: "shell",
+        terminalId: String(tab),
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("waits for a shell's start to be answered before stopping it", async () => {
     const tab = terminalId("50000000-0000-4000-8000-000000000001");
     let answerStart: (value: unknown) => void = () => undefined;

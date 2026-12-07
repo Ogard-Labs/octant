@@ -21,12 +21,8 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
-import {
-  confirmBusyTerminalClose,
-  forgetRunningPrograms,
-  publishRunningProgram,
-} from "../code/terminalRunningPrograms";
-import { TerminalTabCloseContext } from "../code/terminalSplits";
+import { confirmBusyTerminalClose, forgetRunningPrograms } from "../code/terminalRunningPrograms";
+import { readTerminalSplits, shellsOf, TerminalTabCloseContext } from "../code/terminalSplits";
 import { stopTabShells } from "../code/terminalTabShells";
 import {
   discardNewTaskDraftForOverview,
@@ -988,19 +984,20 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       // terminal, which the thread's own Terminal surface still reaches, so it
       // is left running.
       if (surface?.kind !== "code-terminal") return true;
+      const tabTerminalId = surface.terminalId ?? decodeCodeTerminalId(String(surface.threadId));
+      const splitShells =
+        shellsOf(readTerminalSplits(String(surface.id), String(tabTerminalId))).length - 1;
+      // The close stops the tab's own shell, or its splits' shells, so a
+      // program at work in one is asked about first.
+      if (
+        (surface.terminalId !== undefined || splitShells > 0) &&
+        !(await confirmBusyTerminalClose(String(surface.id)))
+      ) {
+        return false;
+      }
       const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
       if (surface.terminalId !== undefined) {
         if (checkoutId === undefined) return false;
-        // The close stops the shell, so a program at work in it is asked about
-        // first, as it runs now: a tab behind another stopped hearing from it.
-        const { readTerminalProgramNow } = await import("../code/terminalProgramNow");
-        const now = await readTerminalProgramNow(props.codeController.client, {
-          threadId: surface.threadId,
-          checkoutId,
-          terminalId: surface.terminalId,
-        });
-        if (now.status === "read") publishRunningProgram(String(surface.id), now.program);
-        if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
         const stopped = await props.codeController.client
           .executeOperation({
             kind: "stop-terminal",
@@ -1025,7 +1022,8 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       if (checkoutId !== undefined) {
         const splits = await stopTabShells({
           client: props.codeController.client,
-          tabTerminalId: surface.terminalId ?? decodeCodeTerminalId(String(surface.threadId)),
+          tabTerminalId,
+          tabId: String(surface.id),
           threadId: surface.threadId,
           checkoutId,
           onlySplits: true,

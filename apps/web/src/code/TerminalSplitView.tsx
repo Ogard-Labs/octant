@@ -72,8 +72,8 @@ export function TerminalSplitView(props: {
     setState({ key, layout });
   }
   useEffect(() => {
-    if (state.key === key) writeTerminalSplits(props.tabId, state.layout);
-  }, [key, props.tabId, state]);
+    if (state.key === key) writeTerminalSplits(props.tabId, props.primaryTerminalId, state.layout);
+  }, [key, props.primaryTerminalId, props.tabId, state]);
 
   const fresh = useRef(new Set<string>());
   const focusers = useRef(new Map<string, () => void>());

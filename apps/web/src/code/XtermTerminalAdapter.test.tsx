@@ -17,7 +17,7 @@ vi.mock("../shell/terminalCycle", () => ({ terminalCycleFor: () => shared }));
 
 describe("XtermTerminalAdapter", () => {
   describe("leaving the terminal from the keyboard", () => {
-    async function mountBetweenControls(slot?: string, around?: ReactNode) {
+    async function mountBetweenControls(slot?: string, around?: ReactNode, inPane = true) {
       const mount = vi.fn<XtermAdapterRuntime["mount"]>(() => session());
       const onData = vi.fn();
       const onCommand = vi.fn();
@@ -29,7 +29,7 @@ describe("XtermTerminalAdapter", () => {
             ariaLabel="Repository terminal"
             interactive
             loadRuntime={loadRuntime}
-            onCommand={onCommand}
+            {...(inPane ? { onCommand } : {})}
             onData={onData}
             onResize={vi.fn()}
             output=""
@@ -194,6 +194,18 @@ describe("XtermTerminalAdapter", () => {
       expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-down");
       expect(interceptKey(press("D", { ctrlKey: true, shiftKey: true }))).toBe(true);
       expect(onCommand).toHaveBeenLastCalledWith("terminal-split-right");
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("on Windows, a terminal with no tab to close leaves Control+Shift+W unclaimed", async () => {
+      const { interceptKey, onData } = await mountBetweenControls(undefined, undefined, false);
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      // Claiming the chord here would swallow it with nothing to close.
+      const close = press("W", { ctrlKey: true, shiftKey: true });
+      expect(interceptKey(close)).toBe(false);
+      expect(close.defaultPrevented).toBe(false);
       expect(onData).not.toHaveBeenCalled();
     });
 

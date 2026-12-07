@@ -87,9 +87,9 @@ export interface CodeTerminalPaneProps {
    */
   readonly onCloseSplit?: () => void;
   /**
-   * Closes the tab this terminal is the only shell of. The tab's own close
-   * asks about a busy program and stops the shell. Absent, the close chord
-   * stops the shell and the tab stays.
+   * Closes the tab this terminal is the first shell of. The tab's own close
+   * asks about a busy program and stops what it stops. Absent, the close
+   * chord does nothing.
    */
   readonly onCloseTab?: () => void;
   /**
@@ -665,8 +665,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     void control(action);
   };
 
-  // The terminal's own chords: a split's close takes the split away, the only
-  // shell's close takes its tab, and where neither exists it stops the shell.
+  // The terminal's own chords: a split's close takes the split away, and the
+  // tab's own shell's close takes its tab as the tab's close would. Where
+  // there is no tab to close (a pinned card) the chord does nothing: the
+  // thread's own shell keeps running when the place that shows it goes.
   const runCommand = (command: TerminalPaneCommand) => {
     switch (command) {
       case "terminal-new":
@@ -680,8 +682,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         return;
       case "terminal-close":
         if (props.onCloseSplit !== undefined) askThenControl("close");
-        else if (props.onCloseTab !== undefined) props.onCloseTab();
-        else if (result.state === "running") askThenControl("stop");
+        else props.onCloseTab?.();
         return;
       default:
         command satisfies never;

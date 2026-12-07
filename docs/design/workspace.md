@@ -5361,7 +5361,11 @@ and `Mod+W` closes one, and a focused terminal keeps `Mod+W` from File › Close
 Window. On Windows and Linux, Control with D, N or W is a key the shell reads
 (end of input, next line, delete a word), so there they hold Shift as well:
 `Mod+Shift+D`, `Mod+Alt+Shift+D`, `Mod+Shift+N` and `Mod+Shift+W`
-(maintainer decision, 2026-12-07). All four are remappable.
+(maintainer decision, 2026-12-07). All four are remappable. A terminal with
+no tab around it, such as a card on Home or in Zen, leaves these chords where
+they went before. In a Work window's Terminal tool the close chord closes the
+tool's tab and stops its shell, and the tool does not split; neither does a
+provider program's tab.
 
 **Show or hide** (`terminal-toggle`, `Mod+J` on every platform) runs View ›
 **Show or hide the terminal** from anywhere in the window, a text field, the

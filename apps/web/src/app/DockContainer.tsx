@@ -581,7 +581,13 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
 
   function bottomToolContent(surface: RightUtilityDockSurfaceId) {
     if (surface === "terminal") {
-      return <TerminalSlot slot={BOTTOM_TERMINAL_SLOT}>{threadUtility(surface)}</TerminalSlot>;
+      return (
+        <TerminalSlot slot={BOTTOM_TERMINAL_SLOT}>
+          <TerminalTabCloseContext value={() => actions.closeBottomPanelTab("terminal")}>
+            {threadUtility(surface)}
+          </TerminalTabCloseContext>
+        </TerminalSlot>
+      );
     }
     return threadUtility(surface);
   }

@@ -6179,6 +6179,7 @@ function LaunchedShell(
         const stopping = {
           client: codeController.client,
           tabTerminalId: terminalId,
+          tabId: closedTab.id,
           threadId: decodeCodeThreadId(dockThread.threadId),
           checkoutId: dockThread.checkoutId,
         };
@@ -6211,9 +6212,14 @@ function LaunchedShell(
     if (
       closedTab?.surface === "terminal" &&
       activeMode === "work" &&
-      activeProjectId !== undefined
+      activeProjectId !== undefined &&
+      dockThread !== undefined
     ) {
-      stopWorkDockShell(projectTerminalClient, activeProjectId, closedTab.id);
+      stopWorkDockShell(projectTerminalClient, {
+        projectId: activeProjectId,
+        workThreadId: dockThread.threadId,
+        tabId: closedTab.id,
+      });
     }
     if (
       dockThreadKey !== undefined &&

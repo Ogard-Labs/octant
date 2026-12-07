@@ -534,7 +534,11 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
               tabTerminalId={tabTerminalId}
               terminalId={decodeCodeTerminalId(shell.terminalId)}
               startsShell={shell.fresh}
-              onSplit={shell.onSplit}
+              // A provider program's tab splits into nothing: each split would
+              // start the program again rather than a shell.
+              {...(props.tab.kind === "code-terminal" && props.tab.program === "provider"
+                ? {}
+                : { onSplit: shell.onSplit })}
               {...(shell.onCloseSplit === undefined ? {} : { onCloseSplit: shell.onCloseSplit })}
               {...(!shell.primary || terminalProjection === undefined
                 ? {}

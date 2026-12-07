@@ -38,6 +38,15 @@ export type TerminalPaneCommand =
   | "terminal-split-right"
   | "terminal-split-down";
 
+function isPaneCommand(action: OctantTerminalActionId): action is TerminalPaneCommand {
+  return (
+    action === "terminal-new" ||
+    action === "terminal-close" ||
+    action === "terminal-split-right" ||
+    action === "terminal-split-down"
+  );
+}
+
 export interface TerminalOutputSink {
   readonly append: (chunk: string) => void;
   /** Clears visible scrollback/output while keeping active terminal modes intact. */
@@ -330,6 +339,10 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
                 "terminal-toggle"
               );
             }
+            // A terminal with no pane around it to split, open or close
+            // leaves those chords where they went before: to the shell, or
+            // to the window's own command on the same keys.
+            if (isPaneCommand(action) && latestProps.current.onCommand === undefined) return false;
             // Only the press moves focus; the matching keyup and keypress are
             // claimed too so the shell never sees half of the chord.
             if (event.type === "keydown" && element.current !== null) {

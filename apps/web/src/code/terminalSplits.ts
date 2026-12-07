@@ -61,9 +61,14 @@ export function shellsOf(layout: TerminalSplitLayout): ReadonlyArray<string> {
 /**
  * Splits are remembered per window, the way the window remembers its panes:
  * in this window's session storage, so a reload keeps them and another window
- * starts from its own.
+ * starts from its own. The key names the tab's own shell as well as the tab,
+ * because the dock's thread Terminal is one tab id for every thread.
  */
 const STORAGE_PREFIX = "octant.terminal-splits.v1:";
+
+function storageKey(tabId: string, primaryTerminalId: string): string {
+  return `${STORAGE_PREFIX}${tabId}:${primaryTerminalId}`;
+}
 
 function sessionStore(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined {
   try {
@@ -81,7 +86,7 @@ export function readTerminalSplits(
   const single: TerminalSplitLayout = { kind: "shell", terminalId: primaryTerminalId };
   let saved: unknown;
   try {
-    const text = storage?.getItem(`${STORAGE_PREFIX}${tabId}`);
+    const text = storage?.getItem(storageKey(tabId, primaryTerminalId));
     saved = text === null || text === undefined ? undefined : JSON.parse(text);
   } catch {
     return single;
@@ -93,12 +98,14 @@ export function readTerminalSplits(
 
 export function writeTerminalSplits(
   tabId: string,
+  primaryTerminalId: string,
   layout: TerminalSplitLayout,
   storage = sessionStore(),
 ): void {
+  const key = storageKey(tabId, primaryTerminalId);
   try {
-    if (layout.kind === "shell") storage?.removeItem(`${STORAGE_PREFIX}${tabId}`);
-    else storage?.setItem(`${STORAGE_PREFIX}${tabId}`, JSON.stringify(layout));
+    if (layout.kind === "shell") storage?.removeItem(key);
+    else storage?.setItem(key, JSON.stringify(layout));
   } catch {
     // Best effort: the split still holds for this sitting.
   }

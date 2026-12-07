@@ -1,6 +1,12 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import {
+  decodeCodeTerminalId,
+  type CodeCheckoutId,
+  type CodeTerminalId,
+  type CodeThreadId,
+} from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import { readTerminalSplits, shellsOf, writeTerminalSplits } from "./terminalSplits";
 
 /** A shell a Terminal tab started. */
 export interface StartedShell {
@@ -125,8 +131,28 @@ export async function stopTabShells(input: {
    * terms, and ends only the shells the tab's splits started.
    */
   readonly onlySplits?: boolean;
+  /**
+   * The workspace tab, whose saved splits name shells this window did not
+   * start in this sitting: a split restored after a reload only reattaches.
+   */
+  readonly tabId?: string;
 }): Promise<TabShellsStop> {
   const key = String(input.tabTerminalId);
+  const restored =
+    input.tabId === undefined
+      ? []
+      : shellsOf(readTerminalSplits(input.tabId, key)).flatMap((terminalId) =>
+          terminalId === key ||
+          (shellsByTab.get(key) ?? []).some((shell) => String(shell.terminalId) === terminalId)
+            ? []
+            : [
+                {
+                  terminalId: decodeCodeTerminalId(terminalId),
+                  started: Promise.resolve(undefined),
+                },
+              ],
+        );
+  if (restored.length > 0) shellsByTab.set(key, [...(shellsByTab.get(key) ?? []), ...restored]);
   const noted = shellsByTab.get(key) ?? [];
   // The tab's own shell may have been started before this window opened.
   const shells =
@@ -147,6 +173,10 @@ export async function stopTabShells(input: {
   const left = (shellsByTab.get(key) ?? []).filter((shell) => !ended.includes(shell));
   if (left.length === 0) shellsByTab.delete(key);
   else shellsByTab.set(key, left);
+  // A tab whose splits all ended opens again as one shell.
+  if (input.tabId !== undefined && forNow === undefined && outOfReach === undefined) {
+    writeTerminalSplits(input.tabId, key, { kind: "shell", terminalId: key });
+  }
   if (forNow !== undefined) return { status: "refused-for-now", reason: forNow };
   if (outOfReach !== undefined) return { status: "out-of-reach", reason: outOfReach };
   return { status: "stopped" };
