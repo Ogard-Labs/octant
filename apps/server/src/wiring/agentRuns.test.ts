@@ -168,19 +168,38 @@ describe("the running server's port to helpers on other members", () => {
    * this test fails until the server forwards it.
    */
   function recordingPort(calls: Array<readonly [string, ReadonlyArray<unknown>]>) {
-    const record =
-      (name: string, answer: unknown) =>
-      (...args: ReadonlyArray<unknown>) => {
-        calls.push([name, args]);
-        return answer;
-      };
+    const note = (name: string, args: ReadonlyArray<unknown>) => {
+      calls.push([name, args]);
+    };
     const port: Required<RemoteDelegationPort> = {
-      start: record("start", Promise.resolve({ status: "refused", reason: "recorded" })),
-      listTargets: record("listTargets", Promise.resolve([])),
-      list: record("list", []),
-      read: record("read", Promise.resolve({ status: "not-found" })),
-      collect: record("collect", undefined),
-    } as Required<RemoteDelegationPort>;
+      start: async (...args) => {
+        note("start", args);
+        return {
+          status: "refused",
+          reason: "remote-delegation-unavailable",
+          message: "recorded",
+        };
+      },
+      listTargets: async (...args) => {
+        note("listTargets", args);
+        return [];
+      },
+      list: (...args) => {
+        note("list", args);
+        return [];
+      },
+      read: async (...args) => {
+        note("read", args);
+        return { status: "not-found" };
+      },
+      collect: (...args) => {
+        note("collect", args);
+      },
+      cancel: async (...args) => {
+        note("cancel", args);
+        return { status: "not-found" };
+      },
+    };
     return port;
   }
 

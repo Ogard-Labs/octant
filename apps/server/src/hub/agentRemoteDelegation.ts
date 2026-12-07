@@ -26,6 +26,7 @@ import {
 export interface AgentRemoteDelegationOptions {
   readonly delegation: Pick<
     DelegatingSpokeService,
+    | "cancel"
     | "delegate"
     | "listTargets"
     | "listForParent"
@@ -75,6 +76,30 @@ export function createAgentRemoteDelegation(
     collect: (parentThreadId, requestId) => {
       if (options.delegation.parentThreadOf(requestId) !== parentThreadId) return;
       options.delegation.settleResultDelivery(requestId, "collected");
+    },
+    cancel: async (parentThreadId, requestId) => {
+      // Only the thread that sent a request may stop it; another thread's id
+      // reads as unknown before anything is sent to the member.
+      if (options.delegation.parentThreadOf(requestId) !== parentThreadId) {
+        return { status: "not-found" };
+      }
+      const sent = options.delegation
+        .listForParent(parentThreadId)
+        .find((entry) => String(entry.requestId) === requestId);
+      if (sent === undefined) return { status: "not-found" };
+      const memberId = String(sent.targetMemberId);
+      const cancelled = await options.delegation.cancel(requestId);
+      switch (cancelled.status) {
+        case "unknown-request":
+          return { status: "not-found" };
+        case "target-unreachable":
+          return { status: "cancel-pending", memberId };
+        case "refused-by-target":
+          return { status: "refused-by-target", memberId };
+        case "cancelled":
+        case "already-finished":
+          return { status: cancelled.status, memberId };
+      }
     },
     start: async (input) => {
       // A Work thread in a Work Project sends Work; a Code thread in a Code

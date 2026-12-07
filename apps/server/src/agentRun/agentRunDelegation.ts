@@ -182,7 +182,23 @@ export interface RemoteDelegationPort {
    * carries it again. A result a delivery turn already carried stays as it is.
    */
   readonly collect?: (parentThreadId: string, requestId: string) => void;
+  /**
+   * Asks the member to stop a helper this thread started there. Another
+   * thread's request answers `not-found` before anything is sent.
+   */
+  readonly cancel?: (parentThreadId: string, requestId: string) => Promise<RemoteHelperCancel>;
 }
+
+/**
+ * What cancelling a helper on another member came to. `cancel-pending`: the
+ * member could not be reached, so the cancel stays owed and the host's poll
+ * sends it. A member's refusal carries none of its words.
+ */
+export type RemoteHelperCancel =
+  | { readonly status: "not-found" }
+  | { readonly status: "cancelled" | "already-finished"; readonly memberId: string }
+  | { readonly status: "cancel-pending"; readonly memberId: string }
+  | { readonly status: "refused-by-target"; readonly memberId: string };
 
 /** A helper this thread started on another member, as `status` lists it. */
 export interface RemoteHelperEntry {

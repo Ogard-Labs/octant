@@ -873,6 +873,8 @@ export function forwardRemoteDelegation(holder: {
     read: async (...args: RemoteDelegationArgs<"read">) =>
       (await holder.port?.read?.(...args)) ?? { status: "not-found" },
     collect: (...args: RemoteDelegationArgs<"collect">) => holder.port?.collect?.(...args),
+    cancel: async (...args: RemoteDelegationArgs<"cancel">) =>
+      (await holder.port?.cancel?.(...args)) ?? { status: "not-found" },
   };
 }
 

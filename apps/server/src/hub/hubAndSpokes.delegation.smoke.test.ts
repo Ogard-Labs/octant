@@ -1878,6 +1878,24 @@ describe("an agent's helper request that names another member", () => {
     expect(parent.ingested).toHaveLength(0);
   });
 
+  it("cancels a helper on another member only from the thread that started it", async () => {
+    const { a, b } = await threeHosts();
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    const asked = b.requests.length;
+
+    expect(await port.cancel?.(OTHER_THREAD, started.requestId)).toEqual({ status: "not-found" });
+    expect(await port.cancel?.(PARENT_THREAD, randomUUID())).toEqual({ status: "not-found" });
+    // Nothing was sent to the member for another thread's id.
+    expect(b.requests.length).toBe(asked);
+
+    expect(await port.cancel?.(PARENT_THREAD, started.requestId)).toEqual({
+      status: "cancelled",
+      memberId: String(b.hostId),
+    });
+  });
+
   it("sends a Code thread's helper in a Code Project as Code work, approval-gated", async () => {
     const { a, b, child } = await threeHosts({ child: fakeChildHost({ modes: ["code"] }) });
 

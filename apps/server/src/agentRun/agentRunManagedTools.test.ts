@@ -3368,3 +3368,66 @@ describe("a parent agent answering its helper's question", () => {
     expect(session.answers).toEqual([]);
   });
 });
+
+describe("cancelling a helper on another member", () => {
+  const REQUEST = "00000000-0000-4000-8000-0000000000e1";
+  function remoteCancelling(
+    answer: Awaited<ReturnType<NonNullable<RemoteDelegationPort["cancel"]>>>,
+  ) {
+    const asked: Array<{ readonly parentThreadId: string; readonly requestId: string }> = [];
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      cancel: async (parentThreadId, requestId) => {
+        asked.push({ parentThreadId, requestId });
+        return answer;
+      },
+    };
+    return { remote, asked };
+  }
+
+  it("cancels a helper on another member from the thread that started it", async () => {
+    const { remote, asked } = remoteCancelling({ status: "cancelled", memberId: ids.member });
+    const { set, calls } = tool({ remote });
+
+    const result = await call(set, { operation: "cancel", runId: REQUEST });
+
+    expect(result.result).toEqual({ status: "cancelled", runId: REQUEST, memberId: ids.member });
+    expect(asked).toEqual([{ parentThreadId: String(ids.thread), requestId: REQUEST }]);
+    // No local child by that id, so no local cancel ran.
+    expect(calls).not.toContain("cancel");
+  });
+
+  it("answers run-not-found when cancel names another thread's remote request", async () => {
+    const { remote } = remoteCancelling({ status: "not-found" });
+    const { set } = tool({ remote });
+
+    const result = await call(set, { operation: "cancel", runId: REQUEST });
+
+    expect(result).toMatchObject({ isError: true, result: { error: "run-not-found" } });
+  });
+
+  it("keeps the cancel owed when the member cannot be reached", async () => {
+    const { remote } = remoteCancelling({ status: "cancel-pending", memberId: ids.member });
+    const { set } = tool({ remote });
+
+    const result = await call(set, { operation: "cancel", runId: REQUEST });
+
+    expect(result.result).toMatchObject({
+      status: "cancel-pending",
+      runId: REQUEST,
+      memberId: ids.member,
+      message: expect.stringContaining("stays owed"),
+    });
+  });
+
+  it("cancels a local child by its run id without asking any member", async () => {
+    const { remote, asked } = remoteCancelling({ status: "not-found" });
+    const { set, calls } = tool({ remote, runs: [queuedRun({ lifecycleStatus: "running" })] });
+
+    const result = await call(set, { operation: "cancel", runId: ids.run });
+
+    expect(result.result).toEqual({ status: "cancelled", runId: ids.run });
+    expect(calls).toContain("cancel");
+    expect(asked).toEqual([]);
+  });
+});

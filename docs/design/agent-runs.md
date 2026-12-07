@@ -352,7 +352,9 @@ words. A result larger than one tool answer is read in pieces: `wait` returns
 as much as fits, framed, with `nextOffset`, and a later `wait` with that
 `offset` reads on; an offset past the end is refused and reads nothing. It
 counts as handed back once the last piece is read, and every piece stays
-readable after a delivery turn carried a cut copy. Another thread's request id answers `run-not-found` before anything is
+readable after a delivery turn carried a cut copy. `cancel` takes the same request id and stops the helper on the other member;
+a member that cannot be reached answers `cancel-pending`, and the cancel stays
+owed until the member answers. Another thread's request id answers `run-not-found` before anything is
 sent ([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 
 Its result also reaches the parent unasked, as a local helper's does. Once the

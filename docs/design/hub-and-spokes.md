@@ -1855,7 +1855,11 @@ not found, and nothing is sent to B for it. A result A records, or a fixed
 notice that the child failed, also starts one delivery turn in the thread that
 sent it, as for a local helper
 ([Agent runs](agent-runs.md#delegation-and-managed-child-runs)); one `wait`
-already handed back starts none. B answers for the turn the request started: a follow-up a person runs on
+already handed back starts none. A's agent may also cancel its own thread's
+child with `octant_agents` `cancel` and the request id, over the same cancel
+route; another thread's id answers as not found and nothing is sent, and a B
+that cannot be reached leaves the cancel owed for the poll to send. B answers
+for the turn the request started: a follow-up a person runs on
 that thread is neither the result A receives nor something A can interrupt. A
 guest never receives delegated work.
 
