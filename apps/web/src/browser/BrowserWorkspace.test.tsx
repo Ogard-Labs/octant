@@ -2599,6 +2599,7 @@ describe("BrowserWorkspace", () => {
         await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
         await chooseMoreAction("Find on page");
         const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
         await userEvent.type(field, "o");
         await userEvent.clear(field);
         expect(findInBrowserSurface).toHaveBeenLastCalledWith({
@@ -2629,6 +2630,10 @@ describe("BrowserWorkspace", () => {
         await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
         await chooseMoreAction("Find on page");
         const field = await screen.findByRole("textbox", { name: "Find on page" });
+        // The row focuses and selects its field two frames after it opens. On
+        // a slow runner that select landed mid-word and the rest of the word
+        // typed over the start ("ct", "t"), so typing waits for it.
+        await waitFor(() => expect(field).toHaveFocus());
         await userEvent.type(field, "oct");
         await emit({ contextId: context.contextId, kind: "matches", active: 1, total: 3 });
         // An address change within the page keeps the search and its count.
@@ -2764,6 +2769,11 @@ describe("BrowserWorkspace", () => {
         now.mockReturnValue(pressedAt + 60_000);
         await userEvent.click(reclaim);
         await waitFor(() => expect(held.takeOver).toHaveBeenCalled());
+        // Wait for the release itself, so the row is not found closed only
+        // because the page had not come back yet.
+        await waitFor(() =>
+          expect(screen.queryByRole("button", { name: "Reclaim locally" })).toBeNull(),
+        );
         await act(async () => {
           await new Promise((resolve) => setTimeout(resolve, 50));
         });
@@ -2801,7 +2811,11 @@ describe("BrowserWorkspace", () => {
           () => expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull(),
           { timeout: 8_000 },
         );
-        expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus();
+        // Focus moves in an effect after the row leaves the page; on a slow
+        // runner the check ran between the two and found the body focused.
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus(),
+        );
       } finally {
         restoreDom();
       }
