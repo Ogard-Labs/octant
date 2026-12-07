@@ -358,13 +358,16 @@ notice with none of the member's words; a cancelled one delivers nothing. The
 turn carries a `delegation-result` mark naming its requests, which only the
 host may claim, and only for requests that thread sent whose result is still
 owed; the refusal protects the hard line that authority is checked on the host
-before any side effect. Admission marks the parent and settles each result
-just before the turn is journaled, so a result `wait` handed back first is
-never delivered again, and one result never starts two turns. A parent
-mid-turn, compacting, marked Done, or in a mode turned off waits, retried on
-its next commit or after 30 seconds; nothing is steered. A parent that no
-longer exists, or an admission that refuses the mark outright, settles the
-result as failed and is not retried. The marks journaled on the parent's turns
+before any side effect. Admission marks the parent just before the turn is
+journaled and settles each result as delivered once it is, in one step, so a
+result `wait` handed back first is never delivered again, one result never
+starts two turns, and a turn that fails to journal leaves every result owed. A
+parent mid-turn, compacting, marked Done, or in a mode turned off waits,
+retried on its next commit or after 30 seconds; nothing is steered. A turn
+refused because `wait` took one of its results meanwhile is offered again at
+once with the rest. A parent that no longer exists, or an admission that
+refuses the mark outright while every result is still owed, settles the
+results as failed and is not retried. The marks journaled on the parent's turns
 decide what was delivered, so a restart that lost the sender's note starts no
 second turn.
 

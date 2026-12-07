@@ -6900,7 +6900,9 @@ describe("WorkTurnService", () => {
 
   it("refuses a window's turn that claims a remote result", async () => {
     const owed = vi.fn(() => true);
-    const { service } = serviceFixture({ delegationResults: { owed, claim: () => true } });
+    const { service } = serviceFixture({
+      delegationResults: { owed, claim: () => true, delivered: () => undefined },
+    });
     await expect(
       service.startFirstTurn(ids.window, {
         ...startCommand(),
@@ -6915,12 +6917,14 @@ describe("WorkTurnService", () => {
     const ownRequest = crypto.randomUUID();
     const otherThreadsRequest = crypto.randomUUID();
     const claim = vi.fn(() => true);
+    const settled = vi.fn();
     const fixture = serviceFixture({
       delegationResults: {
         owed: (parentThreadId, requestIds) =>
           parentThreadId === String(ids.thread) &&
           requestIds.every((requestId) => requestId === ownRequest),
         claim,
+        delivered: settled,
       },
     });
     const deliver = (requestId: string, turnId: string, requestIds: ReadonlyArray<string>) =>
@@ -6936,6 +6940,7 @@ describe("WorkTurnService", () => {
       ]),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(claim).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
     expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
 
     // The thread's own owed result is taken, claimed once, and a retry answers the same turn.
@@ -6949,6 +6954,9 @@ describe("WorkTurnService", () => {
       turn: { delivery: { kind: "delegation-result", requestIds: [ownRequest] } },
     });
     expect(claim).toHaveBeenCalledTimes(1);
+    // Settled as delivered only once the turn was journaled.
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(settled).toHaveBeenCalledWith(String(ids.thread), [ownRequest]);
     if (delivered.kind !== "accepted") throw new Error(delivered.kind);
     await fixture.waitForIdle();
     await expect(

@@ -121,7 +121,10 @@ export function delegationResultDeliveryPrompt(
 }
 
 export interface DelegationResultDeliveryServiceOptions {
-  readonly results: Pick<DelegatingSpokeService, "owedResults" | "settleResultDelivery">;
+  readonly results: Pick<
+    DelegatingSpokeService,
+    "owedResults" | "resultsOwed" | "settleResultDelivery"
+  >;
   readonly ports: {
     readonly work: DelegationResultDeliveryModePort;
     readonly code: DelegationResultDeliveryModePort;
@@ -247,11 +250,14 @@ export class DelegationResultDeliveryService {
           this.#options.results.settleResultDelivery(requestId, "delivered");
       } else if (result.kind === "deferred") {
         this.#armTimer(pending);
-      } else {
-        // The parent is gone: the result can never land, and it is not retried.
+      } else if (this.#options.results.resultsOwed(parentThreadId, requestIds)) {
+        // The turn itself was refused with every result still owed: the
+        // parent is gone or can never take it, so it is not retried.
         for (const requestId of requestIds)
           this.#options.results.settleResultDelivery(requestId, "failed");
       }
+      // Otherwise a result left the batch meanwhile (a `wait` collected it),
+      // which alone refuses the turn; the rest are offered again at once.
     } catch (error) {
       this.#options.onError?.("A remote helper's result delivery will retry.", error);
       if (this.#pending.get(parentThreadId) === pending) this.#armTimer(pending);
@@ -349,6 +355,10 @@ export function createWorkDelegationResultDeliveryPort(input: {
       } catch (error) {
         if (error instanceof WorkTurnServiceError && error.failure.category === "stale")
           return { kind: "deferred", detail: "The parent Work thread is mid-turn." };
+        // Marked Done while the turn was prepared: a refusal here would settle
+        // the results as failed, and reopening could no longer deliver them.
+        if (input.readThread(thread.id)?.completionConfirmed === true)
+          return { kind: "deferred", detail: "The parent Work thread is marked Done." };
         if (error instanceof WorkTurnServiceError && refusesTheTurn(error.failure.category))
           return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: refusalDetail(error) };
@@ -357,9 +367,14 @@ export function createWorkDelegationResultDeliveryPort(input: {
   };
 }
 
-/** A Code parent takes the results as one provider turn, staged as evidence. */
+/**
+ * A Code parent takes the results as one provider turn, staged as evidence.
+ * Code being off, a busy parent, or a compaction is waited out.
+ */
 export function createCodeDelegationResultDeliveryPort(input: {
   readonly uuid: () => string;
+  /** Whether Code is turned on; absent counts as on. */
+  readonly isEnabled?: () => boolean;
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly busy: (threadId: CodeThreadId) => boolean;
   /** Whether the thread's session is being compacted, which holds every new turn. */
@@ -380,6 +395,8 @@ export function createCodeDelegationResultDeliveryPort(input: {
     alreadyDelivered: (parentThreadId, requestId) =>
       input.turnDeliveryMarks(parentThreadId).some((mark) => markCovers(mark, requestId)),
     dispatch: async (parentThreadId, requestIds, prompt) => {
+      if (input.isEnabled?.() === false)
+        return { kind: "deferred", detail: "Code is turned off on this host." };
       const thread = input.readThread(decodeCodeThreadId(parentThreadId));
       if (thread === undefined)
         return { kind: "refused", detail: "The parent Code thread is gone." };
@@ -417,6 +434,10 @@ export function createCodeDelegationResultDeliveryPort(input: {
       } catch (error) {
         if (error instanceof CodeServiceError && error.failure.category === "waiting")
           return { kind: "deferred", detail: error.failure.message };
+        // Staging authorizes the host through Code Project access, which
+        // reaches only an active Code Project: an inactive one refuses here.
+        if (error instanceof CodeServiceError && refusesTheTurn(error.failure.category))
+          return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: refusalDetail(error) };
       }
     },

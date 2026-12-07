@@ -1991,6 +1991,10 @@ export function wireRemote(deps: RemoteDependencies) {
         }),
         code: createCodeDelegationResultDeliveryPort({
           uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("code"),
           readThread: (threadId) => persistence.readCodeThread(threadId),
           busy: (threadId) =>
             deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true,
@@ -2017,6 +2021,10 @@ export function wireRemote(deps: RemoteDependencies) {
     owed: (parentThreadId, requestIds) => delegatingSpoke.resultsOwed(parentThreadId, requestIds),
     claim: (parentThreadId, requestIds) =>
       delegatingSpoke.claimResultDelivery(parentThreadId, requestIds),
+    delivered: (_parentThreadId, requestIds) => {
+      for (const requestId of requestIds)
+        delegatingSpoke.settleResultDelivery(requestId, "delivered");
+    },
   };
   const unsubscribeDelegationResultDelivery = persistence.journal.subscribeCommitted((append) =>
     delegationResultDelivery.onCommittedAppend(append),

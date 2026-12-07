@@ -1739,6 +1739,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       remoteDelegationHolder.results?.owed(parentThreadId, requestIds) === true,
     claim: (parentThreadId, requestIds) =>
       remoteDelegationHolder.results?.claim(parentThreadId, requestIds) === true,
+    delivered: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.delivered(parentThreadId, requestIds),
   };
   const remoteDelegation: RemoteDelegationPort = {
     start: async (input) =>

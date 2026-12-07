@@ -997,6 +997,11 @@ export function withRemoteHelpers<
       omittedRemoteChildren: remote.length - carried.length,
     },
   });
+  // Local rows can already fill the answer; then even the remote fields would
+  // push it over, so it says only that it was cut.
+  if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
+    return { ...bounded, bounds: { ...bounded.bounds, truncated: true } };
+  }
   for (const entry of remote) {
     carried.push(entry);
     if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {

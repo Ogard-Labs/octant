@@ -16,6 +16,7 @@ import {
   type DelegationResultDeliveryModePort,
 } from "./delegationResultDeliveryService";
 import type { DelegationState, SentDelegation } from "./delegationStateStore";
+import { WorkTurnServiceError } from "../work/workTurnService";
 
 const PARENT = "33333333-3333-4333-8333-333333333333";
 const MEMBER = "66666666-6666-4666-8666-666666666666";
@@ -92,24 +93,34 @@ const workThread = {
 
 /**
  * A Work parent whose admission does what `WorkTurnService` does for this
- * mark: the host alone may claim it, and the claim marks the parent and
- * settles the result just before the turn is journaled.
+ * mark: the host alone may claim it, the claim marks the parent just before
+ * the turn is journaled, and each result is settled once it is. `before` runs
+ * ahead of the admission, as a turn's preparation would.
  */
-function workParent(spoke: DelegatingSpokeService, turns: WorkTurnState[] = []) {
+function workParent(
+  spoke: DelegatingSpokeService,
+  turns: WorkTurnState[] = [],
+  before?: (attempt: number) => void,
+  thread: () => WorkThread | undefined = () => workThread,
+) {
   const started: Array<{ readonly windowId: string; readonly input: Record<string, unknown> }> = [];
   const port = createWorkDelegationResultDeliveryPort({
     uuid: () => crypto.randomUUID(),
     isEnabled: () => true,
-    readThread: () => workThread,
+    readThread: thread,
     listTurns: () => turns,
     startFirstTurn: async (windowId, input) => {
       const command = input as Record<string, unknown> & { delivery: ThreadDeliveryMark };
       started.push({ windowId: String(windowId), input: command });
+      before?.(started.length);
       if (command.delivery.kind !== "delegation-result") throw new Error("Unexpected mark.");
-      if (!spoke.claimResultDelivery(PARENT, command.delivery.requestIds.map(String)))
-        throw new Error("Claim refused.");
+      const requestIds = command.delivery.requestIds.map(String);
+      if (!spoke.resultsOwed(PARENT, requestIds))
+        throw new WorkTurnServiceError({ category: "invalid", message: "Not owed." });
+      if (!spoke.claimResultDelivery(PARENT, requestIds)) throw new Error("Claim refused.");
       const turn = { delivery: command.delivery } as unknown as WorkTurnState;
       turns.push(turn);
+      for (const requestId of requestIds) spoke.settleResultDelivery(requestId, "delivered");
       return { kind: "accepted", turn } as never;
     },
   });
@@ -292,6 +303,67 @@ describe("a remote helper's result delivered into its parent", () => {
       requestIds: [REQUEST, SECOND_REQUEST],
     });
     expect(spoke.resultsOwed(PARENT, ["77777777-7777-4777-8777-777777777773"])).toBe(false);
+  });
+
+  it("delivers the rest of a batch when wait took one result while the turn was prepared", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST), sent(SECOND_REQUEST)]);
+    const parent = workParent(spoke, [], (attempt) => {
+      if (attempt === 1) spoke.settleResultDelivery(REQUEST, "collected");
+    });
+
+    service(spoke, { work: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.started.map((turn) => turn.input.delivery)).toEqual([
+      { kind: "delegation-result", requestIds: [REQUEST, SECOND_REQUEST] },
+      { kind: "delegation-result", requestIds: [SECOND_REQUEST] },
+    ]);
+    expect(delivery(REQUEST)).toBe("collected");
+    expect(delivery(SECOND_REQUEST)).toBe("delivered");
+  });
+
+  it("keeps a result owed when its turn could not be journaled", async () => {
+    const { spoke, records, delivery } = delegating([sent(REQUEST)]);
+    const port = createWorkDelegationResultDeliveryPort({
+      uuid: () => crypto.randomUUID(),
+      isEnabled: () => true,
+      readThread: () => workThread,
+      listTurns: () => [],
+      startFirstTurn: async (_windowId, input) => {
+        const command = input as { delivery: { requestIds: ReadonlyArray<string> } };
+        // The claim marks the parent; the journal append then fails.
+        spoke.claimResultDelivery(PARENT, command.delivery.requestIds.map(String));
+        throw new Error("The journal refused the append.");
+      },
+    });
+
+    service(spoke, { work: port }).notify(PARENT);
+    await settle();
+
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
+    expect(records.map((record) => record.change)).toEqual([]);
+  });
+
+  it("waits, rather than failing, when the Work parent is marked Done while the turn is prepared", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST)]);
+    let done = false;
+    const parent = workParent(
+      spoke,
+      [],
+      () => {
+        done = true;
+        throw new WorkTurnServiceError({ category: "invalid", message: "Marked Done." });
+      },
+      () => ({ ...workThread, completionConfirmed: done }) as WorkThread,
+    );
+
+    service(spoke, { work: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.started).toHaveLength(1);
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
   });
 
   it("settles a result as failed, without retrying, when the parent thread is gone", async () => {

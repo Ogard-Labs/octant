@@ -2655,6 +2655,7 @@ export class CodeOperationService {
                     },
                   });
                   resultCursor += 1;
+                  this.#settleDelegationResults(command);
                   // After the start, before the runtime: a turn with no mark
                   // is not the person's words, so a missing mark is the safe side.
                   if (options.typedByPerson === true && command.delivery === undefined) {
@@ -8508,10 +8509,23 @@ export class CodeOperationService {
     });
   }
 
+  /** Settles the claimed results as delivered once their turn is journaled. */
+  #settleDelegationResults(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  ): void {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return;
+    this.#options.delegationResults?.delivered(
+      String(command.threadId),
+      mark.requestIds.map(String),
+    );
+  }
+
   /**
    * Claims the remote results a delivery turn carries just before it is
-   * journaled: the thread is marked as having read them and each is settled as
-   * delivered, so a `wait` that took one first refuses the turn instead.
+   * journaled: the thread is marked as having read them, so a `wait` that took
+   * one first refuses the turn instead. They are settled as delivered once the
+   * turn is journaled.
    */
   #claimDelegationResults(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,

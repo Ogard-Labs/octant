@@ -273,9 +273,11 @@ export class DelegatingSpokeService {
 
   /**
    * Claims the named results for the delivery turn about to be journaled: the
-   * parent is marked as having read each result first, then each is settled as
-   * delivered. All or none: a result `wait` took meanwhile, or a mark that
-   * cannot be written, claims nothing and the turn is refused.
+   * parent is marked as having read each result. All or none: a result `wait`
+   * took meanwhile, or a mark that cannot be written, claims nothing and the
+   * turn is refused. Nothing is settled here; the caller settles each result as
+   * delivered once the turn is journaled, so a turn that never lands leaves
+   * every result owed.
    */
   claimResultDelivery(parentThreadId: string, requestIds: ReadonlyArray<string>): boolean {
     if (!this.resultsOwed(parentThreadId, requestIds)) return false;
@@ -289,7 +291,6 @@ export class DelegatingSpokeService {
       const sent = this.#find(String(entry.requestId));
       if (sent === undefined || this.#markParent(sent) === "refused") return false;
     }
-    for (const entry of claimed) this.settleResultDelivery(String(entry.requestId), "delivered");
     return true;
   }
 

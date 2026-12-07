@@ -1,4 +1,5 @@
 import {
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeProject,
   decodeProviderInstance,
   decodeProviderModel,
@@ -12,6 +13,7 @@ import {
   agentRunEligibleTargets,
   agentRunTargetAvailability,
   helperRunRefusalOf,
+  withRemoteHelpers,
 } from "./agentRunDelegation";
 
 const timestamp = "2026-07-14T09:00:00.000Z";
@@ -366,5 +368,28 @@ describe("agentRunTargetAvailability", () => {
       { displayName: "OpenCode", reason: "tools-unsupported" },
     ]);
     expect(availability().targets).toEqual([]);
+  });
+});
+
+describe("withRemoteHelpers", () => {
+  it("keeps a status answer within the tool budget when local children already fill it", () => {
+    const filler = "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES - 120);
+    const bounded = {
+      status: "ok",
+      children: [{ task: filler }],
+      bounds: { truncated: false, returnedChildren: 1, omittedChildren: 0 },
+    };
+    expect(Buffer.byteLength(JSON.stringify(bounded), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+
+    const answered = withRemoteHelpers(bounded, [
+      { requestId: "request-1", memberId: "member-1", state: "running", resultAvailable: false },
+    ]);
+
+    expect(Buffer.byteLength(JSON.stringify(answered), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+    expect(answered.bounds.truncated).toBe(true);
   });
 });

@@ -1359,8 +1359,8 @@ export class WorkTurnService {
 
   /**
    * Claims the remote results a delivery turn carries just before it is
-   * journaled: the thread is marked as having read them and each is settled as
-   * delivered, so a `wait` that took one first refuses the turn instead.
+   * journaled: the thread is marked as having read them, so a `wait` that took
+   * one first refuses the turn instead.
    */
   #claimDelegationResults(command: StartWorkThreadTurnCommand): boolean {
     const mark = command.delivery;
@@ -1368,6 +1368,13 @@ export class WorkTurnService {
     return (
       this.#delegationResults?.claim(String(command.threadId), mark.requestIds.map(String)) === true
     );
+  }
+
+  /** Settles the claimed results as delivered once their turn is journaled. */
+  #settleDelegationResults(command: StartWorkThreadTurnCommand): void {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return;
+    this.#delegationResults?.delivered(String(command.threadId), mark.requestIds.map(String));
   }
 
   /** Marks the thread before a turn carrying reports is journaled; see `SideTaskReportAdmission`. */
@@ -2896,6 +2903,7 @@ export class WorkTurnService {
         }
         throw this.#mapFailure(error);
       }
+      this.#settleDelegationResults(command);
       this.#consumeIssueContextFramed?.(String(command.threadId));
       // Admitted: the note is this turn's. A refused admission keeps it.
       if (restartNote !== undefined) this.#restartCutOffNotes?.delivered(String(command.threadId));
