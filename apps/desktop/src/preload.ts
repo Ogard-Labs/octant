@@ -35,9 +35,11 @@ import {
   MAX_PROVIDER_CREDENTIAL_BYTES,
   OPEN_IN_APPLICATION_IDS,
   PROVIDER_INSTANCE_ID_PATTERN,
+  decodeBrowserSurfaceFindRequest,
   decodeCodeCheckoutOpenRequest,
   decodeCodeExternalEditorRequest,
   decodeFilesCloseRequest,
+  type BrowserSurfaceFindIpcRequest,
   type FilesCloseRequestPayload,
 } from "./ipcChannels";
 import type {
@@ -45,6 +47,7 @@ import type {
   AttentionNotificationRequest,
   BoundProjectType,
   BrowserSurfaceRequest,
+  BrowserSurfaceFindEvent,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
   BrowserSurfaceTabIcon,
@@ -323,6 +326,14 @@ export interface OctantHostBridge {
       readonly command: BrowserSurfaceTabCommand;
     },
   ) => Promise<BrowserSurfaceState>;
+  /**
+   * Find on this window's own Browser page. The text and the counts that come
+   * back cross only this window's IPC; they are never an observation.
+   */
+  readonly findInBrowserSurface: (request: BrowserSurfaceFindIpcRequest) => Promise<void>;
+  readonly subscribeBrowserSurfaceFind: (
+    listener: (event: BrowserSurfaceFindEvent) => void,
+  ) => () => void;
   readonly selectBrowserSurfacePoint: (
     request: Omit<BrowserSurfaceRequest, "bounds"> & {
       readonly enabled: boolean;
@@ -887,6 +898,17 @@ export function createHostBridge(
         return Promise.reject(new TypeError("Invalid Browser tab command."));
       }
       return decodeBrowserSurfaceState(await ipc.invoke(IPC_CHANNELS.browserSurfaceTab, request));
+    },
+    findInBrowserSurface: async (request: BrowserSurfaceFindIpcRequest) => {
+      await ipc.invoke(IPC_CHANNELS.browserSurfaceFind, decodeBrowserSurfaceFindRequest(request));
+    },
+    subscribeBrowserSurfaceFind: (listener: (event: BrowserSurfaceFindEvent) => void) => {
+      const receive: MaterialListener = (_event, value) => {
+        const decoded = decodeBrowserSurfaceFindEvent(value);
+        if (decoded !== undefined) listener(decoded);
+      };
+      ipc.on(IPC_CHANNELS.browserSurfaceFindEvent, receive);
+      return () => ipc.removeListener(IPC_CHANNELS.browserSurfaceFindEvent, receive);
     },
     openBrowserExtensionPopup: async (request: ExtensionPopupRequest) => {
       const checked = validateExtensionPopupRequest(request);
@@ -2869,6 +2891,36 @@ function decodeCanvasPrototypeSurfacePreparation(
         ? value.reason
         : "Octant could not start the prototype surface, so it does not run.",
   };
+}
+
+/** A find event with exactly its fields, or nothing: no other field reaches the window. */
+function decodeBrowserSurfaceFindEvent(value: unknown): BrowserSurfaceFindEvent | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.contextId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId)
+  )
+    return undefined;
+  const keys = Object.keys(value).sort().join("\0");
+  if (value.kind === "open" && keys === ["contextId", "kind"].join("\0"))
+    return { contextId: value.contextId, kind: "open" };
+  if (
+    value.kind === "matches" &&
+    keys === ["active", "contextId", "kind", "total"].join("\0") &&
+    typeof value.active === "number" &&
+    typeof value.total === "number" &&
+    Number.isSafeInteger(value.active) &&
+    Number.isSafeInteger(value.total) &&
+    value.active >= 0 &&
+    value.active <= value.total
+  )
+    return {
+      contextId: value.contextId,
+      kind: "matches",
+      active: value.active,
+      total: value.total,
+    };
+  return undefined;
 }
 
 function decodeBrowserSurfaceState(value: unknown): BrowserSurfaceState {

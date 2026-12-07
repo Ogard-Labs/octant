@@ -29,6 +29,8 @@ import type {
   BackgroundHostChange,
   BackgroundHostState,
   BoundProjectType,
+  BrowserSurfaceFindEvent,
+  BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
@@ -86,6 +88,8 @@ export type {
   BackgroundHostState,
   AttentionReason,
   BoundProjectType,
+  BrowserSurfaceFindEvent,
+  BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
@@ -643,6 +647,17 @@ export interface OctantHostBridge
       readonly requestId: string;
     },
   ) => Promise<BrowserSurfaceState>;
+  /**
+   * Find on this window's own Browser page. Absent on a remote client and in
+   * Nightly. The text and the counts that come back stay on this window's own
+   * IPC: never an observation, a tool result, or a server call.
+   */
+  readonly findInBrowserSurface?: (
+    request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly find: BrowserSurfaceFindRequest },
+  ) => Promise<void>;
+  readonly subscribeBrowserSurfaceFind?: (
+    listener: (event: BrowserSurfaceFindEvent) => void,
+  ) => () => void;
   /**
    * The desktop app's own update path. Absent on a remote client, which is
    * served by a host it does not update.

@@ -1222,8 +1222,9 @@ A drag that carries no files passes over the row.
 top of the transcript. It matches text in every row, including rows the
 transcript has not mounted, shows "n of m" (or "No matches"), highlights the
 matches, and steps with Enter and Shift+Enter or the arrows. Escape or the close
-button dismisses it. The shortcut does nothing while focus is in the code editor
-or a terminal, which have their own find, and it acts only in the thread the
+button dismisses it. The shortcut does nothing while focus is in the code editor,
+a terminal or the Browser pane, which have their own find
+([Browser toolbar](#browser-toolbar)), and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
 
 A thread opened from a sidebar search result opens with Find already holding
@@ -4550,7 +4551,7 @@ extensions button (when an extension is on in the page's profile), and the
 of a stored profile. The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
 Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
-thread's Browser), Open in default browser (desktop), Login permission, Hand
+thread's Browser), Find on page, Open in default browser (desktop), Login permission, Hand
 back while a remote owner holds the page, the agent-availability recovery
 action, Dock on the Zen desk and Stop this Browser session, each only when it
 applies; the menu is absent when it would be empty. While a remote owner holds
@@ -4573,6 +4574,26 @@ as the bar's does, with 4px between controls. With no page open the row is the h
 empty field and the profile icon, and the page under it offers **Open page** as
 a secondary button, never the accent fill, which was the loudest mark on an
 empty page.
+
+**Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
+Browser pane, opens one row between the toolbar and the page, at the toolbar's
+height, inset and hairline: the thread's find field ("Find on page", up to 512
+characters), "n of m" or "No matches" as a polite live line, **Previous
+match**, **Next match** and **Close find**. Typing searches the page in front;
+emptying the field ends the search; Enter and Shift+Enter step. Escape or Close
+ends the search, clears its highlight and returns focus to where it was. Another
+tab or a navigation ends the search and clears the count; the text stays, and
+the next step searches again. The row takes height from the page, since nothing
+can be drawn over a live page. Find is offered only on the desktop window's own
+live page: not on a headless page, the embedded presentation, a page a paired
+device holds or the paired browser and phone. The desktop host searches only for
+the window and thread that own the page and refuses an agent's context. The
+text and the counts are the person's: they cross only that window's own bridge,
+never the server, the journal, an observation, a tool result or a log. A search
+is not input to the page: it leaves who holds the page as it was and does not
+stop the agent's Browser tool, which sees the same page. The highlight is drawn
+in the page, so a screenshot or a paired device's frame taken while it shows
+includes it.
 
 **Page tools.** Under a page the Browser pane ends in one band, 44px high, with
 one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no

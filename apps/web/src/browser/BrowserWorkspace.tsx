@@ -70,6 +70,7 @@ import {
   Square,
   Type,
   RotateCw,
+  Search,
   ShieldCheck,
   Undo2,
   X,
@@ -94,6 +95,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { useNativeBrowserSurface } from "./useNativeBrowserSurface";
 import { BrowserMarkupStage, type MarkupNotice } from "./BrowserMarkupStage";
 import { PairedBrowserHoldStage } from "./PairedBrowserHoldStage";
+import { BrowserFindRow } from "./BrowserFindRow";
 import {
   MAX_WAITING_OFFERS,
   threadImageOfferKey,
@@ -243,6 +245,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     [],
   );
   const [credentialRequest, setCredentialRequest] = useState(0);
+  // The find row: open or not, a count that asks its field to take focus, and
+  // where focus goes back to when it closes.
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocusRequest, setFindFocusRequest] = useState(0);
+  const findField = useRef<HTMLInputElement>(null);
+  const findReturnFocus = useRef<HTMLElement | null>(null);
   const [signOutRequest, setSignOutRequest] = useState(0);
   const focusDrawButton = useRef(false);
   const [starting, setStarting] = useState(false);
@@ -510,6 +518,75 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     overlaySelector: RENDERER_OVERLAY_SELECTOR,
   });
   const nativeState = nativeSurface.state;
+  // While a paired device holds the page remotely, handing it back from another
+  // window is refused until local input or this action reclaims it, so Reclaim
+  // locally is the action the person needs on desktop; Hand back moves into the
+  // more menu.
+  const remoteHolds =
+    activeContext &&
+    snapshot?.remoteHolder !== undefined &&
+    pairedLease === undefined &&
+    props.client.takeOver !== undefined;
+  // Find on page works on this window's own native page alone: never a
+  // headless picture, the embedded presentation, or a page a paired device
+  // holds, and only where the desktop bridge offers it.
+  const findBridge =
+    props.hostBridge?.findInBrowserSurface !== undefined &&
+    props.hostBridge.subscribeBrowserSurfaceFind !== undefined
+      ? {
+          find: props.hostBridge.findInBrowserSurface,
+          subscribe: props.hostBridge.subscribeBrowserSurfaceFind,
+        }
+      : undefined;
+  const findTarget =
+    findBridge !== undefined &&
+    activeContext &&
+    nativeContext &&
+    nativeSurface.embedded === undefined &&
+    !remoteHolds &&
+    pairedLease === undefined &&
+    snapshot?.context !== undefined &&
+    props.tab.threadId !== undefined
+      ? {
+          ...findBridge,
+          contextId: String(snapshot.context.contextId),
+          threadId: String(props.tab.threadId),
+        }
+      : undefined;
+  const findShown = findOpen && findTarget !== undefined;
+  // The find row closes with the page it searched, rather than reopening
+  // over a later page.
+  const findAvailable = findTarget !== undefined;
+  useEffect(() => {
+    if (!findAvailable) setFindOpen(false);
+  }, [findAvailable]);
+  // The more menu hands focus back to its trigger a frame or two after it
+  // closes, so the field takes focus after that hand-back, not before it.
+  useEffect(() => {
+    if (findFocusRequest === 0) return;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => {
+        findField.current?.focus();
+        findField.current?.select();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [findFocusRequest]);
+  const findSubscribe = findTarget?.subscribe;
+  const findContextId = findTarget?.contextId;
+  // The host asks for the row when Find is pressed inside the page itself.
+  useEffect(() => {
+    if (findSubscribe === undefined || findContextId === undefined) return;
+    return findSubscribe((event) => {
+      if (event.kind !== "open" || event.contextId !== findContextId) return;
+      setFindOpen(true);
+      setFindFocusRequest((count) => count + 1);
+    });
+  }, [findContextId, findSubscribe]);
   // A page that is gone leaves nothing to draw on.
   useEffect(() => {
     if (!activeContext) leaveMarkup();
@@ -1786,15 +1863,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   ]
     .filter((part) => part !== undefined)
     .join(" ");
-  // While a paired device holds the page remotely, handing it back from another
-  // window is refused until local input or this action reclaims it, so Reclaim
-  // locally is the action the person needs on desktop; Hand back moves into the
-  // more menu.
-  const remoteHolds =
-    activeContext &&
-    snapshot?.remoteHolder !== undefined &&
-    pairedLease === undefined &&
-    props.client.takeOver !== undefined;
   // Take over and Hand back hold the thread's shared page, the one the agent
   // uses. A tab that shows a page of its own, which no agent reaches, offers
   // neither: asked from there, the host would hold the shared page and answer
@@ -1923,6 +1991,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           },
         ]
       : []),
+    ...(findTarget === undefined
+      ? []
+      : [{ icon: <Search aria-hidden="true" size={16} />, label: "Find on page", value: "find" }]),
     ...(activeContext && props.hostBridge?.openBrowserExternal !== undefined
       ? [
           {
@@ -2055,6 +2126,19 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : []),
     ...baseMoreItems,
   ];
+  function openFind(returnFocus: HTMLElement | null): void {
+    if (findTarget === undefined) return;
+    if (!findOpen) findReturnFocus.current = returnFocus;
+    setFindOpen(true);
+    setFindFocusRequest((count) => count + 1);
+  }
+  function closeFind(): void {
+    setFindOpen(false);
+    const target = findReturnFocus.current;
+    findReturnFocus.current = null;
+    (target?.isConnected === true ? target : moreTrigger.current)?.focus();
+  }
+
   function runMoreItem(value: string): void {
     if (value.startsWith("popup:") || value.startsWith("options:")) {
       openBrowserExtension({
@@ -2090,6 +2174,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         setCaptureNotice(undefined);
         elementPicking.toggle();
         return;
+      case "find":
+        openFind(moreTrigger.current);
+        return;
       case "external": {
         const target = validTargetUrl(committedAddress ?? url);
         if (target !== undefined) void props.hostBridge?.openBrowserExternal?.(target);
@@ -2115,7 +2202,20 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   return (
     <section
       aria-label="Browser automation"
-      className={`browser-workspace${notice === undefined && reopenLine === undefined ? "" : " browser-workspace--message"}${showFeedback || annotateTools.length > 0 ? " browser-workspace--feedback" : ""}`}
+      className={`browser-workspace${notice === undefined && reopenLine === undefined ? "" : " browser-workspace--message"}${showFeedback || annotateTools.length > 0 ? " browser-workspace--feedback" : ""}${findShown ? " browser-workspace--find" : ""}`}
+      onKeyDown={(event) => {
+        // Find with focus in the pane is the page's find, never the thread's.
+        if (
+          findTarget === undefined ||
+          !(event.metaKey || event.ctrlKey) ||
+          event.altKey ||
+          event.shiftKey ||
+          event.key.toLowerCase() !== "f"
+        )
+          return;
+        event.preventDefault();
+        openFind(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      }}
     >
       <OctantDialogPresence>
         {pendingTaskProfile === undefined ? null : (
@@ -2313,6 +2413,18 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {showStatus ? <span>{statusText}</span> : null}
         </span>
       </header>
+      {findShown ? (
+        <BrowserFindRow
+          contextId={findTarget.contextId}
+          find={findTarget.find}
+          key={findTarget.contextId}
+          onClose={closeFind}
+          pageKey={`${nativeState?.activeTabId ?? ""}\u0000${nativeState?.url ?? ""}`}
+          ref={findField}
+          subscribe={findTarget.subscribe}
+          threadId={findTarget.threadId}
+        />
+      ) : null}
       {taskProfileSupported && !props.startFresh && taskProfileRead === "error" ? (
         <OctantAlert layout="row" tone="warning">
           The thread’s default could not be loaded. Its saved choice has not changed.

@@ -29,6 +29,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   browserSurfaceAttach: "replaced",
   browserSurfaceBounds: "replaced",
   browserSurfaceCommand: "local",
+  browserSurfaceFind: "brokered",
+  browserSurfaceFindEvent: "brokered",
   browserSurfaceDetach: "replaced",
   // Nightly has no native page view to capture; its card keeps the host's picture.
   browserSurfacePreview: "replaced",

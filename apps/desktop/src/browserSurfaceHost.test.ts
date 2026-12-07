@@ -3546,6 +3546,218 @@ describe("BrowserSurfaceHost", () => {
     expect(created.webContents.capturePage).not.toHaveBeenCalled();
   });
 
+  describe("find on a window's own page", () => {
+    const owner = { windowId: "window-a", threadId };
+    const policy = {
+      profileMode: "isolated",
+      allowedOrigins: ["https://example.com"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 2,
+      sessionTimeoutMs: 300_000,
+    } as const;
+
+    function findable(): BrowserSurfaceViewPort {
+      const native = view();
+      let requestId = 0;
+      Object.assign(native.webContents, {
+        findInPage: vi.fn(() => (requestId += 1)),
+        stopFindInPage: vi.fn(),
+      });
+      return native;
+    }
+
+    function fire(created: BrowserSurfaceViewPort, event: string, ...args: unknown[]): void {
+      for (const [name, listener] of vi.mocked(created.webContents.on).mock.calls)
+        if (name === event) listener({}, ...args);
+    }
+
+    async function attachedPage() {
+      const created: BrowserSurfaceViewPort[] = [];
+      const host = createBrowserSurfaceHost({
+        createView: () => {
+          const native = findable();
+          created.push(native);
+          return native;
+        },
+      });
+      await host.createContext({ contextId, owner, policy });
+      const send = vi.fn();
+      host.attach(
+        contextId,
+        owner,
+        {
+          contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
+          isDestroyed: () => false,
+          isVisible: () => true,
+          webContents: { send },
+        },
+        { x: 0, y: 0, width: 800, height: 600 },
+      );
+      const findEvents = () =>
+        send.mock.calls
+          .filter(([channel]) => channel === "octant:browser-surface:find-event")
+          .map(([, payload]) => payload);
+      return { created, host, findEvents };
+    }
+
+    const search = (text: string, next = false, forward = true) =>
+      ({ kind: "search", text, forward, next }) as const;
+
+    it("reports how many matches a search found to the window that owns the page", async () => {
+      const { created, host, findEvents } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await host.find(contextId, owner, search("octant"));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: true,
+          findNext: true,
+        });
+        // An interim count is not the answer, and neither is an older search's.
+        fire(page, "found-in-page", {
+          requestId: 1,
+          activeMatchOrdinal: 1,
+          matches: 2,
+          finalUpdate: false,
+        });
+        await host.find(contextId, owner, search("octant", true, false));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: false,
+          findNext: false,
+        });
+        fire(page, "found-in-page", {
+          requestId: 1,
+          activeMatchOrdinal: 1,
+          matches: 5,
+          finalUpdate: true,
+        });
+        fire(page, "found-in-page", {
+          requestId: 2,
+          activeMatchOrdinal: 5,
+          matches: 5,
+          finalUpdate: true,
+        });
+        expect(findEvents()).toEqual([{ contextId, kind: "matches", active: 5, total: 5 }]);
+        await host.find(contextId, owner, { kind: "stop" });
+        expect(page.webContents.stopFindInPage).toHaveBeenCalledWith("clearSelection");
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("refuses a search from a window or thread that does not own the page, and from an agent's context", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await expect(
+          host.find(contextId, { windowId: "window-b", threadId }, search("a")),
+        ).rejects.toThrow("does not own");
+        await expect(
+          host.find(contextId, { windowId: "window-a", threadId: "other-thread" }, search("a")),
+        ).rejects.toThrow("does not own");
+        expect(page.webContents.findInPage).not.toHaveBeenCalled();
+      } finally {
+        await host.closeAll();
+      }
+
+      const views: BrowserSurfaceViewPort[] = [];
+      const agentHost = createBrowserSurfaceHost({
+        createView: () => {
+          const native = findable();
+          views.push(native);
+          return native;
+        },
+      });
+      const decoded = decodeBrowserContextPolicy({ ...policy, profile: { kind: "personal" } });
+      const ready = await agentHost.persistentOwner.configure(true);
+      if (ready.status !== "ready") throw new Error("owner missing");
+      const executionId = decodeBrowserContextId("60000000-0000-4000-8000-000000000004");
+      const binding = decodePersistentBrowserLeaseBinding({
+        ownerId: ready.ownerId,
+        grantId: contextId,
+        executionId,
+        threadId,
+        mode: "work",
+        projectId: contextId,
+        providerId: "provider",
+        modelId: "model",
+        authorityRevision: "revision",
+        profile: { kind: "personal" },
+        origins: decoded.allowedOrigins,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const created2 = await agentHost.persistentOwner.createContext(
+        executionId,
+        decoded,
+        new AbortController().signal,
+        binding,
+      );
+      if (created2.status !== "created") throw new Error("context not created");
+      try {
+        await expect(
+          agentHost.find(
+            executionId,
+            {
+              kind: "execution",
+              leaseId: created2.leaseId,
+              ownerId: created2.ownerId,
+              threadId,
+            },
+            search("a"),
+          ),
+        ).rejects.toThrow("does not own");
+        await expect(agentHost.find(executionId, owner, search("a"))).rejects.toThrow(
+          "does not own",
+        );
+        for (const native of views) expect(native.webContents.findInPage).not.toHaveBeenCalled();
+      } finally {
+        await agentHost.closeAll();
+      }
+    });
+
+    it("ends the search when the tab changes or the page navigates", async () => {
+      const { created, host, findEvents } = await attachedPage();
+      const first = created[0]!;
+      try {
+        await host.find(contextId, owner, search("octant"));
+        fire(first, "did-navigate", "https://example.com/next");
+        expect(first.webContents.stopFindInPage).toHaveBeenCalledWith("clearSelection");
+        // The navigated page's late answer belongs to a search that ended.
+        fire(first, "found-in-page", {
+          requestId: 1,
+          activeMatchOrdinal: 1,
+          matches: 3,
+          finalUpdate: true,
+        });
+
+        await host.find(contextId, owner, search("octant"));
+        vi.mocked(first.webContents.stopFindInPage!).mockClear();
+        await host.tabCommand(contextId, owner, { kind: "open" });
+        expect(first.webContents.stopFindInPage).toHaveBeenCalledWith("clearSelection");
+        fire(first, "found-in-page", {
+          requestId: 2,
+          activeMatchOrdinal: 1,
+          matches: 3,
+          finalUpdate: true,
+        });
+        expect(findEvents()).toEqual([]);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("leaves the page's control untouched by a search", async () => {
+      const { host } = await attachedPage();
+      try {
+        const before = host.state(contextId).control;
+        await host.find(contextId, owner, search("octant"));
+        await host.find(contextId, owner, { kind: "stop" });
+        expect(host.state(contextId).control).toBe(before);
+      } finally {
+        await host.closeAll();
+      }
+    });
+  });
+
   describe("the minimised Browser card's picture", () => {
     const owner = { windowId: "window-a", threadId };
     const previewHost = async (created: BrowserSurfaceViewPort) => {

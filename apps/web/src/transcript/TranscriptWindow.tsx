@@ -593,8 +593,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       if (root === null || root.closest("[hidden], [inert]") !== null) return;
       const target = event.target;
       if (target instanceof Element) {
-        // The code editor and terminal have their own find.
-        if (target.closest(".monaco-editor, .xterm") !== null) return;
+        // The code editor, terminal and Browser pane have their own find.
+        if (target.closest(".monaco-editor, .xterm, .browser-workspace") !== null) return;
         // Only the thread the person is in: its transcript and composer sit in
         // the same workspace section (the transcript's parent can be a column
         // that leaves the composer outside).

@@ -57,7 +57,10 @@ import {
 } from "@octant/contracts/browser-presentation";
 import { createHash, randomUUID } from "node:crypto";
 import { BrowserCredentialFill } from "./browserCredentialFill";
-import type { BrowserSurfacePointSelection } from "@octant/contracts/desktop-bridge";
+import type {
+  BrowserSurfaceFindRequest,
+  BrowserSurfacePointSelection,
+} from "@octant/contracts/desktop-bridge";
 import {
   browserProfileKey,
   browserProfilePartition,
@@ -395,6 +398,12 @@ export interface BrowserSurfaceViewPort {
       goForward(): void;
     };
     on(event: string, listener: (...args: readonly unknown[]) => void): void;
+    /** Electron's find on page; answers a request id its `found-in-page` reports name. */
+    findInPage?(
+      text: string,
+      options: { readonly forward: boolean; readonly findNext: boolean },
+    ): number;
+    stopFindInPage?(action: "clearSelection"): void;
     /** Electron copies the image under a page point to the system clipboard. */
     copyImageAt?(x: number, y: number): void;
     undo?(): void;
@@ -527,6 +536,12 @@ interface OwnedTab {
   readonly contentsId: number | undefined;
   /** The page popup this tab captured for the person's presentation. */
   readonly popups: BrowserPagePopups;
+  /**
+   * The person's find on this page in flight: the request id of their latest
+   * search, whose final count alone reaches their window. Cleared when the
+   * search ends, so a late count from an ended search is dropped.
+   */
+  findRequestId?: number | undefined;
   /** Ends the main-only page popup watch on this tab's debugger. */
   releasePopups: () => void;
 }
@@ -1547,6 +1562,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     leaveRecordedTab(owned, incoming);
     for (const tab of owned.tabs) {
       if (tab === incoming) continue;
+      endFind(tab);
       tab.view.setVisible(false);
       owned.shellWindow?.contentView.removeChildView(tab.view);
     }
@@ -1838,6 +1854,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         }
         // Committed: the named load this document belongs to names no further hops.
         if (event === "did-navigate") {
+          // Matches belong to the document they were found in.
+          endFind(tab);
           const committed = typeof url === "string" ? originOf(url) : undefined;
           const named = tab.namedLoad;
           const namedHere = named?.started === true && named.origin === committed;
@@ -2282,6 +2300,29 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       owned.shellWindow.webContents.send(DESKTOP_IPC_CHANNELS.browserAppShortcut, chord);
     });
     view.webContents.on("before-mouse-event", gateUserInput);
+    // Only the final count of the person's latest search on the tab in front
+    // reaches their window; find counts never reach an agent or the server.
+    view.webContents.on("found-in-page", (_event, result) => {
+      if (typeof result !== "object" || result === null) return;
+      const found = result as Record<string, unknown>;
+      if (
+        found.finalUpdate !== true ||
+        found.requestId !== tab.findRequestId ||
+        tab.tabId !== owned.activeTabId ||
+        owned.owner.kind === "execution" ||
+        owned.shellWindow === undefined ||
+        owned.shellWindow.isDestroyed()
+      )
+        return;
+      const total = typeof found.matches === "number" ? Math.max(0, found.matches) : 0;
+      const ordinal = typeof found.activeMatchOrdinal === "number" ? found.activeMatchOrdinal : 0;
+      owned.shellWindow.webContents.send(DESKTOP_IPC_CHANNELS.browserSurfaceFindEvent, {
+        contextId: String(contextId),
+        kind: "matches",
+        active: total === 0 ? 0 : Math.min(Math.max(ordinal, 0), total),
+        total,
+      });
+    });
     // Only Stable's hidden window for a native client presents through
     // human frames; its page popups have no visible window of their own.
     if (view.human !== undefined)
@@ -4357,6 +4398,41 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       }
       return rows;
     },
+    /**
+     * Find on the page in front of the owning window. Person-only like the tab
+     * icons: an agent's context answers nobody and no agent owner may search.
+     * It runs beside the action queue, so an agent's wait never stalls the
+     * person's typing, and it is no input to the page: control stays as it was.
+     */
+    find: async (
+      contextId: BrowserContextId | string,
+      owner: BrowserSurfaceOwner,
+      request: BrowserSurfaceFindRequest,
+    ): Promise<void> => {
+      const owned = surface(contextId);
+      if (
+        owned.owner.kind === "execution" ||
+        owner.kind === "execution" ||
+        owned.owner.windowId !== owner.windowId ||
+        owned.owner.threadId !== owner.threadId
+      ) {
+        throw new Error("Octant Browser find does not own this context.");
+      }
+      if (owned.hibernated !== undefined) return;
+      const tab = activeTab(owned);
+      if (tab.view.human !== undefined || tab.contents.isDestroyed()) return;
+      if (request.kind === "stop") {
+        tab.findRequestId = undefined;
+        tab.contents.stopFindInPage?.("clearSelection");
+        return;
+      }
+      // Electron's `findNext` starts a new session when true; `next` steps
+      // within the one already started.
+      tab.findRequestId = tab.contents.findInPage?.(request.text, {
+        forward: request.forward,
+        findNext: !request.next,
+      });
+    },
     command: async (
       contextId: BrowserContextId | string,
       owner: BrowserSurfaceOwner,
@@ -4789,6 +4865,13 @@ async function queueSurfaceAction<T>(
     owned.lastUsedAt = Date.now();
     release();
   }
+}
+
+/** End the person's search on a tab, clearing its highlight. */
+function endFind(tab: OwnedTab): void {
+  if (tab.findRequestId === undefined) return;
+  tab.findRequestId = undefined;
+  if (!tab.contents.isDestroyed()) tab.contents.stopFindInPage?.("clearSelection");
 }
 
 function contentsView(owned: OwnedSurface): BrowserSurfaceViewPort {

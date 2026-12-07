@@ -63,7 +63,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
-| [Browser](#browser)                                                                   | 10        | 7       | 3            | 0                   |
+| [Browser](#browser)                                                                   | 11        | 8       | 3            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **331**   | **233** | **95**       | **3**               |
+| **All areas**                                                                         | **332**   | **234** | **95**       | **3**               |
 
 ## Principles and hard lines
 
@@ -3760,6 +3760,16 @@ The Browser agent tool reads the tools a page declares for agents and calls them
 - Running the desktop path in the app is a check still owed.
 
 Status: Built. Since: 2026-11-14. Detail: [Browser for agents: Page-declared tools](browser-agent-tool.md#page-declared-tools).
+
+### Find on page
+
+At a desktop window the person finds text on their Browser page from More Browser actions or ⌘/Ctrl+F in the pane, in a row between the toolbar and the page (maintainer request, 2026-12-07).
+
+- The desktop host searches only for the window and thread that own the page and refuses an agent's context. Nothing goes through the server or the journal.
+- The text and counts are the person's: never an observation, a tool result or a log. A search leaves who holds the page as it was.
+- Not offered on a headless page, the embedded presentation, a page a paired device holds, or the paired browser and phone.
+
+Status: Built. Since: 2026-12-07. Detail: [Workspace: Browser toolbar](workspace.md#browser-toolbar).
 
 ## Provider runtimes
 

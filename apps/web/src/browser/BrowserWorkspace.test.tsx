@@ -2463,6 +2463,210 @@ describe("BrowserWorkspace", () => {
     },
   );
 
+  describe("find on the page", () => {
+    function findBridge(extra: Readonly<Record<string, unknown>> = {}) {
+      let deliver: ((event: unknown) => void) | undefined;
+      const findInBrowserSurface = vi.fn(async () => undefined);
+      const bridge = {
+        attachBrowserSurface: vi.fn(async () => nativeSurfaceState),
+        detachBrowserSurface: vi.fn(async () => undefined),
+        getHostCapabilities: vi.fn(async () => ({ liveBrowserSupported: true }) as any),
+        updateBrowserSurfaceBounds: vi.fn(async () => undefined),
+        findInBrowserSurface,
+        subscribeBrowserSurfaceFind: vi.fn((listener: (event: unknown) => void) => {
+          deliver = listener;
+          return () => {
+            deliver = undefined;
+          };
+        }),
+        ...extra,
+      };
+      return {
+        bridge,
+        findInBrowserSurface,
+        emit: (event: unknown) => act(() => deliver?.(event)),
+      };
+    }
+
+    function renderPane(browser: BrowserAutomationClient, hostBridge: unknown) {
+      return render(
+        <BrowserWorkspace
+          client={browser}
+          hostBridge={hostBridge as any}
+          tab={{
+            kind: "browser",
+            id: "90000000-0000-4000-8000-000000000041" as any,
+            mode: "work",
+            title: "Browser",
+            threadId: threadId as any,
+          }}
+        />,
+      );
+    }
+
+    function runningClient(snapshot: Readonly<Record<string, unknown>> = {}) {
+      const browser = client();
+      vi.mocked(browser.inspectThread).mockResolvedValue({
+        status: "running",
+        threadId,
+        context,
+        evidence: [],
+        ...snapshot,
+      } as any);
+      return browser;
+    }
+
+    it("opens the find row from More, shows the count the host reports, steps with Enter and closes on Escape", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge, findInBrowserSurface, emit } = findBridge();
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await chooseMoreAction("Find on page");
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+        expect(field).toHaveAttribute("maxLength", "512");
+        const sent = (find: unknown) => ({ contextId: context.contextId, threadId, find });
+
+        await userEvent.type(field, "oct");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(
+          sent({ kind: "search", text: "oct", forward: true, next: false }),
+        );
+        await emit({ contextId: context.contextId, kind: "matches", active: 1, total: 3 });
+        expect(screen.getByText("1 of 3")).toBeVisible();
+        // A count for another page never shows here.
+        await emit({
+          contextId: "60000000-0000-4000-8000-000000000999",
+          kind: "matches",
+          active: 2,
+          total: 9,
+        });
+        expect(screen.getByText("1 of 3")).toBeVisible();
+
+        await userEvent.keyboard("{Enter}");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(
+          sent({ kind: "search", text: "oct", forward: true, next: true }),
+        );
+        await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(
+          sent({ kind: "search", text: "oct", forward: false, next: true }),
+        );
+        await emit({ contextId: context.contextId, kind: "matches", active: 0, total: 0 });
+        expect(screen.getByText("No matches")).toBeVisible();
+
+        await userEvent.keyboard("{Escape}");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(sent({ kind: "stop" }));
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+        expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus();
+
+        // Find pressed with focus in the pane opens the same row.
+        fireEvent.keyDown(screen.getByRole("button", { name: "More Browser actions" }), {
+          key: "f",
+          ctrlKey: true,
+        });
+        const reopened = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(reopened).toHaveFocus());
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("offers no Find or zoom on a headless page, a paired hold, a page a paired device holds, or the embedded presentation", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      const assertNoFind = async () => {
+        await screen.findByRole("button", { name: "More Browser actions" });
+        expect(await moreActionNames()).not.toContain("Find on page");
+        fireEvent.keyDown(screen.getByRole("button", { name: "More Browser actions" }), {
+          key: "f",
+          ctrlKey: true,
+        });
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+        cleanup();
+      };
+      try {
+        // A headless page is drawn from pictures; there is no page to search.
+        renderPane(
+          runningClient({ context: { ...context, presentation: "headless" } }),
+          findBridge().bridge,
+        );
+        await assertNoFind();
+
+        // A paired device holds the page this window shows.
+        const held = runningClient({
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        });
+        held.takeOver = vi.fn(async () => ({}) as any);
+        renderPane(held, findBridge().bridge);
+        await screen.findByRole("button", { name: "Reclaim locally" });
+        await assertNoFind();
+
+        // The embedded presentation draws the page in the renderer.
+        renderPane(
+          runningClient(),
+          findBridge({
+            getHostCapabilities: async () => ({
+              liveBrowserSupported: true,
+              embeddedBrowserSupported: true,
+            }),
+            presentBrowser: async () => ({ status: "refused" }),
+          }).bridge,
+        );
+        await assertNoFind();
+
+        // This device holds the page through a paired lease.
+        const leaseId = "90000000-0000-4000-8000-000000000098";
+        const paired: BrowserAutomationClient = {
+          ...runningClient({ waitingForPerson: "sign-in" }),
+          pairedControl: {
+            send: vi.fn(),
+            sendInput: vi.fn(),
+            release: vi.fn(),
+            handBack: vi.fn(),
+            uploadFile: vi.fn(),
+            stream: vi.fn(async () => ({ status: "ended" as const })),
+          } as any,
+        };
+        paired.takeOver = vi.fn(
+          async () =>
+            ({
+              status: "running",
+              threadId,
+              context,
+              evidence: [],
+              waitingForPerson: "sign-in",
+              pairedLease: {
+                leaseId,
+                expiresAt: "2026-11-04T12:01:00.000Z",
+                target: {
+                  threadId,
+                  contextId: context.contextId,
+                  tabId: "tab-1",
+                  documentVersion: "a".repeat(64),
+                  profileKind: "private",
+                  originPolicyVersion: "v1",
+                },
+              },
+            }) as any,
+        );
+        const { bridge } = findBridge();
+        renderPane(paired, {
+          findInBrowserSurface: bridge.findInBrowserSurface,
+          subscribeBrowserSurfaceFind: bridge.subscribeBrowserSurfaceFind,
+        });
+        await userEvent.click(await screen.findByRole("button", { name: "Sign in here" }));
+        await screen.findByLabelText("Paired remote Browser control");
+        await assertNoFind();
+      } finally {
+        restoreDom();
+      }
+    });
+  });
+
   describe("taking the page over from the agent", () => {
     /** A host that holds the page once asked and releases it when handed back. */
     function holdingClient() {

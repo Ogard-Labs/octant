@@ -337,6 +337,40 @@ export interface BrowserSurfaceTabIcon {
   readonly sleeping?: boolean;
 }
 
+/**
+ * The longest text the Browser's find row sends. The row's field takes the
+ * same bound, so the person never meets a refusal the field did not show.
+ */
+export const MAX_BROWSER_FIND_TEXT = 512;
+
+/**
+ * What the person asks of find on their own Browser page. `next` steps to the
+ * following match of the text already searched instead of starting over.
+ */
+export type BrowserSurfaceFindRequest =
+  | {
+      readonly kind: "search";
+      readonly text: string;
+      readonly forward: boolean;
+      readonly next: boolean;
+    }
+  | { readonly kind: "stop" };
+
+/**
+ * What the host tells the owning window about find on its page. Person-only:
+ * it crosses that window's own IPC and never joins an observation, a tool
+ * result, a log, or anything the server or an agent can see.
+ */
+export type BrowserSurfaceFindEvent =
+  | { readonly contextId: string; readonly kind: "open" }
+  | {
+      readonly contextId: string;
+      readonly kind: "matches";
+      /** The 1-based match in view; 0 when there is none. */
+      readonly active: number;
+      readonly total: number;
+    };
+
 /** What the owning window asks for its tabs' icons: what it already holds. */
 export interface BrowserSurfaceTabIconsRequest {
   readonly contextId: string;

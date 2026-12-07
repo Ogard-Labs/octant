@@ -160,6 +160,7 @@ import {
   KEYRING_ADVICE_MARKER,
   MAX_PROVIDER_CREDENTIAL_BYTES,
   PROVIDER_INSTANCE_ID_PATTERN,
+  decodeBrowserSurfaceFindRequest,
   decodeCodeCheckoutOpenRequest,
   decodeCodeExternalEditorRequest,
 } from "./ipcChannels";
@@ -4441,6 +4442,18 @@ function installIpcHandlers(): void {
       request.command,
     );
     return { windowId: context.windowId };
+  });
+  ipcMain.handle(IPC_CHANNELS.browserSurfaceFind, async (event, value: unknown) => {
+    const context = ownedTopLevelWindowContext(event);
+    const request = decodeBrowserSurfaceFindRequest(value);
+    // Find text and counts are the person's: the host answers only the window
+    // and thread that own the page, and the counts come back on this window's
+    // own find channel, never through the server or to an agent.
+    await browserSurfaceHost?.find(
+      request.contextId,
+      { windowId: context.windowId, threadId: request.threadId },
+      request.find,
+    );
   });
   ipcMain.handle(IPC_CHANNELS.browserSurfacePoint, (event, value: unknown) => {
     const context = ownedTopLevelWindowContext(event);
