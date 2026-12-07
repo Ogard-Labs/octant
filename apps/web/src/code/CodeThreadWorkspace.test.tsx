@@ -3732,9 +3732,22 @@ describe("CodeThreadWorkspace", () => {
   });
 
   it("marks a provider handoff between replayed assistant turns", () => {
+    const base = controller();
+    const view = base.activeView!;
     render(
       <CodeThreadWorkspace
-        controller={controller({
+        controller={{
+          ...base,
+          // The thread stays on the provider of its last reply, so the only
+          // boundary is the recorded one in the transcript.
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
           conversation: [
             {
               id: "turn:assistant-one",
@@ -3753,7 +3766,7 @@ describe("CodeThreadWorkspace", () => {
               status: "completed",
             },
           ],
-        })}
+        }}
         providerGroups={[providerGroup(), alternateProviderGroup()]}
         threadId={threadId}
       />,
@@ -4115,12 +4128,18 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const disclosure = screen.getByText(/Your next message starts a new session on/);
-    expect(disclosure).toHaveTextContent("hidden reasoning and the");
-    // It stays until the next message, so it is a card that wraps, not the
-    // one-line passing message.
-    expect(disclosure.closest(".composer-notice")).not.toBeNull();
-    expect(disclosure.closest(".composer-progress")).toBeNull();
+    const note = screen.getByText(/Your next message starts a new session/);
+    expect(note).toHaveTextContent("hidden reasoning and the previous session do not carry over");
+    // It is the transcript's own boundary above the box, not a notice card and
+    // not the one-line passing message, which cut it in a narrow pane.
+    const boundary = note.closest(".transcript-handoff");
+    expect(boundary).toHaveAttribute("data-handoff-pending", "true");
+    expect(boundary?.closest(".composer-handoff")).not.toBeNull();
+    expect(note.closest(".composer-notice")).toBeNull();
+    expect(note.closest(".composer-progress")).toBeNull();
+    expect(
+      within(boundary as HTMLElement).getByRole("separator", { name: /^Context handoff from / }),
+    ).toBeInTheDocument();
   });
 
   it("warns before sending that a thread switched to a model its provider cannot carry the session onto starts a new session", () => {
@@ -4153,7 +4172,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.getByText(/Your next message starts a new session on/)).toBeInTheDocument();
+    expect(screen.getByText(/Your next message starts a new session/)).toBeInTheDocument();
   });
 
   it("does not warn of a new session when the provider can carry its session on to the new model", () => {
@@ -4189,7 +4208,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText(/Your next message starts a new session on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("does not promise another new session after a switching turn opened one and then stopped", () => {
@@ -4249,13 +4268,19 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText(/Your next message starts a new session on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("labels a model-only switch as a model switch rather than a provider handoff", () => {
+    const base = controller();
+    const view = base.activeView!;
     render(
       <CodeThreadWorkspace
-        controller={controller({
+        controller={{
+          ...base,
+          // The thread stays on the model of its last reply, so nothing is
+          // pending above the composer.
+          activeView: { ...view, thread: { ...view.thread, modelId: alternateModelId } },
           conversation: [
             {
               id: "turn:assistant-one",
@@ -4274,7 +4299,7 @@ describe("CodeThreadWorkspace", () => {
               status: "completed",
             },
           ],
-        })}
+        }}
         providerGroups={[providerGroup()]}
         threadId={threadId}
       />,

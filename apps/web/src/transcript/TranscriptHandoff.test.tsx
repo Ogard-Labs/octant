@@ -2,7 +2,11 @@
 import type { PickerGroup } from "@octant/domain";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { TranscriptHandoff, resolveTranscriptHandoff } from "./TranscriptHandoff";
+import {
+  TranscriptHandoff,
+  pendingTranscriptHandoff,
+  resolveTranscriptHandoff,
+} from "./TranscriptHandoff";
 
 const codexId = "10000000-0000-4000-8000-000000000001";
 const claudeId = "10000000-0000-4000-8000-000000000002";
@@ -57,6 +61,76 @@ describe("TranscriptHandoff", () => {
     expect(screen.getByRole("note")).toHaveTextContent(
       "Handed over 4 recent messages from Codex — GPT-5.3 as text.",
     );
+  });
+
+  it("draws the boundary a next message will cross with both ends and a status the person hears", () => {
+    const entry = pendingTranscriptHandoff({
+      kind: "context-handoff",
+      from: { providerInstanceId: codexId, modelId: "gpt-5.3" },
+      to: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+    });
+
+    const { container } = render(<TranscriptHandoff entry={entry} providerGroups={groups} />);
+
+    const separator = screen.getByRole("separator", {
+      name: "Context handoff from Codex — GPT-5.3 to Claude Personal — Sonnet 4",
+    });
+    expect(separator).toHaveTextContent("GPT-5.3");
+    expect(separator).toHaveTextContent("Sonnet 4");
+    expect(container.querySelectorAll(".provider-glyph")).toHaveLength(2);
+    // Nothing has been handed over yet, so the note is a status, not a record.
+    // The status is what is announced, so it names both ends before the sentence.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Context handoff from Codex — GPT-5.3 to Claude Personal — Sonnet 4. Your next message starts a new session. Recent messages go as text; hidden reasoning and the previous session do not carry over.",
+    );
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("draws a branch that has not run yet as branched context, with a route only onto another model", () => {
+    const sameModel = render(
+      <TranscriptHandoff
+        entry={pendingTranscriptHandoff({
+          kind: "branch",
+          from: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+          to: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+        })}
+        providerGroups={groups}
+      />,
+    );
+    expect(screen.getByRole("separator", { name: "Branched context" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Your next message starts a new session. The branched conversation goes as text; hidden reasoning and the original session do not carry over.",
+    );
+    sameModel.unmount();
+
+    render(
+      <TranscriptHandoff
+        entry={pendingTranscriptHandoff({
+          kind: "branch",
+          from: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+          to: { providerInstanceId: claudeId, modelId: "claude-opus-4" },
+        })}
+        providerGroups={groups}
+      />,
+    );
+    expect(
+      screen.getByRole("separator", { name: "Branched context from Sonnet 4 to Opus 4" }),
+    ).toBeInTheDocument();
+  });
+
+  it("draws a pending same-provider switch that cannot carry its session as a context handoff", () => {
+    const entry = pendingTranscriptHandoff({
+      kind: "context-handoff",
+      from: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+      to: { providerInstanceId: claudeId, modelId: "claude-opus-4" },
+    });
+
+    const { container } = render(<TranscriptHandoff entry={entry} providerGroups={groups} />);
+
+    expect(
+      screen.getByRole("separator", { name: "Context handoff from Sonnet 4 to Opus 4" }),
+    ).toBeInTheDocument();
+    expect(container.querySelectorAll(".provider-glyph")).toHaveLength(1);
   });
 
   it("names both accounts when moving to another account running the same model", () => {

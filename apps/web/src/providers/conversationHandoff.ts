@@ -4,9 +4,12 @@ import {
   accountMoveSessionDisclosure,
   conversationHandoffDisclosure,
   omissionsDisclosure,
-  pendingProviderSwitchNotice,
 } from "../code/providerSwitchHandoff";
-import { providerModelLabel } from "./providerModelLabel";
+import {
+  pendingTranscriptHandoff,
+  type TranscriptHandoffEntry,
+  type TranscriptProviderSelection,
+} from "../transcript/TranscriptHandoff";
 
 function count(value: number, one: string, many: string): string {
   return `${value} ${value === 1 ? one : many}`;
@@ -47,33 +50,36 @@ export function threadHandoffDisclosure(
 }
 
 /**
- * What the next message will do when it starts a new provider session: said
- * under the composer before the person sends, only when the selected provider
- * keeps its own session and the conversation so far is not in one of its
- * sessions, because another provider holds it or because a branch carries only
- * the original's messages.
+ * The boundary the next message will cross when it starts a new provider
+ * session: drawn above the composer before the person sends, only when the
+ * selected provider keeps its own session and the conversation so far is not
+ * in one of its sessions, because another provider holds it or because a
+ * branch carries only the original's messages.
  */
-export function pendingThreadHandoffNotice(input: {
+export function pendingThreadHandoff(input: {
   readonly groups: ReadonlyArray<PickerGroup>;
-  readonly selected: { readonly providerInstanceId: unknown; readonly modelId: unknown };
+  readonly selected: TranscriptProviderSelection;
   /** The latest attempt or turn, whose provider holds the conversation so far. */
-  readonly latest: { readonly providerInstanceId: unknown; readonly modelId: unknown } | undefined;
+  readonly latest: TranscriptProviderSelection | undefined;
   /** A branch that has run no turn of its own yet. */
   readonly branchWithoutSession?: boolean;
-}): string | undefined {
+}): TranscriptHandoffEntry | undefined {
   const group = input.groups.find(
     (candidate) => String(candidate.instance.id) === String(input.selected.providerInstanceId),
   );
   if (group === undefined || !providerKeepsConversation(group.instance.driverKind))
     return undefined;
-  const next = providerModelLabel(input.groups, input.selected);
   if (input.branchWithoutSession === true) {
-    return `Your next message starts a new session on ${next}. The branched conversation goes as text; hidden reasoning and the original session do not carry over.`;
+    return pendingTranscriptHandoff({ kind: "branch", from: input.latest, to: input.selected });
   }
   if (
     input.latest === undefined ||
     String(input.latest.providerInstanceId) === String(input.selected.providerInstanceId)
   )
     return undefined;
-  return pendingProviderSwitchNotice(next, providerModelLabel(input.groups, input.latest));
+  return pendingTranscriptHandoff({
+    kind: "context-handoff",
+    from: input.latest,
+    to: input.selected,
+  });
 }

@@ -94,6 +94,28 @@ hairline, naming what carried over, every omission, any outside-content mark,
 and what stayed behind. The phone draws the same boundary and disclosure across
 Chat, Work, and Code (`TranscriptHandoffDivider` in `apps/mobile/src/ui/`).
 
+Before a message that will start a new session
+([Provider sessions: Stop reasons](provider-sessions.md#stop-reasons) says
+when), the composer draws the same boundary at the head of its frame, at the
+foot of the conversation where the recorded one will stand once the message is
+sent: the hairline, **Context handoff** (**Branched context** for a branch that
+has run no turn of its own) and, when the provider or model differs, the route
+from where the conversation is held to the selection. One sentence sits under
+it in meta ink as a `role="status"`: "Your next message starts a new session.
+Recent messages go as text; hidden reasoning and the previous session do not
+carry over." (for a branch, "The branched conversation goes as text; hidden
+reasoning and the original session do not carry over."). The route names both
+ends, so the sentence does not repeat them. It is not a notice card: a card
+read as a warning about a choice the person had just made on purpose
+(maintainer request, 2026-12-07). Assistive technology hears the route with
+the sentence, since the status is what is announced. It stands above the
+composer's queue and notice cards, 16px clear of what follows. It goes when
+the next turn is recorded on the new session (in Code, once the switching
+turn's handoff is journaled, so it stays while that session is still
+starting), or when the selection returns to the session's provider. Code hides
+it while the provider change is being saved, and Work while a turn runs or the
+task is locked as Done.
+
 ## Loop and stall notices
 
 Outside Strict, neither a repeated-tool loop (6 identical consecutive calls)

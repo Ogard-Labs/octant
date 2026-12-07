@@ -1462,11 +1462,16 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
+    const note = await screen.findByText(/Your next message starts a new session/);
+    const boundary = note.closest(".composer-handoff");
+    expect(boundary).not.toBeNull();
     expect(
-      await screen.findByText(
-        /Your next message starts a new session on Remote Provider — Model Two/,
-      ),
+      within(boundary as HTMLElement).getByRole("separator", {
+        name: /^Context handoff from .* to Remote Provider — Model Two$/,
+      }),
     ).toBeInTheDocument();
+    // The boundary says it, so no notice card repeats it.
+    expect(note.closest(".composer-notice")).toBeNull();
   });
 
   it("stops the running turn through the host", async () => {

@@ -205,11 +205,11 @@ import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usag
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
 import {
   TranscriptHandoff,
+  pendingTranscriptHandoff,
   resolveTranscriptHandoff,
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import {
-  pendingProviderSwitchNotice,
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
   forkMergeBackOutcomeMessage,
@@ -1411,8 +1411,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // finished reply came from, or the one a switching turn's journaled handoff
   // opened a session on even if that turn then stopped: the host records the
   // handoff only once the new session is ready. A thread now pointed
-  // elsewhere starts a new session on its next message, and the person is
-  // told so before they send, not after.
+  // elsewhere starts a new session on its next message, and the person sees
+  // that boundary above the composer before they send, not after.
   const sessionReply = messages.findLast(
     (message) =>
       message.role === "assistant" &&
@@ -1422,20 +1422,21 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const sessionModelGroup = providerGroups.find(
     (group) => String(group.instance.id) === String(sessionReply?.providerInstanceId),
   );
-  const pendingSwitchNotice =
+  const pendingSwitch =
     sessionReply !== undefined &&
     (String(sessionReply.providerInstanceId) !== String(thread.providerInstanceId) ||
       // Another model of the same provider that cannot carry the session on
       // also starts a fresh session with a handoff on the next message.
       (String(sessionReply.modelId) !== String(thread.modelId) &&
         sessionModelGroup?.modelSwitch !== "supported"))
-      ? pendingProviderSwitchNotice(
-          providerModelLabel(providerGroups, thread),
-          providerModelLabel(providerGroups, {
+      ? pendingTranscriptHandoff({
+          kind: "context-handoff",
+          from: {
             providerInstanceId: sessionReply.providerInstanceId,
             modelId: sessionReply.modelId,
-          }),
-        )
+          },
+          to: thread,
+        })
       : undefined;
   const canvasClient = props.canvasClient;
   const openInSidebar = props.onOpenCanvasInSidebar;
@@ -3334,6 +3335,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
+            {...(pendingSwitch === undefined || providerChanging
+              ? {}
+              : {
+                  pendingHandoff: (
+                    <TranscriptHandoff entry={pendingSwitch} providerGroups={providerGroups} />
+                  ),
+                })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -3959,19 +3967,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       key: "access",
                       tone: "neutral" as const,
                       text: props.controller.accessNotice,
-                    },
-                  ]),
-              // What a picked provider will not carry over stays true until the
-              // next message starts the new session, so it is a card that wraps:
-              // as a one-line passing message it was cut in a narrow pane before
-              // the part about hidden reasoning.
-              ...(pendingSwitchNotice === undefined || providerChanging
-                ? []
-                : [
-                    {
-                      key: "pending-switch",
-                      tone: "neutral" as const,
-                      text: pendingSwitchNotice,
                     },
                   ]),
               // A restore point outlives the message that announced it, so the

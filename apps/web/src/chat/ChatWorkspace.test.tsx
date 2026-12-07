@@ -1130,6 +1130,52 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("option", { name: /Browser/ })).not.toBeInTheDocument();
   });
 
+  it("draws the boundary the next message will cross above the composer when another provider holds the conversation", () => {
+    const completed = viewWithAttempt("completed");
+    const view = decodeChatThreadView({
+      ...completed,
+      turns: completed.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) => ({
+          ...attempt,
+          providerInstanceId: "10000000-0000-4000-8000-000000000002",
+          modelId: "model-z",
+        })),
+      })),
+    });
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({ activeView: view })}
+        providerGroups={[
+          {
+            driverLabel: "OpenCode",
+            endpointHost: "local",
+            executionHost: "local",
+            instance: { id: providerId, displayName: "Local OpenCode", driverKind: "opencode" },
+            readiness: "ready",
+            appManagedTools: "supported",
+            sections: [
+              { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
+            ],
+          } as never,
+        ]}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+
+    const note = screen.getByText(/Your next message starts a new session/);
+    const boundary = note.closest(".composer-handoff");
+    expect(boundary).not.toBeNull();
+    expect(note).toHaveAttribute("role", "status");
+    expect(
+      within(boundary as HTMLElement).getByRole("separator", {
+        name: /^Context handoff from .* to Local OpenCode — Model A$/,
+      }),
+    ).toBeInTheDocument();
+    // The boundary says it, so no notice card repeats it.
+    expect(note.closest(".composer-notice")).toBeNull();
+  });
+
   it("sends a draft that names @computer as plain text, with no selection", async () => {
     const user = userEvent.setup();
     const sendTurn = vi.fn(async () => true);

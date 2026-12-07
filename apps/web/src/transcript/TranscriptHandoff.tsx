@@ -38,6 +38,12 @@ export interface TranscriptHandoffEntry {
   readonly from?: TranscriptProviderSelection;
   readonly to?: TranscriptProviderSelection;
   readonly disclosure?: string;
+  /**
+   * The thread's next message will cross this boundary; nothing has been
+   * handed over yet. The composer draws it, so the note under it is a status
+   * the person hears when it appears, not a record in the transcript.
+   */
+  readonly pending?: true;
 }
 
 const HEADING_FOR_KIND: Readonly<Record<TranscriptHandoffKind, string>> = {
@@ -114,6 +120,39 @@ export function resolveTranscriptHandoff(input: {
     kind,
     ...(showRoute ? { from, to } : {}),
     ...(input.disclosure === undefined ? {} : { disclosure: input.disclosure }),
+  };
+}
+
+const PENDING_NOTE = {
+  "context-handoff":
+    "Your next message starts a new session. Recent messages go as text; hidden reasoning and the previous session do not carry over.",
+  branch:
+    "Your next message starts a new session. The branched conversation goes as text; hidden reasoning and the original session do not carry over.",
+} as const;
+
+/**
+ * The boundary a thread's next message will cross, said before the person
+ * sends: the same hairline the transcript draws once the handoff is recorded,
+ * so picking another provider shows where the conversation changes hands
+ * instead of a card of prose. The route names both ends, so the note under it
+ * says only what goes along and what stays behind.
+ */
+export function pendingTranscriptHandoff(input: {
+  readonly kind: keyof typeof PENDING_NOTE;
+  /** Where the conversation so far is held; absent when no turn has run. */
+  readonly from: TranscriptProviderSelection | undefined;
+  readonly to: TranscriptProviderSelection;
+}): TranscriptHandoffEntry {
+  const { from, to } = input;
+  const changed =
+    from !== undefined &&
+    (String(from.providerInstanceId) !== String(to.providerInstanceId) ||
+      String(from.modelId) !== String(to.modelId));
+  return {
+    kind: input.kind,
+    ...(changed ? { from, to } : {}),
+    disclosure: PENDING_NOTE[input.kind],
+    pending: true,
   };
 }
 
@@ -212,6 +251,8 @@ function HandoffEndpoint(props: {
  * Shared inline handoff boundary for Chat, Work, and Code transcripts: a full-width
  * hairline with the transition's icon, label, and source-to-target models with their
  * provider marks, followed by the host's disclosure note when context was carried.
+ * The composer draws the same boundary ahead of a message that will start a new
+ * session.
  */
 export function TranscriptHandoff(props: {
   readonly entry: TranscriptHandoffEntry;
@@ -231,7 +272,11 @@ export function TranscriptHandoff(props: {
         : `${heading} from ${route.from.label} to ${route.to.label}`;
 
   return (
-    <div className="transcript-handoff" data-handoff-kind={entry.kind}>
+    <div
+      className="transcript-handoff"
+      data-handoff-kind={entry.kind}
+      {...(entry.pending === true ? { "data-handoff-pending": "true" } : {})}
+    >
       <OctantSeparatorWithLabel aria-label={accessibleLabel} className="transcript-handoff__rule">
         <span className="transcript-handoff__content">
           <span className="transcript-handoff__lead">
@@ -252,7 +297,12 @@ export function TranscriptHandoff(props: {
         </span>
       </OctantSeparatorWithLabel>
       {entry.disclosure === undefined ? null : (
-        <p className="transcript-handoff__note" role="note">
+        <p className="transcript-handoff__note" role={entry.pending === true ? "status" : "note"}>
+          {/* The status is what is announced when the boundary appears, and the
+              separator's name is not part of it, so it names both ends itself. */}
+          {entry.pending === true && route !== undefined ? (
+            <span className="sr-only">{`${accessibleLabel}. `}</span>
+          ) : null}
           {entry.disclosure}
         </p>
       )}

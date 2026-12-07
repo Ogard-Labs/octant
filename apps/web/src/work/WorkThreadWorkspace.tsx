@@ -281,10 +281,7 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { HarnessRetryStatus, type HarnessRetryStreamEvent } from "../transcript/HarnessRetryStatus";
-import {
-  pendingThreadHandoffNotice,
-  threadHandoffDisclosure,
-} from "../providers/conversationHandoff";
+import { pendingThreadHandoff, threadHandoffDisclosure } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
@@ -1271,11 +1268,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   };
   // The next turn starts a new session with the conversation handed over as
   // text when the selected provider keeps its own session and the latest turn
-  // ran on another provider; the person hears that before sending.
-  const handoffNotice =
+  // ran on another provider; the person sees that boundary above the composer
+  // before sending.
+  const pendingHandoff =
     thread === undefined
       ? undefined
-      : pendingThreadHandoffNotice({
+      : pendingThreadHandoff({
           groups: props.providerGroups ?? [],
           selected: thread,
           latest: turns.at(-1)?.authority,
@@ -3881,6 +3879,16 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
+            {...(pendingHandoff === undefined || completionLocked || turnRunning
+              ? {}
+              : {
+                  pendingHandoff: (
+                    <TranscriptHandoff
+                      entry={pendingHandoff}
+                      providerGroups={props.providerGroups ?? []}
+                    />
+                  ),
+                })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -4403,9 +4411,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   ]
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
-              ...(handoffNotice === undefined || completionLocked || turnRunning
-                ? []
-                : [{ key: "handoff", tone: "neutral" as const, text: handoffNotice }]),
               // A settled thread says when, with the way back; a task marked
               // Done says so below instead, and its Reopen also un-settles it.
               ...(completionLocked

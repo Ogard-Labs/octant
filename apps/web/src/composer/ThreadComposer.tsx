@@ -176,6 +176,15 @@ export interface ThreadComposerProps {
   };
   readonly queue?: ReactNode;
   /**
+   * The boundary the next message will cross (a new session on another
+   * provider, or a branch's first): the transcript's own hairline, drawn at
+   * the head of the frame so it stands at the foot of the conversation, where
+   * the recorded boundary will be once the message is sent. As a notice card
+   * it read as a warning about a choice the person had just made on purpose
+   * (maintainer request, 2026-12-07).
+   */
+  readonly pendingHandoff?: ReactNode;
+  /**
    * A turn is running or messages are queued on the thread around this
    * composer. The outside-content review cannot clear the thread's mark
    * meanwhile, and re-reads it when this changes.
@@ -561,6 +570,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
               ))}
             </span>
           </div>
+        )}
+        {held || props.pendingHandoff === undefined ? null : (
+          <div className="composer-handoff">{props.pendingHandoff}</div>
         )}
         {held ? null : props.queue}
         {held ? null : noticeCard}

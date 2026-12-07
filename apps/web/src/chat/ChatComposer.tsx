@@ -160,6 +160,8 @@ export interface ChatComposerProps {
    * manage that message.
    */
   readonly queue?: ReactNode;
+  /** The boundary the next message will cross, drawn at the head of the frame. */
+  readonly pendingHandoff?: ReactNode;
   /** The thread's info panel and its button, in the strip above the box. */
   readonly info?: ReactNode;
   readonly queueing?: boolean;
@@ -993,6 +995,7 @@ export function ChatComposer(props: ChatComposerProps) {
       readOnly={props.readOnly === true}
       stash={props.readOnly === true ? undefined : props.stash}
       queue={props.queue}
+      {...(props.pendingHandoff === undefined ? {} : { pendingHandoff: props.pendingHandoff })}
       {...(props.threadBusy === undefined ? {} : { threadBusy: props.threadBusy })}
       presentation="follow-up"
       {...(props.info === undefined ? {} : { info: props.info })}

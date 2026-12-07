@@ -1034,7 +1034,8 @@ is on (the provider of its last finished reply, or of a later switching turn
 whose handoff was journaled, which happens only once the new session is
 ready), or names another model of the same provider whose driver cannot carry
 the session on to it, the composer says the next message starts a new session with a
-handoff.
+handoff, as the transcript's own boundary drawn above the box
+([Thread view: Context handoffs](thread-view.md#context-handoffs)).
 
 **Fork handoff (Code).** A fork's first session (no session recorded on the
 fork yet) carries the source's conversation through the fork point, never

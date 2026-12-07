@@ -5443,6 +5443,17 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* The boundary the next message will cross: the transcript's hairline, 16px
+   clear of whatever stands under it (12px here and the frame's 4px gap), as
+   the cards that ask are of the box. The transcript's own row margin is
+   dropped so that figure is the only one. */
+.composer-handoff {
+  min-width: 0;
+  margin-bottom: var(--oct-space-3);
+}
+.composer-handoff > .transcript-handoff {
+  margin: 0;
+}
 .composer-notices {
   display: grid;
   /* Each card is as wide as the box, as every card above the composer is. */

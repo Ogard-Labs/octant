@@ -72,7 +72,7 @@ import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { ComposerPoolControl } from "../providers/ComposerPoolControl";
-import { pendingThreadHandoffNotice } from "../providers/conversationHandoff";
+import { pendingThreadHandoff } from "../providers/conversationHandoff";
 import {
   ChatComposer,
   type ChatComposerAttachmentCapability,
@@ -87,6 +87,7 @@ import { attemptCanForceStop } from "./attemptForceStop";
 import { ChatThreadActionsMenu } from "./ChatThreadActionsMenu";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
+import { TranscriptHandoff } from "../transcript/TranscriptHandoff";
 import { ChatPendingQuestions, ChatTranscript, type ChatTranscriptProps } from "./ChatTranscript";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { canvasCardsForShownRun, madeInShownRun } from "./chatTranscriptWindow";
@@ -326,12 +327,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
         });
   // The next message starts a new session with the conversation handed over as
   // text when the selected provider keeps its own session and the conversation
-  // so far is not in one of its sessions; the person hears that before sending.
+  // so far is not in one of its sessions; the person sees that boundary above
+  // the composer before sending.
   const latestTurn = view?.turns.at(-1);
-  const handoffNotice =
+  const pendingHandoff =
     view === undefined || props.providerGroups === undefined
       ? undefined
-      : pendingThreadHandoffNotice({
+      : pendingThreadHandoff({
           groups: props.providerGroups,
           selected: view.thread,
           latest: latestTurn?.attempts.at(-1),
@@ -2638,6 +2640,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 pool={view.thread.multiModelPool}
               />
             }
+            {...(pendingHandoff === undefined || !providerState.selectionReady
+              ? {}
+              : {
+                  pendingHandoff: (
+                    <TranscriptHandoff
+                      entry={pendingHandoff}
+                      providerGroups={props.providerGroups ?? []}
+                    />
+                  ),
+                })}
             provider={{
               options: chatStarted
                 ? providerState.providerOptions.filter(
@@ -2664,13 +2676,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                             : sendNotice,
                           props.controller.draftStagedDropped,
                           props.controller.draftPersistError,
-                          handoffNotice,
                         ),
                       }
                     : composerNoticeProps(
                         props.controller.draftStagedDropped,
                         props.controller.draftPersistError,
-                        handoffNotice,
                       )
               : { sendDisabledReason: "Choose an available provider and model before sending." })}
           />
@@ -2691,12 +2701,10 @@ function composeComposerNotice(
   message: string | undefined,
   stagedDropped: boolean | undefined,
   persistError: string | undefined,
-  handoffNotice?: string,
 ): string {
   const parts: string[] = [];
   if (stagedDropped === true) parts.push(COMPOSER_STAGED_DROPPED_NOTE);
   if (persistError !== undefined) parts.push(persistError);
-  if (handoffNotice !== undefined) parts.push(handoffNotice);
   if (message !== undefined && message.trim() !== "") parts.push(message);
   return parts.join(" ");
 }
@@ -2704,14 +2712,8 @@ function composeComposerNotice(
 function composerNoticeProps(
   stagedDropped: boolean | undefined,
   persistError: string | undefined,
-  handoffNotice?: string,
 ): { readonly statusMessage?: string } {
-  const statusMessage = composeComposerNotice(
-    undefined,
-    stagedDropped,
-    persistError,
-    handoffNotice,
-  );
+  const statusMessage = composeComposerNotice(undefined, stagedDropped, persistError);
   return statusMessage.length === 0 ? {} : { statusMessage };
 }
 
