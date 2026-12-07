@@ -255,8 +255,8 @@
 }
 .provider-history__totals {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: var(--oct-space-4) var(--oct-space-5);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--oct-space-4) var(--oct-space-3);
 }
 /* Keep wrapped labels from lowering their values relative to neighboring totals.
    A total carries up to four rows (label, value, detail, partial coverage);
@@ -449,6 +449,11 @@
   margin-top: var(--oct-space-4);
   display: grid;
   gap: var(--oct-space-2);
+}
+@media (max-width: 1024px) {
+  .provider-history__totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 780px) {
   .provider-history__overview {
