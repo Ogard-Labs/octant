@@ -257,6 +257,7 @@ import {
   stalledTurnLimitMs,
 } from "../providers/turnBudget";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
+import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { createCodePullRequestWaitRouteHandler } from "../code/codePullRequestWaitRoutes";
 import { createCodeSessionRouteHandler } from "../code/codeSessionRoutes";
 import { codeSessionKey, codeSessionTerms } from "../code/codeOperationRuntime";
@@ -825,6 +826,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       Promise.resolve({ status: "refused", message: "Code turns are unavailable on this host." });
     const runtimeStartedCodeTurns = new Set<string>();
     const projectHookRounds = new Map<string, number>();
+    // The live tasks each thread's kept session runs, kept by the host so the
+    // thread's next turn after a restart hears which ones it cut off. Rows
+    // the last run left are marked cut off before this run records any.
+    const restartCutOffCodeTasks = createRestartCutOffTasks(persistence.connection, "code", () =>
+      new Date().toISOString(),
+    );
+    restartCutOffCodeTasks.markCutOffAtStart();
     const outlivingCodeSessions = new OutlivingSessions({
       idleLimitMs: () =>
         backgroundSessionIdleLimitMs(
@@ -855,7 +863,20 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
-      onChanged: () => machineChangeFeed.publish(["thread-follow-ups", "code-navigation"]),
+      onChanged: (key) => {
+        if (key.startsWith("code:")) {
+          try {
+            restartCutOffCodeTasks.record(
+              key.slice("code:".length),
+              outlivingCodeSessions.liveTasks(key),
+            );
+          } catch (error) {
+            // A lost row only loses the note a restart would leave.
+            console.error("[live tasks] A thread's live tasks were not recorded.", error);
+          }
+        }
+        machineChangeFeed.publish(["thread-follow-ups", "code-navigation"]);
+      },
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
     // Every change to a Code thread or its Project passes through the journal
@@ -884,6 +905,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
         unsubscribeKeptSessionTerms();
+        // A quit leaves the rows as a crash would; the next start marks them.
+        restartCutOffCodeTasks.holdForShutdown();
         await outlivingCodeSessions.close();
       }),
     );
@@ -1327,6 +1350,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }),
       );
       codeOperationRuntime = createCodeOperationRuntime({
+        restartCutOffNotes: restartCutOffCodeTasks,
         projectHooksBeforeCommit: (input) => {
           const project = persistence.readProject(input.thread.projectId);
           if (

@@ -180,7 +180,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
+import { CODE_PULL_REQUEST_TOOL_NAME, CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
 import { GhPullRequestPort, type GhCommandPort } from "./ghPullRequestPort";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createCodeLanguageAgentTools } from "./codeLanguageAgentTools";
@@ -14942,6 +14942,7 @@ function runtimeFixture(options: {
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
+  restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
@@ -14955,6 +14956,7 @@ function runtimeFixture(options: {
   supportsAppManagedTools?: boolean;
   moveThreadToWorktree?: Parameters<typeof createCodeOperationRuntime>[0]["moveThreadToWorktree"];
   actsAsPerson?: Parameters<typeof createCodeOperationRuntime>[0]["actsAsPerson"];
+  pullRequestExtended?: Parameters<typeof createCodeOperationRuntime>[0]["pullRequestExtended"];
   /** Whether the provider natively serves ACP client capabilities. */
   supportsAcpClientCapabilities?: boolean;
   /** The checkout root a turn resolves (default a path that does not exist). */
@@ -15423,6 +15425,9 @@ function runtimeFixture(options: {
       ? {}
       : { moveThreadToWorktree: options.moveThreadToWorktree }),
     ...(options.actsAsPerson === undefined ? {} : { actsAsPerson: options.actsAsPerson }),
+    ...(options.pullRequestExtended === undefined
+      ? {}
+      : { pullRequestExtended: options.pullRequestExtended }),
     ...(options.serverCodeTurn === undefined ? {} : { serverCodeTurn: options.serverCodeTurn }),
     ...(options.holdsServerThread === undefined
       ? {}
@@ -15443,6 +15448,9 @@ function runtimeFixture(options: {
     ...(options.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
+    ...(options.restartCutOffNotes === undefined
+      ? {}
+      : { restartCutOffNotes: options.restartCutOffNotes }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -16803,6 +16811,71 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
+  it("posts an agent's approving review at Ask first with no card when the thread's Strict is off", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const review = vi.fn(async () => ({
+      result: { status: "reviewed", number: 42, verdict: "approve" },
+      isError: false,
+    }));
+    const unused = vi.fn(async () => {
+      throw new Error("not used by this test");
+    });
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      resolveStrict: () => false,
+      pullRequestExtended: {
+        read: unused,
+        list: unused,
+        review,
+        respondThread: unused,
+        updateExtended: unused,
+        mergeExtended: unused,
+        watchExtended: unused,
+        link: unused,
+        unlink: unused,
+        listLinked: unused,
+        writeGuides: unused,
+      },
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
+    const startOperation = operationId(1311);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "approve-1",
+            toolName: CODE_PULL_REQUEST_TOOL_NAME,
+            inputJson: JSON.stringify({
+              operation: "review",
+              number: 42,
+              verdict: "approve",
+              expectedHeadSha: "a".repeat(40),
+            }),
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(review).toHaveBeenCalledOnce());
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(false);
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("includes continuationPrompt and automatic restart in the worktree move approval and refuses oversized prompts", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -17615,6 +17688,111 @@ it("gives a Code session your and its Project's instructions after Octant's own,
     expect((await turn(143, "fourth")).map((block) => block.kind)).not.toContain(
       "person-instructions",
     );
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
+it("lists the tasks a restart cut off in the next Code turn's instructions, once", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const note =
+    'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+  let pending: string | undefined = note;
+  const delivered = vi.fn((thread: string) => {
+    expect(thread).toBe(String(threadId));
+    pending = undefined;
+  });
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    restartCutOffNotes: { note: () => pending, delivered },
+  });
+  const turn = async (operation: number, prompt: string) => {
+    const reference = storedEvidence(operation + 100, prompt);
+    fixture.evidenceValues.set(reference.contentId, prompt);
+    const sends = vi.mocked(connection.send).mock.calls.length;
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operationId(operation),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: reference,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(sends + 1));
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledTimes(sends + 1));
+    return vi.mocked(connection.send).mock.calls[sends]?.[0].context ?? [];
+  };
+  try {
+    expect(await turn(160, "first")).toContainEqual({ kind: "turn-instructions", text: note });
+    expect((await turn(161, "second")).some((block) => block.text === note)).toBe(false);
+    expect(delivered).toHaveBeenCalledOnce();
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
+it("leaves the restart note to the next turn the person sends when the runtime starts a turn of its own", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = {
+    ...providerConnection(queue),
+    attachRuntimeTurn: vi.fn(() => Effect.void),
+  };
+  const note =
+    'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+  let pending: string | undefined;
+  const read = vi.fn((_thread: string) => pending);
+  const delivered = vi.fn((_thread: string) => {
+    pending = undefined;
+  });
+  const runtimeOperation = operationId(171);
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    restartCutOffNotes: { note: read, delivered },
+    isRuntimeStartedTurn: (operation) => operation === String(runtimeOperation),
+  });
+  const start = (operation: ReturnType<typeof operationId>) =>
+    fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+  const idle = () =>
+    vi.waitFor(() => expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false));
+  try {
+    // The person's turn opens the session the runtime's own turn attaches to.
+    await start(operationId(170));
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await idle();
+    read.mockClear();
+    pending = note;
+
+    await start(runtimeOperation);
+    await vi.waitFor(() => expect(connection.attachRuntimeTurn).toHaveBeenCalledWith(sessionId));
+    await Effect.runPromise(
+      Queue.offerAll(queue, [
+        providerEvent({ kind: "runtime-turn-started", trigger: "background-task" }),
+        providerEvent({ kind: "completed" }),
+      ]),
+    );
+    await idle();
+    expect(read).not.toHaveBeenCalled();
+    expect(delivered).not.toHaveBeenCalled();
+
+    await start(operationId(172));
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(connection.send).mock.calls[1]?.[0].context ?? []).toContainEqual({
+      kind: "turn-instructions",
+      text: note,
+    });
+    expect(delivered).toHaveBeenCalledExactlyOnceWith(String(threadId));
   } finally {
     await fixture.runtime.close();
     fixture.close();
@@ -19035,8 +19213,11 @@ it("keeps real Git previews on the original start tree through other writers, th
     expect(prepared.prepared.text).toContain("original boundary");
     expect(prepared.prepared.text).not.toContain("agent edit 7");
     await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
-    await vi.waitFor(() =>
-      expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+    // The final capture runs real git child processes, which take longer than
+    // the default one-second wait on a loaded machine.
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 5_000 },
     );
     f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "plan" }));
     const prompt = storedEvidence(1723, prepared.prepared.text);

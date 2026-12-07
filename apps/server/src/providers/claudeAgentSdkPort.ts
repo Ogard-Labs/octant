@@ -625,6 +625,20 @@ export type ClaudeDecodedMessage =
       readonly state: "idle" | "running" | "requires_action";
     }
   | {
+      /**
+       * The runtime is retrying a model request it lost, and says so before
+       * it waits. `retryNumber` counts from 1 for the first retry, so the
+       * request that failed first is not counted; `maxRetries` is the
+       * runtime's own limit. It ends nothing: the turn goes on.
+       */
+      readonly kind: "retry";
+      readonly sessionId: string;
+      readonly retryNumber: number;
+      readonly maxRetries: number;
+      readonly delayMs: number;
+      readonly rateLimited: boolean;
+    }
+  | {
       readonly kind: "rate-limit";
       readonly sessionId: string;
       readonly status: "allowed" | "allowed_warning" | "rejected";

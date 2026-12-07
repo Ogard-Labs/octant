@@ -1161,14 +1161,14 @@ describe("ProjectService", () => {
     );
   });
 
-  it("journals one event when a Code Project lets agents merge and refuses a Chat Project", async () => {
+  it("journals one event when a Code Project turns agents' merging off, and refuses a Chat Project", async () => {
     const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-code-project-agent-merge",
         projectId: chatId,
         expectedVersion: 1,
-        agentMerge: "enabled",
+        agentMerge: "disabled",
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(fixture.append).not.toHaveBeenCalled();
@@ -1177,11 +1177,11 @@ describe("ProjectService", () => {
       kind: "change-code-project-agent-merge",
       projectId: workId,
       expectedVersion: 1,
-      agentMerge: "enabled",
+      agentMerge: "disabled",
     });
     expect(result).toMatchObject({
       kind: "code-project-agent-merge-changed",
-      project: { agentMerge: "enabled", version: 2 },
+      project: { agentMerge: "disabled", version: 2 },
     });
     expect(fixture.append.mock.calls[0]?.[0]?.events?.[0]?.eventName).toBe(
       "project.code-agent-merge-changed@1",

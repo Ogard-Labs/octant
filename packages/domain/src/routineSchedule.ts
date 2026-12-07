@@ -59,7 +59,7 @@ function intervalCadence(intervalMinutes: number): string {
     const hours = intervalMinutes / 60;
     return hours === 1 ? "Every hour" : `Every ${String(hours)} hours`;
   }
-  return `Every ${String(intervalMinutes)} minutes`;
+  return intervalMinutes === 1 ? "Every minute" : `Every ${String(intervalMinutes)} minutes`;
 }
 
 /**

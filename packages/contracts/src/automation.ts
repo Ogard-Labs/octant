@@ -259,8 +259,15 @@ export const AutomationTimeZone = Schema.Trimmed.pipe(
 );
 export type AutomationTimeZone = typeof AutomationTimeZone.Type;
 
+// The scheduler polls once a minute, so one minute is the shortest interval it can keep.
+export const MIN_AUTOMATION_INTERVAL_MINUTES = 1;
+export const MAX_AUTOMATION_INTERVAL_MINUTES = 43_200;
+
 export const AutomationIntervalMinutes = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(43_200)),
+  Schema.check(
+    Schema.isGreaterThanOrEqualTo(MIN_AUTOMATION_INTERVAL_MINUTES),
+    Schema.isLessThanOrEqualTo(MAX_AUTOMATION_INTERVAL_MINUTES),
+  ),
   Schema.brand("AutomationIntervalMinutes"),
 );
 export type AutomationIntervalMinutes = typeof AutomationIntervalMinutes.Type;

@@ -33,6 +33,7 @@ import {
   changeCodeProjectDesktopRecipe,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectAgentMerge,
+  codeProjectAgentsMayMerge,
   changeCodeProjectDelegatedCode,
   changeCodeProjectOwnToolchain,
   changeCodeProjectAgentPullRequestComments,
@@ -351,17 +352,17 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("lets a Code Project allow agents to merge, which starts off for every Project", () => {
+  it("lets a Code Project turn agents' merging off and back on, which starts on for every Project", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
-    const allowed = changeCodeProjectAgentMerge(project, "enabled", updatedAt);
-    expect(allowed).toMatchObject({ type: "code", agentMerge: "enabled", version: 2 });
-    expect(changeCodeProjectAgentMerge(allowed, "disabled", updatedAt)).toMatchObject({
-      agentMerge: "disabled",
-      version: 3,
-    });
-    expect(() => changeCodeProjectAgentMerge(project, "disabled", updatedAt)).toThrow(
+    expect(() => changeCodeProjectAgentMerge(project, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
+    const stopped = changeCodeProjectAgentMerge(project, "disabled", updatedAt);
+    expect(stopped).toMatchObject({ type: "code", agentMerge: "disabled", version: 2 });
+    expect(changeCodeProjectAgentMerge(stopped, "enabled", updatedAt)).toMatchObject({
+      agentMerge: "enabled",
+      version: 3,
+    });
     expect(() =>
       changeCodeProjectAgentMerge(
         makeProject(ids.work, "0/1", { type: "work" }),
@@ -369,6 +370,18 @@ describe("Project creation and lifecycle", () => {
         updatedAt,
       ),
     ).toThrow(ProjectPolicyRejected);
+  });
+
+  it("reads a Code Project that never set Agents may merge as letting agents merge", () => {
+    const project = makeProject(ids.code, "0/1", { type: "code" });
+    expect(codeProjectAgentsMayMerge(project)).toBe(true);
+    const stopped = changeCodeProjectAgentMerge(project, "disabled", updatedAt);
+    expect(codeProjectAgentsMayMerge(stopped)).toBe(false);
+    expect(
+      codeProjectAgentsMayMerge(changeCodeProjectAgentMerge(stopped, "enabled", updatedAt)),
+    ).toBe(true);
+    expect(codeProjectAgentsMayMerge(makeProject(ids.work, "0/1", { type: "work" }))).toBe(false);
+    expect(codeProjectAgentsMayMerge(undefined)).toBe(false);
   });
 
   it("keeps, replaces, and drops a Project's image generation choice, and refuses a change that changes nothing", () => {

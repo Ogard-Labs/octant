@@ -95,6 +95,8 @@ const MAX_QUESTIONS = 4;
 const DIGEST_INPUT_MAX_CHARACTERS = 1_048_576;
 const LIVENESS_INTERVAL_MS = 5_000;
 const MAX_RETRY_AFTER_MS = 3_600_000;
+/** The most attempts a `retrying` event can name, the runtime's own limit aside. */
+const MAX_RETRY_ATTEMPTS = 16;
 const DECODED_MESSAGE_KINDS = new Set([
   "initialized",
   "assistant",
@@ -111,6 +113,7 @@ const DECODED_MESSAGE_KINDS = new Set([
   "compaction",
   "review-denied",
   "session-state",
+  "retry",
   "ignored",
 ]);
 
@@ -1794,6 +1797,21 @@ export function mapClaudeMessage(
     // The driver reads the runtime's state itself; it carries nothing to show.
     case "session-state":
       return [{ kind: "ignored" }];
+    case "retry": {
+      // The runtime counts retries after the first request; the row counts
+      // attempts, the first request included. A runtime past the row's
+      // bounds is clamped, never dropped: the turn is still waiting on it.
+      const maxAttempts = Math.min(message.maxRetries + 1, MAX_RETRY_ATTEMPTS);
+      return [
+        event(context, {
+          kind: "retrying",
+          attempt: Math.min(message.retryNumber + 1, maxAttempts),
+          maxAttempts,
+          delayMs: Math.min(Math.round(message.delayMs), MAX_RETRY_AFTER_MS),
+          reason: message.rateLimited ? "rate-limited" : "unavailable",
+        }),
+      ];
+    }
     case "task":
       return mapTask(context, message);
     case "child-assistant":

@@ -59,12 +59,6 @@ const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
 
 export interface ChatRouteDependencies {
   readonly service: ChatService;
-  /**
-   * Records a turn the person sent (a window on this host or a device they
-   * paired; never an outside agent's grant or a device only the hub
-   * introduced), which alone the usage-limit defaults may arm for.
-   */
-  readonly notePersonSentTurn?: (turnId: string, attemptId: string) => void;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
@@ -499,7 +493,6 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        const personSent = boundPrincipalIsThePerson(request);
         return jsonResponse(
           await dependencies.service.execute(command, {
             windowId: authenticatedWindowId,
@@ -508,11 +501,6 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             // other device session is refused a secret answer by the service.
             initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
             ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
-            ...((command.kind === "send-chat-turn" || command.kind === "retry-chat-turn") &&
-            personSent &&
-            dependencies.notePersonSentTurn !== undefined
-              ? { onPersonTurnAdmitted: dependencies.notePersonSentTurn }
-              : {}),
             // Believed only from the person's own window or paired device.
             ...(command.kind === "send-chat-turn" &&
             command.typedByPerson === true &&

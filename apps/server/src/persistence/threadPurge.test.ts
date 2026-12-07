@@ -1527,6 +1527,7 @@ function seedThreadTraces(harness: Harness, thread: SeededThread): void {
   seedTerminalBrowserGrant(harness, thread);
   seedWorktree(harness.directory, thread);
   seedUsage(harness.connection, thread);
+  seedBackgroundTasks(harness.connection, thread);
 }
 
 function seedTerminalBrowserGrant(harness: Harness, thread: SeededThread): void {
@@ -1991,6 +1992,17 @@ function seedUsage(connection: SqliteConnection, thread: SeededThread): void {
       ) VALUES (?, ?, ?, ?, 'model-a', 'turn', 'exact', 3, 1, 3, 0, 2, '[]', ?, 1, 'local')`,
     )
     .run(uuidFor(thread.mode, "usage"), subjectType, thread.id, providerId, now);
+}
+
+/** The live tasks a restart cut off, kept for the thread's next turn under their own labels. */
+function seedBackgroundTasks(connection: SqliteConnection, thread: SeededThread): void {
+  if (thread.mode === "chat") return;
+  connection
+    .prepare(
+      `INSERT INTO thread_background_task_store (mode, thread_id, tasks_json, recorded_at, cut_off)
+       VALUES (?, ?, ?, ?, 1)`,
+    )
+    .run(thread.mode, thread.id, JSON.stringify([{ taskId: "task-1", label: thread.marker }]), now);
 }
 
 function seedControlThread(harness: Harness): void {

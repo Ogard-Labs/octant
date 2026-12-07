@@ -135,12 +135,12 @@ mechanisms are:
   exception to the wider one. Full access shows a one-time warning the first
   time a machine or a Project picks it.
 
-  | Level                                    | Who approves tool calls                                                                                                           | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                      | Default for                                                               |
-  | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-  | Guarded (Ask first)                      | The person, for anything with effects                                                                                             | On: fresh confirmation after reading outside content        | Octant's OS confinement plus the provider's                                                                                                     | Opens and updates pull requests after asking; merges only when the person asked                            | Ask first in the first-run picker; the fallback where no reviewer can run |
-  | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                   | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded                                                                                                 | Accept edits in the first-run picker                                      |
-  | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](shield.md#octant-shield-1); the person for what it escalates | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded, with the reviewer standing in for the person's click                                           | Auto in the first-run picker, pre-selected                                |
-  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins | Opens, updates, merges, and force-pushes the pull requests and branches the person asked for in the thread | Full access in the first-run picker, never pre-selected                   |
+  | Level                                    | Who approves tool calls                                                                                                           | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                                                                                     | Default for                                                               |
+  | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+  | Guarded (Ask first)                      | The person, for anything with effects                                                                                             | On: fresh confirmation after reading outside content        | Octant's OS confinement plus the provider's                                                                                                     | Opens and updates pull requests after asking; merges unless the person turned the Project's Agents may merge switch off                                                   | Ask first in the first-run picker; the fallback where no reviewer can run |
+  | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                   | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded                                                                                                                                                                | Accept edits in the first-run picker                                      |
+  | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](shield.md#octant-shield-1); the person for what it escalates | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded, with the reviewer standing in for the person's click                                                                                                          | Auto in the first-run picker, pre-selected                                |
+  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins | Opens and updates the pull requests the person asked for, merges unless the person turned Agents may merge off, and force-pushes only when the person asked in the thread | Full access in the first-run picker, never pre-selected                   |
   - **Full access means no sandbox and no prompts,** as in the providers'
     own apps (maintainer decision, 2026-10-31). Per runtime: Claude Code
     runs `permissionMode: "bypassPermissions"`; Codex runs
@@ -149,9 +149,10 @@ mechanisms are:
     OS sandbox, and Octant answers each of their approval requests allow.
     The network is open. No class still prompts at this level, irreversible
     actions and publishing to an outside target included, apart from the
-    closed list in the Full access rule below. An agent acts on
-    pull requests, pushes, and merges only because the person asked in the
-    thread; that is behavior, journaled, not a prompt.
+    closed list in the Full access rule below. An agent acts on pull requests
+    and pushes because the person asked in the thread, and merges unless the
+    person turned the Project's Agents may merge switch off (maintainer
+    decision, 2026-12-07); that is behavior, journaled, not a prompt.
   - **The Full access rule.** At Full access, in Work and Code, nothing
     prompts, nothing expires into a refusal, and nothing is refused because
     the thread read outside content, except the closed list below (maintainer
@@ -162,10 +163,11 @@ mechanisms are:
     1. Every hard line: no telemetry, secrets never journaled, signed
        updates, authority checked on the host, the journal, Plan read-only,
        spend ceilings, and an agent never marking a thread Done.
-    2. Merge, plain force-push, and push to the default branch through
-       Octant's own pull-request tool or Octant Harness, which follow the
-       pull-request merge rules and the Project's "Agents may merge"
-       switch. A provider's own commands are not on the list outside
+    2. Plain force-push and push to the default branch through Octant's own
+       pull-request tool or Octant Harness, and a merge there while the
+       Project's "Agents may merge" switch is off. The switch is on by default,
+       and with it on an agent merges with no card (maintainer decision,
+       2026-12-07). A provider's own commands are not on the list outside
        Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no
@@ -190,10 +192,11 @@ mechanisms are:
     thread there exactly as a local window does, with no owner-device
     requirement and no extra unlock, and an agent grant runs at Full access
     when the person chose that level for the grant (maintainer decision,
-    2026-11-12). An agent creating
-    or confirming a routine is not on the list either: at this level the
-    routine is created, active unless the person's Settings keep it paused,
-    and shown in the thread, which is behavior, not an ask. Built: the server takes the thread, Project, and default
+    2026-11-12). An agent creating,
+    confirming, resuming, editing, deleting, or running a routine now is not
+    on the list either: at this level a new routine is created, active unless
+    the person's Settings keep it paused, and shown in the thread, and the
+    other changes run without a card, which is behavior, not an ask. Built: the server takes the thread, Project, and default
     commands from such a device in Work and Code and journals the device as
     their actor; the paired browser's shell and the phone show the thread
     mode, the Project default, and the default for new threads, with the
@@ -567,8 +570,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     output, transcripts, logs, the journal, and exports, spend
     ceilings, remote clients never exceeding the host, an agent never
     marking a thread Done, credentials reaching providers only through the
-    credential broker, Plan read-only, and an agent never merging or
-    force-pushing on its own initiative. A level changes who answers and
+    credential broker, Plan read-only, and an agent never force-pushing on its
+    own initiative. A level changes who answers and
     what Octant confines, never those.
   - **First run asks.** The first run asks once which mode new threads start
     in. The picker lists, in this order: Auto (Recommended; Reviewed, with the
@@ -736,8 +739,9 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     the host made up would claim a review that did not happen, and the
     product stance is honest capability reports over a uniform-looking row.
   - **Hard lines apply after the provider says yes.** A provider's approval
-    never stands in for the person's request to merge or force-push, never
-    reaches another thread's branch, and never writes in Plan; the host
+    never stands in for the person's request to force-push or for the person's
+    approval of a merge where the Project's Agents may merge switch is off,
+    never reaches another thread's branch, and never writes in Plan; the host
     refuses those whatever the review answered.
   - **What it escalates goes to the person,** through the ordinary approval
     path. Under Strict the injection gate stays on at this level: on a thread

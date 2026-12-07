@@ -117,7 +117,7 @@ describe("pull-request merge policy", () => {
     });
   });
 
-  it("refuses an agent merging on its own initiative", () => {
+  it("refuses an agent's merge that neither the person nor a stored choice allowed", () => {
     expect(
       decideRemotePullRequestMerge({
         caller: "agent-on-its-own",

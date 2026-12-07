@@ -26,6 +26,7 @@ import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
+import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
@@ -815,9 +816,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           enabledFor: (projectId) =>
             projects.some(
               (project) =>
-                String(project.id) === String(projectId) &&
-                project.type === "code" &&
-                project.agentMerge === "enabled",
+                String(project.id) === String(projectId) && codeProjectAgentsMayMerge(project),
             ),
           setEnabled: (projectId, enabled) =>
             actions.setCodeAgentMerge(projectId, enabled ? "enabled" : "disabled"),

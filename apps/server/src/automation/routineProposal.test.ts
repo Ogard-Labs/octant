@@ -36,7 +36,7 @@ import { AutomationProjection, hydrateAutomationProjection } from "./automationP
 import { createAutomationRouteHandler } from "./automationRoutes";
 import { RoutineProposalService, type RoutineProposalOutcome } from "./routineProposalService";
 import { createRoutineProposalTools } from "./routineProposalTools";
-import { createRoutineTools } from "./routineTools";
+import { createRoutineManagementOperations, createRoutineTools } from "./routineTools";
 import { automationRunForDefinition } from "./automationTestFixtures";
 import {
   buildThreadRoutineDraft,
@@ -236,22 +236,33 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
         : { readOutsideContent: () => facts.readOutsideContent === true }),
       now: () => NOW_MS,
     });
+  const management = createRoutineManagementOperations({
+    historyAvailable: () => true,
+    getDefinition: (id) => projection.getDefinition(id),
+    execute: (command) => commands.execute(command),
+    offerRun: () => undefined,
+    pokeScheduler: () => undefined,
+    uuid,
+  });
   const routines = (
     turn: {
       readonly hostStarted?: boolean;
       readonly scheduleMerge?: Parameters<typeof createRoutineTools>[0]["scheduleMerge"];
       readonly posture?: ProviderExecutionPolicy;
       readonly routineRun?: AutomationRunReference;
+      /** Left out, the tool reads its own default, which is Strict. */
+      readonly strict?: boolean;
     } = {},
   ) =>
     createRoutineTools({
       windowId,
       thread: { id: THREAD, mode, projectId: PROJECT },
       ...(turn.posture === undefined ? {} : { readPosture: () => turn.posture }),
+      ...(turn.strict === undefined ? {} : { readStrict: () => turn.strict === true }),
       isAutomationOrigin: turn.hostStarted ?? false,
       ...(turn.scheduleMerge === undefined ? {} : { scheduleMerge: turn.scheduleMerge }),
       ...(turn.routineRun === undefined ? {} : { routineRun: turn.routineRun }),
-      routines: { hostId: LOCAL_HOST_ID, projection, store, changes: proposals },
+      routines: { hostId: LOCAL_HOST_ID, projection, store, changes: proposals, management },
       recordExternalContentIngestion: ingestion.record,
       uuid,
       now: () => NOW_MS,
@@ -319,7 +330,7 @@ async function propose(h: ReturnType<typeof harness>, input = weeklyInput) {
 }
 
 describe("routine proposals from a thread", () => {
-  it("waits for a named Project pull request and resumes only the calling Work thread", async () => {
+  it("waits for a named Project pull request and resumes only the calling Work thread, asking below Full access only under Strict", async () => {
     const h = harness();
     const scheduleMerge = vi.fn(async () => ({
       status: "scheduled" as const,
@@ -359,6 +370,10 @@ describe("routine proposals from a thread", () => {
         prompt: "Review the release.",
       }),
     );
+    expect(
+      await h.routines({ posture: "approval-gated", strict: false, scheduleMerge }).execute(call),
+    ).toMatchObject({ result: { status: "watching", wakeupId: "one" } });
+    expect(scheduleMerge).toHaveBeenCalledTimes(2);
   });
   it("refuses a routine's own run with automation-recursion and shows the person nothing", async () => {
     const h = harness();
@@ -1274,14 +1289,18 @@ describe("routines a thread's agent can see and ask about", () => {
     ).toMatchObject({ isError: true, result: { reason: "routine-unavailable" } });
   });
 
-  it("pauses the routine this thread proposed only when the person confirms, as the confirming window", async () => {
+  it("pauses the routine this thread proposed under Strict only when the person confirms, as the confirming window", async () => {
     const h = harness();
     const routine = await routineFrom(h);
-    const { call, request } = await askToChange(h, {
-      operation: "pause",
-      routineId: String(routine.id),
-      reason: "The report folder moved.",
-    });
+    const { call, request } = await askToChange(
+      h,
+      {
+        operation: "pause",
+        routineId: String(routine.id),
+        reason: "The report folder moved.",
+      },
+      h.routines({ strict: true }),
+    );
     expect(request).toMatchObject({
       kind: "routine-change-request",
       change: "pause",
@@ -1306,13 +1325,14 @@ describe("routines a thread's agent can see and ask about", () => {
     });
   });
 
-  it("leaves the routine as it was when the person declines an archive", async () => {
+  it("leaves the routine as it was when the person declines an archive under Strict", async () => {
     const h = harness();
     const routine = await routineFrom(h);
-    const { call, request } = await askToChange(h, {
-      operation: "archive",
-      routineId: String(routine.id),
-    });
+    const { call, request } = await askToChange(
+      h,
+      { operation: "archive", routineId: String(routine.id) },
+      h.routines({ strict: true }),
+    );
     expect(await decide(h.handler, String(request.proposalId), "decline")).toEqual({
       kind: "routine-proposal-declined",
     });
@@ -1320,17 +1340,60 @@ describe("routines a thread's agent can see and ask about", () => {
     expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("enabled");
   });
 
-  it("lets a person's turn in a routine's run thread ask to archive that routine", async () => {
+  it("lets a person's turn in a routine's run thread ask to archive that routine under Strict", async () => {
     const h = harness();
     const routine = await routineFrom(h, OTHER_THREAD);
     runInThisThread(h, routine);
-    const { call, request } = await askToChange(h, {
-      operation: "archive",
-      routineId: String(routine.id),
-    });
+    const { call, request } = await askToChange(
+      h,
+      { operation: "archive", routineId: String(routine.id) },
+      h.routines({ strict: true }),
+    );
     await decide(h.handler, String(request.proposalId), "confirm");
     expect((await call).result).toMatchObject({ status: "confirmed" });
     expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("archived");
+  });
+
+  it("pauses and archives this thread's own routine at once with no card outside Strict, as the turn's window", async () => {
+    const h = harness();
+    const routine = await routineFrom(h);
+    const tools = h.routines({ strict: false, posture: "approval-gated" });
+    expect(
+      await routinesCall(tools, {
+        operation: "pause",
+        routineId: String(routine.id),
+        reason: "The report folder moved.",
+      }),
+    ).toMatchObject({ result: { status: "paused", routineId: String(routine.id) } });
+    expect(await listed(h.handler)).toEqual([]);
+    const paused = h.projection.getDefinition(routine.id);
+    expect(paused?.lifecycle).toBe("paused");
+    expect(paused?.updatedBy).toEqual({
+      kind: "local-window",
+      windowId: String(windowId),
+      capabilityGeneration: 0,
+    });
+
+    expect(
+      await routinesCall(tools, { operation: "archive", routineId: String(routine.id) }),
+    ).toMatchObject({ result: { status: "archived", routineId: String(routine.id) } });
+    expect(await listed(h.handler)).toEqual([]);
+    expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("archived");
+  });
+
+  it("asks before pausing a routine when the turn's level cannot be read, outside Strict too", async () => {
+    const h = harness();
+    const routine = await routineFrom(h);
+    const { call, request } = await askToChange(
+      h,
+      { operation: "pause", routineId: String(routine.id) },
+      h.routines({ strict: false }),
+    );
+    expect(request).toMatchObject({ kind: "routine-change-request", change: "pause" });
+    expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("enabled");
+    await decide(h.handler, String(request.proposalId), "decline");
+    await call;
+    expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("enabled");
   });
 
   it("refuses to ask about a same-Project routine this thread did not start", async () => {
@@ -1347,20 +1410,36 @@ describe("routines a thread's agent can see and ask about", () => {
     expect(await listed(h.handler)).toEqual([]);
   });
 
-  it("refuses change requests in Plan and in a turn the host runs, even the routine's own run", async () => {
+  it("refuses to pause a same-Project routine this thread did not start, outside Strict too", async () => {
+    const h = harness();
+    const routine = await routineFrom(h, OTHER_THREAD);
+    for (const operation of ["pause", "archive"]) {
+      expect(
+        await routinesCall(h.routines({ strict: false, posture: "full-access" }), {
+          operation,
+          routineId: String(routine.id),
+        }),
+      ).toMatchObject({ isError: true, result: { reason: "not-this-threads-routine" } });
+    }
+    expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("enabled");
+  });
+
+  it("refuses a pause or archive in Plan and in a turn the host runs, even the routine's own run, under Strict and outside it", async () => {
     const h = harness();
     const routine = await routineFrom(h);
     const routineRun = runInThisThread(h, routine);
-    const plan = await routinesCall(h.routines({ posture: "plan" }), {
-      operation: "pause",
-      routineId: String(routine.id),
-    });
-    expect(plan).toMatchObject({ isError: true, result: { reason: "plan-read-only" } });
-    const hostRun = await routinesCall(h.routines({ hostStarted: true, routineRun }), {
-      operation: "archive",
-      routineId: String(routine.id),
-    });
-    expect(hostRun).toMatchObject({ isError: true, result: { reason: "host-started-turn" } });
+    for (const strict of [true, false]) {
+      const plan = await routinesCall(h.routines({ posture: "plan", strict }), {
+        operation: "pause",
+        routineId: String(routine.id),
+      });
+      expect(plan).toMatchObject({ isError: true, result: { reason: "plan-read-only" } });
+      const hostRun = await routinesCall(h.routines({ hostStarted: true, routineRun, strict }), {
+        operation: "archive",
+        routineId: String(routine.id),
+      });
+      expect(hostRun).toMatchObject({ isError: true, result: { reason: "host-started-turn" } });
+    }
     expect(await listed(h.handler)).toEqual([]);
     expect(h.projection.getDefinition(routine.id)?.lifecycle).toBe("enabled");
   });

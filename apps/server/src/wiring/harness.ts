@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { queueSteeringWhereDelivered, withSteerable } from "../harness/nativeHarnessSteerability";
 import { createHostShield, shieldRoutesApprovals } from "../shield/hostShield";
 import { chosenAutoReviewer, hostSandboxRefusal } from "@octant/domain/guardrail-policy";
+import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { readsSecretsThenEgress } from "@octant/domain/shield-judge-policy";
 import { createAutomaticModelAccountCheck } from "../automaticModels/automaticModelAccount";
 import {
@@ -1594,24 +1595,34 @@ export function wireHarness(deps: HarnessDependencies) {
 export type HarnessWiring = ReturnType<typeof wireHarness>;
 
 /**
- * A Code thread's own delivery branch and the branches the other active
- * threads of its Project work on, which its shell never pushes to. A Work
- * thread has no branch of its own and no Code threads beside it.
+ * A Code thread's own delivery branch, the branches the other active threads
+ * of its Project work on, which its shell never pushes to, and whether its
+ * Project lets agents merge. A Work thread has no branch of its own, no Code
+ * threads beside it and no Agents may merge switch the person could have
+ * turned off, so a merge from its shell is not refused. A thread that cannot be
+ * read may be a Code thread whose Project turned the switch off, so its merge
+ * is refused.
  */
 export function codeThreadBranches(
-  persistence: Pick<PersistenceService, "readCodeThread" | "readCodeThreads">,
+  persistence: Pick<PersistenceService, "readCodeThread" | "readCodeThreads" | "readProject">,
   threadId: string,
-): { readonly ownBranch?: string; readonly otherThreadBranches: ReadonlyArray<string> } {
+): {
+  readonly ownBranch?: string;
+  readonly otherThreadBranches: ReadonlyArray<string>;
+  readonly agentsMayMerge: boolean;
+} {
   let thread: CodeThread | undefined;
   try {
     thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
   } catch {
-    thread = undefined;
+    return { otherThreadBranches: [], agentsMayMerge: false };
   }
-  if (thread === undefined) return { otherThreadBranches: [] };
+  if (thread === undefined) return { otherThreadBranches: [], agentsMayMerge: true };
   const own = thread;
   return {
     ownBranch: own.deliveryTarget.branchIntent,
+    // A Code thread whose Project cannot be read is refused its merge.
+    agentsMayMerge: codeProjectAgentsMayMerge(persistence.readProject(own.projectId)),
     otherThreadBranches: persistence
       .readCodeThreads()
       .filter(

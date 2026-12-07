@@ -50,7 +50,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
-| [Native harness](#native-harness)                                                     | 7         | 7       | 0            | 0                   |
+| [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **332**   | **234** | **95**       | **3**               |
+| **All areas**                                                                         | **332**   | **233** | **96**       | **3**               |
 
 ## Principles and hard lines
 
@@ -104,7 +104,7 @@ A short list of rules holds at every level, Full access included. No setting or 
 - Authority is checked on the host before any side effect. A phone or web client never exceeds what the person allowed on the host.
 - Providers report capabilities honestly and fail closed.
 - The journal records every lowered guardrail, merge and force-push, with who allowed it.
-- An agent never merges or force-pushes on its own initiative, never marks a thread Done, and never exceeds a spend ceiling the person set.
+- An agent never force-pushes on its own initiative, never marks a thread Done, and never exceeds a spend ceiling the person set.
 - Plan is read-only: it looks and proposes, and writes only its thread's own Canvas (`create`, `revise`); publishing, sharing, the mirror and replica sync stay refused.
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Overview and principles](../architecture.md#overview-and-principles).
@@ -113,7 +113,7 @@ Status: Built. Since: 2026-10-31. Detail: [Architecture: Overview and principles
 
 At Full access, in Work and Code, nothing prompts, nothing expires into a refusal, and nothing is refused because the thread read outside content, except the closed list below (maintainer request, 2026-11-12). Adding an ask means adding it to the owner's list in the same change, with its reason.
 
-- The exceptions: every [hard line](#hard-lines-no-level-turns-off); merge, plain force-push and default-branch push through Octant's own pull-request tool or the Harness ([Pull-request merge](#pull-request-merge)); Computer use's first action per application under Strict only (maintainer decision, 2026-11-19); a site approval on a signed-in Browser profile; paying, buying or sending a message as the person; the mandatory spend cap on billed or off-machine desktops; and the one-time warning when a machine or Project first picks Full access.
+- The exceptions: every [hard line](#hard-lines-no-level-turns-off); plain force-push and default-branch push through Octant's own pull-request tool or the Harness, and a merge there while the Project's Agents may merge switch is off ([Pull-request merge](#pull-request-merge)); Computer use's first action per application under Strict only (maintainer decision, 2026-11-19); a site approval on a signed-in Browser profile; paying, buying or sending a message as the person; the mandatory spend cap on billed or off-machine desktops; and the one-time warning when a machine or Project first picks Full access.
 - A provider's own commands are not on the list outside Strict ([Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)).
 - A device the host's own person paired sets and starts Full access as a local window does, journaled as the actor (maintainer decision, 2026-11-12).
 - Full access is refused to a device known only through the hub's roster (maintainer decision, 2026-11-13), to one whose approval the journal does not prove, and to one paired below Full device access (maintainer decision, 2026-11-22).
@@ -360,6 +360,7 @@ Background commands and command watches run outside Plan, and a Work or Code tur
 - The kept session is held to the thread's level, provider, model, binding and folder, and stops when its tasks end, when the person stops or changes the thread, or at the host's limits (maintainer request, 2026-11-15). Live tasks share one idle waiting row above the composer with Code pull-request waits, wake-ups, and working subagents; a per-task Stop appears in Details only where the driver reports it can stop that task alone (maintainer decision, 2026-11-26).
 - In child runs and single-use sessions such a turn is held inside the person's turn, through the same gate.
 - `Workflow` starts ask below Full access, and a remote run is refused. Scheduled wake-ups are answered from the thread's Octant-owned wake-ups, never run by the runtime ([Wake-ups the agent schedules](#wake-ups-the-agent-schedules)).
+- After a restart, the next admitted Work or Code turn names the tasks the restart cut off, once, as a fixed host note that says they may no longer be running; labels are one line, redacted, at most 160 characters. The list lives in a host-local table, not the journal (maintainer decisions, 2026-12-07).
 
 Not built yet:
 
@@ -497,7 +498,7 @@ A person who moves from a provider's own CLI to Octant keeps every workflow that
 - Strict is set per thread, as a Project's default, and as the Code and Work defaults; the host resolves it at each launch and call.
 - Outside Strict a provider gets the person's environment less `OCTANT_*` and the variables that would sign it in as another account (maintainer decision, 2026-11-26). Under Strict it gets a fixed list plus the names the person lets through.
 - Outside Strict, outside content marks the thread but withdraws nothing and adds no asks; a provider's own tools may use the files Octant protects, except Claude Code's file tools below Full access. Strict restores each guard.
-- A provider's own git, `gh`, approvals, plans and working directories stay native; Octant's pull-request tools and Shield keep their merge and forge hard lines (maintainer decisions, 2026-11-25).
+- A provider's own git, `gh`, approvals, plans and working directories stay native; Octant's pull-request tools and Shield keep their merge rule and forge hard lines (maintainer decisions, 2026-11-25).
 - Octant's own agents work unattended at their thread's level; turn budgets and stall and loop stops apply only under Strict, which otherwise only notice (maintainer decisions, 2026-11-25).
 - `octant agent --full-access` and a home-folder extra folder are refused from anything but the host's own window, and under Strict.
 - Opt-in Blocked tools apply with or without Strict, changed only by the host's own person. Each Strict launch journals what Strict kept.
@@ -595,7 +596,7 @@ The first release is the technical preview for Apple-silicon Macs, with the prov
 - The minimum is macOS 15.0, which the bundled Simulator tools need (maintainer decision, 2026-11-22).
 - In scope: connectors, Code's Git and pull-request work, a person's merge from any client, host-local routines, the levels, key providers' native features, Shield, [provider terminals](#provider-terminals) (maintainer decision, 2026-11-21), and public Canvas links through the self-hostable `apps/share`, with no Ogard Labs instance (maintainer decision, 2026-11-07).
 - A narrow public entrance on the person's own hub is in scope: visitor links, webhook triggers, and an end-to-end encrypted channel for the person's own paired devices, through the hub's Tailscale Funnel switch or a front the person runs, with failover and no Octant-run service (maintainer decision, 2026-11-26; partly built, run only on loopback; [Hub public entrance](#hub-public-entrance)).
-- An agent merges only as [Pull-request merge](#pull-request-merge) allows, never on its own initiative.
+- An agent merges as [Pull-request merge](#pull-request-merge) allows: with no card unless the person turned the Project's Agents may merge switch off (maintainer decision, 2026-12-07).
 - Out of scope: cloud scheduling, an Octant-operated hosted service, physical phones and tablets, and store upload, submission and release (maintainer decision, 2026-10-29).
 - An unauthenticated download of the latest link, and the first release run that signs a headless build, are maintainer checks still owed.
 
@@ -1281,10 +1282,10 @@ A Code thread may push its own branch and open, update and stack pull requests f
 - Force-with-lease on the thread's own branch is the default; a plain force-push needs a one-act approval that Full access does not replace. (maintainer request, 2026-11-12)
 - A push to the default branch needs a one-act approval unless the Project's "Agents may push to the default branch" switch (off by default) is on; a force onto it always does. That switch and "Agents may comment on pull requests" are set only from a local window or a host-person-paired device and reread at every act. (maintainer decision, 2026-11-12)
 - A watch needs no approval. Comments do not ask at Full access; below it the comment switch stands in for the per-post ask, except under Strict on a thread that read outside content.
-- No agent or routine reviews a pull request; reviews are the person's, recorded on the head they read.
-- At Full access a Harness command that merges, plain-force-pushes or touches another branch is refused before it runs. At Ask first and Auto, recognizable pushes and pull-request writes in the Harness shell are refused; a provider runtime's own push or `gh` write is an ordinary ask, which Octant Shield decides at Auto. (maintainer decision, 2026-11-14)
+- An agent's review, approving included, shows no card outside Strict; under Strict it asks below Full access, and an approval there must name its pull request number. An approval needs the current head commit, and a moved head is refused. A person's review is recorded on the head they read. (maintainer decision, 2026-12-07)
+- At Full access a Harness command that plain-force-pushes or touches another branch is refused before it runs. One that merges runs and is journaled while the Project's Agents may merge switch is on, as it is by default, and is refused where the person turned it off (maintainer decision, 2026-12-07). At Ask first and Auto, recognizable pushes and pull-request writes in the Harness shell are refused; a provider runtime's own push or `gh` write is an ordinary ask, which Octant Shield decides at Auto. (maintainer decision, 2026-11-14)
 - What Octant only observes after the act is recorded, never presented as enforcement.
-- A pull request the thread opens names each linked issue as fixed unless its body already does, and Merge when ready is only the person's to turn on (maintainer decision, 2026-11-26).
+- A pull request the thread opens names each linked issue as fixed unless its body already does, and the review's Merge when ready switch, its routes and the follow-up offer are the person's (maintainer decision, 2026-11-26); an agent turns the forge's auto-merge on only with `merge` and `auto`, under the merge rule (maintainer decision, 2026-12-07).
 - The thread's agent reads its own pull request's failed CI logs without asking and reruns failed checks on the current head: a rerun asks below Full access, Plan refuses, and three reruns per workflow run on one head is the cap (maintainer decision, 2026-11-26). Neither reaches another thread's pull request.
 
 Not built yet:
@@ -1296,13 +1297,13 @@ Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Wor
 
 ### Pull-request merge
 
-A person merges an open pull request from its review. A Code thread's agent merges only with the person's approval for that one merge, at every level, or under a stored choice the person made.
+A person merges an open pull request from its review. A Code thread's agent merges, or turns on auto-merge, with no card while the Project's Agents may merge switch is on, as it is by default; with it off, only with the person's approval for that one merge, at every level, or under a routine's merge choice (maintainer decision, 2026-12-07).
 
 - The server refuses a merge whose reviewed head is stale. Octant uses the host's forge CLI login and strips ambient tokens; every attempt is journaled.
 - A paired phone or web client merges a pull request or a stack only with `confirmed: true` for the reviewed head and passing required checks; the authenticated device is the person. (maintainer decision, 2026-11-12)
 - A stack merges bottom first and stops before anything merges when a layer is not mergeable; one that is not a single chain is refused whole. (maintainer decision, 2026-11-25)
-- An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. (maintainer decision, 2026-11-12)
-- An agent never merges on its own initiative. No plugin, hub or peer host merges.
+- An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. The switch is on unless the person turned it off. (maintainer decisions, 2026-11-12 and 2026-12-07)
+- No plugin, hub or peer host merges.
 - **Owner unlock before a phone or browser merges** is a host switch, off by default; when on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#modes-chat-work-and-code).
@@ -1311,10 +1312,12 @@ Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and 
 
 A Code thread's pull request review carries two switches the person turns on: Merge when ready turns on the forge's auto-merge, and Auto-fix wakes one linked Code thread to fix failed required checks, unresolved review threads and base conflicts. A thread's agent may also watch its own pull request to be woken instead of polling. (maintainer decision, 2026-11-05)
 
-- Only a local window or a host-person-paired device turns these on; a paired client turns Merge when ready on only with `confirmed: true` for the reviewed head. No provider, agent tool, plugin or routine reaches them. (maintainer decision, 2026-11-12)
+- Only a local window or a host-person-paired device turns these on; a paired client turns Merge when ready on only with `confirmed: true` for the reviewed head. The review switch, its routes and the thread's follow-up offer are the person's: no provider, agent tool, plugin or routine reaches them. (maintainer decision, 2026-11-12)
+- An agent turns the forge's auto-merge on only with its `merge` tool and `auto`, under the merge rule: it asks for that one act unless the Project's Agents may merge switch or a routine's merge choice allows it. (maintainer decision, 2026-12-07)
 - Merge when ready is the forge's own auto-merge on the head the person saw, never an Octant loop.
 - Auto-fix wakes the thread through the routine follow-up path at the thread's own level, after marking it as having read outside content; a refused mark sends nothing. It never force-pushes or rewrites pushed history.
 - A watch binds only the thread's own open linked pull request, needs no approval, fixes nothing, and is refused in Plan and host-started turns. (maintainer request, 2026-11-12)
+- A watch also wakes once per head when GitHub reports the branch `BEHIND` and when a workflow run awaits a person's approval, and once per merge queue removal after it began (not the host's own, nor the one a merge logs). A merge or close gives one final wake naming what happened, then the watch stops; it is skipped with no wake left, past its lifetime, or when the thread's own tool call merged or closed the pull request, which ends the watch as the agent's change. All within the watch's wake budget and lifetime. (maintainer decision, 2026-12-07)
 - An idle Code thread names the pull requests it waits on (its agent's watch, and babysitting or Auto-fix it repairs) beside its live tasks in one row above the composer, with Details and Stop (maintainer request, 2026-11-25). The host lists them without vouching for a paused watch, reads one as paused with its reason while GitHub access is revoked or a pass cannot reach its pull request, and stops one for the person only, journaled as that person or paired device; built for a window (a paired browser and the phone do not draw the row yet). The sidebar reads such a thread as Waiting with how long it has waited, ranked below Ready for review so a turn the watch started is read first, never for a settled or archived thread, and the Status arrangement lists it under its own Waiting heading after Ready for review.
 - Attempts and wakes are bounded by [Octant's own limits](#octants-own-limits-become-settings); every switch change, watch change and wake is journaled.
 
@@ -1377,9 +1380,9 @@ A routine is a host-owned, Project-bound definition that starts an ordinary thre
 
 - The dispatcher revalidates host, Project, binding, profile, provider, model and authority at every occurrence; a stale definition never adopts replacement authority.
 - A routine runs as the host on an in-process timer; nothing runs in a cloud. An automation-origin turn cannot create, edit, run, pause or archive a routine.
-- An agent only proposes; a person confirms. When the person's own message asked for the routine, the host creates it at once outside Plan, active outside Strict and paused under it; on a thread that read outside content the agent's word is not believed. (maintainer decision, 2026-11-25)
+- An agent only proposes a new routine; a person confirms it. When the person's own message asked for the routine, the host creates it at once outside Plan, active outside Strict and paused under it; on a thread that read outside content the agent's word is not believed. (maintainer decision, 2026-11-25)
 - An agent's own suggestion waits for the card below Full access; at Full access it is created at once, active unless the person turned that off. Follow-ups and Plan turns always wait. (maintainer decision, 2026-11-12)
-- An agent may read its Project's routines and ask to pause or archive its thread's own; only the person's confirmation changes them. Resume, edit, run now and cancel stay the person's.
+- An agent may read its Project's routines, pause or archive its thread's own, and resume, edit, delete (archive) or run now any routine of its Project and mode, with no card outside Strict, so an edit can pause and a delete archive any of them. Under Strict pause and archive wait for the person's card at every level and the others ask below Full access. Plan and host-started turns are refused. (maintainer decision, 2026-12-07)
 - A Work or Code routine may target a Project on a registered server at the same levels and approvals; only the host's own person sets that up. (maintainer decision, 2026-11-14)
 - A Chat routine keeps Chat's authority and finishes when its turn settles.
 - File and integration-event triggers deliver their input as framed external data, never as grants; held changes need the person's Review or Re-arm, and nothing re-arms by itself. Event triggers are set at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
@@ -1428,7 +1431,8 @@ A turn stopped by an explicit provider usage-limit signal carries a provider-neu
 
 - Only a protocol signal makes the fact, never text matching; an unknown reset stays unknown, and a billing stop gets no resume or snooze.
 - While the stop is the thread's latest turn, one strip above the composer names the provider, the limit and the reset, and offers Resume now, Resume at reset and Snooze until reset; no plan meters stand beside the composer (maintainer decision, 2026-11-26).
-- The host settings Resume at reset by default and Snooze until reset by default are off by default. Each arms once per stopped turn, only for a reset still ahead on a turn the person sent from a local window or a device they paired; the resume still passes ordinary admission, and a cancelled default stays cancelled.
+- The host settings Resume at reset by default and Snooze until reset by default are off by default. Each arms once per stopped turn, only for a reset still ahead, whoever started the turn: a routine's, an agent's or a queued message's turn is covered like one the person sent, and a default resume that stops at the limit again arms once more at its own reset (maintainer decision, 2026-12-07). The resume still passes ordinary admission, and a cancelled default stays cancelled.
+- The armed stops live in a host-local table, so a cancelled default stays cancelled across a restart (maintainer decision, 2026-12-07).
 - A stalled or looping turn gets a quiet notice outside Strict and is cut off under Strict, per [Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on). Its settings change only at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
 - Force stop kills only that attempt's process and leaves the thread resumable; a Stop naming a superseded turn is refused, and an unconfirmed Stop never invents an outcome.
 
@@ -1921,12 +1925,17 @@ Status: Built. Detail: [Architecture: Native harness](native-harness.md#native-h
 Direct-endpoint requests follow one retry policy, and models are chosen by routing slot.
 
 - A request retries only while nothing has streamed; a failure after output streamed never moves the turn.
+- The retry line also shows a provider runtime's own retries, read from its protocol fields, never its text: built for Claude Code's `api_retry`, clamped, with no retry of Octant's own added.
 - A role may hold any enabled provider's model; one the harness cannot run is skipped (maintainer decision, 2026-11-15).
 - Suggestions never change a role without a person's acceptance, and only a person changes a role or its per-Project override, journaled (maintainer decisions, 2026-11-15 and 2026-11-19).
 - The advisor may cancel, redirect or pause, never run tools, edit files or grant approvals.
 - The native harness resolver honors **Ask before using** (skipping models whose role requires asking) and **Continue on the fallback if the model stops** (stopping on the primary model when off).
 
-Status: Built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
+Not built yet:
+
+- Codex's own retries (maintainer decision, 2026-12-07): its app-server (0.174.0) announces one only as an `error` notification with `willRetry`, with no attempt, limit or wait, so Codex shows no retry line.
+
+Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
 
 ### Sees images
 
