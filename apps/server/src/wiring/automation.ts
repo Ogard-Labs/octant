@@ -1567,8 +1567,8 @@ export function wireAutomation(deps: AutomationDependencies) {
   contributeCodeTools(routineToolsForCodeTurn);
   // A server Project's turn holds only its server tools, since every other
   // set acts on this host's folders. The routine tools act on this host's
-  // routine records alone, so a server thread may propose, read, and report
-  // on its Project's routines as a local one does.
+  // routine records alone, so a server thread is offered the same proposal
+  // and routine tools, with the same asks and refusals, as a local one.
   contributeServerCodeTools(routineToolsForCodeTurn);
   // A Chat thread in a Chat Project may propose a follow-up in itself, and
   // nothing else; one outside a Project has nowhere for a routine to live.

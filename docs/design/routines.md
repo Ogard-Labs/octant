@@ -306,8 +306,11 @@ Chat still take no app-managed tools.
   delete and run now ask the person below Full access and run without a card
   at Full access, where an edit that sets the routine disabled pauses it and a
   delete archives it. Every change runs as an ordinary Automation command
-  under the local person's principal with an interactive origin, after the
-  person's card, their confirmation, their request (below), or Full access.
+  with an interactive origin: a card or proposal under the principal that
+  confirmed it, which may be a paired device; a routine the person asked the
+  thread for, or one created at Full access, under the turn's window
+  principal (below); and resume, edit, delete and run now under a
+  local-window principal for the turn's window.
 - **Proposed from a thread.** A Work or Code thread's agent may propose a
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
@@ -432,8 +435,8 @@ Chat still take no app-managed tools.
   and host-started turns are refused. Below Full access each asks the person
   for that one act; at Full access nothing asks, so `update` with `enabled:
 false` pauses and `delete` archives any routine of the Project without a
-  card. Each runs as an Automation command with the local person's principal
-  and an interactive origin; `update` keeps the routine's profiles, Project
+  card. Each runs as an Automation command with a local-window principal for
+  the turn's window and an interactive origin; `update` keeps the routine's profiles, Project
   level, run level and merge choice, and `delete` archives the routine.
   `report-result` takes an
   outcome (`succeeded`, `nothing-to-do`, `needs-attention`, `failed`) and a
