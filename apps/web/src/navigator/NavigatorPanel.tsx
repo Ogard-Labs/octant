@@ -223,9 +223,13 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   const canChooseHere =
     chooseModel !== undefined && conversation !== undefined && conversation.modelGroups.length > 0;
 
+  // The dock tile already wraps this view in <section aria-label="Navigator">,
+  // so the dock variant renders a plain container to avoid nested duplicate
+  // region landmarks.
+  const Container = variant === "dock" ? "div" : "section";
   return (
-    <section
-      aria-label="Navigator"
+    <Container
+      {...(variant === "dock" ? {} : { "aria-label": "Navigator" })}
       className={
         variant === "default" ? "navigator-panel" : `navigator-panel navigator-panel--${variant}`
       }
@@ -416,7 +420,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           threadId={state.snapshot.threadId}
         />
       )}
-    </section>
+    </Container>
   );
 }
 

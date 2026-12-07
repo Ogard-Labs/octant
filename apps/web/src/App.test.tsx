@@ -4499,6 +4499,10 @@ describe("App", () => {
     );
     const navigator = await within(dock).findByRole("region", { name: "Navigator" });
     expect(navigator).toBeVisible();
+    // Wait for the lazy dock module to mount inside the tile, then confirm the
+    // dock tile remains the sole Navigator region landmark.
+    expect(await within(navigator).findByRole("heading", { name: "Navigator" })).toBeVisible();
+    expect(within(dock).getAllByRole("region", { name: "Navigator" })).toHaveLength(1);
     await waitFor(() => expect(opened.count).toBe(1));
   });
 
