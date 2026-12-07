@@ -87,6 +87,10 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "Isolated Electron main entry bundled by scripts/smoke-browser-download-source.ts for the CI-only native HTTPS redirect proof. Remove when the smoke is retired or this entry is imported by product code.",
   ],
   [
+    "apps/desktop/src/browserFindZoom.native-smoke.ts",
+    "Isolated Electron main entry bundled by scripts/smoke-browser-find-zoom.ts for the CI-only native find-on-page and page-zoom proof. Remove when the smoke is retired or this entry is imported by product code.",
+  ],
+  [
     "apps/desktop/src/browserLocalNavigation.native-smoke.ts",
     "Isolated Electron main entry bundled by scripts/smoke-browser-local-navigation.ts for the CI-only native page-started local-navigation proof. Remove when the smoke is retired or this entry is imported by product code.",
   ],

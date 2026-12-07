@@ -11,6 +11,7 @@ function fixture() {
   let frame = "top";
   let blocked = false;
   let closedShadow = false;
+  let zoomed = false;
   let screenshot: (() => Promise<unknown>) | undefined;
   const sensitive = vi.fn(async () => false);
   const send = vi.fn(
@@ -42,8 +43,9 @@ function fixture() {
       if (method === "Page.getLayoutMetrics")
         return {
           cssVisualViewport: {
-            clientWidth: 640,
-            clientHeight: 480,
+            // At 150% a 1000 x 800 view is this many CSS pixels.
+            clientWidth: zoomed ? 666.67 : 640,
+            clientHeight: zoomed ? 533.33 : 480,
             pageX: 0,
             pageY: 100,
             offsetX: 0,
@@ -66,14 +68,19 @@ function fixture() {
                   bounds: { x: 0.25, y: 0.25, width: 0.1, height: 0.1 },
                 },
                 context: {
-                  viewport: { width: 640, height: 480 },
+                  viewport: zoomed
+                    ? { width: 666.67, height: 533.33 }
+                    : { width: 640, height: 480 },
                   tag: "button",
                   ancestors: ["main"],
                   children: [],
                   styles: [{ property: "color", value: "rgb(0, 0, 0)" }],
                   omissions: blocked ? ["crop-withheld-for-uninspected-region"] : [],
                 },
-                cropBounds: { x: 136, y: 196, width: 112, height: 96 },
+                // Rounded outward, a crop at the edge ends a fraction past it.
+                cropBounds: zoomed
+                  ? { x: 600, y: 500, width: 67, height: 134 }
+                  : { x: 136, y: 196, width: 112, height: 96 },
                 cropBlocked: blocked,
               },
             },
@@ -102,6 +109,9 @@ function fixture() {
     },
     crossFrame: () => {
       frame = "unapproved-child";
+    },
+    zoom: () => {
+      zoomed = true;
     },
     closeShadow: () => {
       closedShadow = true;
@@ -134,6 +144,24 @@ describe("host point capture", () => {
       quality: 60,
       captureBeyondViewport: false,
       clip: { x: 136, y: 196, width: 112, height: 96, scale: 1 },
+    });
+  });
+
+  it("describes the element under a picked point when the page is zoomed and its CSS viewport is not a whole number of pixels", async () => {
+    const f = fixture();
+    f.zoom();
+    const result = await captureBrowserFeedbackPoint(
+      f.port,
+      { x: 0.5, y: 0.5 },
+      new AbortController().signal,
+    );
+    if (result.status !== "described") throw new Error(`Capture ${result.status}`);
+    expect(result.element.context?.viewport).toEqual({ width: 667, height: 533 });
+    expect(f.send).toHaveBeenCalledWith("DOM.getNodeForLocation", {
+      x: 333,
+      y: 266,
+      includeUserAgentShadowDOM: false,
+      ignorePointerEventsNone: false,
     });
   });
 

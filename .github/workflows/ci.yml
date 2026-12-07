@@ -566,6 +566,9 @@ jobs:
       - name: Native page-started local-navigation guard
         timeout-minutes: 3
         run: bun run smoke:browser-local-navigation
+      - name: Native find on page and page zoom
+        timeout-minutes: 3
+        run: bun run smoke:browser-find-zoom
       # Prove the protocol workers' native boundary before the broader suites.
       - name: Bun export worker isolation
         id: export_worker_bun

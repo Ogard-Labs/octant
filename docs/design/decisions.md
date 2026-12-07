@@ -63,7 +63,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
-| [Browser](#browser)                                                                   | 10        | 7       | 3            | 0                   |
+| [Browser](#browser)                                                                   | 11        | 8       | 3            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **331**   | **232** | **96**       | **3**               |
+| **All areas**                                                                         | **332**   | **233** | **96**       | **3**               |
 
 ## Principles and hard lines
 
@@ -3769,6 +3769,20 @@ The Browser agent tool reads the tools a page declares for agents and calls them
 - Running the desktop path in the app is a check still owed.
 
 Status: Built. Since: 2026-11-14. Detail: [Browser for agents: Page-declared tools](browser-agent-tool.md#page-declared-tools).
+
+### Find on page and page zoom
+
+At a desktop window the person finds text on their Browser page and zooms it in, out and back to 100%, from More Browser actions and the keyboard (maintainer request, 2026-12-07).
+
+- The desktop host acts only for the window and thread that own the page and refuses an agent's context. Nothing goes through the server or the journal.
+- Find text and counts are the person's: never an observation, a tool result or a log. Neither find nor zoom changes who holds the page.
+- A page keeps its zoom until its tab closes; nothing is stored, and other pages of the site keep theirs (maintainer decision, 2026-12-07).
+- With the page focused Octant takes ⌘/Ctrl+F, ⌘/Ctrl+=, +, - and 0 from it, so a page's own Find never fires; elsewhere the View menu zooms the window (maintainer decisions, 2026-12-07).
+- The agent sees and acts on the zoomed page; a zoom waits for an agent action in flight.
+- Not offered on a headless page, the embedded presentation, a page a paired device holds, or the paired browser and phone (maintainer decision, 2026-12-07).
+- A maintainer live check is still owed: in the packaged app on macOS and Windows, find and zoom from More and from the chords inside a page, the View menu's zoom with the page not focused, Pick element at 150%, and a phone's tap on a zoomed page.
+
+Status: Built. Since: 2026-12-07. Detail: [Workspace: Browser toolbar](workspace.md#browser-toolbar).
 
 ## Provider runtimes
 

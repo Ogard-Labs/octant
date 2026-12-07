@@ -2463,6 +2463,556 @@ describe("BrowserWorkspace", () => {
     },
   );
 
+  describe("find and zoom on the page", () => {
+    function findBridge(extra: Readonly<Record<string, unknown>> = {}) {
+      const listeners = new Set<(event: unknown) => void>();
+      const findInBrowserSurface = vi.fn(async () => undefined);
+      const bridge = {
+        attachBrowserSurface: vi.fn(async () => nativeSurfaceState),
+        detachBrowserSurface: vi.fn(async () => undefined),
+        getHostCapabilities: vi.fn(async () => ({ liveBrowserSupported: true }) as any),
+        updateBrowserSurfaceBounds: vi.fn(async () => undefined),
+        findInBrowserSurface,
+        zoomBrowserSurface: vi.fn(async () => undefined),
+        subscribeBrowserSurfaceFind: vi.fn((listener: (event: unknown) => void) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        }),
+        ...extra,
+      };
+      return {
+        bridge,
+        findInBrowserSurface,
+        emit: (event: unknown) =>
+          act(() => {
+            for (const listener of listeners) listener(event);
+          }),
+      };
+    }
+
+    function renderPane(browser: BrowserAutomationClient, hostBridge: unknown) {
+      return render(
+        <BrowserWorkspace
+          client={browser}
+          hostBridge={hostBridge as any}
+          tab={{
+            kind: "browser",
+            id: "90000000-0000-4000-8000-000000000041" as any,
+            mode: "work",
+            title: "Browser",
+            threadId: threadId as any,
+          }}
+        />,
+      );
+    }
+
+    function runningClient(snapshot: Readonly<Record<string, unknown>> = {}) {
+      const browser = client();
+      vi.mocked(browser.inspectThread).mockResolvedValue({
+        status: "running",
+        threadId,
+        context,
+        evidence: [],
+        ...snapshot,
+      } as any);
+      return browser;
+    }
+
+    it("opens the find row from More, shows the count the host reports, steps with Enter and closes on Escape", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge, findInBrowserSurface, emit } = findBridge();
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await chooseMoreAction("Find on page");
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+        expect(field).toHaveAttribute("maxLength", "512");
+        const sent = (find: unknown) => ({ contextId: context.contextId, threadId, find });
+
+        await userEvent.type(field, "oct");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(
+          sent({ kind: "search", text: "oct", forward: true, next: false }),
+        );
+        await emit({ contextId: context.contextId, kind: "matches", active: 1, total: 3 });
+        expect(screen.getByText("1 of 3")).toBeVisible();
+        // A count for another page never shows here.
+        await emit({
+          contextId: "60000000-0000-4000-8000-000000000999",
+          kind: "matches",
+          active: 2,
+          total: 9,
+        });
+        expect(screen.getByText("1 of 3")).toBeVisible();
+
+        await userEvent.keyboard("{Enter}");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(
+          sent({ kind: "search", text: "oct", forward: true, next: true }),
+        );
+        await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(
+          sent({ kind: "search", text: "oct", forward: false, next: true }),
+        );
+        await emit({ contextId: context.contextId, kind: "matches", active: 0, total: 0 });
+        expect(screen.getByText("No matches")).toBeVisible();
+
+        await userEvent.keyboard("{Escape}");
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith(sent({ kind: "stop" }));
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+        expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus();
+
+        // Find pressed with focus in the pane opens the same row.
+        fireEvent.keyDown(screen.getByRole("button", { name: "More Browser actions" }), {
+          key: "f",
+          ctrlKey: true,
+        });
+        const reopened = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(reopened).toHaveFocus());
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("opens the find row when Find is pressed inside this page, and not for another page", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge, emit } = findBridge();
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.subscribeBrowserSurfaceFind).toHaveBeenCalled());
+        await emit({ contextId: "60000000-0000-4000-8000-000000000999", kind: "open" });
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+        await emit({ contextId: context.contextId, kind: "open" });
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("ends the search and keeps the row open when the field is emptied", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge, findInBrowserSurface } = findBridge();
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await chooseMoreAction("Find on page");
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+        await userEvent.type(field, "o");
+        await userEvent.clear(field);
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith({
+          contextId: context.contextId,
+          threadId,
+          find: { kind: "stop" },
+        });
+        expect(screen.getByRole("textbox", { name: "Find on page" })).toBeVisible();
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("clears the match count and searches again on the next step after the page reloads at the same address, and keeps the count when only the address changes within the page", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const listeners = new Set<(state: unknown) => void>();
+        const publish = (state: unknown) => {
+          for (const listener of listeners) listener(state);
+        };
+        const { bridge, findInBrowserSurface, emit } = findBridge({
+          subscribeBrowserSurfaceState: (listener: (state: unknown) => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        });
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await chooseMoreAction("Find on page");
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        // The row focuses and selects its field two frames after it opens. On
+        // a slow runner that select landed mid-word and the rest of the word
+        // typed over the start ("ct", "t"), so typing waits for it.
+        await waitFor(() => expect(field).toHaveFocus());
+        await userEvent.type(field, "oct");
+        await emit({ contextId: context.contextId, kind: "matches", active: 1, total: 3 });
+        // An address change within the page keeps the search and its count.
+        await act(() =>
+          publish({ ...nativeSurfaceState, url: `${String(nativeSurfaceState.url)}#part` }),
+        );
+        expect(screen.getByText("1 of 3")).toBeVisible();
+        // A reload at the same address ends it; the host says so.
+        await emit({ contextId: context.contextId, kind: "ended" });
+        expect(screen.queryByText("1 of 3")).toBeNull();
+        expect(field).toHaveValue("oct");
+        await userEvent.click(screen.getByRole("button", { name: "Next match" }));
+        expect(findInBrowserSurface).toHaveBeenLastCalledWith({
+          contextId: context.contextId,
+          threadId,
+          find: { kind: "search", text: "oct", forward: true, next: false },
+        });
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("closes a find row opened from inside the page onto the More button, not onto a field an earlier search was opened from", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge, emit } = findBridge();
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        const address = screen.getByRole("textbox", { name: "Browser URL" });
+        address.focus();
+        fireEvent.keyDown(address, { key: "f", ctrlKey: true });
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+        await emit({ contextId: context.contextId, kind: "open" });
+        await userEvent.click(screen.getByRole("button", { name: "Close find" }));
+        expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus();
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("leaves the find row closed when Find is pressed inside a dialog or menu opened from the Browser pane", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge } = findBridge();
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await openMore();
+        const item = await screen.findByRole("menuitem", { name: "Find on page" });
+        fireEvent.keyDown(item, { key: "f", ctrlKey: true });
+        await userEvent.keyboard("{Escape}");
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("opens the find row once the page is reclaimed when Find was pressed inside a page a paired device held", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const held = runningClient({
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        });
+        held.takeOver = vi.fn(
+          async () => ({ status: "running", threadId, context, evidence: [] }) as any,
+        );
+        vi.mocked(held.inspectThread).mockResolvedValueOnce({
+          status: "running",
+          threadId,
+          context,
+          evidence: [],
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        } as any);
+        const { bridge, emit } = findBridge();
+        renderPane(held, bridge);
+        const reclaim = await screen.findByRole("button", { name: "Reclaim locally" });
+        await waitFor(() => expect(bridge.subscribeBrowserSurfaceFind).toHaveBeenCalled());
+        await emit({ contextId: context.contextId, kind: "open" });
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+        await userEvent.click(reclaim);
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("does not open the find row or take focus when a page held by a paired device is released long after Find was pressed inside it", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      const now = vi.spyOn(Date, "now");
+      try {
+        const held = runningClient({
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        });
+        held.takeOver = vi.fn(
+          async () => ({ status: "running", threadId, context, evidence: [] }) as any,
+        );
+        vi.mocked(held.inspectThread).mockResolvedValueOnce({
+          status: "running",
+          threadId,
+          context,
+          evidence: [],
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        } as any);
+        const { bridge, emit } = findBridge();
+        renderPane(held, bridge);
+        const reclaim = await screen.findByRole("button", { name: "Reclaim locally" });
+        await waitFor(() => expect(bridge.subscribeBrowserSurfaceFind).toHaveBeenCalled());
+        const pressedAt = Date.now();
+        now.mockReturnValue(pressedAt);
+        await emit({ contextId: context.contextId, kind: "open" });
+        // The page is released well after the key, past the slowest poll.
+        now.mockReturnValue(pressedAt + 60_000);
+        await userEvent.click(reclaim);
+        await waitFor(() => expect(held.takeOver).toHaveBeenCalled());
+        // Wait for the release itself, so the row is not found closed only
+        // because the page had not come back yet.
+        await waitFor(() =>
+          expect(screen.queryByRole("button", { name: "Reclaim locally" })).toBeNull(),
+        );
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+      } finally {
+        now.mockRestore();
+        restoreDom();
+      }
+    });
+
+    it("moves focus to the More button when a paired device takes the page while the find field has focus", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const browser = runningClient();
+        browser.takeOver = vi.fn(async () => ({}) as any);
+        const { bridge } = findBridge();
+        renderPane(browser, bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await chooseMoreAction("Find on page");
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+        vi.mocked(browser.inspectThread).mockResolvedValue({
+          status: "running",
+          threadId,
+          context,
+          evidence: [],
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        } as any);
+        await waitFor(
+          () => expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull(),
+          { timeout: 8_000 },
+        );
+        // Focus moves in an effect after the row leaves the page; on a slow
+        // runner the check ran between the two and found the body focused.
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus(),
+        );
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("offers no Find or zoom when the desktop bridge cannot report find results", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const { bridge } = findBridge({ subscribeBrowserSurfaceFind: undefined });
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        const names = await moreActionNames();
+        expect(names).not.toContain("Find on page");
+        expect(names).not.toContain("Zoom in");
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("announces Page zoom 100% when a zoomed page is reset, and says nothing about zoom for a page that never left 100%", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const listeners = new Set<(state: unknown) => void>();
+        const publish = (state: unknown) => {
+          for (const listener of listeners) listener(state);
+        };
+        const { bridge } = findBridge({
+          subscribeBrowserSurfaceState: (listener: (state: unknown) => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        });
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 1 }));
+        expect(screen.queryByText(/^Page zoom/)).toBeNull();
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 1.1 }));
+        expect(screen.getByText("Page zoom 110%")).toBeInTheDocument();
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 1 }));
+        expect(screen.getByText("Page zoom 100%")).toBeInTheDocument();
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("names the page's zoom in More and offers Reset only off 100%", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const listeners = new Set<(state: unknown) => void>();
+        const publish = (state: unknown) => {
+          for (const listener of listeners) listener(state);
+        };
+        const zoomBrowserSurface = vi.fn(async () => undefined);
+        const { bridge } = findBridge({
+          zoomBrowserSurface,
+          subscribeBrowserSurfaceState: (listener: (state: unknown) => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        });
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        const names = await moreActionNames();
+        expect(names).toEqual(expect.arrayContaining(["Zoom in", "Zoom out"]));
+        expect(names.some((name) => name.startsWith("Reset zoom"))).toBe(false);
+
+        await chooseMoreAction("Zoom in");
+        expect(zoomBrowserSurface).toHaveBeenCalledWith({
+          contextId: context.contextId,
+          threadId,
+          zoom: "in",
+        });
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 1.25 }));
+        expect(await moreActionNames()).toContain("Reset zoom (125%)");
+        // The level is announced in the pane's live region.
+        expect(screen.getByText("Page zoom 125%")).toBeInTheDocument();
+        await chooseMoreAction("Reset zoom (125%)");
+        expect(zoomBrowserSurface).toHaveBeenLastCalledWith({
+          contextId: context.contextId,
+          threadId,
+          zoom: "reset",
+        });
+
+        // At 500% Zoom in is disabled; Zoom out still steps.
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 5 }));
+        await openMore();
+        expect(await screen.findByRole("menuitem", { name: "Zoom in" })).toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+        expect(screen.getByRole("menuitem", { name: "Zoom out" })).not.toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+        await userEvent.keyboard("{Escape}");
+      } finally {
+        restoreDom();
+      }
+    });
+
+    it("offers no Find or zoom on a headless page, a paired hold, a page a paired device holds, or the embedded presentation", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      const assertNoFind = async () => {
+        await screen.findByRole("button", { name: "More Browser actions" });
+        const names = await moreActionNames();
+        expect(names).not.toContain("Find on page");
+        expect(names).not.toContain("Zoom in");
+        fireEvent.keyDown(screen.getByRole("button", { name: "More Browser actions" }), {
+          key: "f",
+          ctrlKey: true,
+        });
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+        cleanup();
+      };
+      try {
+        // A headless page is drawn from pictures; there is no page to search.
+        renderPane(
+          runningClient({ context: { ...context, presentation: "headless" } }),
+          findBridge().bridge,
+        );
+        await assertNoFind();
+
+        // A paired device holds the page this window shows.
+        const held = runningClient({
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        });
+        held.takeOver = vi.fn(async () => ({}) as any);
+        renderPane(held, findBridge().bridge);
+        await screen.findByRole("button", { name: "Reclaim locally" });
+        await assertNoFind();
+
+        // The embedded presentation draws the page in the renderer.
+        renderPane(
+          runningClient(),
+          findBridge({
+            getHostCapabilities: async () => ({
+              liveBrowserSupported: true,
+              embeddedBrowserSupported: true,
+            }),
+            presentBrowser: async () => ({ status: "refused" }),
+          }).bridge,
+        );
+        await assertNoFind();
+
+        // This device holds the page through a paired lease.
+        const leaseId = "90000000-0000-4000-8000-000000000098";
+        const paired: BrowserAutomationClient = {
+          ...runningClient(),
+          pairedControl: {
+            send: vi.fn(),
+            sendInput: vi.fn(),
+            release: vi.fn(),
+            handBack: vi.fn(),
+            uploadFile: vi.fn(),
+            stream: vi.fn(async () => ({ status: "ended" as const })),
+          } as any,
+        };
+        paired.takeOver = vi.fn(
+          async () =>
+            ({
+              status: "running",
+              threadId,
+              context,
+              evidence: [],
+              waitingForPerson: "sign-in",
+              pairedLease: {
+                leaseId,
+                expiresAt: "2026-11-04T12:01:00.000Z",
+                target: {
+                  threadId,
+                  contextId: context.contextId,
+                  tabId: "tab-1",
+                  documentVersion: "a".repeat(64),
+                  profileKind: "private",
+                  originPolicyVersion: "v1",
+                },
+              },
+            }) as any,
+        );
+        // The full desktop bridge: only the paired lease keeps Find out of More.
+        renderPane(paired, findBridge().bridge);
+        await waitFor(async () => expect(await moreActionNames()).toContain("Find on page"));
+        await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+        await waitFor(() => expect(paired.takeOver).toHaveBeenCalled());
+        await waitFor(async () => expect(await moreActionNames()).not.toContain("Find on page"));
+        await assertNoFind();
+      } finally {
+        restoreDom();
+      }
+    });
+  });
+
   describe("taking the page over from the agent", () => {
     /** A host that holds the page once asked and releases it when handed back. */
     function holdingClient() {

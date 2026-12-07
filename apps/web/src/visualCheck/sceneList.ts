@@ -231,6 +231,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-request-side-panel", narrow: true },
   { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
   { id: "browser-pane", narrow: true },
+  { id: "browser-find", narrow: true },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },

@@ -58,6 +58,8 @@ import { planUsageClient, RAIL_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import {
   BROWSER_TAB,
   browserClient,
+  browserFindHostBridge,
+  browserLivePageClient,
   FILES_VIEW,
   filesController,
   filesListingClient,
@@ -1288,6 +1290,23 @@ function BrowserScene() {
   );
 }
 
+/**
+ * The Browser pane over a live desktop page with its find row open between
+ * the toolbar and the page. The page is a native view, so the picture shows
+ * the pane's own rows over an empty page area.
+ */
+function BrowserFindScene() {
+  return (
+    <ToolPane label="Browser">
+      <BrowserWorkspace
+        client={browserLivePageClient()}
+        hostBridge={browserFindHostBridge()}
+        tab={BROWSER_TAB}
+      />
+    </ToolPane>
+  );
+}
+
 /** Resolves once `selector` is drawn, or rejects after ten seconds. */
 export function drawn(selector: string): () => Promise<void> {
   return async () => {
@@ -1365,5 +1384,10 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "browser-pane",
     render: () => <BrowserScene />,
     settled: drawn(".browser-workspace__chrome"),
+  },
+  {
+    id: "browser-find",
+    render: () => <BrowserFindScene />,
+    settled: drawn(".browser-find"),
   },
 ];
