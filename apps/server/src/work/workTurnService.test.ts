@@ -8206,9 +8206,15 @@ describe("continuing a Work turn a restart cut off", () => {
     const people = new PersonSentTurns();
     if (personSent) people.note("work", String(ids.turn));
     const before = await runningTurn();
+    const resetsAt = decodeUtcTimestamp("2026-07-19T13:00:00.000Z");
+    // Both the continuation and the resume the default starts stop at the limit.
     const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
-      kind: "completed",
-      response: "Picked up again",
+      kind: "waiting",
+      failure: {
+        category: "interrupted",
+        message: "Usage limit reached.",
+        usageLimit: { kind: "temporary", resetsAt },
+      },
     });
     const started = await hostStart([before], connection, {
       fixture: { turnRuntime: { run } },
@@ -8216,7 +8222,30 @@ describe("continuing a Work turn a restart cut off", () => {
     });
     const [continued] = continuations(started.host);
     await started.host.waitForIdle(continued?.requestId);
-    const resume = vi.fn(async () => undefined);
+    const limitedStop = (turnId: string) => {
+      const usageLimit = started.host.projection
+        .listForThread(ids.thread)
+        .find((turn) => String(turn.turnId) === turnId)?.failure?.usageLimit;
+      if (usageLimit === undefined) throw new Error("Expected a stop at the usage limit.");
+      return { mode: "work" as const, threadId: String(ids.thread), turnId, usageLimit };
+    };
+    let resumedTurnId: string | undefined;
+    const resume = vi.fn(async () => {
+      // What the resume port starts at the reset: a host turn on the stopped
+      // thread, admitted as limit recovery (usageResumePorts.ts).
+      const resumed = await started.host.service.startFirstTurn(
+        ROUTINE_HOST_SCOPE_ID,
+        {
+          ...startCommand(),
+          requestId: decodeWorkTurnRequestId("cccccccc-cccc-4ccc-8ccc-ccccccccccc1"),
+          turnId: decodeWorkTurnId("cccccccc-cccc-4ccc-8ccc-ccccccccccc2"),
+        },
+        { limitRecovery: true },
+      );
+      if (resumed.kind !== "accepted") throw new Error("Expected the resume to be admitted.");
+      await started.host.waitForIdle(resumed.turn.requestId);
+      resumedTurnId = String(resumed.turn.turnId);
+    });
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
       personSent: (mode, key) => people.sent(mode, key),
@@ -8227,20 +8256,15 @@ describe("continuing a Work turn a restart cut off", () => {
       scheduleResume: resume,
       snoozeAtReset: async () => undefined,
     });
-    const limitedStop = (turnId: string) => ({
-      mode: "work" as const,
-      threadId: String(ids.thread),
-      turnId,
-      usageLimit: {
-        kind: "exhausted" as const,
-        resetsAt: decodeUtcTimestamp("2026-07-19T13:00:00.000Z"),
-      },
-    });
     await defaults.arm(limitedStop(String(continued?.turnId)));
     await defaults.arm(limitedStop(String(continued?.turnId)));
-    // The resume the default armed is the host's own turn, not the person's.
-    await defaults.arm(limitedStop("resume-at-reset-turn"));
     expect(resume).toHaveBeenCalledTimes(personSent ? 1 : 0);
+    if (!personSent) return;
+    // The resume the default armed is the host's own turn, not the person's,
+    // so its own stop at the limit arms nothing more.
+    expect(resumedTurnId).toBeDefined();
+    await defaults.arm(limitedStop(String(resumedTurnId)));
+    expect(resume).toHaveBeenCalledOnce();
   });
 
   /**
