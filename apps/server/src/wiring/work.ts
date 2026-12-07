@@ -1,9 +1,13 @@
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { CodeService } from "../code/codeService";
 import { createCredentialTool } from "../credentials/credentialTool";
-import { workThreadSecrets, type ThreadSecretTurnFacts } from "./threadSecrets";
+import {
+  closeSecretCardsOnMessage,
+  workThreadSecrets,
+  type ThreadSecretTurnFacts,
+} from "./threadSecrets";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
-import type { HubActScopeSlot } from "../hub/hubActScope";
+import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
@@ -3233,6 +3237,14 @@ export function wireWork(deps: WorkDependencies) {
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
+      onMessageSent: closeSecretCardsOnMessage({
+        service: threadSecretFacts.service,
+        threadProjectId: codeOrWorkThreadProjectId({
+          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+          readWorkThread: (threadId) => workThreadProjection.read(threadId),
+        }),
+        hubActScope: deps.hubActScopeSlot.current,
+      }),
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device

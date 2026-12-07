@@ -14,6 +14,7 @@ import {
 import { holdSecretValue } from "../process/secretRedaction";
 import { ThreadSecretService, type ThreadSecretCaller } from "../threadSecrets/threadSecretService";
 import {
+  closeSecretCardsOnMessage,
   codeThreadSecrets,
   threadSecretReach,
   workThreadSecrets,
@@ -265,5 +266,52 @@ describe("where a secret's card may be answered", () => {
     expect(reach().mayAnswer(at(window, false), raised(phone))).toBe(true);
     expect(reach(false).mayAnswer(at(window, false), raised(phone))).toBe(false);
     expect(reach().mayAnswer(at(window, false), raised(otherWindow))).toBe(false);
+  });
+});
+
+describe("a message sent now on a thread", () => {
+  const projectId = base.projectId;
+  const scope = (mode: "chat" | "code" | "work") =>
+    ({ mode, threadId: base.id }) as Parameters<
+      ReturnType<typeof closeSecretCardsOnMessage>
+    >[0]["scope"];
+  const listener = (decision: "allowed" | "refused" | "no-hub" = "allowed") => {
+    const closedByMessage = vi.fn();
+    const decide = vi.fn((_projectId: string) =>
+      decision === "allowed"
+        ? ({ status: "allowed" } as const)
+        : ({ status: "refused", kind: "project-not-named" } as const),
+    );
+    const sent = closeSecretCardsOnMessage({
+      service: { closedByMessage },
+      threadProjectId: (threadId) => (threadId === base.id ? projectId : undefined),
+      hubActScope: () => (decision === "no-hub" ? undefined : { decide }),
+    });
+    return { sent, closedByMessage, decide };
+  };
+
+  it.each(["code", "work"] as const)("closes a card for a %s thread's message", (mode) => {
+    const { sent, closedByMessage } = listener();
+    sent({ scope: scope(mode), windowId, hubIntroduced: false });
+    expect(closedByMessage).toHaveBeenCalledWith(base.id);
+  });
+
+  it("closes no card for a Chat thread's message", () => {
+    const { sent, closedByMessage } = listener();
+    sent({ scope: scope("chat"), windowId, hubIntroduced: false });
+    expect(closedByMessage).not.toHaveBeenCalled();
+  });
+
+  it("closes no card for a hub-introduced device outside its Act item", () => {
+    const refused = listener("refused");
+    refused.sent({ scope: scope("work"), windowId, hubIntroduced: true });
+    expect(refused.decide).toHaveBeenCalledWith(projectId);
+    expect(refused.closedByMessage).not.toHaveBeenCalled();
+    const allowed = listener("allowed");
+    allowed.sent({ scope: scope("work"), windowId, hubIntroduced: true });
+    expect(allowed.closedByMessage).toHaveBeenCalledWith(base.id);
+    // A device the person paired is never held to the hub's Act item.
+    refused.sent({ scope: scope("code"), windowId, hubIntroduced: false });
+    expect(refused.closedByMessage).toHaveBeenCalledWith(base.id);
   });
 });

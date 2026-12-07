@@ -290,7 +290,11 @@
     will open it. Chat is refused. A thread has at most two cards waiting, so its
     cards cannot keep another thread's from opening. A card never expires: it
     ends with its answer, its turn, its thread's archive, its window, its
-    authority or the host. The agent asks with `octant_request_secret` in a Code
+    authority, the host, or a message sent now on its thread by anyone who may
+    answer an approval card there (a window on this computer, a device paired at
+    Full or at Approve and steer, or a hub-introduced device within its Act
+    item). That message is never read for a value; the agent is told one was
+    sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a Code
     or Work turn started at a window here or at a device this host's person
     paired at Full; a routine's turn has nobody to answer and is offered none of
     it, and Plan refuses each use. Its host line and description tell it to open

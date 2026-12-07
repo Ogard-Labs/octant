@@ -1472,7 +1472,11 @@ host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
 resending it. Queue controls remain keyboard accessible and wrap at narrow
-widths. Steering goes through the queue's own send.
+widths. Steering goes through the queue's own send. A message sent now (steered,
+or sent as the next turn) closes the thread's waiting [secret
+card](#secret-cards) when its sender may answer an approval card there; a
+message kept for the next turn, or sent into a paused or held queue, closes
+none.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Work or Code message sent during a turn does: **Steer** (the
@@ -1790,9 +1794,10 @@ is kept exactly and shown as their number, with a control to clear it; one longe
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
 says so, and nothing is sent twice. A value too short to hide, if a command prints
 it, says so before it is sent. A refusal stays on the open card with what to do.
-An answered card leaves the stack, and one quiet line with its title and **Saved
-securely** or **Declined** stays at the end of the conversation until its turn
-ends. A narrow card gives the answers a row of their own under the privacy line,
+An answered or closed card leaves the stack, and one quiet line with its title
+and **Saved securely**, **Declined** or **Closed** stays at the end of the
+conversation until its turn ends. A message sent now on the thread closes a
+waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
 and offers no 1Password. A paired browser, and the desktop app viewing another
