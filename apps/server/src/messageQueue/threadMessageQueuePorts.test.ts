@@ -25,6 +25,7 @@ import {
   decodeStartWorkThreadTurnCommand,
   decodeThreadMessageQueuePayload,
   decodeThreadQueueMessageId,
+  decodeUtcTimestamp,
   decodeWindowId,
   decodeWorkThread,
   decodeWorkTurnState,
@@ -40,6 +41,7 @@ import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { CHAT_SETTINGS_AGGREGATE_ID } from "../persistence/chatProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
+import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { createThreadMessageQueueAuthority } from "./threadMessageQueueAuthority";
 import {
   createThreadMessageQueuePort,
@@ -730,6 +732,58 @@ describe("queued turn admission", () => {
       }),
       expect.objectContaining({ windowId }),
     );
+  });
+
+  it.each([
+    ["arms the default for a message the person queued", true],
+    ["does not arm for a message an outside agent's grant queued", false],
+  ] as const)("%s", async (_, queuedByPerson) => {
+    const { deps } = setup();
+    const people = new PersonSentTurns();
+    const execute: ThreadMessageQueuePortDependencies["chat"]["execute"] = vi.fn(
+      async (_command, context) => {
+        context?.onTurnAccepted?.();
+        context?.onPersonTurnAdmitted?.("turn-1", "attempt-1");
+      },
+    );
+    const port = createThreadMessageQueuePort({
+      ...deps,
+      chat: { ...deps.chat, execute },
+      personSentTurns: people,
+    });
+    const scope = { mode: "chat", threadId } as const;
+    const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
+    if (inspection.status === "held") throw new Error("Expected an admitted scope.");
+    const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000044");
+    // Only the queue's route marks a message, and only for the person's own enqueue.
+    if (queuedByPerson) people.noteQueuedByPerson(String(messageId), String(threadId));
+    await port.admit({
+      scope,
+      windowId,
+      messageId,
+      binding: inspection.binding,
+      payload: { mode: "chat", prompt: "Continue." },
+      signal: new AbortController().signal,
+    });
+    const resume = vi.fn(async () => undefined);
+    const defaults = new UsageLimitDefaults({
+      settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
+      personSent: (mode, key) => people.sent(mode, key),
+      providerInstanceOf: () => "provider-1",
+      refusesHostContinuations: () => false,
+      leftToAccountHandoff: () => false,
+      clock: () => new Date("2026-10-03T12:00:00.000Z"),
+      scheduleResume: resume,
+      snoozeAtReset: async () => undefined,
+    });
+    await defaults.arm({
+      mode: "chat",
+      threadId: String(threadId),
+      turnId: "turn-1",
+      attemptId: "attempt-1",
+      usageLimit: { kind: "exhausted", resetsAt: decodeUtcTimestamp("2026-10-03T13:00:00.000Z") },
+    });
+    expect(resume).toHaveBeenCalledTimes(queuedByPerson ? 1 : 0);
   });
 
   it("rechecks a revoked grant after reading queued attachments", async () => {

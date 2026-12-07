@@ -15644,6 +15644,36 @@ describe("continuing a Chat answer a restart cut off", () => {
     expect(continuationTurns(fixture)).toHaveLength(1);
   });
 
+  it("counts the continuation of a person's cut-off answer as theirs, and no other turn", async () => {
+    const fixture = openFixture();
+    const thread = await cutOffAnswer(fixture);
+    const [cut] = fixture.service.read(thread.id).turns;
+    const people = new PersonSentTurns();
+    people.note("chat", `${String(cut?.id)}:${String(cut?.attempts[0]?.id)}`);
+
+    await restart(fixture, { personSentTurns: people });
+    await until(
+      () => fixture.service.read(thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+    );
+    const continued = fixture.service.read(thread.id).turns[1];
+    expect(
+      people.sent("chat", `${String(continued?.id)}:${String(continued?.attempts[0]?.id)}`),
+    ).toBe(true);
+  });
+
+  it("makes no person's mark for the continuation of an answer no person sent", async () => {
+    const fixture = openFixture();
+    const thread = await cutOffAnswer(fixture);
+    const people = new PersonSentTurns();
+    const note = vi.spyOn(people, "note");
+
+    await restart(fixture, { personSentTurns: people });
+    await until(
+      () => fixture.service.read(thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+    );
+    expect(note).not.toHaveBeenCalled();
+  });
+
   it("holds a cut-off answer while Continue after restart is off in Settings", async () => {
     const fixture = openFixture();
     const thread = await cutOffAnswer(fixture);

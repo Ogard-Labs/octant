@@ -1,4 +1,4 @@
-import { PersonSentTurns } from "./usage/usageLimitDefaults";
+import { PersonSentTurns, storedUsageLimitDefaultRecords } from "./usage/usageLimitDefaults";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
 import type {
@@ -336,8 +336,10 @@ export function startOctantServer(
     } = wireFoundations({ latencyStats, options, persistence });
     // The turns a person sent through a route, so the usage-limit defaults
     // arm only for those; routines, wake-ups and agents never pass a route
-    // that records one.
-    const personSentTurns = new PersonSentTurns();
+    // that records one. Kept in the host's own table, so a restart keeps it.
+    const personSentTurns = new PersonSentTurns(
+      storedUsageLimitDefaultRecords(persistence.connection, () => new Date().toISOString()),
+    );
     // The member's Act item, which bounds what a device only the hub
     // introduced may do in a Project here. The routes that read it are built
     // before the hub side, which binds it once its spoke link exists.
@@ -1785,6 +1787,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      personSentTurns,
       htmlVisualToolsFor: (input) =>
         taintAppManagedToolResults({
           tools: createHtmlVisualTools({

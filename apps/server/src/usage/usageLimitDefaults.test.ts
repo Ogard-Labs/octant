@@ -1,7 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProviderUsageLimit, UtcTimestamp } from "@octant/contracts";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import {
   PersonSentTurns,
+  storedUsageLimitDefaultRecords,
   UsageLimitDefaults,
   usageLimitStopOf,
   type UsageLimitDefaultsOptions,
@@ -42,6 +48,81 @@ function defaults(
   });
   return { service, scheduleResume, snoozeAtReset };
 }
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+function database(): SqliteConnection {
+  const directory = mkdtempSync(join(tmpdir(), "octant-usage-limit-defaults-"));
+  directories.push(directory);
+  const connection = openSqlite(join(directory, "octant.sqlite3"));
+  applyMigrations(connection, MIGRATIONS, () => NOW.toISOString());
+  return connection;
+}
+
+/** One host process on `connection`: what it remembers lives in the host's own table. */
+function hostOn(connection: SqliteConnection) {
+  const records = storedUsageLimitDefaultRecords(connection, () => NOW.toISOString());
+  const people = new PersonSentTurns(records);
+  const scheduleResume = vi.fn(async () => undefined);
+  const service = new UsageLimitDefaults({
+    settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
+    personSent: (mode, key) => people.sent(mode, key),
+    providerInstanceOf: () => "provider-1",
+    refusesHostContinuations: () => false,
+    leftToAccountHandoff: () => false,
+    clock: () => NOW,
+    scheduleResume,
+    snoozeAtReset: async () => undefined,
+    records,
+  });
+  return { people, service, scheduleResume };
+}
+
+describe("usage-limit defaults across a host restart", () => {
+  it("arms the default for a turn the person sent before the host restarted", async () => {
+    const connection = database();
+    hostOn(connection).people.note("work", TURN, THREAD);
+
+    const after = hostOn(connection);
+    expect(await after.service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }))).toEqual({
+      resumed: true,
+      snoozed: false,
+    });
+    expect(after.scheduleResume).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a cancelled default cancelled after a restart", async () => {
+    const connection = database();
+    const before = hostOn(connection);
+    before.people.note("work", TURN, THREAD);
+    await before.service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }));
+    expect(before.scheduleResume).toHaveBeenCalledTimes(1);
+
+    // The person cancelled it; after a restart the same stop is journaled again.
+    const after = hostOn(connection);
+    await after.service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }));
+    expect(after.scheduleResume).not.toHaveBeenCalled();
+  });
+
+  it("forgets the oldest marks past its bound, as the memory it replaces did", () => {
+    const connection = database();
+    const people = new PersonSentTurns(
+      storedUsageLimitDefaultRecords(connection, () => NOW.toISOString(), 3),
+    );
+    for (const turn of ["a", "b", "c", "d"]) people.note("work", turn);
+    people.note("work", "b");
+    people.note("work", "e");
+    expect(["a", "b", "c", "d", "e"].filter((turn) => people.sent("work", turn))).toEqual([
+      "b",
+      "d",
+      "e",
+    ]);
+  });
+});
 
 describe("usage-limit defaults", () => {
   it("arm nothing while both settings are off, as they are by default", async () => {

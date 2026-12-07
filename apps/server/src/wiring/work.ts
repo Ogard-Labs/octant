@@ -61,6 +61,7 @@ import {
 import { Effect } from "effect";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
+import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { readJournaledSessionHistory } from "../providers/nativeSessionHistory";
 import { createWorkSessionRouteHandler } from "../work/workSessionRoutes";
@@ -230,6 +231,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
+  /** The person-sent marks; a message the person queued makes its turn theirs. */
+  readonly personSentTurns: PersonSentTurns;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -2660,6 +2663,7 @@ export function wireWork(deps: WorkDependencies) {
     });
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
+      personSentTurns: deps.personSentTurns,
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
       journal: persistence.journal,
       chat: chatService,
@@ -3232,6 +3236,8 @@ export function wireWork(deps: WorkDependencies) {
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
+      noteQueuedByPerson: (messageId, threadId) =>
+        deps.personSentTurns.noteQueuedByPerson(messageId, threadId),
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device

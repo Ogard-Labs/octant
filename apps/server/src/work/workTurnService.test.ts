@@ -2,8 +2,10 @@ import { decodeProjectHookId } from "@octant/contracts";
 import {
   decodeSideTaskReportOwed,
   decodeStartWorkThreadTurnCommand,
+  decodeUtcTimestamp,
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
+import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
@@ -8191,6 +8193,54 @@ describe("continuing a Work turn a restart cut off", () => {
     expect(second.cutOff).toEqual([]);
     expect(second.recovery).toEqual({ continued: [], held: [] });
     expect(continuations(second.host)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "arms once for the continuation of a person's cut-off turn, and not again when that resume stops",
+      true,
+    ],
+    ["arms nothing for the continuation of a turn no person sent", false],
+  ] as const)("%s", async (_, personSent) => {
+    const connection = await hostStore();
+    const people = new PersonSentTurns();
+    if (personSent) people.note("work", String(ids.turn));
+    const before = await runningTurn();
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Picked up again",
+    });
+    const started = await hostStart([before], connection, {
+      fixture: { turnRuntime: { run } },
+      recovery: { personSentTurns: people },
+    });
+    const [continued] = continuations(started.host);
+    await started.host.waitForIdle(continued?.requestId);
+    const resume = vi.fn(async () => undefined);
+    const defaults = new UsageLimitDefaults({
+      settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
+      personSent: (mode, key) => people.sent(mode, key),
+      providerInstanceOf: () => "provider-1",
+      refusesHostContinuations: () => false,
+      leftToAccountHandoff: () => false,
+      clock: () => new Date("2026-07-19T12:00:00.000Z"),
+      scheduleResume: resume,
+      snoozeAtReset: async () => undefined,
+    });
+    const limitedStop = (turnId: string) => ({
+      mode: "work" as const,
+      threadId: String(ids.thread),
+      turnId,
+      usageLimit: {
+        kind: "exhausted" as const,
+        resetsAt: decodeUtcTimestamp("2026-07-19T13:00:00.000Z"),
+      },
+    });
+    await defaults.arm(limitedStop(String(continued?.turnId)));
+    await defaults.arm(limitedStop(String(continued?.turnId)));
+    // The resume the default armed is the host's own turn, not the person's.
+    await defaults.arm(limitedStop("resume-at-reset-turn"));
+    expect(resume).toHaveBeenCalledTimes(personSent ? 1 : 0);
   });
 
   /**
