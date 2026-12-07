@@ -95,13 +95,10 @@ describe("the public-block visual language", () => {
     expect(shell).not.toMatch(/border-radius: 0 var\(--oct-radius-md\) var\(--oct-radius-md\) 0;/);
   });
 
-  it("keeps the find bar and the Open in trigger on their own radii", () => {
-    const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
+  it("keeps the find bar below the transcript's edge fade", () => {
     // The find bar sits below the transcript's edge fade so it is never dimmed.
     const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
     expect(chat).toMatch(/\.transcript-find \{[^}]*top: var\(--oct-space-3\);/);
-    // The Open in trigger is a control at the sheet's corner: the control radius, not the card's.
-    expect(shell).toMatch(/\.open-in-menu__trigger \{[^}]*border-radius: var\(--oct-radius-sm\);/);
   });
 
   it("gives every divider a rest, hover, grabbed and keyboard state without accent", () => {

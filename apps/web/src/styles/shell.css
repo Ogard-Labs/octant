@@ -842,34 +842,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-radius: var(--oct-radius-sm);
 }
 
-.open-in-menu {
-  display: inline-flex;
-}
-
-.open-in-menu__trigger {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  /* A ghost button: no border, the muted ink, and the ghost recipe's hover. */
-  background: transparent;
-  color: var(--oct-fg-2);
-  cursor: default;
-}
-
-.open-in-menu__trigger:hover,
-.open-in-menu__trigger:focus-visible,
-.open-in-menu__trigger[data-popup-open] {
-  color: var(--oct-fg);
-  background: var(--oct-fill-4);
-}
-.open-in-menu__trigger:active {
-  background: var(--oct-fill-2);
-}
-
 /* The 28px rail control, centred on the sheet's headers' line.
    Paint stays on the owned icon-button recipe. */
 .window-chrome__button {

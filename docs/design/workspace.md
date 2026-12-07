@@ -3063,7 +3063,7 @@ place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
 [Project terminal rule](#project-and-provider-terminals). A Code
 Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
-the Project's own page, after Open in, up to three inline (fewer when the header is
+the Project's own page, up to three inline (fewer when the header is
 narrow) and the rest under More (see [Shell grid and thread header](#shell-grid-and-thread-header)), and entries in the command palette's Actions
 group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
@@ -3329,18 +3329,19 @@ Nothing stands at the sheet's top-right corner, so the last header of the row
 runs to the sheet's edge and a thread's title has all the room up to the
 thread's own controls at the end of its header
 ([Window frame](../../DESIGN.md#window-frame);
-[Tool lifecycles](#tool-lifecycles)). Open in and the Project actions stand in
+[Tool lifecycles](#tool-lifecycles)). The Project actions stand in
 the active thread's pane header, after its breadcrumb and the thread's own
-status, in two places the header owns, so Open in always comes first
-(a pane at rest in a split has neither), and the Project's own page holds the same
-two places in its toolbar when it is the active surface. They stand in no split's
+status, in a place the header owns (a pane at rest in a split has none), and the
+Project's own page holds the same place in its toolbar when it is the active
+surface. Open in is not in the header: it stands in Environment's Where group
+([Environment tool](#environment-tool)). The actions stand in no split's
 file, preview, settings or Project pane header, and in no start screen, draft or
 reader page. In a narrow header the free run gives way first; the Project actions
 fold into their More menu one at a time from the last; only when no action is inline
 does the Project's name drop to its mark (the mark stays); then the title truncates.
 Coming back is the reverse: the name returns before any action, and an action
 returns only while the name is shown. A Project with no actions folds its name the
-same way. Open in never folds, and neither does the status chip. The side panel and the
+same way. The status chip never folds. The side panel and the
 bottom panel are shown and hidden from the toggles at the end of the thread's
 header, and their tools open from the side panel's + and the bottom panel's
 Add tool. Every Browser page is a tab of its own in the side panel
@@ -4310,7 +4311,12 @@ content reads top to bottom as **five plain groups in work order**, separated by
 hairlines with no inner card boxes, no card outlines, and no outer folding sections (maintainer
 decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 
-1. **Where** (no heading): names what the thread works in. The **Project row** shows the Project
+1. **Where** (no heading): names what the thread works in. In the desktop app a Code thread's
+   **Open in** follows the computer: one split button across the row, whose label opens the
+   checkout in the application last chosen from its chevron (else the first detected one in
+   Settings' order), and whose chevron lists every detected enabled application; choosing one
+   opens it and makes it the label's (maintainer request, 2026-12-07). With no application
+   detected it is absent. The **Project row** shows the Project
    name and its home-relative folder in the mono face (with the gap after the name as its only
    separator, no "·"; maintainer request, 2026-11-29) and opens the Move to Project dialog
    whenever another active Code Project exists. The **Branch row** shows the branch glyph, the
