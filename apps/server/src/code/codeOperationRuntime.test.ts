@@ -19138,8 +19138,11 @@ it("keeps real Git previews on the original start tree through other writers, th
     expect(prepared.prepared.text).toContain("original boundary");
     expect(prepared.prepared.text).not.toContain("agent edit 7");
     await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
-    await vi.waitFor(() =>
-      expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+    // The final capture runs real git child processes, which take longer than
+    // the default one-second wait on a loaded machine.
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 5_000 },
     );
     f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "plan" }));
     const prompt = storedEvidence(1723, prepared.prepared.text);
