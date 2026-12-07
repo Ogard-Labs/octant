@@ -1748,7 +1748,18 @@ approval-gated` command that undoes it. The terminal shows no one-time
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
   card) offers Deny and the approving answer with the same buttons and never
   remembers. No card adds a key of its own to answer it, and Enter never
-  grants access.
+  grants access. A provider runtime's tool-call ask also offers a quiet
+  Decline with a reason: it opens one field, as long as an ordinary message
+  may be, and hides the approving answers; Deny is then the only submit, empty
+  text is a plain denial, Enter adds a line, and Back closes the field and
+  keeps nothing. Anyone who may answer the ask may give a reason. Claude Code
+  takes it with the denial and the transcript shows it as a message sent into
+  the running turn; every other runtime takes no reason, so the answering
+  client sends it as its next message. A level change, an app-managed ask, the
+  Octant Harness card, an ask answered on a child run's behalf and a row that
+  answers in place offer no reason. The host marks an ask that takes one
+  (`answers.reason`) only to a reader that asks for it
+  ([Host protocol](host-protocol.md#request-and-response-decoding)).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

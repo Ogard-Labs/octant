@@ -3277,6 +3277,14 @@ answer to the session keeps asking: OpenCode is answered `once`, because its
 session, and Pi has no remembered answer. The Octant Harness remembers its
 own session answers and reads no persistence.
 
+A refusal may carry the answerer's reason (`ProviderApprovalAnswer.reason`,
+read only on a denial). Claude Code adds it to its deny message and answers
+`{ reasonDelivered: true }`, so the host journals the reason as the
+answerer's message on the asking turn. Codex, ACP agents, OpenCode and Pi
+take no reason with a denial and answer nothing, so the answering client
+sends the reason as its next queue message
+([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)).
+
 A runtime process kept between turns that may hold session answers never
 serves the thread's next turn once it is set to `project-default` (a running
 turn keeps the setting it started with): the acquire input names the thread's

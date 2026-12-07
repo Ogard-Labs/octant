@@ -11,6 +11,7 @@ import type {
   CodeThreadView,
 } from "@octant/contracts/code";
 import {
+  type ApprovalAnswerOffers,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   type CodeConversationTurn,
   type CodeTurnReviewPreview,
@@ -57,6 +58,8 @@ export type CodeProviderRequest =
       };
       /** The ask may also be answered with "Remember for this Project". */
       readonly canRememberForProject?: true;
+      /** What else the ask can be answered with: a decline reason, a session answer. */
+      readonly answers?: ApprovalAnswerOffers;
       /** The call this ask gates, when the runtime named one; its row holds the call's line. */
       readonly toolCallId?: string;
     }
@@ -167,6 +170,7 @@ function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderReques
             },
           }),
       ...(event.canRememberForProject === true ? { canRememberForProject: true } : {}),
+      ...(event.answers === undefined ? {} : { answers: event.answers }),
       ...(event.toolCallId === undefined ? {} : { toolCallId: String(event.toolCallId) }),
     };
   }

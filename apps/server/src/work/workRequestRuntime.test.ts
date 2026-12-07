@@ -24,7 +24,7 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 describe("WorkRequestRuntime", () => {
-  it("records approval and user-input events from the owning provider session", async () => {
+  it("records approval and user-input events from the owning provider session, and marks only a provider runtime's tool-call ask", async () => {
     const record = vi.fn((_input: unknown) => ({ status: "ok" as const, request: {} as never }));
     let sequence = 904;
     const runtime = new WorkRequestRuntime({
@@ -84,6 +84,7 @@ describe("WorkRequestRuntime", () => {
         kind: "approval",
         action: "run-terminal-command",
         description: "Run a command",
+        answers: { reason: true },
       },
     });
     expect(record).toHaveBeenNthCalledWith(2, {
@@ -385,6 +386,7 @@ describe("WorkRequestRuntime", () => {
           kind: "approval",
           action: "Read [redacted path] then [redacted path]",
           description: "Compare [redacted path] with [redacted path]",
+          answers: { reason: true },
         },
       }),
     );
@@ -854,6 +856,8 @@ describe("WorkRequestRuntime", () => {
           }),
         }),
       );
+      // A level change is answered with Approve or Deny alone.
+      expect(JSON.stringify(turn.record.mock.lastCall)).not.toContain("answers");
     });
 
     it("judges a call in the Project's extra folders as it judges one in the root", async () => {

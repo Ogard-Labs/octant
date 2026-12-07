@@ -1280,6 +1280,11 @@ export interface CodeOperationTurnPort {
      * actor, which may differ from whoever started the turn.
      */
     readonly answeredAs?: CodeOperationEventAuthor;
+    /**
+     * With `denied`: why, from anyone the route let answer the ask. Handed to
+     * the runtime with the denial of its own ask; an app-managed ask drops it.
+     */
+    readonly reason?: string;
   }) => Promise<CodeOperationTurnResult>;
   readonly forceStop?: (input: {
     readonly thread: CodeThread;
@@ -1361,6 +1366,8 @@ type CodeOperationTurnResult = {
   readonly evidence?: string;
   readonly failure?: CodeOperationFailure;
   readonly admission?: "refused";
+  /** On a denial that carried a reason: whether the runtime took it. */
+  readonly declineReason?: "delivered" | "not-delivered";
 };
 
 /**
@@ -5500,6 +5507,8 @@ export class CodeOperationService {
               : {}),
             ...(byPerson ? { answeredByPerson: true as const } : {}),
             answeredAs: requestedAs,
+            // Anyone the route let answer may say why they declined.
+            ...(command.reason === undefined ? {} : { reason: command.reason }),
           }),
         );
       }
@@ -8234,6 +8243,7 @@ export class CodeOperationService {
         : { evidence: this.#options.evidence.put(turn.evidence) }),
       ...(turn.failure === undefined ? {} : { failure: turn.failure }),
       ...(turn.admission === undefined ? {} : { admission: turn.admission }),
+      ...(turn.declineReason === undefined ? {} : { declineReason: turn.declineReason }),
     });
   }
 

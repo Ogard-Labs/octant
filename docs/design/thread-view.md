@@ -1526,7 +1526,10 @@ the next turn.
 
 On the paired phone, a Work or Code thread's composer stays editable while a
 turn runs; what the person sends then joins the host's queue and waits for
-that turn to end, since the host never steers a paired device's message. The
+that turn to end, since the host never steers a paired device's message
+([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
+says why, and why a decline reason from the device still reaches the agent
+with its denial). The
 queue shows above the phone's composer, and each message the host still holds
 unsent can be edited, removed or sent now there. A paired device's message
 still never steers, so on the phone Send now moves it to the front for the

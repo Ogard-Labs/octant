@@ -695,6 +695,7 @@ export function startOctantServer(
       runningWorkTurns,
       workRequestRuntime,
       workLevelChangeHolder,
+      declineReasonHolder,
       workRequestService,
       workShieldHolder,
     } = wireWorkRequestState({
@@ -1313,6 +1314,7 @@ export function startOctantServer(
       onHarnessQuestionSettled,
       onHarnessRecoveryLifted,
       workRequestRuntime,
+      declineReasonHolder,
       onPullRequestSnapshotRefreshed,
       onWindowRevoked,
       threadAwaitsHarnessApproval,
@@ -1829,6 +1831,7 @@ export function startOctantServer(
       threadAwaitsHarnessApproval,
       threadAwaitsHarnessQuestion,
       workLevelChangeHolder,
+      declineReasonHolder,
       workRequestRuntime,
       workRequestService,
       onWindowRevoked,

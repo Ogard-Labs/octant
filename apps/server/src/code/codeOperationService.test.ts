@@ -680,6 +680,35 @@ describe("CodeOperationService", () => {
       expect(answer?.answeredByPerson === true).toBe(kept);
       expect(answer?.rememberedForProjectBy !== undefined).toBe(kept);
     }
+    // Anyone the route let answer hands on a reason: a device held below Full
+    // or one the hub introduced as much as the person.
+    turns.answerApproval.mockResolvedValue({ state: "running", declineReason: "delivered" });
+    for (const initiator of ["agent", "user"] as const) {
+      await expect(
+        service.execute(
+          ids.window,
+          {
+            kind: "answer-provider-approval",
+            operationId: decodeCodeOperationId(
+              initiator === "agent"
+                ? "4c4c4c4c-4c4c-44c4-84c4-4c4c4c4c4c4c"
+                : "4d4d4d4d-4d4d-44d4-84d4-4d4d4d4d4d4d",
+            ),
+            threadId: ids.thread,
+            checkoutId: ids.checkout,
+            approvalId: "50505050-5050-4050-8050-505050505050",
+            decision: "denied",
+            reason: "Use the staging bucket.",
+          },
+          { initiator },
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", declineReason: "delivered" });
+      expect(turns.answerApproval.mock.lastCall?.[0]).toMatchObject({
+        decision: "denied",
+        reason: "Use the staging bucket.",
+      });
+    }
+    turns.answerApproval.mockResolvedValue({ state: "running" });
 
     const approvalOperation = decodeCodeOperationId("47474747-4747-4474-8474-474747474747");
     const approvalTerminal = "59595959-5959-4595-8595-595959595959" as CodeTerminalId;

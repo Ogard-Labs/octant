@@ -1,4 +1,9 @@
 import { personDecides } from "./hostAnswer";
+import {
+  ApprovalAnswerOffers,
+  ApprovalDeclineReason,
+  ApprovalDeclineReasonOutcome,
+} from "./approvalAnswers";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { ProjectId } from "./projects";
@@ -179,6 +184,12 @@ export const WorkRequestDetail = Schema.Union([
     action: WorkRequestSanitizedText,
     description: WorkRequestSanitizedText,
     levelChange: Schema.optional(WorkLevelChangeRequest),
+    /**
+     * What a provider runtime's tool-call ask can be answered with beyond
+     * Deny and Approve; never on a level change. Sent only to a reader that
+     * asks for it (`APPROVAL_ANSWERS_READ`).
+     */
+    answers: Schema.optional(ApprovalAnswerOffers),
   }),
   Schema.Struct({
     kind: Schema.Literal("user-input"),
@@ -331,7 +342,21 @@ export const WorkRequestCommand = Schema.Union([
      * the bound and the question, so a decode failure never prints it.
      */
     secretAnswer: Schema.optional(Schema.String),
-  }),
+    /**
+     * With an approval the person denies: why. It reaches the provider with
+     * the denial where the runtime takes one and is journaled as the
+     * answerer's message on the asking turn; it is never written to the
+     * request, its resolution or its delivery intent.
+     */
+    declineReason: Schema.optional(ApprovalDeclineReason),
+  }).check(
+    Schema.makeFilter(
+      (command) =>
+        command.declineReason === undefined ||
+        (command.resolution.kind === "approval" && !command.resolution.approved),
+      { jsonSchema: {} },
+    ),
+  ),
   Schema.Struct({
     kind: Schema.Literal("cancel-work-request"),
     ...RequestTransitionFields,
@@ -343,6 +368,8 @@ export const WorkRequestCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("work-request-resolved"),
     request: WorkRequest,
+    /** On a denial that carried a reason: whether the runtime took it with the denial. */
+    declineReason: Schema.optional(ApprovalDeclineReasonOutcome),
   })
 
     .check(Schema.makeFilter((result) => result.request.status === "resolved", { jsonSchema: {} })),

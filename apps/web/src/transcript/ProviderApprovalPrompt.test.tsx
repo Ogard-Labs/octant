@@ -168,4 +168,83 @@ describe("provider approval prompt", () => {
     expect(onAnswer).toHaveBeenCalledWith("denied");
     expect(screen.getByRole("button", { name: "Approve plan · Auto-accept edits" })).toBeTruthy();
   });
+
+  it("offers a reason only where the ask says so", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    const { rerender } = render(
+      <ProviderApprovalPrompt onAnswer={onAnswer} summary="Run the composer tests?" />,
+    );
+    expect(screen.queryByRole("button", { name: "Decline with a reason" })).toBeNull();
+    rerender(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        onAnswer={onAnswer}
+        summary="Run the composer tests?"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    // The field hides the answers that would approve; Deny is the only submit.
+    const card = screen.getByRole("group", { name: "Provider approval" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Back", "Deny"]);
+    const field = screen.getByLabelText("Why you decline, for the agent");
+    expect(document.activeElement).toBe(field);
+    await user.type(field, "  Run only the web tests.  ");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(declineWithReason).toHaveBeenCalledExactlyOnceWith("Run only the web tests.");
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("denies plainly when the reason is empty, and keeps nothing after Back", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    render(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        onAnswer={onAnswer}
+        summary="Run the composer tests?"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not now");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    expect(
+      (screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement).value,
+    ).toBe("");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
+    expect(declineWithReason).not.toHaveBeenCalled();
+  });
+
+  it("adds a line on Enter and never answers", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    const outside = vi.fn();
+    render(
+      <div onKeyDown={outside}>
+        <ProviderApprovalPrompt
+          declineWithReason={declineWithReason}
+          onAnswer={onAnswer}
+          summary="Run the composer tests?"
+        />
+      </div>,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    const field = screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement;
+    await user.type(field, "First{Enter}Second{Shift>}{Enter}{/Shift}Third");
+    expect(field.value).toBe("First\nSecond\nThird");
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(declineWithReason).not.toHaveBeenCalled();
+    // No key in the field reaches the composer's or the window's shortcuts.
+    expect(outside).not.toHaveBeenCalled();
+  });
 });

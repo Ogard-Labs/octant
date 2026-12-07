@@ -254,6 +254,7 @@ export * from "./providerNativeSession";
 export * from "./importedSessionHistory";
 export * from "./agentObservation";
 export * from "./hostAnswer";
+export * from "./approvalAnswers";
 export * from "./terminalSessions";
 
 export * from "./providerCloudSessions";

@@ -53,6 +53,7 @@ import {
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type AutomationRunReference,
+  type EventActor,
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
   type OctantMode,
@@ -279,7 +280,11 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<
     WorkRequestStateWiring,
-    "runningWorkTurns" | "workLevelChangeHolder" | "workRequestRuntime" | "workRequestService"
+    | "declineReasonHolder"
+    | "runningWorkTurns"
+    | "workLevelChangeHolder"
+    | "workRequestRuntime"
+    | "workRequestService"
   > &
   Pick<
     IntegrationsWiring,
@@ -484,6 +489,7 @@ export function wireWork(deps: WorkDependencies) {
     workProjectStatusFiles,
     workProjectStatusReader,
     workLevelChangeHolder,
+    declineReasonHolder,
     workRequestRuntime,
     workRequestService,
     workThreadProjection,
@@ -2663,6 +2669,48 @@ export function wireWork(deps: WorkDependencies) {
         );
       },
     });
+    /**
+     * Journals a message on the thread's running turn, as the transcript shows
+     * a steered one: the turn that took it is the thread's newest, or the Code
+     * turn named. A decline reason the runtime took with its denial is shown
+     * the same way, as its answerer's message, and is never marked as typed.
+     */
+    const recordMessageInTurn = (input: {
+      readonly mode: "work" | "code";
+      readonly threadId: string;
+      readonly messageId: string;
+      readonly body: string;
+      readonly turnKey?: string;
+      readonly actor?: EventActor;
+    }): boolean => {
+      const turnKey =
+        input.turnKey ??
+        (input.mode === "work"
+          ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
+          : persistence.journal.latestThreadEvents({
+              aggregateType: "code-operation",
+              threadId: input.threadId,
+              kind: "conversation-turn-started",
+              limit: 1,
+            })[0]?.aggregateId);
+      if (turnKey === undefined) return false;
+      const record = journalThreadMessageSteered(persistence.journal, {
+        mode: input.mode,
+        threadId: input.threadId,
+        turnKey: String(turnKey),
+        messageId: input.messageId,
+        body: input.body,
+        steeredAt: new Date().toISOString(),
+        uuid: randomUUID,
+        actor: input.actor ?? { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+      });
+      // Work keeps its turns in memory; the journal rebuilds them at start.
+      if (input.mode === "work") workTurnService.showSteeredMessage(record);
+      return true;
+    };
+    declineReasonHolder.record = ({ messageId, ...input }) => {
+      recordMessageInTurn({ ...input, messageId: messageId ?? randomUUID() });
+    };
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
@@ -2729,34 +2777,17 @@ export function wireWork(deps: WorkDependencies) {
         // The turn that took the message is the thread's newest: it was
         // running when the runtime accepted it.
         recordSteered: ({ scope, messageId, body, typedByPerson }) => {
+          if (scope.mode === "chat") return;
           const threadId = String(scope.threadId);
-          const turnKey =
-            scope.mode === "work"
-              ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.requestId
-              : scope.mode === "code"
-                ? persistence.journal.latestThreadEvents({
-                    aggregateType: "code-operation",
-                    threadId,
-                    kind: "conversation-turn-started",
-                    limit: 1,
-                  })[0]?.aggregateId
-                : undefined;
-          if (turnKey === undefined || scope.mode === "chat") return;
-          const record = journalThreadMessageSteered(persistence.journal, {
+          const recorded = recordMessageInTurn({
             mode: scope.mode,
             threadId,
-            turnKey: String(turnKey),
             messageId: String(messageId),
             body,
-            steeredAt: new Date().toISOString(),
-            uuid: randomUUID,
-            actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
           });
-          // Work keeps its turns in memory; the journal rebuilds them at start.
-          if (scope.mode === "work") workTurnService.showSteeredMessage(record);
           // The message is its own mark: it entered a turn the person did not
           // start with it, so only its own mark makes it their typed words.
-          if (typedByPerson) {
+          if (recorded && typedByPerson) {
             personMemoryAccess.markTurnTyped({
               mode: scope.mode,
               threadId,

@@ -4863,6 +4863,34 @@ describe("Codex execution authority and approvals", () => {
     },
   );
 
+  it.each([undefined, "Run only the web tests."])(
+    "delivers a denial whether or not its reason can be (reason %s), and says a reason was not delivered when the runtime takes none",
+    async (reason) => {
+      const f = fixture();
+      const acquired = await acquireConnection(makeCodexDriver(f.options()));
+      await startSession(acquired.connection);
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "deny it", attachments: [], tools: [] }),
+      );
+      const event = takeEvents(acquired.connection, 1);
+      f.emit(commandApproval({ cwd: projectRoot }));
+      await event;
+      const answered = await Effect.runPromise(
+        acquired.connection.answerApproval({
+          sessionId,
+          requestId: "request-1",
+          approved: false,
+          ...(reason === undefined ? {} : { reason }),
+        }),
+      );
+      // Codex takes no reason with a decline, so the answer claims none.
+      expect(answered).toBeUndefined();
+      expect(f.calls.at(-1)?.input).toMatchObject({ result: { decision: "decline" } });
+      expect(JSON.stringify(f.calls.at(-1)?.input)).not.toContain("web tests");
+      await acquired.close();
+    },
+  );
+
   it.each(["/private/outside", `${projectRoot}/../outside`, "../outside"])(
     "auto-declines command approval cwd outside the Project root: %s",
     async (cwd) => {

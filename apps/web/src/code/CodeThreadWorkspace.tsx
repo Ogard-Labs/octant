@@ -111,6 +111,7 @@ import { ImageGenerationAction } from "../image/ImageGenerationAction";
 import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "./ThreadBackgroundWork";
 import {
@@ -631,6 +632,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     threadId: props.threadId,
   });
   const [draft, setDraft] = useState(props.controller.pendingDraft);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const suggestionInput = useComposerSuggestionInput(draft, (text) => {
     draftRevisionRef.current += 1;
     setDraft(text);
@@ -903,6 +906,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const declineWithReason = async (approvalId: CodeApprovalId, reason: string) => {
+    const decline = props.controller.declineProviderApproval;
+    if (decline === undefined) return false;
+    const threadKey = String(props.threadId);
+    const outcome = await decline(approvalId, reason);
+    if (outcome === "not-delivered")
+      await sendDeclineReasonAsMessage({
+        queue: messageQueue,
+        mode: "code",
+        reason,
+        keepInComposer: (text) => {
+          if (!mountedRef.current || activeThreadKeyRef.current !== threadKey) return;
+          const next = withKeptText(draftRef.current, text);
+          draftRevisionRef.current += 1;
+          setDraft(next);
+          props.controller.setPendingDraft?.(next);
+        },
+      });
+    return outcome !== false;
+  };
   const [queuePreparing, setQueuePreparing] = useState(false);
   const queuePreparingRef = useRef(false);
   const [modeMenuOpener, setModeMenuOpener] = useState<(() => void) | undefined>();
@@ -3232,6 +3255,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           decision,
                         })
                       }
+                      {...(request.answers?.reason === true &&
+                      props.controller.declineProviderApproval !== undefined
+                        ? {
+                            declineWithReason: (reason: string) =>
+                              declineWithReason(request.approvalId, reason),
+                          }
+                        : {})}
                       {...(request.canRememberForProject === true
                         ? {
                             onRememberForProject: () =>

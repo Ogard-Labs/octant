@@ -40,6 +40,7 @@ import {
   MAX_CODE_TERMINAL_LIVE_FRAME_BYTES,
 } from "./codeOperations";
 import { MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
+import { MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS } from "./threadMessageQueue";
 
 const ids = {
   operation: "10000000-0000-4000-8000-000000000001",
@@ -469,6 +470,31 @@ describe("Code operation contracts", () => {
 
     expect(commands.map((command) => decodeCodeOperationCommand(command))).toEqual(commands);
     expect(commands.map((command) => command.kind)).toEqual(CODE_OPERATION_COMMAND_KINDS);
+  });
+
+  it("refuses a reason on an approval, or one longer than a message may be", () => {
+    const answer = (decision: "approved" | "denied", reason: string) => ({
+      kind: "answer-provider-approval",
+      ...scope,
+      approvalId: ids.approval,
+      decision,
+      reason,
+    });
+    expect(decodeCodeOperationCommand(answer("denied", "Use the staging bucket."))).toMatchObject({
+      reason: "Use the staging bucket.",
+    });
+    expect(() => decodeCodeOperationCommand(answer("approved", "Go ahead."))).toThrow();
+    expect(() => decodeCodeOperationCommand(answer("denied", ""))).toThrow();
+    expect(
+      decodeCodeOperationCommand(
+        answer("denied", "a".repeat(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS)),
+      ),
+    ).toMatchObject({ decision: "denied" });
+    expect(() =>
+      decodeCodeOperationCommand(
+        answer("denied", "a".repeat(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS + 1)),
+      ),
+    ).toThrow();
   });
 
   it("rejects authority escape hatches, secrets, absolute paths, and unbounded payloads", () => {

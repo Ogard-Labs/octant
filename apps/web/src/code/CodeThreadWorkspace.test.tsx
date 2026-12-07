@@ -3547,6 +3547,78 @@ describe("CodeThreadWorkspace", () => {
     });
   });
 
+  it("sends an undelivered reason as the next message", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    const declineProviderApproval = vi.fn(async () => "not-delivered" as const);
+    const approvalId = "30000000-0000-4000-8000-000000000004" as never;
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          declineProviderApproval,
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId,
+              summary: "terminal: run bun test",
+              answers: { reason: true },
+            },
+          ],
+        })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(
+      screen.getByLabelText("Why you decline, for the agent"),
+      "Run only the web tests.",
+    );
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(declineProviderApproval).toHaveBeenCalledExactlyOnceWith(
+      approvalId,
+      "Run only the web tests.",
+    );
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    // The person's message, sent as one, but not a typed draft's claim.
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "code", prompt: "Run only the web tests." },
+    });
+    expect(host.execute.mock.calls[0]?.[0]).not.toHaveProperty("timing");
+    expect(host.execute.mock.calls[0]?.[0]).not.toHaveProperty("payload.typedByPerson");
+  });
+
+  it("sends nothing more when the agent took the reason with the denial", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    const declineProviderApproval = vi.fn(async () => "delivered" as const);
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          declineProviderApproval,
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId: "30000000-0000-4000-8000-000000000005" as never,
+              summary: "terminal: run bun test",
+              answers: { reason: true },
+            },
+          ],
+        })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not this one.");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(declineProviderApproval).toHaveBeenCalledOnce());
+    expect(host.execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "enqueue" }));
+  });
+
   it("answers a provider's several questions in one card with one send", async () => {
     const user = userEvent.setup();
     const answerProviderRequest = vi.fn(

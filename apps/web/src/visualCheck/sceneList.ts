@@ -169,6 +169,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     scrollTo: ".thread-pending-requests > [data-ask-kind='proposal']",
   },
+  // Decline with a reason, its field open on the first of two approvals.
+  { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
   { id: "sign-in-card", narrow: true },
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },

@@ -40,6 +40,7 @@ import {
 import { answerProviderQuestionnaire } from "./providerQuestionnaire";
 import type {
   ProviderAcquireInput,
+  ProviderApprovalAnswered,
   ProviderCompactionPoint,
   ProviderConnection,
   ProviderDriver,
@@ -6218,7 +6219,7 @@ function makeConnection(
           ) {
             return Effect.fail(failure("protocol", "Claude approval request is not active."));
           }
-          return Effect.sync(() => {
+          return Effect.sync((): ProviderApprovalAnswered => {
             state.pendingApprovals.delete(answer.requestId);
             freeAuthoritySlot(state);
             state.settledToolUseIds.add(pending.providerToolUseId);
@@ -6274,11 +6275,19 @@ function makeConnection(
                   : {}),
               });
             } else {
+              // Claude reads the refusal's message, so the person's reason
+              // reaches the model with the denial itself.
+              const reason = answer.reason?.trim();
               pending.decision.resolve({
                 behavior: "deny",
-                message: "Claude tool request was denied by the user.",
+                message:
+                  reason === undefined || reason.length === 0
+                    ? "Claude tool request was denied by the user."
+                    : `Claude tool request was denied by the user.\n${reason}`,
               });
+              if (reason !== undefined && reason.length > 0) return { reasonDelivered: true };
             }
+            return undefined;
           });
         }),
       answerUserInput: (answer) =>

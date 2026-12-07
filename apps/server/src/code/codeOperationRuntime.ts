@@ -598,6 +598,19 @@ export interface CodeOperationRuntimeOptions {
   readonly actor: EventActor;
   readonly clock: () => string;
   readonly uuid: () => string;
+  /**
+   * Journals a decline reason the runtime took with its denial as the
+   * answerer's message on the asking turn, the way a steered message is.
+   * Never marked as typed by the person. A failed write leaves the answer as
+   * it was: the agent already has the reason.
+   */
+  readonly recordDeclineReason?: (input: {
+    readonly threadId: string;
+    readonly turnKey: string;
+    readonly messageId: string;
+    readonly body: string;
+    readonly actor?: EventActor;
+  }) => void;
   /** Reports a board-record failure without exposing journal or provider details. */
   readonly reportRuntimeWorkFailure?: (failure: CodeRuntimeWorkRecordFailure) => void;
   /**
@@ -6493,11 +6506,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.thread.permissionPersistence !== "current-session" ||
       active.thread.permissionPersistence !== input.thread.permissionPersistence;
     const askedUnder = active.approvalPostures.get(input.approvalId);
+    // The person's reason goes with a denial of the runtime's own ask; an
+    // owner's unlock answer and an allow carry none.
+    const reason =
+      input.decision === "denied" && ownerCurrent === undefined ? input.reason : undefined;
     if (ownerCurrent === undefined) {
       active.approvals.delete(input.approvalId);
       active.approvalPostures.delete(input.approvalId);
     }
-    const refused = await Effect.runPromise(
+    const delivered = await Effect.runPromise(
       Effect.suspend(() => {
         if (ownerCurrent !== undefined && !ownerCurrent())
           return Effect.die(new Error("Owner approval target changed before delivery."));
@@ -6521,15 +6538,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : input.decision === "approved"
               ? { persistence: active.thread.permissionPersistence }
               : {}),
+          ...(reason === undefined ? {} : { reason }),
         });
       }).pipe(
-        Effect.as(undefined),
+        Effect.map((answered) => ({
+          refused: undefined,
+          reasonDelivered: answered?.reasonDelivered === true,
+        })),
         Effect.catchIf(
           (failure) => failure.category === "unsupported",
-          (failure) => Effect.succeed(failure),
+          (failure) => Effect.succeed({ refused: failure, reasonDelivered: false }),
         ),
       ),
     );
+    const { refused } = delivered;
     // A runtime that cannot take the answer as asked (an agent offering only
     // an allow that would outlast a one-call approval) heard nothing and still
     // waits, so the ask stays open for a denial and nothing is journaled.
@@ -6543,10 +6565,43 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // An owner's answer journals `owner-approval-settled` instead.
     if (ownerCurrent === undefined) this.#recordApprovalAnswered(active, input, input.decision);
+    if (reason !== undefined && delivered.reasonDelivered)
+      this.#recordDeclineReason(active, input, reason);
     // A denial goes back to the model, which adjusts, as on the provider's
     // own: no count of denials ends the turn (Architecture: "Octant adds no
     // restrictions of its own unless Strict is on", in Strict too).
-    return answeredTurnState(active.state);
+    return {
+      ...answeredTurnState(active.state),
+      ...(reason === undefined
+        ? {}
+        : { declineReason: delivered.reasonDelivered ? "delivered" : "not-delivered" }),
+    };
+  }
+
+  /**
+   * The runtime took the person's reason with its denial: it is shown as their
+   * message on the asking turn, as a message steered into it is. The reason
+   * travels with the answer, not through the queue, so it is never marked as
+   * typed and a paired device's reason is shown too.
+   */
+  #recordDeclineReason(
+    active: ActiveTurn,
+    answer: Pick<Parameters<CodeOperationTurnPort["answerApproval"]>[0], "answeredAs">,
+    reason: string,
+  ): void {
+    try {
+      this.#options.recordDeclineReason?.({
+        threadId: String(active.thread.id),
+        turnKey: String(active.operationId),
+        messageId: this.#options.uuid(),
+        body: reason,
+        ...(answer.answeredAs === undefined || answer.answeredAs === "host"
+          ? {}
+          : { actor: answer.answeredAs.actor }),
+      });
+    } catch {
+      // The agent already has the reason; the transcript misses one line.
+    }
   }
 
   /**
@@ -9162,6 +9217,8 @@ function normalizedOperationEvent(
         boundProviderSummary(event.text ?? "Provider approval requested.") ??
         "Provider approval requested.",
       ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }),
+      // A provider runtime's own tool call: its denial may carry a reason.
+      answers: { reason: true },
     };
   }
   // The provider's own reviewer answered a call itself. It is journaled under

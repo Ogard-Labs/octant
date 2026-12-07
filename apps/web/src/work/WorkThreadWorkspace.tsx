@@ -35,6 +35,7 @@ import {
   decodeWorkAttachmentId,
   decodeWorkQuestionnaireResponse,
   type WorkRequestResolution,
+  type ApprovalDeclineReasonOutcome,
   decodeWorkAttachmentMediaType,
   decodeThreadWorkingDirectory,
   decodeWorkMutationRequestId,
@@ -121,6 +122,7 @@ import {
 } from "../composer/composerThreadDraftStore";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "../code/ThreadBackgroundWork";
 import {
@@ -1536,26 +1538,34 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       );
     }
   }, [props.threadId, props.turnClient, stoppableTurn, forceStop.requestStop]);
-  const answerWorkRequest = useCallback(
-    async (request: WorkRequest, resolution: WorkRequestResolution, secretAnswer?: string) => {
+  const resolveWorkRequest = useCallback(
+    async (
+      request: WorkRequest,
+      resolution: WorkRequestResolution,
+      beside: { readonly secretAnswer?: string; readonly declineReason?: string } = {},
+    ): Promise<false | { readonly declineReason?: ApprovalDeclineReasonOutcome }> => {
       const requestClient = props.requestClient;
       if (requestClient === undefined) return false;
       const threadKey = String(props.threadId);
       try {
-        await requestClient.execute({
+        const result = await requestClient.execute({
           kind: "resolve-work-request",
           requestId: request.requestId,
           expectedVersion: request.version,
           resolution,
-          // A secret question's answer rides beside its resolution, never in it.
-          ...(secretAnswer === undefined ? {} : { secretAnswer }),
+          // A secret question's answer and a decline reason ride beside the
+          // resolution, never in it.
+          ...(beside.secretAnswer === undefined ? {} : { secretAnswer: beside.secretAnswer }),
+          ...(beside.declineReason === undefined ? {} : { declineReason: beside.declineReason }),
         });
         if (currentThreadKeyRef.current !== threadKey) return false;
         setStatus(undefined);
         setPendingRequests((current) =>
           current.filter((candidate) => String(candidate.requestId) !== String(request.requestId)),
         );
-        return true;
+        const declineReason =
+          result.kind === "work-request-resolved" ? result.declineReason : undefined;
+        return declineReason === undefined ? {} : { declineReason };
       } catch (error) {
         if (currentThreadKeyRef.current !== threadKey) return false;
         // The host's refusal says why, as when the thread's permissions changed
@@ -1571,6 +1581,38 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     },
     [props.requestClient, props.threadId],
   );
+  const answerWorkRequest = useCallback(
+    async (request: WorkRequest, resolution: WorkRequestResolution, secretAnswer?: string) =>
+      (await resolveWorkRequest(
+        request,
+        resolution,
+        secretAnswer === undefined ? {} : { secretAnswer },
+      )) !== false,
+    [resolveWorkRequest],
+  );
+  // A reason the runtime did not take with the denial follows as the next
+  // message; one the queue refuses waits in the composer.
+  const declineWorkApproval = async (request: WorkRequest, reason: string) => {
+    const threadKey = String(props.threadId);
+    const answered = await resolveWorkRequest(
+      request,
+      { kind: "approval", approved: false },
+      { declineReason: reason },
+    );
+    if (answered === false) return false;
+    if (answered.declineReason !== "delivered")
+      await sendDeclineReasonAsMessage({
+        queue: messageQueue,
+        mode: "work",
+        reason,
+        keepInComposer: (text) => {
+          if (currentThreadKeyRef.current !== threadKey) return;
+          const next = withKeptText(composerDraft.text, text);
+          composerDraft.setDraft(next, next.length);
+        },
+      });
+    return true;
+  };
 
   const dismissWorkRequest = useCallback(
     async (request: WorkRequest) => {
@@ -3067,6 +3109,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               approved: decision === "approved",
             });
           }}
+          {...(request.detail.answers?.reason === true
+            ? { declineWithReason: (reason: string) => declineWorkApproval(request, reason) }
+            : {})}
           summary={`${request.detail.action}: ${request.detail.description}`}
           {...(thread === undefined ? {} : { reason: approvalReason(workModeOf(thread.access)) })}
           {...(levelChange === undefined

@@ -2351,6 +2351,78 @@ describe("WorkThreadWorkspace", () => {
     );
   });
 
+  it.each([
+    ["sends an undelivered reason as the next message", "not-delivered", 1],
+    ["sends nothing more when the agent took the reason with the denial", "delivered", 0],
+  ] as const)("%s", async (_title, declineReason, messages) => {
+    const user = userEvent.setup();
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = { transcript: vi.fn(async () => ({ threadId, turns: [] })) };
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            status: "pending",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save notes.md in the Project root.",
+              answers: { reason: true },
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(async () => ({ kind: "work-request-resolved", declineReason })),
+    };
+    const host = queueTestHost();
+    render(
+      <WorkThreadWorkspace
+        messageQueueClient={host}
+        requestClient={requestClient as never}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Use brief.md.");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() =>
+      expect(requestClient.execute).toHaveBeenCalledWith({
+        kind: "resolve-work-request",
+        requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        expectedVersion: 1,
+        resolution: { kind: "approval", approved: false },
+        declineReason: "Use brief.md.",
+      }),
+    );
+    const enqueued = () =>
+      host.execute.mock.calls.filter(([command]) => command.kind === "enqueue");
+    if (messages === 0) {
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument(),
+      );
+      expect(enqueued()).toHaveLength(0);
+      return;
+    }
+    await waitFor(() => expect(enqueued()).toHaveLength(1));
+    expect(enqueued()[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "work", prompt: "Use brief.md." },
+    });
+    expect(enqueued()[0]?.[0]).not.toHaveProperty("timing");
+    expect(enqueued()[0]?.[0]).not.toHaveProperty("payload.typedByPerson");
+  });
+
   it("shows the agent's plan whole on a level-change card and approves it as the return to the level it left", async () => {
     const user = userEvent.setup();
     const threadClient = {

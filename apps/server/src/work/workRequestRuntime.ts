@@ -29,6 +29,7 @@ import { Effect, Stream } from "effect";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import type {
   WorkApprovalNotDeliverable,
+  WorkApprovalReasonDelivered,
   WorkRequestService,
   WorkRequestServiceResult,
 } from "./workRequestService";
@@ -317,7 +318,8 @@ export class WorkRequestRuntime {
     readonly requestId: string;
     readonly approved: boolean;
     readonly ownerCurrent?: () => boolean;
-  }): Promise<void | WorkApprovalNotDeliverable> {
+    readonly reason?: string;
+  }): Promise<void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered> {
     const connection = this.#connection(input.sessionId);
     const answer = () =>
       connection.answerApproval({
@@ -325,6 +327,7 @@ export class WorkRequestRuntime {
         requestId: input.requestId,
         approved: input.approved,
         ...(input.ownerCurrent === undefined ? {} : { scope: "once" as const }),
+        ...(input.approved || input.reason === undefined ? {} : { reason: input.reason }),
       });
     return Effect.runPromise(
       (input.ownerCurrent === undefined
@@ -335,7 +338,9 @@ export class WorkRequestRuntime {
             return answer();
           })
       ).pipe(
-        Effect.as(undefined),
+        Effect.map((answered): void | WorkApprovalReasonDelivered =>
+          answered?.reasonDelivered === true ? { status: "reason-delivered" } : undefined,
+        ),
         // The runtime refused the answer as asked and sent nothing; its
         // reason goes to the person. Anything else rejects as before.
         Effect.catchIf(
@@ -421,7 +426,8 @@ export class WorkRequestRuntime {
                 action: sanitizeRequestText(event.action, "Approval requested"),
                 description: sanitizeRequestText(event.description, "Provider approval required"),
                 ...(event.levelChange === undefined
-                  ? {}
+                  ? // A provider runtime's own tool call: its denial may carry a reason.
+                    { answers: { reason: true } }
                   : {
                       levelChange: workLevelChangeRequest(
                         event.levelChange,

@@ -106,6 +106,22 @@
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-detail);
 }
+/* Why the person declines, typed for the agent: a quiet caption over a field
+   that grows with its text and scrolls inside the card past a few lines, so
+   Deny stays in reach. */
+.provider-approval__decline-reason {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+.provider-approval__decline-reason textarea {
+  min-height: 4.5rem;
+  max-height: 12rem;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-base);
+}
 /* A Canvas form is a page and not a float: the card sits on the page at a
    reading measure, with a card's corner, and its fill and edge are a card's
    on a panel (components.css). */

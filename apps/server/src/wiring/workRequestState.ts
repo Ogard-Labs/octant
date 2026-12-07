@@ -4,12 +4,25 @@ import { WorkRequestProjection } from "../work/workRequestProjection";
 import { WorkRequestRuntime } from "../work/workRequestRuntime";
 import { WorkRequestService, type WorkRequestLevelChangePort } from "../work/workRequestService";
 import type { RunningWorkTurnAccess } from "../work/workTurnService";
-import type { WorkAccess } from "@octant/contracts";
+import type { EventActor, WorkAccess } from "@octant/contracts";
 import { workApprovalPostureOf } from "@octant/domain";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { FoundationsWiring } from "./foundations";
 import type { ServerStart } from "./serverShape";
+
+/**
+ * Journals a decline reason as the answerer's message on the asking turn.
+ * Code names its turn; Work's is the thread's latest turn.
+ */
+export type DeclineReasonRecorder = (input: {
+  readonly mode: "work" | "code";
+  readonly threadId: string;
+  readonly turnKey?: string;
+  readonly messageId?: string;
+  readonly body: string;
+  readonly actor?: EventActor;
+}) => void;
 
 export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
   Pick<FoundationsWiring, "workThreadProjection">;
@@ -33,6 +46,10 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   // Work's thread and turn services are built after this service; an
   // approved level change reaches them once they exist, and is refused before.
   const workLevelChangeHolder: { port?: WorkRequestLevelChangePort } = {};
+  // A decline reason the runtime took is journaled as the answerer's message
+  // on the asking turn by Work, which is built after this service and after
+  // the Code runtime; before then the agent still gets it.
+  const declineReasonHolder: { record?: DeclineReasonRecorder } = {};
   const workRequestService = new WorkRequestService({
     projects: {
       projectType: (projectId) => persistence.readProject(projectId)?.type ?? "unknown",
@@ -74,6 +91,15 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
       endTurn: (threadId) => workLevelChangeHolder.port?.endTurn(threadId),
       enteredPlanInPlace: (threadId) => workLevelChangeHolder.port?.enteredPlanInPlace?.(threadId),
     },
+    declineReasons: {
+      record: (input) =>
+        declineReasonHolder.record?.({
+          mode: "work",
+          threadId: String(input.threadId),
+          body: input.body,
+          actor: input.actor,
+        }),
+    },
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
@@ -103,6 +129,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     runningWorkTurns,
     workRequestRuntime,
     workLevelChangeHolder,
+    declineReasonHolder,
     workRequestService,
     workShieldHolder,
   };

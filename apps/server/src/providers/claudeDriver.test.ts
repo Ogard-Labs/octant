@@ -3118,6 +3118,69 @@ describe("Claude execution policy", () => {
     await acquired.close();
   });
 
+  it("hands the reason to Claude Code with the refusal", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver);
+    await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+    );
+    const open = f.opens[0]!;
+    const signal = new AbortController().signal;
+    const ask = async (toolUseId: string) => {
+      const input = { command: "git status", description: "Show working tree status" };
+      const approvalEvent = Effect.runPromise(
+        Stream.runHead(
+          Stream.unwrap(acquired.connection.subscribe).pipe(
+            Stream.filter((event) => event.kind === "approval-request"),
+          ),
+        ),
+      );
+      await open.preToolUse({
+        sessionId: "sdk-session-1",
+        projectRoot,
+        toolName: "Bash",
+        input,
+        toolUseId,
+        signal,
+      });
+      const callback = open.canUseTool({ toolName: "Bash", input, toolUseId, signal });
+      const event = await approvalEvent;
+      const requestId =
+        event._tag === "Some" && event.value.kind === "approval-request"
+          ? event.value.requestId
+          : "";
+      return { requestId, callback };
+    };
+    const first = await ask("bash-reason");
+    await expect(
+      Effect.runPromise(
+        acquired.connection.answerApproval({
+          sessionId,
+          requestId: first.requestId,
+          approved: false,
+          reason: "Keep the build folder; delete only build/cache.",
+        }),
+      ),
+    ).resolves.toEqual({ reasonDelivered: true });
+    await expect(first.callback).resolves.toEqual({
+      behavior: "deny",
+      message:
+        "Claude tool request was denied by the user.\nKeep the build folder; delete only build/cache.",
+    });
+    // A plain denial says nothing was handed on.
+    const second = await ask("bash-plain");
+    await expect(
+      Effect.runPromise(
+        acquired.connection.answerApproval({
+          sessionId,
+          requestId: second.requestId,
+          approved: false,
+        }),
+      ),
+    ).resolves.toBeUndefined();
+    await acquired.close();
+  });
+
   it("asks before a file outside the Project below Full access, runs it at Full access, and refuses it in Plan", async () => {
     const outside = { file_path: "/tmp/octant-claude-outside/notes.md" };
     const protectedOutside = { file_path: join(homedir(), ".ssh", "id_ed25519") };

@@ -33,6 +33,8 @@ import { WorkRequestEventStore } from "./workRequestEventStore";
 import {
   WorkRequestService,
   type WorkApprovalNotDeliverable,
+  type WorkApprovalReasonDelivered,
+  type WorkRequestDeclineReasonPort,
   type WorkRequestLevelChangePort,
   type WorkRequestProjectPort,
 } from "./workRequestService";
@@ -73,7 +75,8 @@ function createService(
         readonly sessionId: string;
         readonly requestId: string;
         readonly approved: boolean;
-      }) => Promise<void | WorkApprovalNotDeliverable>;
+        readonly reason?: string;
+      }) => Promise<void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered>;
       answerUserInput: (input: {
         readonly sessionId: string;
         readonly requestId: string;
@@ -89,6 +92,7 @@ function createService(
       }) => Promise<{ readonly status: "applied" | "refused" | "failed" }>;
     }>;
     levelChanges?: WorkRequestLevelChangePort;
+    declineReasons?: WorkRequestDeclineReasonPort;
     eventStore?: {
       append(input: {
         readonly requestId: WorkRequestId;
@@ -147,6 +151,7 @@ function createService(
       ? {}
       : { providerSessions: options.providerSessions }),
     ...(options.levelChanges === undefined ? {} : { levelChanges: options.levelChanges }),
+    ...(options.declineReasons === undefined ? {} : { declineReasons: options.declineReasons }),
   } as never);
   return { service, projection, clock };
 }
@@ -1303,6 +1308,109 @@ describe("WorkRequestService.resolve", () => {
     expect((await resolve()).status).toBe("failure");
     expect((await resolve()).status).toBe("ok");
     expect(answers).toEqual([true]);
+  });
+});
+
+describe("a decline reason on a Work approval", () => {
+  const record = (service: WorkRequestService, detail = approvalDetail) => {
+    const result = service.record({
+      requestId: ids.request,
+      projectId: ids.project,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      providerCallbackId: "provider-req-1",
+      detail,
+    });
+    if (result.status !== "ok") throw new Error("setup failed");
+    return result.request;
+  };
+  const deny = (request: WorkRequest, declineReason?: string) => ({
+    kind: "resolve-work-request" as const,
+    requestId: request.requestId,
+    expectedVersion: request.version,
+    resolution: { kind: "approval" as const, approved: false },
+    ...(declineReason === undefined ? {} : { declineReason }),
+  });
+
+  it("records a delivered reason as the answerer's message on the asking turn", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const answerApproval = vi.fn(async (input: { readonly reason?: string }) =>
+      input.reason === undefined ? undefined : ({ status: "reason-delivered" } as const),
+    );
+    const { service } = createService({
+      providerSessions: { answerApproval },
+      declineReasons: { record: (input) => recorded.push({ ...input }) },
+    });
+    const device = { kind: "remote-device", actorId: "device", deviceId: "device" } as never;
+    const result = await service.resolve(
+      deny(record(service), "Use the staging bucket."),
+      undefined,
+      device,
+    );
+    expect(result).toMatchObject({ status: "ok", declineReason: "delivered" });
+    expect(answerApproval).toHaveBeenCalledWith(
+      expect.objectContaining({ approved: false, reason: "Use the staging bucket." }),
+    );
+    expect(recorded).toEqual([
+      { threadId: ids.thread, body: "Use the staging bucket.", actor: device },
+    ]);
+    // The request, its resolution and its delivery intent never hold the text.
+    if (result.status === "ok") expect(JSON.stringify(result.request)).not.toContain("staging");
+  });
+
+  it("delivers a denial whether or not its reason can be, and says a reason was not delivered when the runtime takes none", async () => {
+    const recorded: unknown[] = [];
+    const answerApproval = vi.fn(async () => undefined);
+    const { service } = createService({
+      providerSessions: { answerApproval },
+      declineReasons: { record: (input) => recorded.push(input) },
+    });
+    const result = await service.resolve(deny(record(service), "Use the staging bucket."));
+    expect(result).toMatchObject({
+      status: "ok",
+      declineReason: "not-delivered",
+      request: { status: "resolved", resolution: { kind: "approval", approved: false } },
+    });
+    expect(recorded).toEqual([]);
+  });
+
+  it("hands on a reason from a device paired at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+    // Who may answer is the route's rule; every answer it admitted carries its reason.
+    for (const answeredBy of [
+      { kind: "remote-device", actorId: "steer", deviceId: "steer" },
+      { kind: "remote-device", actorId: "hub", deviceId: "hub" },
+    ] as never[]) {
+      const answerApproval = vi.fn(async () => ({ status: "reason-delivered" }) as const);
+      const { service } = createService({ providerSessions: { answerApproval } });
+      await expect(
+        service.resolve(deny(record(service), "Not that folder."), undefined, answeredBy),
+      ).resolves.toMatchObject({ declineReason: "delivered" });
+      expect(answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "Not that folder." }),
+      );
+    }
+  });
+
+  it("takes no reason on a level change", async () => {
+    const answerApproval = vi.fn(async () => undefined);
+    const { service } = createService({ providerSessions: { answerApproval } });
+    const result = await service.resolve(
+      deny(
+        record(service, {
+          kind: "approval",
+          action: "Plan first",
+          description: "The agent asks to plan first.",
+          levelChange: { to: "plan" },
+        } as never),
+        "Just do it.",
+      ),
+    );
+    expect(result).toMatchObject({ status: "ok" });
+    expect(result).not.toHaveProperty("declineReason");
+    expect(answerApproval).toHaveBeenCalledWith(
+      expect.not.objectContaining({ reason: expect.anything() }),
+    );
   });
 });
 

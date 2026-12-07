@@ -206,6 +206,7 @@ function unwrap(
     return {
       kind: kind === "resolve-work-request" ? "work-request-resolved" : "work-request-cancelled",
       request: result.request,
+      ...(result.declineReason === undefined ? {} : { declineReason: result.declineReason }),
     } as WorkRequestCommandResult;
   }
   const error = new Error(result.failure.message) as Error & {

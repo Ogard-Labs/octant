@@ -1301,6 +1301,23 @@ describe("Code routes", () => {
       );
     });
 
+    it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+      const { route, executeOperation } = fixture(actOnThisProject());
+      const deny = JSON.stringify({
+        ...(JSON.parse(approve(threadId)) as Record<string, unknown>),
+        decision: "denied",
+        reason: "Use the staging bucket.",
+      });
+      for (const admittedBy of ["host-person", "hub-roster"] as const) {
+        expect((await route(from(deny, admittedBy)))?.status).toBe(200);
+        expect(executeOperation).toHaveBeenLastCalledWith(
+          remoteDeviceId,
+          expect.objectContaining({ decision: "denied", reason: "Use the staging bucket." }),
+          expect.anything(),
+        );
+      }
+    });
+
     it("a hub-introduced device stops a turn only in a Project the member's Act item names", async () => {
       const { route, executeOperation } = fixture(actOnThisProject());
 
@@ -2562,6 +2579,54 @@ describe("Code routes", () => {
       0,
       expect.any(AbortSignal),
     );
+  });
+
+  it("says what an ask can be answered with only to a reader that asked for it, and never to an agent", async () => {
+    const approvalFrame = {
+      threadId,
+      operationId,
+      cursor: 1,
+      occurredAt: now,
+      event: {
+        kind: "approval-requested",
+        approvalId: "00000000-0000-4000-8000-0000000009e1",
+        action: "provider-tool",
+        summary: "Edit src/a.ts",
+        answers: { reason: true, session: "offered" },
+      },
+    } as CodeOperationEventFrame;
+    const subscribeOperation = vi.fn(async function* () {
+      yield approvalFrame;
+    });
+    const route = routeFixture({ subscribeOperation });
+    const remoteDeviceId = "00000000-0000-4000-8000-0000000009e3";
+    const read = async (query: string, agent = false) => {
+      const sent = request(
+        `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0${query}`,
+      );
+      if (agent)
+        bindPrincipalRouteContext(sent, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "local" as never,
+            deviceId: remoteDeviceId as never,
+            credentialGeneration: 1,
+            origin: "octant-agent-access",
+            protocolVersion: 1,
+            capabilityDigest: "b".repeat(64),
+            sessionId: "00000000-0000-4000-8000-0000000009e2" as never,
+            admittedBy: "host-person",
+          }),
+          scopeId: remoteDeviceId as never,
+        });
+      const response = await route(sent);
+      expect(response?.status).toBe(200);
+      return JSON.parse((await response?.text()) ?? "{}") as { event: Record<string, unknown> };
+    };
+    expect((await read("")).event).not.toHaveProperty("answers");
+    expect((await read("&reads=approval-answers")).event).toMatchObject({
+      answers: { reason: true, session: "offered" },
+    });
+    expect((await read("&reads=approval-answers", true)).event).not.toHaveProperty("answers");
   });
 
   it("enriches provider text frames in one authorized batch", async () => {

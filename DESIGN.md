@@ -2055,7 +2055,10 @@ is costly to render mounts only while open.
   Allow once last, or Approve when it cannot be remembered; a level change
   reads Keep working or Keep planning, then Switch to Plan or Approve plan;
   a harness approval reads Deny, Allow for this session (quiet, on the lead's
-  own unless it is single-use), then Allow. No answer is bare text, and none has a keyboard shortcut:
+  own unless it is single-use), then Allow. A provider runtime's tool-call ask
+  adds Decline with a reason (quiet) after Deny; it opens an `OctantTextarea`
+  under the call with a quiet caption, and the foot then reads Back (quiet)
+  and Deny. Enter in the field adds a line. No answer is bare text, and none has a keyboard shortcut:
   Enter never grants access.
 - **States.** The stack's: the dense float with the pop shadow, its rim lit
   under Glass, the opaque float under reduced transparency and increased

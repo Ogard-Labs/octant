@@ -3234,6 +3234,61 @@ describe("ACP provider driver profile quirks", () => {
     );
   });
 
+  it.each([undefined, "Run only the web tests."])(
+    "delivers a denial whether or not its reason can be (reason %s), and says a reason was not delivered when the runtime takes none",
+    async (reason) => {
+      const { driver, client } = fixture(vibe, { authentication: "subscription" });
+      const answered = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+            yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+            const approvals: ProviderRuntimeEvent[] = [];
+            yield* Effect.forkScoped(
+              Stream.runForEach(yield* connection.subscribe, (event) =>
+                Effect.sync(() => {
+                  if (event.kind === "approval-request") approvals.push(event);
+                }),
+              ),
+            );
+            yield* Effect.sleep("1 millis");
+            client.request({
+              kind: "request",
+              id: "deny-with-reason",
+              method: "session/request_permission",
+              params: {
+                sessionId: "agent-session-1",
+                toolCall: { toolCallId: "call-1" },
+                options: [
+                  { optionId: "allow", name: "Allow", kind: "allow_once" },
+                  { optionId: "reject", name: "Reject", kind: "reject_once" },
+                ],
+              },
+            });
+            yield* Effect.sleep("5 millis");
+            const card = approvals[0];
+            if (card?.kind !== "approval-request") throw new Error("approval missing");
+            const result = yield* connection.answerApproval({
+              sessionId,
+              requestId: card.requestId,
+              approved: false,
+              ...(reason === undefined ? {} : { reason }),
+            });
+            yield* connection.stop(sessionId);
+            return result;
+          }),
+        ),
+      );
+      // ACP's permission answer carries an option and no text, so the answer
+      // claims no reason; the denial itself still reaches the agent.
+      expect(answered).toBeUndefined();
+      expect(client.respondPermission).toHaveBeenCalledExactlyOnceWith(
+        "deny-with-reason",
+        "reject",
+      );
+    },
+  );
+
   it("shows another ACP agent's unattributed subagent request at Guarded with honest text, refuses it on Deny, and fails it in Plan", async () => {
     const goose = acpProviderProfiles.goose;
     const ownSetup = {
