@@ -272,10 +272,6 @@ function workOrCodeFixture(
     messageId,
     sideChatReturns,
     codeOperationId,
-    projectId,
-    bindingRevisionId,
-    workThread,
-    codeThread,
     checkoutId,
     setWorkTurns: (turns: ReadonlyArray<WorkTurnState>) => {
       workTurns = turns;
@@ -575,10 +571,6 @@ describe("queued turn admission", () => {
         messageId,
         sideChatReturns,
         codeOperationId,
-        projectId,
-        bindingRevisionId,
-        workThread,
-        codeThread,
         checkoutId,
         setWorkTurns,
       } = workOrCodeFixture(mode);
