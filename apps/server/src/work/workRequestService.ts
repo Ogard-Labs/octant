@@ -76,6 +76,11 @@ export interface WorkApprovalReasonDelivered {
   readonly status: "reason-delivered";
 }
 
+/** The runtime keeps the allow for the provider session. */
+export interface WorkApprovalKeptForSession {
+  readonly status: "kept-for-session";
+}
+
 /**
  * Journals a decline reason the runtime took as the answerer's message on the
  * Work thread's running turn, the way a steered message is. Never marked as
@@ -97,9 +102,13 @@ export interface WorkRequestProviderSessionPort {
     readonly requestId: string;
     readonly approved: boolean;
     readonly ownerCurrent?: () => boolean;
+    /** With an allow on an ask that offered it: the answerer chose Allow for this session. */
+    readonly keepForSession?: true;
     /** With a denial: why. */
     readonly reason?: string;
-  }): Promise<void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered>;
+  }): Promise<
+    void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered | WorkApprovalKeptForSession
+  >;
   answerUserInput(input: {
     readonly providerInstanceId: ProviderInstanceId;
     readonly sessionId: ProviderSessionId;
@@ -478,6 +487,14 @@ export class WorkRequestService {
       ownerCurrent === undefined
         ? command.declineReason
         : undefined;
+    // Anyone the route let answer may keep an allow for the session, on an
+    // ask that offered it; the runtime reads whether the host still keeps
+    // answers for the session. An owner's unlock answer holds for one call.
+    const keepForSession =
+      command.keepForSession === true &&
+      entry.request.detail.kind === "approval" &&
+      entry.request.detail.answers?.session !== undefined &&
+      ownerCurrent === undefined;
     // An approved level change moves the thread before the provider hears
     // the answer, so an agent told "approved" never finds the old level; a
     // change the host cannot make leaves the request pending for the person.
@@ -536,6 +553,7 @@ export class WorkRequestService {
     try {
       let notDeliverable: WorkApprovalNotDeliverable | undefined;
       let reasonDelivered = false;
+      let kept = false;
       try {
         if (levelChange !== undefined) {
           const inPlace =
@@ -560,9 +578,11 @@ export class WorkRequestService {
             approved: command.resolution.approved,
             ...(ownerCurrent === undefined ? {} : { ownerCurrent }),
             ...(declineReason === undefined ? {} : { reason: declineReason }),
+            ...(keepForSession ? { keepForSession: true as const } : {}),
           });
           if (answered?.status === "not-deliverable") notDeliverable = answered;
           reasonDelivered = answered?.status === "reason-delivered";
+          kept = answered?.status === "kept-for-session";
         } else {
           await this.#providerSessions.answerUserInput({
             providerInstanceId: prepared.request.providerInstanceId,
@@ -598,6 +618,7 @@ export class WorkRequestService {
         {
           resolution: command.resolution,
           ...(levelChangeApplied === undefined ? {} : { levelChangeApplied }),
+          ...(kept ? { kept: "session" as const } : {}),
         },
         answeredBy,
       );
@@ -877,6 +898,7 @@ export class WorkRequestService {
     extra: {
       resolution?: WorkRequest["resolution"];
       levelChangeApplied?: WorkRequest["levelChangeApplied"];
+      kept?: WorkRequest["kept"];
     },
     actor: typeof EventActor.Type,
   ): WorkRequestServiceResult {
@@ -892,6 +914,7 @@ export class WorkRequestService {
       ...(extra.levelChangeApplied === undefined
         ? {}
         : { levelChangeApplied: extra.levelChangeApplied }),
+      ...(extra.kept === undefined ? {} : { kept: extra.kept }),
     });
     const frame: WorkRequestFrame = { kind: status, request: nextRequest } as WorkRequestFrame;
     try {

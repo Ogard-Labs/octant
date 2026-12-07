@@ -185,6 +185,7 @@ function pendingRequestFrom(request: WorkRequest, threadTitle: string): PendingR
         kind: "approval",
         text: request.detail.description,
         approves: request.detail.levelChange === undefined ? "tool-call" : "level-change",
+        ...(request.detail.answers === undefined ? {} : { answers: request.detail.answers }),
       }
     : {
         ...shared,

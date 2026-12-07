@@ -651,10 +651,10 @@ describe("CodeOperationService", () => {
     expect(turns.answerApproval).toHaveBeenCalledWith(
       expect.objectContaining({ approvalId: "50505050-5050-4050-8050-505050505050" }),
     );
-    // A request the host did not resolve to its own person has no answer kept.
-    expect(turns.answerApproval.mock.lastCall?.[0]).not.toHaveProperty("answeredByPerson");
-    // The person's answer is kept only while the request still speaks for them:
-    // a device lowered after its request arrived answers for this one call.
+    // A plain allow keeps nothing for the session.
+    expect(turns.answerApproval.mock.lastCall?.[0]).not.toHaveProperty("keepForSession");
+    // A standing Project answer is the person's only while the request still
+    // speaks for them: a device lowered after its request arrived answers once.
     for (const [current, kept] of [
       [false, false],
       [true, true],
@@ -677,8 +677,30 @@ describe("CodeOperationService", () => {
         { initiator: "user", admissionCurrent: () => current },
       );
       const answer = turns.answerApproval.mock.lastCall?.[0];
-      expect(answer?.answeredByPerson === true).toBe(kept);
       expect(answer?.rememberedForProjectBy !== undefined).toBe(kept);
+    }
+    // Anyone the route let answer keeps a session answer, a device held at
+    // Approve and steer or one the hub introduced within its Act item as much
+    // as the person; the runtime decides whether the ask offered one.
+    for (const initiator of ["agent", "user"] as const) {
+      await service.execute(
+        ids.window,
+        {
+          kind: "answer-provider-approval",
+          operationId: decodeCodeOperationId(
+            initiator === "agent"
+              ? "4e4e4e4e-4e4e-44e4-84e4-4e4e4e4e4e4e"
+              : "4f4f4f4f-4f4f-44f4-84f4-4f4f4f4f4f4f",
+          ),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          approvalId: "50505050-5050-4050-8050-505050505050",
+          decision: "approved",
+          keepForSession: true,
+        },
+        { initiator, admissionCurrent: () => false },
+      );
+      expect(turns.answerApproval.mock.lastCall?.[0]).toMatchObject({ keepForSession: true });
     }
     // Anyone the route let answer hands on a reason: a device held below Full
     // or one the hub introduced as much as the person.

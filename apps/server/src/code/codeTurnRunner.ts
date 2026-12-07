@@ -186,6 +186,8 @@ export interface CodeTurnEvent {
     readonly kind: "enter-plan" | "exit-plan";
     readonly plan?: string;
   };
+  /** The driver can keep an allow of this approval for the provider session. */
+  readonly sessionAnswer?: "offered" | "only";
   readonly childObservation?: Extract<ProviderRuntimeEvent, { kind: "child-agent-activity" }>;
   readonly providerKind: ProviderRuntimeEvent["kind"];
   readonly instanceId: ProviderInstanceId;
@@ -1372,6 +1374,7 @@ function normalizeProviderEvent(
         ...(event.requiresUser === undefined ? {} : { requiresUser: event.requiresUser }),
         requestId: text(event.requestId),
         ...(event.toolCallId === undefined ? {} : { toolCallId: text(event.toolCallId) }),
+        ...(event.sessionAnswer === undefined ? {} : { sessionAnswer: event.sessionAnswer }),
         // A description that already names the tool is not prefixed with it
         // again; "Edit: Claude requests permission to use Edit." said the same
         // word twice on every prompt.

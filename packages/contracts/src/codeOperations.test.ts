@@ -497,6 +497,18 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
+  it("keeps an answer for the session only on an allow", () => {
+    const answer = (decision: "approved" | "denied") => ({
+      kind: "answer-provider-approval",
+      ...scope,
+      approvalId: ids.approval,
+      decision,
+      keepForSession: true,
+    });
+    expect(decodeCodeOperationCommand(answer("approved"))).toMatchObject({ keepForSession: true });
+    expect(() => decodeCodeOperationCommand(answer("denied"))).toThrow();
+  });
+
   it("rejects authority escape hatches, secrets, absolute paths, and unbounded payloads", () => {
     const validStage = {
       kind: "stage-git",

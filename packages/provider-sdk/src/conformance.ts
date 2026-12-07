@@ -472,6 +472,8 @@ export interface ProviderPendingApprovalFixture {
   readonly requestId: string;
   /** Whether the same action, asked again in this session, would now run unasked. */
   readonly remembered: () => boolean | Promise<boolean>;
+  /** The `sessionAnswer` the pending `approval-request` carried, if any. */
+  readonly sessionAnswer?: "offered" | "only";
   readonly close: () => Promise<void>;
 }
 
@@ -497,8 +499,8 @@ export interface ProviderApprovalAnswerConformanceEvidence {
 /**
  * Holds a driver to the persistence an answer carries. The thread's setting
  * decides in place of the host's default, only `current-session` remembers,
- * a one-call answer is remembered under no setting, and a denial remembers
- * nothing.
+ * a one-call answer is remembered under no setting, a denial remembers
+ * nothing, and only an ask that set `sessionAnswer` is remembered at all.
  */
 export async function runApprovalAnswerConformance(
   fixture: ProviderApprovalAnswerConformanceFixture,
@@ -516,7 +518,15 @@ export async function runApprovalAnswerConformance(
           ...answer,
         }),
       );
-      return await pending.remembered();
+      const remembered = await pending.remembered();
+      // A card offers Allow for this session only where the ask says the
+      // driver can keep one, so a driver that keeps an answer it did not
+      // offer keeps more than the person was shown.
+      assertConformance(
+        !remembered || pending.sessionAnswer !== undefined,
+        "a session answer was remembered on an ask that did not offer one",
+      );
+      return remembered;
     } finally {
       await pending.close();
     }

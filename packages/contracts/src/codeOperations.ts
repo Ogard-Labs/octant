@@ -1364,10 +1364,21 @@ const AnswerProviderApproval = Schema.Struct({
    * the asking turn; the result's `declineReason` says whether it did.
    */
   reason: Schema.optional(ApprovalDeclineReason),
+  /**
+   * With `approved`, on an ask whose `approval-requested` offers
+   * `answers.session`: the person chose Allow for this session. The host keeps
+   * it only while the thread still keeps answers for its session; otherwise
+   * the answer allows this one call.
+   */
+  keepForSession: Schema.optional(Schema.Literal(true)),
 }).check(
   Schema.makeFilter((answer) => answer.reason === undefined || answer.decision === "denied", {
     jsonSchema: {},
   }),
+  Schema.makeFilter(
+    (answer) => answer.keepForSession === undefined || answer.decision === "approved",
+    { jsonSchema: {} },
+  ),
 );
 const ForceStopProviderTurn = Schema.Struct({
   kind: Schema.Literal("force-stop-provider-turn"),
@@ -2254,6 +2265,8 @@ const ApprovalAnsweredEvent = Schema.Struct({
    * (`next-turn`). Absent on every other answer and in older journals.
    */
   levelChangeApplied: Schema.optional(Schema.Literals(["in-place", "next-turn"])),
+  /** The allow was kept for the provider session. Absent on a one-call allow. */
+  kept: Schema.optional(Schema.Literal("session")),
 });
 
 const ApprovalEvent = Schema.Struct({

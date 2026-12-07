@@ -3262,6 +3262,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               declineWithReason(request.approvalId, reason),
                           }
                         : {})}
+                      {...(request.answers?.session === undefined
+                        ? {}
+                        : {
+                            onAllowForSession: () =>
+                              props.controller.answerProviderRequest({
+                                kind: "approval",
+                                approvalId: request.approvalId,
+                                decision: "approved",
+                                keepForSession: true,
+                              }),
+                            sessionOnly: request.answers.session === "only",
+                          })}
                       {...(request.canRememberForProject === true
                         ? {
                             onRememberForProject: () =>

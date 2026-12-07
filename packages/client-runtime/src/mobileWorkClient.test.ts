@@ -448,7 +448,55 @@ describe("mobile Work level-change asks", () => {
     expect(Object.fromEntries(new URLSearchParams(calls[0]?.query))).toEqual({
       projectId,
       threadId,
+      reads: "approval-answers",
     });
+  });
+
+  it("asks for what each approval can be answered with, and reads again plainly from a host that refuses the word", async () => {
+    const queries: Array<string | undefined> = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { query?: string }) => {
+        queries.push(input.query);
+        return input.query?.includes("reads=") === true
+          ? new Response(JSON.stringify({ code: "invalid", message: "Unknown query." }), {
+              status: 400,
+            })
+          : new Response(JSON.stringify({ requests: [pendingLevelChange] }));
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const requests = await listMobileWorkRequests(port, { threadId, projectId });
+    expect(requests).toHaveLength(1);
+    expect(queries).toHaveLength(2);
+    expect(Object.fromEntries(new URLSearchParams(queries[1]))).toEqual({ projectId, threadId });
+  });
+
+  it("keeps an allow for the session only when the phone asks for it", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { body?: string }) => {
+        bodies.push(JSON.parse(input.body ?? "{}") as Record<string, unknown>);
+        return new Response(JSON.stringify({ code: "stale", message: "Gone." }), { status: 409 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const request = { requestId: pendingLevelChange.requestId, version: 3 } as Parameters<
+      typeof resolveMobileWorkApproval
+    >[0]["request"];
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: true,
+      keepForSession: true,
+    });
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: false,
+      keepForSession: true,
+    });
+    expect(bodies[0]).toMatchObject({ keepForSession: true });
+    expect(bodies[1]).not.toHaveProperty("keepForSession");
   });
 
   it("answers with yes or no against the version the phone read, and nothing else", async () => {

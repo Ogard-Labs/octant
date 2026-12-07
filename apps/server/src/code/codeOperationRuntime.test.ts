@@ -4896,11 +4896,12 @@ describe("CodeOperationRuntime", () => {
       requestId: "question-1",
       answer: "A",
     });
+    // A plain allow covers the one call, whatever the thread keeps.
     expect(connection.answerApproval).toHaveBeenCalledWith({
       sessionId,
       requestId: "provider-approval-1",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
     expect(connection.interrupt).toHaveBeenCalledWith(sessionId);
     await fixture.runtime.close();
@@ -5384,14 +5385,30 @@ describe("CodeOperationRuntime", () => {
 
   it.each([
     [
-      "keeps the allow for the session when the host's own person answers",
+      "keeps an answer for the session only when the person chose it",
       "user",
+      "offered",
+      true,
       { persistence: "current-session" },
     ],
-    ["keeps anyone else's allow to this one call", "agent", { scope: "once" }],
+    ["holds a plain allow to one call", "user", "offered", false, { scope: "once" }],
+    [
+      "keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item",
+      "agent",
+      "only",
+      true,
+      { persistence: "current-session" },
+    ],
+    [
+      "holds an allow to one call where the ask offered no session answer",
+      "user",
+      undefined,
+      true,
+      { scope: "once" },
+    ],
   ] as const)(
     "answers an approval requested by a narrowed turn on a broader thread: %s",
-    async (_name, initiator, kept) => {
+    async (_name, initiator, sessionAnswer, keepForSession, kept) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = providerConnection(queue);
       const fixture = runtimeFixture({
@@ -5421,6 +5438,7 @@ describe("CodeOperationRuntime", () => {
             requestId: "provider-approval-narrowed",
             action: "write",
             description: "Modify src/a.ts",
+            ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
           }),
         ),
       );
@@ -5439,6 +5457,14 @@ describe("CodeOperationRuntime", () => {
       );
       expect(approval).toBeDefined();
       if (approval === undefined) return;
+      // The thread keeps answers for its session, so the ask says what the
+      // driver can keep.
+      expect(approval.event).toMatchObject({
+        answers: {
+          reason: true,
+          ...(sessionAnswer === undefined ? {} : { session: sessionAnswer }),
+        },
+      });
 
       await expect(
         fixture.runtime.execute(
@@ -5450,6 +5476,7 @@ describe("CodeOperationRuntime", () => {
             checkoutId,
             approvalId: approval.event.approvalId,
             decision: "approved",
+            ...(keepForSession ? { keepForSession: true } : {}),
           },
           { initiator },
         ),
@@ -5460,6 +5487,13 @@ describe("CodeOperationRuntime", () => {
         approved: true,
         ...kept,
       });
+      const answered = (
+        await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40)
+      ).find((frame) => frame.event.kind === "approval-answered");
+      expect(answered?.event).toMatchObject({ kind: "approval-answered", decision: "approved" });
+      expect(answered === undefined ? undefined : Reflect.get(answered.event, "kept")).toBe(
+        "persistence" in kept ? "session" : undefined,
+      );
       fixture.close();
     },
   );
@@ -5664,7 +5698,7 @@ describe("CodeOperationRuntime", () => {
       sessionId,
       requestId: "provider-approval-before-auto",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
 
     // Narrowed to Plan while asked: the allow is refused, the denial is delivered.
@@ -6240,7 +6274,7 @@ describe("CodeOperationRuntime", () => {
       sessionId,
       requestId: "provider-approval-listed",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
     expect((await fixture.runtime.pendingRequests?.(windowId))?.map((r) => r.kind)).toEqual([
       "question",

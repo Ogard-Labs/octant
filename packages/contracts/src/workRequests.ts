@@ -280,6 +280,13 @@ export const WorkRequest = Schema.Struct({
    * every other request and in older journals.
    */
   levelChangeApplied: Schema.optional(Schema.Literals(["in-place", "next-turn"])),
+  /**
+   * On an approval the person allowed for this session: the runtime keeps
+   * the allow for the provider session. Set by the host when the answer
+   * settles, never by an answer; absent on a one-call allow and in older
+   * journals.
+   */
+  kept: Schema.optional(Schema.Literal("session")),
   delivery: Schema.optional(WorkRequestDelivery),
   requestedAt: UtcTimestamp,
   settledAt: Schema.optional(UtcTimestamp),
@@ -293,7 +300,8 @@ export const WorkRequest = Schema.Struct({
           return (
             request.resolution === undefined &&
             request.settledAt === undefined &&
-            request.levelChangeApplied === undefined
+            request.levelChangeApplied === undefined &&
+            request.kept === undefined
           );
         }
         if (request.settledAt === undefined || request.delivery !== undefined) return false;
@@ -308,10 +316,19 @@ export const WorkRequest = Schema.Struct({
               (request.detail.kind === "approval" &&
                 request.detail.levelChange !== undefined &&
                 request.resolution.kind === "approval" &&
+                request.resolution.approved)) &&
+            (request.kept === undefined ||
+              (request.detail.kind === "approval" &&
+                request.detail.levelChange === undefined &&
+                request.resolution.kind === "approval" &&
                 request.resolution.approved))
           );
         }
-        return request.resolution === undefined && request.levelChangeApplied === undefined;
+        return (
+          request.resolution === undefined &&
+          request.levelChangeApplied === undefined &&
+          request.kept === undefined
+        );
       },
       { jsonSchema: {} },
     ),
@@ -349,11 +366,24 @@ export const WorkRequestCommand = Schema.Union([
      * request, its resolution or its delivery intent.
      */
     declineReason: Schema.optional(ApprovalDeclineReason),
+    /**
+     * With an approval the person allows: Allow for this session, on a
+     * request whose detail offers `answers.session`. Never written to the
+     * resolution or its delivery intent, so a delivery repeated from the
+     * intent allows one call.
+     */
+    keepForSession: Schema.optional(Schema.Literal(true)),
   }).check(
     Schema.makeFilter(
       (command) =>
         command.declineReason === undefined ||
         (command.resolution.kind === "approval" && !command.resolution.approved),
+      { jsonSchema: {} },
+    ),
+    Schema.makeFilter(
+      (command) =>
+        command.keepForSession === undefined ||
+        (command.resolution.kind === "approval" && command.resolution.approved),
       { jsonSchema: {} },
     ),
   ),

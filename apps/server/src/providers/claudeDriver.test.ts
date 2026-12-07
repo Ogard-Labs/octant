@@ -3589,6 +3589,7 @@ describe("Claude execution policy", () => {
             acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
           );
           const open = f.opens[0]!;
+          let sessionAnswer: "offered" | "only" | undefined;
           const ask = async (toolUseId: string) => {
             const approval = Effect.runPromise(
               Stream.runHead(
@@ -3608,12 +3609,17 @@ describe("Claude execution policy", () => {
             };
             await open.preToolUse({ sessionId: "sdk-session-1", projectRoot, ...request });
             return Promise.race([
-              approval.then(() => "asked" as const),
+              approval.then((event) => {
+                const asked = Option.getOrUndefined(event);
+                if (asked?.kind === "approval-request") sessionAnswer ??= asked.sessionAnswer;
+                return "asked" as const;
+              }),
               open.canUseTool(request).then(() => "ran" as const),
             ]);
           };
           expect(await ask("edit-first")).toBe("asked");
           return {
+            ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
             connection: acquired.connection,
             sessionId,
             requestId: "request-1",
@@ -7935,6 +7941,46 @@ describe("Claude's own plan mode as level changes", () => {
     );
     return { f, acquired, open, preTool, decision, seen, scope };
   }
+
+  it("says it can keep a call for the session only where it keeps one", async () => {
+    // A command the session reuses an allow for offers a session answer.
+    const f = harness();
+    const acquired = await acquire(f.driver, "code");
+    await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+    );
+    const open = f.opens[0]!;
+    const signal = new AbortController().signal;
+    const input = { command: "git status", description: "Show working tree status" };
+    const approvalEvent = Effect.runPromise(
+      Stream.runHead(
+        Stream.unwrap(acquired.connection.subscribe).pipe(
+          Stream.filter((event) => event.kind === "approval-request"),
+        ),
+      ),
+    );
+    await open.preToolUse({
+      sessionId: "sdk-session-1",
+      projectRoot,
+      toolName: "Bash",
+      input,
+      toolUseId: "bash-keepable",
+      signal,
+    });
+    void open.canUseTool({ toolName: "Bash", input, toolUseId: "bash-keepable", signal });
+    expect(Option.getOrUndefined(await approvalEvent)).toMatchObject({
+      kind: "approval-request",
+      sessionAnswer: "offered",
+    });
+    await acquired.close();
+    // An ask to change the level is answered for the turn, so it offers none.
+    const level = await askedLevelChange("full-access", "EnterPlanMode", {});
+    const request = level.seen.find((event) => event.kind === "approval-request");
+    expect(request).toMatchObject({ levelChange: { kind: "enter-plan" } });
+    expect(request).not.toHaveProperty("sessionAnswer");
+    await Effect.runPromise(Scope.close(level.scope, Exit.void));
+    await level.acquired.close();
+  });
 
   it("puts Claude's ask to plan to the person even at Full access and never lets it switch its own mode", async () => {
     const { acquired, open, preTool, decision, seen, scope } = await askedLevelChange(

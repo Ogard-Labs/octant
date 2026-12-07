@@ -15,6 +15,7 @@ import {
   type ProviderSessionId,
   type ProviderFailure,
   type ShieldDecision,
+  type PermissionPersistence,
 } from "@octant/contracts";
 import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-policy";
 import { workLevelChangeTarget } from "@octant/domain/guardrail-policy";
@@ -30,6 +31,7 @@ import type { ShieldReviewPort } from "../shield/octantShield";
 import type {
   WorkApprovalNotDeliverable,
   WorkApprovalReasonDelivered,
+  WorkApprovalKeptForSession,
   WorkRequestService,
   WorkRequestServiceResult,
 } from "./workRequestService";
@@ -62,6 +64,13 @@ export interface WorkRequestRuntimeOptions {
    * or answering nothing, every prompt goes to the person.
    */
   readonly shield?: () => ShieldReviewPort | undefined;
+  /**
+   * How long the host keeps a granted provider approval, read when an
+   * approval is asked and again when it is answered: only under
+   * `current-session` may an allow be kept for the session. Absent reads as
+   * `project-default`.
+   */
+  readonly readPermissionPersistence?: () => PermissionPersistence;
 }
 
 export interface WorkRequestSubscriptionInput {
@@ -94,6 +103,7 @@ export class WorkRequestRuntime {
   readonly #uuid: () => string;
   readonly #shield: (() => ShieldReviewPort | undefined) | undefined;
   readonly #readThread: WorkRequestRuntimeOptions["readThread"];
+  readonly #readPermissionPersistence: () => PermissionPersistence;
   readonly #connections = new Map<string, RequestConnection>();
   readonly #ownerRequests = new Map<
     string,
@@ -105,6 +115,8 @@ export class WorkRequestRuntime {
     this.#uuid = options.uuid;
     this.#shield = options.shield;
     this.#readThread = options.readThread;
+    this.#readPermissionPersistence =
+      options.readPermissionPersistence ?? (() => "project-default");
   }
 
   subscribe(input: WorkRequestSubscriptionInput): Effect.Effect<void, unknown> {
@@ -319,14 +331,31 @@ export class WorkRequestRuntime {
     readonly approved: boolean;
     readonly ownerCurrent?: () => boolean;
     readonly reason?: string;
-  }): Promise<void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered> {
+    readonly keepForSession?: true;
+  }): Promise<
+    void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered | WorkApprovalKeptForSession
+  > {
     const connection = this.#connection(input.sessionId);
+    // Read at answer time: an allow is kept only while the host still keeps
+    // answers for the session. Every other allow there names one call; under
+    // a Project-wide default an allow names neither, as before, so OpenCode
+    // keeps its own answer.
+    const keepsSession = this.#readPermissionPersistence() === "current-session";
+    const kept =
+      input.approved &&
+      input.keepForSession === true &&
+      input.ownerCurrent === undefined &&
+      keepsSession;
     const answer = () =>
       connection.answerApproval({
         sessionId: input.sessionId,
         requestId: input.requestId,
         approved: input.approved,
-        ...(input.ownerCurrent === undefined ? {} : { scope: "once" as const }),
+        ...(input.ownerCurrent !== undefined || (input.approved && keepsSession && !kept)
+          ? { scope: "once" as const }
+          : kept
+            ? { persistence: "current-session" as const }
+            : {}),
         ...(input.approved || input.reason === undefined ? {} : { reason: input.reason }),
       });
     return Effect.runPromise(
@@ -338,8 +367,12 @@ export class WorkRequestRuntime {
             return answer();
           })
       ).pipe(
-        Effect.map((answered): void | WorkApprovalReasonDelivered =>
-          answered?.reasonDelivered === true ? { status: "reason-delivered" } : undefined,
+        Effect.map((answered): void | WorkApprovalReasonDelivered | WorkApprovalKeptForSession =>
+          answered?.reasonDelivered === true
+            ? { status: "reason-delivered" }
+            : kept
+              ? { status: "kept-for-session" }
+              : undefined,
         ),
         // The runtime refused the answer as asked and sent nothing; its
         // reason goes to the person. Anything else rejects as before.
@@ -426,8 +459,18 @@ export class WorkRequestRuntime {
                 action: sanitizeRequestText(event.action, "Approval requested"),
                 description: sanitizeRequestText(event.description, "Provider approval required"),
                 ...(event.levelChange === undefined
-                  ? // A provider runtime's own tool call: its denial may carry a reason.
-                    { answers: { reason: true } }
+                  ? // A provider runtime's own tool call: its denial may carry a
+                    // reason, and where the host keeps answers for the session,
+                    // an allow the driver can keep may be kept.
+                    {
+                      answers: {
+                        reason: true,
+                        ...(event.sessionAnswer !== undefined &&
+                        this.#readPermissionPersistence() === "current-session"
+                          ? { session: event.sessionAnswer }
+                          : {}),
+                      },
+                    }
                   : {
                       levelChange: workLevelChangeRequest(
                         event.levelChange,

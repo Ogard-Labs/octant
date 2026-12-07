@@ -1707,9 +1707,14 @@ approval-gated` command that undoes it. The terminal shows no one-time
   the mode control's tooltip says while such a turn runs). A persistence
   change alone therefore does not ask again: the allow is delivered for that
   one call (`scope: "once"`), so nothing is remembered beyond what either
-  setting allows. Otherwise a Code thread that keeps answers for its session
-  names that on each allow, in place of the host's default
-  ([Provider runtimes](provider-runtimes.md#the-threads-own-persistence)). Plan still refuses an allow. Every answer the host refuses
+  setting allows. Otherwise a Code thread that keeps answers for its session,
+  or a Work thread where the host's default does, names that only on an
+  allow the person chose to keep (Allow for this session); every other allow
+  holds for one call
+  ([Provider runtimes](provider-runtimes.md#the-threads-own-persistence)).
+  Anyone who may answer the ask may keep it for the session, in Work as in
+  Code: a window on this computer, a device paired at Full or at Approve and
+  steer, and a hub-introduced device within its Act item. Plan still refuses an allow. Every answer the host refuses
   names its reason in words, among them a request that no longer waits (it
   was answered, withdrawn, or its turn ended), Plan, and a provider session
   that is gone; a delivered answer is journaled as `approval-answered` on the
@@ -1741,10 +1746,17 @@ approval-gated` command that undoes it. The terminal shows no one-time
   never answers it. Answers stand in a dialog's order: the way out first, a
   further choice quiet between (Remember for this Project, Allow for this
   session, Always allow), and the answer that proceeds last; for a provider
-  approval that can be remembered, Deny, Remember for this Project, Allow once.
+  approval that can be remembered, Deny, Remember for this Project, Allow once;
+  for a provider runtime's ask its runtime can keep for the session, Deny,
+  Allow for this session, Allow once, or Deny and Allow for this session where
+  the agent offers no one-call answer.
   The drawing put Remember first; the earlier order was kept so the answer
   that proceeds stays at the trailing edge, where the eye and Tab meet it last.
-  Allow once never remembers, and remembering is never the default. A row that
+  Allow once never remembers or keeps an answer for the session, and neither
+  is ever the default. The host marks an ask its runtime can keep
+  (`answers.session`, `offered` or `only`) only where answers are kept for the
+  session where the ask stands: a Code thread set to Current session only, or
+  Work under that host default. A row that
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
   card) offers Deny and the approving answer with the same buttons and never
   remembers. No card adds a key of its own to answer it, and Enter never

@@ -362,6 +362,18 @@ describe("WorkRequestCommand", () => {
     ).toThrow();
   });
 
+  it("keeps an answer for the session only on an allow", () => {
+    const resolve = (approved: boolean) => ({
+      kind: "resolve-work-request",
+      requestId: ids.request,
+      expectedVersion: 1,
+      resolution: { kind: "approval", approved },
+      keepForSession: true,
+    });
+    expect(decodeWorkRequestCommand(resolve(true))).toMatchObject({ keepForSession: true });
+    expect(() => decodeWorkRequestCommand(resolve(false))).toThrow();
+  });
+
   it("decodes a cancel command", () => {
     const command = decodeWorkRequestCommand({
       kind: "cancel-work-request",

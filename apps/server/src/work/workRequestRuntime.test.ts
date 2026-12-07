@@ -99,6 +99,53 @@ describe("WorkRequestRuntime", () => {
     });
   });
 
+  it.each([
+    ["current-session", { reason: true, session: "only" }],
+    ["project-default", { reason: true }],
+  ] as const)(
+    "says what the driver can keep only where the host keeps answers for the session (%s)",
+    async (persistence, answers) => {
+      const record = vi.fn((_input: unknown) => ({ status: "ok" as const, request: {} as never }));
+      const runtime = new WorkRequestRuntime({
+        requests: { record } as never,
+        uuid: () => "00000000-0000-4000-8000-000000000907",
+        readPermissionPersistence: () => persistence,
+      });
+      await Effect.runPromise(
+        runtime.subscribe({
+          connection: {
+            subscribe: Effect.succeed(
+              Stream.fromIterable<ProviderRuntimeEvent>([
+                {
+                  instanceId: providerInstanceId,
+                  sequence: 1,
+                  correlationId: decodeCorrelationId(String(projectId)),
+                  occurredAt: decodeTimestamp("2026-08-10T08:00:00.000Z"),
+                  kind: "approval-request",
+                  sessionId,
+                  requestId: "approval-1",
+                  action: "run-terminal-command",
+                  description: "Run a command",
+                  sessionAnswer: "only",
+                },
+              ]),
+            ),
+            answerApproval: () => Effect.void,
+            answerUserInput: () => Effect.void,
+            interrupt: () => Effect.void,
+          },
+          projectId,
+          threadId,
+          providerInstanceId,
+          sessionId,
+        }),
+      );
+      expect(record.mock.lastCall?.[0]).toMatchObject({ detail: { answers } });
+      if (persistence === "project-default")
+        expect(JSON.stringify(record.mock.lastCall?.[0])).not.toContain('"session"');
+    },
+  );
+
   it("sanitizes questionnaire text without changing selection identities or native callback values", async () => {
     const recorded: WorkRequestRecordInput[] = [];
     const runtime = new WorkRequestRuntime({
@@ -250,6 +297,52 @@ describe("WorkRequestRuntime", () => {
       answer: "PDF",
     });
   });
+
+  it.each([
+    ["current-session", undefined, { scope: "once" }, undefined],
+    ["current-session", true, { persistence: "current-session" }, "kept-for-session"],
+    ["project-default", undefined, {}, undefined],
+    ["project-default", true, {}, undefined],
+  ] as const)(
+    "holds a plain allow to one call and keeps an answer for the session only when the person chose it (host keeps %s, chosen %s)",
+    async (persistence, keepForSession, sent, answered) => {
+      const answerApproval = vi.fn(() => Effect.void);
+      const runtime = new WorkRequestRuntime({
+        requests: { record: vi.fn() } as never,
+        uuid: () => "00000000-0000-4000-8000-000000000906",
+        readPermissionPersistence: () => persistence,
+      });
+      await Effect.runPromise(
+        runtime.subscribe({
+          connection: {
+            subscribe: Effect.succeed(Stream.empty),
+            answerApproval,
+            answerUserInput: () => Effect.void,
+            interrupt: () => Effect.void,
+          },
+          projectId,
+          threadId,
+          providerInstanceId,
+          sessionId,
+        }),
+      );
+      const result = await runtime.answerApproval({
+        sessionId,
+        requestId: "approval-1",
+        approved: true,
+        ...(keepForSession === undefined ? {} : { keepForSession }),
+      });
+      // Under a Project-wide default an allow names neither, as before, so a
+      // runtime that keeps its own answer there still does.
+      expect(answerApproval).toHaveBeenCalledWith({
+        sessionId,
+        requestId: "approval-1",
+        approved: true,
+        ...sent,
+      });
+      expect(result).toEqual(answered === undefined ? undefined : { status: answered });
+    },
+  );
 
   it("taps an acquired Work connection without consuming its turn event stream", async () => {
     const record = vi.fn(() => ({ status: "ok" as const, request: {} as never }));

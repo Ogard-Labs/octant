@@ -35,6 +35,13 @@ export interface ProviderApprovalPromptProps {
    */
   readonly declineWithReason?: (reason: string) => void | boolean | Promise<void | boolean>;
   /**
+   * Present when the ask may be kept for the agent's session: the card offers
+   * "Allow for this session" beside "Allow once", or, with `sessionOnly`, as
+   * the one answer that proceeds, since the agent offers no one-call allow.
+   */
+  readonly onAllowForSession?: () => void | boolean | Promise<void | boolean>;
+  readonly sessionOnly?: boolean;
+  /**
    * The agent asks to change the thread's level instead of to run a tool:
    * the level it would move to from the next turn, and the plan it asks the
    * person to approve when it asks to leave Plan.
@@ -104,6 +111,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   }
   const remember = props.onRememberForProject;
   const declineWithReason = props.declineWithReason;
+  const allowForSession = props.onAllowForSession;
   if (declining && declineWithReason !== undefined) {
     const deny = () => {
       const text = declineReason.trim();
@@ -163,7 +171,9 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       actions={
         // A dialog's order: the way out first, the answer that proceeds last at
         // the trailing edge, so the eye and the Tab key meet it in that order.
-        // Remembering is a further choice between them, so it is the quiet one.
+        // Remembering is a further choice between them, so it is the quiet one;
+        // where the agent offers no one-call allow, keeping the answer for the
+        // session is the answer that proceeds.
         <>
           <AskAnswer
             disabled={busy}
@@ -187,13 +197,24 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
               Remember for this Project
             </AskAnswer>
           )}
-          <AskAnswer
-            disabled={busy}
-            onClick={() => void run(() => props.onAnswer("approved"))}
-            tone="proceed"
-          >
-            {remember === undefined ? "Approve" : "Allow once"}
-          </AskAnswer>
+          {allowForSession === undefined ? null : (
+            <AskAnswer
+              disabled={busy}
+              onClick={() => void run(allowForSession)}
+              tone={props.sessionOnly === true ? "proceed" : "quiet"}
+            >
+              Allow for this session
+            </AskAnswer>
+          )}
+          {allowForSession !== undefined && props.sessionOnly === true ? null : (
+            <AskAnswer
+              disabled={busy}
+              onClick={() => void run(() => props.onAnswer("approved"))}
+              tone="proceed"
+            >
+              {remember === undefined && allowForSession === undefined ? "Approve" : "Allow once"}
+            </AskAnswer>
+          )}
         </>
       }
       context={

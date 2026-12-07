@@ -247,4 +247,61 @@ describe("provider approval prompt", () => {
     // No key in the field reaches the composer's or the window's shortcuts.
     expect(outside).not.toHaveBeenCalled();
   });
+
+  it("offers Allow for this session only where the ask says so", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const onAllowForSession = vi.fn();
+    const { rerender } = render(
+      <ProviderApprovalPrompt onAnswer={onAnswer} summary="Run the composer tests?" />,
+    );
+    expect(screen.queryByRole("button", { name: "Allow for this session" })).toBeNull();
+    rerender(
+      <ProviderApprovalPrompt
+        onAllowForSession={onAllowForSession}
+        onAnswer={onAnswer}
+        summary="Run the composer tests?"
+      />,
+    );
+    const answers = within(screen.getByRole("group", { name: "Provider approval" })).getAllByRole(
+      "button",
+    );
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Deny", "way-out"],
+      ["Allow for this session", "quiet"],
+      ["Allow once", "proceed"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Allow once" }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("approved");
+    await user.click(screen.getByRole("button", { name: "Allow for this session" }));
+    expect(onAllowForSession).toHaveBeenCalledOnce();
+  });
+
+  it("shows no Allow once where the agent offers only a session answer", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const onAllowForSession = vi.fn();
+    render(
+      <ProviderApprovalPrompt
+        onAllowForSession={onAllowForSession}
+        onAnswer={onAnswer}
+        sessionOnly
+        summary="Edit the file?"
+      />,
+    );
+    const answers = within(screen.getByRole("group", { name: "Provider approval" })).getAllByRole(
+      "button",
+    );
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Deny", "way-out"],
+      ["Allow for this session", "proceed"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Allow for this session" }));
+    expect(onAllowForSession).toHaveBeenCalledOnce();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
 });

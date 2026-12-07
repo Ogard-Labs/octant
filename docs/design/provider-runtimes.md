@@ -3211,9 +3211,10 @@ Decided (maintainer decision, 2026-11-21; built): both apply to every ACP
 agent, shipped profile or added.
 
 - **Allow always.** Where a permission request offers the agent's own
-  `allow_always` option and the person keeps approvals for the session
-  (permission persistence `current-session`), an approval chooses it, so the
-  agent stops asking for that call as Octant itself would. A one-call answer
+  `allow_always` option and the person answers Allow for this session (which
+  a card offers only where approvals are kept for the session, permission
+  persistence `current-session`), the answer chooses it, so the agent stops
+  asking for that call as Octant itself would. A one-call answer
   (`scope: "once"`: an automatic reviewer's, or under Strict one on a child
   run's behalf)
   and persistence `project-default` choose `allow_once`. Every ACP driver
@@ -3224,7 +3225,15 @@ agent, shipped profile or added.
   Offered
   `allow_always` with no `allow_once`, any other approval is refused and
   nothing is sent, and a helper run denies such a request on arrival, as
-  described for [Google Antigravity](#google-antigravity). Before this, only
+  described for [Google Antigravity](#google-antigravity). A plain allow is
+  such an approval, so a reader that is not shown Allow for this session (an
+  older client, a row that answers in place) can only deny the ask, and the
+  refusal names Allow for this session and where to give it. The refusal
+  protects two hard lines ([Architecture](../architecture.md#overview-and-principles)):
+  providers report capabilities honestly and fail closed, because the agent
+  offers no one-call answer, and a phone or web client never exceeds what the
+  person allowed on the host, because `allow_always` keeps more than a
+  one-call allow. Before this, only
   Google Antigravity chose it.
 - **Steering.** A profile whose agent folds a second `session/prompt` into
   the turn already running (`steersMidTurn`; Google Antigravity, per
@@ -3258,20 +3267,41 @@ agent, shipped profile or added.
 A Code answer carries the thread's own permission persistence through the
 provider SDK, so the host's default neither widens nor narrows it (built, for
 every provider). A thread set to `project-default` sends each answer as a
-one-call answer. A thread set to `current-session` sends each allow with
-`ProviderApprovalAnswer.persistence`, and a driver uses that in place of the
-host's default: an ACP agent gets its `allow_always`, Codex is answered
-`acceptForSession` (from its own sandbox only outside Strict, above), and Claude Code's gate
-reuses the answer, so the runtime is not asked again for the same action while
-that session lives. Claude Code's reuse is the live session's and is not
-carried into the session a later turn resumes.
+one-call answer. A thread set to `current-session` sends an allow the person
+chose to keep (Allow for this session) with
+`ProviderApprovalAnswer.persistence`, and every other allow as a one-call
+answer; a driver uses the persistence in place of the host's default: an ACP
+agent gets its `allow_always`, Codex is answered `acceptForSession` (from its
+own sandbox only outside Strict, above), and Claude Code's gate reuses the
+answer, so the runtime is not asked again for the same action while that
+session lives. Claude Code's reuse is the live session's and is not carried
+into the session a later turn resumes. Work keeps an answer the same way
+under the host's default: where it is `current-session` a plain allow is
+sent as a one-call answer, and where it is `project-default` an allow names
+neither, as before.
+
+A driver says which asks it can keep with the `approval-request` event's
+`sessionAnswer` (`offered`, or `only` where the agent offers no one-call
+answer), set only where a kept allow changes a later ask: Claude Code when the
+answer can be reused for the same call, the ask carries `sessionPermissions`,
+or it asks for a folder outside the working directory, never on a level
+change; Codex except a `permissions` ask, an ask outside the Project and any
+ask under Strict in Codex's own sandbox; an ACP agent when it offers
+`allow_always`. OpenCode and Pi never set it. The host copies it into the
+ask's `answers.session` only where answers are kept for the session where the
+ask stands, and sends persistence only for an ask that offered it; a
+conforming driver remembers nothing for the session otherwise
+(`runApprovalAnswerConformance`). A kept answer ends with the provider
+session. A level change stops a kept session before the next turn, so its
+kept answers end with it. Within a Claude Code turn that enters Plan in
+place, the gate refuses whatever Plan would not hold before it reuses a kept
+answer, in its tool hook as well as its permission callback.
 
 `scope: "once"` wins over it: a reviewer's answer, under Strict one on a
 child run's behalf, an owner device's, and one given after the setting changed mid-turn
-still hold for one call. So does an allow from anyone but the host's own
-person, such as a device held at Approve and steer or one the hub introduced;
-where an agent offers only `allow_always`, they can deny it and only the
-person can approve it. A denial carries none. A driver that cannot hold an
+still hold for one call. Anyone who may answer the ask may keep it for the
+session; where an agent offers only `allow_always`, anyone who may answer
+approves it with Allow for this session. A denial carries none. A driver that cannot hold an
 answer to the session keeps asking: OpenCode is answered `once`, because its
 `always` covers a pattern wider than the approved call and outlives the
 session, and Pi has no remembered answer. The Octant Harness remembers its

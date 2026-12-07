@@ -3630,6 +3630,13 @@ function makeConnection(
         });
         return "stopped";
       }
+      // Codex keeps an allow for the session (`acceptForSession`) only on a
+      // command or a file change inside the Project, and under Strict not in
+      // its own sandbox; only there does the card offer Allow for this session.
+      const keepable =
+        !outsideProject &&
+        item.approval.kind !== "permissions" &&
+        !(state.sandbox.kind === "native" && state.strict !== false);
       const approval =
         outsideProject && item.approval.event.kind === "approval-request"
           ? {
@@ -3640,7 +3647,12 @@ function makeConnection(
                 description: `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
               },
             }
-          : item.approval;
+          : keepable && item.approval.event.kind === "approval-request"
+            ? {
+                ...item.approval,
+                event: { ...item.approval.event, sessionAnswer: "offered" as const },
+              }
+            : item.approval;
       state.pendingApprovals.set(approval.requestId, approval);
       pendingApprovalOwners.set(approval.requestId, state.sessionId);
       if (message.kind === "request") {

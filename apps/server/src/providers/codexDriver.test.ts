@@ -3685,8 +3685,11 @@ describe("Codex execution authority and approvals", () => {
             );
             const event = takeEvents(acquired.connection, 1);
             f.emit(makeRequest());
-            await event;
+            const [asked] = await event;
             return {
+              ...(asked?.kind === "approval-request" && asked.sessionAnswer !== undefined
+                ? { sessionAnswer: asked.sessionAnswer }
+                : {}),
               connection: acquired.connection,
               sessionId,
               requestId: "request-1",
@@ -3725,8 +3728,11 @@ describe("Codex execution authority and approvals", () => {
           );
           const event = takeEvents(acquired.connection, 1);
           f.emit(commandApproval());
-          await event;
+          const [asked] = await event;
           return {
+            ...(asked?.kind === "approval-request" && asked.sessionAnswer !== undefined
+              ? { sessionAnswer: asked.sessionAnswer }
+              : {}),
             connection: acquired.connection,
             sessionId,
             requestId: "request-1",
@@ -4859,6 +4865,36 @@ describe("Codex execution authority and approvals", () => {
         acquired.connection.approvalCall?.({ sessionId, requestId: "request-1" }),
       ).toBeUndefined();
       expect(f.calls.at(-1)?.input).toMatchObject({ result: { decision: "decline" } });
+      await acquired.close();
+    },
+  );
+
+  it.each([
+    [projectRoot, "offered"],
+    ["/private/outside", undefined],
+  ] as const)(
+    "says it can keep a call for the session only where it keeps one (cwd %s)",
+    async (cwd, sessionAnswer) => {
+      const f = fixture();
+      const acquired = await acquireConnection(makeCodexDriver(f.options()));
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "keep it", attachments: [], tools: [] }),
+      );
+      const event = takeEvents(acquired.connection, 1);
+      f.emit(commandApproval({ cwd }));
+      const [request] = await event;
+      expect(request).toMatchObject({ kind: "approval-request" });
+      // Codex keeps an allow for the session only inside the Project.
+      if (sessionAnswer === undefined) expect(request).not.toHaveProperty("sessionAnswer");
+      else expect(request).toHaveProperty("sessionAnswer", sessionAnswer);
       await acquired.close();
     },
   );

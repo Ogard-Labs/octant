@@ -215,6 +215,36 @@ function DeclineWithReason() {
   );
 }
 
+/**
+ * Allow for this session beside Allow once, and alone where the agent offers
+ * no one-call allow.
+ */
+function AllowForSession() {
+  return (
+    <>
+      <ProviderApprovalPrompt
+        command="bun run test apps/web/src/composer"
+        declineWithReason={noop}
+        kind="command"
+        onAllowForSession={noop}
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Run the composer tests?"
+      />
+      <ProviderApprovalPrompt
+        command="apps/web/src/composer/Composer.tsx"
+        declineWithReason={noop}
+        kind="edit"
+        onAllowForSession={noop}
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        sessionOnly
+        summary="Edit this file?"
+      />
+    </>
+  );
+}
+
 /** The proposal reads its client after it mounts; the picture waits for its place in the stack. */
 const PROPOSAL_PLACED = drawn(
   ".thread-pending-requests [data-ask-kind='proposal'] .ask-card__place",
@@ -232,6 +262,7 @@ export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyAr
     { id: "ask-stack", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
     { id: "ask-stack-end", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
     { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
+    { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {
       id: "sign-in-card",
       render: () => thread(<ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />),

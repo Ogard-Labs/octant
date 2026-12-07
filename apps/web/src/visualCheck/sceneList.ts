@@ -171,6 +171,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // Decline with a reason, its field open on the first of two approvals.
   { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
+  // Allow for this session beside Allow once, then as the only allow.
+  { id: "session-answer-card", narrow: true },
   { id: "sign-in-card", narrow: true },
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },

@@ -34,6 +34,7 @@ import {
   WorkRequestService,
   type WorkApprovalNotDeliverable,
   type WorkApprovalReasonDelivered,
+  type WorkApprovalKeptForSession,
   type WorkRequestDeclineReasonPort,
   type WorkRequestLevelChangePort,
   type WorkRequestProjectPort,
@@ -76,7 +77,10 @@ function createService(
         readonly requestId: string;
         readonly approved: boolean;
         readonly reason?: string;
-      }) => Promise<void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered>;
+        readonly keepForSession?: true;
+      }) => Promise<
+        void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered | WorkApprovalKeptForSession
+      >;
       answerUserInput: (input: {
         readonly sessionId: string;
         readonly requestId: string;
@@ -1308,6 +1312,76 @@ describe("WorkRequestService.resolve", () => {
     expect((await resolve()).status).toBe("failure");
     expect((await resolve()).status).toBe("ok");
     expect(answers).toEqual([true]);
+  });
+});
+
+describe("Allow for this session on a Work approval", () => {
+  const offered = { ...approvalDetail, answers: { reason: true, session: "offered" } } as const;
+  const record = (
+    service: WorkRequestService,
+    detail: Parameters<WorkRequestService["record"]>[0]["detail"] = offered,
+  ) => {
+    const result = service.record({
+      requestId: ids.request,
+      projectId: ids.project,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      providerCallbackId: "provider-req-1",
+      detail,
+    });
+    if (result.status !== "ok") throw new Error("setup failed");
+    return result.request;
+  };
+  const allow = (request: WorkRequest, keepForSession: boolean) => ({
+    kind: "resolve-work-request" as const,
+    requestId: request.requestId,
+    expectedVersion: request.version,
+    resolution: { kind: "approval" as const, approved: true },
+    ...(keepForSession ? { keepForSession: true as const } : {}),
+  });
+
+  it("keeps an answer for the session only when the person chose it", async () => {
+    for (const keepForSession of [true, false]) {
+      const answerApproval = vi.fn(async (input: { readonly keepForSession?: true }) =>
+        input.keepForSession === true ? ({ status: "kept-for-session" } as const) : undefined,
+      );
+      const { service } = createService({ providerSessions: { answerApproval } });
+      const result = await service.resolve(allow(record(service), keepForSession));
+      expect(answerApproval.mock.lastCall?.[0].keepForSession).toBe(
+        keepForSession ? true : undefined,
+      );
+      expect(result).toMatchObject({ status: "ok", request: { status: "resolved" } });
+      // The mark is the host's, on the settled request; the resolution and
+      // its delivery intent keep their shape.
+      if (result.status === "ok") {
+        expect(result.request.kept).toBe(keepForSession ? "session" : undefined);
+        expect(result.request.resolution).toEqual({ kind: "approval", approved: true });
+      }
+    }
+  });
+
+  it("keeps nothing on an ask that offered no session answer", async () => {
+    const answerApproval = vi.fn(async (_input: { readonly keepForSession?: true }) => undefined);
+    const { service } = createService({ providerSessions: { answerApproval } });
+    await service.resolve(allow(record(service, approvalDetail), true));
+    expect(answerApproval.mock.lastCall?.[0]).not.toHaveProperty("keepForSession");
+  });
+
+  it("keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item", async () => {
+    // Who may answer is the route's rule; every answer it admitted may keep one.
+    for (const answeredBy of [
+      { kind: "remote-device", actorId: "steer", deviceId: "steer" },
+      { kind: "remote-device", actorId: "hub", deviceId: "hub" },
+    ] as never[]) {
+      const answerApproval = vi.fn(async () => ({ status: "kept-for-session" }) as const);
+      const { service } = createService({ providerSessions: { answerApproval } });
+      const result = await service.resolve(allow(record(service), true), undefined, answeredBy);
+      expect(answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ approved: true, keepForSession: true }),
+      );
+      if (result.status === "ok") expect(result.request.kept).toBe("session");
+    }
   });
 });
 

@@ -204,6 +204,8 @@ export type CodeProviderAnswer =
       readonly rememberForProject?: true;
       /** With `denied`, on an ask that offered it: why, handed to the agent. */
       readonly reason?: string;
+      /** With `approved`, on an ask that offered it: "Allow for this session". */
+      readonly keepForSession?: true;
     }
   | {
       readonly kind: "input";
@@ -4261,6 +4263,7 @@ export function useCodeController(options: CodeControllerOptions) {
                 decision: answer.decision,
                 ...(answer.rememberForProject === true ? { rememberForProject: true } : {}),
                 ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+                ...(answer.keepForSession === true ? { keepForSession: true } : {}),
               })
             : answer.secret === true
               ? await client.executeOperation({

@@ -1542,7 +1542,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     async (
       request: WorkRequest,
       resolution: WorkRequestResolution,
-      beside: { readonly secretAnswer?: string; readonly declineReason?: string } = {},
+      beside: {
+        readonly secretAnswer?: string;
+        readonly declineReason?: string;
+        readonly keepForSession?: true;
+      } = {},
     ): Promise<false | { readonly declineReason?: ApprovalDeclineReasonOutcome }> => {
       const requestClient = props.requestClient;
       if (requestClient === undefined) return false;
@@ -1557,6 +1561,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           // resolution, never in it.
           ...(beside.secretAnswer === undefined ? {} : { secretAnswer: beside.secretAnswer }),
           ...(beside.declineReason === undefined ? {} : { declineReason: beside.declineReason }),
+          ...(beside.keepForSession === true ? { keepForSession: true } : {}),
         });
         if (currentThreadKeyRef.current !== threadKey) return false;
         setStatus(undefined);
@@ -3112,6 +3117,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           {...(request.detail.answers?.reason === true
             ? { declineWithReason: (reason: string) => declineWorkApproval(request, reason) }
             : {})}
+          {...(request.detail.answers?.session === undefined
+            ? {}
+            : {
+                onAllowForSession: async () =>
+                  (await resolveWorkRequest(
+                    request,
+                    { kind: "approval", approved: true },
+                    { keepForSession: true },
+                  )) !== false,
+                sessionOnly: request.detail.answers.session === "only",
+              })}
           summary={`${request.detail.action}: ${request.detail.description}`}
           {...(thread === undefined ? {} : { reason: approvalReason(workModeOf(thread.access)) })}
           {...(levelChange === undefined

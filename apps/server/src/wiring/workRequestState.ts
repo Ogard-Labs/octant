@@ -111,6 +111,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     uuid: randomUUID,
     shield: () => workShieldHolder.port,
     readThread: (threadId) => workThreadProjection.read(threadId),
+    readPermissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
   });
   workRequestService.hydrate();
   workRequestService.interruptOnRestart();
