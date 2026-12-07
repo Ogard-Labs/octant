@@ -14,7 +14,7 @@ export function RemoteHelperResultCards(props: { readonly text: string }) {
     <div className="child-results">
       <article aria-label="Reported by another member" className="child-result">
         <header className="child-result__head">
-          <span className="child-result__title">From helpers on other members</span>
+          <span className="child-result__title">From agents on other members</span>
         </header>
         <FoldedText text={props.text} />
       </article>

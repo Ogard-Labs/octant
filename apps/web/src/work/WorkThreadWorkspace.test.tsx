@@ -3083,7 +3083,7 @@ describe("WorkThreadWorkspace", () => {
     );
 
     const entry = await screen.findByRole("article", {
-      name: "Results from helpers on other members",
+      name: "Results from agents on other members",
     });
     expect(entry).toHaveTextContent("The notes raise three open questions.");
     expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();

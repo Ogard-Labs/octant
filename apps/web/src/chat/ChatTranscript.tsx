@@ -699,7 +699,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                     ? turn.delivery?.kind === "side-task-report"
                       ? "Report from side task"
                       : turn.delivery?.kind === "delegation-result"
-                        ? "Results from helpers on other members"
+                        ? "Results from agents on other members"
                         : "Agent results"
                     : sentBy === undefined
                       ? "Your message"

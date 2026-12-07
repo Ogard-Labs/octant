@@ -3633,7 +3633,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             reportDelivery
                               ? "Report from side task"
                               : remoteDelivery
-                                ? "Results from helpers on other members"
+                                ? "Results from agents on other members"
                                 : "Agent results"
                           }
                           className="turn-child-result"

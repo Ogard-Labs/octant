@@ -2841,7 +2841,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             : reportDelivery
                               ? "Report from side task"
                               : remoteDelivery
-                                ? "Results from helpers on other members"
+                                ? "Results from agents on other members"
                                 : followUpPrompt !== undefined
                                   ? "Scheduled follow-up"
                                   : message.role === "user"
