@@ -21,7 +21,7 @@
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
         "@octant/host-runtime": "workspace:*",
-        "@trycua/cua-driver": "0.62.1",
+        "@trycua/cua-driver": "0.73.3",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -33,7 +33,7 @@
         "vitest": "catalog:",
       },
       "optionalDependencies": {
-        "@trycua/cua-driver-darwin-arm64": "0.62.1",
+        "@trycua/cua-driver-darwin-arm64": "0.73.3",
       },
     },
     "apps/mobile": {
@@ -338,7 +338,7 @@
     },
   },
   "patchedDependencies": {
-    "@trycua/cua-driver@0.62.1": "patches/cua-driver-0.62.1.patch",
+    "@trycua/cua-driver@0.73.3": "patches/cua-driver-0.73.3.patch",
   },
   "overrides": {
     "node-addon-api": "8.9.2",
@@ -995,19 +995,19 @@
 
     "@testing-library/user-event": ["@testing-library/user-event@14.6.1", "", { "peerDependencies": { "@testing-library/dom": ">=7.21.4" } }, "sha512-vq7fv0rnt+QTXgPxr5Hjc210p6YKq2kmdziLgnsZGgLJ9e6VAShx1pACLuRjd/AS/sr7phAR58OIIpf0LlmQNw=="],
 
-    "@trycua/cua-driver": ["@trycua/cua-driver@0.62.1", "", { "dependencies": { "@ubjs/core": "0.31.0-3", "@ubjs/node": "0.31.0-3" }, "optionalDependencies": { "@trycua/cua-driver-darwin-arm64": "0.62.1", "@trycua/cua-driver-darwin-x64": "0.62.1", "@trycua/cua-driver-linux-arm64-gnu": "0.62.1", "@trycua/cua-driver-linux-x64-gnu": "0.62.1", "@trycua/cua-driver-win32-arm64-msvc": "0.62.1", "@trycua/cua-driver-win32-x64-msvc": "0.62.1" } }, "sha512-nwJMFapMK0K3bt95G6mVp1LTqk7UYJcDSRPduyy+pxv5WDLpL6QDiOCL6qkss0wz0/ppvzLvDwCrqrm1Vb7hig=="],
+    "@trycua/cua-driver": ["@trycua/cua-driver@0.73.3", "", { "dependencies": { "@ubjs/core": "0.31.0-3", "@ubjs/node": "0.31.0-3" }, "optionalDependencies": { "@trycua/cua-driver-darwin-arm64": "0.73.3", "@trycua/cua-driver-darwin-x64": "0.73.3", "@trycua/cua-driver-linux-arm64-gnu": "0.73.3", "@trycua/cua-driver-linux-x64-gnu": "0.73.3", "@trycua/cua-driver-win32-arm64-msvc": "0.73.3", "@trycua/cua-driver-win32-x64-msvc": "0.73.3" } }, "sha512-TL8DbWIrk/BXv8wT+zqzS8FJB/5ycYJq+12o5AJBUnqF7s4BRIXG+AwCH/KknkO/kgxG/3/iY95EvPCGlRv2Lw=="],
 
-    "@trycua/cua-driver-darwin-arm64": ["@trycua/cua-driver-darwin-arm64@0.62.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-p4rBr3daD80GvHX453X+P3cxRzXJ7Loo6IDVkN8F8vcsW0QxHdS0sXUwTnSEhYmaNYb0jqPHUwnvB3CnxQVScA=="],
+    "@trycua/cua-driver-darwin-arm64": ["@trycua/cua-driver-darwin-arm64@0.73.3", "", { "os": "darwin", "cpu": "arm64" }, "sha512-hsnfepjESrCJ5sgsnc2yooqbeb7h3GgoYOXkFAzqX68iMLkk77bm/0c65V+HJ9gO5G1HWEzsTl/FMw0VWiIv3Q=="],
 
-    "@trycua/cua-driver-darwin-x64": ["@trycua/cua-driver-darwin-x64@0.62.1", "", { "os": "darwin", "cpu": "x64" }, "sha512-ARyC/TtxUPxOImkaJnPT19JL7OG3wBM2aTHCNh57WRgE0v7Kd616MfkoAPmHCj0nNxAy/OfVQjsCDL+ztdAniw=="],
+    "@trycua/cua-driver-darwin-x64": ["@trycua/cua-driver-darwin-x64@0.73.3", "", { "os": "darwin", "cpu": "x64" }, "sha512-ivW0SFpqT8XGp6d0+yQVIvrZsUgwMr+wWekmPBVzKmvr0gXivHvtEW4RYHMjAMTV9BJsIYy6D8URpzu3UlpYZg=="],
 
-    "@trycua/cua-driver-linux-arm64-gnu": ["@trycua/cua-driver-linux-arm64-gnu@0.62.1", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-0WPsULXDXnW+VKMhdMujnt0vWs9YoVTcD45Z9b2WHvE7b+72098J44s/DGk7aQgb1mYbZUQIWRzvdIZOCZHyQQ=="],
+    "@trycua/cua-driver-linux-arm64-gnu": ["@trycua/cua-driver-linux-arm64-gnu@0.73.3", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-I0KiJPr0hmzApA0U0hs0k5dRvXGZxf1zEAsygEYAlDIHqsY8ResH/W0j+UM71tDhIs+sABWAguRzfrcxmqqcRg=="],
 
-    "@trycua/cua-driver-linux-x64-gnu": ["@trycua/cua-driver-linux-x64-gnu@0.62.1", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-0wygXH6gKPTlIFSdFk3Q40fPELK+COR0Rwrum465NeXIKxQCiArEP/al7MqH9S34CTgi7rKiONVc2Eq0iOJ6dg=="],
+    "@trycua/cua-driver-linux-x64-gnu": ["@trycua/cua-driver-linux-x64-gnu@0.73.3", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-q+engsTafLriIds8IXAEphGigovGF2wexavKZJfaIywgK+xU9PWV5DNoktZksT3rGDVDKd1M3SAkFPSc4O9qSQ=="],
 
-    "@trycua/cua-driver-win32-arm64-msvc": ["@trycua/cua-driver-win32-arm64-msvc@0.62.1", "", { "os": "win32", "cpu": "arm64" }, "sha512-zDWbn7mca28v6mlxJhA4ldtjP/2wdLJytVLnVsl6jg5g3dM8XzNkvxZDxlMQVbPucr7305/XQxhx3PFl0G3jdg=="],
+    "@trycua/cua-driver-win32-arm64-msvc": ["@trycua/cua-driver-win32-arm64-msvc@0.73.3", "", { "os": "win32", "cpu": "arm64" }, "sha512-ybrDIqRXbD+XvwRv5bL/DY0axg8+ei5GzV1m+w3v5PkaoN/gHXLXIaWeUhevyxUuw1Ljgc0jnMwd47psYK2hkw=="],
 
-    "@trycua/cua-driver-win32-x64-msvc": ["@trycua/cua-driver-win32-x64-msvc@0.62.1", "", { "os": "win32", "cpu": "x64" }, "sha512-ZNIbAxZOJZx4OTHhJXaCd/v30GFTaih6xpMNEQOYST492hrkTVCwfH6V4uYKXSucDaTaIm25H2PyIufgcCzpGw=="],
+    "@trycua/cua-driver-win32-x64-msvc": ["@trycua/cua-driver-win32-x64-msvc@0.73.3", "", { "os": "win32", "cpu": "x64" }, "sha512-nSsd/wmT2rPisVqbRVe+25/CQZeq8GV2O4G7ZLx1Q8er4bakinLJYacg3vQAX0bYn/tvwWz0OuNmNhU7c8ONoQ=="],
 
     "@turbo/darwin-64": ["@turbo/darwin-64@2.10.4", "", { "os": "darwin", "cpu": "x64" }, "sha512-m1MUEI4MJ69r5CwfMYxmHi0H0rrgiYCBOp0tgBZ9x/YVvOb5uu/lRIDyDwdtH054R2yWeQaIigUGu6aCX9f8cA=="],
 

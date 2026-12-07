@@ -17,9 +17,9 @@ const VERSION = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
 export const CUA_DRIVER_PUBLISHER_REQUIREMENT =
   'anchor apple generic and identifier "cua-driver" and certificate leaf[subject.OU] = "YCK386LBJ7"';
 export const BUNDLED_CUA_DRIVER: ComputerDriverRelease = {
-  version: "0.62.1",
-  url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.62.1/cua-driver-rs-0.62.1-darwin-universal-binary.tar.gz",
-  sha256: "05ed121a1c57c83c8af22914e93ea02b1795e5d971b6761deaf6d6edb951f5f8",
+  version: "0.73.3",
+  url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.73.3/cua-driver-rs-0.73.3-darwin-universal-binary.tar.gz",
+  sha256: "45deaaa7a121a5f9bc5ff7e5d353f0f379a78baf34512eeea88ccd10b03b08c8",
 };
 
 function record(value: unknown): value is Record<string, unknown> {

@@ -17,7 +17,7 @@
     "@octant/contracts": "workspace:*",
     "@octant/domain": "workspace:*",
     "@octant/host-runtime": "workspace:*",
-    "@trycua/cua-driver": "0.62.1",
+    "@trycua/cua-driver": "0.73.3",
     "effect": "catalog:"
   },
   "devDependencies": {
@@ -29,7 +29,7 @@
     "vitest": "catalog:"
   },
   "optionalDependencies": {
-    "@trycua/cua-driver-darwin-arm64": "0.62.1"
+    "@trycua/cua-driver-darwin-arm64": "0.73.3"
   },
   "bundleId": "app.octant.desktop",
   "productName": "Octant"
