@@ -420,9 +420,10 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Let a Code Project's agents merge the pull requests their threads own
-   * without asking each time, or stop that. The server is the authority and
-   * accepts it only from a window on the host.
+   * Stop a Code Project's agents merging the pull requests their threads own
+   * without asking each time, or let them again. A Project that never set it
+   * lets them. The server is the authority and accepts it only from the
+   * host's own person.
    */
   async function setCodeAgentMerge(
     projectId: ProjectId,
@@ -430,7 +431,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   ): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project?.type !== "code") return false;
-    if ((project.agentMerge ?? "disabled") === agentMerge) return true;
+    if ((project.agentMerge ?? "enabled") === agentMerge) return true;
     return execute(
       {
         kind: "change-code-project-agent-merge",

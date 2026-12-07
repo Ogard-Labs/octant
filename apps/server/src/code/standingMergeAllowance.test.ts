@@ -28,10 +28,10 @@ const routine = (overrides: Record<string, unknown> = {}) =>
   }) as unknown as AutomationDefinition;
 
 describe("standing merge allowance", () => {
-  it("allows nothing until the person stored a choice", () => {
+  it("names the Project's setting for a Project that never set it, and nothing once the person turned it off", () => {
     expect(
       standingMergeAllowanceFor({ thread, project: project(), run: undefined, routine: undefined }),
-    ).toEqual([]);
+    ).toEqual(["project"]);
     expect(
       standingMergeAllowanceFor({
         thread,
