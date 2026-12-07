@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { holdSecretValue } from "../process/secretRedaction";
@@ -124,6 +124,41 @@ describe("background tasks a restart cut off", () => {
       expect(label.startsWith("deploy --token ")).toBe(true);
     } finally {
       release();
+    }
+  });
+  it("names a cut-off task on one line without the line-break, direction-override, zero-width or control characters its description carried", () => {
+    const connection = database();
+    createRestartCutOffTasks(connection, "work", clock).record(
+      threadA,
+      live({
+        taskId: "t1",
+        description:
+          "serve\u2028docs\u2029site\u202Egnp.exe\u200B\u200D\u2066tail\u0007\u001B[31mred\u0085end",
+      }),
+    );
+    const note = restarted(connection, "work").note(threadA) ?? "";
+    const label = JSON.parse(/("(?:[^"\\]|\\.)*")/u.exec(note)?.[1] ?? '""') as string;
+    expect(label).toBe("serve docs site gnp.exe tail [31mred end");
+    expect(note).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+  });
+});
+
+describe("a background-task table that fails", () => {
+  it("starts the turn without the restart note when the background-task table cannot be read or cleared", () => {
+    const connection = database();
+    createRestartCutOffTasks(connection, "code", clock).record(
+      threadA,
+      live({ taskId: "t1", description: "bun run dev" }),
+    );
+    const after = restarted(connection, "code");
+    connection.exec("DROP TABLE thread_background_task_store");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(after.note(threadA)).toBeUndefined();
+      expect(() => after.delivered(threadA)).not.toThrow();
+      expect(logged).toHaveBeenCalledTimes(2);
+    } finally {
+      logged.mockRestore();
     }
   });
 });

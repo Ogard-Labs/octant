@@ -49,11 +49,16 @@ export interface RestartCutOffTasks extends RestartCutOffNotes {
 
 /**
  * The runtime wrote the description, so it is quoted as data: one line, the
- * host's secrets redacted, and bounded.
+ * host's secrets redacted, and bounded. Control and format characters go
+ * first, since `\s` misses most of them: a direction override or a
+ * zero-width joiner would make the line read as something other than it is.
  */
 function label(description: string | undefined): string | undefined {
   if (description === undefined) return undefined;
-  const line = redactHostSecrets(description).replace(/\s+/gu, " ").trim();
+  const line = redactHostSecrets(description)
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
   if (line.length === 0) return undefined;
   const characters = Array.from(line);
   return characters.length <= MAX_LABEL_CHARACTERS
@@ -137,23 +142,35 @@ export function createRestartCutOffTasks(
     holdForShutdown: () => {
       shuttingDown = true;
     },
+    // The note is a courtesy to the agent: a table that cannot be read or
+    // cleared costs the turn its note, never the turn itself.
     note: (threadId) => {
-      const row = connection
-        .prepare(
-          "SELECT tasks_json FROM thread_background_task_store WHERE mode = ? AND thread_id = ? AND cut_off = 1",
-        )
-        .get(mode, threadId);
+      let row: unknown;
+      try {
+        row = connection
+          .prepare(
+            "SELECT tasks_json FROM thread_background_task_store WHERE mode = ? AND thread_id = ? AND cut_off = 1",
+          )
+          .get(mode, threadId);
+      } catch (error) {
+        console.error("[live tasks] The tasks a restart cut off could not be read.", error);
+        return undefined;
+      }
       if (typeof row !== "object" || row === null || !("tasks_json" in row)) return undefined;
       if (typeof row.tasks_json !== "string") return undefined;
       const tasks = cutOffTasks(row.tasks_json);
       return tasks.length === 0 ? undefined : restartCutOffNote(tasks);
     },
     delivered: (threadId) => {
-      connection
-        .prepare(
-          "DELETE FROM thread_background_task_store WHERE mode = ? AND thread_id = ? AND cut_off = 1",
-        )
-        .run(mode, threadId);
+      try {
+        connection
+          .prepare(
+            "DELETE FROM thread_background_task_store WHERE mode = ? AND thread_id = ? AND cut_off = 1",
+          )
+          .run(mode, threadId);
+      } catch (error) {
+        console.error("[live tasks] A delivered restart note could not be cleared.", error);
+      }
     },
   };
 }
