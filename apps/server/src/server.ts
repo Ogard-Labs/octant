@@ -499,6 +499,8 @@ export function startOctantServer(
       liveTurns,
       nativeHarnessSessions,
       nativeHarnessApprovals,
+      nativeHarnessQuestions,
+      onHarnessQuestionSettled,
       agentRunInteractions,
       onAgentRunExecutionAccepted,
       options,

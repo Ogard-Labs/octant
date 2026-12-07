@@ -974,6 +974,8 @@ export interface CodeOperationRuntimeOptions {
   readonly agents?: (input: {
     readonly windowId: WindowId;
     readonly thread: CodeThread;
+    /** The calling turn's operation. */
+    readonly operationId: string;
     /** Asks the turn's person, in the thread; absent in Plan, which stays refused. */
     readonly ask?: (summary: string) => Promise<"approved" | "denied" | "cancelled" | "expired">;
   }) => AppManagedToolSet | undefined;
@@ -7483,6 +7485,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         this.#options.agents?.({
           windowId: active.windowId,
           thread: active.thread,
+          operationId: String(active.operationId),
           // The level is the turn's: a Plan turn on a wider thread asks nobody.
           ...(active.thread.executionPolicy === "plan"
             ? {}

@@ -888,7 +888,11 @@ ask stack above the composer, one at a time with a choice between them when
 several wait, naming the child's task, provider and model with **Open child**
 and the child's connection and folder (on an approval, at the foot's start), and
 an idle thread's unified waiting row above the composer continues to surface
-working children. In Environment's Running group, active children appear first
+working children. The same request also shows as the same card above the
+composer of the child's own thread, scoped to that child. An answer in either
+place settles both, because both read and answer the parent's one pending
+request; the parent thread is where the person is asked first (**Review
+request** still opens the parent thread). In Environment's Running group, active children appear first
 with their status, task, and ticking run time — measured from request (or first
 sight of a provider's own) to last update, at the trailing edge in a fixed-width
 slot so nothing shifts when a run finishes — with **Stop** inside an active

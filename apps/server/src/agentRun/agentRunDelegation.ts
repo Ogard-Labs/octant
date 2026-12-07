@@ -185,6 +185,11 @@ export interface RemoteHelperEntry {
   /** The state the member last reported, or `awaiting-acceptance` while its answer is lost. */
   readonly state: string;
   readonly resultAvailable: boolean;
+  /**
+   * Set while the member reports its helper waiting on a person there. The
+   * member says no more than that, so it names no request and carries no text.
+   */
+  readonly waitingOn?: { readonly kind: "person-at-member" };
 }
 
 export type RemoteHelperRead =

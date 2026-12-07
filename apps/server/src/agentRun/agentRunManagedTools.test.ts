@@ -15,6 +15,8 @@ import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import type { RemoteDelegationPort, RemoteHelperRead } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
+import { childWaitsOnPerson } from "./childPendingRequests";
+import { ChildQuestionReports } from "./childQuestionReports";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
@@ -106,6 +108,9 @@ function tool(
     resultTexts?: Readonly<Record<string, string>>;
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
     structuredOutputs?: StructuredOutputStore;
+    waitReads?: Parameters<typeof childWaitsOnPerson>[0];
+    questionReports?: ChildQuestionReports;
+    parentTurnId?: string;
   } = {},
 ) {
   const calls: string[] = [];
@@ -228,6 +233,19 @@ function tool(
       },
       uuid: () => "00000000-0000-4000-8000-0000000000ee",
       sleep: options.sleep ?? (() => Promise.resolve()),
+      ...(options.waitReads === undefined
+        ? {}
+        : {
+            childWaitsOnPerson: (run: AgentRun) =>
+              childWaitsOnPerson(
+                options.waitReads as Parameters<typeof childWaitsOnPerson>[0],
+                run,
+              ),
+          }),
+      ...(options.questionReports === undefined
+        ? {}
+        : { childQuestionReports: options.questionReports }),
+      ...(options.parentTurnId === undefined ? {} : { parentTurnId: options.parentTurnId }),
     }),
   };
 }
@@ -1781,5 +1799,247 @@ describe("helpers on another member", () => {
     const outcome = await call(set, { operation: "wait", runId: remoteRequest, timeoutMs: 0 });
     expect(outcome.result).toMatchObject({ status: "failed", runId: remoteRequest });
     expect(collected).toEqual([remoteRequest]);
+  });
+});
+
+describe("a helper waiting on its person", () => {
+  const QUESTION = "00000000-0000-4000-8000-0000000000a1";
+  const APPROVAL = "00000000-0000-4000-8000-0000000000b1";
+  const TURN = "00000000-0000-4000-8000-0000000000c1";
+  const source = {
+    runId: ids.run,
+    providerInstanceId: ids.provider,
+    modelId: "gpt-4o",
+  };
+  const running = queuedRun({
+    lifecycleStatus: "running",
+    routingReceipt: { mode: "code" },
+  } as Partial<AgentRun>);
+  const summary = [
+    {
+      runId: running.id,
+      parentThreadId: running.parentThreadId,
+      role: "research",
+      task: "Look",
+      lifecycleStatus: "running",
+      executionKind: "octant-managed",
+      route: {},
+      resultAcknowledgement: { required: false, acknowledged: false },
+      version: running.version,
+      updatedAt: "2026-10-17T10:00:00.000Z",
+    } as never,
+  ];
+  /** A parent session holding one pending item the helper asked, with its live waiter. */
+  function waiting(
+    item: { readonly kind: "question"; readonly secret?: true } | { readonly kind: "approval" },
+  ): Parameters<typeof childWaitsOnPerson>[0] {
+    const view =
+      item.kind === "question"
+        ? {
+            questions: [
+              {
+                id: QUESTION,
+                prompt: "Which branch should I rebase onto?",
+                options: ["main", "release"],
+                status: "pending",
+                source,
+                askedAt: "2026-10-17T10:00:00.000Z",
+                ...(item.secret === true ? { secret: true } : {}),
+              },
+            ],
+          }
+        : {
+            questions: [],
+            approvals: [
+              {
+                id: APPROVAL,
+                summary: "Run git push --force to the shared remote",
+                status: "pending",
+                source,
+                askedAt: "2026-10-17T10:00:00.000Z",
+              },
+            ],
+          };
+    return {
+      approvals: {
+        waiting: () =>
+          item.kind === "approval" ? [{ threadId: String(ids.thread), approvalId: APPROVAL }] : [],
+      },
+      questions: {
+        waiting: () =>
+          item.kind === "question" ? [{ threadId: String(ids.thread), questionId: QUESTION }] : [],
+      },
+      readSession: (threadId) => (threadId === String(ids.thread) ? (view as never) : undefined),
+    };
+  }
+
+  it("names the helper waiting on a question in status", async () => {
+    const { set, ingested } = tool({
+      runs: [running],
+      summary,
+      waitReads: waiting({ kind: "question" }),
+    });
+
+    const listed = await call(set, { operation: "status" });
+
+    expect(listed.result).toMatchObject({
+      children: [
+        {
+          runId: ids.run,
+          waitingOn: {
+            kind: "question",
+            requestId: QUESTION,
+            prompt: "Which branch should I rebase onto?",
+            options: ["main", "release"],
+          },
+        },
+      ],
+    });
+    // The question is the helper's words: the parent was marked before reading them.
+    expect(ingested).toEqual([ids.run]);
+  });
+
+  it("answers every wait at once while its helper's question is pending", async () => {
+    const reports = new ChildQuestionReports();
+    const naps: number[] = [];
+    const { set } = tool({
+      runs: [running],
+      summary,
+      waitReads: waiting({ kind: "question" }),
+      questionReports: reports,
+      parentTurnId: TURN,
+      sleep: async (milliseconds) => {
+        naps.push(milliseconds);
+      },
+    });
+
+    const first = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+    const second = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+    const several = await call(set, { operation: "wait", runIds: [ids.run], timeoutMs: 120_000 });
+
+    for (const answer of [first, second]) {
+      expect(answer.result).toMatchObject({
+        status: "waiting-on-person",
+        runId: ids.run,
+        waitingOn: { kind: "question", requestId: QUESTION },
+        message: expect.stringContaining("answers on the card"),
+      });
+    }
+    expect(several.result).toMatchObject({
+      status: "settled",
+      settled: [{ runId: ids.run, status: "waiting-on-person" }],
+      pending: [],
+    });
+    expect(naps).toEqual([]);
+    const report = {
+      parentThreadId: String(ids.thread),
+      parentTurnId: TURN,
+      runId: ids.run,
+      requestId: QUESTION,
+    };
+    expect(reports.has(report)).toBe(true);
+    reports.settle({ threadId: String(ids.thread), questionId: QUESTION });
+    expect(reports.has(report)).toBe(false);
+  });
+
+  it("tells the parent a helper needs an approval without its text", async () => {
+    const reports = new ChildQuestionReports();
+    const { set, ingested } = tool({
+      runs: [running],
+      summary,
+      waitReads: waiting({ kind: "approval" }),
+      questionReports: reports,
+      parentTurnId: TURN,
+    });
+
+    const waited = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+    const listed = await call(set, { operation: "status" });
+
+    expect(waited.result).toMatchObject({
+      status: "waiting-on-person",
+      waitingOn: { kind: "approval", requestId: APPROVAL },
+    });
+    expect(listed.result).toMatchObject({
+      children: [{ waitingOn: { kind: "approval", requestId: APPROVAL } }],
+    });
+    expect(JSON.stringify([waited.result, listed.result])).not.toContain("git push");
+    expect(ingested).toEqual([]);
+    expect(
+      reports.has({
+        parentThreadId: String(ids.thread),
+        parentTurnId: TURN,
+        runId: ids.run,
+        requestId: APPROVAL,
+      }),
+    ).toBe(false);
+  });
+
+  it("leaves a secret question's prompt out", async () => {
+    const { set, ingested } = tool({
+      runs: [running],
+      summary,
+      waitReads: waiting({ kind: "question", secret: true }),
+    });
+
+    const waited = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+    const listed = await call(set, { operation: "status" });
+
+    expect(waited.result).toMatchObject({
+      status: "waiting-on-person",
+      waitingOn: { kind: "question", requestId: QUESTION, secret: true },
+    });
+    expect(JSON.stringify([waited.result, listed.result])).not.toContain("rebase");
+    expect(ingested).toEqual([]);
+  });
+
+  it("leaves the question's text out when the parent cannot be marked", async () => {
+    const { set } = tool({
+      runs: [running],
+      summary,
+      waitReads: waiting({ kind: "question" }),
+      ingestion: "refused",
+    });
+
+    const waited = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+    const listed = await call(set, { operation: "status" });
+
+    expect(waited.result).toMatchObject({
+      status: "waiting-on-person",
+      waitingOn: { kind: "question", requestId: QUESTION },
+    });
+    expect(JSON.stringify([waited.result, listed.result])).not.toContain("rebase");
+    expect(JSON.stringify([waited.result, listed.result])).not.toContain("release");
+  });
+
+  it("answers wait at once while a helper on another member waits on a person there", async () => {
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        {
+          requestId: "remote-1",
+          memberId: "member-1",
+          state: "waiting-for-approval",
+          resultAvailable: false,
+        },
+      ],
+      read: async () => ({
+        status: "in-progress",
+        memberId: "member-1",
+        state: "waiting-for-approval",
+      }),
+    };
+    const { set } = tool({ remote });
+
+    const waited = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 120_000 });
+    const listed = await call(set, { operation: "status" });
+
+    expect(waited.result).toMatchObject({
+      status: "waiting-on-person",
+      runId: "remote-1",
+      waitingOn: { kind: "person-at-member" },
+    });
+    expect(listed.result).toMatchObject({
+      remoteChildren: [{ requestId: "remote-1", waitingOn: { kind: "person-at-member" } }],
+    });
   });
 });
