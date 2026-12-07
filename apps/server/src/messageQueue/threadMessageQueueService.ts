@@ -66,7 +66,8 @@ export interface ThreadMessageQueueServiceOptions {
   readonly onEditedByOthers?: (messageId: ThreadQueueMessageId) => void;
   /**
    * Told just before a message the person's own route enqueued is appended;
-   * a throw refuses the enqueue. Undone when that append does not apply.
+   * after a throw the message is queued unmarked. Undone when that append
+   * does not apply.
    */
   readonly onQueuedByPerson?: (
     messageId: ThreadQueueMessageId,
@@ -312,15 +313,17 @@ export class ThreadMessageQueueService {
         }
         // The person's mark is written with the append and at no other time,
         // so a re-sent, duplicate or conflicting enqueue never marks a message
-        // someone else has since changed. It is written before the append,
-        // so the drain never admits the message unmarked.
-        const marked = context?.byPerson === true;
-        if (marked) {
+        // someone else has since changed. It is written before the append, so
+        // the drain never admits the message before its mark exists. A mark
+        // that cannot be written still queues the message: it then counts as
+        // nobody's, which only means no default arms for it.
+        let marked = false;
+        if (context?.byPerson === true) {
           try {
             this.#onQueuedByPerson?.(command.messageId, command.scope.threadId);
+            marked = true;
           } catch {
-            await this.#release(content, "rollback");
-            return refused("storage-unavailable");
+            // Queued without the mark.
           }
         }
         const outcome = this.#store.write(
@@ -343,7 +346,11 @@ export class ThreadMessageQueueService {
         if (outcome !== "applied") {
           if (marked) {
             try {
-              this.#onQueuedByPersonUndone?.(command.messageId);
+              // The write also fails when another thread's queue appended this
+              // id in the meantime; that message keeps the mark its own
+              // enqueue wrote.
+              if (this.#store.identity(command.messageId) === undefined)
+                this.#onQueuedByPersonUndone?.(command.messageId);
             } catch {
               // A mark left on a message that was never queued is never read.
             }

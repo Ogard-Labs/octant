@@ -497,25 +497,24 @@ describe("durable ordinary thread queue", () => {
     expect(marked).toHaveBeenCalledExactlyOnceWith(theirs.messageId, scope.threadId);
   });
 
-  it("refuses a person's enqueue, queueing and retaining nothing, when their mark cannot be written", async () => {
+  it("queues a person's message without their mark when the mark cannot be written", async () => {
     const p = port();
+    const undone = vi.fn();
     const f = fixture(p, undefined, {
       onQueuedByPerson: () => {
         throw new Error("unavailable");
       },
+      onQueuedByPersonUndone: undone,
     });
     const theirs = enqueue(0, randomUUID(), "Run the migration");
-    expect(await f.service.execute(windowId, theirs, { byPerson: true })).toMatchObject({
-      status: "refused",
-      reason: "storage-unavailable",
-    });
-    expect((await snapshot(f.service)).items).toEqual([]);
-    expect(
-      f.connection.prepare("SELECT message_id FROM thread_message_queue_content").all(),
-    ).toEqual([]);
-    expect(p.release).toHaveBeenCalledWith(
-      expect.objectContaining({ messageId: theirs.messageId, reason: "rollback" }),
-    );
+    expect((await f.service.execute(windowId, theirs, { byPerson: true })).status).toBe("applied");
+    const queued = (await snapshot(f.service)).items;
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.messageId).toBe(theirs.messageId);
+    expect(queued[0]?.payload?.prompt).toBe("Run the migration");
+    // No mark was written, so there is none to take back and nothing to roll back.
+    expect(undone).not.toHaveBeenCalled();
+    expect(p.release).not.toHaveBeenCalledWith(expect.objectContaining({ reason: "rollback" }));
   });
 
   it("refuses another's edit of a queued message, leaving its text unchanged, when the person's mark cannot be dropped", async () => {
