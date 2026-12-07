@@ -1737,6 +1737,13 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           }
         : remoteDelegationHolder.port.start(input),
     listTargets: async () => (await remoteDelegationHolder.port?.listTargets?.()) ?? [],
+    list: (parentThreadId) => remoteDelegationHolder.port?.list?.(parentThreadId) ?? [],
+    read: async (parentThreadId, requestId) =>
+      (await remoteDelegationHolder.port?.read?.(parentThreadId, requestId)) ?? {
+        status: "not-found",
+      },
+    collect: (parentThreadId, requestId) =>
+      remoteDelegationHolder.port?.collect?.(parentThreadId, requestId),
   };
   const structuredOutputs = new StructuredOutputStore();
   // Every turn's `octant_agents` tool set binds to the calling thread: the

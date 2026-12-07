@@ -10,11 +10,15 @@ import { decodeDelegationStartCommand, type Project } from "@octant/contracts";
 import type {
   AgentRunDelegationResult,
   RemoteDelegationPort,
+  RemoteHelperRead,
 } from "../agentRun/agentRunDelegation";
-import type { DelegatingSpokeService } from "./delegatingSpokeService";
+import type { DelegatingSpokeService, DelegationProgress } from "./delegatingSpokeService";
 
 export interface AgentRemoteDelegationOptions {
-  readonly delegation: Pick<DelegatingSpokeService, "delegate" | "listTargets">;
+  readonly delegation: Pick<
+    DelegatingSpokeService,
+    "delegate" | "listTargets" | "listForParent" | "parentThreadOf" | "refresh"
+  >;
   readonly readProject: (projectId: string) => Pick<Project, "type"> | undefined;
   readonly isWorkEnabled: () => boolean;
 }
@@ -31,6 +35,25 @@ export function createAgentRemoteDelegation(
 ): RemoteDelegationPort {
   return {
     listTargets: () => options.delegation.listTargets(),
+    list: (parentThreadId) =>
+      options.delegation.listForParent(parentThreadId).map((entry) => ({
+        requestId: String(entry.requestId),
+        memberId: String(entry.targetMemberId),
+        state: entry.state,
+        resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
+      })),
+    read: async (parentThreadId, requestId) => {
+      // Only the thread that sent a request may read it; another thread's id
+      // reads as unknown before anything is sent to the member.
+      if (options.delegation.parentThreadOf(requestId) !== parentThreadId) {
+        return { status: "not-found" };
+      }
+      const sent = options.delegation
+        .listForParent(parentThreadId)
+        .find((entry) => String(entry.requestId) === requestId);
+      if (sent === undefined) return { status: "not-found" };
+      return helperRead(await options.delegation.refresh(requestId), String(sent.targetMemberId));
+    },
     start: async (input) => {
       // A Work thread in a Work Project sends Work; a Code thread in a Code
       // Project sends Code, which the member takes only into a Project its
@@ -97,4 +120,27 @@ export function createAgentRemoteDelegation(
       }
     },
   };
+}
+
+/** What the delegating service read, in the words `octant_agents` answers with. */
+function helperRead(progress: DelegationProgress, memberId: string): RemoteHelperRead {
+  switch (progress.status) {
+    case "unknown-request":
+      return { status: "not-found" };
+    case "target-unreachable":
+      return { status: "unreachable", memberId };
+    case "refused-by-target":
+      // The member's own words stay out of the model's context.
+      return { status: "refused-by-target", memberId };
+    case "in-progress":
+      return { status: "in-progress", memberId, state: progress.state };
+    case "ended":
+      return { status: "ended", memberId, state: progress.state };
+    case "completed":
+      return { status: "completed", memberId, framedText: progress.framedText };
+    case "already-recorded":
+      return progress.framedText === undefined
+        ? { status: "ended", memberId, state: "completed" }
+        : { status: "completed", memberId, framedText: progress.framedText };
+  }
 }

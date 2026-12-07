@@ -13,7 +13,7 @@ import { AGENT_RUN_PROVIDER_SLOT_WAITING_REASON, evaluateAgentRunCommand } from 
 import type { AgentRunNativeCapabilityEvidence } from "@octant/domain/agent-run-control-policy";
 import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
-import type { RemoteDelegationPort } from "./agentRunDelegation";
+import type { RemoteDelegationPort, RemoteHelperRead } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
@@ -1549,5 +1549,155 @@ describe("agents managed tools", () => {
       generation: 3,
     });
     expect(externalPlainWait.result).not.toHaveProperty("output");
+  });
+});
+
+describe("helpers on another member", () => {
+  const remoteRequest = "00000000-0000-4000-8000-0000000000d1";
+  const otherThread = "00000000-0000-4000-8000-000000000021";
+  const otherRequest = "00000000-0000-4000-8000-0000000000d2";
+  const framed =
+    '<external-content origin="tool-result">Summary: three questions</external-content>';
+
+  /** A member's helpers as this host recorded them, keyed by the thread that sent each. */
+  function remotePort(
+    reads: Partial<Record<string, RemoteHelperRead>>,
+    collected: string[] = [],
+  ): RemoteDelegationPort {
+    const sentBy: Record<string, string> = {
+      [remoteRequest]: ids.thread,
+      [otherRequest]: otherThread,
+    };
+    return {
+      start: async () => ({ status: "refused", reason: "unused" }),
+      list: (parentThreadId) =>
+        Object.entries(sentBy)
+          .filter(([, thread]) => thread === parentThreadId)
+          .map(([requestId]) => ({
+            requestId,
+            memberId: ids.member,
+            state: "running",
+            resultAvailable: false,
+          })),
+      read: async (parentThreadId, requestId) =>
+        sentBy[requestId] === parentThreadId
+          ? (reads[requestId] ?? { status: "not-found" })
+          : { status: "not-found" },
+      collect: (_parentThreadId, requestId) => {
+        collected.push(requestId);
+      },
+    };
+  }
+
+  it("lists a helper on another member in status, only for the thread that started it", async () => {
+    const { set } = tool({ remote: remotePort({}), mode: "work" });
+    const outcome = await call(set, { operation: "status" });
+    expect(outcome.result).toMatchObject({
+      status: "ok",
+      children: [],
+      remoteChildren: [{ requestId: remoteRequest, memberId: ids.member, state: "running" }],
+    });
+    expect(JSON.stringify(outcome.result)).not.toContain(otherRequest);
+  });
+
+  it("returns a remote helper's framed result from wait, after the parent was marked", async () => {
+    const collected: string[] = [];
+    const { set } = tool({
+      remote: remotePort(
+        { [remoteRequest]: { status: "completed", memberId: ids.member, framedText: framed } },
+        collected,
+      ),
+      mode: "work",
+    });
+    const outcome = await call(set, { operation: "wait", runId: remoteRequest, timeoutMs: 0 });
+    expect(outcome.result).toEqual({
+      status: "completed",
+      runId: remoteRequest,
+      memberId: ids.member,
+      text: framed,
+    });
+    expect(collected).toEqual([remoteRequest]);
+  });
+
+  it("hands back no text when the parent cannot be marked", async () => {
+    // The port answers `unreachable` when the mark on the parent could not be
+    // written, so wait reports the helper as running in fixed words.
+    const { set } = tool({
+      remote: remotePort({ [remoteRequest]: { status: "unreachable", memberId: ids.member } }),
+      mode: "work",
+    });
+    const outcome = await call(set, { operation: "wait", runId: remoteRequest, timeoutMs: 0 });
+    expect(outcome.result).toMatchObject({
+      status: "still-running",
+      runId: remoteRequest,
+      memberId: ids.member,
+    });
+    expect(outcome.result).not.toHaveProperty("text");
+  });
+
+  it("answers run-not-found when wait names another thread's remote request", async () => {
+    const { set } = tool({
+      remote: remotePort({
+        [otherRequest]: { status: "completed", memberId: ids.member, framedText: framed },
+        [remoteRequest]: { status: "in-progress", memberId: ids.member, state: "running" },
+      }),
+      mode: "work",
+    });
+    const alone = await call(set, { operation: "wait", runId: otherRequest, timeoutMs: 0 });
+    const together = await call(set, {
+      operation: "wait",
+      runIds: [otherRequest, remoteRequest],
+      waitFor: "any",
+      timeoutMs: 0,
+    });
+    expect(alone.result).toMatchObject({ error: "run-not-found" });
+    expect(together.result).toMatchObject({
+      settled: [{ runId: otherRequest, error: "run-not-found" }],
+      pending: [remoteRequest],
+    });
+    expect(JSON.stringify([alone.result, together.result])).not.toContain("three questions");
+  });
+
+  it("waits on a local child and a remote helper together, and reports a failed remote helper's state", async () => {
+    const { set } = tool({
+      runs: [queuedRun({ lifecycleStatus: "completed", result: { text: "x" } as never })],
+      remote: remotePort({
+        [remoteRequest]: { status: "ended", memberId: ids.member, state: "failed" },
+      }),
+      mode: "work",
+    });
+    const outcome = await call(set, {
+      operation: "wait",
+      runIds: [ids.run, remoteRequest],
+      timeoutMs: 0,
+    });
+    expect(outcome.result).toMatchObject({
+      status: "settled",
+      settled: [
+        { runId: ids.run, status: "completed", text: "child reply" },
+        { runId: remoteRequest, status: "failed", memberId: ids.member },
+      ],
+      pending: [],
+    });
+  });
+
+  it("keeps a remote result too large for one answer for its delivery turn", async () => {
+    const collected: string[] = [];
+    const { set } = tool({
+      remote: remotePort(
+        {
+          [remoteRequest]: {
+            status: "completed",
+            memberId: ids.member,
+            framedText: "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES),
+          },
+        },
+        collected,
+      ),
+      mode: "work",
+    });
+    const outcome = await call(set, { operation: "wait", runId: remoteRequest, timeoutMs: 0 });
+    expect(outcome.result).toMatchObject({ error: "result-too-large" });
+    expect(collected).toEqual([]);
   });
 });

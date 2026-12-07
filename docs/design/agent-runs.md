@@ -337,6 +337,18 @@ reports why on the managed `wait` and `status` answers and in the delivered
 outcome line: its journaled reason, redacted with the diagnostics rules and cut
 to 512 characters.
 
+A helper the thread started on another hub member is not a managed run, but
+`octant_agents` reads it the same way: `status` lists it under `remoteChildren`
+(request id, member, last reported state) for the thread that sent it and no
+other, and `wait` takes its request id in `runId` or `runIds`. `wait` asks the
+member at most every 5 seconds within its deadline (`timeoutMs` 0 asks once)
+and returns the result framed as outside content, only after the parent was
+marked as having read it; no mark, no text. A failed or cancelled helper
+answers its state, and a member that does not answer reads as still running in
+fixed words. A result larger than one tool answer is kept for its delivery
+turn. Another thread's request id answers `run-not-found` before anything is
+sent ([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+
 A completed managed child accepts an explicit follow-up through either
 delegation tool or the Agents views. The caller supplies its current version
 and a bounded message; native resume support, saved identity, current authority,

@@ -1848,7 +1848,10 @@ answer, is still refused. B then:
 A delegated thread on B belongs to B: it appears in B's sidebar and board, and
 only a person can mark it Done there. A's thread shows the remote child's
 state as read through B, and cancelling the parent asks B to interrupt the
-child. B answers for the turn the request started: a follow-up a person runs on
+child. A's agent reads the child through `octant_agents`: `status` lists the
+helpers its own thread sent, and `wait` on a request id reads B and returns the
+framed result once A marked the thread; another thread's request id answers as
+not found, and nothing is sent to B for it. B answers for the turn the request started: a follow-up a person runs on
 that thread is neither the result A receives nor something A can interrupt. A
 guest never receives delegated work.
 
@@ -4219,8 +4222,10 @@ maintainer's hardware, or names the maintainer gate.
      member that refuses (no grant for this host, or a grant that does not cover the
      request) each answer as a refusal value, and the target's own words are not
      repeated to the model. Capabilities report `remoteDelegation` honestly. The
-     agent receives the request id, the host polls open delegations for results, and
-     a stopped parent turn cancels its open remote children; a driver whose tool
+     agent receives the request id, which `octant_agents` `status` lists for the
+     sending thread alone and `wait` reads (at most every 5 seconds), the host polls
+     open delegations for results, and a stopped parent turn cancels its open
+     remote children; a driver whose tool
      surface is not one of these two has no way to name a member.
 
 7. **Failover.** Standby order, roster and wake-time copies, stand-in and
