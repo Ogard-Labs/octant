@@ -3,6 +3,7 @@ import {
   rememberProjectDestination,
   type CodeProjectDestination,
 } from "../projects/codeProjectDestination";
+import { ProjectMark } from "../projects/ProjectMark";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import type { SandboxRestrictionsScope } from "@octant/contracts/sandbox-policy";
@@ -1860,25 +1861,42 @@ function projectDestinations(
     props.onOpenProjectDestination === undefined
   )
     return null;
+  const viewLabel = current === "conversation" ? "Conversation" : "Overview";
   return (
-    <nav className="project-destinations" aria-label="Project views">
-      {(["conversation", "overview"] as const).map((destination) => (
-        <OctantButton
-          key={destination}
-          type="button"
-          size="sm"
-          aria-current={destination === current ? "page" : undefined}
-          variant={destination === current ? "secondary" : "ghost"}
-          onClick={() => {
-            rememberProjectDestination(project.id, destination);
-            if (destination !== current)
-              void props.onOpenProjectDestination?.(project, destination);
-          }}
-        >
-          {destination === "conversation" ? "Conversation" : "Overview"}
-        </OctantButton>
-      ))}
-    </nav>
+    <header className="project-surface-bar">
+      <div aria-label="Project location" className="project-surface-bar__crumbs">
+        <span className="project-surface-bar__root">Projects</span>
+        <span aria-hidden="true" className="project-surface-bar__sep">
+          /
+        </span>
+        <span className="project-surface-bar__project">
+          <ProjectMark name={project.name} projectId={String(project.id)} />
+          <span className="project-surface-bar__name">{project.name}</span>
+        </span>
+        <span aria-hidden="true" className="project-surface-bar__sep">
+          /
+        </span>
+        <span className="project-surface-bar__current">{viewLabel}</span>
+      </div>
+      <nav aria-label="Project views" className="project-destinations">
+        {(["conversation", "overview"] as const).map((destination) => (
+          <OctantButton
+            key={destination}
+            type="button"
+            size="sm"
+            aria-current={destination === current ? "page" : undefined}
+            variant={destination === current ? "secondary" : "ghost"}
+            onClick={() => {
+              rememberProjectDestination(project.id, destination);
+              if (destination !== current)
+                void props.onOpenProjectDestination?.(project, destination);
+            }}
+          >
+            {destination === "conversation" ? "Conversation" : "Overview"}
+          </OctantButton>
+        ))}
+      </nav>
+    </header>
   );
 }
 
@@ -2127,10 +2145,7 @@ function renderCodeTab(
   if (projectConversation && project !== undefined) {
     return (
       <section className="project-conversation">
-        <header>
-          <h2>{project.name}</h2>
-          {projectDestinations(project, "conversation", props)}
-        </header>
+        {projectDestinations(project, "conversation", props)}
         {content}
       </section>
     );

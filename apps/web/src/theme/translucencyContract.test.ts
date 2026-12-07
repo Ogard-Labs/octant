@@ -116,7 +116,7 @@ describe("window glass", () => {
       (match) => match[1],
     );
     expect(grounds).toEqual([
-      "color-mix( in srgb, var(--octant-workspace) 80%, var(--octant-sidebar-opaque) )",
+      "color-mix( in srgb, var(--octant-workspace) 35%, var(--octant-sidebar-opaque) )",
       "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-strong) )",
     ]);
     const mix = (a: string, share: number, b: string) =>
@@ -134,14 +134,14 @@ describe("window glass", () => {
         const role = (name: string) => tokens[name] ?? "";
         const ground =
           mode === "dark"
-            ? mix(role("workspace"), 0.8, role("sidebar"))
+            ? mix(role("workspace"), 0.35, role("sidebar"))
             : mix(role("sidebar"), 0.97, role("text-strong"));
         const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-strong"));
         // The sheet is lighter than what it lies on, on a true-black page too.
         expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
         if (preset.id !== mode) continue;
         // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x18, 0x18, 0x18] : [0xf3, 0xf3, 0xf3]);
+        expect(ground).toEqual(mode === "dark" ? [0x14, 0x14, 0x14] : [0xf3, 0xf3, 0xf2]);
         expect(sheet).toEqual(mode === "dark" ? [0x1e, 0x1e, 0x1e] : [0xfe, 0xfe, 0xfe]);
       }
     }

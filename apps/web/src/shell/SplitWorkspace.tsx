@@ -794,17 +794,21 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                     )}
                     {showTabs ? null : (
                       <>
-                        {projectName === undefined ? null : (
+                        {projectName === undefined ||
+                        String(title).trim() === String(projectName).trim() ? null : (
                           <span aria-hidden="true" className="workspace-pane__crumb">
                             /
                           </span>
                         )}
-                        <span
-                          className="oct-nav-name workspace-pane__title"
-                          title={projectName === undefined ? title : `${projectName} / ${title}`}
-                        >
-                          {title}
-                        </span>
+                        {projectName !== undefined &&
+                        String(title).trim() === String(projectName).trim() ? null : (
+                          <span
+                            className="oct-nav-name workspace-pane__title"
+                            title={projectName === undefined ? title : `${projectName} / ${title}`}
+                          >
+                            {title}
+                          </span>
+                        )}
                         {startedBy === undefined ? null : (
                           <span
                             className="workspace-pane__started-by"

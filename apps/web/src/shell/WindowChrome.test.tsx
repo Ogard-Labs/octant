@@ -372,7 +372,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
-    ).toContain("color: var(--oct-fg-2);");
+    ).toContain("color: var(--oct-fg);");
     const selectedTitle = cssRule(
       '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );

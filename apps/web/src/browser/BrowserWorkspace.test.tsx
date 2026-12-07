@@ -349,12 +349,13 @@ describe("BrowserWorkspace", () => {
     );
   });
 
-  it("draws the address field with the control corner and the field border, and no pill", () => {
+  it("draws the address field with the control corner and a quiet recessed fill, and no pill", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-workspace.css"), "utf8");
     const field = styles.match(/\.browser-workspace__field \{([^}]*)\}/)?.[1] ?? "";
 
     expect(field).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
-    expect(field).toMatch(/border:\s*1px solid var\(--input\)/);
+    expect(field).toMatch(/border:\s*1px solid transparent/);
+    expect(field).toMatch(/background:\s*var\(--oct-fill-4\)/);
     expect(field).toMatch(/min-width:\s*120px/);
     for (const selector of [
       ".browser-workspace__chrome",

@@ -65,7 +65,7 @@
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
   --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
-  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-strong));
+  --octant-float: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
@@ -76,11 +76,11 @@
   --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
   --octant-float-meta: var(--octant-text-primary);
-  --octant-text-strong: #dcdcde;
-  --octant-text-primary: #b8b8ba;
-  --octant-text-secondary: #9c9c9f;
-  --octant-text-muted: #858587;
-  --octant-text-faint: #666668;
+  --octant-text-strong: #f3f3f5;
+  --octant-text-primary: #dedee2;
+  --octant-text-secondary: #a1a1a6;
+  --octant-text-muted: #87878d;
+  --octant-text-faint: #636369;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
@@ -125,7 +125,7 @@
      ink reads better than it did. Light has its own pair below. Where the
      person asks for less transparency, or more contrast, the fill is the opaque
      float. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 66%, transparent);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 90%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) brightness(0.45);
   --octant-accent-sheen: none;
   --octant-glass-blur: 24px;
@@ -197,11 +197,11 @@ html[data-octant-theme-mode="light"] {
   --octant-border-subtle: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-divider-strong: #6f6f6d;
-  --octant-text-strong: #1f1f21;
-  --octant-text-primary: #4a4a4e;
-  --octant-text-secondary: #646468;
-  --octant-text-muted: #6e6e72;
-  --octant-text-faint: #a0a0a4;
+  --octant-text-strong: #111113;
+  --octant-text-primary: #2b2b2f;
+  --octant-text-secondary: #59595f;
+  --octant-text-muted: #6c6c72;
+  --octant-text-faint: #9c9ca2;
   --octant-primary-foreground: #ffffff;
   --octant-focus-ring: #1f6f96;
   --octant-focus: #1f6f96;
@@ -246,7 +246,7 @@ html[data-octant-theme-mode="light"] {
   /* A light menu keeps a fuller fill, and the blur draws what is behind it
      toward a pale grey first (lower contrast, then brighter): a black page
      behind a white menu cannot be dimmed out of the way. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 94%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
   /* The theme's own ink, so a tinted preset's tray is not a bluish grey. */
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
@@ -874,7 +874,7 @@ strong {
    list reads as groups of rows rather than one run. */
 .activity-nav {
   display: grid;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
 }
 /* A group heading is a navigation group label (`oct-nav-group`). */
 .activity-nav__group > h2 {
@@ -1424,6 +1424,38 @@ strong {
   grid-row: -2 / -1;
   grid-column: 1 / -1;
   pointer-events: none;
+}
+
+/* When Environment is pinned, dock it as a slim inspector column along the
+   trailing inside edge of the thread pane so it shares the canvas calmly
+   without floating over prose or bouncing the sidebar (maintainer decision,
+   2026-12-07). */
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
+  > .workspace-pane__header {
+  grid-column: 1 / -1;
+}
+
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
+  > .workspace-pane__panel {
+  grid-column: 1;
+  grid-row: -2 / -1;
+}
+
+.workspace-pane > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"]) {
+  position: static;
+  top: auto;
+  right: auto;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  grid-column: 2;
+  grid-row: -2 / -1;
+  border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
+  pointer-events: auto;
 }
 
 /* A pane with no title to show has a header of the thread's own controls

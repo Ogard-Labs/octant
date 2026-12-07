@@ -24,10 +24,10 @@
   --oct-bg: light-dark(#ffffff, #1a1a1a);
   --oct-surface: light-dark(#fdfdfc, #232323);
   --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
+  --oct-fg: light-dark(#2b2b2f, #dedee2);
   --oct-fg-2: color-mix(in oklab, var(--oct-fg) 90%, transparent);
-  --oct-muted: light-dark(#646468, #9c9c9f);
-  --oct-meta: light-dark(#6e6e72, #858587);
+  --oct-muted: light-dark(#59595f, #a1a1a6);
+  --oct-meta: light-dark(#6c6c72, #87878d);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
@@ -302,10 +302,10 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 44px, so its 32px faces have 6px either side. A face is
-     a step larger than the 28px control the window's own buttons and a
-     header's actions use, which keep that name. */
-  --oct-rail-w: 44px;
+  /* The icon rail is 48px, so its 32px faces have 8px either side and a corner
+     badge clears the rail divider cleanly. A face is a step larger than the
+     28px control the window's own buttons and a header's actions use. */
+  --oct-rail-w: 48px;
   --oct-rail-tab-h: 30px;
   --oct-rail-face-h: 32px;
   --oct-rail-button-h: 28px;
@@ -3328,11 +3328,15 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--oct-space-3);
-  align-items: start;
+  align-items: stretch;
   overflow: visible;
 }
 .board[data-grouping="project"] {
   grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.board:not([data-grouping="project"]) .board-col {
+  min-height: min(calc(100vh - 260px), 520px);
 }
 @media (max-width: 1100px) {
   .board {
@@ -4851,6 +4855,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    breaks and spaces as a field would, scrolls past its max height, and draws
    its own placeholder while empty. */
 octant-composer-input.composer-input {
+  position: relative;
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -4858,9 +4863,16 @@ octant-composer-input.composer-input {
 }
 octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
+  inset-inline: var(--oct-space-2);
+  overflow: hidden;
   color: var(--oct-fg-faint);
   content: attr(placeholder);
   pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+octant-composer-input.composer-input[data-suggested="true"][data-empty="true"]::before {
+  inset-inline-end: 56px;
 }
 octant-composer-input.composer-input[disabled] {
   cursor: default;
@@ -5512,8 +5524,9 @@ html[data-octant-reduced-motion="true"] .callout {
 .thread-composer__surface:has(.composer-input[data-suggested="true"]) {
   position: relative;
 }
-.composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"]) {
-  padding-inline-end: 52px;
+.thread-composer__surface
+  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"]) {
+  padding-inline-end: 56px;
 }
 .thread-composer__surface:has(
   .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"])

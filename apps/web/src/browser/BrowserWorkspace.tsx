@@ -2141,17 +2141,19 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           disabled={!nativeContext || !nativeState?.canGoBack}
           label="Back"
           onClick={() => nativeCommand("back")}
+          size="icon-sm"
           type="button"
         >
-          <ArrowLeft aria-hidden="true" size={16} />
+          <ArrowLeft aria-hidden="true" size={14} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!nativeContext || !nativeState?.canGoForward}
           label="Forward"
           onClick={() => nativeCommand("forward")}
+          size="icon-sm"
           type="button"
         >
-          <ArrowRight aria-hidden="true" size={16} />
+          <ArrowRight aria-hidden="true" size={14} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!activeContext}
@@ -2167,12 +2169,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               }
             }
           }}
+          size="icon-sm"
           type="button"
         >
           {nativeState?.loading ? (
-            <X aria-hidden="true" size={16} />
+            <X aria-hidden="true" size={14} />
           ) : (
-            <RotateCw aria-hidden="true" size={16} />
+            <RotateCw aria-hidden="true" size={14} />
           )}
         </OctantIconButton>
         <div className="browser-workspace__field">
@@ -2240,6 +2243,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             onClick={() =>
               void holdPage(holdAction.hold === "hand-back" ? "hand-back" : "take-over")
             }
+            size="icon-sm"
             title={holdAction.title}
             type="button"
           >
@@ -2283,8 +2287,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               items={moreItems}
               onValueChange={(value) => runMoreItem(value)}
               selectionMode="action"
-              trigger={<Ellipsis aria-hidden="true" size={16} />}
-              triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon" })} shell-icon-button`}
+              trigger={<Ellipsis aria-hidden="true" size={14} />}
+              triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}
               triggerLabel="More Browser actions"
               triggerTitle="More Browser actions"
               value=""

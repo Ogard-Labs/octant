@@ -6356,6 +6356,10 @@ function LaunchedShell(
           // Environment's own button shows its card, not the side panel.
           setPanelAskedIn(undefined);
           setActivePaneDockVisible(true);
+        } else if (dockColumnOpen && dockSplit.toolTabIds.length === 0) {
+          // Keep an already-open empty side panel visible so toggling
+          // Environment never slams the side panel shut or bounces layout.
+          setPanelAskedIn(dockThreadKey ?? "");
         }
         changeDockTiles(withEnvironmentOpen);
         return;
@@ -11432,16 +11436,27 @@ function LaunchedShell(
           {newThreadProjectList === undefined ? null : (
             <Suspense fallback={null}>
               <NewThreadProjectList
+                closeHint="Open draft"
                 currentProjectId={
                   draftProjectSelection[newThreadProjectList] ??
                   controller.workspace?.contextByMode[newThreadProjectList].projectId ??
                   undefined
                 }
-                offersNoProject={
-                  newThreadProjectList !== "code" ||
-                  codeController.bootstrap?.settings.requireGitRepository === false
+                offersNoProject
+                onAddProject={() => {
+                  const mode = newThreadProjectList;
+                  setNewThreadProjectList(undefined);
+                  setProjectCreateMode(mode);
+                  setCreateOpen(true);
+                }}
+                onClose={() =>
+                  openNewThreadIn(
+                    newThreadProjectList,
+                    draftProjectSelection[newThreadProjectList] ??
+                      controller.workspace?.contextByMode[newThreadProjectList].projectId ??
+                      undefined,
+                  )
                 }
-                onClose={() => setNewThreadProjectList(undefined)}
                 onPick={(projectId) => openNewThreadIn(newThreadProjectList, projectId)}
                 projects={newThreadProjectChoices(newThreadProjectList)}
               />

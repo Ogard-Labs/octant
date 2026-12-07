@@ -4602,9 +4602,13 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: 2px;
   padding: 0 8px;
-  background: var(--background);
-  border: 1px solid var(--input);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--radius-md);
+}
+
+.octant-number-field:hover {
+  border-color: var(--oct-hairline-strong);
 }
 
 /* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */

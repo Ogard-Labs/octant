@@ -716,7 +716,7 @@ export class ProjectService implements ProjectServiceApi {
         // because the default folder is a plain folder.
         if (
           type === "code" &&
-          this.#persistence.readCodeSettings?.()?.settings.requireGitRepository !== false
+          this.#persistence.readCodeSettings?.()?.settings.requireGitRepository === true
         ) {
           throw new ProjectServiceError({
             category: "unsupported",

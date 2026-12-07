@@ -127,7 +127,11 @@ composer; these rows had each been added to the page on their own, at four
 places, two of them outside the reading column.
 
 The rows stay mounted while the card is closed, so a read or a review in one
-of them does not restart when it opens. A row that waits for the person (a
+of them does not restart when it opens. Environment defaults to a calm floating
+card beside the thread header and also offers a **Pin** toggle beside Close to
+dock flat as a slim trailing column inside the thread pane (persisted locally;
+maintainer decision, 2026-12-07). Opening Environment never collapses the
+sidebar or closes an open side panel. A row that waits for the person (a
 credential command awaiting review) writes "Review required" on the button in
 the warning ink, the one thing the button says in words. A control elsewhere that leads to a row (the access shortcut)
 opens the card. Escape or a press outside closes it and returns focus to the
@@ -3813,7 +3817,7 @@ window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
 rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (44px,
+sidebar is hidden. It is one rail in both states: as wide (48px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
@@ -5572,7 +5576,7 @@ user's home, and stored by its real path when chosen; see
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
 `~/Documents`, which macOS guards with a privacy prompt. Work always offers its
 default Project. Code has one choice, the `requireGitRepository` setting ("Code
-needs a Git repository", on by default). Off, a Code thread may start in a
+needs a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
 folder that is not a repository on a `plain-folder` checkout whose head is
 `none`, and that includes the Code default Project; every Git-backed feature
 reports itself unavailable there rather than inventing a revision. On, both are

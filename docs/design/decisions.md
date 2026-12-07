@@ -1022,7 +1022,7 @@ Status: Built. Since: 2026-11-01. Detail: [Architecture: Person memory](memory.m
 A Work or Code thread started without a chosen Project lands in the mode's default Project, provisioned under the default folder (`~/Octant` unless changed, always inside home) on first use.
 
 - Host-native canonical and inside-home checks stay required whatever the wire spelling.
-- Code offers its default Project only when "Code needs a Git repository" is off.
+- Code offers its default Project when "Code needs a Git repository" is off (the default; maintainer decision, 2026-12-07).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](workspace.md#default-projects-and-folders).
 
@@ -3364,7 +3364,7 @@ New thread holds only what starts a thread: the question, the composer, the mode
 - Suggestions are one row of plain chips that keep their room once the person types (maintainer request, 2026-12-03). The foot line keeps one height and centres the full run with strong-ink counts beneath the composer (maintainer decision, 2026-12-06).
 - While the composer loads, New thread draws its own outline from start-up styles.
 - A start screen has no dock ([Right dock and thread tools](#right-dock-and-thread-tools)).
-- New thread opens a list of the mode's Projects first: search, each with its computer and folder, the current one first and marked, Mod+1 to Mod+9, and No project where the mode allows it; Enter picks and Escape changes nothing. Picking opens a ready draft: the question names the Project as its own picker, then the composer and its row, with Environment as its one tool, showing the computer, the folder and the branch or worktree it will start from. New thread returns to a draft that holds words instead of listing (maintainer decision, 2026-12-05).
+- New thread opens a searchable list of the mode's Projects: current Project first, then No project (Alt+Mod+N), then remaining Projects (Mod+1 to Mod+9), and Add project… at the bottom; Enter picks and Escape opens the ready draft screen directly (maintainer decision, 2026-12-07). Picking opens a ready draft whose question names the Project as its own picker, with Environment as its one tool. New thread returns to a draft that holds words instead of listing.
 - A draft with words is kept until it is sent or discarded, listed in the sidebar's Drafts, and survives a restart. Save draft, beside Send or Mod+S in the draft's composer, keeps it and opens a new one; Discard is in a Draft row's menu and the draft's own, and asks unless the draft is empty. Drafts stay on the client: no thread, worktree or journal event exists before Send (maintainer decision, 2026-12-05).
 
 Status: Built. Detail: [Workspace: New thread and Home](workspace.md#new-thread-and-home) and [Start screen: New thread](start-screen.md#new-thread).

@@ -442,7 +442,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
               <Fragment key={group.label}>
                 {index === 0 ? null : <OctantMenuSeparator />}
                 <OctantMenuGroup aria-label={group.label} className="dock-utility-launcher__group">
-                  {groups.length > 1 ? (
+                  {groups.length > 1 && !(index === 0 && group.label === "Core tools") ? (
                     <OctantMenuGroupLabel>{group.label}</OctantMenuGroupLabel>
                   ) : null}
                   {group.surfaces.map((tool) => {

@@ -1270,7 +1270,7 @@ export function wireCode(deps: CodeDependencies) {
       clock: () => new Date().toISOString(),
       gitObservationPort,
       requireGitRepository: () =>
-        persistence.readCodeSettings()?.settings.requireGitRepository ?? true,
+        persistence.readCodeSettings()?.settings.requireGitRepository ?? false,
     });
     // A server Project's checkout is the folder it names on the server,
     // derived from the Project alone: nothing here observes a folder of this
@@ -1339,7 +1339,7 @@ export function wireCode(deps: CodeDependencies) {
       readActiveCodeProjects: () => persistence.readProjects({ type: "code", lifecycle: "active" }),
       isHostStrict: resolveHostStrict,
       requireGitRepository: () =>
-        persistence.readCodeSettings()?.settings.requireGitRepository ?? true,
+        persistence.readCodeSettings()?.settings.requireGitRepository ?? false,
       bindingReceiptStore,
       projectRootPort,
       projectService,

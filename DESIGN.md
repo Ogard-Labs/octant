@@ -145,11 +145,11 @@ fourth.
 | Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
 | Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
 | Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
-| Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
-| Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
-| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#646468` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
-| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
-| Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Strong text            | `--octant-text-strong`       | `#f3f3f5` | `#111113` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
+| Primary text           | `--octant-text-primary`      | `#dedee2` | `#2b2b2f` | Reading text (replies, the composer), row labels, menu options, navigation names, resting thread row titles                                                         |
+| Secondary text         | `--octant-text-secondary`    | `#a1a1a6` | `#59595f` | Section labels, details, the Project's name in the breadcrumb, a resting tab                                                                                        |
+| Muted text             | `--octant-text-muted`        | `#87878d` | `#6c6c72` | Meta lines, timestamps, counts, identifiers, navigation group captions                                                                                              |
+| Faint text             | `--octant-text-faint`        | `#636369` | `#9c9ca2` | Placeholders and disabled text; no contrast contract                                                                                                                |
 | Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | One primary action or active mark                                                                                                                                   |
 | Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
 | Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                                                             |
@@ -1120,7 +1120,7 @@ the tokens in `octant.css`; what each region holds is in
 | `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
 | `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
 | `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 44px                   | The icon rail                                                                                                       |
+| `--oct-rail-w`        | 48px                   | The icon rail                                                                                                       |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the sheet's top edge 2px
@@ -1299,15 +1299,14 @@ top-row header drags the window; a side panel tab there is dragged along its bar
 by its label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
 by its empty run too. Test the row's controls in the packaged app.
 
-**Icon rail.** `--oct-rail-w`, 44px, from y 34 to the window's bottom edge, with no
-fill and no line. Its faces are 32px (`--oct-rail-face-h`) at the control radius with
-18px glyphs rendered 1:1 (`--oct-icon-rail`), 4px apart (the button's `rail` variant), so the first
-stands at y 38 and every glyph has 7px breathing room inside its face (maintainer request, 2026-12-06). A divider is a 16px rule centred in an 8px box, which keeps every face under
+**Icon rail.** `--oct-rail-w`, 48px, from y 34 to the window's bottom edge, with no
+fill and no outer line (a subtle inset hairline `--oct-border-faint` separates it from the open list). Its faces are 32px (`--oct-rail-face-h`) at the control radius with
+18px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 4px apart (the button's `rail` variant), so the first
+stands at y 38 and every glyph has 8px lateral clearance inside the 48px rail (maintainer decision, 2026-12-07). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
-`--oct-wash-selected`, a subtle hairline rim (`--oct-hairline`), strong ink and the selected stroke weight (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
-A control whose menu is open keeps the active face treatment. A count is a 16px badge
-at the face's top right with a 2px ring of the ground round it, which ends where
-the hairline between the rail and the list starts. The mode tray a
+`--oct-wash-selected`, strong ink and the selected stroke weight (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+A control whose menu is open keeps the active face treatment. A count is a 15px badge
+at the face's top right (`top: -2px; right: -2px`) with a 2px ring of the ground round it, leaving clear margin inside the rail's right edge. The mode tray a
 hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
 16px glyphs (ink 6%, the mode that is on ink 12%, as the sidebar's). The foot is
 one 26px usage ring per

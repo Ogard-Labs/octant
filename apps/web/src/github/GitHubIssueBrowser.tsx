@@ -694,7 +694,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
                 <ArrowLeft aria-hidden="true" size={16} />
               </OctantButton>
             )}
-            <h1 className="pr-page__list-title">Issues</h1>
+            <h1 className="pr-page__list-title oct-page-title">Issues</h1>
             <div className="pr-page__list-actions">
               {browsing ? (
                 <WorkListSortMenu

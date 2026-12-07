@@ -166,13 +166,13 @@ describe("right sidebar tool launcher", () => {
 
     await user.click(screen.getByRole("button", { name: "Add tool" }));
     expect(
-      within(await screen.findByRole("group", { name: "Thread tools" })).getByRole("menuitem", {
-        name: "Environment",
+      within(await screen.findByRole("group", { name: "Core tools" })).getByRole("menuitem", {
+        name: "Browser",
       }),
     ).toBeVisible();
     expect(
-      within(screen.getByRole("group", { name: "Workspace" })).getByRole("menuitem", {
-        name: "Browser",
+      within(screen.getByRole("group", { name: "More tools" })).getByRole("menuitem", {
+        name: "Environment",
       }),
     ).toBeVisible();
     expect(
@@ -180,6 +180,6 @@ describe("right sidebar tool launcher", () => {
         name: "Android emulator",
       }),
     ).toBeVisible();
-    expect(screen.getAllByText(/^(Thread tools|Workspace|Devices)$/)).toHaveLength(3);
+    expect(screen.getAllByText(/^(Core tools|More tools|Devices)$/)).toHaveLength(3);
   });
 });

@@ -84,8 +84,8 @@ describe("the shell's edges and gaps", () => {
     expect(rule(dock, ".dock-tile__control > svg")).toContain("var(--oct-icon-md)");
   });
 
-  it("draws a 44px rail of 32px faces that start 4px under the window row, on every host", () => {
-    expect(octant).toMatch(/--oct-rail-w:\s*44px;/);
+  it("draws a 48px rail of 32px faces that start 4px under the window row, on every host", () => {
+    expect(octant).toMatch(/--oct-rail-w:\s*48px;/);
     expect(octant).toMatch(/--oct-rail-face-h:\s*32px;/);
     const face = rule(shell, ".sidebar-rail__face");
     expect(face).toContain("width: var(--oct-rail-face-h);");
@@ -183,10 +183,9 @@ describe("the shell's edges and gaps", () => {
     expect(read("sidebar-row-layout.css")).toMatch(
       /html\[data-octant-density="compact"\] \.sidebar-row-layout-preview__row \{\s*--thread-line-context: 16px;\s*--thread-line-title: 18px;/,
     );
-    // The heading's clearance is the list's own 12px gap; a margin on top of it
-    // made 16px between groups.
+    // The heading's clearance is the list's own 16px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
-    expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");
+    expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-4);");
   });
 
   it("gives the Move to Project list one icon box, whether the Project has a picture or not", () => {
@@ -391,13 +390,12 @@ describe("the shell's edges and gaps", () => {
 
   it("seats a rail badge on its face's top-right corner, ringed in the ground", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).toContain("top: -4px;");
-    expect(badge).toContain("right: -3px;");
+    expect(badge).toContain("top: -2px;");
+    expect(badge).toContain("right: -2px;");
     expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
-    // The ring ends where the hairline between the rail and the list starts, one
-    // pixel inside the rail's edge (6 + 32 + 3 + 2 + 1), so it neither clips nor
-    // paints over that line.
-    expect(6 + 32 + 3 + 2 + 1).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    // The 32px face sits with 8px either side inside the 48px rail, so the
+    // badge + 2px ring leaves 4px clear of the rail's right divider.
+    expect(8 + 32 + 2 + 2 + 4).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
   it("draws a rail glyph 1:1 at 18px in the 32px face, and a mode's at 16px in the tray", () => {

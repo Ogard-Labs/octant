@@ -1,13 +1,32 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   setNativeSurfaceEnvironmentCard,
   signalNativeSurfaceLayoutChange,
 } from "../browser/useNativeBrowserSurface";
-import { X } from "../ui/icons";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { Pin, PinOff, X } from "../ui/icons";
 import { useEnvironmentCardHost } from "./environmentCardHost";
 import { IconButton } from "./IconButton";
 import { ENVIRONMENT_CARD_WIDTH } from "./rightUtilityDockModel";
+
+const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
+
+function readEnvironmentPinned(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(ENVIRONMENT_PINNED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeEnvironmentPinned(pinned: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(ENVIRONMENT_PINNED_STORAGE_KEY, pinned ? "true" : "false");
+  } catch {
+    // Storage may be unavailable in restricted sandboxes.
+  }
+}
 
 export interface FloatingEnvironmentProps {
   /** What the card holds: Environment's panel. */
@@ -17,22 +36,33 @@ export interface FloatingEnvironmentProps {
 }
 
 /**
- * Environment as one card over the focused thread's top-right corner: a head that names
- * it once and closes it, and a body that scrolls under the head. It takes no
- * room from the thread or from the side panel, stays open until it is
- * closed, and is dismissed by nothing outside it: a press in the thread leaves
- * it where it is. Escape closes it only from inside, and only when nothing
- * inside (a menu) used the key first, so no listener stands on the document.
+ * Environment as a quiet floating card over the focused thread's top-right
+ * corner, or pinned as a slim inspector column along the trailing inside edge
+ * of the thread pane (maintainer decision, 2026-12-07). Escape closes it only
+ * from inside, and only when nothing inside (a menu) used the key first.
  */
 export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const host = useEnvironmentCardHost();
   const titleId = useId();
   const cardRef = useRef<HTMLElement>(null);
-  // A native Browser page cannot be covered by DOM, so it gives way to the
-  // card; it must hear when the card comes, goes or changes size.
+  const [pinned, setPinned] = useState<boolean>(readEnvironmentPinned);
+  // Only a thread pane host (`.workspace-pane__environment`) can dock the
+  // pinned column; a fallback stage host keeps the floating presentation.
+  const dockedInPane =
+    pinned && host !== null && host.classList.contains("workspace-pane__environment");
+  // A native Browser page cannot be covered by DOM, so it gives way while
+  // Environment floats; when pinned inside the thread pane it takes grid space
+  // instead of overlapping the Browser, and still signals layout changes.
   useEffect(() => {
     const element = cardRef.current;
     if (element === null) return;
+    if (dockedInPane) {
+      setNativeSurfaceEnvironmentCard(undefined);
+      signalNativeSurfaceLayoutChange();
+      return () => {
+        signalNativeSurfaceLayoutChange();
+      };
+    }
     setNativeSurfaceEnvironmentCard(element);
     const observer =
       typeof ResizeObserver === "undefined"
@@ -43,11 +73,14 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       observer?.disconnect();
       setNativeSurfaceEnvironmentCard(undefined);
     };
-  }, [host]);
+  }, [host, dockedInPane]);
+
+  const pinLabel = dockedInPane ? "Unpin Environment" : "Pin Environment to thread";
   const card = (
     <section
       aria-labelledby={titleId}
       className="floating-environment"
+      data-pinned={dockedInPane ? "true" : undefined}
       ref={cardRef}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -63,12 +96,32 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         <h2 className="floating-environment__title" id={titleId}>
           Environment
         </h2>
-        <IconButton
-          className="dock-tile__control text-muted-foreground"
-          icon={X}
-          label="Close Environment"
-          onClick={props.onClose}
-        />
+        <div className="floating-environment__actions">
+          {host === null || !host.classList.contains("workspace-pane__environment") ? null : (
+            <OctantTooltip label={pinLabel}>
+              <IconButton
+                aria-pressed={dockedInPane}
+                className="dock-tile__control text-muted-foreground"
+                icon={dockedInPane ? PinOff : Pin}
+                label={pinLabel}
+                onClick={() => {
+                  setPinned((current) => {
+                    const next = !current;
+                    writeEnvironmentPinned(next);
+                    return next;
+                  });
+                }}
+                title=""
+              />
+            </OctantTooltip>
+          )}
+          <IconButton
+            className="dock-tile__control text-muted-foreground"
+            icon={X}
+            label="Close Environment"
+            onClick={props.onClose}
+          />
+        </div>
       </header>
       <div className="floating-environment__body">{props.children}</div>
     </section>

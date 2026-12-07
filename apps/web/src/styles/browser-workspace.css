@@ -43,7 +43,7 @@
     var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
   border-bottom: 1px solid var(--octant-pane-line, var(--oct-border-soft));
-  background: var(--oct-surface);
+  background: transparent;
 }
 
 .browser-workspace__chrome > .shell-icon-button,
@@ -100,17 +100,19 @@
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);
   color: var(--oct-fg);
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: transparent;
+  background: var(--oct-fill-4);
 }
 
 .browser-workspace__field:hover {
-  border-color: var(--muted-foreground);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-3);
 }
 
 .browser-workspace__field:focus-within {
-  background: var(--accent);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-fill-2);
 }
 
 .browser-workspace__mark svg,

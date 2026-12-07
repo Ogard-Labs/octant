@@ -233,7 +233,19 @@ describe("the side panel", () => {
     const groups = within(menu)
       .getAllByRole("group")
       .map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Thread tools", "Workspace", "Devices"]);
+    expect(groups).toEqual(["Core tools", "More tools", "Devices"]);
+    // Priority-first core tool order puts Browser, Terminal, Files, Review, Pull requests, Side Chat first.
+    const coreNames = within(within(menu).getByRole("group", { name: "Core tools" }))
+      .getAllByRole("menuitem")
+      .map((item) => item.getAttribute("aria-label") ?? item.textContent);
+    expect(coreNames.map((text) => text?.replace(/[BTFRPS]$/, "").trim())).toEqual([
+      "Browser",
+      "Terminal",
+      "Files",
+      "Review",
+      "Pull requests",
+      "Side Chat",
+    ]);
     // Environment has its own button in the thread's header, not a row here.
     expect(within(menu).queryByRole("menuitem", { name: /^Environment/ })).toBeNull();
     const letters = Object.fromEntries(

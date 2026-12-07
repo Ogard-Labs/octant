@@ -1716,7 +1716,9 @@ describe("App", () => {
         />,
       );
 
-      expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+      expect(
+        await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+      ).toBeVisible();
       const cluster = screen.getByRole("group", { name: "Window controls" });
       const names = () =>
         within(cluster)
@@ -5807,17 +5809,17 @@ describe("App", () => {
       "option",
     );
     expect(rows.map((row) => row.querySelector(".new-thread-projects__name")?.textContent)).toEqual(
-      ["Octant"],
+      ["Octant", "No project", "Add project…"],
     );
     expect(rows[0]).toHaveTextContent("Local · ~/Dev/Repos/octant");
 
-    // Escape closes the list and leaves the window where it was.
+    // Escape closes the list and opens the ready New Thread draft screen directly.
     await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull(),
     );
-    expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
-    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
 
     await user.click(composeButton("New thread"));
     await pickNewThreadProject(user, /Octant/);

@@ -1871,9 +1871,13 @@ html[data-octant-increased-contrast="true"] .turn-actions {
   grid-template-columns: 30px minmax(0, 1fr) auto 30px;
   align-items: center;
   overflow: hidden;
-  background: var(--background);
-  border: 1px solid var(--input);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--radius-md);
+}
+
+.octant-number-stepper:hover {
+  border-color: var(--oct-hairline-strong);
 }
 
 /* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */

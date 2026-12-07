@@ -881,15 +881,13 @@ export const CodeSettings = Schema.Struct({
   externalEditor: Schema.optional(CodeExternalEditor),
   /**
    * Whether a Code thread may only start in a folder that is a Git repository.
+   * Off by default so Code can start in a plain folder or without a chosen
+   * Project (using the default Project under `<default folder>/Code`), with
+   * Git-backed features reporting unavailable when no repository is present.
    * On, a non-repository folder refuses thread start with the `git init`
-   * advice; off, the thread starts on a plain-folder checkout and every
-   * Git-backed feature reports itself unavailable. Off also lets a Code thread
-   * start without a chosen Project, in the default Project the host provisions
-   * under `<default folder>/Code`, which is a plain folder too. A store
-   * persisted before the switch existed decodes to on, which is what it always
-   * did.
+   * advice.
    */
-  requireGitRepository: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
+  requireGitRepository: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
   allowDefaultFolderThreads: RetiredDefaultFolderThreadsSwitch,
   /**
    * The Review layout a Code thread uses until this window stores one for it.

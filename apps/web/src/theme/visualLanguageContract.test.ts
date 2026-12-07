@@ -424,11 +424,11 @@ describe("the public-block visual language", () => {
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
     const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\)/);
+    expect(divider).toMatch(/top:\s*calc\(var\(--oct-window-row-h\) \+ var\(--oct-space-2\)\)/);
     expect(divider).toMatch(/right:\s*0/);
-    expect(divider).toMatch(/bottom:\s*0/);
+    expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\)/);
     expect(divider).toMatch(/width:\s*1px/);
-    expect(divider).toMatch(/background:\s*var\(--octant-pane-line\)/);
+    expect(divider).toMatch(/background:\s*var\(--oct-border-faint\)/);
     expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);
     const sidebar = inFrame(".shell-frame > .sidebar");
     expect(sidebar).toMatch(/border-right:\s*0/);
@@ -1056,6 +1056,7 @@ describe("the public-block visual language", () => {
       ".octant-sheet__popup",
       ".folder-picker__search input",
       ".octant-popover-search input",
+      ".command-palette__field > input",
       ".artifact-tags__input",
       ".browser-workspace__omnibox input",
       // Static cards that draw a fill and no edge; nothing in them takes focus
@@ -1739,7 +1740,7 @@ describe("the public-block visual language", () => {
       // four coloured ones under Colour.
       expect(shell).not.toMatch(/\.sidebar-rail__face\s*\{[^}]*color:\s*var\(--sidebar-tile-hue\)/);
       expect(shell).not.toMatch(/\.sidebar-tile__icon\s*\{[^}]*color:\s*var\(--sidebar-tile-hue\)/);
-      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-muted\)/);
+      expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg-2\)/);
     });
 
     it("draws the narrow rows without a media query of their own and without a fill", () => {

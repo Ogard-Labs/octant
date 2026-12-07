@@ -82,7 +82,7 @@
   padding: var(--oct-space-2) 0 var(--oct-space-1);
 }
 
-.pr-page__list-title {
+.pr-page__list-title:not(.oct-page-title) {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -90,6 +90,15 @@
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-page__list-title.oct-page-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
