@@ -602,15 +602,65 @@ describe("pull-request watch policy", () => {
     ]);
   });
 
-  it("ends when the pull request merges or closes", () => {
+  it("wakes one last time when the pull request merges or closes, then ends", () => {
+    const commit = "c".repeat(40);
+    // Nothing else on a merged pull request is news any more.
+    expect(
+      decide(
+        [watchEnabled()],
+        observation({ state: "merged", mergeCommit: commit, checks: "failed", behind: true }),
+      ),
+    ).toEqual({ kind: "wake", wake: 1, signals: [{ kind: "merged", key: commit }] });
     expect(decide([watchEnabled()], observation({ state: "merged" }))).toEqual({
-      kind: "stop",
-      reason: "merged",
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "merged", key: "a1" }],
     });
     expect(decide([watchEnabled()], observation({ state: "closed" }))).toEqual({
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "closed", key: "a1" }],
+    });
+    expect(
+      decide([watchEnabled()], observation({ state: "closed" }), { turnActive: true }),
+    ).toEqual({ kind: "paused", reason: "turn-active" });
+    expect(
+      decide([watchEnabled()], observation({ state: "merged" }), { personTyping: true }),
+    ).toEqual({ kind: "paused", reason: "person-typing" });
+    // A final wake that started no turn is tried again on the next pass.
+    expect(
+      decide(
+        [watchEnabled(), watchWoke("a1", [{ kind: "closed", key: "a1" }], 1, "refused")],
+        observation({ state: "closed" }),
+      ),
+    ).toEqual({ kind: "wake", wake: 1, signals: [{ kind: "closed", key: "a1" }] });
+  });
+
+  it("ends without a wake when no wake is left, and never wakes twice for one merge", () => {
+    const commit = "c".repeat(40);
+    const wakes = Array.from({ length: 10 }, (_, index) =>
+      watchWoke(`a${index}`, [{ kind: "checks-failed", key: `a${index}` }], index + 1),
+    );
+    expect(
+      decide([watchEnabled(), ...wakes], observation({ state: "merged", mergeCommit: commit })),
+    ).toEqual({ kind: "stop", reason: "merged" });
+    expect(decide([watchEnabled(), ...wakes], observation({ state: "closed" }))).toEqual({
       kind: "stop",
       reason: "closed",
     });
+    // A stop lost after the final wake started is repaired without a second turn.
+    expect(
+      decide(
+        [watchEnabled(), watchWoke("a1", [{ kind: "merged", key: commit }], 1)],
+        observation({ state: "merged", mergeCommit: commit }),
+      ),
+    ).toEqual({ kind: "stop", reason: "merged" });
+    // Past its lifetime a watch ends as it always did, with no final wake.
+    expect(
+      decide([watchEnabled()], observation({ state: "merged", mergeCommit: commit }), {
+        now: "2026-11-04T10:00:00.000Z",
+      }),
+    ).toEqual({ kind: "stop", reason: "merged" });
   });
 
   it("ends three days after it began, even with something new to report", () => {

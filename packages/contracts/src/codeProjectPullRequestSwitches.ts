@@ -407,9 +407,10 @@ export type CodeProjectPullRequestAutoFixRecorded =
 /**
  * One thing that happened on a watched pull request, by kind and a short
  * opaque identity: the head SHA for settled checks, a conflict, a branch
- * behind its base and a workflow run awaiting approval; the decision for a
- * review decision; and the forge's id for a review, a comment or a merge
- * queue removal.
+ * behind its base, a workflow run awaiting approval and a close; the decision
+ * for a review decision; the forge's id for a review, a comment or a merge
+ * queue removal; and the merge commit (or the head SHA when the forge names
+ * none) for a merge.
  */
 export const CodeProjectPullRequestWatchSignal = Schema.Struct({
   kind: Schema.Literals([
@@ -422,6 +423,8 @@ export const CodeProjectPullRequestWatchSignal = Schema.Struct({
     "behind",
     "workflow-approval",
     "merge-queue-removed",
+    "merged",
+    "closed",
   ]),
   key: boundedNonEmptyText(512),
 });

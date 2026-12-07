@@ -1247,17 +1247,80 @@ describe("a thread watching its own pull request", () => {
     expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
   });
 
-  it("ends without waking when the pull request merges", async () => {
+  it("tells the thread the merge commit, then stops as merged", async () => {
     const f = fixture();
     f.observe(activity());
     await watching(f);
-    f.observe(activity({ checks: "passed" }, { state: "merged" }));
+    const commit = "c".repeat(40);
+    f.observe(
+      activity(
+        { checks: "passed", merged: { commit, by: "maintainer" } },
+        { state: "merged", baseBranch: "main" },
+      ),
+    );
+    await f.service.tick(signal);
+    await f.service.tick(signal);
+    expect(f.order).toEqual(["mark", "turn"]);
+    const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
+    const begins = text.indexOf("--- outside content begins ---");
+    expect(text.indexOf(commit)).toBeGreaterThan(begins);
+    expect(text.indexOf("maintainer")).toBeGreaterThan(begins);
+    expect(text).toMatch(/watch has ended/i);
+    expect(text).not.toContain("unwatch");
+    expect(f.recorded(WATCH).map((event) => event.payload)).toEqual([
+      expect.objectContaining({ change: expect.objectContaining({ kind: "enabled" }) }),
+      expect.objectContaining({
+        change: {
+          kind: "woke",
+          headSha: "a1",
+          signals: [{ kind: "merged", key: commit }],
+          wake: 1,
+          result: "started",
+        },
+      }),
+      expect.objectContaining({ change: { kind: "stopped", reason: "merged" } }),
+    ]);
+    expect(f.service.watching).toBe(false);
+  });
+
+  it("tells the thread the pull request closed without merging, then stops as closed", async () => {
+    const f = fixture();
+    f.observe(activity());
+    await watching(f);
+    f.observe(activity({}, { state: "closed" }));
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
+    const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
+    expect(text).toMatch(/closed without merging/i);
+    expect(text).toMatch(/watch has ended/i);
+    expect(
+      f
+        .recorded(WATCH)
+        .slice(-2)
+        .map((event) => event.payload),
+    ).toEqual([
+      expect.objectContaining({
+        change: expect.objectContaining({ kind: "woke", signals: [{ kind: "closed", key: "a1" }] }),
+      }),
+      expect.objectContaining({ change: { kind: "stopped", reason: "closed" } }),
+    ]);
+  });
+
+  it("holds the final wake while a turn runs, then starts it", async () => {
+    const f = fixture();
+    f.observe(activity());
+    await watching(f);
+    f.observe(activity({}, { state: "closed" }));
+    f.setTurnActive(true);
     await f.service.tick(signal);
     expect(f.threads.startTurn).not.toHaveBeenCalled();
+    expect(f.recorded(WATCH).at(-1)?.payload).toMatchObject({ change: { kind: "enabled" } });
+    f.setTurnActive(false);
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
     expect(f.recorded(WATCH).at(-1)?.payload).toMatchObject({
-      change: { kind: "stopped", reason: "merged" },
+      change: { kind: "stopped", reason: "closed" },
     });
-    expect(f.service.watching).toBe(false);
   });
 
   it("ends after ten wakes and tells the person", async () => {

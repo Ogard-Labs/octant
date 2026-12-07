@@ -439,6 +439,8 @@ export interface PullRequestWatchObservation {
   readonly workflowApproval?: boolean;
   /** Times the merge queue removed the pull request, other than the host's own removals or a merge. */
   readonly queueRemovals?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  /** A merged pull request's merge commit, when the forge names one. */
+  readonly mergeCommit?: string;
 }
 
 export type PullRequestWatchDecision =
@@ -493,8 +495,10 @@ export function pullRequestWatchExpired(
 /**
  * What a thread's watch on its pull request does with one observation.
  *
- * - A merged or closed pull request ends it, and so does its lifetime or its
- *   wake budget running out.
+ * - A merged or closed pull request wakes it one last time with only that
+ *   news, then ends it. With no wake left, past its lifetime, or once that
+ *   final wake has started a turn, it ends with no wake. Its lifetime or its
+ *   wake budget running out also ends it.
  * - Settled checks wake once per head and outcome; a conflict, a branch
  *   behind its base (never while it conflicts) and a workflow run awaiting
  *   approval once per head; a review, comment or merge queue removal once
@@ -518,14 +522,27 @@ export function decidePullRequestWatch(input: {
 }): PullRequestWatchDecision {
   const { fold, observation } = input;
   if (fold.status !== "on") return { kind: "idle" };
-  if (observation.state === "merged") return { kind: "stop", reason: "merged" };
-  if (observation.state === "closed") return { kind: "stop", reason: "closed" };
+  const noWakeLeft = fold.wakes >= (input.maxWakes ?? CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES);
+  if (observation.state === "merged" || observation.state === "closed") {
+    const final: CodeProjectPullRequestWatchSignal =
+      observation.state === "merged"
+        ? { kind: "merged", key: (observation.mergeCommit ?? observation.headSha).slice(0, 512) }
+        : { kind: "closed", key: observation.headSha.slice(0, 512) };
+    if (
+      fold.seen.has(watchSignalIdentity(final)) ||
+      noWakeLeft ||
+      pullRequestWatchExpired(fold, input.now, input.lifetimeMs)
+    ) {
+      return { kind: "stop", reason: observation.state };
+    }
+    if (input.turnActive) return { kind: "paused", reason: "turn-active" };
+    if (input.personTyping) return { kind: "paused", reason: "person-typing" };
+    return { kind: "wake", wake: fold.wakes + 1, signals: [final] };
+  }
   if (pullRequestWatchExpired(fold, input.now, input.lifetimeMs)) {
     return { kind: "stop", reason: "expired" };
   }
-  if (fold.wakes >= (input.maxWakes ?? CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES)) {
-    return { kind: "stop", reason: "wake-limit" };
-  }
+  if (noWakeLeft) return { kind: "stop", reason: "wake-limit" };
   const since = Date.parse(fold.enabledAt);
   const current: CodeProjectPullRequestWatchSignal[] = [];
   if (observation.checks === "passed" || observation.checks === "failed") {
