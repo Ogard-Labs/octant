@@ -171,7 +171,9 @@ mechanisms are:
        a branch requires a review, the approval is the gate before a merge,
        given under the person's GitHub identity, so it protects the hard line
        that an agent never merges on its own initiative (maintainer decision,
-       2026-12-07). A provider's own commands are not on the list outside
+       2026-12-07). An approval that names no pull request number or head is
+       refused before the ask, so the ask always names the pull request it
+       approves; that refusal protects the same hard line. A provider's own commands are not on the list outside
        Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no

@@ -11,6 +11,7 @@ import {
   LINEAR_ISSUE_CREATE_OPERATION,
   type CodeProjectPullRequestMergeRecorded,
   type CodeThread,
+  type WindowId,
 } from "@octant/contracts";
 import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
@@ -27,6 +28,7 @@ import {
   LinearReadToolService,
   LINEAR_READ_TOOL_NAME,
 } from "../plugins/linear/linearReadToolService";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
@@ -928,7 +930,10 @@ describe("extended pull-request forge actions", () => {
 });
 
 describe("extended octant_pull_request tool operations", () => {
-  function setup(executionPolicy: CodeThread["executionPolicy"] = "full-access") {
+  function setup(
+    executionPolicy: CodeThread["executionPolicy"] = "full-access",
+    turnWindowId: WindowId = windowId,
+  ) {
     const t = makeThread({ executionPolicy });
     const extended: CodePullRequestExtendedPort = {
       read: vi.fn(async () => ({ result: { status: "read", number: 42 }, isError: false })),
@@ -978,7 +983,7 @@ describe("extended octant_pull_request tool operations", () => {
       ): Promise<"approved" | "denied"> => "approved",
     );
     const tools = createCodeAppManagedTools({
-      windowId,
+      windowId: turnWindowId,
       thread: t,
       readThread: () => t,
       uuid: () => "70000000-0000-4000-8000-000000000001",
@@ -1186,6 +1191,31 @@ describe("extended octant_pull_request tool operations", () => {
     );
     expect(String(summary)).toContain("Ship it.");
     expect(ask).toEqual({ personOnly: true });
+    expect(extended.review).not.toHaveBeenCalled();
+  });
+
+  it("refuses an approving review that names no pull request number, without asking the person and without reaching GitHub", async () => {
+    const { run, extended, askExtended } = setup("full-access");
+    expect(
+      await run({ operation: "review", verdict: "approve", expectedHeadSha: "e".repeat(40) }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.review).not.toHaveBeenCalled();
+  });
+
+  it("asks the person before an approving review in a turn Octant started on its own", async () => {
+    const { run, extended, askExtended } = setup("full-access", ROUTINE_HOST_SCOPE_ID);
+    askExtended.mockResolvedValueOnce("denied");
+    expect(
+      await run({
+        operation: "review",
+        number: 42,
+        verdict: "approve",
+        expectedHeadSha: "e".repeat(40),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-approval-denied" } });
+    expect(askExtended).toHaveBeenCalledTimes(1);
+    expect(askExtended.mock.calls[0]?.[2]).toEqual({ personOnly: true });
     expect(extended.review).not.toHaveBeenCalled();
   });
 

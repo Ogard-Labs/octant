@@ -383,7 +383,7 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (required for approve; refuses if head moved); approve asks the person every time. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs number and expectedHeadSha and asks the person every time. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
@@ -1528,14 +1528,25 @@ async function pullRequestExtendedReviewTool(
   // An approval is given under the person's GitHub identity and, where a
   // branch requires a review, is the gate before a merge, so it asks the
   // person every time, Full access and host-started turns included.
-  const approves = input.verdict === "approve" && pullRequestChangeNeedsPerActApproval("approve");
-  if (approves || decidesCodeEffectsByApproval(posture)) {
+  // Without a number the forge target is resolved only after the ask, so the
+  // person could allow an approval of a pull request the card never named.
+  let approval: { readonly number: number; readonly head: string } | undefined;
+  if (input.verdict === "approve" && pullRequestChangeNeedsPerActApproval("approve")) {
+    if (input.number === undefined || input.expectedHeadSha === undefined) {
+      return failure(
+        "invalid-pull-request-input",
+        "Approving a pull request requires number and expectedHeadSha, so the ask can name both.",
+      );
+    }
+    approval = { number: input.number, head: input.expectedHeadSha.slice(0, 12) };
+  }
+  if (approval !== undefined || decidesCodeEffectsByApproval(posture)) {
     const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
     const head =
       input.expectedHeadSha === undefined ? "" : ` at head ${input.expectedHeadSha.slice(0, 12)}`;
     const lines: string[] = [
-      approves
-        ? `Approve ${label}${head} as you on GitHub?`
+      approval !== undefined
+        ? `Approve PR #${approval.number} at head ${approval.head} as you on GitHub?`
         : `Submit ${input.verdict} review on ${label}${head}?`,
     ];
     if (input.body !== undefined && input.body.length > 0) {
@@ -1554,7 +1565,7 @@ async function pullRequestExtendedReviewTool(
       options,
       lines.join("\n"),
       signal,
-      approves ? { personOnly: true } : undefined,
+      approval === undefined ? undefined : { personOnly: true },
     );
     if (!gate.approved) return gate.response;
   }

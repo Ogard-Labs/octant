@@ -186,7 +186,12 @@ hold for every action in it:
   remembered, so a second approval asks again. The ask names the pull request
   and the head it approves ("Approve PR #42 at head … as you on GitHub?") and
   shows the whole body and every line comment, or is refused as too large;
-  the host refuses the review when the head has moved. Rationale: where a
+  the host refuses the review when the head has moved. An approval that names
+  no pull request number, or no head, is refused before anything asks or
+  reaches GitHub, because the target would otherwise be resolved only after
+  the ask and the person could allow an approval of a pull request the card
+  never named; this refusal applies with Strict off and protects the same
+  hard line as the ask. Rationale: where a
   branch requires a review, the approval is the gate before a merge, given
   under the person's GitHub identity, so it protects the hard line that an
   agent never merges or force-pushes on its own initiative. An agent's
@@ -437,8 +442,11 @@ request again after the post and answers `stale` instead of `done` if the head
 moved in between; the review then stays on the commit the person read. A request for changes
 needs a note; an approval may carry one. GitHub refuses a review of the
 person's own pull request, which Octant reports as `own-pull-request`. No agent
-or routine reviews; not built yet: today only the local window does, and a
-paired device does not. Every attempt that reaches
+or routine reaches this route; an agent's review goes through its own
+pull-request tool under the rule in "Merging on the person's say". A device
+the host's own person paired acts here as a local window does and is
+journaled as that device; a hub-introduced device and an agent grant are
+refused before anything decodes. Every attempt that reaches
 the server appends `code.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
 repository, the number, the action, the label names, the length of a comment
