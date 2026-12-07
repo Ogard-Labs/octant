@@ -553,6 +553,20 @@ grants no tool authority: the
 launch tool list, permission hooks, OS confinement, and Keychain policy remain
 as specified in [Security and authority](../architecture.md#security-and-authority).
 
+Claude Code retries a model request it lost on its own, and says so before
+each wait with an `api_retry` system message (SDK 0.3.211) carrying the retry
+number, its limit and the wait in milliseconds. The adapter reads those three
+fields and nothing of the error text, and reports a `retrying` event, so Chat,
+Work and Code show the same retry line as an endpoint retry
+([Native harness: Endpoint failures](native-harness.md#native-harness)): the
+runtime's first retry of ten is attempt 2 of 11. Attempts and the limit are
+clamped to 16 and the wait to an hour, never dropped; a 429 status or a
+`rate_limit` error reads as rate-limited, anything else as unavailable. The
+line clears at the next text, reasoning or tool call, and a turn that fails
+shows its own failure. A retry message whose counters are not whole numbers of
+at least 1, or whose wait is not a non-negative number, is dropped and the
+turn goes on ([Reading what a runtime sends](#reading-what-a-runtime-sends)).
+
 A model writing one very large tool call streams its input for minutes with
 nothing a person can see (observed with a Canvas document on Opus). The stream
 still moves: `input_json_delta` chunks arrive, and the API interleaves `ping`

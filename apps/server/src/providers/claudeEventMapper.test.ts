@@ -2835,6 +2835,69 @@ describe("mapClaudeMessage", () => {
     expect(ctx.terminal).toBe(true);
   });
 
+  it("reports the first of ten retries as attempt 2 of 11", () => {
+    const ctx = context();
+    expect(
+      mapped(ctx, {
+        kind: "retry",
+        sessionId: claudeSessionId,
+        retryNumber: 1,
+        maxRetries: 10,
+        delayMs: 581.4,
+        rateLimited: false,
+      }),
+    ).toMatchObject([
+      {
+        kind: "event",
+        event: {
+          kind: "retrying",
+          attempt: 2,
+          maxAttempts: 11,
+          delayMs: 581,
+          reason: "unavailable",
+        },
+      },
+    ]);
+    expect(ctx.terminal).toBe(false);
+  });
+
+  it("clamps a retry past the sixteenth to 16 of 16", () => {
+    expect(
+      mapped(context(), {
+        kind: "retry",
+        sessionId: claudeSessionId,
+        retryNumber: 40,
+        maxRetries: 20,
+        delayMs: 7_200_000,
+        rateLimited: true,
+      }),
+    ).toMatchObject([
+      {
+        kind: "event",
+        event: {
+          kind: "retrying",
+          attempt: 16,
+          maxAttempts: 16,
+          delayMs: 3_600_000,
+          reason: "rate-limited",
+        },
+      },
+    ]);
+  });
+
+  it("reports a retry numbered past its own limit as the last attempt", () => {
+    expect(
+      mapped(context(), {
+        kind: "retry",
+        sessionId: claudeSessionId,
+        retryNumber: 5,
+        maxRetries: 3,
+        delayMs: 0,
+        rateLimited: false,
+      }),
+    ).toMatchObject([{ kind: "event", event: { kind: "retrying", attempt: 4, maxAttempts: 4 } }]);
+  });
+
   it("carries the rejected window's reset time on the limited failure", () => {
     const ctx = context();
     const results = mapped(ctx, {

@@ -1921,6 +1921,7 @@ Status: Built. Detail: [Architecture: Native harness](native-harness.md#native-h
 Direct-endpoint requests follow one retry policy, and models are chosen by routing slot.
 
 - A request retries only while nothing has streamed; a failure after output streamed never moves the turn.
+- The retry line also shows a provider runtime's own retries, read from its protocol fields, never its text: built for Claude Code's `api_retry`, clamped, with no retry of Octant's own added.
 - A role may hold any enabled provider's model; one the harness cannot run is skipped (maintainer decision, 2026-11-15).
 - Suggestions never change a role without a person's acceptance, and only a person changes a role or its per-Project override, journaled (maintainer decisions, 2026-11-15 and 2026-11-19).
 - The advisor may cancel, redirect or pause, never run tools, edit files or grant approvals.
