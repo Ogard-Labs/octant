@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OpenInMenu } from "./OpenInMenu";
+import type { OpenInApplicationId } from "@octant/contracts/shell";
+import type { OctantHostBridge } from "../shell/hostBridge";
+import { OpenInMenu, useOpenIn } from "./OpenInMenu";
 
 const threadId = "20000000-0000-4000-8000-000000000001";
 
@@ -9,7 +11,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function bridge(open = vi.fn(async () => undefined)) {
+function bridge(open: OctantHostBridge["openCodeCheckoutInApplication"] = vi.fn(async () => {})) {
   return {
     listOpenInApplications: async () => [
       { id: "vscode", label: "VS Code", available: true },
@@ -20,22 +22,35 @@ function bridge(open = vi.fn(async () => undefined)) {
   } as never;
 }
 
-describe("OpenInMenu", () => {
+/** The thread's Environment: always mounted, with the button drawn only while the card is open. */
+function Environment(props: {
+  readonly applications: ReadonlyArray<OpenInApplicationId>;
+  readonly hostBridge?: OctantHostBridge;
+  readonly shown?: boolean;
+}) {
+  const openIn = useOpenIn({
+    applications: props.applications,
+    ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
+    threadId,
+  });
+  return (
+    <>
+      {openIn.notice}
+      {props.shown === false ? null : <OpenInMenu choices={openIn.choices} />}
+    </>
+  );
+}
+
+describe("Open in", () => {
   it("opens the checkout in the first detected application from the button, and lists only detected ones", async () => {
     const user = userEvent.setup();
     const open = vi.fn(async () => undefined);
-    render(
-      <OpenInMenu
-        applications={["zed", "finder", "vscode"]}
-        hostBridge={bridge(open)}
-        threadId={threadId}
-      />,
-    );
+    render(<Environment applications={["zed", "finder", "vscode"]} hostBridge={bridge(open)} />);
 
     await user.click(await screen.findByRole("button", { name: "Open in Finder" }));
     expect(open).toHaveBeenCalledWith({ threadId, applicationId: "finder" });
 
-    await user.click(screen.getByRole("button", { name: "Open in another application" }));
+    await user.click(screen.getByRole("button", { name: "Choose the application to open in" }));
     expect(await screen.findByRole("menuitem", { name: "VS Code" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Zed" })).not.toBeInTheDocument();
   });
@@ -44,31 +59,44 @@ describe("OpenInMenu", () => {
     const user = userEvent.setup();
     const open = vi.fn(async () => undefined);
     const { unmount } = render(
-      <OpenInMenu
-        applications={["finder", "vscode"]}
-        hostBridge={bridge(open)}
-        threadId={threadId}
-      />,
+      <Environment applications={["finder", "vscode"]} hostBridge={bridge(open)} />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Open in another application" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Choose the application to open in" }),
+    );
     await user.click(await screen.findByRole("menuitem", { name: "VS Code" }));
     expect(open).toHaveBeenCalledWith({ threadId, applicationId: "vscode" });
     expect(screen.getByRole("button", { name: "Open in VS Code" })).toBeVisible();
 
     unmount();
-    render(
-      <OpenInMenu
-        applications={["finder", "vscode"]}
-        hostBridge={bridge(open)}
-        threadId={threadId}
-      />,
-    );
+    render(<Environment applications={["finder", "vscode"]} hostBridge={bridge(open)} />);
     expect(await screen.findByRole("button", { name: "Open in VS Code" })).toBeVisible();
   });
 
+  it("says an open failed even when Environment closed before the failure arrived", async () => {
+    const user = userEvent.setup();
+    let fail: (reason: Error) => void = () => undefined;
+    const open = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    const host = bridge(open);
+    const { rerender } = render(<Environment applications={["finder"]} hostBridge={host} />);
+
+    await user.click(await screen.findByRole("button", { name: "Open in Finder" }));
+    rerender(<Environment applications={["finder"]} hostBridge={host} shown={false} />);
+    expect(screen.queryByRole("button", { name: "Open in Finder" })).toBeNull();
+    fail(new Error("checkout unavailable"));
+
+    expect(await screen.findByText("Could not open application")).toBeVisible();
+    expect(screen.getByText("Octant could not open Finder.")).toBeVisible();
+  });
+
   it("draws nothing outside the desktop app", () => {
-    const { container } = render(<OpenInMenu applications={["finder"]} threadId={threadId} />);
+    const { container } = render(<Environment applications={["finder"]} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

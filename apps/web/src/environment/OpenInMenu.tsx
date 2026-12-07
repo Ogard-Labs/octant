@@ -7,7 +7,7 @@ import {
   SquareTerminal,
   type IconComponent,
 } from "../ui/icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -15,11 +15,19 @@ import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantToast } from "../ui/base/OctantToast";
 import { cn } from "../ui/shadcn/utils";
 
-export interface OpenInMenuProps {
+export interface OpenInOptions {
   readonly active?: boolean;
   readonly applications: ReadonlyArray<OpenInApplicationId>;
   readonly hostBridge?: OctantHostBridge;
   readonly threadId: string;
+}
+
+/** What the Open in button draws: the detected applications and the one its label opens. */
+export interface OpenInChoices {
+  readonly visible: ReadonlyArray<OpenInApplicationDescriptor>;
+  readonly primary: OpenInApplicationDescriptor;
+  readonly launch: (entry: OpenInApplicationDescriptor) => void;
+  readonly choose: (entry: OpenInApplicationDescriptor) => void;
 }
 
 const APPLICATION_ICONS: Readonly<Record<OpenInApplicationId, IconComponent>> = {
@@ -33,6 +41,14 @@ const APPLICATION_ICONS: Readonly<Record<OpenInApplicationId, IconComponent>> = 
 };
 
 const PREFERRED_STORAGE_KEY = "octant.openIn.preferred.v1";
+
+/**
+ * The last catalogue each host answered. Environment draws Open in only while
+ * it is open, and a thread switch mounts a new Environment: starting from the
+ * last answer keeps the button in place on the first frame instead of pushing
+ * the Project row down when the host replies.
+ */
+const knownCatalogues = new WeakMap<object, ReadonlyArray<OpenInApplicationDescriptor>>();
 
 /** The application last chosen from the menu, which the button then offers first. */
 function readPreferredApplication(): string | undefined {
@@ -52,28 +68,34 @@ function rememberPreferredApplication(id: OpenInApplicationId): void {
 }
 
 /**
- * Native-only Open in for the active Code checkout, drawn in Environment's
- * Where group: one button that opens the checkout in the application last
- * chosen (else the first in Settings' order), and a chevron listing every
- * detected one. Choosing from the list opens it and makes it the button's.
+ * Open in's state, held by a component that stays mounted while the thread is
+ * in view. The button lives in Environment and goes when Environment closes,
+ * so an open that fails after that still needs somewhere to say so: `notice`
+ * is that toast, drawn by the caller whether or not the button is shown.
  */
-export function OpenInMenu(props: OpenInMenuProps) {
-  const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>([]);
+export function useOpenIn(options: OpenInOptions): {
+  readonly choices: OpenInChoices | undefined;
+  readonly notice: ReactNode;
+} {
+  const listApplications = options.hostBridge?.listOpenInApplications;
+  const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>(() =>
+    listApplications === undefined ? [] : (knownCatalogues.get(listApplications) ?? []),
+  );
   const [error, setError] = useState<string>();
   const [preferred, setPreferred] = useState(readPreferredApplication);
-  const active = props.active !== false;
-  const listApplications = props.hostBridge?.listOpenInApplications;
+  const active = options.active !== false;
 
   useEffect(() => {
     if (!active || listApplications === undefined) return;
     let cancelled = false;
+    // A host that cannot list its applications shows no Open in; Settings'
+    // Open in applications page is where that failure is explained.
     void listApplications().then(
       (next) => {
+        knownCatalogues.set(listApplications, next);
         if (!cancelled) setCatalogue(next);
       },
-      () => {
-        if (!cancelled) setError("Open in applications are unavailable.");
-      },
+      () => undefined,
     );
     return () => {
       cancelled = true;
@@ -82,23 +104,64 @@ export function OpenInMenu(props: OpenInMenuProps) {
 
   const visible = useMemo(() => {
     const byId = new Map(catalogue.map((entry) => [entry.id, entry]));
-    return props.applications.flatMap((id) => {
+    return options.applications.flatMap((id) => {
       const entry = byId.get(id);
       return entry?.available === true ? [entry] : [];
     });
-  }, [catalogue, props.applications]);
+  }, [catalogue, options.applications]);
 
-  const open = props.hostBridge?.openCodeCheckoutInApplication;
-  if (!active || open === undefined) return null;
+  const open = options.hostBridge?.openCodeCheckoutInApplication;
   const primary = visible.find((entry) => entry.id === preferred) ?? visible[0];
-  if (primary === undefined) return null;
-  const PrimaryIcon = APPLICATION_ICONS[primary.id];
+  const threadId = options.threadId;
   const launch = (entry: OpenInApplicationDescriptor) => {
+    if (open === undefined) return;
     setError(undefined);
-    void open({ threadId: props.threadId, applicationId: entry.id }).catch(() => {
+    void open({ threadId, applicationId: entry.id }).catch(() => {
       setError(`Octant could not open ${entry.label}.`);
     });
   };
+  const choices =
+    !active || open === undefined || primary === undefined
+      ? undefined
+      : {
+          visible,
+          primary,
+          launch,
+          choose: (entry: OpenInApplicationDescriptor) => {
+            rememberPreferredApplication(entry.id);
+            setPreferred(entry.id);
+            launch(entry);
+          },
+        };
+  const notice =
+    error === undefined || typeof document === "undefined"
+      ? null
+      : createPortal(
+          <div className="toast-stack">
+            <OctantToast
+              detail={error}
+              leavesAfterMs={6_000}
+              onDismiss={() => setError(undefined)}
+              title="Could not open application"
+              tone="warning"
+            />
+          </div>,
+          document.body,
+        );
+  return { choices, notice };
+}
+
+/**
+ * Native-only Open in for the active Code checkout, drawn in Environment's
+ * Where group: one button that opens the checkout in the application last
+ * chosen (else the first in Settings' order), and a chevron listing every
+ * detected one. Choosing from the list opens it and makes it the button's.
+ */
+export function OpenInMenu(props: { readonly choices: OpenInChoices | undefined }) {
+  const choices = props.choices;
+  if (choices === undefined) return null;
+  const { primary, visible } = choices;
+  const PrimaryIcon = APPLICATION_ICONS[primary.id];
   return (
     <div
       aria-label="Open checkout in an application"
@@ -107,7 +170,7 @@ export function OpenInMenu(props: OpenInMenuProps) {
     >
       <OctantButton
         className="environment-open-in__primary"
-        onClick={() => launch(primary)}
+        onClick={() => choices.launch(primary)}
         type="button"
         variant="outline"
       >
@@ -125,10 +188,7 @@ export function OpenInMenu(props: OpenInMenuProps) {
         })}
         onValueChange={(value) => {
           const selected = visible.find((entry) => entry.id === value);
-          if (selected === undefined) return;
-          rememberPreferredApplication(selected.id);
-          setPreferred(selected.id);
-          launch(selected);
+          if (selected !== undefined) choices.choose(selected);
         }}
         selectionMode="action"
         trigger={<ChevronDown aria-hidden="true" size={14} />}
@@ -136,23 +196,9 @@ export function OpenInMenu(props: OpenInMenuProps) {
           octantButtonClassName({ variant: "outline", size: "icon" }),
           "environment-open-in__more",
         )}
-        triggerLabel="Open in another application"
+        triggerLabel="Choose the application to open in"
         value={primary.id}
       />
-      {error === undefined || typeof document === "undefined"
-        ? null
-        : createPortal(
-            <div className="toast-stack">
-              <OctantToast
-                detail={error}
-                leavesAfterMs={6_000}
-                onDismiss={() => setError(undefined)}
-                title="Could not open application"
-                tone="warning"
-              />
-            </div>,
-            document.body,
-          )}
     </div>
   );
 }
