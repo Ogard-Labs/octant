@@ -455,7 +455,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                       {...(option.id === "auto" && autoSupported ? { badge: "Recommended" } : {})}
                       description={note}
                       disabled={props.disabled === true || unsupported}
-                      icon={<OptionIcon aria-hidden="true" size={15} />}
+                      icon={<OptionIcon aria-hidden="true" size={16} />}
                       key={option.id}
                       label={option.label}
                       tone={option.id === "full-access" ? "warning" : "default"}

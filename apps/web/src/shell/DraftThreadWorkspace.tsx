@@ -767,7 +767,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     <Suspense fallback={null}>
       <NewThreadProjectList
         currentProjectId={selectedProjectId}
-        offersNoProject
+        offersNoProject={props.mode !== "code" || props.codeDefaultFolderThreads === true}
         {...(props.onCreateProject === undefined
           ? {}
           : {

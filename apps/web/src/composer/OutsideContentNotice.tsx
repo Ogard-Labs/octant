@@ -198,7 +198,7 @@ export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolea
         type="button"
         variant="bare"
       >
-        <Globe aria-hidden="true" className="outside-content-mark__icon" size={13} />
+        <Globe aria-hidden="true" className="outside-content-mark__icon" size={14} />
         <span className="outside-content-mark__label">Outside</span>
       </OctantButton>
     </OctantTooltip>

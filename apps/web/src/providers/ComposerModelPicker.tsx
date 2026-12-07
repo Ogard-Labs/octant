@@ -1450,7 +1450,7 @@ function TierSwitchRow(props: {
     <div aria-label={props.ariaLabel} className="composer-model-picker__tier-row" role="group">
       <div className="composer-model-picker__tier-copy">
         <span className="composer-model-picker__tier-title">
-          <Lightning aria-hidden="true" className="composer-model-picker__tier-icon" size={13} />
+          <Lightning aria-hidden="true" className="composer-model-picker__tier-icon" size={14} />
           <span>{title}</span>
         </span>
         <span className="composer-model-picker__tier-meta">Faster tokens when available</span>

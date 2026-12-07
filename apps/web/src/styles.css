@@ -1426,36 +1426,39 @@ strong {
   pointer-events: none;
 }
 
-/* When Environment is pinned, dock it as a slim inspector column along the
-   trailing inside edge of the thread pane so it shares the canvas calmly
-   without floating over prose or bouncing the sidebar (maintainer decision,
-   2026-12-07). */
-.workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
+/* When Environment is pinned on wide windows, dock it as a slim inspector
+   column along the trailing inside edge of the thread pane so it shares the
+   canvas calmly without floating over prose or bouncing the sidebar
+   (maintainer decision, 2026-12-07). Narrow windows keep floating so the
+   308px column never crushes the thread. */
+@media (min-width: 681px) {
+  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 
-.workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
-  > .workspace-pane__header {
-  grid-column: 1 / -1;
-}
+  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
+    > .workspace-pane__header {
+    grid-column: 1 / -1;
+  }
 
-.workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
-  > .workspace-pane__panel {
-  grid-column: 1;
-  grid-row: -2 / -1;
-}
+  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
+    > .workspace-pane__panel {
+    grid-column: 1;
+    grid-row: -2 / -1;
+  }
 
-.workspace-pane > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"]) {
-  position: static;
-  top: auto;
-  right: auto;
-  height: 100%;
-  min-height: 0;
-  max-height: none;
-  grid-column: 2;
-  grid-row: -2 / -1;
-  border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
-  pointer-events: auto;
+  .workspace-pane > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"]) {
+    position: static;
+    top: auto;
+    right: auto;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    grid-column: 2;
+    grid-row: -2 / -1;
+    border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
+    pointer-events: auto;
+  }
 }
 
 /* A pane with no title to show has a header of the thread's own controls

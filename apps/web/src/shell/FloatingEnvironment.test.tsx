@@ -15,6 +15,7 @@ function pageAround(page: { left: number; top: number; right: number; bottom: nu
 
 afterEach(() => {
   act(() => setEnvironmentCardHost(null));
+  globalThis.localStorage?.removeItem("octant:environment-pinned");
 });
 
 describe("the floating Environment card", () => {
@@ -115,5 +116,43 @@ describe("the floating Environment card", () => {
     expect(pageAround(page)).toEqual({ ...page, right: 372 });
     unmount();
     expect(pageAround(page)).toBe(page);
+  });
+
+  it("pins inside a thread pane host, stops displacing a native page, and remembers the choice", async () => {
+    const user = userEvent.setup();
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    document.body.append(host);
+    act(() => setEnvironmentCardHost(host));
+    try {
+      const first = render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(380, 48, 308, 252));
+      const page = { left: 100, top: 40, right: 700, bottom: 600 };
+      expect(card).not.toHaveAttribute("data-pinned");
+      expect(pageAround(page)).toEqual({ ...page, right: 372 });
+
+      await user.click(within(host).getByRole("button", { name: "Pin Environment to thread" }));
+      expect(card).toHaveAttribute("data-pinned", "true");
+      expect(pageAround(page)).toBe(page);
+      first.unmount();
+
+      const second = render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const restored = within(host).getByRole("region", { name: "Environment" });
+      expect(restored).toHaveAttribute("data-pinned", "true");
+      await user.click(within(host).getByRole("button", { name: "Unpin Environment" }));
+      expect(restored).not.toHaveAttribute("data-pinned");
+      second.unmount();
+    } finally {
+      host.remove();
+    }
   });
 });

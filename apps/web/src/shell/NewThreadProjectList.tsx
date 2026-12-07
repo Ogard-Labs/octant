@@ -228,9 +228,9 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                 {row.kind === "project" ? (
                   <ProjectMark name={row.project.name} projectId={String(row.project.id)} />
                 ) : row.kind === "no-project" ? (
-                  <CircleDashed size={15} />
+                  <CircleDashed size={16} />
                 ) : (
-                  <Plus size={15} />
+                  <Plus size={16} />
                 )}
               </span>
               <span className="new-thread-projects__copy">

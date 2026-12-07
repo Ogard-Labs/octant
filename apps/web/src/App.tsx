@@ -11442,7 +11442,10 @@ function LaunchedShell(
                   controller.workspace?.contextByMode[newThreadProjectList].projectId ??
                   undefined
                 }
-                offersNoProject
+                offersNoProject={
+                  newThreadProjectList !== "code" ||
+                  codeController.bootstrap?.settings.requireGitRepository !== true
+                }
                 onAddProject={() => {
                   const mode = newThreadProjectList;
                   setNewThreadProjectList(undefined);

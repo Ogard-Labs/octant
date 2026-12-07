@@ -91,16 +91,18 @@
     var(--oct-shadow-float);
 }
 
-/* Pinned inside the thread pane's trailing edge: flat on the canvas with no
-   floating shadow, radius, or glass tint. */
-.workspace-pane__environment > .floating-environment[data-pinned="true"] {
-  height: 100%;
-  min-height: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* Pinned inside the thread pane's trailing edge on wide windows: flat on the
+   canvas with no floating shadow, radius, or glass tint. */
+@media (min-width: 681px) {
+  .workspace-pane__environment > .floating-environment[data-pinned="true"] {
+    height: 100%;
+    min-height: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .floating-environment__head {
