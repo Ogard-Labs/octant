@@ -2277,8 +2277,8 @@ ask once each, in order.
 
 ### Composer row
 
-Every composer (a start screen or a thread, in Chat, Work and Code) is one box
-and two quiet rows, at the reading measure; in a split every composer takes the
+Every composer (a start screen or a thread, in Chat, Work and Code) is one
+unified two-row box at the reading measure; in a split every composer takes the
 narrowest pane's width.
 
 - **The box** rests flat on the sheet: the frosted float fill with its blur in
@@ -2288,54 +2288,40 @@ narrowest pane's width.
   floats over the foot of the conversation above it with the floating shadow,
   and two lifted surfaces one on the other read as one, so the box does not
   lift (maintainer decision, 2026-12-04). It is a calm rounded rectangle at `--oct-radius-lg`
-  (16px) at every height, never a pill: 44px tall at one row
-  (`data-shape="pill"` names that layout, not the corner); once the prompt grows
-  past one line, or chips stand above it, the prompt takes the full
-  width on top with the controls in one row along the bottom: attach at the
-  leading edge, the microphone and send at the trailing edge. A grown box
-  returns to one row only when the prompt is empty, so the wider layout cannot
-  flip it back and forth. Over an application ground in
+  (16px) at every height, with a full-width prompt row on top and a balanced
+  control bar along the bottom so typing a second line never flips the box's
+  layout (`data-shape="box"`). Over an application ground in
   a browser it is the glass surface (floor, thick tint, blur); in the desktop app
   it is the float colour at 96%.
-- **Inside**: attach, the frameless prompt, then the microphone and send at the
-  trailing edge. The prompt and its placeholder are at the transcript size on a
-  line of 1.4 times it, to the nearest 2px (20px at Medium), so the one-row box
-  is 44px at Medium, 42px at Small and 46px at Large. Attach, the microphone and send are 28px buttons (`--oct-composer-cell`) with concentric 8px corners (`--oct-radius-sm`), 8px
-  (`--oct-composer-inset`) inside the 16px box (maintainer decision, 2026-12-06). Their glyphs are 16px at the shared 2 stroke. Attach is a quiet fill (ink 6%) with a hover
-  step (11%). The microphone is a ghost with a hover fill (8%). Send is the
-  ink as its fill (`--octant-text-strong`) with the page colour as its arrow, at
-  a quiet ink-8% fill with a secondary-ink arrow while there is nothing to send, and it grows to 106% on hover (not
-  under reduced motion); Stop takes the same 8px corner shape.
-- **The row under the box**: 28px, 4px below, no fill or edge, on the box's
-  columns, the context ring last under send. On a start screen it is the one
-  row of controls (maintainer request, 2026-11-29): where the thread runs
-  leads it (the thread kind where offered, the Project, its branch or Where,
-  the Environment when there is a choice, then "Create from…"), and the model,
-  the mode and the ring end it, as under a thread. "Create from…" follows the
-  branch because it too says what the thread starts from; at the far end, as
-  the row above the box once drew it, it stood against the model and read as a
-  setting of the next message. The chips are the row's quiet controls (28px,
-  12px regular, meta ink, a fill only under the pointer or while open); the
-  Project and branch names shorten first, and in a box narrower than 520px the
-  model and mode take a second line, still ending under send. Before this the
-  Project, branch and "Create from…" stood in a row above the box and the model
-  and mode loose under it: two rows around one prompt. Under a thread's box it
-  holds only how the next message runs: the model, the mode and the ring, plus
-  the outside-content mark, a 16px globe in the warning ink with no words
-  immediately before the mode control, only while the thread is below Full
-  access (at Full access nothing shows; it opens the same review as the
-  Environment panel's "Outside content · read N times" row). The thread's
-  Project, branch, folder and pull requests live in the Environment panel (plan
-  usage does not: it shows in the rail's rings, on a start screen and in
-  Settings), and its info and plan proposal are items of the + menu: a full row
-  truncated every label in a thread's column. Labels 12px meta at the regular
-  weight (the Project's name, the model, the mode; Full access alone keeps its
-  word at medium in the warning ink), icons 16px, nothing filled at rest.
-- **The line above the box** (start screens): the [plan usage
-  line](docs/design/start-screen.md#plan-usage-line) alone, at the box's right
-  edge, in words, each window named ("Week: 85% left, resets in 4d 21h"). It is a fact about the
-  provider, not a control, so it stays out of the row of controls; its 20px
-  stays reserved so a provider without a window moves nothing.
+- **Top row**: the frameless prompt (and any attachment or extension chips above
+  it). The prompt and its placeholder are at the transcript size on a line of
+  1.4 times it, to the nearest 2px (20px at Medium). When a follow-up suggestion
+  is shown, a quiet monospace `Tab` cap sits at the prompt's trailing edge,
+  completely clear of the bottom control bar.
+- **Bottom bar** (`.composer-row`, inside the box): 28px controls
+  (`--oct-composer-cell`) with concentric 8px corners (`--oct-radius-sm`), inset
+  8px (`--oct-composer-inset`) inside the 16px box (maintainer decision,
+  2026-12-06). Attach is a quiet fill (ink 6%) with a hover step (11%). The
+  microphone is a ghost with a hover fill (8%). Send is the strong ink fill
+  (`--octant-text-strong`) with the page colour as its arrow, resting at a quiet
+  ink-8% fill with secondary ink while nothing is ready to send, and growing to
+  106% on hover (not under reduced motion); Stop takes the same 8px corner shape.
+  - On a **start screen**, attach and where the thread runs lead the left side
+    (the Project chooser with a soft resting fill, branch/Where, Environment
+    when selectable, and "Create from…"); the model, approval mode, voice, Save
+    draft, and Send anchor the right side.
+  - Under an **active thread**, attach, the model pill (provider glyph, name,
+    non-default reasoning level, and chevron on a soft resting fill), and the
+    labeled approval pill (icon, mode name, and chevron) anchor the left side;
+    the quiet warning-bordered **Outside** pill (only while the thread holds
+    outside content below Full access), the compact context gauge with rounded
+    percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
+    context (server threads) and `ThreadInfo` remain in `.composer-under` only
+    when present.
+- **Plan usage pills** (start screens): the [plan usage
+  strip](docs/design/start-screen.md#plan-usage-line) sits centered beneath the
+  composer (and beneath suggestion chips when shown) as quiet hairline pills
+  with a micro remaining bar, keeping the top lip of the composer clean.
 - **Notices** are never in the box: each is the callout's card directly
   above it, 8px from it and as wide as it, most severe first. Passing progress is
   one meta line above the notices that takes no layout room. A card that asks

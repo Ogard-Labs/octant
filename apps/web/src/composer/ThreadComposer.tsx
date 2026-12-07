@@ -10,7 +10,7 @@ import {
 import { ComposerNoticeCard, noticeCardId } from "./ComposerNoticeCard";
 import { useFrozenBar } from "./frozenBarScope";
 import { ComposerSubagents } from "./ComposerSubagents";
-import { useReportOutsideContentBusy } from "./OutsideContentNotice";
+import { ComposerOutsideContentMark, useReportOutsideContentBusy } from "./OutsideContentNotice";
 import {
   Fragment,
   useCallback,
@@ -43,8 +43,6 @@ const ComposerContextMeter = lazy(() =>
     default: module.ComposerContextMeter,
   })),
 );
-/** One row with its 12px above and under is a 44px box; this leaves room for rounding. */
-const COMPOSER_ONE_ROW_MAX_HEIGHT = 52;
 
 /**
  * The trailing send control. Sending is refused while `disabled` is true or a
@@ -267,9 +265,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const followUp = props.presentation === "follow-up";
   useReportOutsideContentBusy(props.threadBusy === true);
   const frameClassName = `${baseClassName} composer--carded${followUp ? " composer--follow-up" : ""}`;
-  // How much of the plan is left is one quiet line above a start screen's
-  // box, at its right edge. It is a fact about the provider, not a control,
-  // so it stays out of the row of controls under the box.
+  // Remaining plan usage renders as a calm centered pill strip below the
+  // composer on start screens that pass `planUsage` directly.
   const startRow =
     props.startContext === undefined || props.planUsage === undefined ? null : (
       <div className="composer-start">
@@ -330,55 +327,6 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       prompt.dataset["composerDescribed"] = nextManaged;
     }
   }, [regionId, alertIdsKey]);
-  // The box holds one row until it grows (a longer message, chips above the
-  // prompt). Then the prompt takes the full width on top and the
-  // controls stand in a row along the bottom; the corner stays the same. The
-  // prompt's own height decides, not the box's: the grown layout is wider for
-  // the text and taller for the row, so reading the box would flip the shape
-  // back and forth. A grown box returns to one row only once the prompt is
-  // empty. The stylesheet reads data-shape ("pill" is the one-row layout).
-  const applyComposerShape = () => {
-    const surface = surfaceRef.current;
-    if (surface === null) return;
-    const prompt = surface.querySelector<HTMLElement>(".composer-input");
-    const field = surface.querySelector<HTMLElement>(".composer-field");
-    const empty = prompt !== null && "value" in prompt && prompt.value === "";
-    const wasBox = surface.dataset["shape"] === "box";
-    // Already expanded into box shape with non-empty text: cannot shrink back to
-    // pill, so avoid reading `prompt.offsetHeight` (forced synchronous layout) on every keystroke.
-    if (wasBox && !empty) return;
-    let prev = field?.previousElementSibling ?? null;
-    while (prev !== null && prev.classList.contains("composer-thread-drop-cue")) {
-      prev = prev.previousElementSibling;
-    }
-    const crowded = prev !== null;
-    const nextShape =
-      crowded || (prompt !== null && prompt.offsetHeight > COMPOSER_ONE_ROW_MAX_HEIGHT)
-        ? "box"
-        : "pill";
-    if (surface.dataset["shape"] !== nextShape) {
-      surface.dataset["shape"] = nextShape;
-    }
-  };
-  const hasChips = props.chips !== undefined && props.chips !== null && props.chips !== false;
-  useLayoutEffect(applyComposerShape, [hasChips, props.held]);
-  useLayoutEffect(() => {
-    const surface = surfaceRef.current;
-    if (surface === null) return;
-    applyComposerShape();
-    surface.addEventListener("input", applyComposerShape);
-    if (typeof ResizeObserver === "undefined") {
-      return () => surface.removeEventListener("input", applyComposerShape);
-    }
-    const observer = new ResizeObserver(applyComposerShape);
-    observer.observe(surface);
-    const prompt = surface.querySelector<HTMLElement>(".composer-input");
-    if (prompt !== null) observer.observe(prompt);
-    return () => {
-      surface.removeEventListener("input", applyComposerShape);
-      observer.disconnect();
-    };
-  }, [props.held]);
   // A typeahead floats over the page rather than growing the box. It opens
   // above the box, over the transcript, unless the box stands in the upper half
   // of the window (a start screen with its cards below), where it opens below.
@@ -405,30 +353,44 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       {notice}
     </ComposerNoticeCard>
   );
-  // The box holds what acts on the message being written and nothing else:
-  // attach, the prompt, the microphone and send. With the model, the access
-  // level and the context ring in a toolbar inside it, it was a third taller
-  // than its prompt and read as a form; those describe the thread, so they
-  // stand on the page under the box with the thread's other facts. What the
-  // thread still holds (its waiting line, a saved session, the messages the
-  // host accepted) stands on the page above the box for the same reason:
-  // inside it, three queued messages and their controls made the box a panel
-  // five rows tall with the prompt as its last line (maintainer request,
-  // 2026-11-30).
+  const { held } = props;
+  const isStart = props.startContext !== undefined;
+  const trailingClassName =
+    props.row.actions.kind === "send-or-stop"
+      ? `composer-actions ${props.row.actions.cellClassName}`
+      : "composer-actions";
+  const sendCell = (
+    <ComposerSendCell
+      actions={props.row.actions}
+      compactingNoteId={compacting ? compactingNoteId : undefined}
+      dictate={props.row.dictate}
+      saveDraft={
+        props.stash?.newThreadDraft === undefined ? undefined : (
+          // New thread's Save draft, by Send: it keeps this draft in the
+          // sidebar's Drafts and leaves the composer as the next one.
+          <OctantButton
+            className="composer-field__save-draft"
+            disabled={
+              !hasComposerStashContent(props.stash.draft) || props.stash.unavailable !== undefined
+            }
+            onClick={() => props.stash?.newThreadDraft?.save.current?.()}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Save draft
+          </OctantButton>
+        )
+      }
+    />
+  );
+  // Unified two-row composer box: the prompt owns the full-width top row, and
+  // a balanced bottom toolbar anchors attach + context/model/approvals on the
+  // left and status/send controls on the right.
   const message = (
     <>
       {props.chips}
       <div className="composer-field">
-        {props.stash === undefined ? null : (
-          <ComposerStashControls binding={props.stash} surface={surfaceRef} />
-        )}
-        {props.row.attach !== undefined ? (
-          <div className="composer-field__attach">{props.row.attach}</div>
-        ) : props.startContext === undefined || props.stash !== undefined ? null : (
-          // A start surface that cannot attach (Chat) keeps the button's cell,
-          // so choosing a folder does not shift the prompt sideways.
-          <div aria-hidden="true" className="composer-field__attach composer-field__attach--held" />
-        )}
         <div className="composer-field__prompt">
           {props.label === undefined ? (
             props.input
@@ -442,101 +404,76 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             </label>
           )}
         </div>
-        <ComposerSendCell
-          actions={props.row.actions}
-          compactingNoteId={compacting ? compactingNoteId : undefined}
-          dictate={props.row.dictate}
-          saveDraft={
-            props.stash?.newThreadDraft === undefined ? undefined : (
-              // New thread's Save draft, by Send: it keeps this draft in the
-              // sidebar's Drafts and leaves the composer as the next one.
-              <OctantButton
-                className="composer-field__save-draft"
-                disabled={
-                  !hasComposerStashContent(props.stash.draft) ||
-                  props.stash.unavailable !== undefined
-                }
-                onClick={() => props.stash?.newThreadDraft?.save.current?.()}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Save draft
-              </OctantButton>
-            )
-          }
-        />
+      </div>
+      <div
+        {...(props.row.ariaLabel === undefined ? {} : { "aria-label": props.row.ariaLabel })}
+        className={
+          props.row.className === undefined ? "composer-row" : `composer-row ${props.row.className}`
+        }
+        {...(isStart ? { "data-start": "true" } : {})}
+        {...(props.row.toolbar === true ? { role: "toolbar" } : {})}
+      >
+        <div className="composer-row__leading">
+          {props.stash === undefined ? null : (
+            <ComposerStashControls binding={props.stash} surface={surfaceRef} />
+          )}
+          {props.row.attach !== undefined ? (
+            <div className="composer-field__attach">{props.row.attach}</div>
+          ) : props.startContext === undefined || props.stash !== undefined ? null : (
+            // A start surface that cannot attach (Chat) keeps the button's cell,
+            // so choosing a folder does not shift the controls sideways.
+            <div
+              aria-hidden="true"
+              className="composer-field__attach composer-field__attach--held"
+            />
+          )}
+          {isStart ? (
+            <>
+              {props.startContext}
+              {props.row.leading}
+            </>
+          ) : (
+            <>
+              {props.row.leading}
+              {props.row.trailing}
+              {props.row.approval}
+            </>
+          )}
+        </div>
+        <div className={trailingClassName}>
+          {isStart ? (
+            <>
+              {props.row.trailing}
+              {props.row.approval}
+            </>
+          ) : (
+            <>
+              <ComposerOutsideContentMark />
+              <Suspense fallback={null}>
+                <ComposerContextMeter />
+              </Suspense>
+            </>
+          )}
+          {sendCell}
+        </div>
       </div>
       {props.typeahead}
     </>
   );
   // Every child keeps its place whether or not the thread is held: only what
   // is drawn in each place changes, so the info panel is never remounted.
-  const { held } = props;
-  const trailingClassName =
-    props.row.actions.kind === "send-or-stop"
-      ? `composer-actions ${props.row.actions.cellClassName}`
-      : "composer-actions";
-  // One row under the box, on the box's own columns: at the trailing end the
-  // model's name, the approval control (with the outside-content mark's icon
-  // before it, while that applies) and the context ring, the last two in cells
-  // as wide as send so the ring stands under it. Where the thread runs (Project,
-  // branch, folder, pull requests) and its plan usage are in the Environment
-  // panel, and its info and plan proposal are items of the + menu. Only the
-  // surface's controls are inside `.composer-row`: the row restyles every
-  // control in it to one quiet treatment, which the info panel's fields and
-  // a server thread's Git actions must not take.
-  //
-  // On a start screen the same row also says where the new thread runs: the
-  // Project, its branch and "Create from…" lead it, the model and the mode end
-  // it. Above the box those chips and the model below it were two loose rows
-  // around one prompt (maintainer request, 2026-11-29).
   const under = (
-    <div
-      className="composer-under"
-      {...(props.startContext === undefined || held ? {} : { "data-start": "true" })}
-    >
-      {held || followUp ? null : props.startContext}
+    <div className="composer-under">
       {held || !followUp || props.context === undefined ? null : (
         <div className="thread-composer__context">{props.context}</div>
       )}
       {followUp ? props.info : null}
-      {held ? null : (
-        <div
-          {...(props.row.ariaLabel === undefined ? {} : { "aria-label": props.row.ariaLabel })}
-          className={
-            props.row.className === undefined
-              ? "composer-row"
-              : `composer-row ${props.row.className}`
-          }
-          {...(props.row.toolbar === true ? { role: "toolbar" } : {})}
-        >
-          {props.row.leading}
-          <div className={trailingClassName}>
-            {props.row.trailing}
-            {props.row.approval}
-            <Suspense fallback={null}>
-              <ComposerContextMeter />
-            </Suspense>
-          </div>
-        </div>
-      )}
     </div>
   );
-  // Suggested tasks stand above the composer, as the last thing in the
-  // thread; inside the surface they made the box read as one tall composer.
-  // The stats line stands under the composer, where a person reads the last
-  // turn's figures after sending.
-  //
-  // The frame groups the start row, the box and the line under it, and
-  // draws nothing: the box is the one raised thing and the rows are quiet
-  // lines on the page. A held thread has no box; the frame stays in the tree
-  // so the info panel in the line is never remounted.
   const body = (
     <>
       {held ? null : <ComposerFollowUpSuggestions />}
       <div className={held ? "composer-frame composer-frame--held" : "composer-frame"}>
-        {held ? null : startRow}
         {held ? null : (
           <div
             aria-live="polite"
@@ -565,12 +502,13 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         {held ? null : props.queue}
         {held ? null : noticeCard}
         {held ? null : (
-          <div className="thread-composer__surface" ref={surfaceRef}>
+          <div className="thread-composer__surface" data-shape="box" ref={surfaceRef}>
             {dropActive ? <ComposerThreadDropCue /> : null}
             {message}
           </div>
         )}
         {under}
+        {held ? null : startRow}
       </div>
     </>
   );

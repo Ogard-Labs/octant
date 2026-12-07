@@ -2660,7 +2660,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__trigger-level {
   flex: 0 0 auto;
-  color: var(--octant-text-muted);
+  color: var(--oct-meta);
   white-space: nowrap;
 }
 
@@ -2676,38 +2676,25 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  /* Providers, results with search, and reasoning share one column. */
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(360px, calc(100vw - 24px));
-  /* One frame for every tab: the list scrolls inside it, and a short or empty
-     list leaves it as it is, so choosing a provider never moves the popup or
-     its trigger edge. 376px holds the rail (44), the search (36), five 28px
-     rows with "Show more" and the list's padding (176) and the two controls
-     at the foot (114) with 6px to spare, so the common case shows no blank
-     band; a longer list scrolls (maintainer request, 2026-11-16). Only a
-     window too short for it shortens it, once, at open. */
-  height: min(376px, calc(100dvh - 24px), var(--available-height, 376px));
+  /* Borderless search header, provider tabs, model list, and settings footer. */
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(344px, calc(100vw - 24px));
+  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
   padding: 0;
   overflow: hidden;
-  /* Size and place only. The popover recipe paints the fill, the edge, and the
-     corner; this rule used to repaint all three, and its fill was the
-     workspace's, so it was the one darker popup beside the menus. */
 }
 
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
 }
 
-/* The reasoning row and the service-tier row sit under the list in every
-   state, each behind a hairline, so the list scrolls above them and the frame
-   never changes. Pairing and other declared choices (when a model has them)
-   stack above, and scroll with the rest in a short window. */
 .composer-model-picker__settings {
   min-height: 0;
   max-height: 200px;
   overflow-y: auto;
   display: grid;
   border-top: 1px solid var(--octant-border);
+  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
 .composer-model-picker__settings > * + * {
@@ -2717,7 +2704,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .composer-model-picker__extras {
   display: grid;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-menu-inset);
+  padding: var(--oct-space-2) var(--oct-space-3);
 }
 
 .composer-model-picker__setting {
@@ -2733,38 +2720,32 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   width: 100%;
 }
 
-/* The two controls stand on the rows' box edge (the popup's 4px inset) and
-   share 8px above and below, so the gap between the blocks is the same on
-   both sides of the hairline. */
 .composer-model-picker__reasoning,
 .composer-model-picker__tier {
   display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-menu-inset);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
 }
 
-/* "Reasoning" on the left, the model it applies to on the right, on the rows'
-   text edge (4px popup inset plus the row's 8px). */
 .composer-model-picker__setting-head {
   display: flex;
-  min-height: 20px;
+  min-height: 18px;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding-inline: var(--oct-menu-row-inset);
   font-size: var(--oct-text-xs);
 }
 
 .composer-model-picker__setting-label {
   flex: 0 0 auto;
-  color: var(--octant-text-muted);
+  color: var(--octant-text-secondary);
   font-weight: var(--oct-weight-medium);
 }
 
 .composer-model-picker__setting-value {
   min-width: 0;
   overflow: hidden;
-  color: var(--octant-text-secondary);
+  color: var(--oct-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2820,28 +2801,33 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__rail {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-2);
-  overflow-x: auto;
-  scrollbar-width: thin;
+  border-bottom: 1px solid var(--octant-border);
 }
 
 .composer-model-picker__rail-item {
   position: relative;
-  display: flex;
+  display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  gap: var(--oct-space-1);
+  min-width: 26px;
+  height: 26px;
+  padding: 0 var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
 }
 
 /* The bare variant draws nothing, so the rail takes the ghost hover fill itself. */
 .composer-model-picker__rail-item:hover,
 .folder-picker__item-nav:hover {
+  color: var(--octant-text-primary);
   background: var(--muted);
 }
 .composer-model-picker__rail-item:active,
@@ -2849,12 +2835,11 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* The button recipe sizes every glyph inside a button to 1rem, which drew
-   these 20px marks at 13px; the tab keeps a readable 16px mark. */
 .composer-model-picker__rail-item > svg,
 .composer-model-picker__rail-item > .provider-glyph {
-  width: 16px;
-  height: 16px;
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .composer-model-picker__rail-label {
@@ -2869,7 +2854,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__rail-item--active {
   color: var(--octant-text-primary);
-  background: var(--octant-selection);
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  font-weight: var(--oct-weight-medium);
   box-shadow: none;
 }
 
@@ -2914,9 +2900,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 .composer-model-picker__rail-accent {
-  position: absolute;
-  left: 2px;
-  bottom: 2px;
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -2962,13 +2946,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 .composer-model-picker__rail-status {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 7px;
-  height: 7px;
+  flex: none;
+  width: 6px;
+  height: 6px;
   background: var(--octant-warning-text);
-  border: 1.5px solid var(--octant-surface);
   border-radius: 50%;
 }
 
@@ -3015,14 +2996,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-}
-
-/* The field is the shared filled 32px popover search, with no edge of its own;
-   this rule only stands it on the rows' box edge (the popup's 4px inset) and
-   leaves 4px to the list (maintainer request, 2026-11-16). */
-.composer-model-picker__pane .composer-model-picker__search {
-  flex: 0 0 auto;
-  margin: 0 var(--oct-menu-inset) var(--oct-space-1);
 }
 
 /* Catalogs wrap onto as many short rows as they need, so every one is on
@@ -3093,7 +3066,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
   min-height: 0;
   padding: var(--oct-menu-inset);
   overflow: auto;
@@ -3308,7 +3281,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 @media (max-width: 640px) {
   .composer-model-picker__menu {
-    width: min(360px, calc(100vw - 24px));
+    width: min(344px, calc(100vw - 24px));
   }
 }
 

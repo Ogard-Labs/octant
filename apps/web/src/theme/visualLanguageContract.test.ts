@@ -847,9 +847,9 @@ describe("the public-block visual language", () => {
     expect(input).toMatch(/border-radius:\s*0/);
     expect(input).toMatch(/box-shadow:\s*none/);
     expect(input).toMatch(/border:\s*0/);
-    // One line and 12px above and under it: the 44px box.
+    // Prompt owns the top row of the unified two-row composer with compact vertical inset.
     expect(input).toMatch(
-      /padding:\s*var\(--oct-composer-prompt-pad, 12px\) var\(--oct-composer-gutter\);/,
+      /padding:\s*var\(--oct-space-1\) var\(--oct-space-2\) var\(--oct-space-2\);/,
     );
   });
 
@@ -942,16 +942,16 @@ describe("the public-block visual language", () => {
       /\.thread-composer__surface\[data-shape="box"\] \.composer-field\s*\{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
-    expect(grown).toMatch(/display:\s*grid/);
-    expect(grown).toMatch(/"prompt prompt prompt"/);
-    expect(grown).toMatch(/"attach \. actions"/);
+    expect(grown).toMatch(/display:\s*flex/);
+    expect(css).toMatch(/\.thread-composer__surface > \.composer-row\s*\{/);
   });
 
-  it("draws the outside-content mark as a warning globe in the row and a meta row in Environment, with the warning ink only while it has effect", () => {
+  it("draws the outside-content mark as a bordered warning pill in the row and a meta row in Environment, with the warning ink only while it has effect", () => {
     const css = readFileSync(join(webRoot, "composer/outside-content-notice.css"), "utf8");
-    const mark = /\.composer-row \.outside-content-mark > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(mark).toMatch(/color:\s*var\(--oct-warn-fg\)/);
-    expect(mark).not.toMatch(/background|border/);
+    expect(css).toMatch(/\.outside-content-mark__icon\s*\{[^}]*color:\s*var\(--oct-warn-fg\)/);
+    expect(css).toMatch(
+      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{[^}]*border:\s*1px solid color-mix\(in oklab, var\(--oct-warn-fg\)/,
+    );
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
     expect(css).toMatch(
       /\.outside-content-row\[data-effective="true"\] \.outside-content-row__icon\s*\{[^}]*color:\s*var\(--oct-warn-fg\)/,
@@ -1056,6 +1056,7 @@ describe("the public-block visual language", () => {
       ".octant-sheet__popup",
       ".folder-picker__search input",
       ".octant-popover-search input",
+      ".composer-model-picker__search input",
       ".command-palette__field > input",
       ".artifact-tags__input",
       ".browser-workspace__omnibox input",
@@ -1254,10 +1255,10 @@ describe("the public-block visual language", () => {
     // redefining it made the same message change shape between the first send
     // and the next. The empty prompt is one line on a start screen and under a
     // thread alike, and no surface or presentation sizes it again.
-    // One line is a whole-pixel line (`--oct-composer-line`) and 12px above and
-    // under it, so the box lands on whole pixels.
+    // One line is a whole-pixel line (`--oct-composer-line`) with compact vertical
+    // inset inside the unified two-row box.
     expect(prompt).toMatch(
-      /min-height:\s*calc\(var\(--oct-composer-line\) \+ 2 \* var\(--oct-composer-prompt-pad, 12px\)\)/,
+      /min-height:\s*calc\(var\(--oct-composer-line\) \+ var\(--oct-space-2\)\)/,
     );
     expect(system).not.toMatch(/\.composer--follow-up \.composer-input \{/);
     expect(surface).not.toMatch(/\.composer-stack > \.composer > \.composer-input \{/);
@@ -1657,12 +1658,15 @@ describe("the public-block visual language", () => {
       }
     });
 
-    it("leaves the context ring coloured, amber and then red when nearly full", () => {
+    it("keeps the context ring monochrome while healthy, amber on warning, and red when nearly full or exhausted", () => {
       expect(css).toMatch(
-        /\.composer-context-meter \{\s*--composer-context-meter-ink: var\(--octant-palette-orange/,
+        /\.composer-context-meter \{\s*--composer-context-meter-ink: var\(--oct-meta\)/,
       );
       expect(css).toMatch(
-        /\.composer-context-meter\[data-fill="high"\] \{\s*--composer-context-meter-ink: var\(--octant-palette-red/,
+        /\.composer-context-meter\[data-limit-alert="warning"\] \{\s*--composer-context-meter-ink: var\(--oct-warn-fg\)/,
+      );
+      expect(css).toMatch(
+        /\.composer-context-meter\[data-fill="high"\],\s*\.composer-context-meter\[data-limit-alert="exhausted"\] \{\s*--composer-context-meter-ink: var\(--oct-danger-fg\)/,
       );
     });
   });

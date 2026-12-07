@@ -137,6 +137,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".context-window-popover__meter",
   ".context-window-popover__limit-meter",
   ".rail-usage-card__bar",
+  ".plan-usage-line__meter",
+  ".plan-usage-line__meter-fill",
   ".home-meter__track",
   ".canvas-mockup__progress-track, .canvas-mockup__slider-track",
   ".canvas-mockup__progress-fill",

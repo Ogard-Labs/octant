@@ -111,6 +111,7 @@ import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
+import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
   useNewTaskComposerStash,
@@ -1405,12 +1406,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                 ? []
                 : [{ key: "error", tone: "danger", role: "alert", text: props.errorMessage }]
             }
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
             startContext={
               <ComposerStartTray
                 {...(props.mode === "chat" ? { kind: <WorkKindSwitch /> } : {})}
@@ -1554,6 +1549,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             setPrompt(idea);
             textareaRef.current?.focus();
           }}
+        />
+        <StartPlanUsageStrip
+          providerInstanceId={
+            props.selectedProviderInstanceId === undefined
+              ? undefined
+              : String(props.selectedProviderInstanceId)
+          }
         />
         {footNode}
       </div>

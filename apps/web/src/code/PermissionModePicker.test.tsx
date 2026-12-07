@@ -57,7 +57,7 @@ function hostSaying(strict: boolean, strictSource: "thread" | "project" | "setti
 }
 
 describe("the mode menu", () => {
-  it("lists each mode's name with its description on one line and marks the chosen mode", async () => {
+  it("lists each mode as a two-line choice card with a leading icon and marks the chosen mode", async () => {
     const user = userEvent.setup();
     render(<PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />);
     const trigger = screen.getByRole("button", { name: "Mode: Ask first" });
@@ -80,7 +80,7 @@ describe("the mode menu", () => {
       "false",
     ]);
     const described = [
-      ["Auto · Recommended", "The provider's reviewer approves each action."],
+      ["Auto Recommended", "The provider's reviewer approves each action."],
       ["Ask first", "Asks before commands and edits"],
       ["Accept edits", "Edits freely, asks before commands"],
       ["Plan", "Read-only: no commands or edits"],
@@ -90,15 +90,12 @@ describe("the mode menu", () => {
       const [name, description] = described[index] ?? [];
       expect(row).toHaveAccessibleName(name);
       expect(row).toHaveAccessibleDescription(description);
-      // jsdom has no layout, so the one line is asserted by structure: the
-      // name and its description are the row's own first two parts, side by
-      // side, rather than a label stacked over a detail.
-      const [nameCell, descriptionCell] = Array.from(row.children);
-      expect(nameCell?.textContent).toBe(name);
-      expect(descriptionCell?.textContent).toBe(description);
-      expect(descriptionCell?.id).toBe(row.getAttribute("aria-describedby"));
-      // Only the chosen mode carries the check.
-      expect(row.querySelector("svg") !== null).toBe(row.getAttribute("aria-checked") === "true");
+      // Every mode card leads with a semantic icon; only the chosen mode adds
+      // the trailing check indicator.
+      expect(row.querySelector("svg")).not.toBeNull();
+      expect(row.querySelector(".octant-menu__indicator svg") !== null).toBe(
+        row.getAttribute("aria-checked") === "true",
+      );
     });
   });
 
@@ -193,13 +190,13 @@ describe("the mode menu", () => {
 });
 
 describe("the approval control", () => {
-  it("is one icon whose name and tooltip state the current mode, with no label or chevron", async () => {
+  it("shows the current mode's icon, label, and chevron while keeping its accessible name and tooltip", async () => {
     render(
       <PermissionModePicker autoSupported={false} onChange={() => undefined} value="ask-first" />,
     );
     const trigger = screen.getByRole("button", { name: "Mode: Ask first" });
-    expect(trigger).toHaveTextContent("");
-    expect(trigger.querySelectorAll("svg")).toHaveLength(1);
+    expect(trigger).toHaveTextContent("Ask first");
+    expect(trigger.querySelectorAll("svg")).toHaveLength(2);
     expect(trigger.getAttribute("title")).toMatch(/^Mode: Ask first\./);
     expect(trigger).toHaveAccessibleDescription("Asks before commands and edits");
     await userEvent.click(trigger);
@@ -255,15 +252,21 @@ describe("the approval control", () => {
 });
 
 describe("the mode control's state at a glance", () => {
-  it("shows Full access in words and every other mode as an icon alone, and renames itself with the mode", () => {
+  it("labels every mode beside its distinct icon and includes Strict when active", () => {
     const { rerender } = render(
       <PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />,
     );
     const icons = new Set<string>();
+    const expectedLabels = {
+      "ask-first": "Ask first",
+      "accept-edits": "Accept edits",
+      plan: "Plan",
+      auto: "Auto",
+    } as const;
     for (const mode of ["ask-first", "accept-edits", "plan", "auto"] as const) {
       rerender(<PermissionModePicker autoSupported onChange={() => undefined} value={mode} />);
       const trigger = screen.getByRole("button", { name: /^Mode:/ });
-      expect(trigger).toHaveTextContent("");
+      expect(trigger).toHaveTextContent(expectedLabels[mode]);
       icons.add(trigger.querySelector("svg")?.getAttribute("class") ?? "");
     }
     expect(icons.size).toBe(4);
@@ -284,7 +287,7 @@ describe("the mode control's state at a glance", () => {
       "Full access · Strict",
     );
     rerender(<PermissionModePicker autoSupported onChange={() => undefined} value="plan" />);
-    expect(screen.getByRole("button", { name: "Mode: Plan" })).toHaveTextContent("");
+    expect(screen.getByRole("button", { name: "Mode: Plan" })).toHaveTextContent("Plan");
   });
 });
 

@@ -1059,28 +1059,28 @@ image is a composer affordance and is available here.
 
 ## Plan usage line
 
-**Plan usage line.** On a start screen the chosen account's plan usage is one
-quiet line of text above the box at its right edge, in the meta ink with
-tabular figures: every observed window, led by its short name, with the share
-left and the time to its reset, in words ("5h: 100% left, resets in 4h 59m ·
-Week: 70% left, resets in 1d 19h"). The figures alone ("85% 4d 21h") left the
-person to guess what they measured, and the shares alone ("60% left · 80%
-left") which window each was (maintainer requests, 2026-11-29). The short name
-is the window's length as the usage data names it ("5h", "Week", "Month"); two
-windows that share one (a weekly window per model) each take their full name
-("7-day window, opus"). A window at 80% used or more takes the warning ink, and one that is
-spent takes the danger ink and reads "5h: limit reached, resets in 2h 26m", so
-the standing is never
-colour alone; each part's tooltip and accessible name give the window and its
-standing in words ("5-hour window, codex: 8% left, close to its limit, resets
-in 3h 17m"). No notice floats above the box, because one covered the heading on
-a centred composer: the line alone says it, in the space it already holds, so
-nothing moves when a window nears or reaches its limit. The line offers no other
-account and never blocks sending: the provider's own limit decides whether a
-turn runs. The model menu's rail lists accounts with room first and the ones at
-their limit last, in the person's own order within each, and marks a limited
-account with the danger dot and "Usage limit reached" (a near one with the
-warning dot and "Near usage limit"); a readiness problem takes the dot first.
+**Plan usage pills.** On a start screen the chosen account's plan usage sits
+centered beneath the composer (and beneath suggestion chips when shown) as
+quiet hairline pills with a micro progress bar and tabular figures: every
+observed window, led by its short name, with the share left and the time to its
+reset ("5h · 100% left · resets in 4h 59m", "Week · 66% left · resets in 2d
+10h"). The short name is the window's length as the usage data names it ("5h",
+"Week", "Month"); two windows that share one (a weekly window per model) each
+take their full name ("7-day window, opus"). Healthy windows stay neutral
+monochrome even when a provider emits an early soft warning flag; a window takes
+the warning tint only once utilization reaches 80% (`<= 20%` left), and one that
+is spent takes the danger tint and reads "5h · limit reached · resets in 2h
+26m", so the standing is never colour alone; each pill's tooltip and accessible
+name give the window and its standing in words ("5-hour window, codex: 8% left,
+close to its limit, resets in 3h 17m"). No telemetry floats on the composer's
+top edge; the centered strip reserves its vertical room so switching between
+providers with and without reported windows never shifts the layout. The strip
+offers no other account and never blocks sending: the provider's own limit
+decides whether a turn runs. The model menu's rail lists accounts with room
+first and the ones at their limit last, in the person's own order within each,
+and marks a limited account with the danger dot and "Usage limit reached" (a
+near one with the warning dot and "Near usage limit"); a readiness problem takes
+the dot first.
 
 ## First run
 

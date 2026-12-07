@@ -163,20 +163,21 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries host and Project context at the start of the row under the composer's box", () => {
+  it("carries host and Project context at the start of the bottom row inside the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
+    const surface = container.querySelector(".thread-composer__surface");
     const tray = container.querySelector(".composer-tray");
     const row = container.querySelector(".composer-row");
 
     expect(frame).not.toBeNull();
     expect(tray).not.toBeNull();
-    if (frame === null || tray === null || row === null) {
+    if (frame === null || surface === null || tray === null || row === null) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The chips lead the row under the box the person types in.
-    expect(container.querySelector(".composer-under")?.firstElementChild).toBe(tray);
-    expect(container.querySelector(".thread-composer__surface")?.contains(tray)).toBe(false);
+    // The chips lead the bottom control row inside the box the person types in.
+    expect(surface.contains(tray)).toBe(true);
+    expect(row.querySelector(".composer-row__leading")?.contains(tray)).toBe(true);
     expect(
       tray.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
         Node.DOCUMENT_POSITION_PRECEDING,

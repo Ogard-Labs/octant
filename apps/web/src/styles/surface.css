@@ -702,11 +702,6 @@
   height: calc(26 * var(--oct-text-step));
 }
 
-/* The plan usage line's room above the box, as the loaded composer keeps it. */
-.new-thread-loading__usage {
-  height: var(--oct-space-5);
-}
-
 /* Each end's bar stands in a cell of the row's height, as the controls it
    stands for do, so the row's parts are as tall as the real ones: 12px and
    8px above and below make the row's 28px cell. */
@@ -778,6 +773,7 @@
    nothing after the gap moves when the thread kind changes. */
 .composer-tray__slot {
   display: inline-flex;
+  flex: 0 0 auto;
   min-width: 0;
   align-items: center;
 }
@@ -794,6 +790,13 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--oct-space-1);
+}
+
+/* Override the shared button recipe's `shrink-0` on tray items so long branch
+   or worktree labels truncate with an ellipsis instead of pushing or colliding
+   with the Project pill beside them. */
+.composer-tray--start .composer-tray__leading > .composer-tray__item {
+  flex: 0 1 auto;
 }
 
 /* "Create from…" keeps its whole word; the Project and branch names shorten
@@ -850,10 +853,14 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* The Project chooser is the row's first chip and takes the chip recipe's own
-   box; its menu opens on whichever side has room. */
+/* The Project chooser is the leading pill on a start screen's composer bar:
+   a soft resting fill anchors the primary destination beside Create from…. */
 .composer-tray--start .composer-folder-selector {
-  background: transparent;
+  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
+  color: var(--oct-fg);
+}
+.composer-tray--start .composer-folder-selector:hover {
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
 /* The Environment is a plain span rather than a trigger, so the chip draws
@@ -861,25 +868,6 @@
 .composer-tray--start .host-selector {
   min-height: var(--oct-composer-cell);
   padding-inline: var(--oct-space-2);
-}
-
-/* The row under a start screen's box carries both groups. It stays one line
-   while the names can shorten; at a phone's width the model and mode take a
-   line of their own, still ending under send. */
-.composer-under[data-start="true"] > .composer-row {
-  flex: 1 0 auto;
-}
-
-@container composer-under (max-width: 520px) {
-  .composer-under[data-start="true"] {
-    flex-wrap: wrap;
-    height: auto;
-    row-gap: 0;
-  }
-
-  .composer-under[data-start="true"] > .composer-tray--start {
-    flex: 1 1 100%;
-  }
 }
 
 @media (max-width: 680px) {

@@ -252,7 +252,7 @@ export function DropdownMenuChoiceItem({
       {...props}
     >
       {children}
-      <MenuPrimitive.RadioItemIndicator className="octant-menu__indicator col-start-3 self-center text-foreground">
+      <MenuPrimitive.RadioItemIndicator className="octant-menu__indicator ml-auto mt-px self-start text-foreground">
         <Check aria-hidden="true" size={14} />
       </MenuPrimitive.RadioItemIndicator>
     </MenuPrimitive.RadioItem>
