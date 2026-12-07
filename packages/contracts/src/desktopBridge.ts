@@ -301,6 +301,11 @@ export interface BrowserSurfaceState {
    */
   readonly tabs?: ReadonlyArray<BrowserSurfaceTabState>;
   readonly activeTabId?: string;
+  /**
+   * The zoom of the page in front, 0.25 to 5. A page keeps its zoom until its
+   * tab closes; older hosts report none, read as 100%.
+   */
+  readonly zoomFactor?: number;
 }
 
 export type BrowserSurfaceTabCommand =

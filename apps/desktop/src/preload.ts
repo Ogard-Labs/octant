@@ -36,10 +36,12 @@ import {
   OPEN_IN_APPLICATION_IDS,
   PROVIDER_INSTANCE_ID_PATTERN,
   decodeBrowserSurfaceFindRequest,
+  decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
   decodeCodeExternalEditorRequest,
   decodeFilesCloseRequest,
   type BrowserSurfaceFindIpcRequest,
+  type BrowserSurfaceZoomIpcRequest,
   type FilesCloseRequestPayload,
 } from "./ipcChannels";
 import type {
@@ -334,6 +336,8 @@ export interface OctantHostBridge {
   readonly subscribeBrowserSurfaceFind: (
     listener: (event: BrowserSurfaceFindEvent) => void,
   ) => () => void;
+  /** Zoom this window's own Browser page one step; the level comes back in its state. */
+  readonly zoomBrowserSurface: (request: BrowserSurfaceZoomIpcRequest) => Promise<void>;
   readonly selectBrowserSurfacePoint: (
     request: Omit<BrowserSurfaceRequest, "bounds"> & {
       readonly enabled: boolean;
@@ -901,6 +905,9 @@ export function createHostBridge(
     },
     findInBrowserSurface: async (request: BrowserSurfaceFindIpcRequest) => {
       await ipc.invoke(IPC_CHANNELS.browserSurfaceFind, decodeBrowserSurfaceFindRequest(request));
+    },
+    zoomBrowserSurface: async (request: BrowserSurfaceZoomIpcRequest) => {
+      await ipc.invoke(IPC_CHANNELS.browserSurfaceZoom, decodeBrowserSurfaceZoomRequest(request));
     },
     subscribeBrowserSurfaceFind: (listener: (event: BrowserSurfaceFindEvent) => void) => {
       const receive: MaterialListener = (_event, value) => {
@@ -2958,6 +2965,13 @@ function decodeBrowserSurfaceState(value: unknown): BrowserSurfaceState {
     control: value.control,
     tabs: Object.freeze(value.tabs.map(decodeBrowserSurfaceTabState)),
     activeTabId: value.activeTabId,
+    // Chromium draws a page from 25% to 500%; anything else is dropped.
+    ...(typeof value.zoomFactor === "number" &&
+    Number.isFinite(value.zoomFactor) &&
+    value.zoomFactor >= 0.249 &&
+    value.zoomFactor <= 5.001
+      ? { zoomFactor: value.zoomFactor }
+      : {}),
   });
 }
 

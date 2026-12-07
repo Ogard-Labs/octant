@@ -658,6 +658,10 @@ export interface OctantHostBridge
   readonly subscribeBrowserSurfaceFind?: (
     listener: (event: BrowserSurfaceFindEvent) => void,
   ) => () => void;
+  /** One zoom step on this window's own Browser page; absent where find is. */
+  readonly zoomBrowserSurface?: (
+    request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly zoom: "in" | "out" | "reset" },
+  ) => Promise<void>;
   /**
    * The desktop app's own update path. Absent on a remote client, which is
    * served by a host it does not update.

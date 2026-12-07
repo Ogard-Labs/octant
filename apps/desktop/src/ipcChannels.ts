@@ -25,6 +25,7 @@ export const DESKTOP_IPC_CHANNELS = {
   browserSurfaceCommand: "octant:browser-surface:command",
   browserSurfaceFind: "octant:browser-surface:find",
   browserSurfaceFindEvent: "octant:browser-surface:find-event",
+  browserSurfaceZoom: "octant:browser-surface:zoom",
   browserSurfacePoint: "octant:browser-surface:point",
   browserSurfaceDetach: "octant:browser-surface:detach",
   browserSurfacePreview: "octant:browser-surface:preview",
@@ -376,4 +377,27 @@ export function decodeBrowserSurfaceFindRequest(value: unknown): BrowserSurfaceF
     ...identity,
     find: { kind: "search", text: find.text, forward: find.forward, next: find.next },
   };
+}
+
+/** One zoom step from a window for its own Browser page. */
+export interface BrowserSurfaceZoomIpcRequest {
+  readonly contextId: string;
+  readonly threadId: string;
+  readonly zoom: "in" | "out" | "reset";
+}
+
+/** Decodes a zoom request at the preload and again in the main process. */
+export function decodeBrowserSurfaceZoomRequest(value: unknown): BrowserSurfaceZoomIpcRequest {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["contextId", "threadId", "zoom"]) ||
+    typeof value.contextId !== "string" ||
+    typeof value.threadId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId) ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId) ||
+    (value.zoom !== "in" && value.zoom !== "out" && value.zoom !== "reset")
+  ) {
+    throw new TypeError("Invalid Browser zoom request.");
+  }
+  return { contextId: value.contextId, threadId: value.threadId, zoom: value.zoom };
 }

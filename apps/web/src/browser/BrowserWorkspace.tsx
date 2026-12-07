@@ -63,12 +63,15 @@ import {
   LockKeyhole,
   LogOut,
   MessageSquarePlus,
+  Minus,
   MousePointerClick,
   PanelRight,
   PenLine,
+  Plus,
   RefreshCcw,
   Square,
   Type,
+  RotateCcw,
   RotateCw,
   Search,
   ShieldCheck,
@@ -554,6 +557,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         }
       : undefined;
   const findShown = findOpen && findTarget !== undefined;
+  // Zoom follows find's rule; the page's level comes back in its state.
+  const zoomPage = findTarget === undefined ? undefined : props.hostBridge?.zoomBrowserSurface;
+  const zoomPercent = Math.round((nativeState?.zoomFactor ?? 1) * 100);
   // The find row closes with the page it searched, rather than reopening
   // over a later page.
   const findAvailable = findTarget !== undefined;
@@ -1994,6 +2000,31 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     ...(findTarget === undefined
       ? []
       : [{ icon: <Search aria-hidden="true" size={16} />, label: "Find on page", value: "find" }]),
+    ...(zoomPage === undefined
+      ? []
+      : [
+          {
+            disabled: zoomPercent >= 500,
+            icon: <Plus aria-hidden="true" size={16} />,
+            label: "Zoom in",
+            value: "zoom-in",
+          },
+          {
+            disabled: zoomPercent <= 25,
+            icon: <Minus aria-hidden="true" size={16} />,
+            label: "Zoom out",
+            value: "zoom-out",
+          },
+          ...(zoomPercent === 100
+            ? []
+            : [
+                {
+                  icon: <RotateCcw aria-hidden="true" size={16} />,
+                  label: `Reset zoom (${zoomPercent}%)`,
+                  value: "zoom-reset",
+                },
+              ]),
+        ]),
     ...(activeContext && props.hostBridge?.openBrowserExternal !== undefined
       ? [
           {
@@ -2176,6 +2207,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         return;
       case "find":
         openFind(moreTrigger.current);
+        return;
+      case "zoom-in":
+      case "zoom-out":
+      case "zoom-reset":
+        if (findTarget !== undefined)
+          void zoomPage?.({
+            contextId: findTarget.contextId,
+            threadId: findTarget.threadId,
+            zoom: value === "zoom-in" ? "in" : value === "zoom-out" ? "out" : "reset",
+          }).catch(() => undefined);
         return;
       case "external": {
         const target = validTargetUrl(committedAddress ?? url);
@@ -2411,6 +2452,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             <span>{snapshot.observation.title}</span>
           )}
           {showStatus ? <span>{statusText}</span> : null}
+          {zoomPage === undefined || zoomPercent === 100 ? null : (
+            <span>Page zoom {zoomPercent}%</span>
+          )}
         </span>
       </header>
       {findShown ? (

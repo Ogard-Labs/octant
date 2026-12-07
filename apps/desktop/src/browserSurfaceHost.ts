@@ -33,6 +33,7 @@ import {
 import { humanFrameReach, mapHumanFramePoint, type HumanFrameScope } from "./browserHumanFrames";
 import { BrowserPresentation, type HumanBrowserSource } from "./browserPresentation";
 import { BrowserPagePopups } from "./browserPagePopups";
+import { nextBrowserZoom, type BrowserZoomStep } from "./browserPageZoom";
 import {
   actOnBrowserAccessibilityNode,
   BrowserAccessibilityWatch,
@@ -175,6 +176,8 @@ export interface BrowserSurfaceState {
   readonly control: "idle" | "user" | "agent";
   readonly tabs: ReadonlyArray<BrowserSurfaceTabState>;
   readonly activeTabId: string;
+  /** The page in front's zoom; absent for a page drawn through a presentation. */
+  readonly zoomFactor?: number;
 }
 
 /** The revision of an icon the person's window already holds. */
@@ -260,6 +263,32 @@ export function appShortcutOf(
     shift,
     alt,
   };
+}
+
+/**
+ * The page-view chords Octant takes from a focused page in a window: Find,
+ * and zoom in, out and back to 100%. A page's own use of them never fires:
+ * Find opens the Browser's find row and zoom zooms this page, not the window,
+ * whose View menu zooms Octant itself while the page is not focused.
+ */
+export function pageViewShortcutOf(
+  input: unknown,
+  platform: NodeJS.Platform = process.platform,
+): "find" | "zoom-in" | "zoom-out" | "zoom-reset" | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const value = input as Record<string, unknown>;
+  if (value.type !== "keyDown" || typeof value.key !== "string") return undefined;
+  const command =
+    platform === "darwin"
+      ? value.meta === true && value.control !== true
+      : value.control === true && value.meta !== true;
+  if (!command || value.alt === true) return undefined;
+  const key = value.key;
+  if (key.toLowerCase() === "f") return value.shift === true ? undefined : "find";
+  if (key === "=" || key === "+") return "zoom-in";
+  if (key === "-") return value.shift === true ? undefined : "zoom-out";
+  if (key === "0") return value.shift === true ? undefined : "zoom-reset";
+  return undefined;
 }
 
 interface BrowserSurfaceSessionPort {
@@ -404,6 +433,10 @@ export interface BrowserSurfaceViewPort {
       options: { readonly forward: boolean; readonly findNext: boolean },
     ): number;
     stopFindInPage?(action: "clearSelection"): void;
+    /** Electron's page zoom; `isolated` keeps a factor to this one page. */
+    setZoomMode?(mode: "isolated"): void;
+    setZoomFactor?(factor: number): void;
+    getZoomFactor?(): number;
     /** Electron copies the image under a page point to the system clipboard. */
     copyImageAt?(x: number, y: number): void;
     undo?(): void;
@@ -1506,6 +1539,21 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     owned.shellWindow.webContents.send(stateChannel, readState(contextId, owned));
   };
 
+  /**
+   * Step the zoom of the page in front. It waits its turn behind an agent
+   * action in flight, so an action never measures a page at one zoom and
+   * acts on it at another; the agent then sees and acts on the zoomed page.
+   */
+  const zoomPage = (contextId: string, owned: OwnedSurface, step: BrowserZoomStep) =>
+    queueSurfaceAction(owned, async () => {
+      if (surfaces.get(contextId) !== owned || owned.hibernated !== undefined) return;
+      const tab = activeTab(owned);
+      const contents = tab.contents;
+      if (tab.view.human !== undefined || contents.isDestroyed()) return;
+      contents.setZoomFactor?.(nextBrowserZoom(contents.getZoomFactor?.() ?? 1, step));
+      publish(contextId, owned);
+    });
+
   const closeEditingMenu = (owned: OwnedSurface): void => {
     owned.keyboardMenu = undefined;
     owned.pageEditMenu.close();
@@ -1756,6 +1804,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         () => surfaces.get(contextId) === owned && persistentOwner.admits(execution),
       );
     view.setVisible(false);
+    // A window's page keeps its own zoom until its tab closes. Chromium's
+    // default keeps one zoom per site for the whole profile, which would reach
+    // the site's other pages, an agent's included, and outlive the tab.
+    if (execution.kind !== "execution" && view.human === undefined)
+      view.webContents.setZoomMode?.("isolated");
     const popups = new BrowserPagePopups();
     const tab: OwnedTab = {
       documentRevision: 0,
@@ -2292,6 +2345,26 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     // App shortcuts belong to the window, not the page: with the page focused
     // the renderer never sees them, so they are held back and handed to it.
     view.webContents.on("before-input-event", (event: unknown, input?: unknown) => {
+      const pageChord =
+        owned.owner.kind === "execution" || view.human !== undefined
+          ? undefined
+          : pageViewShortcutOf(input);
+      if (pageChord !== undefined) {
+        (event as { preventDefault?: () => void }).preventDefault?.();
+        if (pageChord !== "find") {
+          const step = pageChord === "zoom-in" ? "in" : pageChord === "zoom-out" ? "out" : "reset";
+          void zoomPage(String(contextId), owned, step).catch(() => undefined);
+          return;
+        }
+        // Not replayed as a key in the window, where thread Find would take it.
+        if (owned.shellWindow === undefined || owned.shellWindow.isDestroyed()) return;
+        owned.shellWindow.webContents.focus?.();
+        owned.shellWindow.webContents.send(DESKTOP_IPC_CHANNELS.browserSurfaceFindEvent, {
+          contextId: String(contextId),
+          kind: "open",
+        });
+        return;
+      }
       const chord = appShortcutOf(input);
       if (chord === undefined || owned.shellWindow === undefined) return;
       if (owned.shellWindow.isDestroyed()) return;
@@ -4433,6 +4506,26 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         findNext: !request.next,
       });
     },
+    /**
+     * Zoom the page in front of the owning window. Person-only like find, and
+     * no input to the page: control stays as it was.
+     */
+    zoom: async (
+      contextId: BrowserContextId | string,
+      owner: BrowserSurfaceOwner,
+      step: BrowserZoomStep,
+    ): Promise<void> => {
+      const owned = surface(contextId);
+      if (
+        owned.owner.kind === "execution" ||
+        owner.kind === "execution" ||
+        owned.owner.windowId !== owner.windowId ||
+        owned.owner.threadId !== owner.threadId
+      ) {
+        throw new Error("Octant Browser zoom does not own this context.");
+      }
+      await zoomPage(String(contextId), owned, step);
+    },
     command: async (
       contextId: BrowserContextId | string,
       owner: BrowserSurfaceOwner,
@@ -5058,9 +5151,12 @@ function readState(contextId: string, owned: OwnedSurface): BrowserSurfaceState 
       activeTabId: owned.activeTabId,
     };
   }
-  const contents = contentsView(owned).webContents;
+  const view = contentsView(owned);
+  const contents = view.webContents;
   return {
     ...(owned.pointSelection === undefined ? {} : { pointSelection: owned.pointSelection.state }),
+    // A presentation's own state carries no zoom; its page is never zoomed.
+    ...(view.human === undefined ? { zoomFactor: contents.getZoomFactor?.() ?? 1 } : {}),
     contextId,
     url: contents.getURL().slice(0, 4_096),
     title: contents.getTitle().slice(0, 1_024),

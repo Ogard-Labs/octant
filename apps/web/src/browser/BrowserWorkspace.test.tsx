@@ -2463,7 +2463,7 @@ describe("BrowserWorkspace", () => {
     },
   );
 
-  describe("find on the page", () => {
+  describe("find and zoom on the page", () => {
     function findBridge(extra: Readonly<Record<string, unknown>> = {}) {
       let deliver: ((event: unknown) => void) | undefined;
       const findInBrowserSurface = vi.fn(async () => undefined);
@@ -2473,6 +2473,7 @@ describe("BrowserWorkspace", () => {
         getHostCapabilities: vi.fn(async () => ({ liveBrowserSupported: true }) as any),
         updateBrowserSurfaceBounds: vi.fn(async () => undefined),
         findInBrowserSurface,
+        zoomBrowserSurface: vi.fn(async () => undefined),
         subscribeBrowserSurfaceFind: vi.fn((listener: (event: unknown) => void) => {
           deliver = listener;
           return () => {
@@ -2571,11 +2572,68 @@ describe("BrowserWorkspace", () => {
       }
     });
 
+    it("names the page's zoom in More and offers Reset only off 100%", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const listeners = new Set<(state: unknown) => void>();
+        const publish = (state: unknown) => {
+          for (const listener of listeners) listener(state);
+        };
+        const zoomBrowserSurface = vi.fn(async () => undefined);
+        const { bridge } = findBridge({
+          zoomBrowserSurface,
+          subscribeBrowserSurfaceState: (listener: (state: unknown) => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        });
+        renderPane(runningClient(), bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        const names = await moreActionNames();
+        expect(names).toEqual(expect.arrayContaining(["Zoom in", "Zoom out"]));
+        expect(names.some((name) => name.startsWith("Reset zoom"))).toBe(false);
+
+        await chooseMoreAction("Zoom in");
+        expect(zoomBrowserSurface).toHaveBeenCalledWith({
+          contextId: context.contextId,
+          threadId,
+          zoom: "in",
+        });
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 1.25 }));
+        expect(await moreActionNames()).toContain("Reset zoom (125%)");
+        // The level is announced in the pane's live region.
+        expect(screen.getByText("Page zoom 125%")).toBeInTheDocument();
+        await chooseMoreAction("Reset zoom (125%)");
+        expect(zoomBrowserSurface).toHaveBeenLastCalledWith({
+          contextId: context.contextId,
+          threadId,
+          zoom: "reset",
+        });
+
+        // At 500% Zoom in is disabled; Zoom out still steps.
+        await act(() => publish({ ...nativeSurfaceState, zoomFactor: 5 }));
+        await openMore();
+        expect(await screen.findByRole("menuitem", { name: "Zoom in" })).toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+        expect(screen.getByRole("menuitem", { name: "Zoom out" })).not.toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+        await userEvent.keyboard("{Escape}");
+      } finally {
+        restoreDom();
+      }
+    });
+
     it("offers no Find or zoom on a headless page, a paired hold, a page a paired device holds, or the embedded presentation", async () => {
       const restoreDom = stubNativeSurfaceDom();
       const assertNoFind = async () => {
         await screen.findByRole("button", { name: "More Browser actions" });
-        expect(await moreActionNames()).not.toContain("Find on page");
+        const names = await moreActionNames();
+        expect(names).not.toContain("Find on page");
+        expect(names).not.toContain("Zoom in");
         fireEvent.keyDown(screen.getByRole("button", { name: "More Browser actions" }), {
           key: "f",
           ctrlKey: true,

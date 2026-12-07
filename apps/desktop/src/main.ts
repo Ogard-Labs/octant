@@ -161,6 +161,7 @@ import {
   MAX_PROVIDER_CREDENTIAL_BYTES,
   PROVIDER_INSTANCE_ID_PATTERN,
   decodeBrowserSurfaceFindRequest,
+  decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
   decodeCodeExternalEditorRequest,
 } from "./ipcChannels";
@@ -4453,6 +4454,17 @@ function installIpcHandlers(): void {
       request.contextId,
       { windowId: context.windowId, threadId: request.threadId },
       request.find,
+    );
+  });
+  ipcMain.handle(IPC_CHANNELS.browserSurfaceZoom, async (event, value: unknown) => {
+    const context = ownedTopLevelWindowContext(event);
+    const request = decodeBrowserSurfaceZoomRequest(value);
+    // The page's zoom is the person's, like find: only the owning window and
+    // thread may step it, and its level returns in that window's own state.
+    await browserSurfaceHost?.zoom(
+      request.contextId,
+      { windowId: context.windowId, threadId: request.threadId },
+      request.zoom,
     );
   });
   ipcMain.handle(IPC_CHANNELS.browserSurfacePoint, (event, value: unknown) => {

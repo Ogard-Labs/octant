@@ -4551,7 +4551,8 @@ extensions button (when an extension is on in the page's profile), and the
 of a stored profile. The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
 Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
-thread's Browser), Find on page, Open in default browser (desktop), Login permission, Hand
+thread's Browser), Find on page, Zoom in, Zoom out and Reset zoom (desktop),
+Open in default browser (desktop), Login permission, Hand
 back while a remote owner holds the page, the agent-availability recovery
 action, Dock on the Zen desk and Stop this Browser session, each only when it
 applies; the menu is absent when it would be empty. While a remote owner holds
@@ -4576,7 +4577,8 @@ a secondary button, never the accent fill, which was the loudest mark on an
 empty page.
 
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
-Browser pane, opens one row between the toolbar and the page, at the toolbar's
+Browser pane or in the page itself, opens one row between the toolbar and the
+page, at the toolbar's
 height, inset and hairline: the thread's find field ("Find on page", up to 512
 characters), "n of m" or "No matches" as a polite live line, **Previous
 match**, **Next match** and **Close find**. Typing searches the page in front;
@@ -4594,6 +4596,22 @@ is not input to the page: it leaves who holds the page as it was and does not
 stop the agent's Browser tool, which sees the same page. The highlight is drawn
 in the page, so a screenshot or a paired device's frame taken while it shows
 includes it.
+
+**Page zoom.** Where find is offered, More also holds **Zoom in** and **Zoom
+out**, each disabled at its end, and **Reset zoom (125%)**, which names the
+level and is drawn only off 100%. The levels are 25%, 33%, 50%, 67%, 75%, 80%,
+90%, 100%, 110%, 125%, 150%, 175%, 200%, 250%, 300%, 400% and 500%, Chromium's
+own range. While the page has the keyboard, Octant takes ⌘/Ctrl+F (find),
+⌘/Ctrl+= or + (zoom in), ⌘/Ctrl+- (zoom out) and ⌘/Ctrl+0 (100%) from it, so a
+page's own use of those chords, such as a web editor's search, never fires;
+everywhere else the View menu zooms Octant's window as before. These chords
+are fixed, not remappable. A page keeps its zoom until its tab closes: nothing
+is stored, and the site's other pages, an agent's included, keep their own.
+The pane's live region names the level. The page has one zoom: the agent's
+Browser tool sees and acts on the zoomed page, and a zoom waits for an agent
+action already running, so it never lands in the middle of one. The same
+owner rule as find holds: only the window and thread that own the page may
+zoom it, an agent's context is refused, and a zoom is not input to the page.
 
 **Page tools.** Under a page the Browser pane ends in one band, 44px high, with
 one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no
@@ -5548,7 +5566,9 @@ Keybindings (`Mod+\` by default); the terminal and Environment have none, so
 their items carry none. The menu shows the chord without registering it, so
 only the window's own listener runs it and the action never runs twice: on
 Windows and Linux a registered menu accelerator can fire beside the page's
-listener.
+listener. The View menu's Actual Size, Zoom In and Zoom Out zoom Octant's
+window; while a Browser page has the keyboard, the page takes their chords
+and zooms itself instead ([Browser toolbar](#browser-toolbar)).
 
 ## Desktop context menus
 

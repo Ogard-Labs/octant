@@ -3761,13 +3761,16 @@ The Browser agent tool reads the tools a page declares for agents and calls them
 
 Status: Built. Since: 2026-11-14. Detail: [Browser for agents: Page-declared tools](browser-agent-tool.md#page-declared-tools).
 
-### Find on page
+### Find on page and page zoom
 
-At a desktop window the person finds text on their Browser page from More Browser actions or ⌘/Ctrl+F in the pane, in a row between the toolbar and the page (maintainer request, 2026-12-07).
+At a desktop window the person finds text on their Browser page and zooms it in, out and back to 100%, from More Browser actions and the keyboard (maintainer request, 2026-12-07).
 
-- The desktop host searches only for the window and thread that own the page and refuses an agent's context. Nothing goes through the server or the journal.
-- The text and counts are the person's: never an observation, a tool result or a log. A search leaves who holds the page as it was.
-- Not offered on a headless page, the embedded presentation, a page a paired device holds, or the paired browser and phone.
+- The desktop host acts only for the window and thread that own the page and refuses an agent's context. Nothing goes through the server or the journal.
+- Find text and counts are the person's: never an observation, a tool result or a log. Neither find nor zoom changes who holds the page.
+- A page keeps its zoom until its tab closes; nothing is stored, and other pages of the site keep theirs (maintainer decision, 2026-12-07).
+- With the page focused Octant takes ⌘/Ctrl+F, ⌘/Ctrl+=, +, - and 0 from it, so a page's own Find never fires; elsewhere the View menu zooms the window (maintainer decisions, 2026-12-07).
+- The agent sees and acts on the zoomed page; a zoom waits for an agent action in flight.
+- Not offered on a headless page, the embedded presentation, a page a paired device holds, or the paired browser and phone (maintainer decision, 2026-12-07).
 
 Status: Built. Since: 2026-12-07. Detail: [Workspace: Browser toolbar](workspace.md#browser-toolbar).
 

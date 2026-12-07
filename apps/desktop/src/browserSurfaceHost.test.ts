@@ -3546,7 +3546,7 @@ describe("BrowserSurfaceHost", () => {
     expect(created.webContents.capturePage).not.toHaveBeenCalled();
   });
 
-  describe("find on a window's own page", () => {
+  describe("find and zoom on a window's own page", () => {
     const owner = { windowId: "window-a", threadId };
     const policy = {
       profileMode: "isolated",
@@ -3559,11 +3559,30 @@ describe("BrowserSurfaceHost", () => {
     function findable(): BrowserSurfaceViewPort {
       const native = view();
       let requestId = 0;
+      let factor = 1;
       Object.assign(native.webContents, {
         findInPage: vi.fn(() => (requestId += 1)),
         stopFindInPage: vi.fn(),
+        setZoomMode: vi.fn(),
+        setZoomFactor: vi.fn((next: number) => {
+          factor = next;
+        }),
+        getZoomFactor: vi.fn(() => factor),
       });
       return native;
+    }
+
+    /** A key pressed inside the page, with the platform's command modifier. */
+    function press(created: BrowserSurfaceViewPort, key: string, shift = false) {
+      const preventDefault = vi.fn();
+      const mac = process.platform === "darwin";
+      for (const [name, listener] of vi.mocked(created.webContents.on).mock.calls)
+        if (name === "before-input-event")
+          listener(
+            { preventDefault },
+            { type: "keyDown", key, meta: mac, control: !mac, shift, alt: false },
+          );
+      return preventDefault;
     }
 
     function fire(created: BrowserSurfaceViewPort, event: string, ...args: unknown[]): void {
@@ -3582,6 +3601,7 @@ describe("BrowserSurfaceHost", () => {
       });
       await host.createContext({ contextId, owner, policy });
       const send = vi.fn();
+      const focus = vi.fn();
       host.attach(
         contextId,
         owner,
@@ -3589,7 +3609,7 @@ describe("BrowserSurfaceHost", () => {
           contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
           isDestroyed: () => false,
           isVisible: () => true,
-          webContents: { send },
+          webContents: { send, focus },
         },
         { x: 0, y: 0, width: 800, height: 600 },
       );
@@ -3597,7 +3617,9 @@ describe("BrowserSurfaceHost", () => {
         send.mock.calls
           .filter(([channel]) => channel === "octant:browser-surface:find-event")
           .map(([, payload]) => payload);
-      return { created, host, findEvents };
+      const sentOn = (channel: string) =>
+        send.mock.calls.filter(([name]) => name === channel).map(([, payload]) => payload);
+      return { created, host, findEvents, sentOn, focus };
     }
 
     const search = (text: string, next = false, forward = true) =>
@@ -3740,6 +3762,151 @@ describe("BrowserSurfaceHost", () => {
           finalUpdate: true,
         });
         expect(findEvents()).toEqual([]);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("hands Find to the window when it is pressed inside the page", async () => {
+      const { created, host, findEvents, sentOn, focus } = await attachedPage();
+      try {
+        const prevented = press(created[0]!, "f");
+        expect(prevented).toHaveBeenCalled();
+        expect(focus).toHaveBeenCalled();
+        expect(findEvents()).toEqual([{ contextId, kind: "open" }]);
+        // Not replayed as a key in the window, where thread Find would take it.
+        expect(sentOn("octant:browser-surface:app-shortcut")).toEqual([]);
+        // The page keeps its other chords with F.
+        expect(press(created[0]!, "F", true)).not.toHaveBeenCalled();
+        expect(findEvents()).toHaveLength(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("zooms the page for the window that owns it and reports the level", async () => {
+      const { created, host, sentOn } = await attachedPage();
+      const page = created[0]!;
+      try {
+        // Each tab keeps its own zoom; nothing is shared with the site's other pages.
+        expect(page.webContents.setZoomMode).toHaveBeenCalledWith("isolated");
+        expect(host.state(contextId).zoomFactor).toBe(1);
+        await host.zoom(contextId, owner, "in");
+        expect(page.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.1);
+        expect(host.state(contextId).zoomFactor).toBe(1.1);
+        const published = sentOn("octant:browser-surface:state") as ReadonlyArray<{
+          zoomFactor?: number;
+        }>;
+        expect(published.at(-1)?.zoomFactor).toBe(1.1);
+        await host.zoom(contextId, owner, "out");
+        await host.zoom(contextId, owner, "out");
+        expect(host.state(contextId).zoomFactor).toBe(0.9);
+        await host.zoom(contextId, owner, "reset");
+        expect(host.state(contextId).zoomFactor).toBe(1);
+        // Zooming is no input to the page.
+        expect(host.state(contextId).control).toBe("idle");
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("refuses zoom to a window or thread that does not own the page, and to an agent's context", async () => {
+      const { created, host } = await attachedPage();
+      try {
+        await expect(
+          host.zoom(contextId, { windowId: "window-b", threadId }, "in"),
+        ).rejects.toThrow("does not own");
+        await expect(
+          host.zoom(contextId, { windowId: "window-a", threadId: "other-thread" }, "in"),
+        ).rejects.toThrow("does not own");
+        expect(created[0]!.webContents.setZoomFactor).not.toHaveBeenCalled();
+      } finally {
+        await host.closeAll();
+      }
+      const agentHost = createBrowserSurfaceHost({ createView: () => findable() });
+      const decoded = decodeBrowserContextPolicy({ ...policy, profile: { kind: "personal" } });
+      const ready = await agentHost.persistentOwner.configure(true);
+      if (ready.status !== "ready") throw new Error("owner missing");
+      const executionId = decodeBrowserContextId("60000000-0000-4000-8000-000000000005");
+      const made = await agentHost.persistentOwner.createContext(
+        executionId,
+        decoded,
+        new AbortController().signal,
+        decodePersistentBrowserLeaseBinding({
+          ownerId: ready.ownerId,
+          grantId: contextId,
+          executionId,
+          threadId,
+          mode: "work",
+          projectId: contextId,
+          providerId: "provider",
+          modelId: "model",
+          authorityRevision: "revision",
+          profile: { kind: "personal" },
+          origins: decoded.allowedOrigins,
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      );
+      if (made.status !== "created") throw new Error("context not created");
+      try {
+        await expect(
+          agentHost.zoom(
+            executionId,
+            { kind: "execution", leaseId: made.leaseId, ownerId: made.ownerId, threadId },
+            "in",
+          ),
+        ).rejects.toThrow("does not own");
+        await expect(agentHost.zoom(executionId, owner, "in")).rejects.toThrow("does not own");
+      } finally {
+        await agentHost.closeAll();
+      }
+    });
+
+    it("zooms the page when the chord is pressed inside it", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+      try {
+        expect(press(page, "=")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1.1);
+        expect(press(page, "+", true)).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1.25);
+        expect(press(page, "-")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1.1);
+        expect(press(page, "0")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("waits for an agent action in flight before zooming", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      let finish: () => void = () => {};
+      vi.mocked(page.webContents.loadURL).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(undefined);
+          }),
+      );
+      try {
+        const action = host.act(contextId, {
+          kind: "navigate",
+          target: "https://example.com/next",
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const zoomed = host.zoom(contextId, owner, "in");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(page.webContents.setZoomFactor).not.toHaveBeenCalled();
+        finish();
+        await action.catch(() => undefined);
+        await zoomed;
+        expect(page.webContents.setZoomFactor).toHaveBeenCalledWith(1.1);
       } finally {
         await host.closeAll();
       }
