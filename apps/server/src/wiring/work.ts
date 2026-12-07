@@ -2773,6 +2773,10 @@ export function wireWork(deps: WorkDependencies) {
       // A device the host's own person paired manages the queue as a window
       // does; any other device keeps to its own messages.
       isRestrictedDevice: isRestrictedDeviceScope,
+      onQueuedByPerson: (messageId, threadId) =>
+        deps.personSentTurns.noteQueuedByPerson(String(messageId), String(threadId)),
+      onQueuedByPersonUndone: (messageId) =>
+        deps.personSentTurns.forgetQueuedByPerson(String(messageId)),
       onEditedByOthers: (messageId) => deps.personSentTurns.forgetQueuedByPerson(String(messageId)),
       onSteeringChanged: () => machineChangeFeed.publish(["thread-message-queue"]),
       deviceActor: (scopeId) =>
@@ -3237,8 +3241,6 @@ export function wireWork(deps: WorkDependencies) {
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
-      noteQueuedByPerson: (messageId, threadId) =>
-        deps.personSentTurns.noteQueuedByPerson(messageId, threadId),
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device

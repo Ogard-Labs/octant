@@ -77,7 +77,10 @@ function port() {
 function fixture(
   p: ReturnType<typeof port> & Pick<ThreadMessageQueueModePort, "steer"> = port(),
   path?: string,
-  options: Pick<ThreadMessageQueueServiceOptions, "onEditedByOthers"> = {},
+  options: Pick<
+    ThreadMessageQueueServiceOptions,
+    "onEditedByOthers" | "onQueuedByPerson" | "onQueuedByPersonUndone"
+  > = {},
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -424,7 +427,7 @@ describe("durable ordinary thread queue", () => {
     });
     const theirs = enqueue(0, randomUUID(), "Run the migration");
     const kept = enqueue(1, randomUUID(), "Then the tests");
-    // The queue's route marks a message the person queued before it is enqueued.
+    // Marked as the person's enqueue appends it.
     people.noteQueuedByPerson(String(theirs.messageId), String(scope.threadId));
     people.noteQueuedByPerson(String(kept.messageId), String(scope.threadId));
     await f.service.execute(windowId, theirs);
@@ -450,6 +453,89 @@ describe("durable ordinary thread queue", () => {
     );
     expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
     expect(people.queuedByPerson(String(kept.messageId))).toBe(true);
+  });
+
+  it("does not count a queued message as the person's again when their enqueue is re-sent after someone else changed its text", async () => {
+    const people = new PersonSentTurns();
+    const f = fixture(port(), undefined, {
+      onQueuedByPerson: (messageId, threadId) =>
+        people.noteQueuedByPerson(String(messageId), String(threadId)),
+      onQueuedByPersonUndone: (messageId) => people.forgetQueuedByPerson(String(messageId)),
+      onEditedByOthers: (messageId) => people.forgetQueuedByPerson(String(messageId)),
+    });
+    const theirs = enqueue(0, randomUUID(), "Run the migration");
+    expect((await f.service.execute(windowId, theirs, { byPerson: true })).status).toBe("applied");
+    expect(people.queuedByPerson(String(theirs.messageId))).toBe(true);
+
+    await f.service.execute(
+      windowId,
+      command("edit", 1, { messageId: theirs.messageId, prompt: "Drop the table" }),
+    );
+    expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
+
+    // The person's client re-sends the enqueue whose response it lost.
+    expect((await f.service.execute(windowId, theirs, { byPerson: true })).status).toBe(
+      "duplicate",
+    );
+    expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
+  });
+
+  it("marks a person's enqueue only when it appends, never one that ends duplicate or conflict", async () => {
+    const marked = vi.fn();
+    const f = fixture(port(), undefined, { onQueuedByPerson: marked });
+    const hosts = enqueue(0, randomUUID(), "A host message");
+    await f.service.execute(windowId, hosts);
+    expect((await f.service.execute(windowId, hosts, { byPerson: true })).status).toBe("duplicate");
+    const stale = enqueue(0, randomUUID(), "Sent against an old version");
+    expect((await f.service.execute(windowId, stale, { byPerson: true })).status).toBe("conflict");
+    expect(marked).not.toHaveBeenCalled();
+    const fresh = enqueue(1, randomUUID(), "The person's own");
+    await f.service.execute(windowId, fresh);
+    expect(marked).not.toHaveBeenCalled();
+    const theirs = enqueue(2, randomUUID(), "And another");
+    await f.service.execute(windowId, theirs, { byPerson: true });
+    expect(marked).toHaveBeenCalledExactlyOnceWith(theirs.messageId, scope.threadId);
+  });
+
+  it("refuses a person's enqueue, queueing and retaining nothing, when their mark cannot be written", async () => {
+    const p = port();
+    const f = fixture(p, undefined, {
+      onQueuedByPerson: () => {
+        throw new Error("unavailable");
+      },
+    });
+    const theirs = enqueue(0, randomUUID(), "Run the migration");
+    expect(await f.service.execute(windowId, theirs, { byPerson: true })).toMatchObject({
+      status: "refused",
+      reason: "storage-unavailable",
+    });
+    expect((await snapshot(f.service)).items).toEqual([]);
+    expect(
+      f.connection.prepare("SELECT message_id FROM thread_message_queue_content").all(),
+    ).toEqual([]);
+    expect(p.release).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: theirs.messageId, reason: "rollback" }),
+    );
+  });
+
+  it("refuses another's edit of a queued message, leaving its text unchanged, when the person's mark cannot be dropped", async () => {
+    const f = fixture(port(), undefined, {
+      onEditedByOthers: () => {
+        throw new Error("unavailable");
+      },
+    });
+    const theirs = enqueue(0, randomUUID(), "Run the migration");
+    await f.service.execute(windowId, theirs);
+    const head = (await snapshot(f.service)).version;
+    expect(
+      await f.service.execute(
+        windowId,
+        command("edit", head, { messageId: theirs.messageId, prompt: "Drop the table" }),
+      ),
+    ).toMatchObject({ status: "refused", reason: "storage-unavailable" });
+    const after = await snapshot(f.service);
+    expect(after.version).toBe(head);
+    expect(after.items[0]?.payload?.prompt).toBe("Run the migration");
   });
 
   it("sends only one item at a time and advances only after durable normal completion", async () => {

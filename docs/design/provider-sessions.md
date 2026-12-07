@@ -100,10 +100,12 @@ Work and Code routes record a turn when its sender is the person at a window
 or a device they paired (never an outside agent's grant or a device only the
 hub introduced). Two more kinds of turn count as the person's (maintainer
 decisions, 2026-12-07): a turn admitted from a message the person queued, which
-the queue's route marks for the person's own `enqueue` under the same rule, and
-which loses the mark when anyone but the person's own route changes its text
-(an agent's queue tool edits under the calling turn's window, so only the route
-can say the edit was the person's); and each continuation the host starts for
+the queue marks when the person's own `enqueue` (the same rule) is appended and
+at no other time, so a re-sent, duplicate or conflicting enqueue marks nothing;
+the mark is dropped before any change but the person's own route's to its text
+applies (an agent's queue tool edits under the calling turn's window, so only
+the route can say the edit was the person's), and an edit whose mark cannot be
+dropped is refused and not applied; and each continuation the host starts for
 a turn of theirs that a restart cut off, which copies the cut-off turn's mark.
 A restart chain marks each of its continuations (at most two in a row), and
 only the link that reaches a stop can arm, so the chain arms at most once. The marks and the armed stops live in a

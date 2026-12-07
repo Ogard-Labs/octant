@@ -27,11 +27,6 @@ export interface ThreadMessageQueueRouteDependencies {
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
-  /**
-   * Marks a message the person queued, so the turn it is admitted as counts
-   * as theirs for the usage-limit defaults.
-   */
-  readonly noteQueuedByPerson?: (messageId: string, threadId: string) => void;
 }
 
 export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRouteDependencies) {
@@ -101,11 +96,8 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     // person's own window or paired device; from any other caller it is dropped.
     const person = boundPrincipalIsThePerson(request);
     if (!person) decoded = withoutTypedClaim(decoded);
-    // Before the enqueue, which may admit the message at once: a local
-    // window or a device the person paired, never an outside agent's grant,
-    // a device only the hub introduced, or the host.
-    if (person && decoded.kind === "enqueue")
-      deps.noteQueuedByPerson?.(String(decoded.messageId), String(decoded.scope.threadId));
+    // The queue marks the person's enqueue when it appends it, and drops the
+    // mark when any change but theirs rewrites the message.
     try {
       const outcome = person
         ? await deps.service.execute(windowId, decoded, { byPerson: true })
