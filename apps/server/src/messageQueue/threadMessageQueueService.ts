@@ -260,8 +260,11 @@ export class ThreadMessageQueueService {
       if (command.kind === "enqueue") {
         // Read again after the inspection: the lock is per queue, so another
         // thread's queue may have appended this id meanwhile. Nothing awaits
-        // between here and the append, so the id stays free until then.
-        const queued = this.#store.identity(command.messageId);
+        // between here and the append, so the id stays free until then. An id
+        // known before the inspection still counts when its row has since gone
+        // with its thread: the inspection ran as a read because of it, and a
+        // read never asks whether this thread takes a new message.
+        const queued = this.#store.identity(command.messageId) ?? previous;
         if (queued !== undefined)
           return queued.queue_id === id &&
             queued.fingerprint ===

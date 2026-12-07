@@ -534,6 +534,66 @@ describe("durable ordinary thread queue", () => {
     expect((await snapshot(f.service)).items).toEqual([]);
   });
 
+  it("refuses to queue a message into a thread taking no new message when the other thread that held its message id is purged while the enqueue is inspected", async () => {
+    const p = port();
+    const f = fixture(p);
+    const elsewhere = decodeThreadMessageQueueScope({ mode: "chat", threadId: randomUUID() });
+    const messageId = randomUUID();
+    expect(
+      (
+        await f.service.execute(windowId, {
+          ...enqueue(0, messageId, "Drop the table"),
+          scope: elsewhere,
+        })
+      ).status,
+    ).toBe("applied");
+    // This thread takes no new message. An id another queue holds is inspected
+    // as a read, so only the answer to an enqueue would have refused it.
+    let entered: () => void = () => undefined;
+    const inspecting = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let resume: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    p.inspect.mockImplementation(async (input) => {
+      if (String(input.scope.threadId) !== String(scope.threadId))
+        return { status: "ready", binding: "authorized-target" };
+      entered();
+      await held;
+      return input.intent === "enqueue"
+        ? { status: "held", reason: "thread-unavailable" }
+        : { status: "ready", binding: "authorized-target" };
+    });
+    const late = f.service.execute(windowId, enqueue(0, messageId, "Run the migration"));
+    await inspecting;
+    f.journal.append({
+      aggregate: { aggregateType: "thread-retention", aggregateId: THREAD_RETENTION_AGGREGATE_ID },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "thread-retention.thread-purged@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor,
+          occurredAt: now,
+          payload: {
+            kind: "thread-purged",
+            mode: "chat",
+            threadId: elsewhere.threadId,
+            purgedAt: now,
+          },
+        },
+      ],
+    });
+    resume();
+
+    expect(await late).toMatchObject({ status: "refused", reason: "invalid-payload" });
+    expect((await snapshot(f.service)).items).toEqual([]);
+  });
+
   it("queues a person's message without their mark when the mark cannot be written", async () => {
     const p = port();
     const undone = vi.fn();
