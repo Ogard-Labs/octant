@@ -523,6 +523,85 @@ describe("pull-request watch policy", () => {
     });
   });
 
+  it("wakes once per head when the branch falls behind, never while it conflicts or the state is unknown", () => {
+    expect(decide([watchEnabled()], observation({ behind: true }))).toEqual({
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "behind", key: "a1" }],
+    });
+    const events = [watchEnabled(), watchWoke("a1", [{ kind: "behind", key: "a1" }], 1)];
+    expect(decide(events, observation({ behind: true }))).toEqual({ kind: "idle" });
+    expect(decide(events, observation({ headSha: "a2", behind: true }))).toEqual({
+      kind: "wake",
+      wake: 2,
+      signals: [{ kind: "behind", key: "a2" }],
+    });
+    expect(decide([watchEnabled()], observation({ behind: true, conflicting: true }))).toEqual({
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "conflict", key: "a1" }],
+    });
+    expect(decide([watchEnabled()], observation({ behind: false }))).toEqual({ kind: "idle" });
+    expect(decide([watchEnabled()], observation())).toEqual({ kind: "idle" });
+  });
+
+  it("wakes once per head when a workflow run awaits approval", () => {
+    expect(decide([watchEnabled()], observation({ workflowApproval: true }))).toEqual({
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "workflow-approval", key: "a1" }],
+    });
+    const events = [watchEnabled(), watchWoke("a1", [{ kind: "workflow-approval", key: "a1" }], 1)];
+    expect(decide(events, observation({ workflowApproval: true }))).toEqual({ kind: "idle" });
+    expect(decide(events, observation({ headSha: "a2", workflowApproval: true }))).toEqual({
+      kind: "wake",
+      wake: 2,
+      signals: [{ kind: "workflow-approval", key: "a2" }],
+    });
+  });
+
+  it("wakes once for each queue removal after the watch began", () => {
+    const removals = [
+      { id: "RFMQE_old", at: "2026-11-01T09:00:00.000Z" },
+      { id: "RFMQE_1", at: "2026-11-01T10:30:00.000Z" },
+    ];
+    expect(decide([watchEnabled()], observation({ queueRemovals: removals }))).toEqual({
+      kind: "wake",
+      wake: 1,
+      signals: [{ kind: "merge-queue-removed", key: "RFMQE_1" }],
+    });
+    const events = [
+      watchEnabled(),
+      watchWoke("a1", [{ kind: "merge-queue-removed", key: "RFMQE_1" }], 1),
+    ];
+    expect(decide(events, observation({ queueRemovals: removals }))).toEqual({ kind: "idle" });
+    expect(
+      decide(
+        events,
+        observation({
+          queueRemovals: [...removals, { id: "RFMQE_2", at: "2026-11-01T10:50:00.000Z" }],
+        }),
+      ),
+    ).toEqual({
+      kind: "wake",
+      wake: 2,
+      signals: [{ kind: "merge-queue-removed", key: "RFMQE_2" }],
+    });
+  });
+
+  it("stays quiet for what was already behind or awaiting approval when the watch began", () => {
+    const began = observation({ behind: true, workflowApproval: true });
+    const baseline = pullRequestWatchBaseline(began);
+    expect(baseline).toEqual([
+      { kind: "behind", key: "a1" },
+      { kind: "workflow-approval", key: "a1" },
+    ]);
+    expect(decide([watchEnabled(baseline)], began)).toEqual({ kind: "idle" });
+    expect(pullRequestWatchBaseline(observation({ behind: true, conflicting: true }))).toEqual([
+      { kind: "conflict", key: "a1" },
+    ]);
+  });
+
   it("ends when the pull request merges or closes", () => {
     expect(decide([watchEnabled()], observation({ state: "merged" }))).toEqual({
       kind: "stop",

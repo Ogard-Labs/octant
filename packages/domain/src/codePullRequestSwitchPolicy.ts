@@ -433,6 +433,12 @@ export interface PullRequestWatchObservation {
   readonly conflicting: boolean;
   readonly reviews: ReadonlyArray<{ readonly id: string; readonly at: string }>;
   readonly comments: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  /** The base requires an up-to-date branch and the head lacks its commits; absent when unknown. */
+  readonly behind?: boolean;
+  /** A workflow run on the head waits for a person's approval on the forge. */
+  readonly workflowApproval?: boolean;
+  /** Times the merge queue removed the pull request, other than the host's own removals or a merge. */
+  readonly queueRemovals?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
 }
 
 export type PullRequestWatchDecision =
@@ -446,7 +452,8 @@ export type PullRequestWatchDecision =
     };
 
 /**
- * What is already settled, decided, or conflicting when a watch begins. It is
+ * What is already settled, decided, conflicting, behind, or awaiting approval
+ * when a watch begins. It is
  * journaled with the watch so neither the first pass nor a replay after a
  * restart wakes the thread for it. Reviews and comments need no baseline:
  * only those posted after the watch began wake it.
@@ -462,6 +469,12 @@ export function pullRequestWatchBaseline(
     baseline.push({ kind: "review-decision", key: observation.reviewDecision });
   }
   if (observation.conflicting) baseline.push({ kind: "conflict", key: observation.headSha });
+  else if (observation.behind === true) {
+    baseline.push({ kind: "behind", key: observation.headSha });
+  }
+  if (observation.workflowApproval === true) {
+    baseline.push({ kind: "workflow-approval", key: observation.headSha });
+  }
   return baseline;
 }
 
@@ -482,10 +495,12 @@ export function pullRequestWatchExpired(
  *
  * - A merged or closed pull request ends it, and so does its lifetime or its
  *   wake budget running out.
- * - Settled checks wake once per head and outcome, a conflict once per head,
- *   a review or comment once per id (and only if posted after the watch
- *   began), and the review decision whenever it differs from the one the
- *   thread last heard. Everything new on one pass goes into one wake.
+ * - Settled checks wake once per head and outcome; a conflict, a branch
+ *   behind its base (never while it conflicts) and a workflow run awaiting
+ *   approval once per head; a review, comment or merge queue removal once
+ *   per id (and only if it happened after the watch began); and the review
+ *   decision whenever it differs from the one the thread last heard.
+ *   Everything new on one pass goes into one wake.
  * - A wake that never started a turn is tried again and spends nothing.
  * - Otherwise it wakes, unless a turn runs in the thread or the person is
  *   typing there; then it holds the wake for a later pass.
@@ -523,6 +538,17 @@ export function decidePullRequestWatch(input: {
     current.push({ kind: "review-decision", key: observation.reviewDecision });
   }
   if (observation.conflicting) current.push({ kind: "conflict", key: observation.headSha });
+  else if (observation.behind === true) {
+    current.push({ kind: "behind", key: observation.headSha });
+  }
+  if (observation.workflowApproval === true) {
+    current.push({ kind: "workflow-approval", key: observation.headSha });
+  }
+  for (const removal of observation.queueRemovals ?? []) {
+    if (Date.parse(removal.at) > since) {
+      current.push({ kind: "merge-queue-removed", key: removal.id.slice(0, 512) });
+    }
+  }
   for (const review of observation.reviews) {
     if (Date.parse(review.at) > since) current.push({ kind: "review", key: review.id });
   }

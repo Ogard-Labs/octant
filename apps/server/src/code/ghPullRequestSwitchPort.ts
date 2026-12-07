@@ -92,7 +92,7 @@ export interface GhPullRequestActivity {
   readonly awaitingApproval?: ReadonlyArray<string>;
   /**
    * The newest times the merge queue removed the pull request, leaving out
-   * removals the host's own login made. `reason` is forge text. Absent when
+   * removals the host's own login made and the removal a merge logs. `reason` is forge text. Absent when
    * the branch's standing could not be read.
    */
   readonly queueRemovals?: ReadonlyArray<{
@@ -1291,7 +1291,10 @@ export class GhPullRequestSwitchPort {
       typeof removal.id !== "string" ||
       removal.id === "" ||
       typeof removal.createdAt !== "string" ||
-      readPath(removal, ["actor", "login"]) === viewer
+      readPath(removal, ["actor", "login"]) === viewer ||
+      // The queue logs a removal when it merges the pull request; the merge
+      // itself is what the watch reports, not a removal to act on.
+      (typeof removal.reason === "string" && removal.reason.trim().toLowerCase() === "merged")
         ? []
         : [
             {

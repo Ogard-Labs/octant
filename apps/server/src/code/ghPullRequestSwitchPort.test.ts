@@ -743,6 +743,32 @@ describe("forge switch port", () => {
     expect(removals.map((removal) => removal.id)).not.toContain("RFMQE_mine");
   });
 
+  it("leaves out a queue removal made because the pull request merged", async () => {
+    const answer = standing();
+    answer.data.repository.pullRequest.timelineItems.nodes.push({
+      id: "RFMQE_merged",
+      createdAt: "2026-11-01T11:10:00Z",
+      reason: "merged",
+      actor: { login: "github-merge-queue" },
+    });
+    const { port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) {
+        return { exitCode: 0, stdout: JSON.stringify(answer) };
+      }
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "CLEAN" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity?.queueRemovals?.map((removal) => removal.id)).toEqual([
+      "RFMQE_queue",
+      "RFMQE_gone",
+    ]);
+  });
+
   it("reads the merge commit and who merged, and nothing from a malformed commit id", async () => {
     const merged = (mergeCommit: unknown) =>
       port((arguments_) =>

@@ -2392,6 +2392,18 @@ function watchObservation(
     conflicting: activity.conflicting,
     reviews: activity.reviews.map((review) => ({ id: review.id, at: review.at })),
     comments: activity.comments.map((comment) => ({ id: comment.id, at: comment.at })),
+    ...(activity.behind === undefined ? {} : { behind: activity.behind }),
+    ...(activity.awaitingApproval === undefined
+      ? {}
+      : { workflowApproval: activity.awaitingApproval.length > 0 }),
+    ...(activity.queueRemovals === undefined
+      ? {}
+      : {
+          queueRemovals: activity.queueRemovals.map((removal) => ({
+            id: removal.id,
+            at: removal.at,
+          })),
+        }),
   };
 }
 
@@ -2425,6 +2437,16 @@ export function watchTurnText(
         return `The review decision is now: ${signal.key.replaceAll("-", " ")}.`;
       case "conflict":
         return `The branch ${observation.headBranch || "of this pull request"} now conflicts with ${observation.baseBranch || "its base"}.`;
+      case "behind":
+        return `The branch ${observation.headBranch || "of this pull request"} is behind ${observation.baseBranch || "its base"}, which must be up to date before it can merge.`;
+      case "workflow-approval":
+        return `Workflow runs on ${head} wait for a person's approval on the forge: ${activity.awaitingApproval?.join(", ") || "unnamed workflows"}.`;
+      case "merge-queue-removed": {
+        const removal = activity.queueRemovals?.find((entry) => entry.id === signal.key);
+        return removal === undefined || removal.reason === ""
+          ? "The merge queue removed this pull request."
+          : `The merge queue removed this pull request. Reason: ${removal.reason}`;
+      }
       case "review": {
         const review = activity.reviews.find((entry) => entry.id === signal.key);
         return review === undefined

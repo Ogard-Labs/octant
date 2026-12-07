@@ -1198,6 +1198,55 @@ describe("a thread watching its own pull request", () => {
     expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
   });
 
+  it("tells the thread, as outside content in one turn, that its branch is behind, which workflows await approval and why the queue removed it", async () => {
+    const f = fixture();
+    f.observe(activity({ behind: false, awaitingApproval: [], queueRemovals: [] }));
+    await watching(f);
+    f.advance(60_000);
+    f.observe(
+      activity({
+        behind: true,
+        awaitingApproval: ["Tests from a fork"],
+        queueRemovals: [{ id: "RFMQE_1", at: "2026-10-31T10:00:30.000Z", reason: "failed checks" }],
+      }),
+    );
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
+    const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
+    const begins = text.indexOf("--- outside content begins ---");
+    expect(begins).toBeGreaterThan(0);
+    expect(text.indexOf("behind")).toBeGreaterThan(begins);
+    expect(text.indexOf("Tests from a fork")).toBeGreaterThan(begins);
+    expect(text.indexOf("failed checks")).toBeGreaterThan(begins);
+    const woke = f.recorded(WATCH).at(-1)?.payload;
+    expect(woke).toMatchObject({
+      change: {
+        kind: "woke",
+        signals: [
+          { kind: "behind", key: "a1" },
+          { kind: "workflow-approval", key: "a1" },
+          { kind: "merge-queue-removed", key: "RFMQE_1" },
+        ],
+        wake: 1,
+        result: "started",
+      },
+    });
+    expect(JSON.stringify(woke)).not.toMatch(/Tests from a fork|failed checks/);
+  });
+
+  it("does not wake again for the same head after a restart", async () => {
+    const f = fixture();
+    f.observe(activity());
+    await watching(f);
+    f.observe(activity({ behind: true, awaitingApproval: ["Deploy preview"] }));
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
+    const restarted = f.restart();
+    await restarted.query(windowId, target);
+    await restarted.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
+  });
+
   it("ends without waking when the pull request merges", async () => {
     const f = fixture();
     f.observe(activity());
