@@ -2726,6 +2726,87 @@ describe("BrowserWorkspace", () => {
       }
     });
 
+    it("does not open the find row or take focus when a page held by a paired device is released long after Find was pressed inside it", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      const now = vi.spyOn(Date, "now");
+      try {
+        const held = runningClient({
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        });
+        held.takeOver = vi.fn(
+          async () => ({ status: "running", threadId, context, evidence: [] }) as any,
+        );
+        vi.mocked(held.inspectThread).mockResolvedValueOnce({
+          status: "running",
+          threadId,
+          context,
+          evidence: [],
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        } as any);
+        const { bridge, emit } = findBridge();
+        renderPane(held, bridge);
+        const reclaim = await screen.findByRole("button", { name: "Reclaim locally" });
+        await waitFor(() => expect(bridge.subscribeBrowserSurfaceFind).toHaveBeenCalled());
+        const pressedAt = Date.now();
+        now.mockReturnValue(pressedAt);
+        await emit({ contextId: context.contextId, kind: "open" });
+        // The page is released well after the key, past the slowest poll.
+        now.mockReturnValue(pressedAt + 60_000);
+        await userEvent.click(reclaim);
+        await waitFor(() => expect(held.takeOver).toHaveBeenCalled());
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull();
+      } finally {
+        now.mockRestore();
+        restoreDom();
+      }
+    });
+
+    it("moves focus to the More button when a paired device takes the page while the find field has focus", async () => {
+      const restoreDom = stubNativeSurfaceDom();
+      try {
+        const browser = runningClient();
+        browser.takeOver = vi.fn(async () => ({}) as any);
+        const { bridge } = findBridge();
+        renderPane(browser, bridge);
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+        await chooseMoreAction("Find on page");
+        const field = await screen.findByRole("textbox", { name: "Find on page" });
+        await waitFor(() => expect(field).toHaveFocus());
+        vi.mocked(browser.inspectThread).mockResolvedValue({
+          status: "running",
+          threadId,
+          context,
+          evidence: [],
+          remoteHolder: {
+            deviceId: "device-phone-1",
+            deviceName: "Synthetic paired phone",
+            leaseId: "90000000-0000-4000-8000-000000000099",
+            expiresAt: "2026-11-04T12:01:00.000Z",
+          },
+        } as any);
+        await waitFor(
+          () => expect(screen.queryByRole("textbox", { name: "Find on page" })).toBeNull(),
+          { timeout: 8_000 },
+        );
+        expect(screen.getByRole("button", { name: "More Browser actions" })).toHaveFocus();
+      } finally {
+        restoreDom();
+      }
+    });
+
     it("offers no Find or zoom when the desktop bridge cannot report find results", async () => {
       const restoreDom = stubNativeSurfaceDom();
       try {

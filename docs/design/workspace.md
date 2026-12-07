@@ -4590,7 +4590,9 @@ reload at the same address included) or another tab comes to the front. The
 row then clears its count; the text stays, and the next step searches again.
 An address change within the page (a fragment or a history entry the page
 adds) does not end the search. Find pressed inside a page a paired device holds
-takes the page back, as any key there does, and the row opens once it has. The row takes height from the page, since nothing
+takes the page back, as any key there does, and the row opens once it has; the
+request is kept for a few seconds only, so a page released later does not open
+the row under the person. The row takes height from the page, since nothing
 can be drawn over a live page. Find is offered only on the desktop window's own
 live page: not on a headless page, the embedded presentation, a page a paired
 device holds or the paired browser and phone. The desktop host searches only for

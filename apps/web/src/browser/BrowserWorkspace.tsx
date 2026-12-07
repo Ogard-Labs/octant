@@ -257,7 +257,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const findFocused = useRef(false);
   // Find pressed inside a page a paired device held: the row opens once the
   // page is this window's again.
-  const findAwaitingReclaim = useRef<string | undefined>(undefined);
+  const findAwaitingReclaim = useRef<{ readonly contextId: string; readonly at: number }>(
+    undefined,
+  );
   // The page whose zoom has left 100%, so the return to 100% is announced.
   const [zoomLeftDefault, setZoomLeftDefault] = useState<string>();
   const [signOutRequest, setSignOutRequest] = useState(0);
@@ -583,18 +585,22 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const findPageContextId = findPage?.contextId;
   useEffect(() => {
     if (findAvailable) {
+      const awaiting = findAwaitingReclaim.current;
+      findAwaitingReclaim.current = undefined;
+      // The pane learns of the reclaim from its poll, at most one slow
+      // interval late; a press older than that is not opened under the person.
       if (
-        findAwaitingReclaim.current !== undefined &&
-        findAwaitingReclaim.current === findPageContextId
+        awaiting !== undefined &&
+        awaiting.contextId === findPageContextId &&
+        Date.now() - awaiting.at <= BROWSER_MAX_REFRESH_INTERVAL_MS + 1_000
       ) {
-        findAwaitingReclaim.current = undefined;
         findReturnFocus.current = null;
         setFindOpen(true);
         setFindFocusRequest((count) => count + 1);
       }
       return;
     }
-    if (!remoteHolds || findAwaitingReclaim.current !== findPageContextId)
+    if (!remoteHolds || findAwaitingReclaim.current?.contextId !== findPageContextId)
       findAwaitingReclaim.current = undefined;
     setFindOpen(false);
     findReturnFocus.current = null;
@@ -630,7 +636,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     return findSubscribe((event) => {
       if (event.kind !== "open" || event.contextId !== findPageContextId) return;
       if (findHeld.current) {
-        findAwaitingReclaim.current = findPageContextId;
+        findAwaitingReclaim.current = { contextId: findPageContextId, at: Date.now() };
         return;
       }
       // Opened from the page: Close returns focus to More, not to a field an
@@ -2985,6 +2991,7 @@ function snapshotRevision(snapshot: BrowserAutomationSnapshot | undefined): stri
     snapshot.context?.state,
     snapshot.context?.presentation,
     snapshot.waitingForPerson,
+    snapshot.remoteHolder?.leaseId,
     snapshot.observation?.revision,
     snapshot.observation?.observedAt,
     snapshot.observation?.contentHash,
