@@ -95,36 +95,23 @@ runs the mode's ordinary `schedule-*-usage-resume` or
 version race to another write on the thread is tried once more. It arms each
 stopped turn (in Chat, each attempt) at most once, whatever reset it is
 journaled with later, so a default the person cancels stays cancelled, and
-only a stop that names a reset still ahead on a turn a person sent: the Chat,
-Work and Code routes record a turn when its sender is the person at a window
-or a device they paired (never an outside agent's grant or a device only the
-hub introduced). Two more kinds of turn count as the person's (maintainer
-decisions, 2026-12-07): a turn admitted from a message the person queued, which
-the queue marks when the person's own `enqueue` (the same rule) is appended and
-at no other time, so a re-sent, duplicate or conflicting enqueue marks nothing,
-and an enqueue whose mark cannot be written is queued unmarked and arms no
-default; the mark is dropped before any change but the person's own route's to its text
-applies (an agent's queue tool edits under the calling turn's window, so only
-the route can say the edit was the person's), and an edit whose mark cannot be
-dropped is refused and not applied; and each continuation the host starts for
-a turn of theirs that a restart cut off, which copies the cut-off turn's mark.
-A restart chain marks each of its continuations (at most two in a row), and
-only the link that reaches a stop can arm, so the chain arms at most once. The marks and the armed stops live in a
-host-local table (`usage_limit_default_store`: ids only, the newest 2,048 of
-each kind, not journaled, excluded from an import, removed with a purged
-thread), so a turn sent before a restart and stopped after it is covered, and a
-default the person cancelled stays cancelled across one. A lost row only means
-no default arms. A turn a routine, wake-up, agent or delivery started, a
-message an outside agent's grant, a device only the hub introduced or the host
-queued or that anyone but the person changed, a steered message, a runtime-started turn, and the resume the
-scheduler itself starts are never covered; old stops are not rescanned at
-start-up. With the resume default on, each newly covered stop may start one
-billed host turn at its reset, under the same bounds as before: once per
-stopped turn or attempt, through ordinary admission and its spend ceiling, and
-never for a billing stop, an unknown reset, or an account that refuses host
-continuations. A Chat retry continues the same turn, so Chat records the
-attempt the person's send or retry admitted: the scheduler's own retry is not
-one, and a default resume that stops again never arms another. The
+only a stop that names a reset still ahead. Both defaults arm on every such
+stop, whoever started the turn: the person, a queued message, a routine, a
+wake-up, an agent, a delivery, or the resume the scheduler itself starts
+(maintainer decision, 2026-12-07). The armed stops live in a host-local table
+(`usage_limit_default_store`: ids only, the newest 2,048, not journaled,
+excluded from an import, removed with a purged thread), so a default the person
+cancelled stays cancelled across a restart. A lost row only means a stop may be
+armed once more. Old stops are not rescanned at start-up. With the resume
+default on, every usage-limited stop may start one billed host turn at its
+reset, and a resumed turn that stops at the limit again arms one more at its
+own reset, so a thread that keeps reaching its limit is resumed at most once
+per reset until the person cancels or turns the default off. The bounds are
+unchanged: once per stopped turn or attempt, only for a reset still ahead,
+through ordinary admission and its spend ceiling, and never for a billing stop,
+an unknown reset, or an account that refuses host continuations. A Chat retry
+continues the same turn, so Chat arms per attempt: the scheduler's own retry is
+a new attempt, and its stop arms again. The
 resume is never armed on a provider account whose sign-in refuses the host's
 continuations. Neither default arms on a stop the thread's usage-limit account
 handoff owns: a move already released the stop, or the handoff would move the
