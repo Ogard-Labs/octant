@@ -26,7 +26,11 @@ export interface OctantSplitButtonProps {
  */
 export function OctantSplitButton(props: OctantSplitButtonProps) {
   return (
-    <div aria-label={props.groupLabel} className={cn("flex min-w-0", props.className)} role="group">
+    <div
+      aria-label={props.groupLabel}
+      className={cn("octant-split-button flex min-w-0", props.className)}
+      role="group"
+    >
       <OctantButton
         className={cn("min-w-0 flex-1 justify-start rounded-e-none", props.actionClassName)}
         onClick={props.onClick}
