@@ -17669,6 +17669,70 @@ it("lists the tasks a restart cut off in the next Code turn's instructions, once
   }
 });
 
+it("leaves the restart note to the next turn the person sends when the runtime starts a turn of its own", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = {
+    ...providerConnection(queue),
+    attachRuntimeTurn: vi.fn(() => Effect.void),
+  };
+  const note =
+    'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+  let pending: string | undefined;
+  const read = vi.fn((_thread: string) => pending);
+  const delivered = vi.fn((_thread: string) => {
+    pending = undefined;
+  });
+  const runtimeOperation = operationId(171);
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    restartCutOffNotes: { note: read, delivered },
+    isRuntimeStartedTurn: (operation) => operation === String(runtimeOperation),
+  });
+  const start = (operation: ReturnType<typeof operationId>) =>
+    fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+  const idle = () =>
+    vi.waitFor(() => expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false));
+  try {
+    // The person's turn opens the session the runtime's own turn attaches to.
+    await start(operationId(170));
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await idle();
+    read.mockClear();
+    pending = note;
+
+    await start(runtimeOperation);
+    await vi.waitFor(() => expect(connection.attachRuntimeTurn).toHaveBeenCalledWith(sessionId));
+    await Effect.runPromise(
+      Queue.offerAll(queue, [
+        providerEvent({ kind: "runtime-turn-started", trigger: "background-task" }),
+        providerEvent({ kind: "completed" }),
+      ]),
+    );
+    await idle();
+    expect(read).not.toHaveBeenCalled();
+    expect(delivered).not.toHaveBeenCalled();
+
+    await start(operationId(172));
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(connection.send).mock.calls[1]?.[0].context ?? []).toContainEqual({
+      kind: "turn-instructions",
+      text: note,
+    });
+    expect(delivered).toHaveBeenCalledExactlyOnceWith(String(threadId));
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
 it("gives a coordinator the orchestration text after your and its Project's instructions, and an ordinary thread none", async () => {
   for (const coordinator of [true, false]) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());

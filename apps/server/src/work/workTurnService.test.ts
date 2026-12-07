@@ -3804,6 +3804,54 @@ describe("WorkTurnService", () => {
     expect(delivered).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["an admission refused after the note was read", "refused"],
+    ["the runtime's own turn", "runtime"],
+  ] as const)("keeps the restart note through %s for the next admitted turn", async (_, first) => {
+    const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+    const note =
+      'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+    let pending: string | undefined = note;
+    const read = vi.fn((_threadId: string) => pending);
+    const delivered = vi.fn((_threadId: string) => {
+      pending = undefined;
+    });
+    const fixture = serviceFixture({
+      restartCutOffNotes: { note: read, delivered },
+      turnRuntime: {
+        run: async (input) => {
+          contexts.push(input.context ?? []);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    await expect(
+      fixture.service.startFirstTurn(
+        ids.window,
+        startCommand(),
+        // The admission goes stale once the turn has read the note.
+        first === "refused"
+          ? { admissionCurrent: () => read.mock.calls.length === 0 }
+          : { runtimeTurn: true },
+      ),
+    ).rejects.toBeDefined();
+    // The runtime's own turn never reads the note; a refused one read it and left it.
+    expect(read).toHaveBeenCalledTimes(first === "refused" ? 1 : 0);
+    expect(delivered).not.toHaveBeenCalled();
+    expect(contexts).toHaveLength(0);
+
+    const next = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaad");
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: next,
+      turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbd"),
+    });
+    await fixture.waitForIdle(next);
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toContainEqual({ kind: "turn-instructions", text: note });
+    expect(delivered).toHaveBeenCalledExactlyOnceWith(String(ids.thread));
+  });
+
   it("hands the runtime the Project's extra folders and names them to the agent", async () => {
     const seen: Array<{
       readonly extraFolders: ReadonlyArray<string> | undefined;
