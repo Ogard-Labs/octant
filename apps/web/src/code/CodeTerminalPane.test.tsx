@@ -1,5 +1,5 @@
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -102,6 +102,55 @@ describe("CodeTerminalPane", () => {
       />,
     );
     expect(document.querySelector(".code-terminal-pane__actions-menu")).not.toBeNull();
+  });
+
+  it("find moves to the next match and reports the count", async () => {
+    const runtime = xtermRuntime();
+    render(
+      <CodeTerminalPane
+        client={codeClient({ evidence: "ready" })}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={runtime.loadRuntime}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(runtime.options).toBeDefined());
+    // Three matches; each step moves the current one on and wraps.
+    let current = -1;
+    runtime.find.mockImplementation((query: string, direction: string) => {
+      if (query === "") return;
+      current =
+        direction === "previous"
+          ? (current + 2) % 3
+          : direction === "next"
+            ? (current + 1) % 3
+            : Math.max(current, 0);
+      runtime.options?.onFindResults?.({ index: current, count: 3 });
+    });
+    act(() => {
+      runtime.options?.interceptKey?.(
+        new KeyboardEvent("keydown", { key: "F", ctrlKey: true, shiftKey: true, cancelable: true }),
+      );
+    });
+
+    const field = await screen.findByRole("textbox", { name: "Find in terminal" });
+    fireEvent.change(field, { target: { value: "error" } });
+    expect(await screen.findByText("1 of 3")).toBeVisible();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByText("2 of 3")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(await screen.findByText("1 of 3")).toBeVisible();
+    expect(runtime.find.mock.calls.map(([, direction]) => direction)).toEqual([
+      "same",
+      "next",
+      "previous",
+    ]);
+
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(runtime.endFind).toHaveBeenCalledOnce();
   });
 
   it("loads authoritative replay and routes input and resize through codeClient", async () => {
@@ -721,6 +770,8 @@ describe("CodeTerminalPane", () => {
         terminalId: ids.terminal,
         operationId: terminalResult.operationId,
         afterCharacters: 6,
+        // A window that cannot continue is replayed the lines it keeps.
+        replayLines: 10_000,
       },
       expect.any(AbortSignal),
     );
@@ -1532,12 +1583,16 @@ function terminalWriteData(client: ReturnType<typeof codeClient>): readonly stri
 function xtermRuntime(selection = "") {
   let options: Parameters<XtermAdapterRuntime["mount"]>[1] | undefined;
   const setOutput = vi.fn();
+  const find = vi.fn();
+  const endFind = vi.fn();
   const loadRuntime = vi.fn(
     async (): Promise<XtermAdapterRuntime> => ({
       mount: (_element, value) => {
         options = value;
         return {
           dispose: vi.fn(),
+          endFind,
+          find,
           focus: vi.fn(),
           readSelection: () => selection,
           setInteractive: vi.fn(),
@@ -1547,6 +1602,8 @@ function xtermRuntime(selection = "") {
     }),
   );
   return {
+    endFind,
+    find,
     loadRuntime,
     setOutput,
     get options() {

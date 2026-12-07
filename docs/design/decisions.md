@@ -54,7 +54,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
-| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 11        | 8       | 3            | 0                   |
+| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 8       | 4            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **332**   | **233** | **96**       | **3**               |
+| **All areas**                                                                         | **333**   | **233** | **97**       | **3**               |
 
 ## Principles and hard lines
 
@@ -2447,8 +2447,23 @@ A Code thread terminal's output reaches a window by two paths, so latency and du
 
 - The record path is journaled and stays authoritative for reload and export. The live path is never journaled, redacts as the record does, and ends when the window's capability is revoked.
 - A minimised Terminal card only reads; it never attaches, starts, writes or resizes.
+- A window that reattaches (reload, another window, a shell picked up again) is replayed up to its scrollback setting in lines, not a 64 KiB tail; an older window still gets the tail, and the host's 8 MiB transcript bound is unchanged (maintainer decision, 2026-12-07). A Project terminal's attach and read do the same.
 
 Status: Built. Detail: [Architecture: Security and authority, Terminal output paths](workspace.md#terminal-output-and-shell-configuration).
+
+### A terminal a person can live in
+
+The terminal in Code and Work does what a person's own terminal app does, and adds no ask, refusal or cap that one does not have unless it protects a named hard line (maintainer decisions, 2026-12-07).
+
+- Each terminal keeps 10,000 lines of output by default, a setting this client keeps from 1,000 to 100,000.
+- Find (`Mod+F`, `Mod+Shift+F` on Windows and Linux) searches the output and scrollback; it is Octant's own.
+- An action may have its own default on Windows and Linux, where Control with a letter is a shell key. In a focused terminal a terminal command takes its chord over a global action, which runs everywhere else.
+
+Not built yet:
+
+- Opening a printed URL or path with a click, splitting and showing or hiding the terminal from the keyboard, a tab naming the running program and asking before a busy one stops, the keys and glyphs modern programs expect, and the terminal in a Work window.
+
+Status: Partly built. Since: 2026-12-07. Detail: [Workspace: Terminal actions](workspace.md#terminal-actions), [Keybinding conflicts](workspace.md#keybinding-conflicts) and [Terminal output](workspace.md#terminal-output-and-shell-configuration).
 
 ### Project browsing contexts and profiles
 

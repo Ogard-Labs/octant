@@ -531,6 +531,7 @@ export interface CodeOperationTerminalPort {
   readonly readSince?: (
     terminalId: string,
     afterCharacters: number,
+    options?: { readonly replayLines?: number },
   ) => {
     readonly text: string;
     readonly replace: boolean;
@@ -3249,6 +3250,11 @@ export class CodeOperationService {
       return;
     }
 
+    // The catch-up a window asked for on attach is sent before anything the
+    // shell prints after it, and does not count against the bound on frames a
+    // slow reader may queue: a window replayed many lines would otherwise be
+    // resynchronised to the short tail by the first output that followed.
+    const backlog: CodeTerminalLiveFrame[] = [];
     const queue: CodeTerminalLiveFrame[] = [];
     let wake: (() => void) | undefined;
     let resynchronise = false;
@@ -3308,8 +3314,12 @@ export class CodeOperationService {
       let checkedAt = 0;
       // Catching the window up and observing from where that answer ended is one
       // synchronous step, so no output falls between the two.
-      const first = readSince(terminalId, input.afterCharacters ?? Number.MAX_SAFE_INTEGER);
-      queue.push(...framesOf(first));
+      const first = readSince(
+        terminalId,
+        input.afterCharacters ?? Number.MAX_SAFE_INTEGER,
+        input.replayLines === undefined ? undefined : { replayLines: input.replayLines },
+      );
+      backlog.push(...framesOf(first));
       follow(first.characters);
       for (;;) {
         if (revocation.signal.aborted) return;
@@ -3318,12 +3328,15 @@ export class CodeOperationService {
           checkedAt = Date.now();
         }
         if (resynchronise) {
+          // A reader that fell behind while following is sent the short tail,
+          // as before, so a flooding shell cannot make it re-read megabytes.
           const current = readSince(terminalId, Number.MAX_SAFE_INTEGER);
           resynchronise = false;
+          backlog.length = 0;
           queue.push(...framesOf(current));
           follow(current.characters);
         }
-        const next = queue.shift();
+        const next = backlog.shift() ?? queue.shift();
         if (next !== undefined) {
           yield next;
           if (next.state !== "running") return;

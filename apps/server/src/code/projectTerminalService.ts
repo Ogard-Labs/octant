@@ -553,9 +553,14 @@ export class ProjectTerminalService {
     try {
       switch (command.kind) {
         case "attach":
-          return this.#view(command.terminalId, owner, 0);
+          return this.#view(command.terminalId, owner, 0, command.replayLines);
         case "read-output":
-          return this.#view(command.terminalId, owner, command.afterCharacters);
+          return this.#view(
+            command.terminalId,
+            owner,
+            command.afterCharacters,
+            command.replayLines,
+          );
         case "write":
           if (
             owner.action !== undefined &&
@@ -1913,8 +1918,17 @@ export class ProjectTerminalService {
     });
   }
 
-  #view(terminalId: CodeTerminalId, owner: Owner, afterCharacters?: number): ProjectTerminalResult {
-    const read = this.#options.terminals.readSince(String(terminalId), afterCharacters ?? 0);
+  #view(
+    terminalId: CodeTerminalId,
+    owner: Owner,
+    afterCharacters?: number,
+    replayLines?: number,
+  ): ProjectTerminalResult {
+    const read = this.#options.terminals.readSince(
+      String(terminalId),
+      afterCharacters ?? 0,
+      replayLines === undefined ? undefined : { replayLines },
+    );
     const snapshot = read.snapshot;
     // The exit can be readable before the terminal observer records it, so a
     // dropped SSH connection is classified here too, from the same exit code.

@@ -323,7 +323,7 @@ describe("ZenProjectTerminalCard", () => {
 
     await waitFor(() => expect(runtime.options).toBeDefined());
     expect(shell.execute).toHaveBeenCalledWith(
-      { kind: "attach", projectId, terminalId },
+      { kind: "attach", projectId, terminalId, replayLines: 10_000 },
       expect.anything(),
     );
     // A pinned card is a window onto a shell, never a way to open one.

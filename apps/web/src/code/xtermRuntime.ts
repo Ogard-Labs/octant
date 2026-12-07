@@ -1,4 +1,5 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -7,6 +8,7 @@ import {
   type TerminalColorProjection,
 } from "@octant/theme/terminal-colors";
 import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAdapter";
+import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import {
   DEFAULT_TERMINAL_TYPOGRAPHY,
   type TerminalTypographyProjection,
@@ -26,10 +28,16 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     fontWeight: typography.fontWeight,
     lineHeight: typography.lineHeight,
     minimumContrastRatio: colors.minimumContrastRatio,
+    scrollback: options.scrollback ?? DEFAULT_TERMINAL_SCROLLBACK_LINES,
     theme: terminalTheme(element, colors),
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
+  const search = new SearchAddon();
+  terminal.loadAddon(search);
+  const findResults = search.onDidChangeResults(({ resultIndex, resultCount }) =>
+    options.onFindResults?.({ index: resultIndex, count: resultCount }),
+  );
   terminal.open(element);
   // The engine would otherwise turn a claimed key into bytes for the shell;
   // returning false from its handler is how it is told to send nothing.
@@ -95,8 +103,23 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       plateWatch.disconnect();
       data.dispose();
       resize.dispose();
+      findResults.dispose();
       gpu.dispose();
       terminal.dispose();
+    },
+    endFind: () => {
+      search.clearDecorations();
+      terminal.clearSelection();
+    },
+    find: (query, direction) => {
+      if (query === "") {
+        search.clearDecorations();
+        options.onFindResults?.({ index: -1, count: 0 });
+        return;
+      }
+      const searchOptions = findOptions(colors, direction === "same");
+      if (direction === "previous") search.findPrevious(query, searchOptions);
+      else search.findNext(query, searchOptions);
     },
     focus: () => terminal.focus(),
     paste: (text) => {
@@ -108,6 +131,9 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       output = nextOutput;
       terminal.reset();
       if (nextOutput !== "") terminal.write(nextOutput);
+    },
+    setScrollback: (lines) => {
+      terminal.options.scrollback = lines;
     },
     setInteractive: (next) => {
       interactive = next;
@@ -318,6 +344,30 @@ export function withPromptIconFonts(family: string): string {
   return generic === null
     ? `${family}, ${missing.join(", ")}`
     : `${family.slice(0, generic.index)}, ${missing.join(", ")}${generic[0]}`;
+}
+
+/**
+ * How a find marks its matches: every match on a wash of the theme's yellow
+ * over the plate, the current one stronger. The engine takes only #RRGGBB
+ * here, so a theme whose colours are not plain hex keeps the engine's own
+ * selection for the current match and marks no others.
+ */
+function findOptions(colors: TerminalColorProjection, incremental: boolean): ISearchOptions {
+  const match = mixHex(colors.palette.background, colors.palette.yellow, 0.3);
+  const active = mixHex(colors.palette.background, colors.palette.yellow, 0.6);
+  return {
+    incremental,
+    ...(match === undefined || active === undefined
+      ? {}
+      : {
+          decorations: {
+            matchBackground: match,
+            matchOverviewRuler: match,
+            activeMatchBackground: active,
+            activeMatchColorOverviewRuler: active,
+          },
+        }),
+  };
 }
 
 /**

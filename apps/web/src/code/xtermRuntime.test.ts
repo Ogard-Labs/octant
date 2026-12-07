@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   paste: vi.fn(),
   reset: vi.fn(),
   resizeDispose: vi.fn(),
+  searchFindNext: vi.fn(),
+  searchFindPrevious: vi.fn(),
+  searchResults: vi.fn(() => ({ dispose: vi.fn() })),
   terminalDispose: vi.fn(),
   terminalFocus: vi.fn(),
   terminal: vi.fn(),
@@ -25,6 +28,17 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: vi.fn(function FitAddonMock() {
     return { fit: mocks.fit };
+  }),
+}));
+
+vi.mock("@xterm/addon-search", () => ({
+  SearchAddon: vi.fn(function SearchAddonMock() {
+    return {
+      clearDecorations: vi.fn(),
+      findNext: mocks.searchFindNext,
+      findPrevious: mocks.searchFindPrevious,
+      onDidChangeResults: mocks.searchResults,
+    };
   }),
 }));
 
@@ -78,6 +92,54 @@ describe("Xterm runtime", () => {
     expect(mocks.webglOnContextLoss).toHaveBeenCalledOnce();
     session.dispose();
     expect(mocks.webglDispose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps more than a thousand lines of output", () => {
+    const session = mount(document.createElement("div"), {
+      interactive: false,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+    });
+    // The engine's own default is 1,000 lines.
+    expect(mocks.terminal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scrollback: 10_000 }),
+    );
+    session.setScrollback?.(50_000);
+    expect(mocks.terminalOptions).toMatchObject({ scrollback: 50_000 });
+    session.dispose();
+
+    mount(document.createElement("div"), {
+      interactive: false,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+      scrollback: 100_000,
+    }).dispose();
+    expect(mocks.terminal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scrollback: 100_000 }),
+    );
+  });
+
+  it("finds text in the output and reports where the find stands", () => {
+    const onFindResults = vi.fn();
+    const session = mount(document.createElement("div"), {
+      interactive: false,
+      onData: vi.fn(),
+      onFindResults,
+      onResize: vi.fn(),
+      output: "",
+    });
+    session.find?.("error", "next");
+    session.find?.("error", "previous");
+    expect(mocks.searchFindNext).toHaveBeenCalledWith("error", expect.anything());
+    expect(mocks.searchFindPrevious).toHaveBeenCalledWith("error", expect.anything());
+    const report = mocks.searchResults.mock.calls[0]?.[0] as
+      | ((event: { resultIndex: number; resultCount: number }) => void)
+      | undefined;
+    report?.({ resultIndex: 1, resultCount: 3 });
+    expect(onFindResults).toHaveBeenCalledWith({ index: 1, count: 3 });
+    session.dispose();
   });
 
   it("keeps at most four terminals on the GPU and hands a slot on when one closes", () => {

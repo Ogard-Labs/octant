@@ -148,6 +148,16 @@ export interface TerminalObserveOptions {
   readonly maxDeltaCharacters?: number;
 }
 
+/**
+ * How a polling reader is caught up. `replayLines` is how many lines of output
+ * the reader keeps: when it cannot continue from its offset it is sent that
+ * many of the last lines the transcript holds, rather than the 64 KiB tail. The
+ * transcript's own 8 MiB bound still caps what any reader is sent.
+ */
+export interface TerminalReadOptions {
+  readonly replayLines?: number;
+}
+
 interface TerminalProcessStarter {
   start(input: TerminalLaunchInput): TerminalProcessHandle;
 }
@@ -460,6 +470,7 @@ export class TerminalService {
   readSince(
     terminalId: string,
     afterCharacters: number,
+    options?: TerminalReadOptions,
   ): {
     readonly text: string;
     readonly replace: boolean;
@@ -469,12 +480,24 @@ export class TerminalService {
     const record = this.#require(terminalId);
     const end = publishableEnd(record);
     const replace = afterCharacters < record.transcript.retainedFrom() || afterCharacters > end;
-    const behind = end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS;
+    // A reader that names the lines it keeps is caught up with that many of
+    // the last lines; one that names none, with the 64 KiB tail. Either way a
+    // reader further back than that is sent the window as a replace.
+    const replayFrom =
+      options?.replayLines === undefined
+        ? undefined
+        : record.transcript.startOfLastLines(end, options.replayLines);
+    const behind =
+      replayFrom === undefined
+        ? end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS
+        : afterCharacters < replayFrom;
     record.highestPublished = Math.max(record.highestPublished, end);
     return {
       text:
         replace || behind
-          ? liveWindow(record, end)
+          ? replayFrom === undefined
+            ? liveWindow(record, end)
+            : record.transcript.textBetween(replayFrom, end)
           : record.transcript.textBetween(afterCharacters, end),
       replace: replace || behind,
       characters: end,
@@ -895,6 +918,37 @@ class TranscriptBuffer {
   /** Absolute offset one past the last character held. */
   characters(): number {
     return this.#retainedFrom + this.#characters;
+  }
+
+  /**
+   * The absolute offset where the last `lines` lines before `end` begin, or
+   * the first character held when the transcript holds fewer. A line ends at
+   * a line feed, so a terminal that stopped mid-line counts that line too.
+   * Read from the end backwards, so the work is the size of the answer.
+   */
+  startOfLastLines(end: number, lines: number): number {
+    const last = Math.min(end, this.characters());
+    let position = this.characters();
+    let feeds = 0;
+    for (let index = this.#chunks.length - 1; index >= 0; index--) {
+      const chunk = this.#chunks[index];
+      if (chunk === undefined) continue;
+      const chunkStart = position - chunk.length;
+      position = chunkStart;
+      if (chunkStart >= last) continue;
+      // A line feed as the very last character ends the last line rather than
+      // starting one more.
+      let from = Math.min(last - chunkStart, chunk.length) - 1;
+      if (chunkStart + from === last - 1 && chunk.charCodeAt(from) === 0x0a) from -= 1;
+      while (from >= 0) {
+        const feed = chunk.lastIndexOf("\n", from);
+        if (feed < 0) break;
+        feeds += 1;
+        if (feeds >= lines) return chunkStart + feed + 1;
+        from = feed - 1;
+      }
+    }
+    return this.#retainedFrom;
   }
 
   /** Absolute offset of the first character still held. */

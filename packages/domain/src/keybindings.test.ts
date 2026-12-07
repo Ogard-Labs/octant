@@ -6,11 +6,20 @@ import {
   matchKeybinding,
   matchPageKeybinding,
   matchTerminalKeybinding,
+  chordRulesFor,
   parseChord,
   parseKeybindingOverrides,
+  defaultChordFor,
   resolveKeybindings,
   type OctantKeybindings,
 } from "./keybindings";
+
+/** The chords a person on Apple hardware resolves to. */
+const resolveOnApple = (overrides: Readonly<Record<string, string>> = {}) =>
+  resolveKeybindings(overrides, true);
+/** The chords a person on Windows or Linux resolves to. */
+const resolveElsewhere = (overrides: Readonly<Record<string, string>> = {}) =>
+  resolveKeybindings(overrides, false);
 
 const keyEvent = (
   key: string,
@@ -74,7 +83,7 @@ describe("the text editing chords", () => {
   });
 
   it("a saved override on an editor chord falls back to the default and is reported", () => {
-    const resolved = resolveKeybindings({ dictate: "Mod+Z", "zen-mode": "Mod+Shift+Z" });
+    const resolved = resolveOnApple({ dictate: "Mod+Z", "zen-mode": "Mod+Shift+Z" });
 
     expect(resolved.rejected).toEqual([
       { actionId: "dictate", chord: "Mod+Z", reason: "Mod+Z is Undo in text fields." },
@@ -94,7 +103,7 @@ describe("the text editing chords", () => {
   });
 
   it("leaves a page's and a terminal's own chords to their own rules", () => {
-    const resolved = resolveKeybindings({
+    const resolved = resolveOnApple({
       "review-snooze": "Mod+Z",
       "terminal-focus-next": "Mod+Y",
     });
@@ -103,16 +112,23 @@ describe("the text editing chords", () => {
   });
 
   it("binds every action by default, none of them on an editor chord", () => {
-    const resolved = resolveKeybindings();
+    for (const apple of [true, false]) {
+      const resolved = resolveKeybindings({}, apple);
 
-    expect(resolved.bindings.size).toBe(OCTANT_KEYBINDING_ACTIONS.length);
-    expect(
-      OCTANT_KEYBINDING_ACTIONS.filter((action) => isShadowedKeybinding(resolved, action.id)),
-    ).toEqual([]);
+      expect(resolved.bindings.size).toBe(OCTANT_KEYBINDING_ACTIONS.length);
+      expect(
+        OCTANT_KEYBINDING_ACTIONS.filter((action) => isShadowedKeybinding(resolved, action.id)),
+      ).toEqual([]);
+      for (const action of OCTANT_KEYBINDING_ACTIONS) {
+        expect(parseChord(defaultChordFor(action, apple), chordRulesFor(action))).toMatchObject({
+          status: "ok",
+        });
+      }
+    }
   });
 
   it("keeps a chord saved on another action before Zen's default moved onto it", () => {
-    const resolved = resolveKeybindings({ home: "Mod+Shift+E" });
+    const resolved = resolveOnApple({ home: "Mod+Shift+E" });
 
     expect(matchKeybinding(resolved, keyEvent("e", { meta: true, shift: true }), true)).toBe(
       "home",
@@ -122,7 +138,7 @@ describe("the text editing chords", () => {
 
 describe("resolveKeybindings", () => {
   it("binds every action even when an override is unusable", () => {
-    const resolved = resolveKeybindings({
+    const resolved = resolveOnApple({
       "command-palette": "Mod+J",
       "code-file-search": "p",
       "not-an-action": "Mod+Y",
@@ -139,7 +155,7 @@ describe("resolveKeybindings", () => {
   });
 
   it("reports two actions that ended up on the same chord", () => {
-    const resolved = resolveKeybindings({ "code-file-search": "Mod+K" });
+    const resolved = resolveOnApple({ "code-file-search": "Mod+K" });
 
     expect(shadowedActions(resolved)).toEqual(["code-file-search"]);
     // The collision is reported, not silently resolved by dropping a binding.
@@ -147,7 +163,7 @@ describe("resolveKeybindings", () => {
   });
 
   it("does not report a Review-page key and a global action on the same chord as a conflict", () => {
-    const resolved = resolveKeybindings({ "review-next": "Mod+Shift+M" });
+    const resolved = resolveOnApple({ "review-next": "Mod+Shift+M" });
 
     expect(shadowedActions(resolved)).toEqual([]);
     const pressed = keyEvent("M", { meta: true, shift: true });
@@ -156,7 +172,7 @@ describe("resolveKeybindings", () => {
   });
 
   it("still reports two global actions on the same chord", () => {
-    const resolved = resolveKeybindings({
+    const resolved = resolveOnApple({
       "review-next": "Mod+K",
       "code-file-search": "Mod+K",
     });
@@ -166,14 +182,14 @@ describe("resolveKeybindings", () => {
   });
 
   it("still reports two commands of one page on the same key", () => {
-    const resolved = resolveKeybindings({ "review-previous": "J" });
+    const resolved = resolveOnApple({ "review-previous": "J" });
 
     expect(shadowedActions(resolved)).toEqual(["review-previous"]);
     expect(matchPageKeybinding(resolved, "review", keyEvent("j"), true)).toBe("review-next");
   });
 
   it("focuses thread search on Mod+Shift+K and leaves the command palette on Mod+K", () => {
-    const resolved = resolveKeybindings();
+    const resolved = resolveOnApple();
 
     expect(matchKeybinding(resolved, keyEvent("K", { meta: true, shift: true }), true)).toBe(
       "thread-search",
@@ -182,11 +198,13 @@ describe("resolveKeybindings", () => {
       "thread-search",
     );
     expect(matchKeybinding(resolved, keyEvent("k", { meta: true }), true)).toBe("command-palette");
-    expect(OCTANT_KEYBINDING_ACTIONS.at(-2)?.id).toBe("thread-search");
+    expect(OCTANT_KEYBINDING_ACTIONS.findIndex((action) => action.id === "thread-search")).toBe(
+      OCTANT_KEYBINDING_ACTIONS.findIndex((action) => action.id === "toggle-side-panel") - 1,
+    );
   });
 
   it("shows or hides the side panel on Mod+Shift+B, listed after every earlier action", () => {
-    const resolved = resolveKeybindings();
+    const resolved = resolveOnApple();
 
     expect(matchKeybinding(resolved, keyEvent("B", { meta: true, shift: true }), true)).toBe(
       "toggle-side-panel",
@@ -194,9 +212,14 @@ describe("resolveKeybindings", () => {
     expect(matchKeybinding(resolved, keyEvent("B", { ctrl: true, shift: true }), false)).toBe(
       "toggle-side-panel",
     );
-    expect(OCTANT_KEYBINDING_ACTIONS.at(-1)?.id).toBe("toggle-side-panel");
+    // Appended after every earlier action; later actions follow it.
+    expect(
+      OCTANT_KEYBINDING_ACTIONS.slice(
+        OCTANT_KEYBINDING_ACTIONS.findIndex((action) => action.id === "toggle-side-panel") + 1,
+      ).map((action) => action.id),
+    ).toEqual(["terminal-find"]);
     // A chord a person saved on an earlier action keeps it.
-    expect(shadowedActions(resolveKeybindings({ "new-todo": "Mod+Shift+B" }))).toEqual([
+    expect(shadowedActions(resolveOnApple({ "new-todo": "Mod+Shift+B" }))).toEqual([
       "toggle-side-panel",
     ]);
   });
@@ -206,7 +229,7 @@ describe("resolveKeybindings", () => {
       { "new-todo": "Mod+Shift+K" },
       { "command-palette": "Mod+Shift+K" },
     ] as const) {
-      const resolved = resolveKeybindings(saved);
+      const resolved = resolveOnApple(saved);
       const [actionId] = Object.keys(saved);
 
       expect(shadowedActions(resolved)).toEqual(["thread-search"]);
@@ -217,7 +240,7 @@ describe("resolveKeybindings", () => {
   });
 
   it("keeps a chord saved before Dictate existed on the action it was saved for", () => {
-    const resolved = resolveKeybindings({ "code-file-search": "Mod+Shift+M" });
+    const resolved = resolveOnApple({ "code-file-search": "Mod+Shift+M" });
 
     expect(shadowedActions(resolved)).toEqual(["dictate"]);
     expect(matchKeybinding(resolved, keyEvent("M", { meta: true, shift: true }), true)).toBe(
@@ -227,7 +250,7 @@ describe("resolveKeybindings", () => {
 });
 
 describe("matchKeybinding", () => {
-  const bindings = resolveKeybindings();
+  const bindings = resolveOnApple();
 
   it("matches the platform's own meaning of Mod", () => {
     expect(matchKeybinding(bindings, keyEvent("k", { meta: true }), true)).toBe("command-palette");
@@ -269,7 +292,7 @@ describe("matchKeybinding", () => {
   it("keeps existing shortcuts that share the new composer default", () => {
     expect(matchKeybinding(bindings, keyEvent("s", { meta: true }), true)).toBeUndefined();
     for (const action of ["dictate", "zen-mode"] as const) {
-      const customized = resolveKeybindings({ [action]: "Mod+S" });
+      const customized = resolveOnApple({ [action]: "Mod+S" });
       expect(matchKeybinding(customized, keyEvent("s", { meta: true }), true)).toBe(action);
       expect(isShadowedKeybinding(customized, "composer-stash")).toBe(true);
     }
@@ -278,7 +301,7 @@ describe("matchKeybinding", () => {
   it("keeps overrides saved before reply detail had a chord", () => {
     const saved = parseKeybindingOverrides('{ "command-palette": "Mod+J" }\n');
     if (saved.status !== "ok") throw new Error("expected the saved document to read");
-    const resolved = resolveKeybindings(saved.overrides);
+    const resolved = resolveOnApple(saved.overrides);
     const chordOf = (actionId: Parameters<typeof resolved.bindings.get>[0]) => {
       const chord = resolved.bindings.get(actionId);
       return chord === undefined ? undefined : formatChord(chord);
@@ -289,7 +312,7 @@ describe("matchKeybinding", () => {
   });
 
   it("runs the override rather than the default once one is set", () => {
-    const rebound = resolveKeybindings({ "command-palette": "Alt+Shift+K" });
+    const rebound = resolveOnApple({ "command-palette": "Alt+Shift+K" });
 
     expect(matchKeybinding(rebound, keyEvent("k", { meta: true }), true)).toBeUndefined();
     expect(matchKeybinding(rebound, keyEvent("k", { alt: true, shift: true }), true)).toBe(
@@ -299,14 +322,14 @@ describe("matchKeybinding", () => {
 });
 
 describe("a page's own commands", () => {
-  const bindings = resolveKeybindings();
+  const bindings = resolveOnApple();
 
   it("answers to bare keys on that page and nowhere else", () => {
     expect(matchPageKeybinding(bindings, "review", keyEvent("j"), true)).toBe("review-next");
     expect(matchPageKeybinding(bindings, "review", keyEvent("Enter"), true)).toBe("review-open");
     // The window-level matcher never runs a page's command, bare or qualified.
     expect(matchKeybinding(bindings, keyEvent("j"), true)).toBeUndefined();
-    const rebound = resolveKeybindings({ "review-next": "Mod+J" });
+    const rebound = resolveOnApple({ "review-next": "Mod+J" });
     expect(matchKeybinding(rebound, keyEvent("j", { meta: true }), true)).toBeUndefined();
     expect(matchPageKeybinding(rebound, "review", keyEvent("j", { meta: true }), true)).toBe(
       "review-next",
@@ -317,7 +340,7 @@ describe("a page's own commands", () => {
     expect(parseChord("x", { page: true })).toMatchObject({ status: "ok" });
     expect(parseChord("Escape", { page: true })).toMatchObject({ status: "invalid" });
     expect(parseChord("Tab", { page: true })).toMatchObject({ status: "invalid" });
-    const resolved = resolveKeybindings({ "review-complete": "x", "command-palette": "x" });
+    const resolved = resolveOnApple({ "review-complete": "x", "command-palette": "x" });
     expect(formatChord(resolved.bindings.get("review-complete")!)).toBe("X");
     // A global action still cannot be a bare key.
     expect(formatChord(resolved.bindings.get("command-palette")!)).toBe("Mod+K");
@@ -325,7 +348,7 @@ describe("a page's own commands", () => {
 });
 
 describe("the terminal's way out", () => {
-  const bindings = resolveKeybindings();
+  const bindings = resolveOnApple();
 
   it("moves to the next control on Mod+Escape and to the previous one with Shift", () => {
     expect(matchTerminalKeybinding(bindings, keyEvent("Escape", { meta: true }), true)).toBe(
@@ -359,7 +382,7 @@ describe("the terminal's way out", () => {
     expect(parseChord("Alt+Tab", { terminal: true })).toMatchObject({ status: "ok" });
     expect(parseChord("Escape", { terminal: true })).toMatchObject({ status: "invalid" });
     expect(parseChord("Mod+Enter", { terminal: true })).toMatchObject({ status: "invalid" });
-    const resolved = resolveKeybindings({
+    const resolved = resolveOnApple({
       "terminal-focus-next": "Alt+Tab",
       "command-palette": "Mod+Escape",
     });
@@ -367,13 +390,13 @@ describe("the terminal's way out", () => {
     expect(formatChord(resolved.bindings.get("command-palette")!)).toBe("Mod+K");
   });
 
-  it("reports a terminal action that a global action shadows", () => {
-    const shared = resolveKeybindings({ "terminal-focus-next": "Mod+K" });
-    expect(shadowedActions(shared)).toEqual(["terminal-focus-next"]);
+  it("does not report a terminal action on a global action's chord as shadowed", () => {
+    const shared = resolveOnApple({ "terminal-focus-next": "Mod+K" });
+    expect(shadowedActions(shared)).toEqual([]);
   });
 
   it("still reports two terminal actions on the same chord", () => {
-    const shared = resolveKeybindings({ "terminal-focus-previous": "Mod+Escape" });
+    const shared = resolveOnApple({ "terminal-focus-previous": "Mod+Escape" });
     expect(shadowedActions(shared)).toEqual(["terminal-focus-previous"]);
     expect(matchTerminalKeybinding(shared, keyEvent("Escape", { meta: true }), true)).toBe(
       "terminal-focus-next",
@@ -383,7 +406,7 @@ describe("the terminal's way out", () => {
   it("reports no conflict where both the terminal action and the global one run", () => {
     // The terminal keeps a chord it holds ahead of a later global action, and
     // that action still runs everywhere else.
-    const shared = resolveKeybindings({ "terminal-focus-next": "Mod+Shift+M" });
+    const shared = resolveOnApple({ "terminal-focus-next": "Mod+Shift+M" });
     expect(shadowedActions(shared)).toEqual([]);
     const pressed = keyEvent("M", { meta: true, shift: true });
     expect(matchTerminalKeybinding(shared, pressed, true)).toBe("terminal-focus-next");
@@ -391,7 +414,7 @@ describe("the terminal's way out", () => {
   });
 
   it("runs a terminal command that shares its chord only with a page's command", () => {
-    const shared = resolveKeybindings({
+    const shared = resolveOnApple({
       "review-next": "Mod+Shift+Y",
       "terminal-focus-next": "Mod+Shift+Y",
     });
@@ -401,11 +424,40 @@ describe("the terminal's way out", () => {
     );
   });
 
-  it("does not run a terminal command whose chord a global action already holds", () => {
-    const shared = resolveKeybindings({ "terminal-focus-next": "Mod+K" });
-    expect(matchTerminalKeybinding(shared, keyEvent("k", { meta: true }), true)).toBeUndefined();
-    expect(isShadowedKeybinding(shared, "terminal-focus-next")).toBe(true);
+  it("a terminal command on a global action's chord runs in the terminal and the global action runs everywhere else", () => {
+    const shared = resolveOnApple({ "terminal-focus-next": "Mod+K" });
+    const pressed = keyEvent("k", { meta: true });
+    expect(matchTerminalKeybinding(shared, pressed, true)).toBe("terminal-focus-next");
+    expect(matchKeybinding(shared, pressed, true)).toBe("command-palette");
+    expect(isShadowedKeybinding(shared, "terminal-focus-next")).toBe(false);
     expect(isShadowedKeybinding(shared, "command-palette")).toBe(false);
+  });
+
+  it("off Apple hardware an action takes its Windows and Linux default where it has one, and its Apple default otherwise", () => {
+    const apple = resolveOnApple();
+    const elsewhere = resolveElsewhere();
+    const chordOf = (keybindings: OctantKeybindings, id: "terminal-find" | "command-palette") => {
+      const chord = keybindings.bindings.get(id);
+      return chord === undefined ? undefined : formatChord(chord);
+    };
+
+    expect(chordOf(apple, "terminal-find")).toBe("Mod+F");
+    expect(chordOf(elsewhere, "terminal-find")).toBe("Mod+Shift+F");
+    expect(chordOf(apple, "command-palette")).toBe("Mod+K");
+    expect(chordOf(elsewhere, "command-palette")).toBe("Mod+K");
+    // Control+F stays the shell's on Windows and Linux.
+    expect(
+      matchTerminalKeybinding(elsewhere, keyEvent("f", { ctrl: true }), false),
+    ).toBeUndefined();
+    expect(
+      matchTerminalKeybinding(elsewhere, keyEvent("F", { ctrl: true, shift: true }), false),
+    ).toBe("terminal-find");
+    // Repository search keeps the chord everywhere but a focused terminal.
+    expect(matchKeybinding(elsewhere, keyEvent("F", { ctrl: true, shift: true }), false)).toBe(
+      "code-content-search",
+    );
+    // A saved chord wins over either platform's default.
+    expect(chordOf(resolveElsewhere({ "terminal-find": "Alt+F" }), "terminal-find")).toBe("Alt+F");
   });
 });
 
@@ -432,7 +484,7 @@ describe("cycling between open terminals", () => {
     keyEvent("ArrowUp", { ...modifiers, shift: true });
 
   it("moves to the next terminal on Mod+Shift+ArrowDown and back on ArrowUp", () => {
-    const bindings = resolveKeybindings();
+    const bindings = resolveOnApple();
     expect(matchTerminalKeybinding(bindings, down({ meta: true }), true)).toBe(
       "terminal-cycle-next",
     );
@@ -447,7 +499,7 @@ describe("cycling between open terminals", () => {
   });
 
   it("leaves the shell its arrow keys, with or without Shift, Alt or Mod alone", () => {
-    const bindings = resolveKeybindings();
+    const bindings = resolveOnApple();
     for (const event of [
       keyEvent("ArrowDown"),
       keyEvent("ArrowDown", { shift: true }),
@@ -458,13 +510,19 @@ describe("cycling between open terminals", () => {
     }
   });
 
-  it("shares a default chord with no other action", () => {
-    const chords = OCTANT_KEYBINDING_ACTIONS.map((action) => action.defaultChord);
-    expect(new Set(chords).size).toBe(chords.length);
+  it("no two actions that answer in the same place share a default chord, on either platform", () => {
+    const place = (action: (typeof OCTANT_KEYBINDING_ACTIONS)[number]) =>
+      action.page ?? action.scope ?? "global";
+    for (const apple of [true, false]) {
+      const chords = OCTANT_KEYBINDING_ACTIONS.map(
+        (action) => `${place(action)} ${defaultChordFor(action, apple)}`,
+      );
+      expect(new Set(chords).size).toBe(chords.length);
+    }
   });
 
   it("writes the arrow keys the way a person reads them, and reads them back", () => {
-    const chord = resolveKeybindings().bindings.get("terminal-cycle-next");
+    const chord = resolveOnApple().bindings.get("terminal-cycle-next");
     if (chord === undefined) throw new Error("expected a default chord");
     expect(formatChord(chord)).toBe("Mod+Shift+ArrowDown");
     expect(parseChord("Mod+Shift+ArrowDown", { terminal: true })).toEqual({

@@ -23,6 +23,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { waitForReconnect } from "../lib/waitForReconnect";
+import { useTerminalPreferences } from "./terminalPreferences";
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
@@ -86,6 +87,10 @@ export interface CodeTerminalPaneProps {
 }
 
 export function CodeTerminalPane(props: CodeTerminalPaneProps) {
+  const [preferences] = useTerminalPreferences();
+  // Read when the stream (re)opens; a changed setting applies to the next one.
+  const scrollbackLines = useRef(preferences.scrollbackLines);
+  scrollbackLines.current = preferences.scrollbackLines;
   const [result, setResult] = useState(props.result);
   const [initialOutput, setInitialOutput] = useState("");
   const replayKey = terminalReplayKey(result);
@@ -211,6 +216,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               terminalId: result.terminalId,
               operationId: result.operationId,
               ...(offset === undefined ? {} : { afterCharacters: offset }),
+              replayLines: scrollbackLines.current,
             },
             controller.signal,
           )) {

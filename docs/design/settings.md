@@ -69,8 +69,13 @@ and Usage are one tool each and stay pages. **Appearance** holds the colour
 scheme, the window's glass, accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
-terminal fonts) and Reading (transcript text size and width, and reply
-detail). **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
+terminal fonts), Reading (transcript text size and width, and reply
+detail) and Terminal. Terminal's settings are this client's own, kept with it
+like its keybindings, and never reach the host: **Terminal scrollback**, the
+lines each terminal keeps to scroll back through and search, and how many a
+reopened window is replayed (10,000 by default, 1,000 to 100,000). Each
+terminal holds them in this window's memory, about 10 MB for 10,000 lines 80
+columns wide and more for wider ones, which is why it is a setting. **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
 replies, which covers every mode's transcript).
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and

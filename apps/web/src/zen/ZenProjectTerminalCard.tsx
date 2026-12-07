@@ -9,6 +9,7 @@ import type {
 import { MoreHorizontal } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withoutTerminalQueries } from "../code/terminalQueries";
+import { useTerminalPreferences } from "../code/terminalPreferences";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
@@ -85,6 +86,10 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   // something it chose; the person pressed Stop, so the card says so.
   const [stopped, setStopped] = useState(false);
   const cursor = useRef(0);
+  const [preferences] = useTerminalPreferences();
+  // Read on each request, so a changed setting applies from the next read.
+  const scrollbackLines = useRef(preferences.scrollbackLines);
+  scrollbackLines.current = preferences.scrollbackLines;
   const wakeReader = useRef<(() => void) | undefined>(undefined);
   const writes = useRef(Promise.resolve());
   const pending = useRef("");
@@ -123,9 +128,18 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
         let result: ProjectTerminalResult;
         try {
           result = first
-            ? await send({ kind: "attach", projectId, terminalId }, controller.signal)
+            ? await send(
+                { kind: "attach", projectId, terminalId, replayLines: scrollbackLines.current },
+                controller.signal,
+              )
             : await send(
-                { kind: "read-output", projectId, terminalId, afterCharacters: cursor.current },
+                {
+                  kind: "read-output",
+                  projectId,
+                  terminalId,
+                  afterCharacters: cursor.current,
+                  replayLines: scrollbackLines.current,
+                },
                 controller.signal,
               );
         } catch {

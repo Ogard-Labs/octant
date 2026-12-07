@@ -5281,6 +5281,23 @@ hosts it. Where none does, it floats at the pane's top right corner and the
 output keeps a gutter as wide as the button and its inset, so no line runs
 under it: without the gutter the button covered the end of the first lines.
 
+**Find** (`terminal-find`) opens a find bar over the output's top right
+corner: `Mod+F` on Apple hardware, `Mod+Shift+F` on Windows and Linux, where
+Control+F is the shell's, and remappable. It searches the output and its
+scrollback as the person types, marks every match on a wash of the theme's
+yellow with the current one stronger, says "2 of 7", and steps with Enter,
+Shift+Enter or its arrows. Escape closes it, clears the marks and gives the
+caret back to the terminal. Find is Octant's own: the terminal Octant
+otherwise follows has none, and it adds no restriction (maintainer decision,
+2026-12-07).
+
+A terminal keeps 10,000 lines of output above the screen by default, which
+Settings › Text › Terminal scrollback changes from 1,000 to 100,000 for this
+client ([Settings](settings.md#groups-and-pages)). The default is about the
+10 MB the terminal Octant follows keeps at ordinary widths; the engine's own
+1,000 lost the start of a build log before the build ended (maintainer
+decision, 2026-12-07).
+
 ### Code editor and terminal scrollbars
 
 The code editor and the terminal draw their scrollbars as elements of their
@@ -5314,11 +5331,22 @@ classes they hold on.
 Settings › Keybindings says an action "Shares … with another action and will not
 run" only where that is true. Two actions on one chord conflict when they answer
 in the same place: two global actions, two commands of the same page, or two
-terminal commands. A terminal command also conflicts with a global action listed
-ahead of it, because the terminal yields that chord. The action listed first
-keeps the chord. A page's command never conflicts with a global or a terminal
-action, and a terminal command listed ahead of a global action keeps the chord
-in the terminal while the global action runs everywhere else.
+terminal commands. The action listed first keeps the chord. A page's command
+never conflicts with a global or a terminal action. A terminal command never
+conflicts with a global action either: in a focused terminal the terminal
+command takes its chord, and the global action runs everywhere else, wherever
+either is listed (maintainer decision, 2026-12-07). The terminal claims the
+press before the window's listeners see it, so the two never both run. This is
+what lets the terminal's own commands sit on chords global actions hold, such
+as find on `Mod+Shift+F` off Apple hardware, where repository search keeps it
+outside the terminal. A composer's command still yields to a global action
+listed ahead of it.
+
+An action may have a second default for Windows and Linux, used there in place
+of its Apple default; without one, the Apple default applies everywhere, and a
+chord the person saved wins over either. Every action has a default on every
+platform. The terminal's commands need it: on Windows and Linux `Mod` is
+Control, and Control with a letter is a key the shell reads.
 
 ### Terminal keyboard exit
 
@@ -6265,7 +6293,17 @@ only, with no telemetry and no copy kept by the shell.
   offset starts from the transcript's current tail as a replace; a window that
   lost the stream resumes from the `characters` of its last frame and is sent
   only what it missed, or the tail as a replace when the host no longer holds
-  that offset. A window may therefore see output that was never journaled: up
+  that offset. A window names the lines of output it keeps (its scrollback
+  setting, `replayLines`); one the host cannot continue is replayed that many
+  of the last lines from the transcript rather than a 64 KiB tail, so a reload,
+  another window or a shell picked up again shows as much as the window will
+  hold (maintainer decision, 2026-12-07; the terminal Octant follows replays
+  5,000 lines). A window that names none, being older, still gets the tail, and
+  a reader that fell behind while following is sent the tail as before, so a
+  flooding shell never makes it re-read megabytes. The host's 8 MiB transcript
+  still bounds every replay, and nothing more is journaled. A Project
+  terminal's attach and read take the same field. A window may therefore see
+  output that was never journaled: up
   to one record window (about 50 ms) of it before the journal catches up, and
   any the evidence store refused when it closed the shell. The journal is the
   record; the live path is only how fast a window sees it. A window that also

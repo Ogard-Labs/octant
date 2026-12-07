@@ -196,6 +196,18 @@ html:not([data-octant-reduced-transparency="true"])
   );
 }
 
+/* The terminal's find bar floats over the output's top right corner, above
+   the cells and the floating actions menu, which it sits beside. */
+.transcript-find.terminal-find {
+  z-index: 4;
+  top: var(--oct-space-1);
+  right: var(--oct-space-2);
+}
+
+.code-terminal-pane:has(> .code-terminal-pane__actions-menu) .transcript-find.terminal-find {
+  right: calc(var(--oct-rail-button-h) + var(--oct-space-3));
+}
+
 /* Where the actions menu floats (nothing hosts it), the output keeps clear of
    it: a gutter as wide as the button and its inset, so no line runs under it.
    Without it the button covered the end of the first lines. */
