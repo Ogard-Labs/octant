@@ -142,8 +142,9 @@ export function createRestartCutOffTasks(
     holdForShutdown: () => {
       shuttingDown = true;
     },
-    // The note is a courtesy to the agent: a table that cannot be read or
-    // cleared costs the turn its note, never the turn itself.
+    // The note is a courtesy to the agent: a table that cannot be read costs
+    // the turn its note, and a row that cannot be cleared repeats the note on
+    // the thread's next turn; neither fails the turn.
     note: (threadId) => {
       let row: unknown;
       try {

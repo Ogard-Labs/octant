@@ -1325,8 +1325,9 @@ turn hears which ones (maintainer decisions, 2026-12-07). The host keeps each
 Work and Code thread's live tasks in a host-local table
 (`thread_background_task_store`), not the journal: at most 16 per thread,
 each with its id, start time, and a label that is the runtime's description
-as one line, with the host's secrets redacted and its control, format and
-line-separator characters removed, cut to 160 characters. Every
+as one line, with the host's secrets redacted and each run of control, format,
+line-separator and paragraph-separator characters replaced by a space, cut to
+160 characters. Every
 change to a thread's live tasks rewrites its row, and a thread with none left
 (a task ended, a Stop, the idle limit, a changed thread) loses it. While the
 host shuts down the rows stay as they are, so a quit and a crash read the
@@ -1335,8 +1336,9 @@ or Code turn carries one `turn-instructions` block, written by the host, and
 the row is then removed; a refused admission keeps it, and a runtime-started
 turn leaves it for the next turn that sends context. While a cut-off note
 waits, the thread's new live tasks are not recorded, so the note keeps naming
-what the restart cut off. A table that cannot be read or cleared costs the
-turn its note, never the turn. The text is fixed:
+what the restart cut off. A table that cannot be read costs the turn its
+note, and a row that cannot be cleared repeats the note on the thread's next
+turn; neither fails the turn. The text is fixed:
 "Octant restarted. These background tasks were running when it stopped and
 may no longer be running: "<label>", … This is a report, not a request: start
 one again only if still needed." It names at most eight labels, quoted as
@@ -1350,7 +1352,7 @@ child runs keep no session past a turn and carry no note. Rationale: a
 journal event on every task change would add history nothing replays, and a
 lost row only loses the note. The note counts as delivered once the turn is
 admitted, so a turn admitted but never sent loses it; that was chosen so a
-note is never delivered twice.
+turn that is admitted and then retried does not deliver the note twice.
 
 Other callers (a child run, a single-use session) still keep the earlier
 lifecycle: a session lasts one person's turn, so the driver holds that turn

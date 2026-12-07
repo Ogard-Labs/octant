@@ -6,6 +6,7 @@ import {
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
 import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
@@ -3850,6 +3851,58 @@ describe("WorkTurnService", () => {
     expect(contexts).toHaveLength(1);
     expect(contexts[0]).toContainEqual({ kind: "turn-instructions", text: note });
     expect(delivered).toHaveBeenCalledExactlyOnceWith(String(ids.thread));
+  });
+
+  it("repeats the restart note on the thread's next turn when the delivered row cannot be cleared, and still starts both turns", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-work-restart-note-"));
+    attachmentRoots.push(directory);
+    const connection = openSqlite(join(directory, "octant.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      createRestartCutOffTasks(connection, "work", () => now).record(String(ids.thread), {
+        tasks: [{ taskId: "t1", description: "bun run dev" }],
+        turnRunning: false,
+      });
+      const notes = createRestartCutOffTasks(connection, "work", () => now);
+      notes.markCutOffAtStart();
+      connection.exec(
+        `CREATE TRIGGER keep_cut_off_rows BEFORE DELETE ON thread_background_task_store
+         BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END`,
+      );
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+      const fixture = serviceFixture({
+        restartCutOffNotes: notes,
+        turnRuntime: {
+          run: async (input) => {
+            contexts.push(input.context ?? []);
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      try {
+        await fixture.service.startFirstTurn(ids.window, startCommand());
+        await fixture.waitForIdle();
+        const next = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaae");
+        await fixture.service.startFirstTurn(ids.window, {
+          ...startCommand(),
+          requestId: next,
+          turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbe"),
+        });
+        await fixture.waitForIdle(next);
+      } finally {
+        logged.mockRestore();
+      }
+      expect(contexts).toHaveLength(2);
+      for (const context of contexts)
+        expect(
+          context.some(
+            (block) => block.kind === "turn-instructions" && block.text.includes('"bun run dev"'),
+          ),
+        ).toBe(true);
+    } finally {
+      connection.close();
+    }
   });
 
   it("hands the runtime the Project's extra folders and names them to the agent", async () => {
