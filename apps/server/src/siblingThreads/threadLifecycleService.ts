@@ -40,7 +40,12 @@ import type {
   ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
 } from "./threadLifecyclePort";
-import { fitTextToFramedBudget, pageTranscript } from "./transcriptPages";
+import {
+  fitTextToFramedBudget,
+  pageTranscript,
+  transcriptEntries,
+  type TranscriptPageEntry,
+} from "./transcriptPages";
 
 const decodeQueueMessageId = Schema.decodeUnknownSync(ThreadQueueMessageId);
 const decodeQueueRequestId = Schema.decodeUnknownSync(ThreadMessageQueueRequestId);
@@ -91,7 +96,11 @@ export interface CodeThreadLifecycleDeps {
     threadId: CodeThreadId,
     text: string,
   ) => Promise<Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>["prompt"]>;
-  readonly readTranscript: (threadId: CodeThreadId) => ReadonlyArray<{
+  /** The thread's transcript for one view, every turn from the first. */
+  readonly readTranscript: (
+    threadId: CodeThreadId,
+    view: "messages" | "activity",
+  ) => ReadonlyArray<{
     readonly id: string;
     readonly role: string;
     readonly text: string;
@@ -369,7 +378,7 @@ export function createCodeThreadLifecyclePort(
             input.canReadTranscript === undefined ||
             (await input.canReadTranscript(reference));
           if (!mayReadText) continue;
-          const transcript = deps.readTranscript(thread.id);
+          const transcript = deps.readTranscript(thread.id, "messages");
           const hit = transcript.find((entry) => entry.text.toLowerCase().includes(needle));
           if (hit !== undefined) {
             matchedBy = "message";
@@ -399,14 +408,18 @@ export function createCodeThreadLifecyclePort(
       const thread = resolveThread(input.callerThreadId, input.reference);
       if (thread === undefined) return fail("thread-not-found", "Target thread not found.");
       const reference = `${String(thread.id)}@${String(thread.projectId)}`;
-      const all = deps.readTranscript(thread.id);
+      const view = input.view ?? "messages";
+      const all = deps.readTranscript(thread.id, view);
       return pageTranscript({
         reference,
         title: thread.title,
         entries:
-          input.view === "activity"
+          view === "activity"
             ? all
-            : all.filter((entry) => entry.role === "user" || entry.role === "assistant"),
+            : all.filter(
+                (entry) =>
+                  entry.role === "user" || entry.role === "assistant" || entry.kind === "withheld",
+              ),
         input,
       });
     },
@@ -1495,57 +1508,82 @@ function formatAgentAuthoredPrompt(input: {
 }
 
 /**
- * Builds paginated-read transcript entries from Code conversation turns using
- * the exact tail window (`MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES`) and
- * completed-turn filter that `createCodeThreadMentionDirectory.readTranscript`
- * enforces during `admitTargetRead`. Partial or failed assistant turns and
- * older turns outside the admitted window are never exposed.
+ * A Code thread's transcript as paged-read items (see {@link transcriptEntries}),
+ * every turn from the first. A Code `#thread` mention quotes only the newest
+ * `MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES` turns, so admission's connector check
+ * saw only their answers' providers, and the guard counts those turns alone.
+ * A tool call carries what the turn kept of it: its argument and its latest
+ * progress or result message.
  */
-export function buildAdmittedCodeTranscriptEntries<TPart>(
+export function codeTranscriptEntries<TPart>(
   turns: ReadonlyArray<{
     readonly operationId: unknown;
+    readonly providerInstanceId: unknown;
     readonly status: string;
     readonly prompt: TPart;
     readonly assistant: ReadonlyArray<TPart>;
+    readonly steeredMessages?:
+      | ReadonlyArray<{ readonly messageId: unknown; readonly body: string }>
+      | undefined;
+    readonly steps?:
+      | ReadonlyArray<
+          | {
+              readonly kind: "tool";
+              readonly toolCallId: unknown;
+              readonly toolName: string;
+              readonly state: string;
+              readonly summary?: string | undefined;
+              readonly argument?: string | undefined;
+            }
+          | { readonly kind: "reasoning" | "review" }
+        >
+      | undefined;
+    readonly failure?: { readonly category: string; readonly message: string } | undefined;
   }>,
+  view: "messages" | "activity",
   readPart: (part: TPart) => string | undefined,
-): ReadonlyArray<{
-  readonly id: string;
-  readonly role: string;
-  readonly text: string;
-  readonly kind?: string;
-}> {
-  const entries: Array<{
-    readonly id: string;
-    readonly role: string;
-    readonly text: string;
-    readonly kind?: string;
-  }> = [];
-  for (const turn of turns.slice(-MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES)) {
-    const promptText = readPart(turn.prompt);
-    if (promptText !== undefined && promptText.length > 0) {
-      entries.push({
-        id: `${String(turn.operationId)}:user`,
-        role: "user",
-        text: promptText,
-        kind: "message",
-      });
-    }
-    if (turn.status !== "completed") continue;
-    const assistantText = turn.assistant
-      .map((part) => readPart(part) ?? "")
-      .filter((part) => part.length > 0)
-      .join("\n");
-    if (assistantText.length > 0) {
-      entries.push({
-        id: `${String(turn.operationId)}:assistant`,
-        role: "assistant",
-        text: assistantText,
-        kind: "message",
-      });
-    }
-  }
-  return entries;
+): ReadonlyArray<TranscriptPageEntry> {
+  return transcriptEntries(
+    turns.map((turn) => {
+      const prompt = readPart(turn.prompt)?.trim();
+      const answer = turn.assistant
+        .map((part) => readPart(part) ?? "")
+        .filter((part) => part.length > 0)
+        .join("\n")
+        .trim();
+      return {
+        key: String(turn.operationId),
+        provider: String(turn.providerInstanceId),
+        completed: turn.status === "completed",
+        personTexts: prompt === undefined || prompt === "" ? [] : [prompt],
+        steered: (turn.steeredMessages ?? []).flatMap((message) =>
+          message.body.trim().length === 0
+            ? []
+            : [{ id: String(message.messageId), text: message.body.trim() }],
+        ),
+        answerTexts: answer === "" ? [] : [answer],
+        toolCalls: (turn.steps ?? []).flatMap((step) =>
+          step.kind !== "tool"
+            ? []
+            : [
+                {
+                  id: String(step.toolCallId),
+                  text: [
+                    `${step.toolName} (${step.state})`,
+                    ...(step.summary === undefined ? [] : [step.summary]),
+                    ...(step.argument === undefined ? [] : [`Input: ${step.argument}`]),
+                  ].join("\n"),
+                },
+              ],
+        ),
+        ...(turn.failure === undefined
+          ? {}
+          : { failure: `${turn.failure.category}: ${turn.failure.message}` }),
+      };
+    }),
+    view,
+    MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
+  );
 }
 
 /**

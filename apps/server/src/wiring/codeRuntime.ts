@@ -171,7 +171,7 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import {
-  buildAdmittedCodeTranscriptEntries,
+  codeTranscriptEntries,
   createCodeThreadLifecyclePort,
   formatPendingQuestionResponse,
 } from "../siblingThreads/threadLifecycleService";
@@ -2614,12 +2614,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                     }
                     return await stage(targetWindowId, targetThreadId, text);
                   },
-                  readTranscript: (targetThreadId) =>
-                    buildAdmittedCodeTranscriptEntries(
+                  readTranscript: (targetThreadId, view) =>
+                    codeTranscriptEntries(
                       codeThreadTurns(
                         (page) => codeBoardEventStore.conversation(page),
                         targetThreadId,
                       ) ?? [],
+                      view,
                       (part) => codeEvidence.read(part),
                     ),
                   ...(deps.threadQueueSlot === undefined

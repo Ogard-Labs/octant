@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts";
 import { parseSiblingThreadReference } from "@octant/domain";
 import type { ThreadLifecycleToolOutcome, ThreadReadToolPort } from "./threadLifecyclePort";
-import { pageTranscript, type TranscriptPageEntry } from "./transcriptPages";
+import { pageTranscript, transcriptEntries, type TranscriptPageEntry } from "./transcriptPages";
 
 /** The host's own Work records a search or paged read reads. */
 export interface WorkThreadReadDeps {
@@ -160,125 +160,62 @@ export function createWorkThreadReadPort(deps: WorkThreadReadDeps): ThreadReadTo
 }
 
 /**
- * A Work thread's transcript as paged-read items, oldest first. `messages`
- * is the person's text, steered messages included, and the text of completed
- * answers. `activity` is every item the turns carry: an unfinished turn's
- * partial answer, each tool call with the input and output the host kept for
- * it, and a turn's failure.
- *
- * Admission checks connector sharing against the providers of the completed
- * answers, the text a `#thread` mention quotes. When those all came from one
- * provider, a turn that ran on another one may hold connector output that
- * check never saw, so its tool calls and partial answer are left out, and the
- * page says so.
+ * A Work thread's transcript as paged-read items (see {@link transcriptEntries}).
+ * A Work `#thread` mention quotes every turn, so admission's connector check
+ * saw every completed answer's provider. A tool call carries the input and
+ * output the host kept for it.
  */
 export function workTranscriptEntries(
   turns: ReadonlyArray<WorkTurnState>,
   view: "messages" | "activity",
   toolCallRecords?: (requestId: string) => ReadonlyArray<ThreadToolCallRecord>,
 ): ReadonlyArray<TranscriptPageEntry> {
-  const answerProviders = new Set(
-    turns
-      .filter(
-        (turn) =>
-          turn.status === "completed" &&
-          turn.transcript.some((line) => line.role === "assistant" && line.text.trim() !== ""),
-      )
-      .map((turn) => String(turn.authority.providerInstanceId)),
+  return transcriptEntries(
+    turns.map((turn) => {
+      const key = String(turn.requestId);
+      const lines = (role: "user" | "assistant") =>
+        turn.transcript
+          .filter((line) => line.role === role)
+          .map((line) => line.text.trim())
+          .filter((text) => text.length > 0);
+      const records = view === "activity" ? (toolCallRecords?.(key) ?? []) : [];
+      return {
+        key,
+        provider: String(turn.authority.providerInstanceId),
+        completed: turn.status === "completed",
+        personTexts: lines("user"),
+        steered: (turn.steeredMessages ?? []).flatMap((message) =>
+          message.body.trim().length === 0
+            ? []
+            : [{ id: String(message.messageId), text: message.body.trim() }],
+        ),
+        answerTexts: lines("assistant"),
+        toolCalls: (turn.toolSteps ?? []).map((step) => {
+          const record = records.find((candidate) => candidate.toolCallId === step.toolCallId);
+          return {
+            id: step.toolCallId,
+            text: [
+              `${step.toolName} (${step.state})`,
+              ...(step.summary === undefined ? [] : [step.summary]),
+              ...(record?.input === undefined
+                ? []
+                : [`Input${record.input.truncated ? " (cut short)" : ""}: ${record.input.text}`]),
+              ...(record?.output === undefined
+                ? []
+                : [
+                    `Output${record.output.truncated ? " (cut short)" : ""}: ${record.output.text}`,
+                  ]),
+              ...(record?.outputWithheld === undefined
+                ? []
+                : ["Output withheld: the call named a protected file."]),
+            ].join("\n"),
+          };
+        }),
+        ...(turn.failure === undefined
+          ? {}
+          : { failure: `${turn.failure.category}: ${turn.failure.message}` }),
+      };
+    }),
+    view,
   );
-  const [onlyAnswerProvider] = answerProviders.size === 1 ? answerProviders : [];
-  const entries: TranscriptPageEntry[] = [];
-  for (const turn of turns) {
-    const activityShown =
-      onlyAnswerProvider === undefined ||
-      String(turn.authority.providerInstanceId) === onlyAnswerProvider;
-    const turnKey = String(turn.requestId);
-    const steered: TranscriptPageEntry[] = (turn.steeredMessages ?? []).flatMap((message) =>
-      message.body.trim().length === 0
-        ? []
-        : [
-            {
-              id: `${turnKey}:steered:${String(message.messageId)}`,
-              role: "user",
-              kind: "steered-message",
-              text: message.body.trim(),
-            },
-          ],
-    );
-    const answers: TranscriptPageEntry[] = [];
-    let steeredPlaced = false;
-    turn.transcript.forEach((line, index) => {
-      const text = line.text.trim();
-      if (text.length === 0) return;
-      if (line.role === "user") {
-        entries.push({
-          id: `${turnKey}:user:${String(index)}`,
-          role: "user",
-          kind: "message",
-          text,
-        });
-        if (!steeredPlaced) {
-          entries.push(...steered);
-          steeredPlaced = true;
-        }
-        return;
-      }
-      // An unfinished turn's text is a partial stream or an interrupted
-      // attempt; only the activity view shows it, and says so.
-      if (turn.status !== "completed" && (view === "messages" || !activityShown)) return;
-      answers.push({
-        id: `${turnKey}:assistant:${String(index)}`,
-        role: "assistant",
-        kind: turn.status === "completed" ? "message" : "partial-message",
-        text,
-      });
-    });
-    if (!steeredPlaced) entries.push(...steered);
-    const heldActivity =
-      (turn.toolSteps ?? []).length > 0 ||
-      (turn.status !== "completed" &&
-        turn.transcript.some((line) => line.role === "assistant" && line.text.trim() !== ""));
-    if (view === "activity" && !activityShown && heldActivity) {
-      entries.push({
-        id: `${turnKey}:withheld`,
-        role: "system",
-        kind: "withheld",
-        text: "This turn ran on another provider; its tool calls and partial answer are left out.",
-      });
-    }
-    if (view === "activity" && activityShown) {
-      const records = toolCallRecords?.(turnKey) ?? [];
-      for (const step of turn.toolSteps ?? []) {
-        const record = records.find((candidate) => candidate.toolCallId === step.toolCallId);
-        entries.push({
-          id: `${turnKey}:tool:${step.toolCallId}`,
-          role: "tool",
-          kind: "tool-call",
-          text: [
-            `${step.toolName} (${step.state})`,
-            ...(step.summary === undefined ? [] : [step.summary]),
-            ...(record?.input === undefined
-              ? []
-              : [`Input${record.input.truncated ? " (cut short)" : ""}: ${record.input.text}`]),
-            ...(record?.output === undefined
-              ? []
-              : [`Output${record.output.truncated ? " (cut short)" : ""}: ${record.output.text}`]),
-            ...(record?.outputWithheld === undefined
-              ? []
-              : ["Output withheld: the call named a protected file."]),
-          ].join("\n"),
-        });
-      }
-    }
-    entries.push(...answers);
-    if (view === "activity" && turn.failure !== undefined) {
-      entries.push({
-        id: `${turnKey}:failure`,
-        role: "system",
-        kind: "failure",
-        text: `${turn.failure.category}: ${turn.failure.message}`,
-      });
-    }
-  }
-  return entries;
 }

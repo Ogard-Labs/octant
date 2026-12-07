@@ -311,13 +311,16 @@ worker thread under the rules in
   one, and `itemId` with `textOffset` for an item cut short, each page within
   the 64 KiB tool-result bound. `view: "messages"` is the person's text and
   the text of completed answers; `view: "activity"` is every item the turns
-  carry. A Work thread's pages reach its first turn, and its activity view
-  adds an unfinished turn's partial answer, each tool call with the input and
-  output the host kept for it, and a turn's failure. When every completed
-  answer came from one provider, the tool calls and partial answer of a turn
-  that ran on another provider are left out, and the page says so: the
-  connector-sharing check sees only the providers of the answers. A Code thread's pages
-  cover the turns its `#thread` mention quotes, the newest 12. Search and
+  carry. Pages of a Work or Code thread reach its first turn (maintainer
+  decision, 2026-12-07), and the activity view adds an unfinished turn's
+  partial answer, each tool call with what the host kept of it (in Work the
+  call's input and output; in Code its argument and its latest progress or
+  result message), and a turn's failure. Private reasoning is never shown.
+  The connector-sharing check at admission sees the providers of the
+  completed answers a `#thread` mention quotes: every turn of a Work thread,
+  the newest 12 of a Code thread. When those answers all came from one
+  provider, what a turn on another provider wrote is left out, and the page
+  says so. Search and
   paged reads admit exactly what plain `read` admits for the turn, through the
   same rule, mark the caller before they return, and frame the text as data,
   so neither reads more than `read`. Every Work turn and every Code turn that
@@ -505,11 +508,15 @@ worker thread under the rules in
   omitted when no operation is left. In Work they reach every turn whose
   provider carries app-managed tools, as Work's other tools do, and
   Navigator's conversation gets them the same way Chat's contributed tools
-  arrive. A turn may make 8 `read` and 4 `wait`
-  calls by default, counts the person can change (maintainer request,
-  2026-11-12; not built yet: today they are constants); the next refuses `rate-limited`. Every `read` and `wait` whose input
+  arrive. Under Strict a turn may make 8 `read` and 4 `wait` calls by
+  default, counts the person changes in Settings (maintainer request,
+  2026-11-12); the next refuses `rate-limited`. Outside Strict neither is
+  capped (maintainer decision, 2026-11-19). Every `read` and `wait` whose input
   decodes counts, refused or not, so probing references spends the same
-  budget as reading them. `list` is not counted. Each answered `read` and
+  budget as reading them; only a paged `read` of a thread whose mode this
+  turn cannot page gives its count back, since it is refused before anything
+  is read. `list` is not counted, and neither is `search`: its excerpts, at
+  most 240 characters of each match, are not counted against the cap. Each answered `read` and
   `wait` is journaled as `thread.sibling-observed@1` on the reader's own
   `sibling-thread-observation` stream with reader, target, action, time, and
   the bytes returned, never the text; purging the reader purges it. A call

@@ -219,3 +219,121 @@ export function pageTranscript(page: {
   }
   return ok(buildPage(kept, true));
 }
+
+/**
+ * One turn of a Work or Code thread, as a paged read lists it. Each mode maps
+ * its own turn record into this, so both page the same way.
+ */
+export interface TranscriptTurn {
+  readonly key: string;
+  /** The provider that ran the turn: it wrote the answer and made the tool calls. */
+  readonly provider: string;
+  readonly completed: boolean;
+  /** What the person wrote, in order. */
+  readonly personTexts: ReadonlyArray<string>;
+  /** The person's messages steered into the turn while it ran. */
+  readonly steered: ReadonlyArray<{ readonly id: string; readonly text: string }>;
+  /** The answer's text; a partial stream when the turn did not complete. */
+  readonly answerTexts: ReadonlyArray<string>;
+  readonly toolCalls: ReadonlyArray<{ readonly id: string; readonly text: string }>;
+  readonly failure?: string;
+}
+
+/**
+ * A thread's transcript as paged-read items, oldest first, back to its first
+ * turn. `messages` is the person's text, steered messages included, and the
+ * text of completed answers. `activity` adds what else the turns carry: an
+ * unfinished turn's partial answer, each tool call with what the host kept of
+ * it, and a turn's failure. Private reasoning is never an item.
+ *
+ * Admission checks connector sharing against the providers of the completed
+ * answers among the turns a `#thread` mention quotes (`admittedTurns`, the
+ * newest ones; every turn when absent). When those answers all came from one
+ * provider, a turn that ran on another may hold connector output that check
+ * never saw, so what that provider wrote is left out, and the page says so.
+ */
+export function transcriptEntries(
+  turns: ReadonlyArray<TranscriptTurn>,
+  view: "messages" | "activity",
+  admittedTurns?: number,
+): ReadonlyArray<TranscriptPageEntry> {
+  const checked = admittedTurns === undefined ? turns : turns.slice(-admittedTurns);
+  const answerProviders = new Set(
+    checked
+      .filter((turn) => turn.completed && turn.answerTexts.length > 0)
+      .map((turn) => turn.provider),
+  );
+  const [onlyAnswerProvider] = answerProviders.size === 1 ? answerProviders : [];
+  const entries: TranscriptPageEntry[] = [];
+  for (const turn of turns) {
+    const shown = onlyAnswerProvider === undefined || turn.provider === onlyAnswerProvider;
+    const [firstPersonText, ...laterPersonTexts] = turn.personTexts;
+    if (firstPersonText !== undefined) {
+      entries.push({
+        id: `${turn.key}:user:0`,
+        role: "user",
+        kind: "message",
+        text: firstPersonText,
+      });
+    }
+    for (const message of turn.steered) {
+      entries.push({
+        id: `${turn.key}:steered:${message.id}`,
+        role: "user",
+        kind: "steered-message",
+        text: message.text,
+      });
+    }
+    laterPersonTexts.forEach((text, index) => {
+      entries.push({
+        id: `${turn.key}:user:${String(index + 1)}`,
+        role: "user",
+        kind: "message",
+        text,
+      });
+    });
+    const leftOut =
+      !shown &&
+      ((turn.completed && turn.answerTexts.length > 0) ||
+        (view === "activity" && (turn.toolCalls.length > 0 || turn.answerTexts.length > 0)));
+    if (leftOut) {
+      entries.push({
+        id: `${turn.key}:withheld`,
+        role: "system",
+        kind: "withheld",
+        text: "This turn ran on another provider; what it wrote is left out.",
+      });
+    }
+    if (view === "activity" && shown) {
+      for (const call of turn.toolCalls) {
+        entries.push({
+          id: `${turn.key}:tool:${call.id}`,
+          role: "tool",
+          kind: "tool-call",
+          text: call.text,
+        });
+      }
+    }
+    // An unfinished turn's text is a partial stream or an interrupted attempt;
+    // only the activity view shows it, and says so.
+    if (shown && (turn.completed || view === "activity")) {
+      turn.answerTexts.forEach((text, index) => {
+        entries.push({
+          id: `${turn.key}:assistant:${String(index)}`,
+          role: "assistant",
+          kind: turn.completed ? "message" : "partial-message",
+          text,
+        });
+      });
+    }
+    if (view === "activity" && turn.failure !== undefined) {
+      entries.push({
+        id: `${turn.key}:failure`,
+        role: "system",
+        kind: "failure",
+        text: turn.failure,
+      });
+    }
+  }
+  return entries;
+}

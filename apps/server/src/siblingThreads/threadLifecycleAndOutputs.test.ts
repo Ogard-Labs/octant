@@ -39,7 +39,7 @@ import {
   type SiblingThreadSource,
 } from "./siblingThreadTools";
 import {
-  buildAdmittedCodeTranscriptEntries,
+  codeTranscriptEntries,
   createCodeThreadLifecyclePort,
   formatPendingQuestionResponse,
 } from "./threadLifecycleService";
@@ -2209,26 +2209,20 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(commands).toHaveLength(commandCount);
   });
 
-  it("filters non-completed assistant turns and older turns in paginated transcripts and shares one bounded timeout across wait untilOutput phases", async () => {
-    // 1. buildAdmittedCodeTranscriptEntries matches createCodeThreadMentionDirectory:
-    //    only the tail MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES turns are considered,
-    //    and non-completed turns never leak partial/failed assistant output.
+  it("keeps unfinished answers out of paged Code messages and shares one bounded timeout across wait untilOutput phases", async () => {
+    // 1. The messages view reaches every turn, and a turn that did not complete
+    //    keeps its prompt but never shows its partial or failed answer.
     const turns = Array.from({ length: MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES + 2 }, (_, idx) => ({
       operationId: `op-${idx}`,
+      providerInstanceId: "provider-a",
       status: idx === MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES + 1 ? "failed" : "completed",
       prompt: `prompt-${idx}`,
       assistant: [`answer-${idx}`],
     }));
-    const entries = buildAdmittedCodeTranscriptEntries(turns, (part) => part);
+    const entries = codeTranscriptEntries(turns, "messages", (part) => part);
     const texts = entries.map((entry) => entry.text);
-    // Turns outside the admitted tail window are excluded.
-    expect(texts).not.toContain("prompt-0");
-    expect(texts).not.toContain("answer-0");
-    expect(texts).not.toContain("answer-1");
-    // Completed turns inside the window keep both prompt and assistant answer.
-    expect(texts).toContain("prompt-2");
-    expect(texts).toContain("answer-2");
-    // Non-completed turn keeps its prompt but excludes partial/failed assistant output.
+    expect(texts).toContain("prompt-0");
+    expect(texts).toContain("answer-0");
     const lastIdx = MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES + 1;
     expect(texts).toContain(`prompt-${lastIdx}`);
     expect(texts).not.toContain(`answer-${lastIdx}`);
@@ -2950,6 +2944,216 @@ describe("paged reads of Work threads", () => {
     } finally {
       on.close();
       off.close();
+    }
+  });
+});
+
+describe("paged reads of Code threads", () => {
+  const otherWorkThread = decodeSiblingThreadId("a3000000-0000-4000-8000-000000000001");
+  const otherWorkProject = decodeProjectId("a3000000-0000-4000-8000-000000000002");
+
+  /** A Code turn as the conversation reader returns it; evidence parts are their text. */
+  function codeTurn(index: number, overrides: Record<string, unknown> = {}) {
+    return {
+      operationId: `op-${String(index)}`,
+      providerInstanceId: "provider-a",
+      status: "completed",
+      prompt: `prompt ${String(index)}`,
+      assistant: [`answer ${String(index)}`],
+      ...overrides,
+    } as Parameters<typeof codeTranscriptEntries<string>>[0][number];
+  }
+
+  function unframed(result: unknown): Record<string, unknown> {
+    expect(typeof result).toBe("string");
+    return JSON.parse((result as string).split("\n").slice(1, -1).join("\n")) as Record<
+      string,
+      unknown
+    >;
+  }
+
+  function codeFixture(options: { readonly readsPerTurn?: number } = {}) {
+    const callerThread = makeThread();
+    const siblingThread = makeThread({ id: siblingThreadId, title: "Billing" });
+    let siblingTurns: ReadonlyArray<ReturnType<typeof codeTurn>> = Array.from(
+      { length: 30 },
+      (_, index) => codeTurn(index),
+    );
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-000000000077",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) =>
+        String(id) === String(threadId)
+          ? callerThread
+          : String(id) === String(siblingThreadId)
+            ? siblingThread
+            : undefined,
+      listThreads: () => [callerThread, siblingThread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: async () => ({ kind: "thread-updated", thread: callerThread }) as never,
+      executeCodeOperation: async () =>
+        ({ kind: "operation-accepted", operationId: completedOpId }) as never,
+      stagePrompt: async () => ({ kind: "inline", text: "" }) as never,
+      readTranscript: (id, view) =>
+        String(id) === String(siblingThreadId)
+          ? codeTranscriptEntries(siblingTurns, view, (part) => part)
+          : [],
+    });
+    const snapshots = new Map<string, SiblingThreadSnapshot>([
+      [String(threadId), makeSnapshot(threadId, projectId, callerThread.title)],
+      [String(siblingThreadId), makeSnapshot(siblingThreadId, projectId, siblingThread.title)],
+      [
+        String(otherWorkThread),
+        {
+          ...makeSnapshot(threadId, otherWorkProject, "A Work thread"),
+          threadId: otherWorkThread,
+          mode: "work",
+          windowCanReachProject: true,
+          providerRuleAdmitsCaller: true,
+          crossProjectThreadReadsEnabled: true,
+        },
+      ],
+    ]);
+    const source: SiblingThreadSource = {
+      thread: (id) => snapshots.get(String(id)),
+      projectThreads: (pid) =>
+        [...snapshots.values()].filter((entry) => String(entry.projectId) === String(pid)),
+      readTranscript: async () => [],
+      widerView: true,
+    };
+    const { service, close } = createTestSiblingService();
+    const tools = createThreadsTools({
+      mode: "code",
+      windowId,
+      service,
+      source,
+      callerThreadId: String(threadId),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "approval-gated",
+      lifecycle,
+      ...(options.readsPerTurn === undefined
+        ? {}
+        : { strict: () => true, readsPerTurn: () => options.readsPerTurn ?? 0 }),
+    });
+    const run = async (input: Record<string, unknown>) =>
+      await tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
+    return {
+      run,
+      setSiblingTurns: (next: ReadonlyArray<ReturnType<typeof codeTurn>>) => {
+        siblingTurns = next;
+      },
+      close,
+    };
+  }
+
+  const siblingReference = `${String(siblingThreadId)}@${String(projectId)}`;
+
+  it("a paged read of a Code thread reaches its first turn, and its activity view returns tool calls, unfinished answers and failures", async () => {
+    const { run, setSiblingTurns, close } = codeFixture();
+    try {
+      const newest = unframed(
+        (await run({ operation: "read", reference: siblingReference, view: "messages" })).result,
+      ) as { readonly totalItems: number; readonly earlierPosition?: number };
+      // Thirty turns, more than a mention quotes: every one is paged.
+      expect(newest.totalItems).toBe(60);
+      expect(newest.earlierPosition).toBe(40);
+      const first = unframed(
+        (await run({ operation: "read", reference: siblingReference, beforePosition: 2 })).result,
+      ) as { readonly items: ReadonlyArray<{ readonly position: number; readonly text: string }> };
+      expect(first.items).toEqual([
+        expect.objectContaining({ position: 0, text: "prompt 0" }),
+        expect.objectContaining({ position: 1, text: "answer 0" }),
+      ]);
+
+      setSiblingTurns([
+        codeTurn(0, {
+          steps: [
+            {
+              kind: "tool",
+              toolCallId: "call-1",
+              toolName: "shell",
+              state: "completed",
+              summary: "12 tests passed",
+              argument: "npm test",
+            },
+            { kind: "reasoning", content: "private" },
+          ],
+        }),
+        codeTurn(1, {
+          status: "failed",
+          assistant: ["half an answer"],
+          failure: { category: "failed", message: "The provider stopped." },
+        }),
+      ]);
+      const messages = unframed(
+        (await run({ operation: "read", reference: siblingReference, view: "messages" })).result,
+      ) as { readonly items: ReadonlyArray<{ readonly text: string }> };
+      expect(messages.items.map((item) => item.text)).toEqual(["prompt 0", "answer 0", "prompt 1"]);
+      const activity = unframed(
+        (await run({ operation: "read", reference: siblingReference, view: "activity" })).result,
+      ) as {
+        readonly items: ReadonlyArray<{ readonly kind?: string; readonly text: string }>;
+      };
+      expect(activity.items.map((item) => item.kind)).toEqual([
+        "message",
+        "tool-call",
+        "message",
+        "message",
+        "partial-message",
+        "failure",
+      ]);
+      expect(activity.items[1]?.text).toBe("shell (completed)\n12 tests passed\nInput: npm test");
+      expect(activity.items.map((item) => item.text).join("\n")).not.toContain("private");
+      expect(activity.items[5]?.text).toBe("failed: The provider stopped.");
+    } finally {
+      close();
+    }
+  });
+
+  it("a paged read of a Code thread leaves out what another provider wrote before the turns admission checked", () => {
+    const turns = [
+      codeTurn(0, {
+        providerInstanceId: "provider-b",
+        assistant: ["older connector output"],
+        steps: [{ kind: "tool", toolCallId: "c", toolName: "mail_read", state: "completed" }],
+      }),
+      ...Array.from({ length: MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES }, (_, index) =>
+        codeTurn(index + 1),
+      ),
+    ];
+    for (const view of ["messages", "activity"] as const) {
+      const entries = codeTranscriptEntries(turns, view, (part) => part);
+      expect(entries.map((entry) => entry.text).join("\n")).not.toContain("older connector");
+      expect(entries.map((entry) => entry.text).join("\n")).not.toContain("mail_read");
+      expect(entries.slice(0, 2)).toEqual([
+        expect.objectContaining({ text: "prompt 0" }),
+        expect.objectContaining({ kind: "withheld" }),
+      ]);
+    }
+    // With answers from two providers among the checked turns, admission has
+    // already asked the connector rule about the thread, so nothing is left out.
+    const mixed = [...turns, codeTurn(99, { providerInstanceId: "provider-b" })];
+    expect(
+      codeTranscriptEntries(mixed, "messages", (part) => part).map((entry) => entry.text),
+    ).toContain("older connector output");
+  });
+
+  it("a Code turn's paged read no port can serve gives the turn's read back", async () => {
+    const { run, close } = codeFixture({ readsPerTurn: 1 });
+    try {
+      const workReference = `${String(otherWorkThread)}@${String(otherWorkProject)}`;
+      expect(
+        (await run({ operation: "read", reference: workReference, view: "activity" })).result,
+      ).toMatchObject({ status: "refused", reason: "policy" });
+      expect((await run({ operation: "read", reference: workReference })).isError).toBe(false);
+      expect((await run({ operation: "read", reference: workReference })).result).toMatchObject({
+        status: "refused",
+        reason: "rate-limited",
+      });
+    } finally {
+      close();
     }
   });
 });
