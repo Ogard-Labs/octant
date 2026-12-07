@@ -18,6 +18,9 @@ export const MAX_TERMINAL_OUTPUT_CHUNK_BYTES = 64 * 1024;
 export const MAX_RETAINED_ENDED_TERMINALS = 16;
 
 const TRUNCATION_MARKER = "[Octant terminal output truncated]\n";
+const RUNNING_PROGRAM_READ_INTERVAL_MS = 1_000;
+/** The longest program name a window is told; a name is a label, not a command line. */
+export const MAX_RUNNING_PROGRAM_NAME_LENGTH = 64;
 const MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS = 64 * 1024;
 /** Trailing window re-checked so host secrets split across PTY callbacks are redacted. */
 const HOST_SECRET_OVERLAP = 256;
@@ -187,6 +190,8 @@ interface TerminalRecord {
    * sent it Ctrl-C.
    */
   agentCommand?: { readonly marker: string; interrupted: boolean };
+  /** The last read of the program running in place of the shell, and when. */
+  runningProgram?: { readonly name: string | undefined; readonly readAt: number };
   readonly transcript: TranscriptBuffer;
   readonly process?: TerminalProcessHandle;
   readonly secrets: readonly string[];
@@ -441,6 +446,31 @@ export class TerminalService {
         ? {}
         : { shellAtPrompt: foreground === win32.basename(record.shell) }),
     };
+  }
+
+  /**
+   * The program running in the terminal in place of its shell, by base name,
+   * for a window's tab and its question before a stop; undefined at the
+   * prompt or where the platform cannot say. Read at most once a second per
+   * terminal, because on macOS each read starts `ps`. It goes only where the
+   * terminal's output goes, and is never journaled.
+   */
+  runningProgram(terminalId: string): string | undefined {
+    const record = this.#terminals.get(terminalId);
+    if (record === undefined || record.status !== "running" || record.shell === undefined) {
+      return undefined;
+    }
+    const now = Date.now();
+    const last = record.runningProgram;
+    if (last !== undefined && now - last.readAt < RUNNING_PROGRAM_READ_INTERVAL_MS)
+      return last.name;
+    const foreground = record.process?.foreground?.();
+    const name =
+      foreground === undefined || foreground === win32.basename(record.shell)
+        ? undefined
+        : programName(foreground);
+    record.runningProgram = { name, readAt: now };
+    return name;
   }
 
   noteAgentCommand(terminalId: string, pending: string | undefined): void {
@@ -732,6 +762,17 @@ export class TerminalService {
     observer.lastPublishedAt = Date.now();
     observer.listener({ text, replace, characters: end, snapshot });
   }
+}
+
+/** A program's base name, without `.exe` or a login shell's dash, bounded and printable. */
+function programName(raw: string): string | undefined {
+  const name = win32
+    .basename(raw.trim())
+    .replace(/^-/, "")
+    .replace(/\.exe$/i, "")
+    .replace(/[^\p{L}\p{N}._+@-]/gu, "")
+    .slice(0, MAX_RUNNING_PROGRAM_NAME_LENGTH);
+  return name.length === 0 ? undefined : name;
 }
 
 function clearObserverTimer(observer: OutputObserver): void {

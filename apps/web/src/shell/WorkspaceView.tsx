@@ -21,6 +21,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
+import { confirmBusyTerminalClose } from "../code/terminalRunningPrograms";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -977,6 +978,8 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       if (surface?.kind === "code-terminal" && surface.terminalId !== undefined) {
         const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
         if (checkoutId === undefined) return;
+        // The close stops the shell, so a program at work in it is asked about first.
+        if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
         const stopped = await props.codeController.client
           .executeOperation({
             kind: "stop-terminal",

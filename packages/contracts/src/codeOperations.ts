@@ -292,6 +292,17 @@ export const CodeTerminalLiveRequest = Schema.Struct({
 export type CodeTerminalLiveRequest = typeof CodeTerminalLiveRequest.Type;
 
 /**
+ * The program running in a terminal in place of its shell, by base name (no
+ * path, no arguments), for its tab and the question before stopping it. It
+ * reaches only a reader of that terminal's output, which already shows the
+ * command typed, and is never journaled.
+ */
+export const TerminalRunningProgram = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+);
+
+/**
  * One publish of a terminal's output on the live path. The journal is not
  * involved: `characters` is the terminal's own absolute offset, so a window
  * that lost the stream resumes from it, and `replace` says the text stands in
@@ -305,6 +316,8 @@ export const CodeTerminalLiveFrame = Schema.Struct({
   characters: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   state: Schema.Literals(["running", "exited", "interrupted"]),
   exitCode: Schema.optional(Schema.NullOr(Schema.Int)),
+  /** Absent at the shell's prompt, where the host cannot say, or from an older host. */
+  runningProgram: Schema.optional(TerminalRunningProgram),
 });
 export type CodeTerminalLiveFrame = typeof CodeTerminalLiveFrame.Type;
 

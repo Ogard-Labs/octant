@@ -29,3 +29,12 @@ export function addedTerminalId(utilityTabId: string | undefined): CodeTerminalI
   if (utilityTabId === undefined || utilityTabId === "terminal") return undefined;
   return Schema.is(CodeTerminalId)(utilityTabId) ? utilityTabId : undefined;
 }
+
+/**
+ * The workspace tab a dock Terminal tab shows, as the key its running program
+ * is published under: the thread's own Terminal shares one, and a Terminal the
+ * + added is its own.
+ */
+export function dockTerminalTabKey(dockTabId: string): string {
+  return dockTabId === "terminal" ? String(dockTabIds.terminal) : dockTabId;
+}

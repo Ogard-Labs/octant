@@ -116,3 +116,8 @@ export function useTerminalPreferences(
   const preferences = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   return [preferences, store.write];
 }
+
+/** This client's preferences now, for a decision made outside a component. */
+export function terminalPreferenceSnapshot(): TerminalPreferences {
+  return defaultStore.getSnapshot();
+}

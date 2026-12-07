@@ -1,4 +1,10 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
+import {
+  runningProgramMarkLabel,
+  terminalTabLabel,
+  useRunningPrograms,
+} from "../code/terminalRunningPrograms";
 import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { X } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
@@ -105,6 +111,7 @@ export interface RightUtilityDockSurfaceProps {
  * one of its tabs and one tool shown at a time.
  */
 export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
+  const runningPrograms = useRunningPrograms();
   const panel = props.panel;
   const narrow = panel.narrow;
   const root = useRef<HTMLDivElement>(null);
@@ -160,7 +167,12 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     if (at >= 0) panel.onMoveTab(tabId, at + (after ? 1 : 0));
   }
   function labelOf(tab: RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor) {
-    return surfaceOf(tab) === "browser" ? (props.pageTitle?.(tab.id) ?? "New tab") : tab.label;
+    const surface = surfaceOf(tab);
+    if (surface === "terminal") return terminalTabLabel(tab.label, programOf(tab.id));
+    return surface === "browser" ? (props.pageTitle?.(tab.id) ?? "New tab") : tab.label;
+  }
+  function programOf(tabId: string): string | undefined {
+    return runningPrograms.get(dockTerminalTabKey(tabId));
   }
   function menuFor(tabId: string): ReadonlyArray<OctantMenuItem> {
     const index = barTabs.findIndex((tab) => tab.id === tabId);
@@ -317,6 +329,9 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
             id: tab.id,
             surface,
             label: labelOf(tab),
+            ...(surface === "terminal" && programOf(tab.id) !== undefined
+              ? { busy: runningProgramMarkLabel(labelOf(tab)) }
+              : {}),
             icon:
               surface === "browser" ? (
                 <PageFavicon {...(favicon ?? {})} />

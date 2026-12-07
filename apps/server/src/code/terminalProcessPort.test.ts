@@ -17,8 +17,10 @@ import { makeProcessConfinementLive, ProcessConfinementError } from "../process/
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { buildSandboxScope } from "../../../../scripts/build-sandbox-scope";
+import { windowsProgramName } from "../process/windowsProcessTree";
 import {
   ensureNodePtySpawnHelperExecutable,
+  followNewestWindowsChild,
   shellStateEnvironment,
   spawnHostPty,
   TerminalProcessPort,
@@ -46,6 +48,35 @@ function confinedOptions(overrides: ConstructorParameters<typeof TerminalProcess
 }
 
 describe("TerminalProcessPort", () => {
+  it("on Windows the foreground program is the shell's newest child, and a failed read names nothing", async () => {
+    let clock = 0;
+    const read = vi
+      .fn<(pid: number) => Promise<string | undefined>>()
+      .mockResolvedValueOnce(windowsProgramName("node.exe\r\n"))
+      .mockRejectedValueOnce(new Error("PowerShell did not answer"));
+    const foreground = followNewestWindowsChild(4242, read, () => clock);
+
+    // The first read is still out, so nothing is named yet.
+    expect(foreground()).toBeUndefined();
+    await vi.waitFor(() => expect(foreground()).toBe("node"));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith(4242);
+
+    // At most one read a second.
+    clock = 999;
+    expect(foreground()).toBe("node");
+    expect(read).toHaveBeenCalledTimes(1);
+
+    clock = 1_000;
+    foreground();
+    await vi.waitFor(() => expect(foreground()).toBeUndefined());
+    expect(read).toHaveBeenCalledTimes(2);
+
+    expect(windowsProgramName("C:\\Program Files\\nodejs\\node.exe")).toBe("node");
+    expect(windowsProgramName("")).toBeUndefined();
+    expect(windowsProgramName("bad name; rm")).toBeUndefined();
+  });
+
   it.skipIf(
     (process.platform !== "linux" && process.platform !== "darwin") ||
       (process.platform === "linux" && !existsSync("/usr/bin/bwrap")),

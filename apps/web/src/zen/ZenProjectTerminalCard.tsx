@@ -18,6 +18,8 @@ import {
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { BusyTerminalDialog } from "../code/BusyTerminalDialog";
 
 export interface ZenProjectTerminalCardProps {
   readonly client: ProjectTerminalClient;
@@ -85,6 +87,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   // The shell's own exit code after a stop is the signal it was sent, not
   // something it chose; the person pressed Stop, so the card says so.
   const [stopped, setStopped] = useState(false);
+  const [confirmingStop, setConfirmingStop] = useState<string>();
   const cursor = useRef(0);
   const [preferences] = useTerminalPreferences();
   // Read on each request, so a changed setting applies from the next read.
@@ -335,8 +338,11 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
                   ]),
             ]}
             onValueChange={(value) => {
-              if (value === "stop") void stop();
-              else if (value === "provider") props.onOpenProviderTerminal?.open();
+              if (value !== "stop") props.onOpenProviderTerminal?.open();
+              // A program at work in the shell is what a stop would cut off.
+              else if (terminal.runningProgram !== undefined && preferences.confirmStopWhileBusy)
+                setConfirmingStop(terminal.runningProgram);
+              else void stop();
             }}
             selectionMode="action"
             trigger={<MoreHorizontal aria-hidden="true" size={16} />}
@@ -371,6 +377,26 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
         onResize={resize}
         output={initialOutput}
       />
+      {terminal.state === "running" ? (
+        <span className="sr-only" role="status">
+          {terminal.runningProgram === undefined
+            ? "Running"
+            : `Running: ${terminal.runningProgram}`}
+        </span>
+      ) : null}
+      <OctantDialogPresence>
+        {confirmingStop === undefined ? null : (
+          <BusyTerminalDialog
+            action="stop"
+            onCancel={() => setConfirmingStop(undefined)}
+            onConfirm={() => {
+              setConfirmingStop(undefined);
+              void stop();
+            }}
+            program={confirmingStop}
+          />
+        )}
+      </OctantDialogPresence>
     </section>
   );
 }

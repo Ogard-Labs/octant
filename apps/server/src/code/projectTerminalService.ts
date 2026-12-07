@@ -169,7 +169,8 @@ export interface ProjectTerminalServiceOptions {
   readonly terminals: Pick<
     TerminalService,
     "launch" | "observe" | "readSince" | "write" | "resize" | "terminate"
-  >;
+  > &
+    Partial<Pick<TerminalService, "runningProgram">>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /**
    * The window's own Project binding for that Project's mode; see
@@ -1930,6 +1931,11 @@ export class ProjectTerminalService {
       replayLines === undefined ? undefined : { replayLines },
     );
     const snapshot = read.snapshot;
+    // Named only to a reader of this terminal's output, which this view already is.
+    const runningProgram =
+      snapshot.status === "running"
+        ? this.#options.terminals.runningProgram?.(String(terminalId))
+        : undefined;
     // The exit can be readable before the terminal observer records it, so a
     // dropped SSH connection is classified here too, from the same exit code.
     const uncertainty =
@@ -1949,6 +1955,7 @@ export class ProjectTerminalService {
         ...(snapshot.exitCode === undefined ? {} : { exitCode: snapshot.exitCode }),
         posture: owner.posture,
         ...(owner.action === undefined ? {} : { action: owner.action }),
+        ...(runningProgram === undefined ? {} : { runningProgram }),
       },
       ...(afterCharacters === undefined
         ? {}

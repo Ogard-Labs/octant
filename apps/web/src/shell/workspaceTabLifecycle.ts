@@ -26,11 +26,18 @@ export function activeSurfaceTitle(
  * source, so a rename shows on an open pane as soon as it shows in the
  * sidebar. A thread on another host is left alone: this window does not read
  * that host's rows.
+ *
+ * A terminal's tab names the program running in place of its shell, by the
+ * tab's id, while one runs, and its own title at the prompt.
  */
 export function workspaceSurfaceTitle(
   surface: WorkspaceTab,
   liveThreadTitles?: ReadonlyMap<string, string>,
+  runningPrograms?: ReadonlyMap<string, string>,
 ): string {
+  if (surface.kind === "code-terminal") {
+    return runningPrograms?.get(String(surface.id)) ?? surface.title;
+  }
   if (
     (surface.kind === "chat-thread" ||
       surface.kind === "work-thread" ||

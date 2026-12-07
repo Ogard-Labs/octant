@@ -2458,10 +2458,11 @@ The terminal in Code and Work does what a person's own terminal app does, and ad
 - Each terminal keeps 10,000 lines of output by default, a setting this client keeps from 1,000 to 100,000.
 - Find (`Mod+F`, `Mod+Shift+F` on Windows and Linux) searches the output and scrollback; it is Octant's own.
 - An action may have its own default on Windows and Linux, where Control with a letter is a shell key. In a focused terminal a terminal command takes its chord over a global action, which runs everywhere else.
+- A terminal's tab names the program running in place of its shell (on Windows, the shell's newest child), and Stop, Close and Restart ask first while one runs, naming it; a per-client setting, on by default, turns the question off. The name goes only where the terminal's output goes and is never journaled.
 
 Not built yet:
 
-- Opening a printed URL or path with a click, splitting and showing or hiding the terminal from the keyboard, a tab naming the running program and asking before a busy one stops, the keys and glyphs modern programs expect, and the terminal in a Work window.
+- Opening a printed URL or path with a click, splitting and showing or hiding the terminal from the keyboard, the keys and glyphs modern programs expect, and the terminal in a Work window.
 
 Status: Partly built. Since: 2026-12-07. Detail: [Workspace: Terminal actions](workspace.md#terminal-actions), [Keybinding conflicts](workspace.md#keybinding-conflicts) and [Terminal output](workspace.md#terminal-output-and-shell-configuration).
 

@@ -7,6 +7,10 @@ import { resolve } from "node:path";
 import type { XtermAdapterRuntime } from "./XtermTerminalAdapter";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import { CodeTerminalPane } from "./CodeTerminalPane";
+import type { WorkspaceTab } from "@octant/contracts/shell";
+import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
+import { publishRunningProgram, useRunningPrograms } from "./terminalRunningPrograms";
+import { TerminalTextSettings } from "./TerminalTextSettings";
 import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 
 const codeStyles = readFileSync(resolve(process.cwd(), "src/styles/code.css"), "utf8");
@@ -1369,6 +1373,161 @@ describe("CodeTerminalPane", () => {
   });
 });
 
+describe("CodeTerminalPane running program", () => {
+  const tab = {
+    kind: "code-terminal",
+    id: "90000000-0000-4000-8000-0000000000aa",
+    mode: "code",
+    title: "Terminal 2",
+    threadId: ids.thread,
+  } as unknown as WorkspaceTab;
+
+  function TabLabel() {
+    const programs = useRunningPrograms();
+    return <span data-testid="tab-label">{workspaceSurfaceTitle(tab, undefined, programs)}</span>;
+  }
+
+  /** A live stream the test feeds one frame at a time. */
+  function liveClient() {
+    const client = codeClient();
+    const queued: Array<Record<string, unknown>> = [];
+    let wake: (() => void) | undefined;
+    (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
+      _request: unknown,
+      signal: AbortSignal,
+    ) {
+      let characters = 0;
+      while (!signal.aborted) {
+        const next = queued.shift();
+        if (next === undefined) {
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+          continue;
+        }
+        characters += 1;
+        yield {
+          terminalId: ids.terminal,
+          text: "x",
+          replace: false,
+          characters,
+          state: "running",
+          ...next,
+        } as never;
+      }
+    });
+    return {
+      client,
+      send(frame: Record<string, unknown>) {
+        queued.push(frame);
+        wake?.();
+      },
+    };
+  }
+
+  function pane(client: ReturnType<typeof codeClient>) {
+    return (
+      <>
+        <CodeTerminalPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={xtermRuntime().loadRuntime}
+          onRunningProgram={(program) => publishRunningProgram(String(tab.id), program)}
+          result={terminalResult}
+          scope={scope}
+        />
+        <TabLabel />
+      </>
+    );
+  }
+
+  async function chooseStop() {
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop terminal" }));
+  }
+
+  const stopSent = (client: ReturnType<typeof codeClient>) =>
+    (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.some(
+      ([command]) => (command as { kind: string }).kind === "stop-terminal",
+    );
+
+  it("a tab is labelled with the running program and returns to its plain label at the prompt", async () => {
+    const live = liveClient();
+    const { unmount } = render(pane(live.client));
+    expect(screen.getByTestId("tab-label")).toHaveTextContent("Terminal 2");
+
+    live.send({ runningProgram: "vim" });
+    await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("vim"));
+    expect(screen.getByRole("status")).toHaveTextContent("Running: vim");
+
+    live.send({});
+    await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("Terminal 2"));
+    unmount();
+  });
+
+  it("stopping a busy terminal asks first and names the program", async () => {
+    const live = liveClient();
+    const { unmount } = render(pane(live.client));
+    live.send({ runningProgram: "npm" });
+    await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("npm"));
+
+    await chooseStop();
+    const dialog = await screen.findByRole("dialog", { name: "npm is still running" });
+    expect(within(dialog).getByText(/This stops npm/)).toBeVisible();
+    expect(stopSent(live.client)).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(stopSent(live.client)).toBe(false);
+
+    await chooseStop();
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop terminal" }),
+    );
+    await waitFor(() => expect(stopSent(live.client)).toBe(true));
+    unmount();
+  });
+
+  it("stopping an idle terminal does not ask", async () => {
+    const live = liveClient();
+    const { unmount } = render(pane(live.client));
+    live.send({});
+    await waitFor(() => expect(live.client.watchTerminal).toHaveBeenCalled());
+
+    await chooseStop();
+    await waitFor(() => expect(stopSent(live.client)).toBe(true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    unmount();
+  });
+
+  it("with the question turned off, stopping a busy terminal does not ask", async () => {
+    const settings = render(<TerminalTextSettings focusedSetting={undefined} />);
+    const question = screen.getByRole("switch", { name: "Ask before stopping a busy terminal" });
+    expect(question).toBeChecked();
+    fireEvent.click(question);
+    expect(question).not.toBeChecked();
+    settings.unmount();
+    try {
+      const live = liveClient();
+      const { unmount } = render(pane(live.client));
+      live.send({ runningProgram: "cargo" });
+      await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("cargo"));
+
+      await chooseStop();
+      await waitFor(() => expect(stopSent(live.client)).toBe(true));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      unmount();
+    } finally {
+      // The setting is this client's own; put it back for the tests after.
+      const restore = render(<TerminalTextSettings focusedSetting={undefined} />);
+      fireEvent.click(screen.getByRole("switch", { name: "Ask before stopping a busy terminal" }));
+      restore.unmount();
+    }
+  });
+});
+
 describe("CodeTerminalPane Browser switch", () => {
   const restart = {
     columns: 100,
@@ -1536,7 +1695,13 @@ describe("CodeTerminalPane Browser switch", () => {
       );
       fireEvent.click(await screen.findByRole("button", { name: "Restart with the Browser" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+      // Under load the live stream's own "Reconnecting…" alert can stand
+      // first, so the refusal is looked for among every alert.
+      await waitFor(() =>
+        expect(
+          screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(sentence)),
+        ).toBe(true),
+      );
       expect(screen.queryByText("Browser on")).not.toBeInTheDocument();
       expect(screen.getByText("Unavailable")).toBeVisible();
     },

@@ -648,6 +648,7 @@ import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
+import { BusyTerminalClosePrompt } from "./code/BusyTerminalDialog";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -11702,6 +11703,7 @@ function LaunchedShell(
         </Suspense>
       </LazyPartBoundary>
       <FilesClosePrompt />
+      <BusyTerminalClosePrompt />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
         <LazyPartBoundary what="repository bootstrap">

@@ -494,6 +494,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "terminal scrollback history lines buffer memory output scroll back",
         },
+        {
+          id: settingId("terminal-confirm-stop"),
+          label: "Ask before stopping a busy terminal",
+          scope: "app",
+          keywords: "terminal stop close restart confirm ask question busy running program kill",
+        },
       ],
     },
     {

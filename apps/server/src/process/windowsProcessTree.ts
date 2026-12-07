@@ -100,3 +100,70 @@ export async function stopWindowsTreeConfirmed(
   if (timer !== undefined) clearTimeout(timer);
   return ended ? "stopped" : "uncertain";
 }
+
+/** How long reading a shell's newest child may take before it names nothing. */
+export const WINDOWS_CHILD_READ_TIMEOUT_MS = 2_000;
+
+/**
+ * The name of the newest live process a Windows shell started, without
+ * `.exe`, or undefined when it has none or the read failed. A Windows console
+ * reports its shell whatever runs in it, so a terminal's tab cannot name the
+ * running program the way a POSIX terminal's foreground group does; the
+ * shell's newest child is the program the person last started there.
+ *
+ * It asks the system's own PowerShell, from System32 by absolute path and
+ * through no other shell, for the host's own process list; nothing leaves the
+ * computer. A read that does not answer within the timeout names nothing.
+ */
+export function readNewestWindowsChild(
+  pid: number,
+  environment: NodeJS.ProcessEnv = process.env,
+  timeoutMs = WINDOWS_CHILD_READ_TIMEOUT_MS,
+): Promise<string | undefined> {
+  if (!Number.isSafeInteger(pid) || pid < 1) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(
+        windowsSystemProgram("WindowsPowerShell\\v1.0\\powershell.exe", environment),
+        [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `Get-CimInstance -ClassName Win32_Process -Filter 'ParentProcessId=${String(pid)}' | Sort-Object CreationDate | Select-Object -Last 1 -ExpandProperty Name`,
+        ],
+        { shell: false, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+      );
+    } catch {
+      resolve(undefined);
+      return;
+    }
+    let output = "";
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (output.length < 4_096) output += chunk;
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(undefined);
+    }, timeoutMs);
+    child.once("error", () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? windowsProgramName(output) : undefined);
+    });
+  });
+}
+
+/**
+ * A process name as a tab shows it: the base name, without `.exe`, bounded,
+ * and only from the characters an executable's name is made of.
+ */
+export function windowsProgramName(raw: string): string | undefined {
+  const name = win32.basename(raw.trim()).replace(/\.exe$/i, "");
+  return /^[\w.+@-]{1,64}$/u.test(name) ? name : undefined;
+}

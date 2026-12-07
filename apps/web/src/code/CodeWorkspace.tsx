@@ -39,6 +39,7 @@ import {
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
+import { publishRunningProgram } from "./terminalRunningPrograms";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1812,6 +1813,7 @@ function TerminalWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={props.threadPolicy}
         offerBrowserGrant={!providerTab}
+        onRunningProgram={(program) => publishRunningProgram(String(props.tab.id), program)}
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }
           : {})}

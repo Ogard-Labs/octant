@@ -45,6 +45,8 @@ export interface SidePanelTabEntry {
   readonly surface: RightUtilityDockSurfaceId;
   /** What the tab reads: a tool's name, a Browser page's title, a shell's name. */
   readonly label: string;
+  /** Set while a program runs in a Terminal tab's shell: what its mark says. */
+  readonly busy?: string;
   readonly icon: ReactNode;
 }
 
@@ -359,6 +361,9 @@ function SidePanelTab(props: {
         >
           {entry.icon}
           <span className="content-tab__label">{entry.label}</span>
+          {entry.busy === undefined ? null : (
+            <span aria-label={entry.busy} className="content-tab__busy" role="img" />
+          )}
         </OctantButton>
         <OctantIconButton
           className="content-tab__close text-muted-foreground window-no-drag"

@@ -31,7 +31,11 @@ import {
 } from "../process/seatbeltProfile";
 import type { OsNetworkEgress } from "../process/threadEgressPolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
-import { stopWindowsProcessTree, type WindowsProcessTreeStop } from "../process/windowsProcessTree";
+import {
+  readNewestWindowsChild,
+  stopWindowsProcessTree,
+  type WindowsProcessTreeStop,
+} from "../process/windowsProcessTree";
 import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-policy";
 import { windowsShellArguments } from "./terminalShell";
 
@@ -101,8 +105,10 @@ export interface TerminalProcessHandle {
   readonly receiptReady?: Promise<void>;
   /**
    * The name of the process in the terminal's foreground, or undefined where
-   * the platform cannot say: a Windows console reports its shell whatever
-   * runs in it.
+   * the platform cannot say. A Windows console reports its shell whatever runs
+   * in it, so there it is the shell's newest child, read from the process
+   * list at most once a second, and undefined while the shell has none, the
+   * first read is still out, or a read failed.
    */
   foreground?(): string | undefined;
 }
@@ -144,6 +150,8 @@ interface TerminalProcessDependencies {
   readonly killProcessGroup?: (pid: number, signal: NodeJS.Signals) => void;
   /** Ends a Windows shell and every program it started. */
   readonly stopWindowsTree?: (pid: number) => Promise<WindowsProcessTreeStop>;
+  /** The newest program a Windows shell started, by name. */
+  readonly readNewestWindowsChild?: (pid: number) => Promise<string | undefined>;
   readonly waitForExit?: (process: PtyProcess, timeoutMs: number) => Promise<boolean>;
   readonly processGroupExists?: (pid: number) => boolean;
   readonly gracefulTimeoutMs?: number;
@@ -303,6 +311,9 @@ export class TerminalProcessPort {
     readonly spawn: NonNullable<TerminalProcessDependencies["spawn"]>;
     readonly killProcessGroup: NonNullable<TerminalProcessDependencies["killProcessGroup"]>;
     readonly stopWindowsTree: NonNullable<TerminalProcessDependencies["stopWindowsTree"]>;
+    readonly readNewestWindowsChild: NonNullable<
+      TerminalProcessDependencies["readNewestWindowsChild"]
+    >;
     readonly waitForExit: NonNullable<TerminalProcessDependencies["waitForExit"]>;
     readonly processGroupExists: NonNullable<TerminalProcessDependencies["processGroupExists"]>;
     readonly gracefulTimeoutMs: number;
@@ -338,6 +349,8 @@ export class TerminalProcessPort {
       killProcessGroup:
         dependencies.killProcessGroup ?? ((pid, signal) => process.kill(pid, signal)),
       stopWindowsTree: dependencies.stopWindowsTree ?? stopWindowsProcessTree,
+      readNewestWindowsChild:
+        dependencies.readNewestWindowsChild ?? ((pid) => readNewestWindowsChild(pid)),
       waitForExit: dependencies.waitForExit ?? waitForPtyExit,
       processGroupExists: dependencies.processGroupExists ?? defaultProcessGroupExists,
       gracefulTimeoutMs: dependencies.gracefulTimeoutMs ?? 1_000,
@@ -506,7 +519,10 @@ export class TerminalProcessPort {
       },
       pause: () => pty.pause(),
       resume: () => pty.resume(),
-      foreground: () => (this.#dependencies.platform === "win32" ? undefined : pty.process),
+      foreground:
+        this.#dependencies.platform === "win32"
+          ? followNewestWindowsChild(pty.pid, this.#dependencies.readNewestWindowsChild)
+          : () => pty.process,
       close: () => {
         releaseOwnership();
         return closeOwnedProcess().then(async () => {
@@ -903,6 +919,45 @@ function tailUtf8Bytes(value: string, maxBytes: number): string {
   let start = bytes.length - maxBytes;
   while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
   return bytes.subarray(start).toString("utf8");
+}
+
+/** How often a Windows terminal's running program may be read from the process list. */
+export const WINDOWS_FOREGROUND_READ_INTERVAL_MS = 1_000;
+
+/**
+ * A Windows shell's running program, as `foreground` answers it: the last
+ * read's answer at once, and a new read started in the background when the
+ * last one is at least a second old and none is out. Only a caller that asks
+ * (a window showing the terminal) causes a read, and a read that failed or
+ * timed out names nothing, so the tab stays plain and nothing asks.
+ */
+export function followNewestWindowsChild(
+  pid: number,
+  read: (pid: number) => Promise<string | undefined>,
+  now: () => number = Date.now,
+): () => string | undefined {
+  let name: string | undefined;
+  let readAt = Number.NEGATIVE_INFINITY;
+  let reading = false;
+  return () => {
+    if (!reading && now() - readAt >= WINDOWS_FOREGROUND_READ_INTERVAL_MS) {
+      reading = true;
+      readAt = now();
+      void read(pid)
+        .then(
+          (next) => {
+            name = next;
+          },
+          () => {
+            name = undefined;
+          },
+        )
+        .finally(() => {
+          reading = false;
+        });
+    }
+    return name;
+  };
 }
 
 function normalizeForegroundProcessName(raw: string): string | undefined {

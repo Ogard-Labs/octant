@@ -14,7 +14,11 @@ const mocks = vi.hoisted(() => ({
   resizeDispose: vi.fn(),
   searchFindNext: vi.fn(),
   searchFindPrevious: vi.fn(),
-  searchResults: vi.fn(() => ({ dispose: vi.fn() })),
+  searchResults: vi.fn(
+    (_listener: (event: { resultIndex: number; resultCount: number }) => void) => ({
+      dispose: vi.fn(),
+    }),
+  ),
   terminalDispose: vi.fn(),
   terminalFocus: vi.fn(),
   terminal: vi.fn(),
@@ -134,9 +138,7 @@ describe("Xterm runtime", () => {
     session.find?.("error", "previous");
     expect(mocks.searchFindNext).toHaveBeenCalledWith("error", expect.anything());
     expect(mocks.searchFindPrevious).toHaveBeenCalledWith("error", expect.anything());
-    const report = mocks.searchResults.mock.calls[0]?.[0] as
-      | ((event: { resultIndex: number; resultCount: number }) => void)
-      | undefined;
+    const report = mocks.searchResults.mock.calls[0]?.[0];
     report?.({ resultIndex: 1, resultCount: 3 });
     expect(onFindResults).toHaveBeenCalledWith({ index: 1, count: 3 });
     session.dispose();

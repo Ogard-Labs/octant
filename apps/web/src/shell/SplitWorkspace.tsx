@@ -39,6 +39,7 @@ import { ComposerThreadDropAnnouncer } from "../chat/composerThreadDrop";
 import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { workspaceSurfaceTitle } from "./workspaceTabLifecycle";
+import { runningProgramMarkLabel, useRunningPrograms } from "../code/terminalRunningPrograms";
 import { PullRequestChip } from "../code/PullRequestChip";
 import { PaneActionsPlaces } from "./PaneActionsPlaces";
 import { usePaneNameFold } from "./usePaneNameFold";
@@ -501,6 +502,9 @@ function layoutHoldsAnotherProject(layout: WorkspaceLayoutNode): boolean {
 }
 
 function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: WorkspacePane }) {
+  const runningPrograms = useRunningPrograms();
+  const titleOf = (entry: WorkspaceTab) =>
+    workspaceSurfaceTitle(entry, props.liveThreadTitles, runningPrograms);
   const pane = props.pane;
   const surface = pane.surface;
   const [localViews, setLocalViews] = useState<
@@ -597,7 +601,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     return {
       dragKey: `tab:${String(pane.paneId)}:${String(entry.id)}`,
       surface: entry,
-      title: workspaceSurfaceTitle(entry, props.liveThreadTitles),
+      title: titleOf(entry),
       ...tabDragOrigin(entry),
       ...(selected ? { surfaces: selectedTabs } : {}),
     };
@@ -675,7 +679,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     active &&
     (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
-  const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
+  const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the
   // Project alone: the name stands where it does in a thread's header, and the
   // switch between the views takes the title's place. A row of their own under
@@ -934,7 +938,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                             onPointerMove={props.drag.onPointerMove}
                             onPointerUp={props.drag.onPointerUp}
                             value={entry.id}
-                            title={workspaceSurfaceTitle(entry, props.liveThreadTitles)}
+                            title={titleOf(entry)}
                           >
                             {tabState(entry, props) === "running" ? (
                               <OctantSpinner size={14} />
@@ -948,7 +952,15 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                                 provider={props.providerByThreadId?.get(String(entry.threadId))}
                               />
                             )}
-                            <span>{workspaceSurfaceTitle(entry, props.liveThreadTitles)}</span>
+                            <span>{titleOf(entry)}</span>
+                            {entry.kind === "code-terminal" &&
+                            runningPrograms.has(String(entry.id)) ? (
+                              <span
+                                aria-label={runningProgramMarkLabel(titleOf(entry))}
+                                className="content-tab__busy"
+                                role="img"
+                              />
+                            ) : null}
                             {tabState(entry, props) === "waiting" ? (
                               <span aria-hidden="true" className="content-tab__attention" />
                             ) : null}
@@ -963,7 +975,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                           </OctantTabsTab>
                           <OctantIconButton
                             className="content-tab__close text-muted-foreground"
-                            label={`Close ${workspaceSurfaceTitle(entry, props.liveThreadTitles)}`}
+                            label={`Close ${titleOf(entry)}`}
                             onClick={() => props.onCloseContentTab?.(pane.paneId, entry.id)}
                           >
                             <X aria-hidden="true" size={12} />

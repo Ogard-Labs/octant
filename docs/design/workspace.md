@@ -5298,6 +5298,24 @@ client ([Settings](settings.md#groups-and-pages)). The default is about the
 1,000 lost the start of a build log before the build ended (maintainer
 decision, 2026-12-07).
 
+A terminal's tab, and its pane's title where no tabs show, names the program
+running in place of the shell (`vim`, `npm`) while one runs, with a mark a
+screen reader reads as "vim is running", and goes back to its own label
+("Terminal 2") at the prompt. The host reads the name from the shell's
+foreground process on macOS and Linux, and on Windows from the shell's newest
+child process, read with the system's own tool at most once a second and only
+while a window watches; a read that fails names nothing. The name is the
+program's base name, at most 64 characters and without arguments, and reaches
+only a window or paired device that may already read that terminal's output,
+on its live frames or its Project terminal view. It is never journaled.
+
+Stop terminal, closing a tab that stops its shell, and Restart ask first while
+a program runs, and the question names it; a terminal at its prompt stops at
+once. Settings › Text › Ask before stopping a busy terminal, on by default,
+turns the question off for this client. The question protects the person's
+own work from a slip, the way the terminal Octant follows asks, and is theirs
+to turn off (maintainer decision, 2026-12-07).
+
 ### Code editor and terminal scrollbars
 
 The code editor and the terminal draw their scrollbars as elements of their

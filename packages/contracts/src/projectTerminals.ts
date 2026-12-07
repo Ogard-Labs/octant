@@ -7,6 +7,7 @@ import {
   CodeOperationId,
   MAX_CODE_OPERATION_TERMINAL_INPUT_BYTES,
   TerminalReplayLines,
+  TerminalRunningProgram,
 } from "./codeOperations";
 import { UtcTimestamp, AggregateVersion, AggregateId } from "./events";
 import { ShieldServerAlias, ShieldServerUser, ShieldServerProfile } from "./shieldServers";
@@ -258,6 +259,8 @@ export const ProjectTerminalView = Schema.Struct({
   uncertainty: Schema.optional(
     Schema.Literals(["server-transport-lost", "server-stop-unconfirmed"]),
   ),
+  /** The program running in place of the shell; absent at its prompt or where the host cannot say. */
+  runningProgram: Schema.optional(TerminalRunningProgram),
 });
 export type ProjectTerminalView = typeof ProjectTerminalView.Type;
 

@@ -1,6 +1,7 @@
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import { confirmBusyTerminalClose } from "../code/terminalRunningPrograms";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
@@ -773,6 +774,15 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 if (proceed && dockThreadKeyRef.current === asked) actions.closeDockTab(tabId);
               },
             );
+            return;
+          }
+          if (closed?.surface === "terminal" && closed.id !== "terminal") {
+            // A Terminal the + added stops its own shell as it closes, so a
+            // program at work there is asked about first. The thread's own
+            // Terminal keeps its shell running and closes without asking.
+            void confirmBusyTerminalClose(closed.id).then((proceed) => {
+              if (proceed) actions.closeDockTab(tabId);
+            });
             return;
           }
           actions.closeDockTab(tabId);

@@ -541,6 +541,8 @@ export interface CodeOperationTerminalPort {
   readonly write: (terminalId: string, data: string) => void;
   readonly resize: (terminalId: string, columns: number, rows: number) => void;
   readonly terminate: (terminalId: string) => Promise<CodeOperationTerminalSnapshot>;
+  /** The program running in place of the shell, for a window following the terminal live. */
+  readonly runningProgram?: (terminalId: string) => string | undefined;
 }
 
 export interface CodeOperationTerminalSnapshot {
@@ -3259,13 +3261,21 @@ export class CodeOperationService {
     let wake: (() => void) | undefined;
     let resynchronise = false;
     let stopObserving: (() => void) | undefined;
+    const runningProgram = terminals.runningProgram?.bind(terminals);
+    // What the window was last told runs in place of the shell, and where its
+    // output ended, so a program that starts or ends without printing is still
+    // reported, on the next recheck.
+    let toldProgram: string | undefined;
+    let toldCharacters = 0;
     const framesOf = (emission: {
       readonly text: string;
       readonly replace: boolean;
       readonly characters: number;
       readonly snapshot: CodeOperationTerminalSnapshot;
-    }): ReadonlyArray<CodeTerminalLiveFrame> =>
-      liveFramesOf({
+    }): ReadonlyArray<CodeTerminalLiveFrame> => {
+      toldProgram = runningProgram?.(terminalId);
+      toldCharacters = emission.characters;
+      return liveFramesOf({
         terminalId: input.terminalId,
         text: emission.text,
         replace: emission.replace,
@@ -3274,7 +3284,9 @@ export class CodeOperationService {
         ...(emission.snapshot.exitCode === undefined
           ? {}
           : { exitCode: emission.snapshot.exitCode }),
+        runningProgram: toldProgram,
       });
+    };
     const follow = (afterCharacters: number) => {
       stopObserving?.();
       stopObserving = observe(
@@ -3326,6 +3338,20 @@ export class CodeOperationService {
         if (Date.now() - checkedAt >= LIVE_TERMINAL_RECHECK_MS) {
           if (!(await stillAuthorized()) || revocation.signal.aborted) return;
           checkedAt = Date.now();
+          const program = runningProgram?.(terminalId);
+          if (program !== toldProgram && backlog.length === 0 && queue.length === 0) {
+            toldProgram = program;
+            queue.push(
+              ...liveFramesOf({
+                terminalId: input.terminalId,
+                text: "",
+                replace: false,
+                characters: toldCharacters,
+                state: "running",
+                runningProgram: program,
+              }),
+            );
+          }
         }
         if (resynchronise) {
           // A reader that fell behind while following is sent the short tail,

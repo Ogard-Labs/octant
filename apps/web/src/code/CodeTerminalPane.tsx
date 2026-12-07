@@ -24,6 +24,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { useTerminalPreferences } from "./terminalPreferences";
+import { BusyTerminalDialog } from "./BusyTerminalDialog";
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
@@ -61,6 +62,12 @@ export interface CodeTerminalPaneProps {
   readonly onOpenProviderTerminal?: { readonly name: string; readonly open: () => void };
   /** Set when this pane runs the thread's provider's own program rather than a shell. */
   readonly providerProgramName?: string;
+  /**
+   * Told the program running in place of the shell whenever that changes, and
+   * nothing once the shell is back at its prompt or ended, so the tab that
+   * shows this pane can name it.
+   */
+  readonly onRunningProgram?: (program: string | undefined) => void;
   /** Opens the thread composer's mode menu when shown in Plan mode. */
   readonly onOpenModeMenu?: () => void;
   /**
@@ -102,6 +109,13 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const [notice, setNotice] = useState<string>();
   const [confirmingFolder, setConfirmingFolder] = useState<string>();
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
+  const [confirmingBusy, setConfirmingBusy] = useState<
+    { readonly action: "stop" | "restart"; readonly program: string } | undefined
+  >(undefined);
+  /** What the host last said runs in place of the shell; unknown means the prompt. */
+  const [runningProgram, setRunningProgram] = useState<string>();
+  const onRunningProgram = useRef(props.onRunningProgram);
+  onRunningProgram.current = props.onRunningProgram;
   const [browserPending, setBrowserPending] = useState(false);
   const [browserRefusal, setBrowserRefusal] = useState<string>();
   const readSelection = useRef<(() => string) | undefined>(undefined);
@@ -141,6 +155,15 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     !browserOn;
 
   useEffect(() => setResult(props.result), [props.result]);
+
+  useEffect(() => {
+    if (result.state !== "running") setRunningProgram(undefined);
+  }, [result.state, result.terminalId]);
+
+  useEffect(() => {
+    onRunningProgram.current?.(runningProgram);
+  }, [runningProgram]);
+  useEffect(() => () => onRunningProgram.current?.(undefined), []);
 
   useEffect(() => {
     return () => {
@@ -222,6 +245,8 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
           )) {
             received += 1;
             offset = frame.characters;
+            // A running frame without a name means the shell is at its prompt.
+            setRunningProgram(frame.state === "running" ? frame.runningProgram : undefined);
             if (frame.replace) outputSink.current?.replace(frame.text);
             else outputSink.current?.append(frame.text);
             if (reconnecting) {
@@ -508,6 +533,20 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     }
   };
 
+  // A program at work in the shell is what a stop would cut off, so the
+  // person is asked first; a shell at its prompt has nothing to lose.
+  const askThenControl = (action: "stop" | "restart") => {
+    if (
+      runningProgram !== undefined &&
+      result.state === "running" &&
+      preferences.confirmStopWhileBusy
+    ) {
+      setConfirmingBusy({ action, program: runningProgram });
+      return;
+    }
+    void control(action);
+  };
+
   const restartInFolder = async (folder: string) => {
     const restart = props.restart;
     if (restart === undefined || props.executionPolicy === "plan") return;
@@ -705,7 +744,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     else if (value === "provider") props.onOpenProviderTerminal?.open();
     else if (value === "browser-on") setConfirmingBrowser(true);
     else if (value === "browser-off") void switchBrowserOff();
-    else if (value === "stop" || value === "restart") void control(value);
+    else if (value === "stop" || value === "restart") askThenControl(value);
     else if (value.startsWith("folder:")) setConfirmingFolder(value.slice("folder:".length));
   };
 
@@ -743,7 +782,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       )}
       {result.state === "running" ? (
         <span className="sr-only" role="status">
-          {terminalState(result)}
+          {runningProgram === undefined
+            ? terminalState(result)
+            : `${terminalState(result)}: ${runningProgram}`}
         </span>
       ) : (
         <div className="code-delivery-pane__notice code-terminal-pane__ended">
@@ -887,9 +928,26 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               </>
             }
           >
-            Restarting stops this shell and any command running in it. Its current process state
-            does not transfer. The thread's working folder does not change.
+            {runningProgram === undefined
+              ? "Restarting stops this shell and any command running in it."
+              : `Restarting stops this shell and ${runningProgram}, which is running in it.`}{" "}
+            Its current process state does not transfer. The thread's working folder does not
+            change.
           </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {confirmingBusy === undefined ? null : (
+          <BusyTerminalDialog
+            action={confirmingBusy.action}
+            onCancel={() => setConfirmingBusy(undefined)}
+            onConfirm={() => {
+              const { action } = confirmingBusy;
+              setConfirmingBusy(undefined);
+              void control(action);
+            }}
+            program={confirmingBusy.program}
+          />
         )}
       </OctantDialogPresence>
       <OctantDialogPresence>
