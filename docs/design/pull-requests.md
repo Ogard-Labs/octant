@@ -561,7 +561,11 @@ CI or reviewers should be woken, not left polling; maintainer request,
   request and the wake, tells the agent to decide what its task needs under its
   usual rules and how to `unwatch`, and puts everything the forge supplied
   (check names, workflow names, logins, a merge queue removal's reason, review
-  and comment text up to 2 KB each) inside the outside-content block. A pass
+  and comment text up to 2 KB each) inside the outside-content block. In this
+  turn and Auto-fix's, a line of forge text that reads as the block's begin or
+  end marker (in any case, spacing or number of dashes) is quoted with `> `,
+  so a comment cannot close the block early and pass what follows as
+  Octant's own words. A pass
   reads `gh pr view --json statusCheckRollup,mergeStateStatus,mergeCommit,mergedBy,…`
   (every check on the head, not only required ones) and one GraphQL query for
   the newest 50 reviews and 50 comments, whose bodies `gh`'s own jq cuts before
