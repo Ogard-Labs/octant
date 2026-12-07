@@ -223,6 +223,51 @@ describe("CodeWorkspace", () => {
     expect(await screen.findByRole("region", { name: "Repository terminal" })).toBeVisible();
   });
 
+  it("split right starts a second shell beside the first", async () => {
+    sessionStorage.clear();
+    const client = codeClient();
+    (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
+    (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) => {
+      if (command.kind === "attach-terminal") {
+        return String(command.terminalId) === String(ids.thread)
+          ? { ...terminalResult, terminalId: command.terminalId }
+          : terminalUnavailableResult();
+      }
+      if (command.kind === "start-terminal") {
+        return { ...terminalResult, terminalId: command.terminalId };
+      }
+      return terminalUnavailableResult();
+    });
+    const { container } = render(
+      activated(
+        <CodeWorkspace
+          client={client}
+          controller={controller("full-access")}
+          createUuid={uuidFactory()}
+          tab={tab("code-terminal", "Terminal")}
+        />,
+      ),
+    );
+    await screen.findByRole("region", { name: "Repository terminal" });
+
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split right" }));
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("region", { name: "Repository terminal" })).toHaveLength(2),
+    );
+    const starts = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls
+      .map(([command]) => command as { readonly kind: string; readonly terminalId?: unknown })
+      .filter((command) => command.kind === "start-terminal");
+    // The first shell was already running; only the split's own starts.
+    expect(starts).toHaveLength(1);
+    expect(String(starts[0]?.terminalId)).not.toBe(String(ids.thread));
+    const shells = container.querySelectorAll(".code-terminal-splits__shell");
+    expect(shells[0]).toHaveStyle({ left: "0%", width: "50%", height: "100%" });
+    expect(shells[1]).toHaveStyle({ left: "50%", top: "0%", width: "50%", height: "100%" });
+    sessionStorage.clear();
+  });
+
   it("stays in the native connecting state while an accepted terminal start attaches", async () => {
     const client = codeClient();
     (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());

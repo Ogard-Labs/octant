@@ -26,6 +26,8 @@ import {
   forgetRunningPrograms,
   publishRunningProgram,
 } from "../code/terminalRunningPrograms";
+import { TerminalTabCloseContext } from "../code/terminalSplits";
+import { stopTabShells } from "../code/terminalTabShells";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -70,7 +72,7 @@ import type {
   WorkspaceSurfaceDescriptor,
   WorkspaceTab,
 } from "@octant/contracts/shell";
-import { decodeWorkMutationRequestId } from "@octant/contracts";
+import { decodeCodeTerminalId, decodeWorkMutationRequestId } from "@octant/contracts";
 import type {
   CodeOperationId,
   CodeProjectPullRequestRow,
@@ -985,38 +987,54 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       // A surface with no identity of its own only views the thread's original
       // terminal, which the thread's own Terminal surface still reaches, so it
       // is left running.
-      if (surface?.kind !== "code-terminal" || surface.terminalId === undefined) return true;
+      if (surface?.kind !== "code-terminal") return true;
       const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
-      if (checkoutId === undefined) return false;
-      // The close stops the shell, so a program at work in it is asked about
-      // first, as it runs now: a tab behind another stopped hearing from it.
-      const { readTerminalProgramNow } = await import("../code/terminalProgramNow");
-      const now = await readTerminalProgramNow(props.codeController.client, {
-        threadId: surface.threadId,
-        checkoutId,
-        terminalId: surface.terminalId,
-      });
-      if (now.status === "read") publishRunningProgram(String(surface.id), now.program);
-      if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
-      const stopped = await props.codeController.client
-        .executeOperation({
-          kind: "stop-terminal",
-          operationId: globalThis.crypto.randomUUID() as never,
-          terminalId: surface.terminalId,
+      if (surface.terminalId !== undefined) {
+        if (checkoutId === undefined) return false;
+        // The close stops the shell, so a program at work in it is asked about
+        // first, as it runs now: a tab behind another stopped hearing from it.
+        const { readTerminalProgramNow } = await import("../code/terminalProgramNow");
+        const now = await readTerminalProgramNow(props.codeController.client, {
           threadId: surface.threadId,
           checkoutId,
-        })
-        .catch(() => undefined);
-      // A terminal the host no longer owns has already stopped — the user
-      // pressed Stop inside it, or its shell exited on its own — so there is
-      // nothing left to strand and the pane may go. Every other answer keeps
-      // the pane, because the pane is the only thing that can retry.
-      const cleaned =
-        stopped?.kind === "terminal-state" ||
-        (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
-      // The tab that named its program is going, with the program.
-      if (cleaned) forgetRunningPrograms(String(surface.id));
-      return cleaned;
+          terminalId: surface.terminalId,
+        });
+        if (now.status === "read") publishRunningProgram(String(surface.id), now.program);
+        if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
+        const stopped = await props.codeController.client
+          .executeOperation({
+            kind: "stop-terminal",
+            operationId: globalThis.crypto.randomUUID() as never,
+            terminalId: surface.terminalId,
+            threadId: surface.threadId,
+            checkoutId,
+          })
+          .catch(() => undefined);
+        // A terminal the host no longer owns has already stopped — the user
+        // pressed Stop inside it, or its shell exited on its own — so there is
+        // nothing left to strand and the pane may go. Every other answer keeps
+        // the pane, because the pane is the only thing that can retry.
+        const cleaned =
+          stopped?.kind === "terminal-state" ||
+          (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
+        if (!cleaned) return false;
+      }
+      // The tab's splits each ran a shell of their own, which only this tab
+      // reached; a shell no close can stop now may run on, as a refused one
+      // keeps the tab for the next close.
+      if (checkoutId !== undefined) {
+        const splits = await stopTabShells({
+          client: props.codeController.client,
+          tabTerminalId: surface.terminalId ?? decodeCodeTerminalId(String(surface.threadId)),
+          threadId: surface.threadId,
+          checkoutId,
+          onlySplits: true,
+        });
+        if (splits.status === "refused-for-now") return false;
+      }
+      // The tab that named its programs is going, with them.
+      forgetRunningPrograms(String(surface.id));
+      return true;
     },
     [props.codeController],
   );
@@ -1252,17 +1270,25 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                   <OutsideContentProvider
                                     thread={outsideContentFor(surface, props.contextClient)}
                                   >
-                                    {onWelcomeGround(
-                                      surface,
-                                      props.welcomeGround === true,
-                                      renderTab(
+                                    <TerminalTabCloseContext
+                                      value={
+                                        surface.kind === "code-terminal"
+                                          ? () => void closePane(paneId)
+                                          : undefined
+                                      }
+                                    >
+                                      {onWelcomeGround(
                                         surface,
-                                        props,
-                                        paneId,
-                                        canvasContext,
-                                        newTaskDrafts,
-                                      ),
-                                    )}
+                                        props.welcomeGround === true,
+                                        renderTab(
+                                          surface,
+                                          props,
+                                          paneId,
+                                          canvasContext,
+                                          newTaskDrafts,
+                                        ),
+                                      )}
+                                    </TerminalTabCloseContext>
                                   </OutsideContentProvider>
                                 </TaskAccessContext>
                               </SurfaceLinkActionsProvider>

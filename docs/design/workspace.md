@@ -418,12 +418,13 @@ rows is not drawn. **Guardrail level** shows the level the Project's threads
 start at and where it came from, changeable in one click, and is the same row
 in Work and Code. **Developer tools** is the Work Project's switch for
 showing developer surfaces (Git panels, pull request and review surfaces,
-issue-tracker integrations, the worktree and checkout pickers, and the
-Project terminal), off by default, set only by a person. Its row says it
-changes what the Project shows, not what its threads may do: a Work thread
-has the same shell, Git, and tools as a Code thread at the same level either
-way ([Modes](../architecture.md#modes-chat-work-and-code)). Built today it
-shows the Project terminal and Project actions. On a server Work Project its
+issue-tracker integrations, and the worktree and checkout pickers), off by
+default, set only by a person. Its row says it changes what the Project shows,
+not what its threads may do: a Work thread has the same shell, Git, and tools
+as a Code thread at the same level either way
+([Modes](../architecture.md#modes-chat-work-and-code)). Built today it shows
+Project actions. A local Work Project's terminal shows whatever the switch says
+([Project terminals](#project-and-provider-terminals)). On a server Work Project its
 existing Settings → Permissions → Servers row instead offers the same default-off
 presentation choice for saved actions and the person's Project terminal.
 Only this window's bound Work Project offers **Open terminal** in that row;
@@ -4312,9 +4313,10 @@ in front, else to the +. A tab dragged along the bar marks the place it would
 take with one line between two tabs and takes it on the drop. Closing a tab
 closes that tool as closing a tool always did: a page or a shell the + added
 ends with its tab, and the thread's Browser page ends the thread's session. The
-View menu's **Show or hide the terminal** closes the Terminal tab in front the
-same way, so with an added Terminal in front its shell ends too. The
-thread's Terminal is the thread's shell, which keeps running when its tab
+View menu's **Show or hide the terminal** and its chord close the thread's
+Terminal when it is the only one open; where an added Terminal, or a Work
+window's Terminal, is open they hide the side panel instead, so no shell ends
+on a toggle. The thread's Terminal is the thread's shell, which keeps running when its tab
 closes, as when it moves below, so the + or the bottom panel brings it back with
 its output. An added shell is stopped once its start has been answered, so a
 close right after the + still reaches it, and the stop names the thread's
@@ -5317,16 +5319,16 @@ program's base name, at most 64 characters and without arguments, and reaches
 only a window or paired device that may already read that terminal's output,
 on its live frames or its Project terminal view. It is never journaled.
 
-Stop terminal, closing a tab that stops its shell, and Restart ask first while
-a program runs, and the question names it; a terminal at its prompt stops at
-once. Every close that stops a shell asks: a pane's close, a tab closed from a
-pane's row of tabs or the side panel (by its button, its menu or `Mod+W`), and
-the Terminal tool's button or menu closing all its tabs. A tab behind another
-keeps its program's name, so its close asks too; the side and bottom panels'
-own Terminal is one tab in every thread, so it names, and asks about, only
-the program of the thread the panel shows. A close that leaves the shell
-running (the thread's own Terminal, leaving a thread, closing the window) has
-nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
+Stop terminal, closing a tab or a split that stops its shell, and Restart ask
+first while a program runs, and the question names it; a terminal at its
+prompt stops at once. Every close that stops a shell asks: a pane's close, a
+tab closed from a pane's row of tabs or the side panel (by its button, its
+menu or `Mod+W`), a split's close, and the Terminal tool's button or menu
+closing all its tabs. A tab behind another keeps its program's name, so its
+close asks too; the side and bottom panels' own Terminal is one tab in every
+thread, so it names, and asks about, only the program of the thread the panel
+shows. A close that leaves the shell running (the thread's own Terminal,
+leaving a thread, closing the window) has nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
 turns the question off for this client. The question protects the person's
 own work from a slip, the way the terminal Octant follows asks, and is theirs
 to turn off (maintainer decision, 2026-12-07).
@@ -5337,6 +5339,35 @@ instead. While a program reads the mouse, a plain click is the program's and
 `Mod`+click opens the link. Where a path opens, and what a click may never do,
 is under [Links in terminal output](#terminal-output-and-shell-configuration)
 (maintainer decisions, 2026-12-07 and 2026-12-08).
+
+**Splits.** A Code Terminal tab splits: **Split right** (`terminal-split-right`)
+puts a second shell beside the one with the caret, **Split down**
+(`terminal-split-down`) one below it, each from the terminal's actions menu or
+its chord. Every split is a shell of its own, with its own id, started at once
+because the person asked for it, and the tab's shells share it in equal parts.
+There is no limit on splits. **Close split** and the close chord
+(`terminal-close`) stop that split's shell and give its place to its
+neighbour; in the tab's first shell, or a tab with one shell, the chord closes
+the tab as its close button does, which stops every shell the tab started.
+**New terminal** (`terminal-new`) opens another Terminal tab. A window keeps
+each tab's splits for this sitting, as it keeps its panes, so a reload
+reattaches every split's shell; a split restored that way never starts a shell
+of its own. A split that the actions menu would place in the dock's bar keeps
+its menu in its own corner, so the bar lists one.
+
+The terminal's chords follow the terminal Octant otherwise follows on Apple
+hardware: `Mod+D` splits right, `Mod+Shift+D` down, `Mod+N` opens a terminal
+and `Mod+W` closes one, and a focused terminal keeps `Mod+W` from File › Close
+Window. On Windows and Linux, Control with D, N or W is a key the shell reads
+(end of input, next line, delete a word), so there they hold Shift as well:
+`Mod+Shift+D`, `Mod+Alt+Shift+D`, `Mod+Shift+N` and `Mod+Shift+W`
+(maintainer decision, 2026-12-07). All four are remappable.
+
+**Show or hide** (`terminal-toggle`, `Mod+J` on every platform) runs View ›
+**Show or hide the terminal** from anywhere in the window, a text field, the
+code editor and a focused terminal included, where it types nothing.
+Control+J only repeats Enter in a shell, and a focused terminal claims it so
+the shell receives nothing. A focused Browser page hands it to the window.
 
 ### Code editor and terminal scrollbars
 
@@ -5386,7 +5417,10 @@ An action may have a second default for Windows and Linux, used there in place
 of its Apple default; without one, the Apple default applies everywhere, and a
 chord the person saved wins over either. Every action has a default on every
 platform. The terminal's commands need it: on Windows and Linux `Mod` is
-Control, and Control with a letter is a key the shell reads.
+Control, and Control with a letter is a key the shell reads. No terminal
+default takes such a key: find, the splits, New terminal and Close hold Shift
+there ([Terminal actions](#terminal-actions)), and `Mod+J` is claimed from the
+shell, which only reads Control+J as Enter.
 
 ### Terminal keyboard exit
 
@@ -5410,7 +5444,9 @@ reach the shell.
 With several terminals open for one thread, `Mod+Shift+ArrowDown`
 (`terminal-cycle-next`) and `Mod+Shift+ArrowUp` (`terminal-cycle-previous`),
 pressed in a terminal, put the caret in the next or previous one, wrapping at
-the ends. Both are remappable under Settings › Keyboard shortcuts, send nothing
+the ends. In a split Terminal tab they first step through the tab's shells,
+left before right and top before bottom, and past either end move on to the
+next terminal. Both are remappable under Settings › Keyboard shortcuts, send nothing
 to the shell, and never move focus out of the terminals; with one terminal they
 do nothing. The order is the panes as laid out, then the bottom panel's
 Terminal, then the dock's Terminal sessions in tab order. Provider program
@@ -5762,15 +5798,20 @@ View leads with **Show or hide the sidebar**, **Show or hide the terminal** and
 2026-11-29; until then View held only zoom and Full Screen). Each sends one
 fixed command id to the focused window, which runs its own action: the sidebar
 chord's, and the Terminal and Environment tool buttons of the focused pane, so
-the menu reaches nothing a window could not already do. Only the sidebar has a
-chord, and the menu shows the one the window reports from Settings ›
-Keybindings (`Mod+\` by default); the terminal and Environment have none, so
-their items carry none. The menu shows the chord without registering it, so
+the menu reaches nothing a window could not already do. The sidebar and the
+terminal have chords, and the menu shows the ones the window reports from
+Settings › Keybindings (`Mod+\` and `Mod+J` by default); Environment has none,
+so its item carries none. The menu shows a chord without registering it, so
 only the window's own listener runs it and the action never runs twice: on
 Windows and Linux a registered menu accelerator can fire beside the page's
 listener. The View menu's Actual Size, Zoom In and Zoom Out zoom Octant's
 window; while a Browser page has the keyboard, the page takes their chords
 and zooms itself instead ([Browser toolbar](#browser-toolbar)).
+
+On Windows and Linux, File › **Close** closes the window without registering
+Control+W, as Quit there registers no Control+Q, so Control+W reaches the shell
+(delete the word before the caret). Alt+F4 and the menu item still close the
+window.
 
 ## Desktop context menus
 
@@ -6156,11 +6197,13 @@ only, with no telemetry and no copy kept by the shell.
 - **Project terminals.** A person may open a terminal for a Code Project with
   no thread. It is the person's shell, not an agent's: no provider, tool call,
   AgentRun, or thread can address it, read its output, or type into it, and
-  nothing it prints enters a prompt. An active Work or Code Project has one;
-  a Work window shows it once the person turns on the Project's **Developer
-  tools**, since a terminal is a developer surface, not authority (the host
-  serves a Work Project's terminal either way, as Work's shell is not the
-  switch's to grant). A server Work Project instead uses the explicit
+  nothing it prints enters a prompt. An active Work or Code Project has one.
+  A Work window shows a local Work Project's terminal whatever its
+  **Developer tools** switch says, in the dock's Terminal tool and in Zen's
+  This Project: a terminal is the person's own surface, and the switch grants
+  no authority (maintainer decision, 2026-12-07). The Terminal tool starts the
+  shell when it opens, keeps it while the person looks at another tool, and
+  stops it when its tab closes. A server Work Project instead uses the explicit
   person-operated SSH terminal in its bound Settings row, with Developer
   tools required throughout its lifetime; its Full remote posture and exact
   window/registry/binding checks are owned by

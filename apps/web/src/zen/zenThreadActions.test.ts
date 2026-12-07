@@ -106,15 +106,18 @@ describe("resolveZenProjectTerminalTarget", () => {
       },
     }) as never;
 
-  it("opens the Project of the mode the window is showing, a Work one only with Developer tools on", () => {
+  it("opens the Project of the mode the window is showing", () => {
     const projects = [project("work-1", "work", true), project("code-1", "code")];
     expect(resolveZenProjectTerminalTarget(workspace("work"), projects)?.projectId).toBe("work-1");
     expect(resolveZenProjectTerminalTarget(workspace("code"), projects)?.projectId).toBe("code-1");
+  });
+
+  it("Zen's This Project offers a local Work Project's terminal with Developer tools off", () => {
     expect(
       resolveZenProjectTerminalTarget(workspace("work"), [
         project("work-1", "work"),
         project("code-1", "code"),
       ])?.projectId,
-    ).toBe("code-1");
+    ).toBe("work-1");
   });
 });

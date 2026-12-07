@@ -1108,7 +1108,7 @@ const STATUS_FILE_RULE =
   "Keep a STATUS.md in this folder. Threads read it and update it, and dated follow-ups become reminders. Off: Octant writes nothing to the folder.";
 
 const DEVELOPER_TOOLS_RULE =
-  "Show this Project's terminal and its Run, Test and Dev actions. Threads can still run commands and Git either way; this only changes what you see.";
+  "Show this Project's Run, Test and Dev actions. Its terminal shows either way, and threads can still run commands and Git; this only changes what you see.";
 
 /**
  * The opt-in for the STATUS.md Octant keeps in a Work folder. Not offered for
@@ -1367,9 +1367,9 @@ function LinkedIssueSettings(props: {
 }
 
 /**
- * A Work Project's Developer tools switch: its Project terminal and actions
- * appear when on. Work threads keep the shell and Git at their level either
- * way, so the switch says that it only changes what the Project shows.
+ * A Work Project's Developer tools switch: its actions appear when on. Its
+ * terminal shows either way, and Work threads keep the shell and Git at their
+ * level, so the switch says that it only changes what the Project shows.
  */
 function WorkDeveloperToolsSetting(props: {
   readonly disabled: boolean;
@@ -1383,7 +1383,7 @@ function WorkDeveloperToolsSetting(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Developer tools</h3>
-          <p title={DEVELOPER_TOOLS_RULE}>Show this Project&apos;s terminal and actions.</p>
+          <p title={DEVELOPER_TOOLS_RULE}>Show this Project&apos;s actions.</p>
           <span className="sr-only" id={descriptionId}>
             {DEVELOPER_TOOLS_RULE}
           </span>

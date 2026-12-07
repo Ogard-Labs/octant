@@ -443,7 +443,9 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
   {
     id: "terminal",
     label: "Terminal",
-    modes: ["code"],
+    // In Work the Terminal is the active Work Project's own shell: a Work
+    // thread has no shell of its own.
+    modes: ["work", "code"],
     scope: "thread",
   },
   {

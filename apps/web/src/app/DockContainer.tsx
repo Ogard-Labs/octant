@@ -7,6 +7,7 @@ import {
   DockTerminalProgramKeyContext,
 } from "../code/terminalRunningPrograms";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
+import { TerminalTabCloseContext } from "../code/terminalSplits";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
@@ -27,6 +28,7 @@ import type {
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -209,6 +211,8 @@ export interface DockContainerProps {
   /** The Project catalogue a docked Code tool resolves its thread's Project from. */
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
+  /** A Work window's Terminal tool opens its Work Project's own terminal. */
+  readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectPullRequestReviewOpen: boolean;
   /** Like `codeThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;
@@ -554,6 +558,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         providerController={providerController}
         {...(props.projects === undefined ? {} : { projects: props.projects })}
         {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
+        {...(props.projectTerminalClient === undefined
+          ? {}
+          : { projectTerminalClient: props.projectTerminalClient })}
         serverUrl={serverUrl}
         {...(selectedProjectPullRequestKey === undefined ? {} : { selectedProjectPullRequestKey })}
         {...(sidecarThreadId === undefined ? {} : { sidecarThreadId })}
@@ -743,6 +750,33 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),
     [pageThreadId],
   );
+  const closeDockTab = (tabId: string) => {
+    const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
+    if (closed?.surface === "files") {
+      // A Files tool with unsaved edits asks per file before it goes.
+      if (dockThread === undefined) {
+        actions.closeDockTab(tabId);
+        return;
+      }
+      const asked = dockThreadKey;
+      void confirmFilesClose(filesCloseScope(dockThreadHostId, dockThread.threadId)).then(
+        (proceed) => {
+          if (proceed && dockThreadKeyRef.current === asked) actions.closeDockTab(tabId);
+        },
+      );
+      return;
+    }
+    if (closed?.surface === "terminal" && closed.id !== "terminal") {
+      // A Terminal the + added stops its own shell as it closes, so a
+      // program at work there is asked about first. The thread's own
+      // Terminal keeps its shell running and closes without asking.
+      void confirmBusyTerminalClose(closed.id).then((proceed) => {
+        if (proceed) actions.closeDockTab(tabId);
+      });
+      return;
+    }
+    actions.closeDockTab(tabId);
+  };
   return (
     <DockProviders fileActions={dockFileActions} terminalProgramKey={terminalProgramKey}>
       <RightUtilityDock
@@ -801,33 +835,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }
         tasks={threadUtility("tasks")}
         onClose={actions.closeDock}
-        onCloseTab={(tabId) => {
-          const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
-          if (closed?.surface === "files") {
-            // A Files tool with unsaved edits asks per file before it goes.
-            if (dockThread === undefined) {
-              actions.closeDockTab(tabId);
-              return;
-            }
-            const asked = dockThreadKey;
-            void confirmFilesClose(filesCloseScope(dockThreadHostId, dockThread.threadId)).then(
-              (proceed) => {
-                if (proceed && dockThreadKeyRef.current === asked) actions.closeDockTab(tabId);
-              },
-            );
-            return;
-          }
-          if (closed?.surface === "terminal" && closed.id !== "terminal") {
-            // A Terminal the + added stops its own shell as it closes, so a
-            // program at work there is asked about first. The thread's own
-            // Terminal keeps its shell running and closes without asking.
-            void confirmBusyTerminalClose(closed.id).then((proceed) => {
-              if (proceed) actions.closeDockTab(tabId);
-            });
-            return;
-          }
-          actions.closeDockTab(tabId);
-        }}
+        onCloseTab={closeDockTab}
         onCommitWidth={(width) => {
           actions.setPreviewContextWidth(width);
           actions.setDockWidthChosen(true);
@@ -884,7 +892,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           if (utilityTab.surface === "terminal") {
             return (
               <TerminalSlot slot={dockTerminalSlot(utilityTab.id)}>
-                {threadUtility("terminal", utilityTab)}
+                <TerminalTabCloseContext value={() => closeDockTab(utilityTab.id)}>
+                  {threadUtility("terminal", utilityTab)}
+                </TerminalTabCloseContext>
               </TerminalSlot>
             );
           }

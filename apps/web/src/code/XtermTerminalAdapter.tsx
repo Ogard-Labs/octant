@@ -2,6 +2,7 @@ import "./terminal-output.css";
 import {
   describeChord,
   isShadowedKeybinding,
+  matchKeybinding,
   matchTerminalKeybinding,
   type OctantKeybindings,
   type OctantTerminalActionId,
@@ -28,6 +29,14 @@ import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { openExternalUrl } from "../shell/openExternalUrl";
 import { NO_FILE_VIEW_NOTICE, TerminalLinkActionsContext } from "./terminalLinkActions";
 import type { TerminalLinkTarget } from "./terminalLinks";
+import { TerminalSplitContext, type TerminalSplitPlace } from "./terminalSplits";
+
+/** The terminal commands the pane around a terminal carries out. */
+export type TerminalPaneCommand =
+  | "terminal-new"
+  | "terminal-close"
+  | "terminal-split-right"
+  | "terminal-split-down";
 
 export interface TerminalOutputSink {
   readonly append: (chunk: string) => void;
@@ -129,6 +138,11 @@ export interface XtermTerminalAdapterProps {
   readonly onOutputSink?: (sink: TerminalOutputSink | undefined) => void;
   readonly onResize: (columns: number, rows: number) => void;
   /**
+   * Runs New terminal, Close and the splits from their chords. Without it the
+   * chords are still claimed, so the shell never reads them, and do nothing.
+   */
+  readonly onCommand?: (command: TerminalPaneCommand) => void;
+  /**
    * Hands the caller a way to read the terminal's current selection, and
    * `undefined` once the session is gone. The selection lives in the terminal
    * engine, so nothing above this adapter can observe it without being given a
@@ -162,6 +176,9 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const latestLinkActions = useRef({ pathActions, urlActions });
   latestLinkActions.current = { pathActions, urlActions };
   const [linkNotice, setLinkNotice] = useState<string>();
+  const split = useContext(TerminalSplitContext);
+  const latestSplit = useRef(split);
+  latestSplit.current = split;
   const latestCycle = useRef<{ readonly cycle: TerminalCycle; readonly slot: string }>(undefined);
   // Counts sessions, so each new one says how to take the caret.
   const [sessionNumber, setSessionNumber] = useState(0);
@@ -270,6 +287,12 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
     latestScrollback.current = preferences.scrollbackLines;
   }, [preferences.scrollbackLines]);
 
+  // A shell in a split tab offers the tab its caret, for the cycle chords.
+  useEffect(() => {
+    if (sessionNumber === 0 || split === undefined) return;
+    return split.register(() => session.current?.focus());
+  }, [split, sessionNumber]);
+
   // Only a mounted terminal with a place among the thread's own takes part.
   useEffect(() => {
     if (sessionNumber === 0 || shell === undefined || slot === undefined) return;
@@ -298,7 +321,15 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
               event,
               isApplePlatform(),
             );
-            if (action === undefined) return false;
+            if (action === undefined) {
+              // The toggle is the window's: claimed here so the shell reads
+              // nothing (Control+J runs the typed line on Windows and Linux),
+              // and left to reach the window's own listener, which runs it.
+              return (
+                matchKeybinding(latestKeybindings.current, event, isApplePlatform()) ===
+                "terminal-toggle"
+              );
+            }
             // Only the press moves focus; the matching keyup and keypress are
             // claimed too so the shell never sees half of the chord.
             if (event.type === "keydown" && element.current !== null) {
@@ -306,6 +337,8 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
               runTerminalAction(action, {
                 terminal: element.current,
                 place: latestCycle.current,
+                split: latestSplit.current,
+                command: (command) => latestProps.current.onCommand?.(command),
                 openFind: () => {
                   setFindOpen(true);
                   // Already open: the chord takes the caret back to the field.
@@ -521,7 +554,9 @@ function runTerminalAction(
   context: {
     readonly terminal: HTMLElement;
     readonly place: { readonly cycle: TerminalCycle; readonly slot: string } | undefined;
+    readonly split: TerminalSplitPlace | undefined;
     readonly openFind: () => void;
+    readonly command: (command: TerminalPaneCommand) => void;
   },
 ): void {
   const { terminal, place } = context;
@@ -533,12 +568,23 @@ function runTerminalAction(
       moveFocusOut(terminal, "previous");
       return;
     case "terminal-cycle-next":
-    case "terminal-cycle-previous":
+    case "terminal-cycle-previous": {
+      const direction = action === "terminal-cycle-next" ? "next" : "previous";
+      // The shells of a split tab come first; past either end the caret
+      // moves on to the thread's next terminal.
+      if (context.split?.step(direction) === true) return;
       // A terminal with no place among the thread's own stays where it is.
-      place?.cycle.cycle(place.slot, action === "terminal-cycle-next" ? "next" : "previous");
+      place?.cycle.cycle(place.slot, direction);
       return;
+    }
     case "terminal-find":
       context.openFind();
+      return;
+    case "terminal-new":
+    case "terminal-close":
+    case "terminal-split-right":
+    case "terminal-split-down":
+      context.command(action);
       return;
     default:
       action satisfies never;

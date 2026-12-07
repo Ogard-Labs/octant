@@ -20,6 +20,7 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
+import { stopWorkDockShell } from "./dockModules/WorkProjectTerminal";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
@@ -6205,6 +6206,15 @@ function LaunchedShell(
         });
       }
     }
+    // A Work window's Terminal is its Project's own shell, which only the
+    // tab reaches, so it ends with the tab.
+    if (
+      closedTab?.surface === "terminal" &&
+      activeMode === "work" &&
+      activeProjectId !== undefined
+    ) {
+      stopWorkDockShell(projectTerminalClient, activeProjectId, closedTab.id);
+    }
     if (
       dockThreadKey !== undefined &&
       closedTab?.browserContextId !== undefined &&
@@ -6439,7 +6449,11 @@ function LaunchedShell(
    * button, so the two cannot disagree. Focus stays on the button: nothing here
    * asks the panel to take it.
    */
-  function toggleDockTool(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
+  function toggleDockTool(
+    surface: RightUtilityDockSurfaceId,
+    opener: HTMLElement,
+    keepShells = false,
+  ) {
     const button = allDockToolButtons(dockToolButtons).find(
       (candidate) => candidate.id === surface,
     );
@@ -6477,6 +6491,16 @@ function LaunchedShell(
         selectDockTab(press.tabId);
         return;
       case "close":
+        // A Terminal the + added, and Work's Terminal, stop their shells as
+        // their tabs close, so the terminal's toggle hides the panel instead
+        // and every shell runs on.
+        if (
+          keepShells &&
+          (activeMode === "work" || press.tabIds.some((tabId) => tabId !== surface))
+        ) {
+          setActivePaneDockVisible(false);
+          return;
+        }
         closeToolTab(
           surface,
           () => {
@@ -6560,7 +6584,7 @@ function LaunchedShell(
   }
   useViewMenuCommands(props.hostBridge, {
     toggleSidebar: toggleSidebarFromKeyboard,
-    toggleTerminal: (opener) => toggleDockTool("terminal", opener),
+    toggleTerminal: (opener) => toggleDockTool("terminal", opener, true),
     toggleEnvironment: (opener) => toggleDockTool("environment", opener),
   });
   function toggleDock(opener: HTMLElement) {
@@ -11552,6 +11576,7 @@ function LaunchedShell(
                       : { overviewThread: dockOverviewThread })}
                     projectNames={workingNowProjectNames}
                     projectClient={projectController.client}
+                    projectTerminalClient={projectTerminalClient}
                     projects={projectController.allProjects}
                     projectPullRequestReviewOpen={projectPullRequestReviewOpen}
                     {...(toolsPresented ? { providerController } : {})}

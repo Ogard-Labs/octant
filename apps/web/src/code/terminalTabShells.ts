@@ -30,7 +30,8 @@ const SHELL_HELD_ELSEWHERE = "Terminal belongs to another code thread.";
 /**
  * The shells each Terminal tab started in this window, by the tab's own shell
  * id. A tab can run more than its own: after the thread moves to another
- * checkout the tab cannot reach the shell it had, and follows a new one.
+ * checkout the tab cannot reach the shell it had, and follows a new one, and
+ * each split of the tab runs a shell of its own.
  */
 const shellsByTab = new Map<string, ReadonlyArray<StartedShell>>();
 
@@ -119,13 +120,21 @@ export async function stopTabShells(input: {
   readonly threadId: CodeThreadId;
   /** The thread's checkout now. */
   readonly checkoutId: CodeCheckoutId;
+  /**
+   * Leaves the tab's own shell to the caller, which stops it on its own
+   * terms, and ends only the shells the tab's splits started.
+   */
+  readonly onlySplits?: boolean;
 }): Promise<TabShellsStop> {
   const key = String(input.tabTerminalId);
   const noted = shellsByTab.get(key) ?? [];
   // The tab's own shell may have been started before this window opened.
-  const shells = noted.some((shell) => String(shell.terminalId) === key)
-    ? noted
-    : [...noted, { terminalId: input.tabTerminalId, started: Promise.resolve(undefined) }];
+  const shells =
+    input.onlySplits === true
+      ? noted.filter((shell) => String(shell.terminalId) !== key)
+      : noted.some((shell) => String(shell.terminalId) === key)
+        ? noted
+        : [...noted, { terminalId: input.tabTerminalId, started: Promise.resolve(undefined) }];
   const ended: Array<StartedShell> = [];
   let forNow: string | undefined;
   let outOfReach: string | undefined;

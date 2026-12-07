@@ -36,6 +36,7 @@ export type OctantKeybindingActionId =
   | "review-mark-seen"
   | "thread-search"
   | "toggle-side-panel"
+  | "terminal-toggle"
   | OctantTerminalActionId;
 
 /** The actions a terminal itself answers, so its handler can cover every one. */
@@ -44,7 +45,11 @@ export type OctantTerminalActionId =
   | "terminal-focus-previous"
   | "terminal-cycle-next"
   | "terminal-cycle-previous"
-  | "terminal-find";
+  | "terminal-find"
+  | "terminal-new"
+  | "terminal-close"
+  | "terminal-split-right"
+  | "terminal-split-down";
 
 const TERMINAL_ACTION_IDS: Readonly<Record<OctantTerminalActionId, true>> = {
   "terminal-focus-next": true,
@@ -52,6 +57,10 @@ const TERMINAL_ACTION_IDS: Readonly<Record<OctantTerminalActionId, true>> = {
   "terminal-cycle-next": true,
   "terminal-cycle-previous": true,
   "terminal-find": true,
+  "terminal-new": true,
+  "terminal-close": true,
+  "terminal-split-right": true,
+  "terminal-split-down": true,
 };
 
 function isTerminalAction(id: OctantKeybindingActionId): id is OctantTerminalActionId {
@@ -299,6 +308,51 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     // character), so there it holds Shift as well.
     defaultChord: "Mod+F",
     windowsLinuxDefaultChord: "Mod+Shift+F",
+    scope: "terminal",
+  },
+  // The chords below follow, on Apple hardware, the terminal Octant otherwise
+  // follows (maintainer decision, 2026-12-07). On Windows and Linux, Control
+  // with D, N and W are keys the shell reads (end of input, next line, delete
+  // a word), so there they hold Shift as well and depart from it on purpose.
+  {
+    id: "terminal-toggle",
+    label: "Show or hide the terminal",
+    area: "Terminal",
+    // The same everywhere: Control+J only repeats Enter in a shell, and a
+    // focused terminal claims it so the shell receives nothing. It answers in
+    // a text field and the code editor too, where it types nothing.
+    defaultChord: "Mod+J",
+  },
+  {
+    id: "terminal-new",
+    label: "Open a new terminal",
+    area: "Terminal",
+    defaultChord: "Mod+N",
+    windowsLinuxDefaultChord: "Mod+Shift+N",
+    scope: "terminal",
+  },
+  {
+    id: "terminal-close",
+    label: "Close the terminal",
+    area: "Terminal",
+    defaultChord: "Mod+W",
+    windowsLinuxDefaultChord: "Mod+Shift+W",
+    scope: "terminal",
+  },
+  {
+    id: "terminal-split-right",
+    label: "Split the terminal to the right",
+    area: "Terminal",
+    defaultChord: "Mod+D",
+    windowsLinuxDefaultChord: "Mod+Shift+D",
+    scope: "terminal",
+  },
+  {
+    id: "terminal-split-down",
+    label: "Split the terminal down",
+    area: "Terminal",
+    defaultChord: "Mod+Shift+D",
+    windowsLinuxDefaultChord: "Mod+Alt+Shift+D",
     scope: "terminal",
   },
 ];

@@ -139,12 +139,12 @@ describe("the text editing chords", () => {
 describe("resolveKeybindings", () => {
   it("binds every action even when an override is unusable", () => {
     const resolved = resolveOnApple({
-      "command-palette": "Mod+J",
+      "command-palette": "Mod+U",
       "code-file-search": "p",
       "not-an-action": "Mod+Y",
     });
 
-    expect(formatChord(resolved.bindings.get("command-palette")!)).toBe("Mod+J");
+    expect(formatChord(resolved.bindings.get("command-palette")!)).toBe("Mod+U");
     // A rejected override falls back to the default rather than unbinding it.
     expect(formatChord(resolved.bindings.get("code-file-search")!)).toBe("Mod+P");
     expect(resolved.rejected).toEqual([
@@ -217,7 +217,14 @@ describe("resolveKeybindings", () => {
       OCTANT_KEYBINDING_ACTIONS.slice(
         OCTANT_KEYBINDING_ACTIONS.findIndex((action) => action.id === "toggle-side-panel") + 1,
       ).map((action) => action.id),
-    ).toEqual(["terminal-find"]);
+    ).toEqual([
+      "terminal-find",
+      "terminal-toggle",
+      "terminal-new",
+      "terminal-close",
+      "terminal-split-right",
+      "terminal-split-down",
+    ]);
     // A chord a person saved on an earlier action keeps it.
     expect(shadowedActions(resolveOnApple({ "new-todo": "Mod+Shift+B" }))).toEqual([
       "toggle-side-panel",
@@ -329,9 +336,9 @@ describe("a page's own commands", () => {
     expect(matchPageKeybinding(bindings, "review", keyEvent("Enter"), true)).toBe("review-open");
     // The window-level matcher never runs a page's command, bare or qualified.
     expect(matchKeybinding(bindings, keyEvent("j"), true)).toBeUndefined();
-    const rebound = resolveOnApple({ "review-next": "Mod+J" });
-    expect(matchKeybinding(rebound, keyEvent("j", { meta: true }), true)).toBeUndefined();
-    expect(matchPageKeybinding(rebound, "review", keyEvent("j", { meta: true }), true)).toBe(
+    const rebound = resolveOnApple({ "review-next": "Mod+U" });
+    expect(matchKeybinding(rebound, keyEvent("u", { meta: true }), true)).toBeUndefined();
+    expect(matchPageKeybinding(rebound, "review", keyEvent("u", { meta: true }), true)).toBe(
       "review-next",
     );
   });

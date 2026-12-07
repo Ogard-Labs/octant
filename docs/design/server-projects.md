@@ -981,8 +981,8 @@ the person's cloud account.
   ([Hub and spokes, decision H26](hub-and-spokes.md#decisions)).
 - Work file previews and editing, research sources, the status file and due
   dates for a Work Project on a server; its threads and person-operated Project
-  terminal are built. A local Work Project shows its terminal through its
-  Developer tools switch on its overview. A server Work Project uses the
+  terminal are built. A local Work Project shows its terminal whatever its
+  Developer tools switch says. A server Work Project uses the
   Settings row above, which also offers a saved-action presentation switch; a
   general Developer tools pane remains absent.
 - Extra folders in a server Project.

@@ -39,6 +39,8 @@ import {
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
+import { TerminalTabCloseContext } from "./terminalSplits";
+import { TerminalSplitView } from "./TerminalSplitView";
 import { DockTerminalProgramKeyContext, publishRunningProgram } from "./terminalRunningPrograms";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
@@ -513,30 +515,44 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           tab={props.tab}
         />
       );
-    case "code-terminal":
+    case "code-terminal": {
+      // A tab journaled before terminals carried identities of their own
+      // stays bound to the thread's original terminal, so an existing
+      // session reattaches to the same process it had.
+      const tabTerminalId = props.tab.terminalId ?? (scope.threadId as unknown as CodeTerminalId);
+      const terminalProjection = props.projections?.terminal;
       return (
-        <TerminalWorkspaceSurface
-          {...props}
-          nextUuid={nextUuid}
-          {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
-          scope={scope}
-          // A tab journaled before terminals carried identities of their own
-          // stays bound to the thread's original terminal, so an existing
-          // session reattaches to the same process it had.
-          terminalId={props.tab.terminalId ?? (scope.threadId as unknown as CodeTerminalId)}
-          {...(props.projections?.terminal === undefined
-            ? {}
-            : { terminal: props.projections.terminal })}
-          checkoutAvailability={view.checkout.availability}
-          threadPolicy={view.thread.executionPolicy}
-          {...(view.thread.workingDirectory === undefined
-            ? {}
-            : { startsIn: String(view.thread.workingDirectory) })}
-          {...(serverThread
-            ? { onServer: true }
-            : providerTerminalOffer(props.providerGroups, view.thread))}
+        <TerminalSplitView
+          createTerminalId={nextUuid}
+          primaryTerminalId={String(tabTerminalId)}
+          renderShell={(shell) => (
+            <TerminalWorkspaceSurface
+              {...props}
+              nextUuid={nextUuid}
+              {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
+              scope={scope}
+              tabTerminalId={tabTerminalId}
+              terminalId={decodeCodeTerminalId(shell.terminalId)}
+              startsShell={shell.fresh}
+              onSplit={shell.onSplit}
+              {...(shell.onCloseSplit === undefined ? {} : { onCloseSplit: shell.onCloseSplit })}
+              {...(!shell.primary || terminalProjection === undefined
+                ? {}
+                : { terminal: terminalProjection })}
+              checkoutAvailability={view.checkout.availability}
+              threadPolicy={view.thread.executionPolicy}
+              {...(view.thread.workingDirectory === undefined
+                ? {}
+                : { startsIn: String(view.thread.workingDirectory) })}
+              {...(serverThread
+                ? { onServer: true }
+                : providerTerminalOffer(props.providerGroups, view.thread))}
+            />
+          )}
+          tabId={String(props.tab.id)}
         />
       );
+    }
     case "code-test": {
       const tests = props.projections?.tests;
       if (tests === undefined) {
@@ -1560,7 +1576,14 @@ function TerminalWorkspaceSurface(
     };
     readonly checkoutAvailability: "available" | "unavailable" | "waiting";
     readonly terminal?: TerminalResult;
+    /** The shell this surface shows: the tab's own, or one of its splits'. */
     readonly terminalId: CodeTerminalId;
+    /** The tab's own shell, under which every shell the tab starts is noted. */
+    readonly tabTerminalId: CodeTerminalId;
+    /** A split the person just made, whose shell starts without a second ask. */
+    readonly startsShell?: boolean;
+    readonly onSplit?: (direction: "right" | "down") => void;
+    readonly onCloseSplit?: () => void;
     readonly threadPolicy: ProviderExecutionPolicy;
     /** The thread's working directory inside its checkout, where its shell starts. */
     readonly startsIn?: string;
@@ -1586,7 +1609,9 @@ function TerminalWorkspaceSurface(
   const [startedTerminalId, setStartedTerminalId] = useState<CodeTerminalId>();
   // Restoring a tab may attach a surviving process, but does not authorize a
   // new shell. Only this session's explicit tab activation may start one.
-  const activatedThisSession = useTabActivatedThisSession(props.tab.id);
+  const activatedThisSession =
+    useTabActivatedThisSession(props.tab.id) || props.startsShell === true;
+  const closeTab = useContext(TerminalTabCloseContext);
   const dockProgramKey = useContext(DockTerminalProgramKeyContext);
   const programKey = dockProgramKey?.(String(props.tab.id)) ?? String(props.tab.id);
   const autoStarted = useRef(false);
@@ -1752,7 +1777,7 @@ function TerminalWorkspaceSurface(
       // Opening a terminal is the user's own act; the host authorizes it as
       // user-initiated without a prompt (Plan mode still refuses).
       const starting = props.client.executeOperation(command);
-      noteShellStarted(props.terminalId, {
+      noteShellStarted(props.tabTerminalId, {
         terminalId: requestedTerminalId,
         started: starting,
       });
@@ -1842,8 +1867,16 @@ function TerminalWorkspaceSurface(
           String(startedTerminalId) === String(terminal.terminalId)
         }
         onOpeningDrawn={() => setStartedTerminalId(undefined)}
-        onRunningProgram={(program) => publishRunningProgram(programKey, program)}
+        onRunningProgram={(program) =>
+          publishRunningProgram(programKey, program, String(props.terminalId))
+        }
         {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
+        {...(props.onSplit === undefined ? {} : { onSplit: props.onSplit })}
+        {...(props.onCloseSplit === undefined
+          ? closeTab === undefined
+            ? {}
+            : { onCloseTab: closeTab }
+          : { onCloseSplit: props.onCloseSplit })}
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }
           : {})}

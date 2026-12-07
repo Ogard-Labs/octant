@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { useViewMenuCommands } from "../shell/useViewMenuCommands";
 import { TerminalShellContext, TerminalSlot } from "../shell/terminalSlot";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import {
@@ -15,9 +17,10 @@ vi.mock("../shell/terminalCycle", () => ({ terminalCycleFor: () => shared }));
 
 describe("XtermTerminalAdapter", () => {
   describe("leaving the terminal from the keyboard", () => {
-    async function mountBetweenControls(slot?: string) {
+    async function mountBetweenControls(slot?: string, around?: ReactNode) {
       const mount = vi.fn<XtermAdapterRuntime["mount"]>(() => session());
       const onData = vi.fn();
+      const onCommand = vi.fn();
       const loadRuntime = vi.fn(async () => ({ mount }));
       const controls = (
         <>
@@ -26,11 +29,13 @@ describe("XtermTerminalAdapter", () => {
             ariaLabel="Repository terminal"
             interactive
             loadRuntime={loadRuntime}
+            onCommand={onCommand}
             onData={onData}
             onResize={vi.fn()}
             output=""
           />
           <button type="button">After</button>
+          {around}
         </>
       );
       render(
@@ -40,7 +45,7 @@ describe("XtermTerminalAdapter", () => {
       );
       await act(async () => void (await loadRuntime.mock.results[0]?.value));
       const interceptKey = mount.mock.calls[0]![1].interceptKey!;
-      return { interceptKey, onData };
+      return { interceptKey, onData, onCommand };
     }
     const press = (key: string, init: KeyboardEventInit = {}) =>
       new KeyboardEvent("keydown", { key, cancelable: true, ...init });
@@ -173,6 +178,55 @@ describe("XtermTerminalAdapter", () => {
       expect(find.defaultPrevented).toBe(true);
       const field = await screen.findByRole("textbox", { name: "Find in terminal" });
       expect(field).toHaveFocus();
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("on Windows, Control+Alt+Shift+D in a focused terminal splits it down", async () => {
+      const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      // Control+D is the shell's end of input off Apple hardware.
+      expect(interceptKey(press("d", { ctrlKey: true }))).toBe(false);
+      const down = press("D", { ctrlKey: true, altKey: true, shiftKey: true });
+      expect(interceptKey(down)).toBe(true);
+      expect(down.defaultPrevented).toBe(true);
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-down");
+      expect(interceptKey(press("D", { ctrlKey: true, shiftKey: true }))).toBe(true);
+      expect(onCommand).toHaveBeenLastCalledWith("terminal-split-right");
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("Control+J in a focused terminal on Windows hides it and sends nothing to the shell", async () => {
+      const toggleTerminal = vi.fn();
+      function ViewMenu() {
+        useViewMenuCommands(undefined, {
+          toggleSidebar: vi.fn(),
+          toggleTerminal,
+          toggleEnvironment: vi.fn(),
+        });
+        return null;
+      }
+      const { interceptKey, onData, onCommand } = await mountBetweenControls(
+        undefined,
+        <ViewMenu />,
+      );
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      const toggle = new KeyboardEvent("keydown", {
+        key: "j",
+        code: "KeyJ",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      // Claimed from the shell, where Control+J runs the typed line, and left
+      // for the window's listener, which runs the toggle once.
+      expect(interceptKey(toggle)).toBe(true);
+      terminal.dispatchEvent(toggle);
+      expect(toggleTerminal).toHaveBeenCalledOnce();
+      expect(onCommand).not.toHaveBeenCalled();
       expect(onData).not.toHaveBeenCalled();
     });
 

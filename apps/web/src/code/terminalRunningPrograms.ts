@@ -8,13 +8,30 @@ import { createContext, useSyncExternalStore } from "react";
  * Nothing here is saved: a reload learns it again from the host.
  */
 let programs: ReadonlyMap<string, string> = new Map();
+/**
+ * A split tab runs several shells; each says what runs in it, and the tab
+ * names the one that spoke last, so a close of the tab asks about it.
+ */
+const programsByShell = new Map<string, Map<string, string>>();
 const programListeners = new Set<() => void>();
 
-export function publishRunningProgram(tabId: string, program: string | undefined): void {
-  if (programs.get(tabId) === program) return;
+export function publishRunningProgram(
+  tabId: string,
+  program: string | undefined,
+  shellId: string = tabId,
+): void {
+  const shells = programsByShell.get(tabId) ?? new Map<string, string>();
+  if (shells.get(shellId) === program) return;
+  // Deleted first, so the shell that spoke last is last in order.
+  shells.delete(shellId);
+  if (program !== undefined) shells.set(shellId, program);
+  if (shells.size === 0) programsByShell.delete(tabId);
+  else programsByShell.set(tabId, shells);
+  const named = [...shells.values()].at(-1);
+  if (programs.get(tabId) === named) return;
   const next = new Map(programs);
-  if (program === undefined) next.delete(tabId);
-  else next.set(tabId, program);
+  if (named === undefined) next.delete(tabId);
+  else next.set(tabId, named);
   programs = next;
   for (const listener of [...programListeners]) listener();
 }
