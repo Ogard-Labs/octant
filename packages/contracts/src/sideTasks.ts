@@ -406,9 +406,29 @@ export const SideTaskReportDeliveryMark = Schema.Struct({
 });
 export type SideTaskReportDeliveryMark = typeof SideTaskReportDeliveryMark.Type;
 
+/** The most remote helper results one delivery turn carries. */
+export const MAX_DELEGATION_RESULT_DELIVERY_BATCH_SIZE = 16;
+
+/**
+ * The mark a delivery turn carries when it brought the results of helpers the
+ * thread started on other members: which delegation requests it delivered, so
+ * replaying or retrying the admission never mints a second turn. A remote
+ * helper is not a managed run here, so the mark names the request, not a run.
+ */
+export const DelegationResultDeliveryMark = Schema.Struct({
+  kind: Schema.Literal("delegation-result"),
+  requestIds: Schema.Array(GuidString).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_DELEGATION_RESULT_DELIVERY_BATCH_SIZE),
+    Schema.makeFilter((ids) => new Set(ids.map(String)).size === ids.length),
+  ),
+});
+export type DelegationResultDeliveryMark = typeof DelegationResultDeliveryMark.Type;
+
 /** What a journaled delivery turn may carry as its idempotency mark. */
 export const ThreadDeliveryMark = Schema.Union([
   AgentRunResultDeliveryMark,
   SideTaskReportDeliveryMark,
+  DelegationResultDeliveryMark,
 ]);
 export type ThreadDeliveryMark = typeof ThreadDeliveryMark.Type;

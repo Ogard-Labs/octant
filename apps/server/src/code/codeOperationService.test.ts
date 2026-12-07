@@ -3746,6 +3746,54 @@ describe("CodeOperationService", () => {
     expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
+  it("refuses a window's turn that claims a remote result", async () => {
+    const owed = vi.fn(() => true);
+    const fixture = providerTurnFixture({ delegationResults: { owed, claim: () => true } });
+    await expect(
+      fixture.service.execute(ids.window, {
+        ...startProviderTurn,
+        delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+      }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(owed).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("refuses a mark naming another thread's request", async () => {
+    const ownRequest = "d6a1b000-0000-4000-8000-0000000000d1";
+    const otherThreadsRequest = "d6a1b000-0000-4000-8000-0000000000d2";
+    const claim = vi.fn(() => true);
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      delegationResults: {
+        owed: (parentThreadId, requestIds) =>
+          parentThreadId === String(ids.thread) &&
+          requestIds.every((requestId) => requestId === ownRequest),
+        claim,
+      },
+    });
+    const deliver = (operationId: string, requestIds: ReadonlyArray<string>) =>
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        operationId: decodeCodeOperationId(operationId),
+        delivery: { kind: "delegation-result", requestIds },
+      });
+
+    await expect(
+      deliver("74747474-7474-4474-8474-7474747474d1", [otherThreadsRequest]),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "invalid" } });
+    expect(claim).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+
+    await expect(
+      deliver("74747474-7474-4474-8474-7474747474d2", [ownRequest]),
+    ).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      delivery: { kind: "delegation-result", requestIds: [ownRequest] },
+    });
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+
   function sideTaskReportFixture(
     recordIngestion = vi.fn(() => true),
     onSideTaskReportAdmitted = vi.fn(),
@@ -4329,6 +4377,7 @@ function providerTurnFixture(
       | "agentRuns"
       | "onSideTaskReportAdmitted"
       | "sideTaskReports"
+      | "delegationResults"
       | "consumeIssueContextFramed"
       | "carryAgentMessages"
       | "confirmAgentMessagesDelivered"

@@ -1,4 +1,5 @@
 import { isAgentRunActiveStatus } from "@octant/domain";
+import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -1726,7 +1727,19 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   // Hub membership is wired after this scope, so a helper request that names a
   // target member reaches the delegating service through a holder wireRemote fills.
-  const remoteDelegationHolder: { port?: RemoteDelegationPort } = {};
+  const remoteDelegationHolder: {
+    port?: RemoteDelegationPort;
+    results?: DelegationResultAdmission;
+  } = {};
+  // The Work and Code turn services are built before hub membership, so their
+  // check on a turn carrying remote results reaches it through the holder too;
+  // with no hub, nothing is owed and every such turn is refused.
+  const delegationResultAdmission: DelegationResultAdmission = {
+    owed: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.owed(parentThreadId, requestIds) === true,
+    claim: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.claim(parentThreadId, requestIds) === true,
+  };
   const remoteDelegation: RemoteDelegationPort = {
     start: async (input) =>
       remoteDelegationHolder.port === undefined
@@ -2136,6 +2149,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     nativeHarnessRouter,
     nativeHarnessRoutingStore,
     remoteDelegationHolder,
+    delegationResultAdmission,
     runtimeOutsideContentMarks,
     sideTasks,
     sideTaskReports,

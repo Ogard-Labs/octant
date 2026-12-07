@@ -17,7 +17,12 @@ import type { DelegatingSpokeService, DelegationProgress } from "./delegatingSpo
 export interface AgentRemoteDelegationOptions {
   readonly delegation: Pick<
     DelegatingSpokeService,
-    "delegate" | "listTargets" | "listForParent" | "parentThreadOf" | "refresh"
+    | "delegate"
+    | "listTargets"
+    | "listForParent"
+    | "parentThreadOf"
+    | "refresh"
+    | "settleResultDelivery"
   >;
   readonly readProject: (projectId: string) => Pick<Project, "type"> | undefined;
   readonly isWorkEnabled: () => boolean;
@@ -53,6 +58,10 @@ export function createAgentRemoteDelegation(
         .find((entry) => String(entry.requestId) === requestId);
       if (sent === undefined) return { status: "not-found" };
       return helperRead(await options.delegation.refresh(requestId), String(sent.targetMemberId));
+    },
+    collect: (parentThreadId, requestId) => {
+      if (options.delegation.parentThreadOf(requestId) !== parentThreadId) return;
+      options.delegation.settleResultDelivery(requestId, "collected");
     },
     start: async (input) => {
       // A Work thread in a Work Project sends Work; a Code thread in a Code

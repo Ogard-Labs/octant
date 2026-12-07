@@ -1,0 +1,314 @@
+import { describe, expect, it } from "vitest";
+import {
+  decodeCodeOperationResult,
+  type CodeOperationCommand,
+  type HubDelegationRecordedPayload,
+  type ThreadDeliveryMark,
+  type WorkThread,
+  type WorkTurnState,
+} from "@octant/contracts";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { DelegatingSpokeService, type DelegatingParentPort } from "./delegatingSpokeService";
+import {
+  DelegationResultDeliveryService,
+  createCodeDelegationResultDeliveryPort,
+  createWorkDelegationResultDeliveryPort,
+  type DelegationResultDeliveryModePort,
+} from "./delegationResultDeliveryService";
+import type { DelegationState, SentDelegation } from "./delegationStateStore";
+
+const PARENT = "33333333-3333-4333-8333-333333333333";
+const MEMBER = "66666666-6666-4666-8666-666666666666";
+const PROJECT = "11111111-1111-4111-8111-111111111111";
+const REQUEST = "77777777-7777-4777-8777-777777777771";
+const SECOND_REQUEST = "77777777-7777-4777-8777-777777777772";
+const SENT_AT = "2026-12-07T10:00:00.000Z";
+const FINAL_MESSAGE = "The notes raise three open questions.";
+
+function sent(
+  requestId: string,
+  overrides: Partial<SentDelegation> = {},
+  mode: "work" | "code" = "work",
+): SentDelegation {
+  return {
+    requestId,
+    targetMemberId: MEMBER,
+    projectId: PROJECT,
+    parent: { mode, threadId: PARENT },
+    authority: { mode, posture: "approval-gated" },
+    state: "completed",
+    resultRecorded: true,
+    result: {
+      requestId,
+      summary: "Done.",
+      finalMessage: FINAL_MESSAGE,
+      artifacts: [],
+      provenance: { memberId: MEMBER, projectId: PROJECT, completedAt: SENT_AT },
+    },
+    sentAt: SENT_AT,
+    ...overrides,
+  } as SentDelegation;
+}
+
+/** The delegating service over an in-memory state file, with nothing ever sent on the wire. */
+function delegating(entries: ReadonlyArray<SentDelegation>) {
+  let state: DelegationState = { received: [], sent: entries };
+  const records: HubDelegationRecordedPayload[] = [];
+  const ingested: Array<Parameters<DelegatingParentPort["ingest"]>[0]> = [];
+  const spoke = new DelegatingSpokeService({
+    state: { load: () => state, save: (next) => (state = next) },
+    identity: () => {
+      throw new Error("No request is signed in these tests.");
+    },
+    target: () => ({ status: "refused", kind: "not-in-roster" }),
+    transport: {} as never,
+    parent: {
+      check: () => ({ status: "allowed", ceiling: "approval-gated" }),
+      ingest: (input) => {
+        ingested.push(input);
+        return "recorded";
+      },
+    },
+    record: (change) => records.push(change),
+    now: () => Date.parse(SENT_AT),
+  });
+  return {
+    spoke,
+    records,
+    ingested,
+    delivery: (id: string) =>
+      state.sent.find((entry) => String(entry.requestId) === id)?.resultDelivery,
+  };
+}
+
+const workThread = {
+  id: PARENT,
+  projectId: PROJECT,
+  bindingRevisionId: "88888888-8888-4888-8888-888888888888",
+  providerInstanceId: "99999999-9999-4999-8999-999999999999",
+  modelId: "gpt-5",
+  lifecycle: "active",
+} as unknown as WorkThread;
+
+/**
+ * A Work parent whose admission does what `WorkTurnService` does for this
+ * mark: the host alone may claim it, and the claim marks the parent and
+ * settles the result just before the turn is journaled.
+ */
+function workParent(spoke: DelegatingSpokeService, turns: WorkTurnState[] = []) {
+  const started: Array<{ readonly windowId: string; readonly input: Record<string, unknown> }> = [];
+  const port = createWorkDelegationResultDeliveryPort({
+    uuid: () => crypto.randomUUID(),
+    isEnabled: () => true,
+    readThread: () => workThread,
+    listTurns: () => turns,
+    startFirstTurn: async (windowId, input) => {
+      const command = input as Record<string, unknown> & { delivery: ThreadDeliveryMark };
+      started.push({ windowId: String(windowId), input: command });
+      if (command.delivery.kind !== "delegation-result") throw new Error("Unexpected mark.");
+      if (!spoke.claimResultDelivery(PARENT, command.delivery.requestIds.map(String)))
+        throw new Error("Claim refused.");
+      const turn = { delivery: command.delivery } as unknown as WorkTurnState;
+      turns.push(turn);
+      return { kind: "accepted", turn } as never;
+    },
+  });
+  return { port, started, turns };
+}
+
+function service(
+  spoke: DelegatingSpokeService,
+  ports: {
+    readonly work?: DelegationResultDeliveryModePort;
+    readonly code?: DelegationResultDeliveryModePort;
+  },
+) {
+  const unused: DelegationResultDeliveryModePort = {
+    alreadyDelivered: () => false,
+    dispatch: async () => {
+      throw new Error("This mode is not used here.");
+    },
+  };
+  return new DelegationResultDeliveryService({
+    results: spoke,
+    ports: { work: ports.work ?? unused, code: ports.code ?? unused },
+    clock: () => new Date(SENT_AT),
+    schedule: () => "timer",
+    unschedule: () => undefined,
+  });
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("a remote helper's result delivered into its parent", () => {
+  it("starts one delivery turn in the Work parent when a remote result is recorded", async () => {
+    const { spoke, records, ingested, delivery } = delegating([sent(REQUEST)]);
+    const parent = workParent(spoke);
+    const delivering = service(spoke, { work: parent.port });
+
+    delivering.notify(PARENT);
+    delivering.notify(PARENT);
+    await settle();
+
+    expect(parent.started).toHaveLength(1);
+    const [turn] = parent.started;
+    expect(turn?.windowId).toBe(String(ROUTINE_HOST_SCOPE_ID));
+    expect(turn?.input.delivery).toEqual({ kind: "delegation-result", requestIds: [REQUEST] });
+    expect(turn?.input.prompt).toContain(FINAL_MESSAGE);
+    expect(turn?.input.prompt).toContain('origin="tool-result"');
+    expect(ingested).toEqual([
+      expect.objectContaining({
+        threadId: PARENT,
+        contentReference: `delegation-result:${REQUEST}`,
+      }),
+    ]);
+    expect(delivery(REQUEST)).toBe("delivered");
+    expect(records.map((record) => record.change)).toEqual(["result-delivered"]);
+  });
+
+  it("starts one delivery turn in the Code parent when a remote result is recorded", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST, {}, "code")]);
+    const operations: CodeOperationCommand[] = [];
+    const staged: string[] = [];
+    const port = createCodeDelegationResultDeliveryPort({
+      uuid: () => crypto.randomUUID(),
+      readThread: () => ({ id: PARENT, checkoutId: crypto.randomUUID() }) as never,
+      busy: () => false,
+      turnDeliveryMarks: () => [],
+      stageEvidence: (windowId, _threadId, text) => {
+        staged.push(text);
+        return { kind: "staged", windowId } as never;
+      },
+      executeOperation: (windowId, command) => {
+        operations.push(command);
+        if (String(windowId) !== String(ROUTINE_HOST_SCOPE_ID)) throw new Error("Not the host.");
+        if (
+          command.kind !== "start-provider-turn" ||
+          command.delivery?.kind !== "delegation-result"
+        )
+          throw new Error("Unexpected command.");
+        spoke.claimResultDelivery(PARENT, command.delivery.requestIds.map(String));
+        return decodeCodeOperationResult({
+          kind: "provider-turn-state",
+          operationId: command.operationId,
+          state: "running",
+          delivery: command.delivery,
+        });
+      },
+    });
+
+    service(spoke, { code: port }).notify(PARENT);
+    await settle();
+
+    expect(operations).toHaveLength(1);
+    expect(operations[0]).toMatchObject({
+      kind: "start-provider-turn",
+      delivery: { kind: "delegation-result", requestIds: [REQUEST] },
+    });
+    expect(staged[0]).toContain(FINAL_MESSAGE);
+    expect(delivery(REQUEST)).toBe("delivered");
+  });
+
+  it("delivers a fixed notice without the member's words when a remote helper failed", async () => {
+    const { spoke, ingested, delivery } = delegating([
+      sent(REQUEST, { state: "failed", resultRecorded: undefined, result: undefined }),
+    ]);
+    const parent = workParent(spoke);
+
+    service(spoke, { work: parent.port }).start();
+    await settle();
+
+    expect(parent.started).toHaveLength(1);
+    const prompt = String(parent.started[0]?.input.prompt);
+    expect(prompt).toContain("The member reported that this helper failed; no reply came back.");
+    expect(prompt).not.toContain("external-content");
+    // No outside words reached the parent, so nothing marked it.
+    expect(ingested).toEqual([]);
+    expect(delivery(REQUEST)).toBe("delivered");
+  });
+
+  it("delivers nothing for a cancelled remote helper", async () => {
+    const { spoke } = delegating([
+      sent(REQUEST, { state: "cancelled", resultRecorded: undefined, result: undefined }),
+    ]);
+    const parent = workParent(spoke);
+
+    service(spoke, { work: parent.port }).start();
+    await settle();
+
+    expect(parent.started).toEqual([]);
+  });
+
+  it("starts no second turn after a restart replays a delivered remote result", async () => {
+    // The state file lost its note that the result was delivered; the parent's
+    // journaled turn still carries the mark, and that decides.
+    const { spoke, delivery } = delegating([sent(REQUEST)]);
+    const parent = workParent(spoke, [
+      {
+        delivery: { kind: "delegation-result", requestIds: [REQUEST] },
+      } as unknown as WorkTurnState,
+    ]);
+
+    service(spoke, { work: parent.port }).start();
+    await settle();
+
+    expect(parent.started).toEqual([]);
+    expect(delivery(REQUEST)).toBe("delivered");
+  });
+
+  it("starts no turn for a result that wait already handed back", async () => {
+    const { spoke, records, delivery } = delegating([sent(REQUEST)]);
+    const parent = workParent(spoke);
+    expect(spoke.settleResultDelivery(REQUEST, "collected")).toBe(true);
+
+    const delivering = service(spoke, { work: parent.port });
+    delivering.start();
+    delivering.notify(PARENT);
+    await settle();
+
+    expect(parent.started).toEqual([]);
+    expect(delivery(REQUEST)).toBe("collected");
+    // A delivery claimed later for the same result settles nothing more.
+    expect(spoke.claimResultDelivery(PARENT, [REQUEST])).toBe(false);
+    expect(records.map((record) => record.change)).toEqual(["result-collected"]);
+  });
+
+  it("carries several results in one turn and never claims another parent's request", async () => {
+    const { spoke } = delegating([
+      sent(REQUEST),
+      sent(SECOND_REQUEST),
+      sent("77777777-7777-4777-8777-777777777773", {
+        parent: { mode: "work", threadId: "44444444-4444-4444-8444-444444444444" },
+      }),
+    ]);
+    const parent = workParent(spoke);
+
+    service(spoke, { work: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.started).toHaveLength(1);
+    expect(parent.started[0]?.input.delivery).toEqual({
+      kind: "delegation-result",
+      requestIds: [REQUEST, SECOND_REQUEST],
+    });
+    expect(spoke.resultsOwed(PARENT, ["77777777-7777-4777-8777-777777777773"])).toBe(false);
+  });
+
+  it("settles a result as failed, without retrying, when the parent thread is gone", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST)]);
+    const port = createWorkDelegationResultDeliveryPort({
+      uuid: () => crypto.randomUUID(),
+      isEnabled: () => true,
+      readThread: () => undefined,
+      listTurns: () => [],
+      startFirstTurn: async () => {
+        throw new Error("No turn may start.");
+      },
+    });
+
+    service(spoke, { work: port }).start();
+    await settle();
+
+    expect(delivery(REQUEST)).toBe("failed");
+  });
+});

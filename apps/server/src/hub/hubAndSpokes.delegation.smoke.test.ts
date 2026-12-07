@@ -137,6 +137,7 @@ async function threeHosts(
     readonly bProductDispatch?: Parameters<typeof startHubTestHost>[0]["productDispatch"];
     readonly aTransport?: Parameters<typeof startHubTestHost>[0]["delegatingTransport"];
     readonly bProjects?: Parameters<typeof startHubTestHost>[0]["delegationProjects"];
+    readonly aResultOwed?: (parentThreadId: string) => void;
   } = {},
 ) {
   const network = new HubTestNetwork();
@@ -155,6 +156,7 @@ async function threeHosts(
     cleanups,
     parent: parent.port,
     ...(options.aTransport === undefined ? {} : { delegatingTransport: options.aTransport }),
+    ...(options.aResultOwed === undefined ? {} : { onDelegationResultOwed: options.aResultOwed }),
   });
   const b = await startHubTestHost({
     name: "Desktop B",
@@ -1815,6 +1817,34 @@ describe("an agent's helper request that names another member", () => {
       framedText: read.framedText,
     });
     expect(parent.ingested).toHaveLength(2);
+  });
+
+  it("tells the parent's delivery a result is owed once the poll records it, and lets only the sending thread collect it", async () => {
+    const owed: string[] = [];
+    const { a, b, child } = await threeHosts({ aResultOwed: (threadId) => owed.push(threadId) });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    await a.delegating.trackOpen();
+    expect(owed).toEqual([]);
+
+    child.finish("The notes list two open questions.");
+    await a.delegating.trackOpen();
+
+    expect(owed).toEqual([PARENT_THREAD]);
+    expect(a.delegating.owedResults(PARENT_THREAD).map((entry) => String(entry.requestId))).toEqual(
+      [started.requestId],
+    );
+    port.collect?.(OTHER_THREAD, started.requestId);
+    expect(a.delegationState.load().sent[0]?.resultDelivery).toBeUndefined();
+    port.collect?.(PARENT_THREAD, started.requestId);
+    expect(a.delegationState.load().sent[0]?.resultDelivery).toBe("collected");
+    expect(a.delegating.owedResults(PARENT_THREAD)).toEqual([]);
+    expect(a.delegationRecords.map((entry) => entry.change)).toEqual([
+      "sent",
+      "result-recorded",
+      "result-collected",
+    ]);
   });
 
   it("hands back no text when the parent cannot be marked", async () => {

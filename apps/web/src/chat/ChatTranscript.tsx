@@ -67,6 +67,7 @@ import { SentMessageText } from "../transcript/SentMessageText";
 import { followSelectionWithin } from "../transcript/selectionOwner";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
+import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   LoadEarlierMessages,
@@ -697,7 +698,9 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                   delivery !== undefined
                     ? turn.delivery?.kind === "side-task-report"
                       ? "Report from side task"
-                      : "Agent results"
+                      : turn.delivery?.kind === "delegation-result"
+                        ? "Results from helpers on other members"
+                        : "Agent results"
                     : sentBy === undefined
                       ? "Your message"
                       : `Message from ${sentBy}`
@@ -707,6 +710,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                 {delivery !== undefined ? (
                   turn.delivery?.kind === "side-task-report" ? (
                     <SideTaskReportCards text={delivery.body} />
+                  ) : turn.delivery?.kind === "delegation-result" ? (
+                    <RemoteHelperResultCards text={delivery.body} />
                   ) : (
                     <ChildResultCards
                       providerGroups={props.providerGroups}

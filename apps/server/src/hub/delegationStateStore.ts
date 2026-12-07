@@ -91,6 +91,13 @@ export const SentDelegation = Schema.Struct({
    * it still hands the parent thread the text; the journal holds only the mark.
    */
   result: Schema.optional(DelegationResult),
+  /**
+   * How a recorded result, or a failed helper's notice, reached the parent:
+   * by a delivery turn, by `wait`, or not at all because the parent could never
+   * take the turn. Set once. The journaled turn marks decide what was
+   * delivered; this is what a restart reads first.
+   */
+  resultDelivery: Schema.optional(Schema.Literals(["delivered", "collected", "failed"])),
   sentAt: UtcTimestamp,
 });
 export type SentDelegation = typeof SentDelegation.Type;

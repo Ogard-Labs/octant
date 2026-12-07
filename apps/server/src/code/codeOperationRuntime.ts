@@ -131,6 +131,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
+import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
@@ -672,6 +673,8 @@ export interface CodeOperationRuntimeOptions {
    * a `start-provider-turn` claims. Absent means report claims are refused.
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
+  /** Checks a turn that claims to carry the results of helpers on other members. */
+  readonly delegationResults?: DelegationResultAdmission;
   readonly probeProvider?: (
     instanceId: CodeThread["providerInstanceId"],
   ) => Promise<Pick<ProviderProbeResult, "readiness" | "models">>;
@@ -1869,6 +1872,9 @@ export function createCodeOperationRuntime(
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
+    ...(options.delegationResults === undefined
+      ? {}
+      : { delegationResults: options.delegationResults }),
     ...(options.onSideTaskReportAdmitted === undefined
       ? {}
       : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),

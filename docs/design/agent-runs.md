@@ -349,6 +349,25 @@ fixed words. A result larger than one tool answer is kept for its delivery
 turn. Another thread's request id answers `run-not-found` before anything is
 sent ([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 
+Its result also reaches the parent unasked, as a local helper's does. Once the
+host records a remote result, or hears the helper failed, it starts one
+delivery turn in the thread that sent it, as the host, at the parent's own
+level, with up to 16 results in one turn inside the same 32,768-character
+bound; each result is cut inside its frame. A failed helper delivers a fixed
+notice with none of the member's words; a cancelled one delivers nothing. The
+turn carries a `delegation-result` mark naming its requests, which only the
+host may claim, and only for requests that thread sent whose result is still
+owed; the refusal protects the hard line that authority is checked on the host
+before any side effect. Admission marks the parent and settles each result
+just before the turn is journaled, so a result `wait` handed back first is
+never delivered again, and one result never starts two turns. A parent
+mid-turn, compacting, marked Done, or in a mode turned off waits, retried on
+its next commit or after 30 seconds; nothing is steered. A parent that no
+longer exists, or an admission that refuses the mark outright, settles the
+result as failed and is not retried. The marks journaled on the parent's turns
+decide what was delivered, so a restart that lost the sender's note starts no
+second turn.
+
 A completed managed child accepts an explicit follow-up through either
 delegation tool or the Agents views. The caller supplies its current version
 and a bounded message; native resume support, saved identity, current authority,

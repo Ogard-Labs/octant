@@ -1851,7 +1851,11 @@ state as read through B, and cancelling the parent asks B to interrupt the
 child. A's agent reads the child through `octant_agents`: `status` lists the
 helpers its own thread sent, and `wait` on a request id reads B and returns the
 framed result once A marked the thread; another thread's request id answers as
-not found, and nothing is sent to B for it. B answers for the turn the request started: a follow-up a person runs on
+not found, and nothing is sent to B for it. A result A records, or a fixed
+notice that the child failed, also starts one delivery turn in the thread that
+sent it, as for a local helper
+([Agent runs](agent-runs.md#delegation-and-managed-child-runs)); one `wait`
+already handed back starts none. B answers for the turn the request started: a follow-up a person runs on
 that thread is neither the result A receives nor something A can interrupt. A
 guest never receives delegated work.
 
@@ -4224,8 +4228,9 @@ maintainer's hardware, or names the maintainer gate.
      repeated to the model. Capabilities report `remoteDelegation` honestly. The
      agent receives the request id, which `octant_agents` `status` lists for the
      sending thread alone and `wait` reads (at most every 5 seconds), the host polls
-     open delegations for results, and a stopped parent turn cancels its open
-     remote children; a driver whose tool
+     open delegations for results and delivers each recorded result, or a failed
+     child's fixed notice, as one host turn in the parent, and a stopped parent turn
+     cancels its open remote children; a driver whose tool
      surface is not one of these two has no way to name a member.
 
 7. **Failover.** Standby order, roster and wake-time copies, stand-in and
