@@ -98,18 +98,22 @@ journaled with later, so a default the person cancels stays cancelled, and
 only a stop that names a reset still ahead on a turn a person sent: the Chat,
 Work and Code routes record a turn when its sender is the person at a window
 or a device they paired (never an outside agent's grant or a device only the
-hub introduced). Three more turns count as the person's (maintainer decisions,
-2026-12-07): a turn admitted from a message the person queued, which the queue's
-route marks for the person's own `enqueue` under the same rule; and the one
-continuation the host starts for a turn of theirs that a restart cut off, which
-copies the cut-off turn's mark. The marks and the armed stops live in a
+hub introduced). Two more kinds of turn count as the person's (maintainer
+decisions, 2026-12-07): a turn admitted from a message the person queued, which
+the queue's route marks for the person's own `enqueue` under the same rule, and
+which loses the mark when anyone but the person's own route changes its text
+(an agent's queue tool edits under the calling turn's window, so only the route
+can say the edit was the person's); and each continuation the host starts for
+a turn of theirs that a restart cut off, which copies the cut-off turn's mark.
+A restart chain marks each of its continuations (at most two in a row), and
+only the link that reaches a stop can arm, so the chain arms at most once. The marks and the armed stops live in a
 host-local table (`usage_limit_default_store`: ids only, the newest 2,048 of
 each kind, not journaled, excluded from an import, removed with a purged
 thread), so a turn sent before a restart and stopped after it is covered, and a
 default the person cancelled stays cancelled across one. A lost row only means
 no default arms. A turn a routine, wake-up, agent or delivery started, a
 message an outside agent's grant, a device only the hub introduced or the host
-queued, a steered message, a runtime-started turn, and the resume the
+queued or that anyone but the person changed, a steered message, a runtime-started turn, and the resume the
 scheduler itself starts are never covered; old stops are not rescanned at
 start-up. With the resume default on, each newly covered stop may start one
 billed host turn at its reset, under the same bounds as before: once per

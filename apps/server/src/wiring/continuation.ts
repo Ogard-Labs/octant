@@ -1004,8 +1004,10 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
       if (thread?.bindingRevisionId === undefined)
         return { kind: "refused", detail: "The thread has no bound project revision." };
       const continuedTurnId = decodeWorkTurnId(restartContinuationId(`turn:${continuation}`));
-      // The continuation of the person's cut-off turn is theirs, once: the
-      // resume a default then arms is the host's and is never marked.
+      // Each continuation of the person's cut-off turn is theirs (a restart
+      // chain marks each link, at most two in a row), and only the link that
+      // reaches a stop can arm, so the chain arms at most once. The resume a
+      // default then starts is the host's and is never marked.
       const cut = byRequest.get(turn.turnId);
       if (
         cut !== undefined &&
@@ -1195,8 +1197,10 @@ export function continueCodeTurns(
           thread.id,
           prompt,
         );
-        // The continuation of the person's cut-off turn is theirs, once: the
-        // resume a default then arms is the host's and is never marked.
+        // Each continuation of the person's cut-off turn is theirs (a restart
+        // chain marks each link, at most two in a row), and only the link that
+        // reaches a stop can arm, so the chain arms at most once. The resume a
+        // default then starts is the host's and is never marked.
         if (deps.personSentTurns.sent("code", cutOffOperationId))
           deps.personSentTurns.note("code", String(continuation), String(thread.id));
         const result = await routeCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {

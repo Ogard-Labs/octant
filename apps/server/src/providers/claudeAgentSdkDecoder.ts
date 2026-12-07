@@ -1303,8 +1303,9 @@ function decodeRecognizedMessage(
     return decodeSessionState(message);
   }
   // The runtime says it is retrying a model request before it waits (SDK
-  // 0.3.211 `api_retry`). Only the counters and the wait are read, never the
-  // error text; `error_status` may be null when no response arrived.
+  // 0.3.211 `api_retry`). The three counters, the HTTP status and the closed
+  // error code are read, and no message text; `error_status` may be null when
+  // no response arrived.
   if (message.type === "system" && message.subtype === "api_retry") {
     const retryNumber = positiveInteger(message.attempt);
     const maxRetries = positiveInteger(message.max_retries);
