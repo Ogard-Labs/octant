@@ -19,11 +19,14 @@ import {
   type NativeHarnessRouteDecision,
   type OctantMode,
   type Project,
+  type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderModel,
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
+  narrowAgentRunGrant,
+  type AgentRunHelperLevel,
   clampAgentRunAuthority,
   effectiveAgentRunExecutionTarget,
   allowedAgentRunRolesForMode,
@@ -114,6 +117,8 @@ export interface AgentRunDelegationInput {
   readonly targetMemberId?: string;
   /** The member's own id for the Project to run in; required with a target member. */
   readonly targetProjectId?: string;
+  /** The guardrail level this helper runs at, up to the parent's own; absent is the parent's. */
+  readonly level?: AgentRunHelperLevel;
   /**
    * Invoked once the run is accepted with its assigned `runId`, before
    * `orchestration.start` builds child tools and launches the session.
@@ -237,7 +242,13 @@ export interface AgentRunDelegationOptions {
   readonly parentThreadId: string;
   readonly windowId: string;
   readonly uuid: () => string;
-  readonly listTargets: () => ReadonlyArray<AgentsToolTarget>;
+  /**
+   * The targets a helper may run on, judged at `executionPolicy` when given
+   * (never above the parent's own level), else at the parent's level.
+   */
+  readonly listTargets: (
+    executionPolicy?: ProviderExecutionPolicy,
+  ) => ReadonlyArray<AgentsToolTarget>;
   /** Enabled providers this parent may not target, with why; absent lists none. */
   readonly listUnavailableTargets?: () => ReadonlyArray<AgentsToolUnavailableTarget>;
   readonly routing?: AgentRunDelegationRouting;
@@ -420,13 +431,14 @@ export async function startAgentRunDelegation(
       input.compareGroup !== undefined ||
       input.includeParentContext === true ||
       input.contextInputPolicy !== undefined ||
+      input.level !== undefined ||
       input.beforeStart !== undefined
     )
       return {
         status: "refused",
         reason: "remote-delegation-options-unsupported",
         message:
-          "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
+          "A helper on another member takes only a task: it cannot name a model or a level, wait on siblings, request structured output, or receive this thread's conversation.",
       };
     if (options.remote === undefined)
       return {
@@ -477,9 +489,13 @@ export async function startAgentRunDelegation(
   )
     return { status: "refused", reason: "invalid-delegation" };
   const explicit = input.providerInstanceId !== undefined || input.modelId !== undefined;
+  // A helper at a chosen level is offered only the targets that carry
+  // Octant's tools at that level.
+  const helperPolicy: ProviderExecutionPolicy | undefined =
+    input.level === undefined ? undefined : input.level === "auto" ? "approval-gated" : input.level;
   const eligible = (providerId: string, modelId: string, reasoning?: string): boolean =>
     options
-      .listTargets()
+      .listTargets(helperPolicy)
       .some(
         (target) =>
           target.providerInstanceId === providerId &&
@@ -527,6 +543,25 @@ export async function startAgentRunDelegation(
           refusal = "helper-runs-refused";
           refusalMessage = parent.helperRunRefusal;
           return undefined;
+        }
+        // Authority is checked on the host before any side effect: a level
+        // above the parent's is refused here, before a worktree is made.
+        let liveAuthority = parent.liveAuthority;
+        if (input.level !== undefined) {
+          const narrowed = narrowAgentRunGrant({
+            grant: parent.liveAuthority,
+            level: input.level,
+            parentReviewed: parent.parentReviewed === true,
+          });
+          if (narrowed.status === "refused") {
+            refusal = narrowed.reason;
+            refusalMessage =
+              narrowed.reason === "level-above-parent"
+                ? "A helper cannot run at a level above this thread's own."
+                : "A helper cannot run at this level under this thread's level yet.";
+            return undefined;
+          }
+          liveAuthority = narrowed.authority;
         }
         if (!allowedAgentRunRolesForMode(parent.parentMode).includes(controlRequest.role)) {
           refusal = "unsupported";
@@ -598,6 +633,7 @@ export async function startAgentRunDelegation(
         }
         return {
           ...parent,
+          liveAuthority,
           parentRoute: {
             providerInstanceId: selected.providerInstanceId,
             modelId: selected.modelId,

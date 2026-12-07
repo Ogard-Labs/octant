@@ -472,6 +472,26 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
 
 ## Child run authority
 
+- **A level for one helper.** `octant_agents` `delegate` takes `level`:
+  `plan` (Plan), `approval-gated` (Ask first), `auto-accept-edits` (Accept
+  edits), `auto` (Auto) or `full-access` (Full access), ranked in that order.
+  The helper runs at `level` when it is at or below the parent's live level,
+  where a parent at Auto (Ask first with its reviewer answering) ranks at
+  Auto. A higher level is refused with `level-above-parent` before a worktree
+  is made, never run as something smaller; the refusal protects the hard line
+  that authority is checked on the host before any side effect. `plan` gives
+  the helper the read-only grant a Plan parent's helper gets: no shell, Git or
+  network. Otherwise only the execution policy narrows, so under an Auto
+  parent the helper keeps the parent's reviewer, which it reads from its
+  parent when it asks. The run records the narrower authority in its existing
+  fields, and resume, retry and follow-up run at it. Targets are judged at the
+  helper's level, so a runtime that carries Octant's tools only at Full access
+  is not offered below it. Two levels within the parent's are refused with
+  `level-unavailable` until a run can record them: Accept edits under an Auto
+  parent, and Auto under a Full access parent. `level` on a helper on another
+  member is refused with `remote-delegation-options-unsupported`; a remote
+  helper is approval-gated at most. Absent, the helper runs at the parent's
+  level, as before. No level adds an ask.
 - **Subagents.** Child runs receive equal-or-narrower authority, clamped
   server-side; Code children require a verified isolated worktree receipt.
   A managed child, whether driven by Octant's harness or a provider harness,

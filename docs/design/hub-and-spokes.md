@@ -4227,8 +4227,8 @@ maintainer's hardware, or names the maintainer gate.
      Both tools reach the host's delegating service directly, so the parent
      check, the peer-grant clamp, `peer:A` on B, approvals on B, the framed and
      tainting result, and the cancel on a stopped turn are one set of rules. The
-     request takes a task only: a model, `after`, or the parent's conversation is
-     refused. The posture is always approval-gated, clamped by the parent
+     request takes a task only: a model, a `level`, `after`, or the parent's
+     conversation is refused. The posture is always approval-gated, clamped by the parent
      and the grant, never chosen by the agent. Only a Work thread in a Work Project,
      or (since Code delegation) a Code thread in a Code Project, may name a member;
      a Chat parent, a Project whose type differs from the parent's mode,

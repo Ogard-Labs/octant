@@ -1012,3 +1012,68 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
     }
   });
 });
+
+describe("a parent at Auto", () => {
+  it("ranks a Work or Code parent at Auto as reviewed, and one whose turn holds Ask first as not", () => {
+    const work = { ...workThread(), access: "auto" as const };
+    const workWorkspace = withSurface(
+      {
+        ...defaultWindowWorkspace(ids.window),
+        contextByMode: {
+          ...defaultWindowWorkspace(ids.window).contextByMode,
+          work: contextKeyForProject("work", LOCAL_HOST_ID, ids.project, "/home/folder"),
+        },
+      },
+      "work",
+      decodeWorkspaceTab({
+        kind: "work-thread",
+        id: ids.tab,
+        threadId: work.id,
+        mode: "work",
+        title: work.title,
+      }),
+    );
+    const readWork = (runningWorkTurnAccess?: WorkAccess) =>
+      authorize({
+        workspace: workWorkspace,
+        work,
+        project: workProject(),
+        parentThreadId: String(work.id),
+        strict: false,
+        ...(runningWorkTurnAccess === undefined ? {} : { runningWorkTurnAccess }),
+      });
+    expect(readWork()?.parentReviewed).toBe(true);
+    expect(readWork()?.liveAuthority.executionPolicy).toBe("approval-gated");
+    expect(readWork("ask-first")?.parentReviewed).toBeUndefined();
+
+    const code = decodeCodeThread({ ...codeThread(), autoApprove: true });
+    const codeWorkspace = withSurface(
+      {
+        ...defaultWindowWorkspace(ids.window),
+        contextByMode: {
+          ...defaultWindowWorkspace(ids.window).contextByMode,
+          code: contextKeyForProject("code", LOCAL_HOST_ID, ids.project, "/repo"),
+        },
+      },
+      "code",
+      decodeWorkspaceTab({
+        kind: "code-overview",
+        id: ids.tab,
+        threadId: code.id,
+        mode: "code",
+        title: code.title,
+      }),
+    );
+    expect(
+      authorize({ workspace: codeWorkspace, code, parentThreadId: String(code.id) })
+        ?.parentReviewed,
+    ).toBe(true);
+    expect(
+      authorize({
+        workspace: codeWorkspace,
+        code: codeThread(),
+        parentThreadId: String(code.id),
+      })?.parentReviewed,
+    ).toBeUndefined();
+  });
+});
