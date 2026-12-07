@@ -2009,6 +2009,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           agentsManagedToolsFor({
             windowId: String(input.windowId),
             parentThreadId: String(input.thread.id),
+            parentTurnId: input.operationId,
             mode: "code",
             projectId: input.thread.projectId,
             ...(input.ask === undefined ? {} : { ask: input.ask }),

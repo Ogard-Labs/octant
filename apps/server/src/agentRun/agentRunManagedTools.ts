@@ -29,6 +29,8 @@ import {
   withRemoteHelpers,
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
+import type { ChildWaitOnPerson } from "./childPendingRequests";
+import type { ChildQuestionReports } from "./childQuestionReports";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
 import type {
   StoredStructuredOutput,
@@ -88,6 +90,12 @@ export interface AgentsManagedToolsOptions {
   readonly waitLimitMs?: () => number;
   /** Optional structured JSON output store for `outputSchema` / `untilOutput`. */
   readonly structuredOutputs?: StructuredOutputStore;
+  /** The approval or question a child waits on its person for now; absent reads as none. */
+  readonly childWaitsOnPerson?: (run: AgentRun) => ChildWaitOnPerson | undefined;
+  /** The calling turn, which a `wait` that reports a child's question is recorded against. */
+  readonly parentTurnId?: string;
+  /** The host-wide record of which turn `wait` told about which child's question. */
+  readonly childQuestionReports?: Pick<ChildQuestionReports, "record">;
 }
 
 const AGENTS_TOOL_NAME = "octant_agents";
@@ -107,6 +115,10 @@ const REMOTE_RESULT_CONTINUES_MESSAGE =
   "This is part of the helper's result. Wait on it again with offset set to nextOffset to read the rest.";
 /** Room a piece of a remote result may take, leaving the answer's other fields their own. */
 const REMOTE_RESULT_PIECE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 2 * WAIT_ENTRY_OVERHEAD_BYTES;
+const WAITING_ON_PERSON_MESSAGE =
+  "This helper waits on its person, who answers on the card in this thread. Do not wait for it inside this turn: finish your turn or continue other work; the helper goes on once it is answered.";
+const REMOTE_WAITING_ON_PERSON_MESSAGE =
+  "This helper waits on a person at the member running it. Do not wait for it inside this turn: finish your turn or continue other work; its result is delivered to this thread when the member reports it.";
 
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
@@ -494,6 +506,22 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     return options.recordResultIngestion(run);
   };
   /**
+   * What a child waits on its person for, as this thread may read it. A
+   * question's words are the helper's, so the thread is marked before they
+   * are handed on, and they stay out when that cannot be recorded; an
+   * approval and a secret question never carry any.
+   */
+  const waitingOn = (
+    run: AgentRun,
+    waiting: ChildWaitOnPerson,
+  ): Readonly<Record<string, unknown>> => {
+    if (waiting.kind === "approval" || "secret" in waiting) return { ...waiting };
+    if (!recordWaitedResultIngestion(run)) {
+      return { kind: "question", requestId: waiting.requestId };
+    }
+    return { ...waiting };
+  };
+  /**
    * Whether `wait` would answer for this child now, without collecting its
    * reply: the same cases `settleWait` answers, read with no side effect.
    */
@@ -503,6 +531,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       run === undefined ||
       isTerminal(run.lifecycleStatus) ||
       (run.lifecycleStatus === "waiting" && run.usageLimit !== undefined) ||
+      options.childWaitsOnPerson?.(run) !== undefined ||
       options.orchestration.waitsForProviderSlot?.(run) === true
     );
   };
@@ -557,6 +586,30 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           ...(run.usageResume === undefined
             ? {}
             : { usageResume: { status: run.usageResume.status } }),
+        },
+      };
+    }
+    // A child waiting on its person makes no progress until the person
+    // answers on the card, so every wait answers at once rather than holding
+    // the parent's turn to its deadline.
+    const waiting = options.childWaitsOnPerson?.(run);
+    if (waiting !== undefined) {
+      if (waiting.kind === "question" && options.parentTurnId !== undefined) {
+        options.childQuestionReports?.record({
+          parentThreadId: options.parentThreadId,
+          parentTurnId: options.parentTurnId,
+          runId: String(run.id),
+          requestId: waiting.requestId,
+        });
+      }
+      return {
+        result: {
+          status: "waiting-on-person",
+          lifecycleStatus: run.lifecycleStatus,
+          runId: String(run.id),
+          version: run.version,
+          waitingOn: waitingOn(run, waiting),
+          message: WAITING_ON_PERSON_MESSAGE,
         },
       };
     }
@@ -649,6 +702,20 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           ...failure("invalid-agents-input", "offset is past the end of this helper's result."),
         };
       case "in-progress":
+        // The member reports its helper waiting on a person there: blocking
+        // would only hold this turn, so the wait answers at once.
+        return read.state === "waiting-for-approval"
+          ? {
+              kind: "settled",
+              result: {
+                status: "waiting-on-person",
+                runId: requestId,
+                memberId: read.memberId,
+                waitingOn: { kind: "person-at-member" },
+                message: REMOTE_WAITING_ON_PERSON_MESSAGE,
+              },
+            }
+          : { kind: "pending" };
       case "unreachable":
       case "refused-by-target":
         return { kind: "pending" };
@@ -739,12 +806,20 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
         // Helpers on other members are listed from this host's own records:
         // ids and states, no text, so listing them reads nothing from outside.
-        const remoteChildren = (options.remote?.list?.(options.parentThreadId) ?? []).filter(
-          (entry) => input.runId === undefined || entry.requestId === input.runId,
-        );
+        const remoteChildren = (options.remote?.list?.(options.parentThreadId) ?? [])
+          .filter((entry) => input.runId === undefined || entry.requestId === input.runId)
+          .map((entry) =>
+            entry.state === "waiting-for-approval"
+              ? { ...entry, waitingOn: { kind: "person-at-member" as const } }
+              : entry,
+          );
         const local = boundedAgentRunChildren(
           children.map((entry) => {
             const run = options.persistence.getById(entry.runId);
+            const waiting =
+              run === undefined || isTerminal(run.lifecycleStatus)
+                ? undefined
+                : options.childWaitsOnPerson?.(run);
             const reason =
               run === undefined
                 ? undefined
@@ -772,6 +847,9 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               ...(entry.usageResume === undefined
                 ? {}
                 : { usageResume: { status: entry.usageResume.status } }),
+              ...(waiting === undefined || run === undefined
+                ? {}
+                : { waitingOn: waitingOn(run, waiting) }),
             };
           }),
           { status: "ok" },
@@ -990,8 +1068,13 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         // Checked without collecting: a result counts as handed back only in
         // the answer this call returns.
         const remoteSettles = (runId: string): boolean => {
-          const status = remoteReads.get(runId)?.read.status;
-          return status === "not-found" || status === "ended" || status === "completed";
+          const read = remoteReads.get(runId)?.read;
+          return (
+            read?.status === "not-found" ||
+            read?.status === "ended" ||
+            read?.status === "completed" ||
+            (read?.status === "in-progress" && read.state === "waiting-for-approval")
+          );
         };
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");

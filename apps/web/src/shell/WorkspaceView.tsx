@@ -4474,6 +4474,7 @@ function SubagentTab(props: {
         {...(tab.mode !== "code" || view.onReviewSubagentChanges === undefined
           ? {}
           : { onReviewChanges: view.onReviewSubagentChanges })}
+        {...(view.nativeHarnessClient === undefined ? {} : { requests: view.nativeHarnessClient })}
       />
     </Suspense>
   );

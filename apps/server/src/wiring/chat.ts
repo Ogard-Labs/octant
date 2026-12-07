@@ -879,6 +879,7 @@ export function wireChat(deps: ChatDependencies) {
                 agentsManagedToolsFor({
                   windowId,
                   parentThreadId: String(thread.id),
+                  ...(turnId === undefined ? {} : { parentTurnId: String(turnId) }),
                   mode: "chat",
                   ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
                   // A Side Chat is offered no helpers at all (withheld above).

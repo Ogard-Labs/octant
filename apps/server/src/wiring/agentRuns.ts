@@ -85,6 +85,8 @@ import {
   admittedChatConversationContext,
 } from "../agentRun/agentRunParentContext";
 import { createAgentsManagedTools } from "../agentRun/agentRunManagedTools";
+import { childWaitsOnPerson } from "../agentRun/childPendingRequests";
+import { ChildQuestionReports } from "../agentRun/childQuestionReports";
 import {
   agentRunTargetAvailability,
   helperRunRefusalOf,
@@ -803,7 +805,11 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     HarnessStateWiring,
-    "agentRunInteractions" | "nativeHarnessApprovals" | "nativeHarnessSessions"
+    | "agentRunInteractions"
+    | "nativeHarnessApprovals"
+    | "nativeHarnessQuestions"
+    | "nativeHarnessSessions"
+    | "onHarnessQuestionSettled"
   > &
   Pick<
     FoundationsWiring,
@@ -876,8 +882,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     isRestrictedDeviceScope,
     liveTurns,
     nativeHarnessApprovals,
+    nativeHarnessQuestions,
     nativeHarnessSessions,
     onAgentRunExecutionAccepted,
+    onHarnessQuestionSettled,
     options,
     persistence,
     personMemoryAccess,
@@ -1783,12 +1791,23 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   };
   const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
+  // Which parent turn `wait` told about which helper's pending question; a
+  // report ends when its question settles, however it settled.
+  const childQuestionReports = new ChildQuestionReports();
+  onHarnessQuestionSettled((input) => childQuestionReports.settle(input));
+  const childWaitReads = {
+    approvals: nativeHarnessApprovals,
+    questions: nativeHarnessQuestions,
+    readSession: (threadId: string) => nativeHarnessSessions.read(threadId),
+  };
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
   // the Agents dock uses, so a tool call and a click are the same request.
   const agentsManagedToolsFor = (input: {
     readonly windowId: string;
     readonly parentThreadId: string;
+    /** The calling turn, which a `wait` that reports a helper's question is recorded against. */
+    readonly parentTurnId?: string;
     readonly mode: OctantMode;
     readonly projectId?: ProjectId;
     /**
@@ -1950,6 +1969,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         }
       },
       structuredOutputs,
+      childWaitsOnPerson: (run) => childWaitsOnPerson(childWaitReads, run),
+      ...(input.parentTurnId === undefined ? {} : { parentTurnId: input.parentTurnId }),
+      childQuestionReports,
       uuid: randomUUID,
     });
   };
