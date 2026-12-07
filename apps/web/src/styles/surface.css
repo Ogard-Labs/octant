@@ -1869,6 +1869,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
   grid-template-rows: 40px minmax(0, 1fr);
   border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--octant-text-strong) 2%, transparent);
   contain: layout paint;
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;

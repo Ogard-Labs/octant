@@ -36,6 +36,7 @@ export function usePlanWindowsReading(): HomeWidgetReading {
             left: window.percent / 100,
             standing: window.standing,
             level: window.level,
+            ...(window.paceRemaining === undefined ? {} : { pace: window.paceRemaining }),
             ...(window.reset === undefined ? {} : { note: window.reset }),
           }),
         ),

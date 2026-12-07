@@ -68,7 +68,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding: 0 var(--oct-space-4);
+  padding: 0 var(--oct-space-4) var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .inbox-card__body {
@@ -135,7 +136,7 @@
 
 .inbox-card .inbox-row:hover,
 .inbox-card .inbox-row:has(.inbox-view__row:focus-visible) {
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-hover);
 }
 .inbox-card .inbox-row:active:not(:has(:is(button, a, [role="button"]):active)) {
   background: var(--oct-wash-pressed);

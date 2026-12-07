@@ -570,7 +570,7 @@ function InboxCard(props: {
 }) {
   const headingId = useId();
   return (
-    <OctantCard aria-labelledby={headingId} className="inbox-card outline-0">
+    <OctantCard aria-labelledby={headingId} className="inbox-card">
       <div className="inbox-card__head">
         <h2 className="oct-section-label" id={headingId}>
           {props.label}

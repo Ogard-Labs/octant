@@ -26,13 +26,15 @@ function bandButton(name: string): HTMLElement {
 }
 
 describe("ShellSidebar", () => {
-  it("names the app at the foot of the list", () => {
+  it("names the app at the foot of the list", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
     const sidebar = (railBeside: boolean) => (
       <ShellSidebar
         applicationIdentity={{ flavor: "nightly", productName: "Octant Nightly" }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
+        onOpenSettings={onOpenSettings}
         onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Project threads">Project threads</nav>}
         railBeside={railBeside}
@@ -53,6 +55,12 @@ describe("ShellSidebar", () => {
     // Outside the part that scrolls, so a long list never pushes it away.
     expect(isLast(identity)).toBe(true);
     expect(list.querySelector(".sidebar__content")).not.toContainElement(identity);
+
+    const footer = identity.closest(".sidebar__application-identity") as HTMLElement;
+    await user.click(within(footer).getByRole("button", { name: "Keyboard shortcuts" }));
+    expect(onOpenSettings).toHaveBeenCalledWith({ section: "keybindings" });
+    await user.click(within(footer).getByRole("button", { name: "Open settings" }));
+    expect(onOpenSettings).toHaveBeenLastCalledWith();
 
     // With no rail beside it the list ends with the person's own row, and the name still follows.
     rerender(sidebar(false));

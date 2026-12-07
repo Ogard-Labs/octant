@@ -439,10 +439,10 @@ describe("the shell's edges and gaps", () => {
 
   it("ends the list with the app's name, on its rows' text line and level with the rail's account face", () => {
     const foot = rule(shell, ".sidebar__primary > .sidebar__application-identity");
-    expect(foot).toContain("padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));");
-    // 28px, 8px off the window's bottom edge: the account face's own box.
-    expect(foot).toContain("flex-basis: var(--oct-rail-button-h);");
-    expect(foot).toContain("margin-bottom: var(--oct-space-2);");
+    expect(foot).toContain("padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset))");
+    // 36px rail face + 8px bottom inset: matches the account face's own footer zone.
+    expect(foot).toContain("flex-basis: calc(var(--oct-rail-face-h) + var(--oct-space-2));");
+    expect(foot).toContain("border-top: 1px solid var(--oct-border-faint);");
     expect(rule(shell, ".sidebar-rail__column")).toContain("padding: 0 0 var(--oct-space-2);");
   });
 

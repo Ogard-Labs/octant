@@ -95,7 +95,7 @@
    ran and on what), its status, when it started, how long it ran, and what
    it used. This sheet names the columns and draws the cells. */
 .agents-table {
-  --surface-table-columns: minmax(0, 1fr) 7rem 5.5rem 5rem 6rem 12rem;
+  --surface-table-columns: minmax(0, 1fr) 7.5rem 5.5rem 5rem 6rem 12rem;
 }
 
 /* The open button spans every column but the actions, so a click anywhere on
@@ -121,11 +121,37 @@
 
 .agents-center-row__state {
   display: inline-flex;
+  width: fit-content;
   align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  gap: var(--oct-space-1);
+  padding: 2px var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-3);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-chrome-sm);
   white-space: nowrap;
+}
+
+.agents-center-row__state[data-lifecycle="running"] {
+  background: var(--oct-accent-soft);
+  color: var(--oct-accent-fg);
+}
+
+.agents-center-row__state[data-lifecycle="completed"] {
+  background: var(--oct-success-soft);
+  color: var(--oct-success-fg);
+}
+
+.agents-center-row__state[data-lifecycle="failed"] {
+  background: var(--oct-danger-soft);
+  color: var(--oct-danger-fg);
+}
+
+:root[data-octant-style="mono"] .agents-center-row__state {
+  background: var(--oct-fill-3);
+  color: var(--oct-fg-strong);
 }
 
 .agents-center-row__figure {
@@ -179,7 +205,7 @@
    (seen 2026-11-25). */
 @container (max-width: 840px) {
   .agents-table {
-    --surface-table-columns: minmax(0, 1fr) 6.5rem 5rem 11rem;
+    --surface-table-columns: minmax(0, 1fr) 7.25rem 5rem 11rem;
   }
 
   .agents-table__head > :nth-child(4),
@@ -196,7 +222,7 @@
 
 @container (max-width: 560px) {
   .agents-table {
-    --surface-table-columns: minmax(0, 1fr) 6rem auto;
+    --surface-table-columns: minmax(0, 1fr) 6.75rem auto;
   }
 
   .agents-table__head > :nth-child(3),

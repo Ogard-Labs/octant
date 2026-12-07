@@ -7,7 +7,7 @@ import type { SettingsDeepLink } from "@octant/contracts";
 import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
-import { House, Search, SquarePen } from "../ui/icons";
+import { CircleHelp, House, Search, Settings, SquarePen } from "../ui/icons";
 import { lazy, Suspense, useLayoutEffect, useRef, type ReactNode } from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
@@ -609,10 +609,36 @@ export function ShellSidebar(props: ShellSidebarProps) {
             {besideRail === null ? <SidebarProfile {...accountProps} /> : null}
           </div>
           {/* The list's last row, and outside the part that scrolls: which app
-              this is never moves, and heads nothing. */}
+              this is never moves, and heads nothing. Quiet utility actions sit
+              at the trailing edge so the footer aligns with the rail's bottom row. */}
           {props.applicationIdentity === undefined ? null : (
             <div className="sidebar__application-identity">
               <ApplicationIdentity productName={props.applicationIdentity.productName} />
+              <div className="sidebar__footer-actions">
+                <OctantTooltip label="Keyboard shortcuts">
+                  <IconButton
+                    className="sidebar__footer-button"
+                    icon={CircleHelp}
+                    label="Keyboard shortcuts"
+                    onClick={() => props.onOpenSettings({ section: "keybindings" })}
+                    title=""
+                  />
+                </OctantTooltip>
+                <OctantTooltip
+                  label="Open settings"
+                  {...(props.settingsShortcut === undefined
+                    ? {}
+                    : { shortcut: props.settingsShortcut })}
+                >
+                  <IconButton
+                    className="sidebar__footer-button"
+                    icon={Settings}
+                    label="Open settings"
+                    onClick={() => props.onOpenSettings()}
+                    title=""
+                  />
+                </OctantTooltip>
+              </div>
             </div>
           )}
         </div>

@@ -37,8 +37,12 @@
   font-weight: var(--oct-weight-regular);
 }
 
+.home-tile > .home-tile__head {
+  border-bottom: 1px solid var(--oct-border-faint);
+}
+
 /* Three digits wide whatever it says, blank while loading, so See all after
-   it never moves. */
+   it never moves. Once ready with items, reads as a quiet pill. */
 .home-tile__count {
   min-width: 3ch;
   flex: 0 0 auto;
@@ -46,6 +50,39 @@
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+.home-tile__count[data-has-count="true"] {
+  display: inline-flex;
+  min-width: 22px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-3);
+  color: var(--oct-fg-2);
+  font-weight: var(--oct-weight-medium);
+  text-align: center;
+}
+
+.home-tile__count[data-has-count="true"][data-tone="warning"] {
+  background: var(--oct-warn-soft);
+  color: var(--oct-warn-fg);
+}
+
+.home-tile__count[data-has-count="true"][data-tone="running"] {
+  background: var(--oct-accent-soft);
+  color: var(--oct-accent-fg);
+}
+
+:root[data-octant-style="mono"] .home-tile__count[data-has-count="true"] {
+  background: var(--oct-fill-3);
+  color: var(--oct-fg-2);
+}
+
+.home-tile__slot:not(.home-tile__sentence):has(> .home-tile__face, > .home-tile__custom):hover {
+  background: var(--oct-wash-hover);
 }
 
 .home-tile__see-all {
@@ -245,12 +282,29 @@
    row with one answer lines up with a row with two. An answer is a full
    28px button at least 72px wide, so it reads as a button and not a tag. */
 .home-tile__custom > .pending-request[data-presentation="slot"] {
+  position: relative;
   display: grid;
   height: 48px;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0;
+  padding: 0 0 0 var(--oct-space-2);
+}
+
+.home-tile__custom > .pending-request[data-presentation="slot"]::before {
+  position: absolute;
+  inset-block: var(--oct-space-2);
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--oct-warn-fg);
+  content: "";
+}
+
+:root[data-octant-style="mono"]
+  .home-tile__custom
+  > .pending-request[data-presentation="slot"]::before {
+  background: var(--oct-fg-2);
 }
 
 .pending-request__slot-text {
@@ -301,6 +355,10 @@
 /* One or two meters stack, so a window's name and what is left of it share
    the tile's whole width; side by side in a Small tile both names were cut
    to "Clau…". Three or four take two columns, which is what fits the body. */
+.home-figures[data-piece="meters"] {
+  gap: var(--oct-space-3) var(--oct-space-4);
+}
+
 .home-figures[data-piece="meters"]:is([data-count="1"], [data-count="2"]) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -355,9 +413,11 @@
   margin-block: 4px;
 }
 
-/* A meter: the window and what is left of it, one track, and its reset. */
+/* A meter: the window and what is left of it, one 6px track with an optional
+   even-pace marker, and its reset. */
 .home-meter {
-  --home-meter-level: color-mix(in oklab, var(--oct-fg) 50%, transparent);
+  --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
+  --home-meter-tint: var(--oct-fill-3);
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
@@ -365,16 +425,23 @@
 
 .home-meter[data-level="near"] {
   --home-meter-level: var(--oct-warn-fg);
+  --home-meter-tint: var(--oct-warn-soft);
 }
 
 .home-meter[data-level="spent"] {
   --home-meter-level: var(--oct-danger-fg);
+  --home-meter-tint: var(--oct-danger-soft);
+}
+
+:root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
+  --home-meter-level: var(--oct-fg-strong);
+  --home-meter-tint: var(--oct-fill-3);
 }
 
 .home-meter__head {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
 }
@@ -384,6 +451,7 @@
   min-width: 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -396,22 +464,37 @@
 }
 
 .home-meter:not([data-level="ok"]) .home-meter__standing {
+  padding: 2px var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--home-meter-tint);
   color: var(--home-meter-level);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-chrome-sm);
 }
 
 .home-meter__track {
+  position: relative;
   display: block;
-  height: 4px;
-  overflow: hidden;
+  height: 6px;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 12%, transparent);
+  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
 }
 
-.home-meter__track > span {
+.home-meter__fill {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--home-meter-level);
+}
+
+.home-meter__pace {
+  position: absolute;
+  inset-block: -2px;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--oct-fg-strong) 65%, transparent);
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
 .home-meter__note {

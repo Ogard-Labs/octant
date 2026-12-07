@@ -1307,6 +1307,8 @@ describe("SettingsView", () => {
       themeController: { draft: { ...DEFAULT_THEME_SETTINGS, mode: "dark" }, applyPatch } as never,
     });
     navigateTo("Appearance");
+    const transparency = screen.getByRole("group", { name: "Transparency" });
+    expect(transparency.style.getPropertyValue("--settings-transparency-opacity")).toBe("74%");
     const opacity = screen.getByRole("slider", { name: "Opacity" });
     expect(opacity).toHaveValue("74");
     fireEvent.change(opacity, { target: { value: "60" } });

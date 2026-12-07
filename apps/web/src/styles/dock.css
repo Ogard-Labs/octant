@@ -112,6 +112,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
+  background: color-mix(in oklab, var(--octant-text-strong) 2.5%, transparent);
+  box-shadow: inset 0 -1px 0 var(--oct-border-faint);
 }
 
 .floating-environment__actions {
@@ -123,9 +125,9 @@
 
 .floating-environment__title {
   margin: 0;
-  color: var(--oct-meta);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
 }
 
 .floating-environment__body {

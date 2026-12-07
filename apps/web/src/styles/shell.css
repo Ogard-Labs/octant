@@ -874,10 +874,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .open-in-menu__trigger:focus-visible,
 .open-in-menu__trigger[data-popup-open] {
   color: var(--oct-fg);
-  background: var(--oct-fill-4);
+  background: var(--oct-wash-hover);
 }
 .open-in-menu__trigger:active {
-  background: var(--oct-fill-2);
+  background: var(--oct-wash-pressed);
 }
 
 /* The 28px rail control, centred on the sheet's headers' line.
@@ -960,19 +960,38 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding: 0 var(--oct-space-3);
 }
 
-/* Which app this is stands at the list's foot: the last row, level with the
-   rail's account face (28px, 8px over the window's edge), and on the rows' own
-   text line (the content column's 8px and a row's 12px). It sits over a picture
-   behind the list, as the rows do. The chip's fill is the control's, which in
-   light was mixed for a lighter surface and is all but the ground's own colour
-   here (1.03:1), so on the ground it takes the soft ink. */
+/* Which app this is stands at the list's foot as a hairline utility strip,
+   level with the rail's account face (36px face + 8px bottom inset) and on the
+   rows' own text line (the content column's 8px and a row's 12px). It sits over
+   a picture behind the list, as the rows do. The chip's fill is the control's,
+   which in light was mixed for a lighter surface and is all but the ground's
+   own colour here (1.03:1), so on the ground it takes the soft ink. */
 .sidebar__primary > .sidebar__application-identity {
   --secondary: var(--oct-fg-soft);
   position: relative;
   z-index: 2;
-  flex-basis: var(--oct-rail-button-h);
-  margin-bottom: var(--oct-space-2);
-  padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));
+  flex-basis: calc(var(--oct-rail-face-h) + var(--oct-space-2));
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  margin-bottom: 0;
+  padding-block: var(--oct-space-1) var(--oct-space-2);
+  padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset)) var(--oct-space-3);
+  border-top: 1px solid var(--oct-border-faint);
+}
+
+.sidebar__footer-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar__footer-button {
+  color: var(--oct-meta);
+}
+
+.sidebar__footer-button:hover {
+  color: var(--oct-fg);
 }
 
 /* The name's own row holds the 8px the list ends with; kept twice, they took a

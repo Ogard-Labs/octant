@@ -865,7 +865,8 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="sandbox-policy-add-folder"],
 .setrow[data-setting-id="sandbox-policy-local-services"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
-.setrow:has(> .setrow-control .settings-accent) {
+.setrow:has(> .setrow-control .settings-accent),
+.setrow:has(> .setrow-control .settings-transparency) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -887,7 +888,8 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
 .setrow[data-setting-id="sandbox-policy-local-services"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
-.setrow:has(> .setrow-control .settings-accent) > .setrow-control {
+.setrow:has(> .setrow-control .settings-accent) > .setrow-control,
+.setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
   grid-column: 1;
   grid-row: auto;
   justify-self: stretch;
@@ -2003,6 +2005,214 @@ textarea.settings-view__text-input {
 
 .settings-scheme__card[aria-checked="true"] .settings-scheme__label {
   color: var(--oct-fg);
+}
+
+/* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
+   previews following the active theme and the Opacity slider below them. */
+.settings-transparency {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--oct-space-3);
+}
+
+.settings-transparency__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  height: auto;
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+  justify-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
+  text-align: start;
+  white-space: normal;
+  cursor: default;
+}
+
+.settings-transparency__card:hover {
+  border-color: var(--octant-border-strong);
+  background: var(--muted);
+}
+
+.settings-transparency__card:active {
+  background: var(--oct-wash-pressed);
+}
+
+.settings-transparency__card[aria-pressed="true"] {
+  border-color: var(--octant-accent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--octant-accent) 28%, transparent);
+}
+
+:root[data-octant-style="mono"] .settings-transparency__card[aria-pressed="true"] {
+  border-color: var(--oct-fg-strong);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--oct-fg-strong) 24%, transparent);
+}
+
+/* Miniature wallpaper behind the preview window is fixed so the translucency
+   difference between Off, Sidebar, and Window is legible in every theme. */
+/* ui-style-exception: fixed-scheme */
+.settings-transparency__desktop {
+  display: block;
+  height: 88px;
+  padding: 8px;
+  background:
+    radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
+    radial-gradient(circle at 74% 30%, #ec4899 0%, transparent 52%),
+    radial-gradient(circle at 84% 80%, #38bdf8 0%, transparent 54%),
+    radial-gradient(circle at 46% 86%, #8b5cf6 0%, transparent 52%),
+    linear-gradient(135deg, #1e1b4b 0%, #3b1d6a 52%, #0c4a6e 100%);
+}
+
+.settings-transparency__window {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: 16px 46px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-sm);
+}
+
+.settings-transparency__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-top: var(--oct-space-2);
+  border-right: 1px solid var(--oct-border-faint);
+  background: var(--octant-sidebar-opaque);
+}
+
+.settings-transparency__rail > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--octant-text-strong) 28%, transparent);
+}
+
+.settings-transparency__sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-1);
+  background: var(--octant-sidebar-opaque);
+}
+
+.settings-transparency__dots {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 2px;
+}
+
+.settings-transparency__dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--octant-text-strong) 34%, transparent);
+}
+
+.settings-transparency__stage {
+  display: flex;
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) 0;
+  background: var(--octant-sidebar-opaque);
+}
+
+.settings-transparency__sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--oct-space-2);
+  border: 1px solid var(--oct-hairline);
+  border-radius: calc(var(--oct-radius-sm) - 2px);
+  background: var(--octant-workspace);
+}
+
+.settings-transparency__prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.settings-transparency__line {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--octant-text-strong) 24%, transparent);
+}
+
+.settings-transparency__line--short {
+  width: 62%;
+}
+
+.settings-transparency__composer {
+  display: block;
+  height: 10px;
+  border: 1px solid var(--oct-hairline);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
+}
+
+.settings-transparency__card:is([data-scope="sidebar"], [data-scope="window"])
+  :is(
+    .settings-transparency__rail,
+    .settings-transparency__sidebar,
+    .settings-transparency__stage
+  ) {
+  background: color-mix(
+    in oklab,
+    var(--octant-sidebar-opaque) var(--settings-transparency-opacity, 72%),
+    transparent
+  );
+}
+
+.settings-transparency__card[data-scope="window"] .settings-transparency__sheet {
+  background: color-mix(
+    in oklab,
+    var(--octant-workspace) var(--settings-transparency-opacity, 72%),
+    transparent
+  );
+}
+
+.settings-transparency__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-top: 1px solid var(--oct-border-faint);
+}
+
+.settings-transparency__label {
+  color: var(--oct-muted);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.settings-transparency__card[aria-pressed="true"] .settings-transparency__label {
+  color: var(--oct-fg-strong);
+}
+
+.settings-transparency__card[aria-pressed="true"] .settings-transparency__label::before {
+  content: "✓ ";
+}
+
+.settings-transparency__hint {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-2xs);
+  white-space: nowrap;
+}
+
+@container settings-sheet (max-width: 520px) {
+  .settings-transparency {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* A labelled control inside a group is a row of that group, so it takes the

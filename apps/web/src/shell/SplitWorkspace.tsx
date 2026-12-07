@@ -825,12 +825,14 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       // The host reports that a turn is executing, not when it
                       // began, so the chip names the state and no elapsed time.
                       // With tabs open, each tab carries its own thread's state.
-                      <span className="workspace-pane__status">
+                      <span className="workspace-pane__status" data-status="running">
                         <OctantSpinner size={12} />
                         Running
                       </span>
                     ) : waiting ? (
-                      <span className="workspace-pane__status">Needs you</span>
+                      <span className="workspace-pane__status" data-status="waiting">
+                        Needs you
+                      </span>
                     ) : null}
                   </span>
                 ) : null}

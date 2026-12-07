@@ -17,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -3185,6 +3186,20 @@ function AppearanceSection({
         sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
       ],
   );
+  const applyTransparencyScope = (selected: TransparencyScope) => {
+    props.onSettingsChange({
+      sidebarMaterial: selected === "off" ? "opaque" : "system",
+      workspaceMaterial: selected === "window" ? "system" : "opaque",
+    });
+    const nextVibrancy: SidebarVibrancyMode = selected === "off" ? "off" : "subtle";
+    if (nextVibrancy === sidebarBackground.vibrancyMode) return;
+    const next = { ...sidebarBackground, vibrancyMode: nextVibrancy };
+    if (props.themeController !== undefined) {
+      void props.themeController.applyPatch({ sidebarBackground: next });
+    } else {
+      props.onSettingsChange({ sidebarBackground: next });
+    }
+  };
   const windowSection = () => (
     <SettingsSection title="Window">
       <div className="setgroup">
@@ -3197,30 +3212,68 @@ function AppearanceSection({
             scope="app"
             settingId="sidebar-material"
           >
-            <OctantToggleGroup<TransparencyScope>
+            <div
               aria-label="Transparency"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected === undefined) return;
-                props.onSettingsChange({
-                  sidebarMaterial: selected === "off" ? "opaque" : "system",
-                  workspaceMaterial: selected === "window" ? "system" : "opaque",
-                });
-                const nextVibrancy: SidebarVibrancyMode = selected === "off" ? "off" : "subtle";
-                if (nextVibrancy === sidebarBackground.vibrancyMode) return;
-                const next = { ...sidebarBackground, vibrancyMode: nextVibrancy };
-                if (props.themeController !== undefined) {
-                  void props.themeController.applyPatch({ sidebarBackground: next });
-                } else {
-                  props.onSettingsChange({ sidebarBackground: next });
-                }
-              }}
-              value={[transparency]}
+              className="settings-transparency"
+              role="group"
+              style={
+                {
+                  "--settings-transparency-opacity": `${String(opacity)}%`,
+                } as CSSProperties
+              }
             >
-              <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="sidebar">Sidebar</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="window">Window</OctantToggleGroupItem>
-            </OctantToggleGroup>
+              {(
+                [
+                  { value: "off", label: "Off", hint: "Solid window" },
+                  { value: "sidebar", label: "Sidebar", hint: "Solid sheet" },
+                  { value: "window", label: "Window", hint: "Whole frame" },
+                ] as const
+              ).map((option) => (
+                <OctantButton
+                  aria-label={option.label}
+                  aria-pressed={transparency === option.value}
+                  className="settings-transparency__card window-no-drag"
+                  data-scope={option.value}
+                  key={option.value}
+                  onClick={() => applyTransparencyScope(option.value)}
+                  type="button"
+                  variant="bare"
+                >
+                  <span aria-hidden="true" className="settings-transparency__desktop">
+                    <span className="settings-transparency__window">
+                      <span className="settings-transparency__rail">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span className="settings-transparency__sidebar">
+                        <span className="settings-transparency__dots">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                        <span className="settings-transparency__line" />
+                        <span className="settings-transparency__line settings-transparency__line--short" />
+                        <span className="settings-transparency__line" />
+                      </span>
+                      <span className="settings-transparency__stage">
+                        <span className="settings-transparency__sheet">
+                          <span className="settings-transparency__prose">
+                            <span className="settings-transparency__line settings-transparency__line--short" />
+                            <span className="settings-transparency__line" />
+                          </span>
+                          <span className="settings-transparency__composer" />
+                        </span>
+                      </span>
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="settings-transparency__foot">
+                    <span className="settings-transparency__label">{option.label}</span>
+                    <span className="settings-transparency__hint">{option.hint}</span>
+                  </span>
+                </OctantButton>
+              ))}
+            </div>
             {props.settings.sidebarMaterial === "system" ? (
               <p
                 className="settings-view__effective-note"

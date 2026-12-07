@@ -1725,23 +1725,52 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* A turn is executing. The chip keeps its width while the chips shrink, so
-   the state stays readable in a narrow pane. */
+/* A turn is executing or waiting on the person. The pill keeps its width while
+   the title shrinks, so the state stays readable in a narrow pane. Waiting
+   uses the ask card's amber cue and running uses the subtle accent cue; Mono
+   keeps both neutral. */
 .workspace-pane__status {
   display: inline-flex;
   flex: 0 0 auto;
+  height: 22px;
   align-items: center;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
   color: var(--oct-fg-2);
-  /* A neutral wash, as the open thread row and tab are: the selection role
-     carries the theme's hue and drew a green chip on Onyx. */
-  background: color-mix(in oklab, var(--oct-fg) 9%, transparent);
+  background: var(--oct-fill-3);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
-  line-height: 18px;
+  line-height: 1;
   white-space: nowrap;
+}
+
+.workspace-pane__status[data-status="waiting"] {
+  background: var(--oct-warn-soft);
+  border-color: color-mix(in oklab, var(--oct-warn-fg) 26%, var(--oct-hairline));
+  color: var(--oct-warn-fg);
+}
+
+.workspace-pane__status[data-status="waiting"]::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.workspace-pane__status[data-status="running"] {
+  background: var(--oct-accent-soft);
+  border-color: color-mix(in oklab, var(--octant-accent) 26%, var(--oct-hairline));
+  color: var(--oct-accent-fg);
+}
+
+:root[data-octant-style="mono"] .workspace-pane__status {
+  background: var(--oct-fill-3);
+  border-color: var(--oct-hairline);
+  color: var(--oct-fg-strong);
 }
 
 .workspace-drop-overlay {
