@@ -1361,6 +1361,17 @@ describe("Allow for this session on a Work approval", () => {
     }
   });
 
+  it("holds a plain allow to one call", async () => {
+    // Allow once on an ask that offered a session answer keeps nothing.
+    const answerApproval = vi.fn(async (_input: { readonly keepForSession?: true }) => undefined);
+    const { service } = createService({ providerSessions: { answerApproval } });
+    const result = await service.resolve(allow(record(service), false));
+    expect(answerApproval).toHaveBeenCalledOnce();
+    expect(answerApproval.mock.lastCall?.[0]).not.toHaveProperty("keepForSession");
+    expect(result).toMatchObject({ status: "ok", request: { status: "resolved" } });
+    if (result.status === "ok") expect(result.request).not.toHaveProperty("kept");
+  });
+
   it("keeps nothing on an ask that offered no session answer", async () => {
     const answerApproval = vi.fn(async (_input: { readonly keepForSession?: true }) => undefined);
     const { service } = createService({ providerSessions: { answerApproval } });

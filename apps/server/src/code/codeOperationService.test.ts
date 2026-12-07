@@ -679,58 +679,6 @@ describe("CodeOperationService", () => {
       const answer = turns.answerApproval.mock.lastCall?.[0];
       expect(answer?.rememberedForProjectBy !== undefined).toBe(kept);
     }
-    // Anyone the route let answer keeps a session answer, a device held at
-    // Approve and steer or one the hub introduced within its Act item as much
-    // as the person; the runtime decides whether the ask offered one.
-    for (const initiator of ["agent", "user"] as const) {
-      await service.execute(
-        ids.window,
-        {
-          kind: "answer-provider-approval",
-          operationId: decodeCodeOperationId(
-            initiator === "agent"
-              ? "4e4e4e4e-4e4e-44e4-84e4-4e4e4e4e4e4e"
-              : "4f4f4f4f-4f4f-44f4-84f4-4f4f4f4f4f4f",
-          ),
-          threadId: ids.thread,
-          checkoutId: ids.checkout,
-          approvalId: "50505050-5050-4050-8050-505050505050",
-          decision: "approved",
-          keepForSession: true,
-        },
-        { initiator, admissionCurrent: () => false },
-      );
-      expect(turns.answerApproval.mock.lastCall?.[0]).toMatchObject({ keepForSession: true });
-    }
-    // Anyone the route let answer hands on a reason: a device held below Full
-    // or one the hub introduced as much as the person.
-    turns.answerApproval.mockResolvedValue({ state: "running", declineReason: "delivered" });
-    for (const initiator of ["agent", "user"] as const) {
-      await expect(
-        service.execute(
-          ids.window,
-          {
-            kind: "answer-provider-approval",
-            operationId: decodeCodeOperationId(
-              initiator === "agent"
-                ? "4c4c4c4c-4c4c-44c4-84c4-4c4c4c4c4c4c"
-                : "4d4d4d4d-4d4d-44d4-84d4-4d4d4d4d4d4d",
-            ),
-            threadId: ids.thread,
-            checkoutId: ids.checkout,
-            approvalId: "50505050-5050-4050-8050-505050505050",
-            decision: "denied",
-            reason: "Use the staging bucket.",
-          },
-          { initiator },
-        ),
-      ).resolves.toMatchObject({ kind: "provider-turn-state", declineReason: "delivered" });
-      expect(turns.answerApproval.mock.lastCall?.[0]).toMatchObject({
-        decision: "denied",
-        reason: "Use the staging bucket.",
-      });
-    }
-    turns.answerApproval.mockResolvedValue({ state: "running" });
 
     const approvalOperation = decodeCodeOperationId("47474747-4747-4474-8474-474747474747");
     const approvalTerminal = "59595959-5959-4595-8595-595959595959" as CodeTerminalId;
@@ -912,6 +860,109 @@ describe("CodeOperationService", () => {
       },
     });
     expect(terminals.terminate).toHaveBeenCalledWith(approvalTerminal);
+  });
+
+  /** A service that answers approvals on an approval-gated thread. */
+  const answering = () => {
+    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const answerApproval = vi.fn(
+      async (_input: Record<string, unknown>): Promise<Record<string, unknown>> => ({
+        state: "running",
+      }),
+    );
+    const service = new CodeOperationService({
+      authority: {
+        readThread: vi.fn(() => activeThread),
+        readCheckout: vi.fn(() =>
+          decodeCodeCheckoutIdentity({
+            id: ids.checkout,
+            repositoryId: activeThread.repositoryId,
+            kind: "existing-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T10:00:00.000Z",
+          }),
+        ),
+        canAccessProject: vi.fn(async () => true),
+        approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+        resolveCheckoutRoot: vi.fn(async () => ({
+          checkoutRoot: "/tmp/repo",
+          credentialReferences: [],
+        })),
+      } as never,
+      approvals: { validate: vi.fn(async () => false) },
+      terminals: {} as never,
+      repositoryTests: {} as never,
+      git: {} as never,
+      pullRequests: {} as never,
+      reviewFindings: {} as never,
+      turns: { start: vi.fn(), answerInput: vi.fn(), answerApproval, cancel: vi.fn() } as never,
+      evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
+      events: {
+        replay: vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 })),
+        append: vi.fn(),
+      } as never,
+    });
+    return { service, answerApproval };
+  };
+
+  it("keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item", async () => {
+    // Anyone the route let answer keeps a session answer, a device held at
+    // Approve and steer or one the hub introduced within its Act item as much
+    // as the person; the runtime decides whether the ask offered one.
+    const { service, answerApproval } = answering();
+    for (const initiator of ["agent", "user"] as const) {
+      await service.execute(
+        ids.window,
+        {
+          kind: "answer-provider-approval",
+          operationId: decodeCodeOperationId(
+            initiator === "agent"
+              ? "4e4e4e4e-4e4e-44e4-84e4-4e4e4e4e4e4e"
+              : "4f4f4f4f-4f4f-44f4-84f4-4f4f4f4f4f4f",
+          ),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          approvalId: "50505050-5050-4050-8050-505050505050",
+          decision: "approved",
+          keepForSession: true,
+        },
+        { initiator, admissionCurrent: () => false },
+      );
+      expect(answerApproval.mock.lastCall?.[0]).toMatchObject({ keepForSession: true });
+    }
+  });
+
+  it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+    // Anyone the route let answer hands on a reason: a device held below Full
+    // or one the hub introduced as much as the person.
+    const { service, answerApproval } = answering();
+    answerApproval.mockResolvedValue({ state: "running", declineReason: "delivered" });
+    for (const initiator of ["agent", "user"] as const) {
+      await expect(
+        service.execute(
+          ids.window,
+          {
+            kind: "answer-provider-approval",
+            operationId: decodeCodeOperationId(
+              initiator === "agent"
+                ? "4c4c4c4c-4c4c-44c4-84c4-4c4c4c4c4c4c"
+                : "4d4d4d4d-4d4d-44d4-84d4-4d4d4d4d4d4d",
+            ),
+            threadId: ids.thread,
+            checkoutId: ids.checkout,
+            approvalId: "50505050-5050-4050-8050-505050505050",
+            decision: "denied",
+            reason: "Use the staging bucket.",
+          },
+          { initiator },
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", declineReason: "delivered" });
+      expect(answerApproval.mock.lastCall?.[0]).toMatchObject({
+        decision: "denied",
+        reason: "Use the staging bucket.",
+      });
+    }
   });
 
   it("recovers a stale running turn only while host admission remains current", async () => {
