@@ -2145,6 +2145,16 @@ plugins are off (Chat), and a name two skills or two plugins share are never
 sent as items; a listing that fails sends none, and Codex still reads a
 `$name` in the text by itself. At most 16 items go with one turn.
 
+**Codex's own retries** (maintainer decision, 2026-12-07). Not built yet:
+Codex shows no retry line while it retries a model request. Its app-server
+(codex-cli 0.174.0) announces a retry only as an `error` notification with
+`willRetry: true` beside a `TurnError` (`message`, an error category, at most
+an HTTP status). It carries no attempt number, limit or wait, the retry line
+shows all three, and the message text is never read for them
+([Claude Code](#claude-code) reads them from its runtime's fields). The
+notification is not in the list the adapter reads, so it is dropped and the
+turn goes on.
+
 Octant runs OpenCode 2 from 2.0.22, the first release whose server routes,
 permission events and question forms were read; the minimum is stated once,
 in the launch (`OPENCODE_MINIMUM_VERSION`). An install whose version read

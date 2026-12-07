@@ -50,7 +50,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
-| [Native harness](#native-harness)                                                     | 7         | 7       | 0            | 0                   |
+| [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **331**   | **233** | **95**       | **3**               |
+| **All areas**                                                                         | **331**   | **232** | **96**       | **3**               |
 
 ## Principles and hard lines
 
@@ -1927,7 +1927,11 @@ Direct-endpoint requests follow one retry policy, and models are chosen by routi
 - The advisor may cancel, redirect or pause, never run tools, edit files or grant approvals.
 - The native harness resolver honors **Ask before using** (skipping models whose role requires asking) and **Continue on the fallback if the model stops** (stopping on the primary model when off).
 
-Status: Built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
+Not built yet:
+
+- Codex's own retries (maintainer decision, 2026-12-07): its app-server (0.174.0) announces one only as an `error` notification with `willRetry`, with no attempt, limit or wait, so Codex shows no retry line.
+
+Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
 
 ### Sees images
 
