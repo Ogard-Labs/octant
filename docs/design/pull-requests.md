@@ -168,6 +168,16 @@ hold for every action in it:
   while the live routine is enabled and still allows it, because the narrower
   reading keeps a merge from reaching work nobody scheduled. A comment follows
   its own rule above.
+  Auto-merge reaches the forge two ways, and both use the forge's own
+  auto-merge on a named head through the same service. The person turns on
+  Merge when ready (below) from the pull request's review, from a paired
+  device that sends `confirmed: true` for the head it reviewed, or from the
+  thread's follow-up offer. An agent's `merge` with `auto: true` asks for that
+  one act at every level unless the Project's Agents may merge switch or the
+  routine's merge choice above allows it. Babysitting stops at a ready head
+  with a follow-up and never merges. No stored choice covers an approving
+  review: where the repository requires one, the forge waits for a review the
+  person gave or allowed.
   An agent's approving review (`review` with `verdict: "approve"`) asks the
   person for that one act in every turn outside Plan, at every level, Full
   access and host-started turns included, and only the person can allow it,
@@ -453,7 +463,9 @@ paired device, which is told that only the desktop window can do these).
 **Merge when ready and Auto-fix.** A Code thread's pull request review carries
 two switches (`POST /api/code/project-pull-requests/merge-when-ready` and
 `/auto-fix`; `POST /api/code/project-pull-requests/switches` reads them). The
-person's click is the approval; nothing else turns either on. Beside them, a
+person's click is the approval; nothing else turns either switch on. An
+agent turns the forge's auto-merge on only through its `merge` tool with
+`auto`, under the merge rule above. Beside them, a
 thread's agent may watch its own pull request, which needs no approval
 (maintainer decision, 2026-11-05: an agent waiting on
 CI or reviewers should be woken, not left polling; maintainer request,
@@ -469,9 +481,9 @@ CI or reviewers should be woken, not left polling; maintainer request,
   with `caller: remote-device`. Both refuse unless the Project is connected on
   this window and resolves to exactly that github.com repository. These
   routes are the person's own controls: no provider, agent tool, plugin, or
-  routine can reach them. (An agent's auto-merge on the
-  person's request goes through the pull-request tool and its rules above, and
-  so does its watch, below.)
+  routine can reach them. (An agent's auto-merge, on the person's request or
+  under a stored merge choice, goes through the pull-request tool and its rules
+  above, and so does its watch, below.)
   Reading the switches needs only that Project check.
 - **Merge when ready** turns on the forge's own auto-merge: `gh pr merge <n>
 --auto --<method> --match-head-commit <head the person saw>`. The host first

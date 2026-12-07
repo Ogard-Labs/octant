@@ -1284,7 +1284,7 @@ A Code thread may push its own branch and open, update and stack pull requests f
 - An agent's approving review asks the person for that one act every time, at every level and in host-started turns, and only the person, from a local window or a device they paired, can allow it; no stored choice covers it. The approval is the merge gate, given under the person's GitHub identity, so this protects the hard line that an agent never merges on its own initiative. Its request-changes and comment reviews ask below Full access only. A person's review is recorded on the head they read. (maintainer decision, 2026-12-07)
 - At Full access a Harness command that merges, plain-force-pushes or touches another branch is refused before it runs. At Ask first and Auto, recognizable pushes and pull-request writes in the Harness shell are refused; a provider runtime's own push or `gh` write is an ordinary ask, which Octant Shield decides at Auto. (maintainer decision, 2026-11-14)
 - What Octant only observes after the act is recorded, never presented as enforcement.
-- A pull request the thread opens names each linked issue as fixed unless its body already does, and Merge when ready is only the person's to turn on (maintainer decision, 2026-11-26).
+- A pull request the thread opens names each linked issue as fixed unless its body already does, and the review's Merge when ready switch, its routes and the follow-up offer are the person's (maintainer decision, 2026-11-26); an agent turns the forge's auto-merge on only with `merge` and `auto`, under the merge rule (maintainer decision, 2026-12-07).
 - The thread's agent reads its own pull request's failed CI logs without asking and reruns failed checks on the current head: a rerun asks below Full access, Plan refuses, and three reruns per workflow run on one head is the cap (maintainer decision, 2026-11-26). Neither reaches another thread's pull request.
 
 Not built yet:
@@ -1303,7 +1303,7 @@ A person merges an open pull request from its review. A Code thread's agent merg
 - A stack merges bottom first and stops before anything merges when a layer is not mergeable; one that is not a single chain is refused whole. (maintainer decision, 2026-11-25)
 - An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. (maintainer decision, 2026-11-12)
 - An agent never merges on its own initiative. No plugin, hub or peer host merges.
-
+- No stored choice covers an approving review: an agent's approval asks the person every time. (maintainer decision, 2026-12-07)
 - **Owner unlock before a phone or browser merges** is a host switch, off by default; when on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#modes-chat-work-and-code).
@@ -1312,7 +1312,8 @@ Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and 
 
 A Code thread's pull request review carries two switches the person turns on: Merge when ready turns on the forge's auto-merge, and Auto-fix wakes one linked Code thread to fix failed required checks, unresolved review threads and base conflicts. A thread's agent may also watch its own pull request to be woken instead of polling. (maintainer decision, 2026-11-05)
 
-- Only a local window or a host-person-paired device turns these on; a paired client turns Merge when ready on only with `confirmed: true` for the reviewed head. No provider, agent tool, plugin or routine reaches them. (maintainer decision, 2026-11-12)
+- Only a local window or a host-person-paired device turns these on; a paired client turns Merge when ready on only with `confirmed: true` for the reviewed head. The review switch, its routes and the thread's follow-up offer are the person's: no provider, agent tool, plugin or routine reaches them. (maintainer decision, 2026-11-12)
+- An agent turns the forge's auto-merge on only with its `merge` tool and `auto`, under the merge rule: it asks for that one act unless the Project's Agents may merge switch or a routine's merge choice allows it. (maintainer decision, 2026-12-07)
 - Merge when ready is the forge's own auto-merge on the head the person saw, never an Octant loop.
 - Auto-fix wakes the thread through the routine follow-up path at the thread's own level, after marking it as having read outside content; a refused mark sends nothing. It never force-pushes or rewrites pushed history.
 - A watch binds only the thread's own open linked pull request, needs no approval, fixes nothing, and is refused in Plan and host-started turns. (maintainer request, 2026-11-12)
