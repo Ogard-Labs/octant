@@ -108,13 +108,15 @@ async function probe(root: string) {
     host.attach(contextId, owner, shell, { x: 0, y: 0, width: 1000, height: 800 });
     const state = () => host.state(contextId);
     const percent = () => Math.round((state().zoomFactor ?? Number.NaN) * 100);
-    const until = async (holds: () => boolean, what: string, ms = 8_000) => {
+    // A description is read when the wait fails, so it names what the host
+    // last said rather than what it said before the wait.
+    const until = async (holds: () => boolean, what: string | (() => string), ms = 8_000) => {
       const deadline = Date.now() + ms;
       while (Date.now() < deadline) {
         if (holds()) return;
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
-      throw Error(`Timed out waiting for ${what}.`);
+      throw Error(`Timed out waiting for ${typeof what === "string" ? what : what()}.`);
     };
     const matches = () =>
       sent
@@ -139,7 +141,10 @@ async function probe(root: string) {
       const last = matches().at(-1);
       return last?.total === 3 && last.active === active;
     };
-    await until(() => counted(1), `1 of 3 (last reported ${JSON.stringify(matches().at(-1))})`);
+    await until(
+      () => counted(1),
+      () => `1 of 3 (last reported ${JSON.stringify(matches().at(-1))})`,
+    );
     checks.push("find-counts");
     await host.find(contextId, owner, {
       kind: "search",
@@ -147,7 +152,10 @@ async function probe(root: string) {
       forward: true,
       next: true,
     });
-    await until(() => counted(2), `2 of 3 (last reported ${JSON.stringify(matches().at(-1))})`);
+    await until(
+      () => counted(2),
+      () => `2 of 3 (last reported ${JSON.stringify(matches().at(-1))})`,
+    );
     checks.push("find-steps");
     await host.find(contextId, owner, { kind: "stop" });
 
@@ -159,6 +167,7 @@ async function probe(root: string) {
     checks.push("zoom-in");
     const zoomedTab = state().activeTabId;
     await host.tabCommand(contextId, owner, { kind: "open" });
+    const otherTab = state().activeTabId;
     await host.act(contextId, { kind: "navigate", target: page });
     await until(() => state().url === page && !state().loading, "the second view to load");
     if (percent() !== 100)
@@ -168,17 +177,27 @@ async function probe(root: string) {
       throw Error(`zoom-stays-in-its-tab: the first view read ${String(percent())}%.`);
     checks.push("zoom-stays-in-its-tab");
 
-    // The tab keeps its zoom when its page navigates.
-    const elsewhere = `http://a.octant.test:${String(port)}/elsewhere`;
+    // The tab keeps its zoom when its page navigates, even to another site,
+    // whose own level the engine would otherwise apply.
+    const elsewhere = `http://b.octant.test:${String(port)}/elsewhere`;
     await host.act(contextId, { kind: "navigate", target: elsewhere });
     await until(() => state().url === elsewhere && !state().loading, "the next page to load");
-    await until(() => percent() === 110, `110% after navigating (read ${String(percent())}%)`);
+    await until(
+      () => percent() === 110,
+      () => `110% after navigating (read ${String(percent())}%)`,
+    );
     checks.push("zoom-survives-navigation");
 
     // At 150% the agent's click by selector presses the target.
     await host.zoom(contextId, owner, "in");
     await host.zoom(contextId, owner, "in");
     if (percent() !== 150) throw Error(`zoom-150: read ${String(percent())}%.`);
+    // The other tab still reads its own level.
+    await host.tabCommand(contextId, owner, { kind: "select", tabId: otherTab });
+    if (percent() !== 100)
+      throw Error(`zoom-stays-in-its-tab: the second view read ${String(percent())}% at 150%.`);
+    await host.tabCommand(contextId, owner, { kind: "select", tabId: zoomedTab });
+    if (percent() !== 150) throw Error(`zoom-150: reselected, read ${String(percent())}%.`);
     const zoomedView = [...views.values()][0];
     if (zoomedView === undefined) throw Error("The zoomed view is missing.");
     const contents = zoomedView.webContents;

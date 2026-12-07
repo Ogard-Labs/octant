@@ -79,7 +79,7 @@ function fixture() {
                 },
                 // Rounded outward, a crop at the edge ends a fraction past it.
                 cropBounds: zoomed
-                  ? { x: 600, y: 400, width: 67, height: 134 }
+                  ? { x: 600, y: 500, width: 67, height: 134 }
                   : { x: 136, y: 196, width: 112, height: 96 },
                 cropBlocked: blocked,
               },

@@ -1602,15 +1602,6 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     }
   };
 
-  /**
-   * Bring one tab to the front of its context.
-   *
-   * Native views are siblings placed by absolute window bounds, so the ones
-   * behind are not merely hidden but taken out of the window: an invisible
-   * child view still occupies the same rectangle and still receives the
-   * window's attention. The incoming tab is given the bounds the outgoing one
-   * held, because a view that has only ever been created has none.
-   */
   // The host alone decides when a search ends, so the window's count can
   // never outlive it: the window is told whenever the tab in front loses one.
   const endPersonFind = (owned: OwnedSurface, tab: OwnedTab): void => {
@@ -1630,6 +1621,15 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     });
   };
 
+  /**
+   * Bring one tab to the front of its context.
+   *
+   * Native views are siblings placed by absolute window bounds, so the ones
+   * behind are not merely hidden but taken out of the window: an invisible
+   * child view still occupies the same rectangle and still receives the
+   * window's attention. The incoming tab is given the bounds the outgoing one
+   * held, because a view that has only ever been created has none.
+   */
   const showTab = (owned: OwnedSurface, incoming: OwnedTab): void => {
     clearPointSelection(owned);
     leaveRecordedTab(owned, incoming);
