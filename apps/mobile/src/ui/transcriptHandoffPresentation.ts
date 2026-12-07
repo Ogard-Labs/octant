@@ -326,7 +326,12 @@ export function resolveMobileTranscriptHandoff(input: {
   const fromMeta = providerMeta(input.modelOptions, directory, from);
   const toMeta = providerMeta(input.modelOptions, directory, to);
   const differentInstance = String(from.providerInstanceId) !== String(to.providerInstanceId);
-  const disambiguateAccount = differentInstance && fromMeta.modelLabel === toMeta.modelLabel;
+  // Two accounts of one provider wear the same mark whatever they run, so the
+  // accounts are named then too, not only when the model names match.
+  const disambiguateAccount =
+    differentInstance &&
+    (fromMeta.modelLabel === toMeta.modelLabel ||
+      (fromMeta.driverKind !== undefined && fromMeta.driverKind === toMeta.driverKind));
   const fromLabel =
     disambiguateAccount && fromMeta.providerName !== undefined
       ? `${fromMeta.providerName} · ${fromMeta.modelLabel}`

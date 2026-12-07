@@ -84,7 +84,8 @@ the boundary label (**Context handoff**, **Model switch**, **Forked context**,
 changed, the source and target models joined by a 12px arrow with their
 provider marks (`ProviderGlyph` at 14px; one mark on a same-provider model
 switch, both marks when switching providers or accounts, and account names
-beside the model when two accounts share one model name). Across turns, the
+beside the model when the two ends are accounts of one provider, which wear
+the same mark, or share one model name). Across turns, the
 boundary sits ahead of the next user message so it marks the handoff between
 the previous reply and the prompt sent to the new provider; within a single
 Chat turn's retry onto another provider or model, it sits ahead of that
@@ -104,8 +105,21 @@ from where the conversation is held to the selection. One sentence sits under
 it in meta ink as a `role="status"`: "Your next message starts a new session.
 Recent messages go as text; hidden reasoning and the previous session do not
 carry over." (for a branch, "The branched conversation goes as text; hidden
-reasoning and the original session do not carry over."). The route names both
-ends, so the sentence does not repeat them. It is not a notice card: a card
+reasoning and the original session do not carry over."). A move to another
+account of the same provider says instead "Your next message continues on the
+new account. The provider's own session is copied there when it can be;
+otherwise recent messages go as text.": the host copies the session on that
+turn and only then knows whether it could
+([Provider registry: Move to account](provider-registry.md#driver-policy-catalog-and-accounts)),
+so the sentence promises neither outcome, and the recorded boundary then says
+which happened. The two ends are read from every account set up on the
+computer the thread runs on, not only the ones the picker offers and never
+from another computer's list: an account that is signed out or turned off
+still gives up its session to the move, and the route still names it. Only an
+account that is no longer set up keeps the text sentence, since the host has
+nothing to copy from it, and so do two endpoints of one kind that keep no
+session of their own. The route names
+both ends, so the sentence does not repeat them. It is not a notice card: a card
 read as a warning about a choice the person had just made on purpose
 (maintainer request, 2026-12-07). Assistive technology hears the route with
 the sentence, since the status is what is announced. It stands above the

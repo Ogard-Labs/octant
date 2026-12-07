@@ -19,8 +19,10 @@ export interface MoveToAccountDialogProps {
 
 /**
  * Moves a thread to another account of the same provider. The move is the
- * person's: the next message starts a new session on that account with the
- * conversation handed over as text, and the copy says what stays behind.
+ * person's: the next message continues on that account, on the provider's own
+ * session when the host can copy it there and with the conversation handed
+ * over as text when it cannot, and the copy says both. The host only knows
+ * which on that turn, so the dialog promises neither.
  */
 export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
   const titleId = useId();
@@ -61,9 +63,10 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
         <h1 id={titleId}>Move to account</h1>
       </div>
       <p id={descriptionId}>
-        Your next message starts a new session on the account you pick, with this conversation
-        handed over as text. Hidden reasoning, tool activity and the current session stay behind,
-        and the transcript marks the handoff.
+        Your next message continues on the account you pick. The provider's own session is copied
+        there when it can be; otherwise this conversation is handed over as text, and hidden
+        reasoning, tool activity and the current session stay behind. The transcript marks the move
+        either way.
       </p>
       <ul aria-label="Accounts" className="move-to-project__list">
         {props.accounts.map((account) => (

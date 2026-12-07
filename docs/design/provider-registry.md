@@ -407,7 +407,10 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   A thread stays on its instance until the person moves it: the thread's
   **Move to account…** action (Chat's thread menu; the thread info panel in
   Work and Code) or the model picker moves it to another account, and the
-  next turn starts there. A move between two accounts of the same provider
+  next turn starts there. Until that turn, the move dialog and the composer's
+  boundary ([Thread view: Context handoffs](thread-view.md#context-handoffs))
+  say the session is copied when it can be and the conversation goes as text
+  otherwise. A move between two accounts of the same provider
   keeps the provider's own session (maintainer decision, 2026-11-17, which
   reversed the text-only rule for these moves: the person moving between
   their own accounts expects the conversation to go on as it was, with its

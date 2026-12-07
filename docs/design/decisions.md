@@ -1861,7 +1861,7 @@ When a conversation moves to a new session, the new provider gets a bounded, dis
 - The handoff is journaled before the prompt. Hidden reasoning, tool activity and the old native session never transfer.
 - A missing, changed or revoked original input refuses the send; Chat gains no filesystem or shell authority.
 - A switch that cannot hand over refuses before the provider starts, naming why.
-- Before a message that will start a new session, the composer draws the transcript's handoff boundary with the route and one sentence on what goes along and what stays behind; it is not a notice card (maintainer request, 2026-12-07).
+- Before a message that will start a new session, the composer draws the transcript's handoff boundary with the route and one sentence on what goes along and what stays behind; it is not a notice card (maintainer request, 2026-12-07). Ahead of a move to another account of the same provider, the sentence says the session is copied when it can be and the conversation goes as text otherwise.
 - Merging a fork back is explicit and context-only; file changes reach the source only through Git review, and the fork's outside content taints the source.
 
 Status: Built. Detail: [Architecture: Stop reasons](provider-sessions.md#stop-reasons) and [Thread view: Context handoffs](thread-view.md#context-handoffs).

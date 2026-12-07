@@ -318,6 +318,25 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(entry?.disclosure).toContain("copied into this account and continued");
   });
 
+  it("names both accounts of one provider even when they run different models", () => {
+    const entry = resolveMobileTranscriptHandoff({
+      previous: { providerInstanceId: claudeId, modelId: "claude-opus-4" },
+      current: { providerInstanceId: claudeWorkId, modelId: "claude-sonnet-4" },
+      handoff: {
+        reason: "account-move",
+        previousProviderInstanceId: claudeId as never,
+        previousModelId: "claude-opus-4" as never,
+        nativeSessionTransferred: true,
+      },
+      modelOptions,
+    });
+
+    // Both ends wear the same mark, so the models alone would not say the
+    // account changed.
+    expect(entry?.route?.from.label).toBe("Claude Personal · Opus 4");
+    expect(entry?.route?.to.label).toBe("Claude Work · Sonnet 4");
+  });
+
   it("distinguishes an in-session model switch from a context handoff and draws one provider mark", () => {
     const entry = resolveMobileTranscriptHandoff({
       previous: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },

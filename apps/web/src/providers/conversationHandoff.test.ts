@@ -21,8 +21,6 @@ describe("pendingThreadHandoff", () => {
       kind: "context-handoff",
       from: model(hosted),
       to: model(native),
-      disclosure:
-        "Your next message starts a new session. Recent messages go as text; hidden reasoning and the previous session do not carry over.",
       pending: true,
     });
   });
@@ -47,7 +45,6 @@ describe("pendingThreadHandoff", () => {
       branchWithoutSession: true,
     });
     expect(branch?.kind).toBe("branch");
-    expect(branch?.disclosure).toContain("The branched conversation goes as text");
     // The branch stays on the original's provider and model, so no route is drawn.
     expect(branch?.from).toBeUndefined();
     expect(

@@ -1,6 +1,8 @@
-import type { PickerGroup } from "@octant/domain";
+import type { ProviderInstance } from "@octant/contracts";
+import { providerKeepsConversation, type PickerGroup } from "@octant/domain";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { modelDisplayName, providerModelLabel } from "../providers/providerModelLabel";
+import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ArrowLeftRight, ArrowRight, GitBranch, GitFork, RotateCcw } from "../ui/icons";
 import "./transcript-handoff.css";
@@ -41,7 +43,9 @@ export interface TranscriptHandoffEntry {
   /**
    * The thread's next message will cross this boundary; nothing has been
    * handed over yet. The composer draws it, so the note under it is a status
-   * the person hears when it appears, not a record in the transcript.
+   * the person hears when it appears, not a record in the transcript. The
+   * boundary writes that note itself: which sentence is true depends on the
+   * accounts at both ends, which it resolves to draw the route.
    */
   readonly pending?: true;
 }
@@ -124,8 +128,13 @@ export function resolveTranscriptHandoff(input: {
 }
 
 const PENDING_NOTE = {
-  "context-handoff":
+  "provider-switch":
     "Your next message starts a new session. Recent messages go as text; hidden reasoning and the previous session do not carry over.",
+  // The host copies the session into the new account on that turn and only
+  // then knows whether it could, so the sentence covers both outcomes: said
+  // as a text handoff, it was wrong for every move that kept its session.
+  "account-move":
+    "Your next message continues on the new account. The provider's own session is copied there when it can be; otherwise recent messages go as text.",
   branch:
     "Your next message starts a new session. The branched conversation goes as text; hidden reasoning and the original session do not carry over.",
 } as const;
@@ -138,7 +147,7 @@ const PENDING_NOTE = {
  * says only what goes along and what stays behind.
  */
 export function pendingTranscriptHandoff(input: {
-  readonly kind: keyof typeof PENDING_NOTE;
+  readonly kind: "context-handoff" | "branch";
   /** Where the conversation so far is held; absent when no turn has run. */
   readonly from: TranscriptProviderSelection | undefined;
   readonly to: TranscriptProviderSelection;
@@ -148,60 +157,78 @@ export function pendingTranscriptHandoff(input: {
     from !== undefined &&
     (String(from.providerInstanceId) !== String(to.providerInstanceId) ||
       String(from.modelId) !== String(to.modelId));
-  return {
-    kind: input.kind,
-    ...(changed ? { from, to } : {}),
-    disclosure: PENDING_NOTE[input.kind],
-    pending: true,
-  };
+  return { kind: input.kind, ...(changed ? { from, to } : {}), pending: true };
 }
 
+type HandoffAccount = Pick<ProviderInstance, "id" | "driverKind" | "displayName">;
+
 interface ResolvedEndpoint {
-  readonly group: PickerGroup | undefined;
+  /** The account this end ran on, while the window still knows it. */
+  readonly account: HandoffAccount | undefined;
   readonly label: string;
   readonly fullLabel: string;
+  /** The label names the account beside the model, so it needs room for both. */
+  readonly namesAccount: boolean;
 }
 
 function resolveRoute(
   groups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
   from: TranscriptProviderSelection,
   to: TranscriptProviderSelection,
 ): {
   readonly from: ResolvedEndpoint;
   readonly to: ResolvedEndpoint;
   readonly showToGlyph: boolean;
+  /** The host tries to keep the provider's own session across this boundary. */
+  readonly accountMove: boolean;
 } {
-  const fromGroup = groups.find(
-    (candidate) => String(candidate.instance.id) === String(from.providerInstanceId),
-  );
-  const toGroup = groups.find(
-    (candidate) => String(candidate.instance.id) === String(to.providerInstanceId),
-  );
+  // The picker lists only accounts that can answer now. One that is signed
+  // out or turned off is read from the computer's full account list: the host
+  // decides from every account set up, so a move off such an account still
+  // copies its session, and the route would otherwise wear its raw id.
+  const accountOf = (selection: TranscriptProviderSelection): HandoffAccount | undefined => {
+    const id = String(selection.providerInstanceId);
+    return (
+      groups.find((candidate) => String(candidate.instance.id) === id)?.instance ??
+      accounts.find((candidate) => String(candidate.id) === id)
+    );
+  };
+  const fromAccount = accountOf(from);
+  const toAccount = accountOf(to);
   const fromModel = modelDisplayName(groups, from);
   const toModel = modelDisplayName(groups, to);
   const differentInstance = String(from.providerInstanceId) !== String(to.providerInstanceId);
-  // Two accounts running the same model would otherwise read "Model -> Model";
+  const sharedDriverKind =
+    differentInstance &&
+    fromAccount !== undefined &&
+    fromAccount.driverKind === toAccount?.driverKind
+      ? fromAccount.driverKind
+      : undefined;
+  // Two accounts running the same model would otherwise read "Model -> Model",
+  // and two accounts of one provider wear the same mark whatever they run;
   // name each account beside the model so the move stays legible.
-  const disambiguateAccount = differentInstance && fromModel === toModel;
+  const disambiguateAccount =
+    differentInstance && (fromModel === toModel || sharedDriverKind !== undefined);
+  const endpoint = (
+    account: HandoffAccount | undefined,
+    selection: TranscriptProviderSelection,
+    model: string,
+  ): ResolvedEndpoint => ({
+    account,
+    label:
+      disambiguateAccount && account !== undefined ? `${account.displayName} · ${model}` : model,
+    fullLabel: `${account?.displayName ?? String(selection.providerInstanceId)} — ${model}`,
+    namesAccount: disambiguateAccount && account !== undefined,
+  });
 
   return {
-    from: {
-      group: fromGroup,
-      label:
-        disambiguateAccount && fromGroup !== undefined
-          ? `${fromGroup.instance.displayName} · ${fromModel}`
-          : fromModel,
-      fullLabel: providerModelLabel(groups, from),
-    },
-    to: {
-      group: toGroup,
-      label:
-        disambiguateAccount && toGroup !== undefined
-          ? `${toGroup.instance.displayName} · ${toModel}`
-          : toModel,
-      fullLabel: providerModelLabel(groups, to),
-    },
+    from: endpoint(fromAccount, from, fromModel),
+    to: endpoint(toAccount, to, toModel),
     showToGlyph: differentInstance,
+    // Two endpoints that share a driver but keep no session of their own have
+    // nothing to copy: the host hands those over as text like any switch.
+    accountMove: sharedDriverKind !== undefined && providerKeepsConversation(sharedDriverKind),
   };
 }
 
@@ -234,15 +261,23 @@ function HandoffEndpoint(props: {
       }
       title={endpoint.fullLabel}
     >
-      {showGlyph && endpoint.group !== undefined ? (
+      {showGlyph && endpoint.account !== undefined ? (
         <ProviderGlyph
           className="transcript-handoff__glyph"
-          displayName={endpoint.group.instance.displayName}
-          driverKind={endpoint.group.instance.driverKind}
+          displayName={endpoint.account.displayName}
+          driverKind={endpoint.account.driverKind}
           size={14}
         />
       ) : null}
-      <span className="transcript-handoff__model">{endpoint.label}</span>
+      <span
+        className={
+          endpoint.namesAccount
+            ? "transcript-handoff__model transcript-handoff__model--account"
+            : "transcript-handoff__model"
+        }
+      >
+        {endpoint.label}
+      </span>
     </span>
   );
 }
@@ -259,11 +294,20 @@ export function TranscriptHandoff(props: {
   readonly providerGroups: ReadonlyArray<PickerGroup>;
 }) {
   const { entry, providerGroups } = props;
+  const accounts = useHostProviderAccounts();
   const heading = HEADING_FOR_KIND[entry.kind];
   const route =
     entry.from !== undefined && entry.to !== undefined
-      ? resolveRoute(providerGroups, entry.from, entry.to)
+      ? resolveRoute(providerGroups, accounts, entry.from, entry.to)
       : undefined;
+  const note =
+    entry.pending !== true
+      ? entry.disclosure
+      : entry.kind === "branch"
+        ? PENDING_NOTE.branch
+        : route?.accountMove === true
+          ? PENDING_NOTE["account-move"]
+          : PENDING_NOTE["provider-switch"];
   const accessibleLabel =
     route === undefined
       ? heading
@@ -285,25 +329,21 @@ export function TranscriptHandoff(props: {
           </span>
           {route === undefined ? null : (
             <span className="transcript-handoff__route">
-              <HandoffEndpoint endpoint={route.from} showGlyph={route.from.group !== undefined} />
+              <HandoffEndpoint endpoint={route.from} showGlyph />
               <ArrowRight aria-hidden="true" className="transcript-handoff__arrow" size={12} />
-              <HandoffEndpoint
-                emphasized
-                endpoint={route.to}
-                showGlyph={route.to.group !== undefined && route.showToGlyph}
-              />
+              <HandoffEndpoint emphasized endpoint={route.to} showGlyph={route.showToGlyph} />
             </span>
           )}
         </span>
       </OctantSeparatorWithLabel>
-      {entry.disclosure === undefined ? null : (
+      {note === undefined ? null : (
         <p className="transcript-handoff__note" role={entry.pending === true ? "status" : "note"}>
           {/* The status is what is announced when the boundary appears, and the
               separator's name is not part of it, so it names both ends itself. */}
           {entry.pending === true && route !== undefined ? (
             <span className="sr-only">{`${accessibleLabel}. `}</span>
           ) : null}
-          {entry.disclosure}
+          {note}
         </p>
       )}
     </div>

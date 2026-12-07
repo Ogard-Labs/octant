@@ -4142,6 +4142,54 @@ describe("CodeThreadWorkspace", () => {
     ).toBeInTheDocument();
   });
 
+  it("says before sending that a thread moved to another account of its provider may keep its session", () => {
+    const base = controller();
+    const view = base.activeView!;
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({ ...group, instance: { ...group.instance, driverKind: "claude", displayName } }) as never;
+    render(
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+            },
+          ],
+        }}
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadId={threadId}
+      />,
+    );
+
+    const note = screen.getByText(/Your next message continues on the new account/);
+    expect(note).toHaveTextContent("The provider's own session is copied there when it can be");
+    const boundary = note.closest(".composer-handoff");
+    expect(boundary).not.toBeNull();
+    const separator = within(boundary as HTMLElement).getByRole("separator", {
+      name: "Context handoff from Claude Personal — Model One to Claude Work — Model Two",
+    });
+    expect(separator).toHaveTextContent("Claude Personal · Model One");
+    expect(separator).toHaveTextContent("Claude Work · Model Two");
+    expect(screen.queryByText(/starts a new session/)).not.toBeInTheDocument();
+  });
+
   it("warns before sending that a thread switched to a model its provider cannot carry the session onto starts a new session", () => {
     const base = controller();
     const view = base.activeView!;
