@@ -108,6 +108,18 @@ describe("usage-limit defaults across a host restart", () => {
     expect(after.scheduleResume).not.toHaveBeenCalled();
   });
 
+  it("keeps a queued message someone else edited out of the person's after a restart", () => {
+    const connection = database();
+    const before = hostOn(connection).people;
+    before.noteQueuedByPerson("edited", THREAD);
+    before.noteQueuedByPerson("untouched", THREAD);
+    before.forgetQueuedByPerson("edited");
+
+    const after = hostOn(connection).people;
+    expect(after.queuedByPerson("edited")).toBe(false);
+    expect(after.queuedByPerson("untouched")).toBe(true);
+  });
+
   it("forgets the oldest marks past its bound, as the memory it replaces did", () => {
     const connection = database();
     const people = new PersonSentTurns(

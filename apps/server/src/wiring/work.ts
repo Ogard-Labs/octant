@@ -2773,6 +2773,7 @@ export function wireWork(deps: WorkDependencies) {
       // A device the host's own person paired manages the queue as a window
       // does; any other device keeps to its own messages.
       isRestrictedDevice: isRestrictedDeviceScope,
+      onEditedByOthers: (messageId) => deps.personSentTurns.forgetQueuedByPerson(String(messageId)),
       onSteeringChanged: () => machineChangeFeed.publish(["thread-message-queue"]),
       deviceActor: (scopeId) =>
         isPairedDeviceScope(scopeId)

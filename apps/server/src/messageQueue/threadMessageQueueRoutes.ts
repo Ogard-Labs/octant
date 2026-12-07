@@ -22,6 +22,7 @@ export interface ThreadMessageQueueRouteDependencies {
     readonly execute: (
       windowId: WindowId,
       command: ThreadMessageQueueCommand,
+      context?: { readonly byPerson?: true },
     ) => Promise<ThreadMessageQueueResult>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -106,7 +107,10 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     if (person && decoded.kind === "enqueue")
       deps.noteQueuedByPerson?.(String(decoded.messageId), String(decoded.scope.threadId));
     try {
-      return response(await deps.service.execute(windowId, decoded), 200, origin);
+      const outcome = person
+        ? await deps.service.execute(windowId, decoded, { byPerson: true })
+        : await deps.service.execute(windowId, decoded);
+      return response(outcome, 200, origin);
     } catch {
       return response({ error: "Queue could not be updated." }, 503, origin);
     }

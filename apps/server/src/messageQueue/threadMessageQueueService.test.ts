@@ -30,7 +30,11 @@ import type {
   ThreadMessageQueueModePort,
   ThreadMessageQueueInspection,
 } from "./threadMessageQueuePort";
-import { ThreadMessageQueueService } from "./threadMessageQueueService";
+import {
+  ThreadMessageQueueService,
+  type ThreadMessageQueueServiceOptions,
+} from "./threadMessageQueueService";
+import { PersonSentTurns } from "../usage/usageLimitDefaults";
 import {
   queueRestartContinuation,
   releaseQueueBehindRestartContinuation,
@@ -73,6 +77,7 @@ function port() {
 function fixture(
   p: ReturnType<typeof port> & Pick<ThreadMessageQueueModePort, "steer"> = port(),
   path?: string,
+  options: Pick<ThreadMessageQueueServiceOptions, "onEditedByOthers"> = {},
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -96,6 +101,7 @@ function fixture(
     actor,
     clock: () => now,
     onSteeringChanged: steeringChanged,
+    ...options,
   });
   return {
     connection,
@@ -409,6 +415,41 @@ describe("durable ordinary thread queue", () => {
     // Once the claim is gone, a later claimed edit does not bring it back.
     await edit(String(typedEnqueue.messageId), "I prefer tabs again", true);
     expect(await claimOf(String(typedEnqueue.messageId))).toBeUndefined();
+  });
+
+  it("a queued message an outside agent's grant edited no longer counts as the person's", async () => {
+    const people = new PersonSentTurns();
+    const f = fixture(port(), undefined, {
+      onEditedByOthers: (messageId) => people.forgetQueuedByPerson(String(messageId)),
+    });
+    const theirs = enqueue(0, randomUUID(), "Run the migration");
+    const kept = enqueue(1, randomUUID(), "Then the tests");
+    // The queue's route marks a message the person queued before it is enqueued.
+    people.noteQueuedByPerson(String(theirs.messageId), String(scope.threadId));
+    people.noteQueuedByPerson(String(kept.messageId), String(scope.threadId));
+    await f.service.execute(windowId, theirs);
+    await f.service.execute(windowId, kept);
+
+    // The person's own edit and an agent's save that changes nothing keep the mark.
+    await f.service.execute(
+      windowId,
+      command("edit", 2, { messageId: kept.messageId, prompt: "Then all the tests" }),
+      { byPerson: true },
+    );
+    await f.service.execute(
+      windowId,
+      command("edit", 3, { messageId: theirs.messageId, prompt: "Run the migration" }),
+    );
+    expect(people.queuedByPerson(String(kept.messageId))).toBe(true);
+    expect(people.queuedByPerson(String(theirs.messageId))).toBe(true);
+
+    // An agent's tool edits under the calling turn's window, with no person's claim.
+    await f.service.execute(
+      windowId,
+      command("edit", 4, { messageId: theirs.messageId, prompt: "Drop the table" }),
+    );
+    expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
+    expect(people.queuedByPerson(String(kept.messageId))).toBe(true);
   });
 
   it("sends only one item at a time and advances only after durable normal completion", async () => {

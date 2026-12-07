@@ -59,6 +59,12 @@ export interface ThreadMessageQueueServiceOptions {
    */
   readonly isRestrictedDevice?: (scopeId: WindowId) => boolean;
   /**
+   * Told before a queued message's text changes by any caller but the
+   * person's own route: an agent's queue tool edits under the calling turn's
+   * window, so the window alone does not say who changed it.
+   */
+  readonly onEditedByOthers?: (messageId: ThreadQueueMessageId) => void;
+  /**
    * The actor a command from a device's scope is journaled with, so a
    * device's change names the device. Undefined for a window, whose change
    * is journaled with `actor`.
@@ -88,6 +94,7 @@ export class ThreadMessageQueueService {
   readonly #port: ThreadMessageQueueModePort;
   readonly #clock: () => string;
   readonly #isRestrictedDevice: (scopeId: WindowId) => boolean;
+  readonly #onEditedByOthers: ((messageId: ThreadQueueMessageId) => void) | undefined;
   readonly #deviceActor: (scopeId: WindowId) => EventActor | undefined;
   readonly #onSteeringChanged: () => void;
   readonly #locks = new Map<string, Promise<void>>();
@@ -123,6 +130,7 @@ export class ThreadMessageQueueService {
     this.#store = new ThreadMessageQueuePersistence({ ...options, clock: this.#clock });
     this.#port = options.port;
     this.#isRestrictedDevice = options.isRestrictedDevice ?? (() => false);
+    this.#onEditedByOthers = options.onEditedByOthers;
     this.#deviceActor = options.deviceActor ?? (() => undefined);
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
   }
@@ -189,6 +197,8 @@ export class ThreadMessageQueueService {
   async execute(
     windowId: WindowId,
     raw: ThreadMessageQueueCommand,
+    /** Set only by the queue's route for the person's own request. */
+    context?: { readonly byPerson?: true },
   ): Promise<ThreadMessageQueueResult> {
     let command: ThreadMessageQueueCommand;
     try {
@@ -358,6 +368,16 @@ export class ThreadMessageQueueService {
             );
           if (!validContent(updated) || size > MAX_THREAD_MESSAGE_QUEUE_BYTES)
             return refused("queue-full");
+          // Changed by anyone but the person's own route, the message is no
+          // longer the person's for the usage-limit defaults. The mark goes
+          // before the change, so a mark that cannot be dropped refuses it.
+          if (context?.byPerson !== true && command.prompt !== content.payload.prompt) {
+            try {
+              this.#onEditedByOthers?.(item.messageId);
+            } catch {
+              return refused("storage-unavailable");
+            }
+          }
           const outcome = this.#store.write(
             {
               ...state,

@@ -61,6 +61,7 @@ export type UsageLimitDefaultRecordKind = "person-sent" | "queued-by-person" | "
 export interface UsageLimitDefaultRecords {
   readonly note: (kind: UsageLimitDefaultRecordKind, key: string, threadId?: string) => void;
   readonly has: (kind: UsageLimitDefaultRecordKind, key: string) => boolean;
+  readonly forget: (kind: UsageLimitDefaultRecordKind, key: string) => void;
 }
 
 /** How many marks of each kind are kept; the oldest go first. */
@@ -82,6 +83,9 @@ export function inMemoryUsageLimitDefaultRecords(
       if (oldest.done !== true) keys.delete(oldest.value);
     },
     has: (kind, key) => kinds.get(kind)?.has(key) === true,
+    forget: (kind, key) => {
+      kinds.get(kind)?.delete(key);
+    },
   };
 }
 
@@ -122,6 +126,11 @@ export function storedUsageLimitDefaultRecords(
       connection
         .prepare("SELECT 1 AS present FROM usage_limit_default_store WHERE kind = ? AND key = ?")
         .get(kind, key) !== undefined,
+    forget: (kind, key) => {
+      connection
+        .prepare("DELETE FROM usage_limit_default_store WHERE kind = ? AND key = ?")
+        .run(kind, key);
+    },
   };
 }
 
@@ -151,6 +160,11 @@ export class PersonSentTurns {
 
   queuedByPerson(messageId: string): boolean {
     return this.#records.has("queued-by-person", messageId);
+  }
+
+  /** A message someone other than the person changed is no longer theirs. */
+  forgetQueuedByPerson(messageId: string): void {
+    this.#records.forget("queued-by-person", messageId);
   }
 }
 
