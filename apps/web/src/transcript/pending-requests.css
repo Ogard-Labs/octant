@@ -12,6 +12,8 @@
    (including under reduced motion). It draws nothing while nothing asks. */
 .ask-stack.thread-pending-requests {
   display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
   flex: 0 1 auto;
   gap: var(--oct-space-3);
   width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-4));

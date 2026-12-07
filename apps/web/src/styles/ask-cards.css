@@ -17,7 +17,11 @@
   position: relative;
   display: grid;
   min-width: 0;
-  overflow: hidden;
+  /* `clip` rather than `hidden` keeps intrinsic min-content height inside the
+     grid stack (.ask-stack) so multiple queued cards scroll instead of
+     squashing each other vertically while still clipping the 3px accent rail
+     cleanly to the rounded corners. */
+  overflow: clip;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
