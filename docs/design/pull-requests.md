@@ -181,8 +181,8 @@ hold for every action in it:
   An agent's approving review (`review` with `verdict: "approve"`) asks the
   person for that one act in every turn outside Plan, at every level, Full
   access and host-started turns included, and only the person can allow it,
-  from a local window or a device they paired; a device the hub introduced
-  leaves the ask open. No stored choice stands in for it and nothing is
+  from a local window or a device they paired at Full; a device paired below
+  Full, or one the hub introduced, leaves the ask open. No stored choice stands in for it and nothing is
   remembered, so a second approval asks again. The ask names the pull request
   and the head it approves ("Approve PR #42 at head … as you on GitHub?") and
   shows the whole body and every line comment, or is refused as too large;
@@ -444,9 +444,9 @@ needs a note; an approval may carry one. GitHub refuses a review of the
 person's own pull request, which Octant reports as `own-pull-request`. No agent
 or routine reaches this route; an agent's review goes through its own
 pull-request tool under the rule in "Merging on the person's say". A device
-the host's own person paired acts here as a local window does and is
-journaled as that device; a hub-introduced device and an agent grant are
-refused before anything decodes. Every attempt that reaches
+the host's own person paired at Full acts here as a local window does and is
+journaled as that device; a device paired below Full, a hub-introduced device
+and an agent grant are refused before anything decodes. Every attempt that reaches
 the server appends `code.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
 repository, the number, the action, the label names, the length of a comment
