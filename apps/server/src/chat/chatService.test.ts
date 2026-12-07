@@ -1,4 +1,8 @@
-import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import {
+  PersonSentTurns,
+  storedUsageLimitDefaultRecords,
+  UsageLimitDefaults,
+} from "../usage/usageLimitDefaults";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
@@ -6930,6 +6934,43 @@ describe("ChatService", () => {
     expect(armed?.record.origin).toBe("default");
     // A turn the host sent (a routine, a wake-up, a delivery) is never covered.
     expect(await run(false)).toBeUndefined();
+  });
+
+  it("purging a thread removes the person-sent marks of the turns the person sent in it", async () => {
+    const { service, persistence } = openFixture();
+    const people = new PersonSentTurns(
+      storedUsageLimitDefaultRecords(persistence.connection, () => new Date().toISOString()),
+    );
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Purged later",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread.");
+    let key: string | undefined;
+    await service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: "Mine",
+      },
+      {
+        onPersonTurnAdmitted: (turnId, attemptId, threadId) => {
+          key = `${turnId}:${attemptId}`;
+          people.note("chat", key, threadId);
+        },
+      },
+    );
+    await until(() => !service.isTurnActive(created.thread.id));
+    expect(people.sent("chat", key ?? "")).toBe(true);
+
+    erasePurgedThread({
+      connection: persistence.connection,
+      mode: "chat",
+      threadId: String(created.thread.id) as never,
+    });
+    expect(people.sent("chat", key ?? "")).toBe(false);
   });
 
   it("a host retry that hits the limit again does not arm the default", async () => {

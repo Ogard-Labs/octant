@@ -704,7 +704,8 @@ export interface CodeRouteDependencies {
    * paired; never an outside agent's grant or a device only the hub
    * introduced), which alone the usage-limit defaults may arm for.
    */
-  readonly notePersonSentTurn?: (turnId: string) => void;
+  /** The thread goes with the mark, so purging the thread removes it. */
+  readonly notePersonSentTurn?: (turnId: string, threadId: string) => void;
   /**
    * The owner unlock a paired client's merge may need. Absent, or with its
    * switch off, a paired client's merge keeps its confirmation and checks gate.
@@ -1370,7 +1371,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             !hubIntroduced &&
             boundPrincipalIsThePerson(request)
           ) {
-            dependencies.notePersonSentTurn?.(String(operation.operationId));
+            dependencies.notePersonSentTurn?.(
+              String(operation.operationId),
+              String(operation.threadId),
+            );
           }
           const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(

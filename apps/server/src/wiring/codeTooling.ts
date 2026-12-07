@@ -1238,7 +1238,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         ? {}
         : { proposeFindingLesson: deps.proposeFindingLesson }),
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-      notePersonSentTurn: (operationId) => deps.personSentTurns.note("code", operationId),
+      notePersonSentTurn: (operationId, threadId) =>
+        deps.personSentTurns.note("code", operationId, threadId),
       homeActivity: codeHomeActivity,
       branchesToPush: codeBranchesToPush,
       checkoutSubmodules: {

@@ -1154,8 +1154,8 @@ export function wireChat(deps: ChatDependencies) {
     const chatRoutes = createChatRouteHandler({
       service: chatService,
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-      notePersonSentTurn: (turnId, attemptId) =>
-        deps.personSentTurns.note("chat", `${turnId}:${attemptId}`),
+      notePersonSentTurn: (turnId, attemptId, threadId) =>
+        deps.personSentTurns.note("chat", `${turnId}:${attemptId}`, threadId),
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
       maxAttachmentBodySize: MAX_CHAT_ATTACHMENT_BYTES,

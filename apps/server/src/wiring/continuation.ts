@@ -833,8 +833,11 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
               onTurnAccepted: () => resolve({ kind: "dispatched" }),
               ...(personSent
                 ? {
-                    onPersonTurnAdmitted: (turnId: string, attemptId: string) =>
-                      people?.note("chat", `${turnId}:${attemptId}`, turn.threadId),
+                    onPersonTurnAdmitted: (
+                      turnId: string,
+                      attemptId: string,
+                      admittedThreadId: string,
+                    ) => people?.note("chat", `${turnId}:${attemptId}`, admittedThreadId),
                   }
                 : {}),
             },

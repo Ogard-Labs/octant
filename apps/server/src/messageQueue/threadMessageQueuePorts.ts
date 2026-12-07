@@ -625,8 +625,11 @@ export function createThreadMessageQueuePort(
                   onTurnAccepted: () => resolve({ status: "accepted" }),
                   ...(queuedByPerson
                     ? {
-                        onPersonTurnAdmitted: (turnId: string, attemptId: string) =>
-                          people?.note("chat", `${turnId}:${attemptId}`, input.scope.threadId),
+                        onPersonTurnAdmitted: (
+                          turnId: string,
+                          attemptId: string,
+                          admittedThreadId: string,
+                        ) => people?.note("chat", `${turnId}:${attemptId}`, admittedThreadId),
                       }
                     : {}),
                   ...typed,

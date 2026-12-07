@@ -732,9 +732,10 @@ export interface ChatServiceExecutionContext {
    * retry just admitted, before its run starts, so the usage-limit defaults
    * know a person started that attempt. The answer comes only after the run,
    * too late for a stop. The host's own retries never carry it, so a default
-   * resume that stops again cannot arm another.
+   * resume that stops again cannot arm another. The thread goes with the
+   * mark, so purging the thread removes it.
    */
-  readonly onPersonTurnAdmitted?: (turnId: string, attemptId: string) => void;
+  readonly onPersonTurnAdmitted?: (turnId: string, attemptId: string, threadId: string) => void;
   /**
    * Called once a sent turn is journaled and before it runs, for a caller
    * that must answer as soon as the message is in rather than when the
@@ -3495,7 +3496,11 @@ export class ChatService {
         releaseDrain();
         throw error;
       }
-      executionContext?.onPersonTurnAdmitted?.(String(turn.id), String(turn.attempts[0]?.id));
+      executionContext?.onPersonTurnAdmitted?.(
+        String(turn.id),
+        String(turn.attempts[0]?.id),
+        String(turn.threadId),
+      );
       // After the turn, before its run: a turn with no mark is not the
       // person's words, so a failed or missing mark is the safe side.
       if (executionContext?.typedByPerson === true) {
@@ -4740,7 +4745,11 @@ export class ChatService {
         releaseDrain();
         throw error;
       }
-      executionContext?.onPersonTurnAdmitted?.(String(command.turnId), String(nextAttempt.id));
+      executionContext?.onPersonTurnAdmitted?.(
+        String(command.turnId),
+        String(nextAttempt.id),
+        String(command.threadId),
+      );
       return {
         thread: updatedThread,
         turn: updatedTurn,

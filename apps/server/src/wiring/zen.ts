@@ -526,7 +526,7 @@ export function wireZen(deps: ZenDependencies) {
   const workTurnRoutes = createWorkTurnRouteHandler({
     service: workTurnService,
     attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-    notePersonSentTurn: (turnId) => deps.personSentTurns.note("work", turnId),
+    notePersonSentTurn: (turnId, threadId) => deps.personSentTurns.note("work", turnId, threadId),
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     hubActScope: hubActScopeSlot.current,

@@ -64,7 +64,7 @@ export interface ChatRouteDependencies {
    * paired; never an outside agent's grant or a device only the hub
    * introduced), which alone the usage-limit defaults may arm for.
    */
-  readonly notePersonSentTurn?: (turnId: string, attemptId: string) => void;
+  readonly notePersonSentTurn?: (turnId: string, attemptId: string, threadId: string) => void;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
