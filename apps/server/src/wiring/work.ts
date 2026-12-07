@@ -141,6 +141,7 @@ import {
 import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
+import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
 import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
@@ -760,6 +761,20 @@ export function wireWork(deps: WorkDependencies) {
       }),
       projectLabel: (projectId) => persistence.readProject(projectId as ProjectId)?.name,
     });
+    // Search and paged reads of Work threads for the threads tool, from Work
+    // and Code turns alike. A paged read reaches every turn, and its activity
+    // view each tool call's kept input and output.
+    const workThreadReads = createWorkThreadReadPort({
+      listThreads: () => workThreadProjection.list(),
+      readThread: (threadId) => workThreadProjection.read(threadId),
+      turns: async (windowId, threadId) => await workTurnService.turns(windowId, threadId),
+      toolCallRecords: (threadId, requestId) =>
+        readThreadToolCallRecords(persistence.connection, {
+          mode: "work",
+          threadId: String(threadId),
+          turnId: requestId,
+        }),
+    });
 
     const feedbackTurns = createProductFeedbackTurnPort({ service: productFeedbackService });
     // A Work turn's routine tools, local or on a server: they act on this
@@ -1278,6 +1293,7 @@ export function wireWork(deps: WorkDependencies) {
               },
               toolConstraints: [],
               profileDisplayName: "the bound profile",
+              workReads: workThreadReads,
               // Plan reads its siblings and sends them nothing.
               readPosture: () => runningLevel().posture,
               strict: () => resolveThreadStrict(String(input.thread.id)),
@@ -3288,6 +3304,7 @@ export function wireWork(deps: WorkDependencies) {
       workArtifactProjection,
       workThreadService,
       workThreadMentions,
+      workThreadReads,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
       workThreadServiceWithWorkflows,

@@ -295,13 +295,46 @@ Seeing sibling threads is the read-only companion to messaging, approved by
 the maintainer on 2026-10-13 and extended to Work on 2026-11-05, when the
 maintainer folded messaging and the planner's board into the same tool. The
 `octant_threads` tool lets a Work or Code turn see the other threads of its
-own Project, message one, or wait for one to finish. Its
-operations are `help`, `list`, `read`, `wait`, `send`, `acknowledge`,
-`receipts`, and in Code the planner's `board`. No operation creates,
-steers, completes, archives, or stops a thread. The coordinator operation
-`start`, offered only to a coordinator thread, is the one exception:
-it creates a worker thread, under the rules in
+own Project, search and page through them, message one, or wait for one to
+finish. Its read operations are `help`, `list`, `read`, `wait`, and `search`;
+its messaging operations are `send`, `acknowledge`, and `receipts`; in Code
+the planner has `board`, and a coordinator thread has `start`, which creates a
+worker thread under the rules in
 [Coordinator threads](coordinator-threads.md#starting-workers).
+
+- **Search and paged reads.** `search` finds open threads by title (in Code
+  also branch and repository) or by message text, in the caller's own Project
+  or in a Project it names, at most 50 a call. A `read` that names `view`, a
+  position, `limit`, `itemId`, or `textOffset` returns one page of the
+  thread's transcript: the newest 20 items by default (`limit` 1 to 100),
+  `beforePosition` back toward the first item, `afterPosition` forward from
+  one, and `itemId` with `textOffset` for an item cut short, each page within
+  the 64 KiB tool-result bound. `view: "messages"` is the person's text and
+  the text of completed answers; `view: "activity"` is every item the turns
+  carry. A Work thread's pages reach its first turn, and its activity view
+  adds an unfinished turn's partial answer, each tool call with the input and
+  output the host kept for it, and a turn's failure. A Code thread's pages
+  cover the turns its `#thread` mention quotes, the newest 12. Search and
+  paged reads admit exactly what plain `read` admits for the turn, through the
+  same rule, mark the caller before they return, and frame the text as data,
+  so neither reads more than `read`. Every Work turn and every Code turn that
+  has the thread actions below gets them.
+- **Thread actions (Code).** A Code turn a person started also gets the
+  thread actions, each on a thread of its own Project: `launch` (1 to 8
+  threads, each with an optional first message, workspace strategy, model,
+  level, and output schema), a direct `send` that starts, queues, steers, or
+  restarts a turn there, `interrupt`, `organize` (`pin`, `unpin`, `snooze`,
+  `unsnooze`, `settle`, `unsettle`, `archive`, `unarchive`, `mark-unread`),
+  `update` (`rename`, `regenerate-title`), `configure`, `transfer` (`fork`,
+  `merge-back`, `status`), `queue`, `pending-requests` (questions only, never
+  an approval), `attach`, `worktree-status`, and `worktree-list`. Plan refuses
+  every action and keeps the reads; below Full access each action asks the
+  person, and at Full access none does. Text an action sends marks the target
+  thread first and is framed as data. An agent's `settle` runs the same
+  command as a person's Settle, under the same refusals
+  ([Settling and snoozing threads](decisions.md#settling-and-snoozing-threads)),
+  and no action marks a thread Done or answers an approval. Work turns have
+  none of these actions yet.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,

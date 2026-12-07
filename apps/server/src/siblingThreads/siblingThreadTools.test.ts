@@ -41,6 +41,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import type { CodePlannerToolPort } from "../code/codePlannerTools";
 import { navigatorThreadSource } from "./navigatorThreadSource";
 import type { CoordinatorToolPort } from "./siblingThreadTools";
+import { createWorkThreadReadPort } from "./workThreadReadPort";
 import {
   SiblingThreadsService,
   createThreadsTools,
@@ -118,6 +119,7 @@ interface HarnessOptions {
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
+  readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -232,6 +234,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
+      ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -286,6 +289,51 @@ function harness(options: HarnessOptions = {}) {
       onSleep = next;
     },
   };
+}
+
+/**
+ * The Work records behind a Work turn's search: one Work thread per snapshot
+ * the test names, each with one completed turn saying `said`.
+ */
+function workReadsOver(
+  threads: ReadonlyMap<string, SiblingThreadSnapshot>,
+  said: ReadonlyMap<string, string>,
+) {
+  const turnReads: string[] = [];
+  const workThread = (entry: SiblingThreadSnapshot) =>
+    ({
+      id: String(entry.threadId),
+      projectId: entry.projectId,
+      title: entry.title,
+      // The port lists every active thread; whether one may be read is the
+      // tool's admission, so a closed snapshot stays active here.
+      lifecycle: "active",
+      updatedAt: entry.stateChangedAt,
+    }) as never;
+  const port = createWorkThreadReadPort({
+    listThreads: () => [...threads.values()].map(workThread),
+    readThread: (threadId) => {
+      const entry = threads.get(String(threadId));
+      return entry === undefined ? undefined : workThread(entry);
+    },
+    turns: async (_windowId, threadId) => {
+      turnReads.push(String(threadId));
+      const text = said.get(String(threadId));
+      return text === undefined
+        ? []
+        : [
+            {
+              requestId: `${String(threadId)}-turn`,
+              status: "completed",
+              transcript: [
+                { role: "user", text: "What did you find?" },
+                { role: "assistant", text },
+              ],
+            } as never,
+          ];
+    },
+  });
+  return { port, turnReads };
 }
 
 /** The answer inside a framed result, after checking it arrived as framed data. */
@@ -838,6 +886,89 @@ describe("the sibling threads tool", () => {
     expect(
       (await call({ operation: "read", reference: referenceTo(ids.idle) })).result,
     ).toMatchObject({ status: "refused", reason: "rate-limited" });
+  });
+
+  it("a Work turn's search finds a sibling Work thread by title and by message text and marks the caller", async () => {
+    const said = new Map([[String(ids.idle), "The deploy checklist lives in docs/release.md."]]);
+    const threadsForPort = new Map<string, SiblingThreadSnapshot>();
+    const reads = workReadsOver(threadsForPort, said);
+    const { tools, call, threads, marks } = harness({ mode: "work", workReads: reads.port });
+    for (const [key, entry] of threads) {
+      threads.set(key, { ...entry, mode: "work" });
+      threadsForPort.set(key, { ...entry, mode: "work" });
+    }
+    const schema = tools.definitions[0]?.inputSchema as {
+      readonly properties: Record<string, { readonly enum?: ReadonlyArray<string> }>;
+    };
+    expect(schema.properties.operation?.enum).toEqual(["help", "list", "read", "wait", "search"]);
+    expect(Object.keys(schema.properties)).toEqual(
+      expect.arrayContaining(["query", "view", "beforePosition", "itemId"]),
+    );
+    expect(Object.keys(schema.properties)).not.toContain("threads");
+
+    const byTitle = await call({ operation: "search", query: "thread 2" });
+    expect(byTitle.isError).toBe(false);
+    expect(unframe(byTitle.result)).toMatchObject({
+      status: "searched",
+      threads: [{ reference: referenceTo(ids.working), matchedBy: "metadata" }],
+    });
+    const byText = unframe((await call({ operation: "search", query: "checklist" })).result);
+    expect(byText).toMatchObject({
+      status: "searched",
+      total: 1,
+      threads: [
+        {
+          reference: referenceTo(ids.idle),
+          matchedBy: "message",
+          excerpt: "The deploy checklist lives in docs/release.md.",
+        },
+      ],
+    });
+    // Every search brings other threads' text in, so each marks the caller.
+    expect(marks()).toHaveLength(2);
+  });
+
+  it("a Work turn's search admits no thread its plain read refuses", async () => {
+    const said = new Map([
+      [String(ids.idle), "secret plan"],
+      [String(ids.completed), "secret plan"],
+      [String(ids.otherProject), "secret plan"],
+    ]);
+    const threadsForPort = new Map<string, SiblingThreadSnapshot>();
+    const reads = workReadsOver(threadsForPort, said);
+    const { call, threads } = harness({ mode: "work", workReads: reads.port });
+    for (const [key, entry] of threads) {
+      threads.set(key, { ...entry, mode: "work" });
+      threadsForPort.set(key, { ...entry, mode: "work" });
+    }
+
+    const own = unframe((await call({ operation: "search", query: "secret plan" })).result) as {
+      readonly threads: ReadonlyArray<{ readonly reference: string }>;
+    };
+    const elsewhere = unframe(
+      (
+        await call({
+          operation: "search",
+          query: "secret plan",
+          projectId: String(projectB),
+        })
+      ).result,
+    ) as { readonly threads: ReadonlyArray<{ readonly reference: string }> };
+
+    const found = [...own.threads, ...elsewhere.threads].map((row) => row.reference);
+    expect(found).not.toContain(referenceTo(ids.completed));
+    expect(found).not.toContain(referenceTo(ids.otherProject, projectB));
+    expect(found).toContain(referenceTo(ids.idle));
+    for (const refused of [referenceTo(ids.completed), referenceTo(ids.otherProject, projectB)]) {
+      expect((await call({ operation: "read", reference: refused })).result).toEqual({
+        status: "refused",
+        reason: "unauthorized",
+        message: SIBLING_THREAD_UNREACHABLE,
+      });
+    }
+    // Nothing it may not read is opened to look for the text either.
+    expect(reads.turnReads).not.toContain(String(ids.completed));
+    expect(reads.turnReads).not.toContain(String(ids.otherProject));
   });
 
   it("lets Navigator's conversation list and read the open threads of every Project its window reaches", async () => {

@@ -43,7 +43,8 @@ import {
   createCodeThreadLifecyclePort,
   formatPendingQuestionResponse,
 } from "./threadLifecycleService";
-import { validateQuestionnaireAnswer } from "@octant/domain";
+import { SIBLING_THREAD_UNREACHABLE, validateQuestionnaireAnswer } from "@octant/domain";
+import { createWorkThreadReadPort } from "./workThreadReadPort";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
@@ -2637,6 +2638,243 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       });
     } finally {
       close();
+    }
+  });
+});
+
+describe("paged reads of Work threads", () => {
+  const workCaller = decodeSiblingThreadId("a1000000-0000-4000-8000-000000000001");
+  const workSibling = decodeSiblingThreadId("a1000000-0000-4000-8000-000000000002");
+  const workElsewhere = decodeSiblingThreadId("a1000000-0000-4000-8000-000000000003");
+  const workProject = decodeProjectId("a2000000-0000-4000-8000-000000000001");
+  const otherWorkProject = decodeProjectId("a2000000-0000-4000-8000-000000000002");
+
+  /** A completed Work turn: the person asked `index`, the agent answered it. */
+  function workTurn(index: number, overrides: Record<string, unknown> = {}) {
+    return {
+      requestId: `turn-${String(index)}`,
+      status: "completed",
+      transcript: [
+        { role: "user", text: `question ${String(index)}` },
+        { role: "assistant", text: `answer ${String(index)}` },
+      ],
+      ...overrides,
+    } as never;
+  }
+
+  function unframed(result: unknown): Record<string, unknown> {
+    expect(typeof result).toBe("string");
+    return JSON.parse((result as string).split("\n").slice(1, -1).join("\n")) as Record<
+      string,
+      unknown
+    >;
+  }
+
+  function workFixture(options: {
+    readonly callerMode: "work" | "code";
+    readonly crossProjectThreadReadsEnabled?: boolean;
+  }) {
+    const snapshots = new Map<string, SiblingThreadSnapshot>([
+      [
+        String(workCaller),
+        {
+          ...makeSnapshot(threadId, projectId, "Caller"),
+          threadId: workCaller,
+          projectId: options.callerMode === "work" ? workProject : projectId,
+          mode: options.callerMode,
+        },
+      ],
+      [
+        String(workSibling),
+        {
+          ...makeSnapshot(threadId, workProject, "Research notes"),
+          threadId: workSibling,
+          mode: "work",
+          windowCanReachProject: true,
+          providerRuleAdmitsCaller: true,
+          ...(options.crossProjectThreadReadsEnabled === undefined
+            ? {}
+            : { crossProjectThreadReadsEnabled: options.crossProjectThreadReadsEnabled }),
+        },
+      ],
+      [
+        String(workElsewhere),
+        {
+          ...makeSnapshot(threadId, otherWorkProject, "Other Project"),
+          threadId: workElsewhere,
+          mode: "work",
+        },
+      ],
+    ]);
+    const turnsByThread = new Map<string, ReadonlyArray<never>>([
+      [String(workSibling), Array.from({ length: 30 }, (_, index) => workTurn(index))],
+      [String(workElsewhere), [workTurn(0)]],
+    ]);
+    const records = new Map<string, ReadonlyArray<never>>();
+    const workThread = (entry: SiblingThreadSnapshot) =>
+      ({
+        id: String(entry.threadId),
+        projectId: entry.projectId,
+        title: entry.title,
+        lifecycle: "active",
+        updatedAt: entry.stateChangedAt,
+      }) as never;
+    const workReads = createWorkThreadReadPort({
+      listThreads: () => [...snapshots.values()].filter((e) => e.mode === "work").map(workThread),
+      readThread: (id) => {
+        const entry = snapshots.get(String(id));
+        return entry?.mode === "work" ? workThread(entry) : undefined;
+      },
+      turns: async (_windowId, id) => turnsByThread.get(String(id)) ?? [],
+      toolCallRecords: (id, requestId) => records.get(`${String(id)}:${requestId}`) ?? [],
+    });
+    const source: SiblingThreadSource = {
+      thread: (id) => snapshots.get(String(id)),
+      projectThreads: (pid) =>
+        [...snapshots.values()].filter((entry) => String(entry.projectId) === String(pid)),
+      readTranscript: async () => [],
+      ...(options.callerMode === "code" ? { widerView: true } : {}),
+    };
+    const { service, close } = createTestSiblingService();
+    const tools = createThreadsTools({
+      mode: options.callerMode,
+      windowId,
+      service,
+      source,
+      callerThreadId: String(workCaller),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "approval-gated",
+      workReads,
+    });
+    const run = async (input: Record<string, unknown>) =>
+      await tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
+    return { run, turnsByThread, records, close };
+  }
+
+  const siblingReference = `${String(workSibling)}@${String(workProject)}`;
+
+  it("a paged read of a Work thread returns its messages by position and refuses what plain read refuses", async () => {
+    const { run, close } = workFixture({ callerMode: "work" });
+    try {
+      const newest = unframed(
+        (await run({ operation: "read", reference: siblingReference, view: "messages" })).result,
+      ) as {
+        readonly totalItems: number;
+        readonly earlierPosition?: number;
+        readonly items: ReadonlyArray<{ readonly position: number; readonly text: string }>;
+      };
+      // Thirty turns of a question and an answer each; the newest page is twenty items.
+      expect(newest.totalItems).toBe(60);
+      expect(newest.items).toHaveLength(20);
+      expect(newest.items.at(-1)).toMatchObject({ position: 59, text: "answer 29" });
+      expect(newest.earlierPosition).toBe(40);
+
+      const elsewhere = `${String(workElsewhere)}@${String(otherWorkProject)}`;
+      for (const input of [
+        { operation: "read", reference: elsewhere },
+        { operation: "read", reference: elsewhere, view: "activity", beforePosition: 1 },
+      ]) {
+        expect((await run(input)).result).toEqual({
+          status: "refused",
+          reason: "unauthorized",
+          message: SIBLING_THREAD_UNREACHABLE,
+        });
+      }
+    } finally {
+      close();
+    }
+  });
+
+  it("a paged read of a Work thread reaches its first turn, and its activity view returns tool calls", async () => {
+    const { run, turnsByThread, records, close } = workFixture({ callerMode: "work" });
+    try {
+      const first = unframed(
+        (await run({ operation: "read", reference: siblingReference, beforePosition: 2 })).result,
+      ) as { readonly items: ReadonlyArray<{ readonly position: number; readonly text: string }> };
+      expect(first.items).toEqual([
+        expect.objectContaining({ position: 0, text: "question 0" }),
+        expect.objectContaining({ position: 1, text: "answer 0" }),
+      ]);
+
+      turnsByThread.set(String(workSibling), [
+        workTurn(0, {
+          toolSteps: [
+            {
+              toolCallId: "call-1",
+              toolName: "web_search",
+              state: "completed",
+              summary: "3 results",
+            },
+          ],
+        }),
+        workTurn(1, {
+          status: "running",
+          transcript: [
+            { role: "user", text: "question 1" },
+            { role: "assistant", text: "half an answer" },
+          ],
+        }),
+      ]);
+      records.set(`${String(workSibling)}:turn-0`, [
+        {
+          toolCallId: "call-1",
+          toolName: "web_search",
+          input: { text: '{"q":"release dates"}', truncated: false },
+          output: { text: "Release is on Friday.", truncated: false },
+          recordedAt: "2026-11-01T00:00:00.000Z",
+        } as never,
+      ]);
+      const messages = unframed(
+        (await run({ operation: "read", reference: siblingReference, view: "messages" })).result,
+      ) as { readonly items: ReadonlyArray<{ readonly text: string }> };
+      expect(messages.items.map((item) => item.text)).toEqual([
+        "question 0",
+        "answer 0",
+        "question 1",
+      ]);
+      const activity = unframed(
+        (await run({ operation: "read", reference: siblingReference, view: "activity" })).result,
+      ) as {
+        readonly items: ReadonlyArray<{
+          readonly role: string;
+          readonly kind?: string;
+          readonly text: string;
+        }>;
+      };
+      expect(activity.items.map((item) => item.kind)).toEqual([
+        "message",
+        "tool-call",
+        "message",
+        "message",
+        "partial-message",
+      ]);
+      expect(activity.items[1]).toMatchObject({ role: "tool" });
+      expect(activity.items[1]?.text).toContain("web_search (completed)");
+      expect(activity.items[1]?.text).toContain('Input: {"q":"release dates"}');
+      expect(activity.items[1]?.text).toContain("Output: Release is on Friday.");
+    } finally {
+      close();
+    }
+  });
+
+  it("a Code turn pages a Work thread in a Project whose read switch is on, and is refused with it off", async () => {
+    const on = workFixture({ callerMode: "code", crossProjectThreadReadsEnabled: true });
+    const off = workFixture({ callerMode: "code", crossProjectThreadReadsEnabled: false });
+    try {
+      const paged = await on.run({ operation: "read", reference: siblingReference, limit: 2 });
+      expect(paged.isError).toBe(false);
+      expect(unframed(paged.result)).toMatchObject({
+        status: "read",
+        reference: siblingReference,
+        items: [{ text: "question 29" }, { text: "answer 29" }],
+      });
+      expect(
+        (await off.run({ operation: "read", reference: siblingReference, limit: 2 })).result,
+      ).toEqual({ status: "refused", reason: "unauthorized", message: SIBLING_THREAD_UNREACHABLE });
+    } finally {
+      on.close();
+      off.close();
     }
   });
 });

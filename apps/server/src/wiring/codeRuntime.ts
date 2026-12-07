@@ -193,6 +193,7 @@ import { lookToolForThread } from "../image/lookTool";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
+import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   readShieldWatcherLabels,
   readThreadExternalContentTaint,
@@ -631,6 +632,8 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    /** Work thread search and paged reads, bound after Work wiring completes. */
+    readonly workThreadReadsSlot?: { current?: ThreadReadToolPort };
     /** Queue port bound after Work wiring completes; used by thread lifecycle tools. */
     readonly threadQueueSlot?: {
       current?: {
@@ -2758,6 +2761,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             operationId,
             ...(worktreeMove === undefined ? {} : { worktreeMove }),
             ...(lifecycle === undefined ? {} : { lifecycle }),
+            // A Code turn that searches and pages Code threads does the same for
+            // the Work threads its plain read admits.
+            ...(lifecycle === undefined || deps.workThreadReadsSlot?.current === undefined
+              ? {}
+              : { workReads: deps.workThreadReadsSlot.current }),
             mode: "code",
             windowId,
             service: siblingThreadsService,

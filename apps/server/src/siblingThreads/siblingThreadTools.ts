@@ -89,10 +89,12 @@ import type {
 } from "../extensions/connectorHistoryHandoff";
 import type {
   ThreadLaunchSpec,
+  ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
   ThreadOrganizeAction,
   ThreadPendingRequestAction,
   ThreadQueueAction,
+  ThreadReadToolPort,
   ThreadSendMode,
   ThreadTransferAction,
   ThreadUpdateAction,
@@ -863,7 +865,11 @@ export function threadsToolDefinition(
   const offers = new Set(operations);
   const reading = offers.has("read");
   const messaging = offers.has("send");
-  const lifecycleExtended = offers.has("search") || offers.has("launch");
+  // `configure` comes with the extended lifecycle in every posture, Plan
+  // included; `search` alone is a turn that pages and searches and acts on
+  // nothing.
+  const lifecycleExtended = offers.has("configure") || offers.has("launch");
+  const searching = offers.has("search");
   const purposes = [
     ...(reading
       ? [
@@ -875,7 +881,9 @@ export function threadsToolDefinition(
     ...(messaging ? ["message them"] : []),
     ...(lifecycleExtended
       ? ["search, launch, organize, configure, fork, queue, or inspect worktrees"]
-      : []),
+      : searching
+        ? ["search them and page through their transcripts"]
+        : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start worker threads as this Project's coordinator"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
@@ -1072,7 +1080,19 @@ export function threadsToolDefinition(
               answers: { type: "object" },
               paths: { type: "array", items: { type: "string", maxLength: 1_024 } },
             }
-          : {}),
+          : searching
+            ? {
+                query: { type: "string", maxLength: 256 },
+                projectId: { type: "string", maxLength: 128 },
+                limit: { type: "integer", minimum: 1, maximum: 100 },
+                view: { type: "string", enum: ["messages", "activity"] },
+                afterPosition: { type: "integer", minimum: -1 },
+                beforePosition: { type: "integer", minimum: 0 },
+                itemId: { type: "string", maxLength: 128 },
+                textOffset: { type: "integer", minimum: 0 },
+                maxCharsPerItem: { type: "integer", minimum: 100, maximum: 20_000 },
+              }
+            : {}),
       },
       required: ["operation"],
       additionalProperties: false,
@@ -1177,6 +1197,11 @@ export function createThreadsTools(input: {
   };
   /** Extended lifecycle, queue, search, transfer, pending-requests, attachment, and worktree port. */
   readonly lifecycle?: ThreadLifecycleToolPort;
+  /**
+   * Search and paged reads of Work threads. It offers `search` on its own, and
+   * a paged `read` of a Work thread goes here whichever mode the caller is in.
+   */
+  readonly workReads?: ThreadReadToolPort;
 }): AppManagedToolSet {
   const callerThreadId = decodeSiblingThreadId(input.callerThreadId);
   let readsThisTurn = 0;
@@ -1209,6 +1234,7 @@ export function createThreadsTools(input: {
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       worktreeMoveOffered: input.worktreeMove !== undefined,
       ...(input.lifecycle === undefined ? {} : { extendedLifecycleOffered: true }),
+      ...(input.workReads === undefined ? {} : { searchOffered: true }),
       ...(input.hostConversation === true ? { hostConversation: true } : {}),
     });
   };
@@ -1295,7 +1321,10 @@ export function createThreadsTools(input: {
         input.readPosture?.() ?? "approval-gated";
 
       if (operation === "search") {
-        if (lifecycle === undefined) return policy("Thread search is unavailable.");
+        const searchPorts = [lifecycle, input.workReads].filter(
+          (port): port is ThreadReadToolPort | ThreadLifecycleToolPort => port !== undefined,
+        );
+        if (searchPorts.length === 0) return policy("Thread search is unavailable.");
         const admitCandidateFn = input.service.admitSearchCandidate;
         const admitTargetReadFn = input.service.admitTargetRead;
         const deliverStructuredReadFn = input.service.deliverStructuredRead;
@@ -1315,33 +1344,35 @@ export function createThreadsTools(input: {
           typeof fields.limit === "number" && Number.isInteger(fields.limit) && fields.limit >= 1
             ? Math.min(100, fields.limit)
             : undefined;
-        const searched = await lifecycle.search(
-          {
-            windowId: input.windowId,
-            callerThreadId: String(callerThreadId),
-            query: fields.query.trim(),
-            ...(typeof fields.projectId === "string" ? { projectId: fields.projectId } : {}),
-            ...(limit === undefined ? {} : { limit }),
-            admitCandidate: (reference) =>
-              admitCandidateFn.call(input.service, {
+        const searchInput: Parameters<ThreadReadToolPort["search"]>[0] = {
+          windowId: input.windowId,
+          callerThreadId: String(callerThreadId),
+          query: fields.query.trim(),
+          ...(typeof fields.projectId === "string" ? { projectId: fields.projectId } : {}),
+          ...(limit === undefined ? {} : { limit }),
+          admitCandidate: (reference) =>
+            admitCandidateFn.call(input.service, {
+              callerThreadId,
+              source: input.source,
+              reference,
+              connectorHistory: input.connectorHistory,
+              signal,
+            }),
+          canReadTranscript: async (reference) =>
+            (
+              await admitTargetReadFn.call(input.service, {
                 callerThreadId,
                 source: input.source,
                 reference,
                 connectorHistory: input.connectorHistory,
                 signal,
-              }),
-            canReadTranscript: async (reference) =>
-              (
-                await admitTargetReadFn.call(input.service, {
-                  callerThreadId,
-                  source: input.source,
-                  reference,
-                  connectorHistory: input.connectorHistory,
-                  signal,
-                })
-              ).status === "admitted",
-          },
-          signal,
+              })
+            ).status === "admitted",
+        };
+        const searched = mergeThreadSearches(
+          await Promise.all(searchPorts.map((port) => port.search(searchInput, signal))),
+          fields.query.trim(),
+          limit,
         );
         if (searched.isError) return searched;
         const delivered = deliverStructuredReadFn.call(
@@ -1366,6 +1397,7 @@ export function createThreadsTools(input: {
         | {
             readonly ok: true;
             readonly targetThreadId: SiblingThreadId;
+            readonly targetMode: SiblingThreadSnapshot["mode"];
             readonly connectorSource?: ConnectorHistoryHandoffSource;
           }
         | {
@@ -1405,6 +1437,7 @@ export function createThreadsTools(input: {
         return {
           ok: true,
           targetThreadId: admitted.target.threadId,
+          targetMode: admitted.target.mode,
           ...(admitted.connectorSource === undefined
             ? {}
             : { connectorSource: admitted.connectorSource }),
@@ -1759,7 +1792,7 @@ export function createThreadsTools(input: {
       }
       if (
         operation === "read" &&
-        lifecycle?.readPaginated !== undefined &&
+        (lifecycle?.readPaginated !== undefined || input.workReads !== undefined) &&
         (fields.view !== undefined ||
           fields.afterPosition !== undefined ||
           fields.beforePosition !== undefined ||
@@ -1778,9 +1811,11 @@ export function createThreadsTools(input: {
               readonly connectorSource?: ConnectorHistoryHandoffSource;
             }
           | undefined;
+        let targetMode: SiblingThreadSnapshot["mode"] = input.mode;
         if (!isSelfRead && ref !== undefined) {
           const admitted = await admitSiblingContentRead(ref);
           if (!admitted.ok) return admitted.response;
+          targetMode = admitted.targetMode;
           admittedTarget = {
             targetThreadId: admitted.targetThreadId,
             ...(admitted.connectorSource === undefined
@@ -1788,8 +1823,17 @@ export function createThreadsTools(input: {
               : { connectorSource: admitted.connectorSource }),
           };
         }
+        // Each mode pages its own transcripts. The target is already admitted,
+        // so naming the gap here confirms nothing the caller could not read.
+        const readPaginated =
+          targetMode === "work" ? input.workReads?.readPaginated : lifecycle?.readPaginated;
+        if (readPaginated === undefined) {
+          return policy(
+            "Paged reads of that thread are not available here; read it without view or position fields.",
+          );
+        }
         const view = fields.view === "activity" ? "activity" : "messages";
-        const paginated = await lifecycle.readPaginated(
+        const paginated = await readPaginated(
           {
             windowId: input.windowId,
             callerThreadId: String(callerThreadId),
@@ -1943,6 +1987,34 @@ export function createThreadsTools(input: {
   return withToolFamilyHelp(tools, {
     [SIBLING_THREADS_TOOL_NAME]: operations.map((operation) => HELP_LINES[operation]).join(" "),
   });
+}
+
+/**
+ * One answer from each mode's search, as one list: the newest matches first,
+ * no more than one search returns. A refusal from either is the answer.
+ */
+function mergeThreadSearches(
+  outcomes: ReadonlyArray<ThreadLifecycleToolOutcome>,
+  query: string,
+  limit: number | undefined,
+): ThreadLifecycleToolOutcome {
+  const [only] = outcomes;
+  if (outcomes.length === 1 && only !== undefined) return only;
+  const refusal = outcomes.find((outcome) => outcome.isError);
+  if (refusal !== undefined) return refusal;
+  const matches = outcomes
+    .flatMap((outcome) => {
+      const threads = (outcome.result as { readonly threads?: unknown }).threads;
+      return Array.isArray(threads)
+        ? (threads as ReadonlyArray<{ readonly updatedAt?: unknown }>)
+        : [];
+    })
+    .toSorted((a, b) => Date.parse(String(b.updatedAt)) - Date.parse(String(a.updatedAt)))
+    .slice(0, Math.min(50, Math.max(1, limit ?? 20)));
+  return {
+    result: { status: "searched", query, total: matches.length, threads: matches },
+    isError: false,
+  };
 }
 
 interface TargetCall {

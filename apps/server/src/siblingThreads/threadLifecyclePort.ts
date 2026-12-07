@@ -248,3 +248,10 @@ export interface ThreadLifecycleToolPort {
     signal?: AbortSignal,
   ) => Promise<{ readonly submitted: boolean; readonly output?: unknown }>;
 }
+
+/**
+ * Search and paged reads alone, for a mode whose thread actions the tool does
+ * not carry: the same admission and marks as plain `read`, and nothing more.
+ */
+export type ThreadReadToolPort = Pick<ThreadLifecycleToolPort, "search"> &
+  Required<Pick<ThreadLifecycleToolPort, "readPaginated">>;
