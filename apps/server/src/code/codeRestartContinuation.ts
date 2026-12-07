@@ -187,8 +187,6 @@ export interface CodeRestartContinuationPorts {
     thread: CodeThread,
     continuation: CodeOperationId,
     prompt: string,
-    /** The operation the restart cut off, which this continues. */
-    cutOffOperationId: string,
   ) => Promise<
     { readonly kind: "dispatched" } | { readonly kind: "refused"; readonly detail: string }
   >;
@@ -347,7 +345,7 @@ async function continueThread(
   ports.settleCutOffTurns(thread.id);
   const current = ports.readThread(thread.id) ?? thread;
   const dispatched = await ports
-    .dispatch(current, continuation, RESTART_CONTINUATION_PROMPT, operationId)
+    .dispatch(current, continuation, RESTART_CONTINUATION_PROMPT)
     .catch(() => ({
       kind: "refused" as const,
       detail: "The continuation could not start.",

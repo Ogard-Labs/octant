@@ -3032,17 +3032,14 @@ CREATE INDEX validation_evidence_authority_idx
   {
     version: 121,
     name: "create_usage_limit_default_store",
-    // What the usage-limit defaults remember, so they survive a restart: the
-    // turns a person sent, the messages a person queued, and the stops a
-    // default already armed (so a cancelled one stays cancelled). Ids only,
-    // host-local, not journaled; a lost row only means no default arms.
+    // The stops the usage-limit defaults already armed, so a default the
+    // person cancelled stays cancelled across a restart. Ids only, host-local,
+    // not journaled; a lost row only means a stop may be armed once more.
     sql: `
       CREATE TABLE usage_limit_default_store (
-        kind TEXT NOT NULL CHECK(kind IN ('person-sent', 'queued-by-person', 'armed')),
-        key TEXT NOT NULL CHECK(length(trim(key)) > 0),
+        key TEXT PRIMARY KEY CHECK(length(trim(key)) > 0),
         thread_id TEXT CHECK(thread_id IS NULL OR length(trim(thread_id)) > 0),
-        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
-        PRIMARY KEY (kind, key)
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0)
       ) STRICT;
     `,
   },

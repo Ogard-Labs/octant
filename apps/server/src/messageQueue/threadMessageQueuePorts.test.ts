@@ -25,7 +25,6 @@ import {
   decodeStartWorkThreadTurnCommand,
   decodeThreadMessageQueuePayload,
   decodeThreadQueueMessageId,
-  decodeUtcTimestamp,
   decodeWindowId,
   decodeWorkThread,
   decodeWorkTurnState,
@@ -41,7 +40,6 @@ import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { CHAT_SETTINGS_AGGREGATE_ID } from "../persistence/chatProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
-import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { createThreadMessageQueueAuthority } from "./threadMessageQueueAuthority";
 import {
   createThreadMessageQueuePort,
@@ -109,172 +107,6 @@ function setup() {
     deps,
     changeModel: () => {
       current = { ...current, modelId: decodeProviderModelId("model-b") };
-    },
-  };
-}
-
-/** A Work or Code thread whose queued messages start through that mode's ordinary admission. */
-function workOrCodeFixture(
-  mode: "work" | "code",
-  extra: Partial<ThreadMessageQueuePortDependencies> = {},
-) {
-  const { deps } = setup();
-  const now = thread.createdAt;
-  const projectId = "92000000-0000-4000-8000-000000000010";
-  const bindingRevisionId = "92000000-0000-4000-8000-000000000011";
-  const checkoutId = "92000000-0000-4000-8000-000000000012";
-  const repositoryId = `repo_${"b".repeat(64)}`;
-  const binding = { canonicalRoot: "/workspace/project" };
-  const project = decodeProject({
-    id: projectId,
-    name: "Project",
-    type: mode,
-    lifecycle: "active",
-    pinned: false,
-    rank: "0/1",
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    binding,
-    bindingHistory: [
-      {
-        revisionId: bindingRevisionId,
-        revision: 1,
-        currentBinding: binding,
-        actor: { kind: "local-user", actorId: windowId },
-        changedAt: now,
-      },
-    ],
-    ...(mode === "code" ? { codeAccessPersistence: "current-session" } : {}),
-  });
-  const fields = {
-    id: threadId,
-    projectId,
-    bindingRevisionId,
-    title: "Queued work",
-    lifecycle: "active",
-    providerInstanceId: thread.providerInstanceId,
-    modelId: thread.modelId,
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const workThread = decodeWorkThread({ ...fields, workingDirectory: "docs" });
-  let workTurns: ReadonlyArray<WorkTurnState> = [];
-  const replay = vi.fn<ThreadMessageQueuePortDependencies["journal"]["replayAggregate"]>(() => []);
-  const codeThread = decodeCodeThread({
-    ...fields,
-    checkoutId,
-    repositoryId,
-    executionPolicy: "approval-gated",
-    permissionPersistence: "current-session",
-    deliveryTarget: {
-      branchIntent: "feature/queued-work",
-      remoteName: "origin",
-      proposedBaseRepository: "octant/octant",
-      proposedBaseBranch: "main",
-      outcomeKind: "local-implementation",
-      confirmedAt: now,
-    },
-  });
-  const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>(
-    async (_window, raw) => {
-      const command = decodeStartWorkThreadTurnCommand(raw);
-      return {
-        kind: "accepted",
-        turn: decodeWorkTurnState({
-          requestId: command.requestId,
-          threadId: command.threadId,
-          turnId: command.turnId,
-          projectId,
-          authority: command.authority,
-          prompt: command.prompt,
-          status: "accepted",
-          transcript: [],
-          capabilities: {
-            workspace: "project-backed",
-            confinement: "project-root-confined",
-            shell: "denied",
-            git: "denied",
-            worktree: "denied",
-            pullRequest: "denied",
-            code: "denied",
-          },
-          version: 1,
-          acceptedAt: now,
-          updatedAt: now,
-        }),
-      };
-    },
-  );
-  const executeOperation = vi.fn<
-    NonNullable<ThreadMessageQueuePortDependencies["code"]["executeOperation"]>
-  >(async (_window, command) =>
-    decodeCodeOperationResult({
-      kind: "provider-turn-state",
-      operationId: command.operationId,
-      state: "running",
-    }),
-  );
-  const port = createThreadMessageQueuePort({
-    ...deps,
-    ...extra,
-    journal: { replayAggregate: replay },
-    persistence: {
-      ...deps.persistence,
-      readProject: () => project,
-      readCodeThread: () => codeThread,
-      readCodeCheckout: () =>
-        decodeCodeCheckoutIdentity({
-          id: checkoutId,
-          repositoryId,
-          kind: "plain-folder",
-          availability: "available",
-          head: { kind: "none" },
-          observedAt: now,
-        }),
-    },
-    work: {
-      ...deps.work,
-      readThread: () => workThread,
-      listTurns: () => workTurns,
-      startFirstTurn,
-    },
-    code: {
-      executeOperation,
-      stageEvidence: () =>
-        decodeCodeEvidenceReference({
-          contentId: checkoutId,
-          digest: "a".repeat(64),
-          byteLength: 8,
-        }),
-    },
-  });
-  const scope = { mode, threadId };
-  const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000004");
-  const sideChatReturns = [
-    {
-      sidecarThreadId: threadId,
-      sourceThreadId: threadId,
-      sourceMode: mode,
-      turnId: threadId,
-      attemptId: threadId,
-      answerDigest: "b".repeat(64),
-    },
-  ];
-  const codeOperationId = decodeCodeOperationId("92000000-0000-4000-8000-000000000005");
-  return {
-    port,
-    startFirstTurn,
-    executeOperation,
-    replay,
-    scope,
-    messageId,
-    sideChatReturns,
-    codeOperationId,
-    checkoutId,
-    setWorkTurns: (turns: ReadonlyArray<WorkTurnState>) => {
-      workTurns = turns;
     },
   };
 }
@@ -562,19 +394,152 @@ describe("queued turn admission", () => {
   it.each(["work", "code"] as const)(
     "starts queued %s messages through ordinary admission with the recorded identity",
     async (mode) => {
-      const {
-        port,
-        startFirstTurn,
-        executeOperation,
-        replay,
-        scope,
-        messageId,
-        sideChatReturns,
-        codeOperationId,
-        checkoutId,
-        setWorkTurns,
-      } = workOrCodeFixture(mode);
+      const { deps } = setup();
       const now = thread.createdAt;
+      const projectId = "92000000-0000-4000-8000-000000000010";
+      const bindingRevisionId = "92000000-0000-4000-8000-000000000011";
+      const checkoutId = "92000000-0000-4000-8000-000000000012";
+      const repositoryId = `repo_${"b".repeat(64)}`;
+      const binding = { canonicalRoot: "/workspace/project" };
+      const project = decodeProject({
+        id: projectId,
+        name: "Project",
+        type: mode,
+        lifecycle: "active",
+        pinned: false,
+        rank: "0/1",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+        binding,
+        bindingHistory: [
+          {
+            revisionId: bindingRevisionId,
+            revision: 1,
+            currentBinding: binding,
+            actor: { kind: "local-user", actorId: windowId },
+            changedAt: now,
+          },
+        ],
+        ...(mode === "code" ? { codeAccessPersistence: "current-session" } : {}),
+      });
+      const fields = {
+        id: threadId,
+        projectId,
+        bindingRevisionId,
+        title: "Queued work",
+        lifecycle: "active",
+        providerInstanceId: thread.providerInstanceId,
+        modelId: thread.modelId,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const workThread = decodeWorkThread({ ...fields, workingDirectory: "docs" });
+      let workTurns: ReadonlyArray<WorkTurnState> = [];
+      const replay = vi.fn<ThreadMessageQueuePortDependencies["journal"]["replayAggregate"]>(
+        () => [],
+      );
+      const codeThread = decodeCodeThread({
+        ...fields,
+        checkoutId,
+        repositoryId,
+        executionPolicy: "approval-gated",
+        permissionPersistence: "current-session",
+        deliveryTarget: {
+          branchIntent: "feature/queued-work",
+          remoteName: "origin",
+          proposedBaseRepository: "octant/octant",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: now,
+        },
+      });
+      const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>(
+        async (_window, raw) => {
+          const command = decodeStartWorkThreadTurnCommand(raw);
+          return {
+            kind: "accepted",
+            turn: decodeWorkTurnState({
+              requestId: command.requestId,
+              threadId: command.threadId,
+              turnId: command.turnId,
+              projectId,
+              authority: command.authority,
+              prompt: command.prompt,
+              status: "accepted",
+              transcript: [],
+              capabilities: {
+                workspace: "project-backed",
+                confinement: "project-root-confined",
+                shell: "denied",
+                git: "denied",
+                worktree: "denied",
+                pullRequest: "denied",
+                code: "denied",
+              },
+              version: 1,
+              acceptedAt: now,
+              updatedAt: now,
+            }),
+          };
+        },
+      );
+      const executeOperation = vi.fn<
+        NonNullable<ThreadMessageQueuePortDependencies["code"]["executeOperation"]>
+      >(async (_window, command) =>
+        decodeCodeOperationResult({
+          kind: "provider-turn-state",
+          operationId: command.operationId,
+          state: "running",
+        }),
+      );
+      const port = createThreadMessageQueuePort({
+        ...deps,
+        journal: { replayAggregate: replay },
+        persistence: {
+          ...deps.persistence,
+          readProject: () => project,
+          readCodeThread: () => codeThread,
+          readCodeCheckout: () =>
+            decodeCodeCheckoutIdentity({
+              id: checkoutId,
+              repositoryId,
+              kind: "plain-folder",
+              availability: "available",
+              head: { kind: "none" },
+              observedAt: now,
+            }),
+        },
+        work: {
+          ...deps.work,
+          readThread: () => workThread,
+          listTurns: () => workTurns,
+          startFirstTurn,
+        },
+        code: {
+          executeOperation,
+          stageEvidence: () =>
+            decodeCodeEvidenceReference({
+              contentId: checkoutId,
+              digest: "a".repeat(64),
+              byteLength: 8,
+            }),
+        },
+      });
+      const scope = { mode, threadId };
+      const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000004");
+      const sideChatReturns = [
+        {
+          sidecarThreadId: threadId,
+          sourceThreadId: threadId,
+          sourceMode: mode,
+          turnId: threadId,
+          attemptId: threadId,
+          answerDigest: "b".repeat(64),
+        },
+      ];
+      const codeOperationId = decodeCodeOperationId("92000000-0000-4000-8000-000000000005");
       const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
       if (inspection.status === "held") throw new Error("Expected an admitted scope.");
       expect(
@@ -616,17 +581,15 @@ describe("queued turn admission", () => {
         const accepted = await startFirstTurn.mock.results[0]?.value;
         if (accepted?.kind !== "accepted") throw new Error("Expected Work admission.");
         const guard = startFirstTurn.mock.calls[0]?.[2]?.admissionCurrent;
-        setWorkTurns([accepted.turn]);
+        workTurns = [accepted.turn];
         expect(guard?.()).toBe(true);
-        setWorkTurns([decodeWorkTurnState({ ...accepted.turn, status: "cancelled" })]);
+        workTurns = [decodeWorkTurnState({ ...accepted.turn, status: "cancelled" })];
         expect(guard?.()).toBe(false);
-        const otherTurn = decodeWorkTurnState({
-          ...accepted.turn,
-          turnId: "92000000-0000-4000-8000-000000000099",
-        });
-        setWorkTurns([otherTurn]);
+        workTurns = [
+          decodeWorkTurnState({ ...accepted.turn, turnId: "92000000-0000-4000-8000-000000000099" }),
+        ];
         expect(guard?.()).toBe(false);
-        setWorkTurns([decodeWorkTurnState({ ...otherTurn, status: "cancelled" })]);
+        workTurns = workTurns.map((turn) => decodeWorkTurnState({ ...turn, status: "cancelled" }));
         expect(guard?.()).toBe(false);
       } else {
         expect(executeOperation).toHaveBeenCalledWith(
@@ -768,99 +731,6 @@ describe("queued turn admission", () => {
       expect.objectContaining({ windowId }),
     );
   });
-
-  it.each([
-    ["arms the default for a message the person queued", true],
-    ["does not arm for a message an outside agent's grant queued", false],
-  ] as const)("%s", async (_, queuedByPerson) => {
-    const { deps } = setup();
-    const people = new PersonSentTurns();
-    const execute: ThreadMessageQueuePortDependencies["chat"]["execute"] = vi.fn(
-      async (_command, context) => {
-        context?.onTurnAccepted?.();
-        context?.onPersonTurnAdmitted?.("turn-1", "attempt-1");
-      },
-    );
-    const port = createThreadMessageQueuePort({
-      ...deps,
-      chat: { ...deps.chat, execute },
-      personSentTurns: people,
-    });
-    const scope = { mode: "chat", threadId } as const;
-    const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
-    if (inspection.status === "held") throw new Error("Expected an admitted scope.");
-    const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000044");
-    // The queue marks a message only when the person's own enqueue appends it.
-    if (queuedByPerson) people.noteQueuedByPerson(String(messageId), String(threadId));
-    await port.admit({
-      scope,
-      windowId,
-      messageId,
-      binding: inspection.binding,
-      payload: { mode: "chat", prompt: "Continue." },
-      signal: new AbortController().signal,
-    });
-    const resume = vi.fn(async () => undefined);
-    const defaults = new UsageLimitDefaults({
-      settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: (mode, key) => people.sent(mode, key),
-      providerInstanceOf: () => "provider-1",
-      refusesHostContinuations: () => false,
-      leftToAccountHandoff: () => false,
-      clock: () => new Date("2026-10-03T12:00:00.000Z"),
-      scheduleResume: resume,
-      snoozeAtReset: async () => undefined,
-    });
-    await defaults.arm({
-      mode: "chat",
-      threadId: String(threadId),
-      turnId: "turn-1",
-      attemptId: "attempt-1",
-      usageLimit: { kind: "exhausted", resetsAt: decodeUtcTimestamp("2026-10-03T13:00:00.000Z") },
-    });
-    expect(resume).toHaveBeenCalledTimes(queuedByPerson ? 1 : 0);
-  });
-
-  it.each([
-    ["work", true],
-    ["work", false],
-    ["code", true],
-    ["code", false],
-  ] as const)(
-    "marks the %s turn a queued message starts as the person's only when the person queued it, whatever typed claim it carries (queued by the person: %s)",
-    async (mode, queuedByPerson) => {
-      const people = new PersonSentTurns();
-      const { port, scope, messageId, sideChatReturns, codeOperationId } = workOrCodeFixture(mode, {
-        personSentTurns: people,
-      });
-      expect(String(codeOperationId)).not.toBe(String(messageId));
-      const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
-      if (inspection.status === "held") throw new Error("Expected an admitted scope.");
-      if (queuedByPerson) people.noteQueuedByPerson(String(messageId), String(threadId));
-      await port.admit({
-        scope,
-        windowId,
-        messageId,
-        ...(mode === "code" ? { codeOperationId } : {}),
-        binding: inspection.binding,
-        payload: {
-          mode,
-          prompt: "Continue",
-          threadMentionIds: [threadId],
-          sideChatReturns,
-          // Every row claims typing; only the queue's mark makes the turn the person's.
-          typedByPerson: true,
-        },
-        signal: new AbortController().signal,
-      });
-      if (mode === "work") {
-        expect(people.sent("work", String(messageId))).toBe(queuedByPerson);
-      } else {
-        expect(people.sent("code", String(codeOperationId))).toBe(queuedByPerson);
-        expect(people.sent("code", String(messageId))).toBe(false);
-      }
-    },
-  );
 
   it("rechecks a revoked grant after reading queued attachments", async () => {
     const { deps } = setup();

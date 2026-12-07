@@ -5,7 +5,7 @@ import {
   decodeUtcTimestamp,
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
-import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
 import { continueWorkTurns } from "../wiring/continuation";
@@ -8296,16 +8296,8 @@ describe("continuing a Work turn a restart cut off", () => {
     expect(continuations(second.host)).toHaveLength(1);
   });
 
-  it.each([
-    [
-      "arms once for the continuation of a person's cut-off turn, and not again when that resume stops",
-      true,
-    ],
-    ["arms nothing for the continuation of a turn no person sent", false],
-  ] as const)("%s", async (_, personSent) => {
+  it("arms the resume for the continuation of a cut-off turn, and once more when that resume stops at the limit", async () => {
     const connection = await hostStore();
-    const people = new PersonSentTurns();
-    if (personSent) people.note("work", String(ids.turn));
     const before = await runningTurn();
     const resetsAt = decodeUtcTimestamp("2026-07-19T13:00:00.000Z");
     // Both the continuation and the resume the default starts stop at the limit.
@@ -8319,7 +8311,6 @@ describe("continuing a Work turn a restart cut off", () => {
     });
     const started = await hostStart([before], connection, {
       fixture: { turnRuntime: { run } },
-      recovery: { personSentTurns: people },
     });
     const [continued] = continuations(started.host);
     await started.host.waitForIdle(continued?.requestId);
@@ -8330,26 +8321,27 @@ describe("continuing a Work turn a restart cut off", () => {
       if (usageLimit === undefined) throw new Error("Expected a stop at the usage limit.");
       return { mode: "work" as const, threadId: String(ids.thread), turnId, usageLimit };
     };
-    let resumedTurnId: string | undefined;
+    const resumedTurnIds: string[] = [];
     const resume = vi.fn(async () => {
       // What the resume port starts at the reset: a host turn on the stopped
-      // thread, admitted as limit recovery (usageResumePorts.ts).
+      // thread, admitted as limit recovery (usageResumePorts.ts). Each resume
+      // is a turn of its own.
+      const nth = resumedTurnIds.length + 1;
       const resumed = await started.host.service.startFirstTurn(
         ROUTINE_HOST_SCOPE_ID,
         {
           ...startCommand(),
-          requestId: decodeWorkTurnRequestId("cccccccc-cccc-4ccc-8ccc-ccccccccccc1"),
-          turnId: decodeWorkTurnId("cccccccc-cccc-4ccc-8ccc-ccccccccccc2"),
+          requestId: decodeWorkTurnRequestId(`cccccccc-cccc-4ccc-8ccc-ccccccccccc${nth}`),
+          turnId: decodeWorkTurnId(`dddddddd-dddd-4ddd-8ddd-ddddddddddd${nth}`),
         },
         { limitRecovery: true },
       );
       if (resumed.kind !== "accepted") throw new Error("Expected the resume to be admitted.");
       await started.host.waitForIdle(resumed.turn.requestId);
-      resumedTurnId = String(resumed.turn.turnId);
+      resumedTurnIds.push(String(resumed.turn.turnId));
     });
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: (mode, key) => people.sent(mode, key),
       providerInstanceOf: () => "provider-1",
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,
@@ -8359,13 +8351,13 @@ describe("continuing a Work turn a restart cut off", () => {
     });
     await defaults.arm(limitedStop(String(continued?.turnId)));
     await defaults.arm(limitedStop(String(continued?.turnId)));
-    expect(resume).toHaveBeenCalledTimes(personSent ? 1 : 0);
-    if (!personSent) return;
-    // The resume the default armed is the host's own turn, not the person's,
-    // so its own stop at the limit arms nothing more.
+    expect(resume).toHaveBeenCalledOnce();
+    // The turn the default resume started is covered like any other: its own
+    // stop at the limit arms one more resume, at that stop's reset.
+    const [resumedTurnId] = resumedTurnIds;
     expect(resumedTurnId).toBeDefined();
     await defaults.arm(limitedStop(String(resumedTurnId)));
-    expect(resume).toHaveBeenCalledOnce();
+    expect(resume).toHaveBeenCalledTimes(2);
   });
 
   /**

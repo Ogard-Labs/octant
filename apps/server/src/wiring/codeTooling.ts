@@ -1,4 +1,3 @@
-import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { CodeBranchesToPushService } from "../code/codeBranchesToPushService";
 import { projectConversationId } from "../code/projectConversationBinding";
@@ -157,8 +156,6 @@ import { resolveProviderTerminal } from "../providers/providerTerminal";
 import { homedir } from "node:os";
 
 export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence" | "version"> & {
-  /** Where the route records a turn the person sent, for the usage-limit defaults. */
-  readonly personSentTurns: PersonSentTurns;
   readonly proposeFindingLesson?: NonNullable<CodeRouteDependencies["proposeFindingLesson"]>;
 } & Pick<ComputerUseWiring, "desktopLeases" | "installDesktopPreviewRequest"> &
   Pick<
@@ -1238,8 +1235,6 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         ? {}
         : { proposeFindingLesson: deps.proposeFindingLesson }),
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-      notePersonSentTurn: (operationId, threadId) =>
-        deps.personSentTurns.note("code", operationId, threadId),
       homeActivity: codeHomeActivity,
       branchesToPush: codeBranchesToPush,
       checkoutSubmodules: {

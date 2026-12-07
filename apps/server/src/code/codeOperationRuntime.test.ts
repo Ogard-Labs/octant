@@ -200,9 +200,6 @@ import {
 } from "./codeOperationRuntime";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
 import { heldTurnContext } from "../providers/heldTurnContext";
-import { PersonSentTurns } from "../usage/usageLimitDefaults";
-import { continueCodeTurns } from "../wiring/continuation";
-import { restartContinuationId } from "../harness/restartContinuation";
 import { boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
 import { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
@@ -21462,62 +21459,6 @@ describe("continuing a Code turn a restart cut off", () => {
       ).resolves.toBeUndefined();
       expect(third.connection.resume).not.toHaveBeenCalled();
       expect(third.connection.send).not.toHaveBeenCalled();
-    } finally {
-      for (const host of hosts) host.close();
-    }
-  });
-
-  it.each([
-    ["marks the continuation as the person's when the person sent the cut-off turn", true],
-    ["leaves the continuation unmarked when the cut-off turn was not the person's", false],
-  ] as const)("%s", async (_, personSent) => {
-    const first = await hostRunningTurn();
-    const hosts: Host[] = [first.host];
-    try {
-      const second = restartAfter(first.host);
-      hosts.push(second.host);
-      const people = new PersonSentTurns();
-      if (personSent) people.note("code", String(operationId(61)), String(threadId));
-      const { host } = second;
-      await expect(
-        continueCodeTurns(
-          {
-            persistence: {
-              codeTurnsCutOffByRestart: second.cutOff,
-              readCodeThread: (id) => (String(id) === String(threadId) ? thread() : undefined),
-              readCodeRuntimeWorks: (id) => readCodeRuntimeWorks(host.connection, id),
-              readCodeSettings: () => undefined,
-              connection: host.connection,
-            },
-            codeBoardEventStore: host.operationEvents,
-            codeOperationRuntime: host.runtime,
-            routeCodeService: {
-              // Checkout recovery and the queue release are best-effort, and
-              // this thread has neither.
-              bootstrap: async () => {
-                throw new Error("No checkout to recover.");
-              },
-              stageEvidence: async () => continuationPrompt,
-              executeOperation: (scope, command) => host.runtime.execute(scope, command),
-            },
-            threadMessageQueue: {
-              read: async () => {
-                throw new Error("No queue.");
-              },
-              execute: async () => {
-                throw new Error("No queue.");
-              },
-            },
-            liftRestartRecovery: async () => ({ kind: "none" }),
-            agentRunsCutOffByRestart: [],
-            toolEffectLedger: { certainty: () => ({ kind: "settled" }) },
-            personSentTurns: people,
-          },
-          false,
-        ),
-      ).resolves.toMatchObject({ continued: [{ mode: "code", threadId: String(threadId) }] });
-      const continuation = restartContinuationId(String(operationId(61)));
-      expect(people.sent("code", continuation)).toBe(personSent);
     } finally {
       for (const host of hosts) host.close();
     }

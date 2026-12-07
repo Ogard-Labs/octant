@@ -30,11 +30,7 @@ import type {
   ThreadMessageQueueModePort,
   ThreadMessageQueueInspection,
 } from "./threadMessageQueuePort";
-import {
-  ThreadMessageQueueService,
-  type ThreadMessageQueueServiceOptions,
-} from "./threadMessageQueueService";
-import { PersonSentTurns } from "../usage/usageLimitDefaults";
+import { ThreadMessageQueueService } from "./threadMessageQueueService";
 import {
   queueRestartContinuation,
   releaseQueueBehindRestartContinuation,
@@ -77,10 +73,6 @@ function port() {
 function fixture(
   p: ReturnType<typeof port> & Pick<ThreadMessageQueueModePort, "steer"> = port(),
   path?: string,
-  options: Pick<
-    ThreadMessageQueueServiceOptions,
-    "onEditedByOthers" | "onQueuedByPerson" | "onQueuedByPersonUndone"
-  > = {},
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -104,7 +96,6 @@ function fixture(
     actor,
     clock: () => now,
     onSteeringChanged: steeringChanged,
-    ...options,
   });
   return {
     connection,
@@ -418,220 +409,6 @@ describe("durable ordinary thread queue", () => {
     // Once the claim is gone, a later claimed edit does not bring it back.
     await edit(String(typedEnqueue.messageId), "I prefer tabs again", true);
     expect(await claimOf(String(typedEnqueue.messageId))).toBeUndefined();
-  });
-
-  it("a queued message an outside agent's grant edited no longer counts as the person's", async () => {
-    const people = new PersonSentTurns();
-    const f = fixture(port(), undefined, {
-      onEditedByOthers: (messageId) => people.forgetQueuedByPerson(String(messageId)),
-    });
-    const theirs = enqueue(0, randomUUID(), "Run the migration");
-    const kept = enqueue(1, randomUUID(), "Then the tests");
-    // Marked as the person's enqueue appends it.
-    people.noteQueuedByPerson(String(theirs.messageId), String(scope.threadId));
-    people.noteQueuedByPerson(String(kept.messageId), String(scope.threadId));
-    await f.service.execute(windowId, theirs);
-    await f.service.execute(windowId, kept);
-
-    // The person's own edit and an agent's save that changes nothing keep the mark.
-    await f.service.execute(
-      windowId,
-      command("edit", 2, { messageId: kept.messageId, prompt: "Then all the tests" }),
-      { byPerson: true },
-    );
-    await f.service.execute(
-      windowId,
-      command("edit", 3, { messageId: theirs.messageId, prompt: "Run the migration" }),
-    );
-    expect(people.queuedByPerson(String(kept.messageId))).toBe(true);
-    expect(people.queuedByPerson(String(theirs.messageId))).toBe(true);
-
-    // An agent's tool edits under the calling turn's window, with no person's claim.
-    await f.service.execute(
-      windowId,
-      command("edit", 4, { messageId: theirs.messageId, prompt: "Drop the table" }),
-    );
-    expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
-    expect(people.queuedByPerson(String(kept.messageId))).toBe(true);
-  });
-
-  it("does not count a queued message as the person's again when their enqueue is re-sent after someone else changed its text", async () => {
-    const people = new PersonSentTurns();
-    const f = fixture(port(), undefined, {
-      onQueuedByPerson: (messageId, threadId) =>
-        people.noteQueuedByPerson(String(messageId), String(threadId)),
-      onQueuedByPersonUndone: (messageId) => people.forgetQueuedByPerson(String(messageId)),
-      onEditedByOthers: (messageId) => people.forgetQueuedByPerson(String(messageId)),
-    });
-    const theirs = enqueue(0, randomUUID(), "Run the migration");
-    expect((await f.service.execute(windowId, theirs, { byPerson: true })).status).toBe("applied");
-    expect(people.queuedByPerson(String(theirs.messageId))).toBe(true);
-
-    await f.service.execute(
-      windowId,
-      command("edit", 1, { messageId: theirs.messageId, prompt: "Drop the table" }),
-    );
-    expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
-
-    // The person's client re-sends the enqueue whose response it lost.
-    expect((await f.service.execute(windowId, theirs, { byPerson: true })).status).toBe(
-      "duplicate",
-    );
-    expect(people.queuedByPerson(String(theirs.messageId))).toBe(false);
-  });
-
-  it("marks a person's enqueue only when it appends, never one that ends duplicate or conflict", async () => {
-    const marked = vi.fn();
-    const f = fixture(port(), undefined, { onQueuedByPerson: marked });
-    const hosts = enqueue(0, randomUUID(), "A host message");
-    await f.service.execute(windowId, hosts);
-    expect((await f.service.execute(windowId, hosts, { byPerson: true })).status).toBe("duplicate");
-    const stale = enqueue(0, randomUUID(), "Sent against an old version");
-    expect((await f.service.execute(windowId, stale, { byPerson: true })).status).toBe("conflict");
-    expect(marked).not.toHaveBeenCalled();
-    const fresh = enqueue(1, randomUUID(), "The person's own");
-    await f.service.execute(windowId, fresh);
-    expect(marked).not.toHaveBeenCalled();
-    const theirs = enqueue(2, randomUUID(), "And another");
-    await f.service.execute(windowId, theirs, { byPerson: true });
-    expect(marked).toHaveBeenCalledExactlyOnceWith(theirs.messageId, scope.threadId);
-  });
-
-  it("leaves a message another thread queued unmarked when the person's enqueue of the same message id in a different thread comes second", async () => {
-    const people = new PersonSentTurns();
-    const p = port();
-    const f = fixture(p, undefined, {
-      onQueuedByPerson: (messageId, threadId) =>
-        people.noteQueuedByPerson(String(messageId), String(threadId)),
-      onQueuedByPersonUndone: (messageId) => people.forgetQueuedByPerson(String(messageId)),
-    });
-    const elsewhere = decodeThreadMessageQueueScope({ mode: "chat", threadId: randomUUID() });
-    const messageId = randomUUID();
-    // The person's enqueue waits in its inspection while the other thread's
-    // queue appends the same id; the two queues do not share a lock.
-    let resume: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      resume = resolve;
-    });
-    p.inspect.mockImplementation(async (input) => {
-      if (String(input.scope.threadId) === String(scope.threadId)) await held;
-      return { status: "ready", binding: "authorized-target" };
-    });
-    const theirs = f.service.execute(windowId, enqueue(0, messageId, "Run the migration"), {
-      byPerson: true,
-    });
-    const others = await f.service.execute(windowId, {
-      ...enqueue(0, messageId, "Drop the table"),
-      scope: elsewhere,
-    });
-    expect(others.status).toBe("applied");
-    resume();
-
-    const refusal = await theirs;
-    // The other thread's message was never the person's.
-    expect(people.queuedByPerson(String(messageId))).toBe(false);
-    expect(refusal).toMatchObject({ status: "refused", reason: "invalid-payload" });
-    expect((await snapshot(f.service)).items).toEqual([]);
-  });
-
-  it("refuses to queue a message into a thread taking no new message when the other thread that held its message id is purged while the enqueue is inspected", async () => {
-    const p = port();
-    const f = fixture(p);
-    const elsewhere = decodeThreadMessageQueueScope({ mode: "chat", threadId: randomUUID() });
-    const messageId = randomUUID();
-    expect(
-      (
-        await f.service.execute(windowId, {
-          ...enqueue(0, messageId, "Drop the table"),
-          scope: elsewhere,
-        })
-      ).status,
-    ).toBe("applied");
-    // This thread takes no new message. An id another queue holds is inspected
-    // as a read, so only the answer to an enqueue would have refused it.
-    let entered: () => void = () => undefined;
-    const inspecting = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    let resume: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      resume = resolve;
-    });
-    p.inspect.mockImplementation(async (input) => {
-      if (String(input.scope.threadId) !== String(scope.threadId))
-        return { status: "ready", binding: "authorized-target" };
-      entered();
-      await held;
-      return input.intent === "enqueue"
-        ? { status: "held", reason: "thread-unavailable" }
-        : { status: "ready", binding: "authorized-target" };
-    });
-    const late = f.service.execute(windowId, enqueue(0, messageId, "Run the migration"));
-    await inspecting;
-    f.journal.append({
-      aggregate: { aggregateType: "thread-retention", aggregateId: THREAD_RETENTION_AGGREGATE_ID },
-      expectedVersion: 0,
-      events: [
-        {
-          eventId: randomUUID(),
-          eventName: "thread-retention.thread-purged@1",
-          eventVersion: 1,
-          correlationId: randomUUID(),
-          actor,
-          occurredAt: now,
-          payload: {
-            kind: "thread-purged",
-            mode: "chat",
-            threadId: elsewhere.threadId,
-            purgedAt: now,
-          },
-        },
-      ],
-    });
-    resume();
-
-    expect(await late).toMatchObject({ status: "refused", reason: "invalid-payload" });
-    expect((await snapshot(f.service)).items).toEqual([]);
-  });
-
-  it("queues a person's message without their mark when the mark cannot be written", async () => {
-    const p = port();
-    const undone = vi.fn();
-    const f = fixture(p, undefined, {
-      onQueuedByPerson: () => {
-        throw new Error("unavailable");
-      },
-      onQueuedByPersonUndone: undone,
-    });
-    const theirs = enqueue(0, randomUUID(), "Run the migration");
-    expect((await f.service.execute(windowId, theirs, { byPerson: true })).status).toBe("applied");
-    const queued = (await snapshot(f.service)).items;
-    expect(queued).toHaveLength(1);
-    expect(queued[0]?.messageId).toBe(theirs.messageId);
-    expect(queued[0]?.payload?.prompt).toBe("Run the migration");
-    // No mark was written, so there is none to take back and nothing to roll back.
-    expect(undone).not.toHaveBeenCalled();
-    expect(p.release).not.toHaveBeenCalledWith(expect.objectContaining({ reason: "rollback" }));
-  });
-
-  it("refuses another's edit of a queued message, leaving its text unchanged, when the person's mark cannot be dropped", async () => {
-    const f = fixture(port(), undefined, {
-      onEditedByOthers: () => {
-        throw new Error("unavailable");
-      },
-    });
-    const theirs = enqueue(0, randomUUID(), "Run the migration");
-    await f.service.execute(windowId, theirs);
-    const head = (await snapshot(f.service)).version;
-    expect(
-      await f.service.execute(
-        windowId,
-        command("edit", head, { messageId: theirs.messageId, prompt: "Drop the table" }),
-      ),
-    ).toMatchObject({ status: "refused", reason: "storage-unavailable" });
-    const after = await snapshot(f.service);
-    expect(after.version).toBe(head);
-    expect(after.items[0]?.payload?.prompt).toBe("Run the migration");
   });
 
   it("sends only one item at a time and advances only after durable normal completion", async () => {

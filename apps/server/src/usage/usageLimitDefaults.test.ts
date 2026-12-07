@@ -6,7 +6,6 @@ import type { ProviderUsageLimit, UtcTimestamp } from "@octant/contracts";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import {
-  PersonSentTurns,
   storedUsageLimitDefaultRecords,
   UsageLimitDefaults,
   usageLimitStopOf,
@@ -27,17 +26,11 @@ const stop = (usageLimit: ProviderUsageLimit, turnId = TURN): UsageLimitStop => 
   usageLimit,
 });
 
-function defaults(
-  overrides: Partial<UsageLimitDefaultsOptions> = {},
-  sent: ReadonlyArray<string> = [TURN],
-) {
-  const people = new PersonSentTurns();
-  for (const turnId of sent) people.note("work", turnId);
+function defaults(overrides: Partial<UsageLimitDefaultsOptions> = {}) {
   const scheduleResume = vi.fn(async () => undefined);
   const snoozeAtReset = vi.fn(async () => undefined);
   const service = new UsageLimitDefaults({
     settings: () => ({ resumeAtReset: true, snoozeUntilReset: true }),
-    personSent: (mode, key) => people.sent(mode, key),
     providerInstanceOf: () => "provider-1",
     refusesHostContinuations: () => false,
     leftToAccountHandoff: () => false,
@@ -66,11 +59,9 @@ function database(): SqliteConnection {
 /** One host process on `connection`: what it remembers lives in the host's own table. */
 function hostOn(connection: SqliteConnection) {
   const records = storedUsageLimitDefaultRecords(connection, () => NOW.toISOString());
-  const people = new PersonSentTurns(records);
   const scheduleResume = vi.fn(async () => undefined);
   const service = new UsageLimitDefaults({
     settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-    personSent: (mode, key) => people.sent(mode, key),
     providerInstanceOf: () => "provider-1",
     refusesHostContinuations: () => false,
     leftToAccountHandoff: () => false,
@@ -79,26 +70,13 @@ function hostOn(connection: SqliteConnection) {
     snoozeAtReset: async () => undefined,
     records,
   });
-  return { people, service, scheduleResume };
+  return { service, scheduleResume };
 }
 
 describe("usage-limit defaults across a host restart", () => {
-  it("arms the default for a turn the person sent before the host restarted", async () => {
-    const connection = database();
-    hostOn(connection).people.note("work", TURN, THREAD);
-
-    const after = hostOn(connection);
-    expect(await after.service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }))).toEqual({
-      resumed: true,
-      snoozed: false,
-    });
-    expect(after.scheduleResume).toHaveBeenCalledTimes(1);
-  });
-
   it("keeps a cancelled default cancelled after a restart", async () => {
     const connection = database();
     const before = hostOn(connection);
-    before.people.note("work", TURN, THREAD);
     await before.service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }));
     expect(before.scheduleResume).toHaveBeenCalledTimes(1);
 
@@ -108,31 +86,13 @@ describe("usage-limit defaults across a host restart", () => {
     expect(after.scheduleResume).not.toHaveBeenCalled();
   });
 
-  it("keeps a queued message someone else edited out of the person's after a restart", () => {
+  it("forgets the oldest armed stops past its bound, as the memory it replaces did", () => {
     const connection = database();
-    const before = hostOn(connection).people;
-    before.noteQueuedByPerson("edited", THREAD);
-    before.noteQueuedByPerson("untouched", THREAD);
-    before.forgetQueuedByPerson("edited");
-
-    const after = hostOn(connection).people;
-    expect(after.queuedByPerson("edited")).toBe(false);
-    expect(after.queuedByPerson("untouched")).toBe(true);
-  });
-
-  it("forgets the oldest marks past its bound, as the memory it replaces did", () => {
-    const connection = database();
-    const people = new PersonSentTurns(
-      storedUsageLimitDefaultRecords(connection, () => NOW.toISOString(), 3),
-    );
-    for (const turn of ["a", "b", "c", "d"]) people.note("work", turn);
-    people.note("work", "b");
-    people.note("work", "e");
-    expect(["a", "b", "c", "d", "e"].filter((turn) => people.sent("work", turn))).toEqual([
-      "b",
-      "d",
-      "e",
-    ]);
+    const armed = storedUsageLimitDefaultRecords(connection, () => NOW.toISOString(), 3);
+    for (const key of ["a", "b", "c", "d"]) armed.note(key);
+    armed.note("b");
+    armed.note("e");
+    expect(["a", "b", "c", "d", "e"].filter((key) => armed.has(key))).toEqual(["b", "d", "e"]);
   });
 });
 
@@ -146,7 +106,7 @@ describe("usage-limit defaults", () => {
     expect(snoozeAtReset).not.toHaveBeenCalled();
   });
 
-  it("arm the resume and the snooze for a person's turn stopped with a reset ahead", async () => {
+  it("arm the resume and the snooze for a turn stopped with a reset ahead", async () => {
     const { service, scheduleResume, snoozeAtReset } = defaults();
     const armed = await service.arm(stop({ kind: "temporary", resetsAt: AHEAD }));
     expect(armed).toEqual({ resumed: true, snoozed: true });
@@ -172,11 +132,18 @@ describe("usage-limit defaults", () => {
     expect(snoozeAtReset).not.toHaveBeenCalled();
   });
 
-  it("never arm for a turn no person sent", async () => {
-    const { service, scheduleResume, snoozeAtReset } = defaults({}, []);
+  it("arm once more for the turn a default resume started, when it stops at the limit too", async () => {
+    const { service, scheduleResume, snoozeAtReset } = defaults();
     await service.arm(stop({ kind: "exhausted", resetsAt: AHEAD }));
-    expect(scheduleResume).not.toHaveBeenCalled();
-    expect(snoozeAtReset).not.toHaveBeenCalled();
+    // The resume the scheduler starts is a new turn of the host's own.
+    const resumedTurn = "40000000-0000-4000-8000-000000000009";
+    const later = "2026-07-19T18:00:00.000Z" as UtcTimestamp;
+    expect(await service.arm(stop({ kind: "exhausted", resetsAt: later }, resumedTurn))).toEqual({
+      resumed: true,
+      snoozed: true,
+    });
+    expect(scheduleResume).toHaveBeenCalledTimes(2);
+    expect(snoozeAtReset).toHaveBeenCalledTimes(2);
   });
 
   it("never arm a resume on an account that refuses the host's continuations, but still snooze", async () => {
@@ -260,13 +227,10 @@ describe("usage-limit defaults", () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it("covers only the Chat attempt the person started, not a later retry of the same turn", async () => {
-    const people = new PersonSentTurns();
-    people.note("chat", `${TURN}:attempt-1`);
+  it("arms the resume for each Chat attempt that stops at the limit, whoever started it", async () => {
     const scheduleResume = vi.fn(async () => undefined);
     const service = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: (mode, key) => people.sent(mode, key),
       providerInstanceOf: () => "provider-1",
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,
@@ -283,7 +247,7 @@ describe("usage-limit defaults", () => {
     });
     await service.arm(chatStop("attempt-1"));
     await service.arm(chatStop("attempt-2"));
-    expect(scheduleResume).toHaveBeenCalledTimes(1);
+    expect(scheduleResume).toHaveBeenCalledTimes(2);
   });
 
   it("reads a waiting usage-limited Work turn update as a stop, and nothing else", () => {

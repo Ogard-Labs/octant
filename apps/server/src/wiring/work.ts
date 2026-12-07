@@ -61,7 +61,6 @@ import {
 import { Effect } from "effect";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
-import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { readJournaledSessionHistory } from "../providers/nativeSessionHistory";
 import { createWorkSessionRouteHandler } from "../work/workSessionRoutes";
@@ -231,8 +230,6 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
-  /** The person-sent marks; a message the person queued makes its turn theirs. */
-  readonly personSentTurns: PersonSentTurns;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -2663,7 +2660,6 @@ export function wireWork(deps: WorkDependencies) {
     });
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
-      personSentTurns: deps.personSentTurns,
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
       journal: persistence.journal,
       chat: chatService,
@@ -2773,11 +2769,6 @@ export function wireWork(deps: WorkDependencies) {
       // A device the host's own person paired manages the queue as a window
       // does; any other device keeps to its own messages.
       isRestrictedDevice: isRestrictedDeviceScope,
-      onQueuedByPerson: (messageId, threadId) =>
-        deps.personSentTurns.noteQueuedByPerson(String(messageId), String(threadId)),
-      onQueuedByPersonUndone: (messageId) =>
-        deps.personSentTurns.forgetQueuedByPerson(String(messageId)),
-      onEditedByOthers: (messageId) => deps.personSentTurns.forgetQueuedByPerson(String(messageId)),
       onSteeringChanged: () => machineChangeFeed.publish(["thread-message-queue"]),
       deviceActor: (scopeId) =>
         isPairedDeviceScope(scopeId)

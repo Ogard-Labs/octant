@@ -527,37 +527,6 @@ describe("Code routes", () => {
     expect(execute).toHaveBeenCalledTimes(3);
   });
 
-  it("marks a Code turn the person sent with its thread, so a purge of the thread removes the mark", async () => {
-    const executeOperation = vi.fn(
-      async (_window: unknown, command: { readonly operationId: string }) => ({
-        kind: "operation-accepted",
-        operationId: command.operationId,
-      }),
-    );
-    const notePersonSentTurn = vi.fn();
-    const route = routeFixture({ execute: vi.fn(), executeOperation, notePersonSentTurn });
-    const operationId = crypto.randomUUID();
-    await route(
-      request("/api/code/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: "start-provider-turn",
-          operationId,
-          threadId,
-          checkoutId,
-          sessionId: "00000000-0000-4000-8000-000000000971",
-          prompt: {
-            contentId: "00000000-0000-4000-8000-000000000972",
-            digest: "d".repeat(64),
-            byteLength: 42,
-          },
-        }),
-      }),
-    );
-    expect(notePersonSentTurn).toHaveBeenCalledWith(operationId, String(threadId));
-  });
-
   it("believes that a Code message was typed only from the person's own window or a device they paired", async () => {
     const executeOperation = vi.fn(
       async (_window: unknown, command: { readonly operationId: string }, _options?: unknown) => ({
@@ -4814,7 +4783,6 @@ function routeFixture(
     hubActScope,
     attachmentPictures,
     branchesToPush,
-    notePersonSentTurn,
     ...serviceOverrides
   } = overrides;
   const service = {
@@ -4836,9 +4804,6 @@ function routeFixture(
     windowAuthorityStore: store,
     now: authority?.now ?? (() => 1),
     ...(branchesToPush === undefined ? {} : { branchesToPush: branchesToPush as never }),
-    ...(notePersonSentTurn === undefined
-      ? {}
-      : { notePersonSentTurn: notePersonSentTurn as never }),
     ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope as never }),
     ...(pairedMergeUnlock === undefined
       ? {}

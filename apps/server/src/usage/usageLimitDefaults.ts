@@ -9,14 +9,6 @@
  *
  * A default applies only to a stop that:
  * - names a reset that is still ahead (a billing stop never does);
- * - belongs to a turn a person sent from a window on this computer or a
- *   device they paired (`PersonSentTurns`, kept in the host's own table so a
- *   restart keeps it): sent directly, admitted from a message the person
- *   queued there, or the host's one continuation of such a turn a restart
- *   cut off; for Chat, whose retries reuse the turn, to the attempt the
- *   person started, so a default resume that stops again never arms another;
- *   a turn a routine, a wake-up, an agent, a delivery, a steered message or a
- *   message anyone else queued started is never covered;
  * - is on a provider account that does not refuse the host's continuations
  *   (the resume only; a snooze starts nothing);
  * - is not the thread's account handoff's to act on
@@ -24,8 +16,15 @@
  *   provider change waits on validation would win the version race and keep
  *   the thread on the limited account.
  *
+ * Who started the stopped turn does not matter. A turn a routine, a wake-up,
+ * an agent or a queued message started is covered like one the person sent,
+ * and so is the turn a default resume starts: when that turn stops at the
+ * limit again, the defaults arm once more at its own reset.
+ *
  * Each stopped turn (Chat: attempt) is armed at most once, whatever reset it
  * is journaled with later, so a default the person cancels stays cancelled.
+ * The armed stops are kept in the host's own table, so that also holds after
+ * a restart.
  */
 import {
   decodeChatAttemptUpdated,
@@ -51,49 +50,41 @@ export interface UsageLimitStop {
   readonly usageLimit: ProviderUsageLimit;
 }
 
-/** What the defaults remember: who sent a turn, who queued a message, and what was armed. */
-export type UsageLimitDefaultRecordKind = "person-sent" | "queued-by-person" | "armed";
-
 /**
- * The newest marks of each kind, bounded: a default is a convenience, so a
- * mark lost to the bound only means no default arms for that stop.
+ * The stops the defaults already armed, newest kept, bounded: a default is a
+ * convenience, so a stop lost to the bound can at worst be armed once more if
+ * it is journaled again.
  */
 export interface UsageLimitDefaultRecords {
-  readonly note: (kind: UsageLimitDefaultRecordKind, key: string, threadId?: string) => void;
-  readonly has: (kind: UsageLimitDefaultRecordKind, key: string) => boolean;
-  readonly forget: (kind: UsageLimitDefaultRecordKind, key: string) => void;
+  readonly note: (key: string, threadId?: string) => void;
+  readonly has: (key: string) => boolean;
 }
 
-/** How many marks of each kind are kept; the oldest go first. */
+/** How many armed stops are kept; the oldest go first. */
 const REMEMBERED_RECORDS = 2_048;
 
-/** Marks held only by this process, as a host without a store keeps them. */
+/** Armed stops held only by this process, as a host without a store keeps them. */
 export function inMemoryUsageLimitDefaultRecords(
   limit = REMEMBERED_RECORDS,
 ): UsageLimitDefaultRecords {
-  const kinds = new Map<UsageLimitDefaultRecordKind, Set<string>>();
+  const keys = new Set<string>();
   return {
-    note: (kind, key) => {
-      const keys = kinds.get(kind) ?? new Set<string>();
-      kinds.set(kind, keys);
+    note: (key) => {
       keys.delete(key);
       keys.add(key);
       if (keys.size <= limit) return;
       const oldest = keys.values().next();
       if (oldest.done !== true) keys.delete(oldest.value);
     },
-    has: (kind, key) => kinds.get(kind)?.has(key) === true,
-    forget: (kind, key) => {
-      kinds.get(kind)?.delete(key);
-    },
+    has: (key) => keys.has(key),
   };
 }
 
 /**
- * Marks in the host's own table (migration `create_usage_limit_default_store`),
- * so a turn the person sent before a restart, and a default they cancelled,
- * read the same after it. Ids only; not journaled; a purged thread's rows go
- * with its other `thread_id` rows.
+ * Armed stops in the host's own table (migration
+ * `create_usage_limit_default_store`), so a default the person cancelled
+ * before a restart stays cancelled after it. Ids only; not journaled; a
+ * purged thread's rows go with its other `thread_id` rows.
  */
 export function storedUsageLimitDefaultRecords(
   connection: SqliteConnection,
@@ -101,71 +92,30 @@ export function storedUsageLimitDefaultRecords(
   limit = REMEMBERED_RECORDS,
 ): UsageLimitDefaultRecords {
   return {
-    note: (kind, key, threadId) => {
+    note: (key, threadId) => {
       connection.transaction(() => {
-        // Deleted first, so the mark takes the newest row id, as a re-noted
+        // Deleted first, so the stop takes the newest row id, as a re-noted
         // key moved to the newest place in memory.
-        connection
-          .prepare("DELETE FROM usage_limit_default_store WHERE kind = ? AND key = ?")
-          .run(kind, key);
+        connection.prepare("DELETE FROM usage_limit_default_store WHERE key = ?").run(key);
         connection
           .prepare(
-            "INSERT INTO usage_limit_default_store (kind, key, thread_id, recorded_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO usage_limit_default_store (key, thread_id, recorded_at) VALUES (?, ?, ?)",
           )
-          .run(kind, key, threadId ?? null, clock());
+          .run(key, threadId ?? null, clock());
         connection
           .prepare(
-            `DELETE FROM usage_limit_default_store WHERE kind = ? AND rowid NOT IN (
-               SELECT rowid FROM usage_limit_default_store WHERE kind = ? ORDER BY rowid DESC LIMIT ?
+            `DELETE FROM usage_limit_default_store WHERE rowid NOT IN (
+               SELECT rowid FROM usage_limit_default_store ORDER BY rowid DESC LIMIT ?
              )`,
           )
-          .run(kind, kind, limit);
+          .run(limit);
       })();
     },
-    has: (kind, key) =>
+    has: (key) =>
       connection
-        .prepare("SELECT 1 AS present FROM usage_limit_default_store WHERE kind = ? AND key = ?")
-        .get(kind, key) !== undefined,
-    forget: (kind, key) => {
-      connection
-        .prepare("DELETE FROM usage_limit_default_store WHERE kind = ? AND key = ?")
-        .run(kind, key);
-    },
+        .prepare("SELECT 1 AS present FROM usage_limit_default_store WHERE key = ?")
+        .get(key) !== undefined,
   };
-}
-
-/**
- * Turns a person sent, as the routes that took them saw the sender, and the
- * messages a person queued, as the queue's route saw who queued them.
- */
-export class PersonSentTurns {
-  readonly #records: UsageLimitDefaultRecords;
-
-  constructor(records: UsageLimitDefaultRecords = inMemoryUsageLimitDefaultRecords()) {
-    this.#records = records;
-  }
-
-  note(mode: UsageLimitDefaultsMode, turnId: string, threadId?: string): void {
-    this.#records.note("person-sent", `${mode}:${turnId}`, threadId);
-  }
-
-  sent(mode: UsageLimitDefaultsMode, turnId: string): boolean {
-    return this.#records.has("person-sent", `${mode}:${turnId}`);
-  }
-
-  /** A message the person queued from a local window or a device they paired. */
-  noteQueuedByPerson(messageId: string, threadId?: string): void {
-    this.#records.note("queued-by-person", messageId, threadId);
-  }
-
-  queuedByPerson(messageId: string): boolean {
-    return this.#records.has("queued-by-person", messageId);
-  }
-
-  /** A message someone other than the person changed is no longer theirs. */
-  forgetQueuedByPerson(messageId: string): void {
-    this.#records.forget("queued-by-person", messageId);
-  }
 }
 
 export interface UsageLimitDefaultsOptions {
@@ -173,8 +123,6 @@ export interface UsageLimitDefaultsOptions {
     readonly resumeAtReset: boolean;
     readonly snoozeUntilReset: boolean;
   };
-  /** Whether a person started the stopped turn; see `personSentKey`. */
-  readonly personSent: (mode: UsageLimitDefaultsMode, key: string) => boolean;
   /** The provider account the thread runs on now, if the thread is still there. */
   readonly providerInstanceOf: (
     mode: UsageLimitDefaultsMode,
@@ -248,13 +196,6 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
   }
 }
 
-/**
- * What `PersonSentTurns` records for a stop: the turn, and for Chat the
- * attempt too, since a Chat retry continues the same turn.
- */
-export const personSentKey = (stop: UsageLimitStop): string =>
-  stop.attemptId === undefined ? stop.turnId : `${stop.turnId}:${stop.attemptId}`;
-
 // The reset is left out on purpose: the same stopped turn journaled again with
 // another reset must not arm a default the person already cancelled.
 const stopKey = (stop: UsageLimitStop) =>
@@ -288,7 +229,8 @@ export class UsageLimitDefaults {
   }
 
   /**
-   * Arms what the person's defaults ask for on this stop, when it qualifies.
+   * Arms what the person's defaults ask for on this stop, when it qualifies,
+   * whoever started the stopped turn.
    * Answers what it armed, for the record and for tests.
    */
   async arm(
@@ -298,9 +240,9 @@ export class UsageLimitDefaults {
     const settings = this.#options.settings();
     if (!settings.resumeAtReset && !settings.snoozeUntilReset) return none;
     const key = stopKey(stop);
-    if (this.#armed.has("armed", key)) return none;
+    if (this.#armed.has(key)) return none;
     if (!this.#qualifies(stop)) return none;
-    this.#armed.note("armed", key, stop.threadId);
+    this.#armed.note(key, stop.threadId);
     let resumed = false;
     let snoozed = false;
     if (settings.resumeAtReset && this.#mayResume(stop)) {
@@ -342,7 +284,6 @@ export class UsageLimitDefaults {
     const limit = stop.usageLimit;
     if (limit.kind === "billing" || limit.resetsAt === undefined) return false;
     if (Date.parse(limit.resetsAt) <= this.#options.clock().getTime()) return false;
-    if (!this.#options.personSent(stop.mode, personSentKey(stop))) return false;
     return !this.#options.leftToAccountHandoff(stop);
   }
 

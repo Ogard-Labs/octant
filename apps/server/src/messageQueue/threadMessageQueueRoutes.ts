@@ -22,7 +22,6 @@ export interface ThreadMessageQueueRouteDependencies {
     readonly execute: (
       windowId: WindowId,
       command: ThreadMessageQueueCommand,
-      context?: { readonly byPerson?: true },
     ) => Promise<ThreadMessageQueueResult>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -94,15 +93,9 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     }
     // The claim that the person typed a message is believed only from the
     // person's own window or paired device; from any other caller it is dropped.
-    const person = boundPrincipalIsThePerson(request);
-    if (!person) decoded = withoutTypedClaim(decoded);
-    // The queue marks the person's enqueue when it appends it, and drops the
-    // mark when any change but theirs rewrites the message.
+    if (!boundPrincipalIsThePerson(request)) decoded = withoutTypedClaim(decoded);
     try {
-      const outcome = person
-        ? await deps.service.execute(windowId, decoded, { byPerson: true })
-        : await deps.service.execute(windowId, decoded);
-      return response(outcome, 200, origin);
+      return response(await deps.service.execute(windowId, decoded), 200, origin);
     } catch {
       return response({ error: "Queue could not be updated." }, 503, origin);
     }

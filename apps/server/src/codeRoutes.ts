@@ -241,11 +241,7 @@ import {
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
-import {
-  authenticateRoutePrincipal,
-  boundPrincipalIsThePerson,
-  retainRouteAdmissionCurrent,
-} from "./principalRouteContext";
+import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -699,13 +695,6 @@ export interface CodeRouteDependencies {
   readonly service: CodeRouteService;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
-  /**
-   * Records a turn the person sent (a window on this host or a device they
-   * paired; never an outside agent's grant or a device only the hub
-   * introduced), which alone the usage-limit defaults may arm for.
-   */
-  /** The thread goes with the mark, so purging the thread removes it. */
-  readonly notePersonSentTurn?: (turnId: string, threadId: string) => void;
   /**
    * The owner unlock a paired client's merge may need. Absent, or with its
    * switch off, a paired client's merge keeps its confirmation and checks gate.
@@ -1363,17 +1352,6 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               { category: "unauthorized", message: operationActRefusal },
               403,
               origin,
-            );
-          }
-          if (
-            operation.kind === "start-provider-turn" &&
-            !agentGrantSession &&
-            !hubIntroduced &&
-            boundPrincipalIsThePerson(request)
-          ) {
-            dependencies.notePersonSentTurn?.(
-              String(operation.operationId),
-              String(operation.threadId),
             );
           }
           const proposeFindingLesson = dependencies.proposeFindingLesson;

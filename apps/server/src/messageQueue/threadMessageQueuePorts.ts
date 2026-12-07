@@ -31,7 +31,6 @@ import type { CodeRouteService } from "../codeRoutes";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import { queueHoldReason } from "./threadMessageQueuePort";
 import type {
   ThreadMessageQueueInspection,
@@ -68,12 +67,6 @@ export interface ThreadMessageQueuePortDependencies {
     ) => Promise<WorkTurnLookupResult>;
   };
   readonly code: Pick<CodeRouteService, "stageEvidence" | "executeOperation">;
-  /**
-   * The person-sent marks the usage-limit defaults read. A message the
-   * person queued (marked by the queue's route) makes the turn it is
-   * admitted as the person's; any other message makes no mark.
-   */
-  readonly personSentTurns?: Pick<PersonSentTurns, "note" | "queuedByPerson">;
   readonly isModeEnabled: (mode: OctantMode) => boolean;
   readonly isWindowLive: (windowId: WindowId) => boolean;
   readonly canAccess: (
@@ -604,9 +597,6 @@ export function createThreadMessageQueuePort(
         // Kept on the entry by the person's own route, which strips the claim
         // from every other caller, and by an edit that only a person made.
         const typed = input.payload.typedByPerson === true ? { typedByPerson: true as const } : {};
-        const people = deps.personSentTurns;
-        const queuedByPerson =
-          people !== undefined && people.queuedByPerson(String(input.messageId));
         if (input.scope.mode === "chat") {
           const { thread } = deps.chat.read(decodeChatThreadId(input.scope.threadId));
           return await new Promise((resolve) => {
@@ -623,15 +613,6 @@ export function createThreadMessageQueuePort(
                   windowId: input.windowId,
                   admissionCurrent,
                   onTurnAccepted: () => resolve({ status: "accepted" }),
-                  ...(queuedByPerson
-                    ? {
-                        onPersonTurnAdmitted: (
-                          turnId: string,
-                          attemptId: string,
-                          admittedThreadId: string,
-                        ) => people?.note("chat", `${turnId}:${attemptId}`, admittedThreadId),
-                      }
-                    : {}),
                   ...typed,
                 },
               )
@@ -658,9 +639,6 @@ export function createThreadMessageQueuePort(
           const thread = deps.work.readThread(decodeWorkThreadId(input.scope.threadId));
           if (thread?.bindingRevisionId === undefined)
             return { status: "refused", reason: "thread-unavailable" };
-          // Before the send, as the person's own route marks it: the turn may
-          // stop before the send returns.
-          if (queuedByPerson) people?.note("work", String(input.messageId), input.scope.threadId);
           const result = await deps.work.startFirstTurn(
             input.windowId,
             {
@@ -708,12 +686,6 @@ export function createThreadMessageQueuePort(
           return { status: "refused", reason: "binding-changed" };
         if (finalInspection.status === "busy")
           return { status: "refused", reason: "admission-refused" };
-        if (queuedByPerson)
-          people?.note(
-            "code",
-            String(input.codeOperationId ?? input.messageId),
-            input.scope.threadId,
-          );
         const result = await deps.code.executeOperation(
           input.windowId,
           decodeCodeOperationCommand({

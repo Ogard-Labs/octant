@@ -1,8 +1,4 @@
-import {
-  storedUsageLimitDefaultRecords,
-  UsageLimitDefaults,
-  type PersonSentTurns,
-} from "../usage/usageLimitDefaults";
+import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { randomUUID } from "node:crypto";
@@ -93,10 +89,8 @@ import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { ChatWiring } from "./chat";
 import type { WorkWiring } from "./work";
 
-export type ContinuationDependencies = Pick<ServerStart, "persistence"> & {
-  /** The turns a person sent, which alone the usage-limit defaults cover. */
-  readonly personSentTurns: PersonSentTurns;
-} & Pick<
+export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
+  Pick<
     AuthorityWiring,
     | "agentRunParentAuthority"
     | "agentRunPersistence"
@@ -285,9 +279,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     usageResumeService.start();
-    // The person's usage-limit defaults: arm the resume or the snooze on a
-    // stop the person's own send hit, through each mode's ordinary command,
-    // as the host. The resume then fires through the scheduler above.
+    // The person's usage-limit defaults: arm the resume or the snooze on
+    // every usage-limited stop, whoever started the turn, through each mode's
+    // ordinary command, as the host. The resume then fires through the
+    // scheduler above.
     const usageLimitDefaults = new UsageLimitDefaults({
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
@@ -296,7 +291,6 @@ export function wireContinuation(deps: ContinuationDependencies) {
           snoozeUntilReset: settings.usageLimitSnoozeUntilResetByDefault === true,
         };
       },
-      personSent: (mode, key) => deps.personSentTurns.sent(mode, key),
       // A default the person cancelled stays cancelled across a restart.
       records: storedUsageLimitDefaultRecords(deps.persistence.connection, () =>
         new Date().toISOString(),
@@ -649,7 +643,6 @@ function startRestartContinuation(
         cutOff: deps.chatAttemptsCutOffByRestart,
         quitByPerson,
         chat: deps.chatService,
-        personSentTurns: deps.personSentTurns,
         enabled: () => deps.persistence.readChatSettings()?.settings.restartContinuation !== false,
         connection: deps.persistence.connection,
         liftHarnessRecovery: (threadId) => deps.liftRestartRecovery(threadId),
@@ -668,7 +661,6 @@ function startRestartContinuation(
         cutOff: deps.workTurnsCutOffByRestart,
         quitByPerson,
         work: deps.workTurnService,
-        personSentTurns: deps.personSentTurns,
         goalLoops: deps.goalLoopService,
         readThread: (threadId) => deps.workThreadProjection.read(threadId),
         enabled: () => deps.workThreadProjection.settings()?.restartContinuation !== false,
@@ -767,11 +759,6 @@ export interface ChatRestartContinuationDependencies {
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
   readonly chat: Pick<ChatService, "read" | "execute" | "restartContinuationReadiness">;
-  /**
-   * The person-sent marks. The continuation of a turn the person sent counts
-   * as theirs for the usage-limit defaults; absent, it makes no mark.
-   */
-  readonly personSentTurns?: Pick<PersonSentTurns, "note" | "sent">;
   /** Settings › Chat & Work › Continue after restart. */
   readonly enabled: () => boolean;
   /** The store the crash-loop guard counts in. */
@@ -815,11 +802,6 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
           refused("The thread is unavailable.");
           return;
         }
-        const cut = byAttempt.get(turn.turnId);
-        const people = deps.personSentTurns;
-        const personSent =
-          cut !== undefined &&
-          people?.sent("chat", `${String(cut.turnId)}:${String(cut.attemptId)}`) === true;
         chat
           .execute(
             {
@@ -831,15 +813,6 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
             },
             {
               onTurnAccepted: () => resolve({ kind: "dispatched" }),
-              ...(personSent
-                ? {
-                    onPersonTurnAdmitted: (
-                      turnId: string,
-                      attemptId: string,
-                      admittedThreadId: string,
-                    ) => people?.note("chat", `${turnId}:${attemptId}`, admittedThreadId),
-                  }
-                : {}),
             },
           )
           .then(
@@ -862,11 +835,6 @@ export interface WorkRestartContinuationDependencies {
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
   readonly work: Pick<WorkTurnService, "startFirstTurn" | "restartContinuationReadiness">;
-  /**
-   * The person-sent marks. The continuation of a turn the person sent counts
-   * as theirs for the usage-limit defaults; absent, it makes no mark.
-   */
-  readonly personSentTurns?: Pick<PersonSentTurns, "note" | "sent">;
   /** The goal loops replayed from the journal; a loop the restart found running follows its thread. */
   readonly goalLoops: Pick<
     GoalLoopService,
@@ -1004,16 +972,6 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
       if (thread?.bindingRevisionId === undefined)
         return { kind: "refused", detail: "The thread has no bound project revision." };
       const continuedTurnId = decodeWorkTurnId(restartContinuationId(`turn:${continuation}`));
-      // Each continuation of the person's cut-off turn is theirs (a restart
-      // chain marks each link, at most two in a row), and only the link that
-      // reaches a stop can arm, so the chain arms at most once. The resume a
-      // default then starts is the host's and is never marked.
-      const cut = byRequest.get(turn.turnId);
-      if (
-        cut !== undefined &&
-        deps.personSentTurns?.sent("work", String(cut.settlement.turnId)) === true
-      )
-        deps.personSentTurns.note("work", String(continuedTurnId), turn.threadId);
       try {
         const result = await work.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: "start-work-thread-turn",
@@ -1146,7 +1104,6 @@ export type CodeRestartContinuationDependencies = {
     "read" | "execute"
   >;
   readonly liftRestartRecovery: ContinuationDependencies["liftRestartRecovery"];
-  readonly personSentTurns: Pick<PersonSentTurns, "note" | "sent">;
 } & Parameters<typeof cutOffToolCallHold>[0];
 
 /** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
@@ -1185,7 +1142,7 @@ export function continueCodeTurns(
     },
     liftHarnessRecovery: (threadId) => liftRestartRecovery(String(threadId)),
     settleCutOffTurns: (threadId) => codeOperationRuntime?.settleCutOffTurns?.(String(threadId)),
-    dispatch: async (thread, continuation, prompt, cutOffOperationId) => {
+    dispatch: async (thread, continuation, prompt) => {
       if (
         routeCodeService.stageEvidence === undefined ||
         routeCodeService.executeOperation === undefined
@@ -1197,12 +1154,6 @@ export function continueCodeTurns(
           thread.id,
           prompt,
         );
-        // Each continuation of the person's cut-off turn is theirs (a restart
-        // chain marks each link, at most two in a row), and only the link that
-        // reaches a stop can arm, so the chain arms at most once. The resume a
-        // default then starts is the host's and is never marked.
-        if (deps.personSentTurns.sent("code", cutOffOperationId))
-          deps.personSentTurns.note("code", String(continuation), String(thread.id));
         const result = await routeCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {
           kind: "start-provider-turn",
           operationId: continuation,

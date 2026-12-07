@@ -5,7 +5,6 @@ import {
   type ThreadMessageQueueResult,
 } from "@octant/contracts";
 import { classifyProductAction } from "../authenticatedProductRoutes";
-import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createThreadMessageQueueRouteHandler } from "./threadMessageQueueRoutes";
@@ -30,7 +29,6 @@ function setup() {
     async (
       _windowId: typeof windowId,
       command: ThreadMessageQueueCommand,
-      _context?: { readonly byPerson?: true },
     ): Promise<ThreadMessageQueueResult> => ({
       status: "refused",
       reason: "unauthorized",
@@ -162,68 +160,6 @@ describe("message queue routes", () => {
     const enqueued = await send(typed, "hub-roster");
     expect((enqueued.payload as Record<string, unknown>)["typedByPerson"]).toBeUndefined();
     expect((await send(edit, "hub-roster"))["typedByPerson"]).toBeUndefined();
-  });
-
-  it("tells the queue an enqueue or edit is the person's only from their own window or a device they paired", async () => {
-    const { execute } = setup();
-    const store = new WindowAuthorityStore();
-    store.register({ windowId, capability, now: 0 });
-    const handle = createThreadMessageQueueRouteHandler({
-      service: { read: vi.fn(), execute },
-      windowAuthorityStore: store,
-      now: () => 1,
-    });
-    const deviceId = "92000000-0000-4000-8000-0000000000d4";
-    const edit = {
-      kind: "edit",
-      scope: enqueue.scope,
-      expectedVersion: 1,
-      requestId: "92000000-0000-4000-8000-000000000006",
-      messageId: enqueue.messageId,
-      prompt: "Edited.",
-    };
-    const send = async (
-      from?: {
-        readonly admittedBy: "host-person" | "hub-roster";
-        readonly origin?: string;
-      },
-      body: unknown = edit,
-    ) => {
-      const request = new Request("http://127.0.0.1/api/thread-message-queue/commands", {
-        method: "POST",
-        headers: { origin: "http://127.0.0.1", "x-octant-window-capability": capability },
-        body: JSON.stringify(body),
-      });
-      if (from !== undefined) {
-        bindPrincipalRouteContext(request, {
-          principal: {
-            kind: "remote-device",
-            hostId: "11111111-1111-4111-8111-111111111111",
-            deviceId,
-            credentialGeneration: 1,
-            origin: from.origin ?? "https://remote.example",
-            protocolVersion: 1,
-            capabilityDigest: "a".repeat(64),
-            sessionId: "55000000-0000-4000-8000-0000000000ad",
-            admittedBy: from.admittedBy,
-          } as never,
-          scopeId: decodeWindowId(deviceId),
-        });
-      }
-      await handle(request);
-      return execute.mock.lastCall?.[2];
-    };
-
-    expect(await send()).toEqual({ byPerson: true });
-    expect(await send({ admittedBy: "host-person" })).toEqual({ byPerson: true });
-    expect(await send({ admittedBy: "hub-roster" })).toBeUndefined();
-    expect(await send({ admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN })).toBeUndefined();
-    expect(await send(undefined, enqueue)).toEqual({ byPerson: true });
-    expect(await send({ admittedBy: "host-person" }, enqueue)).toEqual({ byPerson: true });
-    expect(await send({ admittedBy: "hub-roster" }, enqueue)).toBeUndefined();
-    expect(
-      await send({ admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN }, enqueue),
-    ).toBeUndefined();
   });
 
   it("admits a paired device to the queue's read and its commands, and to nothing else there", () => {

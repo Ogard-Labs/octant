@@ -59,22 +59,6 @@ export interface ThreadMessageQueueServiceOptions {
    */
   readonly isRestrictedDevice?: (scopeId: WindowId) => boolean;
   /**
-   * Told before a queued message's text changes by any caller but the
-   * person's own route: an agent's queue tool edits under the calling turn's
-   * window, so the window alone does not say who changed it.
-   */
-  readonly onEditedByOthers?: (messageId: ThreadQueueMessageId) => void;
-  /**
-   * Told just before a message the person's own route enqueued is appended;
-   * after a throw the message is queued unmarked. Undone when that append
-   * does not apply.
-   */
-  readonly onQueuedByPerson?: (
-    messageId: ThreadQueueMessageId,
-    threadId: ThreadMessageQueueScope["threadId"],
-  ) => void;
-  readonly onQueuedByPersonUndone?: (messageId: ThreadQueueMessageId) => void;
-  /**
    * The actor a command from a device's scope is journaled with, so a
    * device's change names the device. Undefined for a window, whose change
    * is journaled with `actor`.
@@ -104,9 +88,6 @@ export class ThreadMessageQueueService {
   readonly #port: ThreadMessageQueueModePort;
   readonly #clock: () => string;
   readonly #isRestrictedDevice: (scopeId: WindowId) => boolean;
-  readonly #onEditedByOthers: ((messageId: ThreadQueueMessageId) => void) | undefined;
-  readonly #onQueuedByPerson: ThreadMessageQueueServiceOptions["onQueuedByPerson"];
-  readonly #onQueuedByPersonUndone: ThreadMessageQueueServiceOptions["onQueuedByPersonUndone"];
   readonly #deviceActor: (scopeId: WindowId) => EventActor | undefined;
   readonly #onSteeringChanged: () => void;
   readonly #locks = new Map<string, Promise<void>>();
@@ -142,9 +123,6 @@ export class ThreadMessageQueueService {
     this.#store = new ThreadMessageQueuePersistence({ ...options, clock: this.#clock });
     this.#port = options.port;
     this.#isRestrictedDevice = options.isRestrictedDevice ?? (() => false);
-    this.#onEditedByOthers = options.onEditedByOthers;
-    this.#onQueuedByPerson = options.onQueuedByPerson;
-    this.#onQueuedByPersonUndone = options.onQueuedByPersonUndone;
     this.#deviceActor = options.deviceActor ?? (() => undefined);
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
   }
@@ -211,8 +189,6 @@ export class ThreadMessageQueueService {
   async execute(
     windowId: WindowId,
     raw: ThreadMessageQueueCommand,
-    /** Set only by the queue's route for the person's own request. */
-    context?: { readonly byPerson?: true },
   ): Promise<ThreadMessageQueueResult> {
     let command: ThreadMessageQueueCommand;
     try {
@@ -258,16 +234,9 @@ export class ThreadMessageQueueService {
           ? result("duplicate")
           : refused("invalid-payload");
       if (command.kind === "enqueue") {
-        // Read again after the inspection: the lock is per queue, so another
-        // thread's queue may have appended this id meanwhile. Nothing awaits
-        // between here and the append, so the id stays free until then. An id
-        // known before the inspection still counts when its row has since gone
-        // with its thread: the inspection ran as a read because of it, and a
-        // read never asks whether this thread takes a new message.
-        const queued = this.#store.identity(command.messageId) ?? previous;
-        if (queued !== undefined)
-          return queued.queue_id === id &&
-            queued.fingerprint ===
+        if (previous !== undefined)
+          return previous.queue_id === id &&
+            previous.fingerprint ===
               queueFingerprint({ scope: command.scope, payload: command.payload })
             ? result("duplicate")
             : refused("invalid-payload");
@@ -318,21 +287,6 @@ export class ThreadMessageQueueService {
           await this.#release(content, "rollback");
           return refused("queue-full");
         }
-        // The person's mark is written with the append and at no other time,
-        // so a re-sent, duplicate or conflicting enqueue never marks a message
-        // someone else has since changed. It is written before the append, so
-        // the drain never admits the message before its mark exists. A mark
-        // that cannot be written still queues the message: it then counts as
-        // nobody's, which only means no default arms for it.
-        let marked = false;
-        if (context?.byPerson === true) {
-          try {
-            this.#onQueuedByPerson?.(command.messageId, command.scope.threadId);
-            marked = true;
-          } catch {
-            // Queued without the mark.
-          }
-        }
         const outcome = this.#store.write(
           {
             ...state,
@@ -351,13 +305,6 @@ export class ThreadMessageQueueService {
           { command, ...actor, content },
         );
         if (outcome !== "applied") {
-          if (marked) {
-            try {
-              this.#onQueuedByPersonUndone?.(command.messageId);
-            } catch {
-              // A mark left on a message that was never queued is never read.
-            }
-          }
           await this.#release(content, "rollback");
           return outcome === "conflict" ? result("conflict") : refused("storage-unavailable");
         }
@@ -411,16 +358,6 @@ export class ThreadMessageQueueService {
             );
           if (!validContent(updated) || size > MAX_THREAD_MESSAGE_QUEUE_BYTES)
             return refused("queue-full");
-          // Changed by anyone but the person's own route, the message is no
-          // longer the person's for the usage-limit defaults. The mark goes
-          // before the change, so a mark that cannot be dropped refuses it.
-          if (context?.byPerson !== true && command.prompt !== content.payload.prompt) {
-            try {
-              this.#onEditedByOthers?.(item.messageId);
-            } catch {
-              return refused("storage-unavailable");
-            }
-          }
           const outcome = this.#store.write(
             {
               ...state,

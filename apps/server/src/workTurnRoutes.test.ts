@@ -577,29 +577,6 @@ describe("Work turn Stop from a hub-introduced device", () => {
     }
     expect((await sent(post(turn(false))))?.typedByPerson).toBeUndefined();
   });
-
-  it("marks a turn the person sent with its thread, so a purge of the thread removes the mark", async () => {
-    const notePersonSentTurn = vi.fn();
-    const route = routeFixture(
-      { startFirstTurn: vi.fn(async () => ({ kind: "accepted" as const, turn: {} })) },
-      { notePersonSentTurn },
-    );
-    await route(
-      request("/api/work/turns", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: "start-work-thread-turn",
-          threadId: "00000000-0000-4000-8000-0000000009f1",
-          turnId: "00000000-0000-4000-8000-0000000009f2",
-        }),
-      }),
-    );
-    expect(notePersonSentTurn).toHaveBeenCalledWith(
-      "00000000-0000-4000-8000-0000000009f2",
-      "00000000-0000-4000-8000-0000000009f1",
-    );
-  });
 });
 
 function request(path: string, init: RequestInit = {}): Request {

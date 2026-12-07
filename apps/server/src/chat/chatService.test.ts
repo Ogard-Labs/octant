@@ -1,8 +1,4 @@
-import {
-  PersonSentTurns,
-  storedUsageLimitDefaultRecords,
-  UsageLimitDefaults,
-} from "../usage/usageLimitDefaults";
+import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
@@ -6857,11 +6853,9 @@ describe("ChatService", () => {
       turnOutcome: "limited",
       usageLimitResetsAt: "2099-07-19T13:00:00.000Z",
     });
-    const people = new PersonSentTurns();
     const armed: string[] = [];
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: (mode, key) => people.sent(mode, key),
       providerInstanceOf: (_mode, threadId) =>
         String(persistence.readChatThread(threadId as never)?.providerInstanceId),
       refusesHostContinuations: () => false,
@@ -6891,10 +6885,6 @@ describe("ChatService", () => {
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
-    const person = {
-      onPersonTurnAdmitted: (turnId: string, attemptId: string) =>
-        people.note("chat", `${turnId}:${attemptId}`),
-    };
     const parked = (attempts: number) =>
       until(
         () =>
@@ -6902,44 +6892,32 @@ describe("ChatService", () => {
           service.read(created.thread.id).turns[0]?.attempts.at(-1)?.outcome === "waiting",
         { timeoutMs: 10_000 },
       );
-    return { service, created, person, armed, parked, unsubscribe };
+    return { service, created, armed, parked, unsubscribe };
   }
 
-  it("arms the default resume at reset only for a stop on a turn the person sent", async () => {
-    const run = async (personSends: boolean) => {
-      const { service, created, person, parked, unsubscribe } = await defaultArmingFixture();
-      await service.execute(
-        {
-          kind: "send-chat-turn",
-          threadId: created.thread.id,
-          expectedVersion: created.thread.version,
-          prompt: "Spend it",
-        },
-        personSends ? person : {},
-      );
-      await parked(1);
-      if (personSends) {
-        await until(() => service.read(created.thread.id).thread.usageResume !== undefined, {
-          timeoutMs: 10_000,
-        });
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      unsubscribe();
-      return service.read(created.thread.id).thread.usageResume;
-    };
-
-    const armed = await run(true);
+  it("arms the default resume at reset for a stop on any turn, whoever sent it", async () => {
+    const { service, created, parked, unsubscribe } = await defaultArmingFixture();
+    // Sent with no person behind it, as a routine, a wake-up or a delivery sends one.
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Spend it",
+    });
+    await parked(1);
+    await until(() => service.read(created.thread.id).thread.usageResume !== undefined, {
+      timeoutMs: 10_000,
+    });
+    unsubscribe();
+    const armed = service.read(created.thread.id).thread.usageResume;
     expect(armed?.status).toBe("scheduled");
     expect(armed?.record.origin).toBe("default");
-    // A turn the host sent (a routine, a wake-up, a delivery) is never covered.
-    expect(await run(false)).toBeUndefined();
   });
 
-  it("purging a thread removes the person-sent marks of the turns the person sent in it", async () => {
+  it("purging a thread removes the stops the usage-limit defaults armed in it", async () => {
     const { service, persistence } = openFixture();
-    const people = new PersonSentTurns(
-      storedUsageLimitDefaultRecords(persistence.connection, () => new Date().toISOString()),
+    const armed = storedUsageLimitDefaultRecords(persistence.connection, () =>
+      new Date().toISOString(),
     );
     const created = await service.execute({
       kind: "create-chat-thread",
@@ -6947,50 +6925,32 @@ describe("ChatService", () => {
       title: "Purged later",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
-    let key: string | undefined;
-    await service.execute(
-      {
-        kind: "send-chat-turn",
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        prompt: "Mine",
-      },
-      {
-        onPersonTurnAdmitted: (turnId, attemptId, threadId) => {
-          key = `${turnId}:${attemptId}`;
-          people.note("chat", key, threadId);
-        },
-      },
-    );
-    await until(() => !service.isTurnActive(created.thread.id));
-    expect(people.sent("chat", key ?? "")).toBe(true);
+    armed.note("chat:stop", String(created.thread.id));
+    expect(armed.has("chat:stop")).toBe(true);
 
     erasePurgedThread({
       connection: persistence.connection,
       mode: "chat",
       threadId: String(created.thread.id) as never,
     });
-    expect(people.sent("chat", key ?? "")).toBe(false);
+    expect(armed.has("chat:stop")).toBe(false);
   });
 
-  it("a host retry that hits the limit again does not arm the default", async () => {
-    const { service, created, person, armed, parked, unsubscribe } = await defaultArmingFixture();
-    await service.execute(
-      {
-        kind: "send-chat-turn",
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        prompt: "Spend it",
-      },
-      person,
-    );
+  it("a host retry that hits the limit again arms the default once more", async () => {
+    const { service, created, armed, parked, unsubscribe } = await defaultArmingFixture();
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Spend it",
+    });
     await parked(1);
     await until(() => armed.length === 1, { timeoutMs: 10_000 });
     const first = service.read(created.thread.id);
     const turn = first.turns[0];
     const attempt = turn?.attempts[0];
     if (turn === undefined || attempt === undefined) throw new Error("Expected the stop.");
-    // The scheduler's own retry at the reset, which carries no person.
+    // The scheduler's own retry at the reset.
     await service.execute(
       {
         kind: "retry-chat-turn",
@@ -7002,9 +6962,10 @@ describe("ChatService", () => {
       { limitRecovery: true },
     );
     await parked(2);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => armed.length === 2, { timeoutMs: 10_000 });
     unsubscribe();
-    expect(armed).toEqual([String(attempt.id)]);
+    const retried = service.read(created.thread.id).turns[0]?.attempts[1];
+    expect(armed).toEqual([String(attempt.id), String(retried?.id)]);
   });
 
   it("withdraws the scheduled resume when the person cancels it", async () => {
@@ -15683,36 +15644,6 @@ describe("continuing a Chat answer a restart cut off", () => {
     });
     expect(fixture.service.read(thread.id).turns).toHaveLength(2);
     expect(continuationTurns(fixture)).toHaveLength(1);
-  });
-
-  it("counts the continuation of a person's cut-off answer as theirs, and no other turn", async () => {
-    const fixture = openFixture();
-    const thread = await cutOffAnswer(fixture);
-    const [cut] = fixture.service.read(thread.id).turns;
-    const people = new PersonSentTurns();
-    people.note("chat", `${String(cut?.id)}:${String(cut?.attempts[0]?.id)}`);
-
-    await restart(fixture, { personSentTurns: people });
-    await until(
-      () => fixture.service.read(thread.id).turns[1]?.attempts[0]?.outcome === "completed",
-    );
-    const continued = fixture.service.read(thread.id).turns[1];
-    expect(
-      people.sent("chat", `${String(continued?.id)}:${String(continued?.attempts[0]?.id)}`),
-    ).toBe(true);
-  });
-
-  it("makes no person's mark for the continuation of an answer no person sent", async () => {
-    const fixture = openFixture();
-    const thread = await cutOffAnswer(fixture);
-    const people = new PersonSentTurns();
-    const note = vi.spyOn(people, "note");
-
-    await restart(fixture, { personSentTurns: people });
-    await until(
-      () => fixture.service.read(thread.id).turns[1]?.attempts[0]?.outcome === "completed",
-    );
-    expect(note).not.toHaveBeenCalled();
   });
 
   it("holds a cut-off answer while Continue after restart is off in Settings", async () => {
