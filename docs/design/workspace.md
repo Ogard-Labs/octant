@@ -6365,3 +6365,24 @@ only, with no telemetry and no copy kept by the shell.
   grant; adding one is a change to the list under this rule. On Linux the
   shell's HOME is its state directory with a minimal rc, so none of this
   applies there.
+- **Keys and glyphs.** A terminal answers the first level of the progressive
+  keyboard protocol full-screen programs ask for ("disambiguate escape codes"):
+  a program that asks (`CSI > 1 u`) is sent Escape, and Enter, Tab and
+  Backspace with a modifier, and a letter with Control (or Alt, off Apple
+  hardware) as `CSI … u`, so Shift+Enter is not Enter; a program that never
+  asks, a plain shell among them, gets the legacy bytes. Bare Enter, Tab and
+  Backspace stay legacy, so `reset` still types after a program that asked
+  exits without undoing it. Option on a Mac keeps typing characters. The main
+  and alternate screens keep their own flags, a full reset clears them, and a
+  program that asks for more is told it has this level. The engine's stable
+  release has no such protocol, so the terminal answers through the engine's
+  parser hooks. Emoji and combined characters take the cells they draw in
+  (the engine's grapheme add-on). With ligatures on, the GPU renderer joins
+  the arrows and comparisons a coding font draws as one glyph, from the
+  ligature add-on's fallback set: the add-on itself reads the font file and
+  asks the browser for access to local fonts, which Octant does not ask
+  for. `Symbols Nerd Font Mono` ships with the app, loaded before a terminal
+  opens, after the person's faces and before the generic family, so a
+  prompt's icons draw without a Nerd Font installed; its licences ship
+  beside the app's other notices (`SYMBOLS-NERD-FONT-LICENSE.txt`, maintainer
+  decision, 2026-12-07).

@@ -1,5 +1,6 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
+import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -9,6 +10,9 @@ import {
 } from "@octant/theme/terminal-colors";
 import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAdapter";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
+import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
+import { isApplePlatform } from "../platform";
+import promptIconFontUrl from "../assets/fonts/SymbolsNerdFontMono-Regular.woff2?url";
 import {
   DEFAULT_TERMINAL_TYPOGRAPHY,
   type TerminalTypographyProjection,
@@ -20,6 +24,8 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   const typography = options.typography ?? DEFAULT_TERMINAL_TYPOGRAPHY;
   let colors = options.colors ?? DEFAULT_TERMINAL_COLORS;
   const terminal = new Terminal({
+    // Grapheme widths and ligature joining are the engine's proposed API.
+    allowProposedApi: true,
     convertEol: true,
     cursorBlink: true,
     disableStdin: !interactive,
@@ -39,12 +45,32 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     options.onFindResults?.({ index: resultIndex, count: resultCount }),
   );
   terminal.open(element);
+  // An emoji or a flag is one character two cells wide; the engine's own
+  // table counted many as one cell, and the cursor then drew a column early.
+  terminal.loadAddon(new UnicodeGraphemesAddon());
+  const keyboard = followKeyboardProtocol(terminal);
+  const apple = isApplePlatform();
   // The engine would otherwise turn a claimed key into bytes for the shell;
-  // returning false from its handler is how it is told to send nothing.
-  terminal.attachCustomKeyEventHandler((event) => options.interceptKey?.(event) !== true);
+  // returning false from its handler is how it is told to send nothing. A
+  // program that asked for disambiguated keys gets them in place of the
+  // engine's legacy bytes.
+  terminal.attachCustomKeyEventHandler((event) => {
+    if (options.interceptKey?.(event) === true) return false;
+    if (!keyboard.disambiguates()) return true;
+    const encoded = disambiguatedKey(event, apple);
+    if (encoded === undefined) return true;
+    if (event.type === "keydown") {
+      event.preventDefault();
+      terminal.input(encoded, true);
+    }
+    return false;
+  });
   if (options.describedBy !== undefined) {
     terminal.textarea?.setAttribute("aria-describedby", options.describedBy);
   }
+  // Ligatures are set before the GPU renderer starts: it draws from a glyph
+  // atlas built with the font features in force when it loads.
+  const ligatures = followLigatures(terminal, element, typography.fontLigatures);
   const gpu = claimGpuWhileVisible(element, terminal);
   applyTerminalTypography(terminal, element, typography);
   terminal.write(options.output);
@@ -104,6 +130,8 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       data.dispose();
       resize.dispose();
       findResults.dispose();
+      keyboard.dispose();
+      ligatures.dispose();
       gpu.dispose();
       terminal.dispose();
     },
@@ -129,6 +157,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     readSelection: () => terminal.getSelection(),
     replaceOutput: (nextOutput) => {
       output = nextOutput;
+      keyboard.reset();
       terminal.reset();
       if (nextOutput !== "") terminal.write(nextOutput);
     },
@@ -144,12 +173,16 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       if (output !== null && nextOutput.startsWith(output)) {
         terminal.write(nextOutput.slice(output.length));
       } else {
+        keyboard.reset();
         terminal.reset();
         terminal.write(nextOutput);
       }
       output = nextOutput;
     },
     setTypography: (next) => {
+      // The GPU atlas keeps the font features it was built with, so a change
+      // of ligatures rebuilds it.
+      if (ligatures.set(next.fontLigatures)) gpu.restart();
       applyTerminalTypography(terminal, element, next);
       scheduleFit();
     },
@@ -205,7 +238,7 @@ function grantWaitingGpuClaims(): void {
 function claimGpuWhileVisible(
   element: HTMLElement,
   terminal: Terminal,
-): { readonly dispose: () => void } {
+): { readonly dispose: () => void; readonly restart: () => void } {
   // Without an observer (tests, older engines) a terminal counts as visible.
   const claim: GpuClaim = {
     visible: typeof IntersectionObserver === "undefined",
@@ -232,6 +265,11 @@ function claimGpuWhileVisible(
   observer?.observe(element);
   grantWaitingGpuClaims();
   return {
+    restart: () => {
+      if (claim.renderer === undefined) return;
+      release();
+      grantWaitingGpuClaims();
+    },
     dispose: () => {
       observer?.disconnect();
       gpuClaims.delete(claim);
@@ -314,6 +352,146 @@ function applyTerminalTypography(
   terminal.options.fontWeight = typography.fontWeight;
   terminal.options.lineHeight = typography.lineHeight;
   element.style.fontVariantLigatures = typography.fontLigatures ? "common-ligatures" : "none";
+}
+
+/**
+ * Joins the character runs a programming font draws as one ligature, so the
+ * GPU renderer, which draws cell by cell, shapes them together. The engine's
+ * ligature add-on reads the font file to learn its ligatures, and asks the
+ * browser for access to the person's local fonts to do it; Octant asks for no
+ * new permission, so the terminal joins the add-on's own fallback set (MIT,
+ * the xterm.js authors), the arrows and comparisons a coding font draws.
+ */
+const LIGATURE_SEQUENCES = [
+  "<--",
+  "<---",
+  "<<-",
+  "<-",
+  "->",
+  "->>",
+  "-->",
+  "--->",
+  "<==",
+  "<===",
+  "<<=",
+  "<=",
+  "=>",
+  "=>>",
+  "==>",
+  "===>",
+  ">=",
+  ">>=",
+  "<->",
+  "<-->",
+  "<--->",
+  "<---->",
+  "<=>",
+  "<==>",
+  "<===>",
+  "<====>",
+  "::",
+  ":::",
+  "<~~",
+  "</",
+  "</>",
+  "/>",
+  "~~>",
+  "==",
+  "!=",
+  "/=",
+  "~=",
+  "<>",
+  "===",
+  "!==",
+  "!===",
+  "<:",
+  ":=",
+  "*=",
+  "*+",
+  "<*",
+  "<*>",
+  "*>",
+  "<|",
+  "<|>",
+  "|>",
+  "+*",
+  "=*",
+  "=:",
+  ":>",
+  "/*",
+  "*/",
+  "+++",
+  "<!--",
+  "<!---",
+].toSorted((a, b) => b.length - a.length);
+
+export function ligatureRanges(text: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const sequence = LIGATURE_SEQUENCES.find((candidate) => text.startsWith(candidate, index));
+    if (sequence === undefined) continue;
+    ranges.push([index, index + sequence.length]);
+    index += sequence.length - 1;
+  }
+  return ranges;
+}
+
+function followLigatures(
+  terminal: Terminal,
+  element: HTMLElement,
+  initially: boolean,
+): { readonly set: (on: boolean) => boolean; readonly dispose: () => void } {
+  let joiner: number | undefined;
+  const set = (on: boolean): boolean => {
+    if (on === (joiner !== undefined)) return false;
+    if (on) {
+      joiner = terminal.registerCharacterJoiner(ligatureRanges);
+      element.style.fontFeatureSettings = '"calt" on';
+    } else if (joiner !== undefined) {
+      terminal.deregisterCharacterJoiner(joiner);
+      joiner = undefined;
+      element.style.fontFeatureSettings = "normal";
+    }
+    return true;
+  };
+  set(initially);
+  return { set, dispose: () => set(false) };
+}
+
+/**
+ * The symbols-only Nerd Font ships with Octant (its licence is
+ * `SYMBOLS-NERD-FONT-LICENSE.txt` beside the app's other notices), so a
+ * prompt's icons draw without the person installing one. It is loaded before
+ * a terminal opens: the engine measures its cells once, from the faces it
+ * has then, and a face that arrives later leaves icons drawn as boxes until
+ * the font size changes. A face that fails to load, or takes longer than a
+ * moment, leaves the stack to the person's own fonts.
+ */
+const PROMPT_ICON_FONT_FAMILY = "Symbols Nerd Font Mono";
+const PROMPT_ICON_FONT_WAIT_MS = 3_000;
+let promptIconFont: Promise<void> | undefined;
+
+export function loadPromptIconFont(
+  fonts: Pick<FontFaceSet, "add"> | undefined = globalThis.document?.fonts,
+): Promise<void> {
+  if (promptIconFont !== undefined) return promptIconFont;
+  if (fonts === undefined || typeof FontFace === "undefined") return Promise.resolve();
+  const face = new FontFace(
+    PROMPT_ICON_FONT_FAMILY,
+    `url("${promptIconFontUrl}") format("woff2")`,
+    {
+      display: "block",
+    },
+  );
+  fonts.add(face);
+  promptIconFont = Promise.race([
+    face.load().then(
+      () => undefined,
+      () => undefined,
+    ),
+    new Promise<void>((resolve) => globalThis.setTimeout(resolve, PROMPT_ICON_FONT_WAIT_MS)),
+  ]);
+  return promptIconFont;
 }
 
 /**

@@ -474,5 +474,8 @@ function runTerminalAction(
 }
 
 async function loadXtermRuntime(): Promise<XtermAdapterRuntime> {
-  return import("./xtermRuntime");
+  const runtime = await import("./xtermRuntime");
+  // The engine measures its cells once, from the faces it has when it opens.
+  await runtime.loadPromptIconFont();
+  return runtime;
 }

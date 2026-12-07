@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   attachCustomKeyEventHandler: vi.fn(),
   clear: vi.fn(),
+  deregisterCharacterJoiner: vi.fn(),
+  registerCharacterJoiner: vi.fn(() => 1),
   dataDispose: vi.fn(),
   fit: vi.fn(),
   loadAddon: vi.fn(),
@@ -53,12 +55,26 @@ vi.mock("@xterm/addon-webgl", () => ({
   }),
 }));
 
+vi.mock("@xterm/addon-unicode-graphemes", () => ({
+  UnicodeGraphemesAddon: vi.fn(function UnicodeGraphemesAddonMock() {
+    return {};
+  }),
+}));
+
 vi.mock("@xterm/xterm", () => ({
   Terminal: mocks.terminal.mockImplementation(function TerminalMock() {
     return {
       attachCustomKeyEventHandler: mocks.attachCustomKeyEventHandler,
+      buffer: { active: { type: "normal" } },
       clear: mocks.clear,
+      deregisterCharacterJoiner: mocks.deregisterCharacterJoiner,
       dispose: mocks.terminalDispose,
+      input: vi.fn(),
+      parser: {
+        registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() })),
+        registerEscHandler: vi.fn(() => ({ dispose: vi.fn() })),
+      },
+      registerCharacterJoiner: mocks.registerCharacterJoiner,
       focus: mocks.terminalFocus,
       loadAddon: mocks.loadAddon,
       onData: mocks.onData,
@@ -74,7 +90,7 @@ vi.mock("@xterm/xterm", () => ({
 
 import { resolveTerminalColorProjection } from "@octant/theme/terminal-colors";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
-import { mount, withPromptIconFonts } from "./xtermRuntime";
+import { ligatureRanges, loadPromptIconFont, mount, withPromptIconFonts } from "./xtermRuntime";
 
 const darkColors = resolveTerminalColorProjection({ mode: "dark", tokens: DEFAULT_DARK_TOKENS });
 const lightColors = resolveTerminalColorProjection({ mode: "light", tokens: DEFAULT_LIGHT_TOKENS });
@@ -276,6 +292,74 @@ describe("Xterm runtime", () => {
     });
     expect(element.style.fontVariantLigatures).toBe("none");
     session.dispose();
+  });
+
+  it("joins ligatures for the GPU renderer and rebuilds its atlas when they change", () => {
+    const element = document.createElement("div");
+    const typography = {
+      fontFamily: "JetBrains Mono",
+      fontSize: 12,
+      fontWeight: 400,
+      lineHeight: 1.2,
+      fontLigatures: true,
+    };
+    const session = mount(element, {
+      interactive: false,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+      typography,
+    });
+    // The joiner and the font features are in force before the atlas is built.
+    expect(mocks.registerCharacterJoiner.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.webglConstruct.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(element.style.fontFeatureSettings).toBe('"calt" on');
+    expect(ligatureRanges("a => b !== c")).toEqual([
+      [2, 4],
+      [7, 10],
+    ]);
+
+    session.setTypography?.({ ...typography, fontLigatures: false });
+    expect(mocks.deregisterCharacterJoiner).toHaveBeenCalledWith(1);
+    expect(element.style.fontFeatureSettings).toBe("normal");
+    expect(mocks.webglDispose).toHaveBeenCalledOnce();
+    expect(mocks.webglConstruct).toHaveBeenCalledTimes(2);
+    session.dispose();
+  });
+
+  it("the prompt icon font is named after the person's fonts and loaded before the terminal opens", async () => {
+    // It follows every face the person chose and comes before the generic family.
+    expect(withPromptIconFonts("'Fira Code', monospace")).toMatch(
+      /^'Fira Code', 'Symbols Nerd Font Mono', .*, monospace$/,
+    );
+
+    let finishLoading: (() => void) | undefined;
+    const faces: Array<{ readonly family: string; readonly source: string }> = [];
+    vi.stubGlobal(
+      "FontFace",
+      vi.fn(function FontFaceMock(family: string, source: string) {
+        faces.push({ family, source });
+        return { load: () => new Promise<void>((resolve) => (finishLoading = resolve)) };
+      }),
+    );
+    const add = vi.fn();
+    let loaded = false;
+    const loading = loadPromptIconFont({ add }).then(() => (loaded = true));
+    expect(faces).toEqual([
+      {
+        family: "Symbols Nerd Font Mono",
+        source: expect.stringMatching(/SymbolsNerdFontMono-Regular.*\.woff2.*format\("woff2"\)$/),
+      },
+    ]);
+    expect(add).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    // A terminal waits for the face: the engine measures its cells once.
+    expect(loaded).toBe(false);
+    finishLoading?.();
+    await loading;
+    expect(loaded).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("paints the terminal from the theme's projection instead of xterm's stock palette", () => {
