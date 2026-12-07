@@ -279,7 +279,6 @@
 .provider-history__totals strong {
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
 }
 .provider-history__tokens {

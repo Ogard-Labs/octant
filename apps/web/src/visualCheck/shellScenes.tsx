@@ -764,7 +764,8 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
     // applications, the checkout's branch in Environment, and the shell's replay.
     settled: async () => {
       if (window.glass === true) await desktopBehindGlass();
-      if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
+      if (window.desktop && window.navigator !== true)
+        await drawn(".workspace-pane__actions .open-in-menu__trigger")();
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
       // The search results come in a chunk of their own, which can arrive
@@ -772,7 +773,8 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       // and never settled, in light on one run and dark on the next (2026-12-05).
       if (window.search === true)
         await drawn(".sidebar-search-results__list > .sidebar-search-result:nth-child(2)")();
-      if (window.reader === true || window.panelHidden === true) return;
+      if (window.reader === true || window.navigator === true || window.panelHidden === true)
+        return;
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment"))
         await drawn(".floating-environment .thread-environment-dock")();
