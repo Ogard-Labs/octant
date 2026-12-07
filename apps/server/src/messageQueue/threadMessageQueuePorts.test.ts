@@ -790,7 +790,7 @@ describe("queued turn admission", () => {
     const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
     if (inspection.status === "held") throw new Error("Expected an admitted scope.");
     const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000044");
-    // Only the queue's route marks a message, and only for the person's own enqueue.
+    // The queue marks a message only when the person's own enqueue appends it.
     if (queuedByPerson) people.noteQueuedByPerson(String(messageId), String(threadId));
     await port.admit({
       scope,
@@ -827,7 +827,7 @@ describe("queued turn admission", () => {
     ["code", true],
     ["code", false],
   ] as const)(
-    "marks the %s turn a queued message starts as the person's only when the person queued it (%s)",
+    "marks the %s turn a queued message starts as the person's only when the person queued it, whatever typed claim it carries (queued by the person: %s)",
     async (mode, queuedByPerson) => {
       const people = new PersonSentTurns();
       const { port, scope, messageId, sideChatReturns, codeOperationId } = workOrCodeFixture(mode, {
@@ -848,7 +848,8 @@ describe("queued turn admission", () => {
           prompt: "Continue",
           threadMentionIds: [threadId],
           sideChatReturns,
-          ...(queuedByPerson ? { typedByPerson: true } : {}),
+          // Every row claims typing; only the queue's mark makes the turn the person's.
+          typedByPerson: true,
         },
         signal: new AbortController().signal,
       });
