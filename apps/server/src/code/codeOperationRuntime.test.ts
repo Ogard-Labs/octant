@@ -14942,6 +14942,7 @@ function runtimeFixture(options: {
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
+  restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
@@ -15443,6 +15444,9 @@ function runtimeFixture(options: {
     ...(options.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
+    ...(options.restartCutOffNotes === undefined
+      ? {}
+      : { restartCutOffNotes: options.restartCutOffNotes }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -17615,6 +17619,47 @@ it("gives a Code session your and its Project's instructions after Octant's own,
     expect((await turn(143, "fourth")).map((block) => block.kind)).not.toContain(
       "person-instructions",
     );
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
+it("lists the tasks a restart cut off in the next Code turn's instructions, once", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const note =
+    'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+  let pending: string | undefined = note;
+  const delivered = vi.fn((thread: string) => {
+    expect(thread).toBe(String(threadId));
+    pending = undefined;
+  });
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    restartCutOffNotes: { note: () => pending, delivered },
+  });
+  const turn = async (operation: number, prompt: string) => {
+    const reference = storedEvidence(operation + 100, prompt);
+    fixture.evidenceValues.set(reference.contentId, prompt);
+    const sends = vi.mocked(connection.send).mock.calls.length;
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operationId(operation),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: reference,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(sends + 1));
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledTimes(sends + 1));
+    return vi.mocked(connection.send).mock.calls[sends]?.[0].context ?? [];
+  };
+  try {
+    expect(await turn(160, "first")).toContainEqual({ kind: "turn-instructions", text: note });
+    expect((await turn(161, "second")).some((block) => block.text === note)).toBe(false);
+    expect(delivered).toHaveBeenCalledOnce();
   } finally {
     await fixture.runtime.close();
     fixture.close();

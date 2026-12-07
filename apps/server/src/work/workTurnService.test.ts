@@ -3767,6 +3767,41 @@ describe("WorkTurnService", () => {
     );
   });
 
+  it("lists the tasks a restart cut off in the next Work turn's instructions, once", async () => {
+    const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+    const note =
+      'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+    let pending: string | undefined = note;
+    const delivered = vi.fn((threadId: string) => {
+      expect(threadId).toBe(String(ids.thread));
+      pending = undefined;
+    });
+    const fixture = serviceFixture({
+      restartCutOffNotes: { note: () => pending, delivered },
+      turnRuntime: {
+        run: async (input) => {
+          contexts.push(input.context ?? []);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac"),
+      turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc"),
+      prompt: "Revise that",
+    });
+    await fixture.waitForIdle(decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac"));
+
+    expect(contexts).toHaveLength(2);
+    const [first = [], second = []] = contexts;
+    expect(first).toContainEqual({ kind: "turn-instructions", text: note });
+    expect(second.some((block) => block.text === note)).toBe(false);
+    expect(delivered).toHaveBeenCalledOnce();
+  });
+
   it("hands the runtime the Project's extra folders and names them to the agent", async () => {
     const seen: Array<{
       readonly extraFolders: ReadonlyArray<string> | undefined;
@@ -7482,6 +7517,7 @@ function serviceFixture(
     readonly recordAdoptedSession?: WorkTurnServiceDependencies["recordAdoptedSession"];
     readonly readImportedSessionHistory?: WorkTurnServiceDependencies["readImportedSessionHistory"];
     readonly stopKeptSession?: WorkTurnServiceDependencies["stopKeptSession"];
+    readonly restartCutOffNotes?: WorkTurnServiceDependencies["restartCutOffNotes"];
     /** Read on every thread read, so a test can adopt a session between reads. */
     readonly adoptedSession?: () => WorkThreadAdoptedSession | undefined;
   } = {},
@@ -7737,6 +7773,9 @@ function serviceFixture(
       ? {}
       : { readImportedSessionHistory: options.readImportedSessionHistory }),
     ...(options.stopKeptSession === undefined ? {} : { stopKeptSession: options.stopKeptSession }),
+    ...(options.restartCutOffNotes === undefined
+      ? {}
+      : { restartCutOffNotes: options.restartCutOffNotes }),
     ...(options.onTurnCancelled === undefined ? {} : { onTurnCancelled: options.onTurnCancelled }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),

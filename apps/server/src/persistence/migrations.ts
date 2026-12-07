@@ -3011,6 +3011,24 @@ CREATE INDEX validation_evidence_authority_idx
         ON chat_citation_projection(thread_id, turn_id);
     `,
   },
+  {
+    version: 120,
+    name: "create_thread_background_task_store",
+    // The background tasks each Work or Code thread's kept session runs, so
+    // the thread's next turn after a restart hears which ones it cut off.
+    // Host-local, not a journaled fact: a crash must leave it as it was, and
+    // a lost row only loses the note.
+    sql: `
+      CREATE TABLE thread_background_task_store (
+        mode TEXT NOT NULL CHECK(mode IN ('work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        tasks_json TEXT NOT NULL CHECK(json_valid(tasks_json)),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        cut_off INTEGER NOT NULL CHECK(cut_off IN (0, 1)),
+        PRIMARY KEY (mode, thread_id)
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

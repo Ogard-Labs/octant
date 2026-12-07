@@ -4,6 +4,7 @@ import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
+import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import { withHandoverSummary } from "../agentRun/conversationHandoff";
 import { projectExtraFolderRoots, validateQuestionnaireAnswer } from "@octant/domain";
@@ -1020,6 +1021,11 @@ export interface CodeOperationRuntimeOptions {
     /** Whether the thread reads as a coordinator now, so it gets orchestration. */
     readonly orchestrates: boolean;
   }) => ReadonlyArray<OctantInstructionsBlock>;
+  /**
+   * The background tasks a restart cut off on a thread, named once in the
+   * next turn that launches on it. Absent, no turn carries the note.
+   */
+  readonly restartCutOffNotes?: RestartCutOffNotes;
   /**
    * The active Project memory entries this thread's turn carries, as a Chat
    * or Work turn in the Project does. Absent gives none.
@@ -7491,6 +7497,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       canvasOffered: offersCanvasTool(appManagedTools?.definitions),
     });
     const extraFolderInstructions = projectExtraFoldersInstructions(active.extraFolders);
+    // The turn is admitted and launching, so the note is this turn's. A turn
+    // the runtime started sends nothing and leaves it for the next one.
+    const restartNote =
+      active.runtimeTurn === true
+        ? undefined
+        : this.#options.restartCutOffNotes?.note(String(active.thread.id));
+    if (restartNote !== undefined)
+      this.#options.restartCutOffNotes?.delivered(String(active.thread.id));
     // This mode's rules before the tool notes, as in Work.
     const hostGuidance = [
       ...(deliveryInstructions === undefined
@@ -7513,6 +7527,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         text: line.text,
         tool: line.tool,
       })),
+      ...(restartNote === undefined
+        ? []
+        : [{ kind: "turn-instructions" as const, text: restartNote }]),
     ];
     // After Octant's own instructions and before person memory, and counted
     // with Octant's instructions as person memory is.

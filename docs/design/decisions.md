@@ -360,6 +360,7 @@ Background commands and command watches run outside Plan, and a Work or Code tur
 - The kept session is held to the thread's level, provider, model, binding and folder, and stops when its tasks end, when the person stops or changes the thread, or at the host's limits (maintainer request, 2026-11-15). Live tasks share one idle waiting row above the composer with Code pull-request waits, wake-ups, and working subagents; a per-task Stop appears in Details only where the driver reports it can stop that task alone (maintainer decision, 2026-11-26).
 - In child runs and single-use sessions such a turn is held inside the person's turn, through the same gate.
 - `Workflow` starts ask below Full access, and a remote run is refused. Scheduled wake-ups are answered from the thread's Octant-owned wake-ups, never run by the runtime ([Wake-ups the agent schedules](#wake-ups-the-agent-schedules)).
+- After a restart, the next admitted Work or Code turn names the tasks the restart cut off, once, as a fixed host note that says they may no longer be running; labels are one line, redacted, at most 160 characters. The list lives in a host-local table, not the journal (maintainer decisions, 2026-12-07).
 
 Not built yet:
 
