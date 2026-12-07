@@ -1,4 +1,3 @@
-import { PersonSentTurns } from "./usage/usageLimitDefaults";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
 import type {
@@ -334,10 +333,6 @@ export function startOctantServer(
       resolveProjectStrict,
       resolveHostStrict,
     } = wireFoundations({ latencyStats, options, persistence });
-    // The turns a person sent through a route, so the usage-limit defaults
-    // arm only for those; routines, wake-ups and agents never pass a route
-    // that records one.
-    const personSentTurns = new PersonSentTurns();
     // The member's Act item, which bounds what a device only the hub
     // introduced may do in a Project here. The routes that read it are built
     // before the hub side, which binds it once its spoke link exists.
@@ -1455,7 +1450,6 @@ export function startOctantServer(
         );
         return lesson.kind === "lesson-refused" ? lesson.reason : undefined;
       },
-      personSentTurns,
       childCodeThreads,
       configuredDriverOptions,
       hubActScopeSlot,
@@ -1531,7 +1525,6 @@ export function startOctantServer(
       hubActScopeSlot,
       projectService,
       trackerMentionTrackers,
-      personSentTurns,
       threadUnfinishedWork,
       imageDescriber,
       resolveThreadStrict,
@@ -2041,7 +2034,6 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const { restartRecovery } = yield* wireContinuation({
-      personSentTurns,
       threadUnfinishedWorkHost,
       codeService,
       workThreadService,
@@ -2079,7 +2071,6 @@ export function startOctantServer(
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
-        personSentTurns,
         hubActScopeSlot,
         hostSiblingThreadsSlot,
         isPairedDeviceScope,

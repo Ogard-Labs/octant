@@ -3011,6 +3011,38 @@ CREATE INDEX validation_evidence_authority_idx
         ON chat_citation_projection(thread_id, turn_id);
     `,
   },
+  {
+    version: 120,
+    name: "create_thread_background_task_store",
+    // The background tasks each Work or Code thread's kept session runs, so
+    // the thread's next turn after a restart hears which ones it cut off.
+    // Host-local, not a journaled fact: a crash must leave it as it was, and
+    // a lost row only loses the note.
+    sql: `
+      CREATE TABLE thread_background_task_store (
+        mode TEXT NOT NULL CHECK(mode IN ('work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        tasks_json TEXT NOT NULL CHECK(json_valid(tasks_json)),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        cut_off INTEGER NOT NULL CHECK(cut_off IN (0, 1)),
+        PRIMARY KEY (mode, thread_id)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 121,
+    name: "create_usage_limit_default_store",
+    // The stops the usage-limit defaults already armed, so a default the
+    // person cancelled stays cancelled across a restart. Ids only, host-local,
+    // not journaled; a lost row only means a stop may be armed once more.
+    sql: `
+      CREATE TABLE usage_limit_default_store (
+        key TEXT PRIMARY KEY CHECK(length(trim(key)) > 0),
+        thread_id TEXT CHECK(thread_id IS NULL OR length(trim(thread_id)) > 0),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0)
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -61,6 +61,7 @@ import {
 import { Effect } from "effect";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
+import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { readJournaledSessionHistory } from "../providers/nativeSessionHistory";
 import { createWorkSessionRouteHandler } from "../work/workSessionRoutes";
 import { stopKeptSessionsOfChangedWorkThreads } from "../work/workKeptSessions";
@@ -497,6 +498,13 @@ export function wireWork(deps: WorkDependencies) {
     // admission, below, once the turn service exists.
     let startWorkRuntimeTurn: RuntimeTurnStarter = () =>
       Promise.resolve({ status: "refused", message: "Work turns are unavailable on this host." });
+    // The live tasks each thread's kept session runs, kept by the host so the
+    // thread's next turn after a restart hears which ones it cut off. Rows
+    // the last run left are marked cut off before this run records any.
+    const restartCutOffWorkTasks = createRestartCutOffTasks(persistence.connection, "work", () =>
+      new Date().toISOString(),
+    );
+    restartCutOffWorkTasks.markCutOffAtStart();
     const outlivingWorkSessions = new OutlivingSessions({
       idleLimitMs: () =>
         backgroundSessionIdleLimitMs(
@@ -527,7 +535,20 @@ export function wireWork(deps: WorkDependencies) {
         }
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
-      onChanged: () => machineChangeFeed.publish(["thread-follow-ups", "work-navigation"]),
+      onChanged: (key) => {
+        if (key.startsWith("work:")) {
+          try {
+            restartCutOffWorkTasks.record(
+              key.slice("work:".length),
+              outlivingWorkSessions.liveTasks(key),
+            );
+          } catch (error) {
+            // A lost row only loses the note a restart would leave.
+            console.error("[live tasks] A thread's live tasks were not recorded.", error);
+          }
+        }
+        machineChangeFeed.publish(["thread-follow-ups", "work-navigation"]);
+      },
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
     // Every change to a Work thread or its Project passes through the journal
@@ -613,6 +634,8 @@ export function wireWork(deps: WorkDependencies) {
       Effect.promise(async () => {
         unsubscribeWorkTerminalFolders();
         unsubscribeKeptWorkSessionTerms();
+        // A quit leaves the rows as a crash would; the next start marks them.
+        restartCutOffWorkTasks.holdForShutdown();
         await outlivingWorkSessions.close();
       }),
     );
@@ -817,6 +840,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.
       wakeupsForThread: (threadId) => threadWakeups.service?.forSession("work", threadId),

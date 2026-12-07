@@ -553,6 +553,21 @@ grants no tool authority: the
 launch tool list, permission hooks, OS confinement, and Keychain policy remain
 as specified in [Security and authority](../architecture.md#security-and-authority).
 
+Claude Code retries a model request it lost on its own, and says so before
+each wait with an `api_retry` system message (SDK 0.3.211) carrying the retry
+number, its limit and the wait in milliseconds. The adapter reads those three
+counters, the HTTP status and the closed error code, and no message text, and
+reports a `retrying` event, so Chat,
+Work and Code show the same retry line as an endpoint retry
+([Native harness: Endpoint failures](native-harness.md#native-harness)): the
+runtime's first retry of ten is attempt 2 of 11. Attempts and the limit are
+clamped to 16 and the wait to an hour, never dropped; a 429 status or a
+`rate_limit` error reads as rate-limited, anything else as unavailable. The
+line clears at the next text, reasoning or tool call, and a turn that fails
+shows its own failure. A retry message whose counters are not whole numbers of
+at least 1, or whose wait is not a non-negative number, is dropped and the
+turn goes on ([Reading what a runtime sends](#reading-what-a-runtime-sends)).
+
 A model writing one very large tool call streams its input for minutes with
 nothing a person can see (observed with a Canvas document on Opus). The stream
 still moves: `input_json_delta` chunks arrive, and the API interleaves `ping`
@@ -1304,6 +1319,40 @@ refused. Rationale: settling the person's
 turn keeps a dev server from holding it open forever, and opening the
 runtime's turn through the thread's ordinary admission reuses the gate, the
 journal, the stop and replay unchanged rather than adding a turn kind.
+
+A restart ends a kept session's tasks with the host, so the thread's next
+turn hears which ones (maintainer decisions, 2026-12-07). The host keeps each
+Work and Code thread's live tasks in a host-local table
+(`thread_background_task_store`), not the journal: at most 16 per thread,
+each with its id, start time, and a label that is the runtime's description
+as one line, with the host's secrets redacted and each run of control, format,
+line-separator and paragraph-separator characters replaced by a space, cut to
+160 characters. Every
+change to a thread's live tasks rewrites its row, and a thread with none left
+(a task ended, a Stop, the idle limit, a changed thread) loses it. While the
+host shuts down the rows stay as they are, so a quit and a crash read the
+same; at start-up every row is marked cut off. The thread's next admitted Work
+or Code turn carries one `turn-instructions` block, written by the host, and
+the row is then removed; a refused admission keeps it, and a runtime-started
+turn leaves it for the next turn that sends context. While a cut-off note
+waits, the thread's new live tasks are not recorded, so the note keeps naming
+what the restart cut off. A table that cannot be read costs the turn its
+note, and a row that cannot be cleared repeats the note on the thread's next
+turn; neither fails the turn. The text is fixed:
+"Octant restarted. These background tasks were running when it stopped and
+may no longer be running: "<label>", … This is a report, not a request: start
+one again only if still needed." It names at most eight labels, quoted as
+data, then "and N more"; a task with no description is "an unnamed task". A
+runtime process may outlive a `kill -9` of the host, which is why the note
+says the tasks may no longer be running rather than that they stopped. The
+note starts no turn and no task, and refuses nothing: its bounds only keep it
+small. Only the host reads or writes the table, at every level and Strict
+value; it is excluded from an import and goes with a purged thread. Chat and
+child runs keep no session past a turn and carry no note. Rationale: a
+journal event on every task change would add history nothing replays, and a
+lost row only loses the note. The note counts as delivered once the turn is
+admitted, so a turn admitted but never sent loses it; that was chosen so a
+turn that is admitted and then retried does not deliver the note twice.
 
 Other callers (a child run, a single-use session) still keep the earlier
 lifecycle: a session lasts one person's turn, so the driver holds that turn
@@ -2130,6 +2179,16 @@ off for the thread, a disabled skill or plugin, plugins on a thread whose
 plugins are off (Chat), and a name two skills or two plugins share are never
 sent as items; a listing that fails sends none, and Codex still reads a
 `$name` in the text by itself. At most 16 items go with one turn.
+
+**Codex's own retries** (maintainer decision, 2026-12-07). Not built yet:
+Codex shows no retry line while it retries a model request. Its app-server
+(codex-cli 0.174.0) announces a retry only as an `error` notification with
+`willRetry: true` beside a `TurnError` (`message`, an error category, at most
+an HTTP status). It carries no attempt number, limit or wait, the retry line
+shows all three, and the message text is never read for them
+([Claude Code](#claude-code) reads them from its runtime's fields). The
+notification is not in the list the adapter reads, so it is dropped and the
+turn goes on.
 
 Octant runs OpenCode 2 from 2.0.22, the first release whose server routes,
 permission events and question forms were read; the minimum is stated once,

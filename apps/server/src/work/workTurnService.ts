@@ -139,6 +139,7 @@ import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
 import type { TurnToolEffects } from "../toolEffects/toolEffectLedger";
 import { nativeSetupOption, sessionNativeSetup } from "../providers/providerNativeSetup";
+import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import { readImportedSessionHistory } from "../providers/nativeSessionHistory";
 import type {
   NativeHarnessTurnAdmission,
@@ -482,6 +483,11 @@ export interface WorkTurnServiceDependencies {
    * background task in it. Absent, no Work session is kept.
    */
   readonly stopKeptSession?: (threadId: WorkThreadId) => Promise<boolean>;
+  /**
+   * The background tasks a restart cut off on a thread, named once in its
+   * next admitted turn's instructions. Absent, no turn carries the note.
+   */
+  readonly restartCutOffNotes?: RestartCutOffNotes;
   readonly attachments?: WorkAttachmentStore;
   /**
    * Whether a provider can carry its native session on to another of its
@@ -838,6 +844,7 @@ export class WorkTurnService {
   readonly #recordAdoptedSession: WorkTurnServiceDependencies["recordAdoptedSession"];
   readonly #readImportedSessionHistory: WorkTurnServiceDependencies["readImportedSessionHistory"];
   readonly #stopKeptSession: WorkTurnServiceDependencies["stopKeptSession"];
+  readonly #restartCutOffNotes: WorkTurnServiceDependencies["restartCutOffNotes"];
   /**
    * The access each running turn holds, by thread. The native harness checks
    * edits against this rather than the thread's own access, so a goal-loop
@@ -958,6 +965,7 @@ export class WorkTurnService {
     this.#recordAdoptedSession = dependencies.recordAdoptedSession;
     this.#readImportedSessionHistory = dependencies.readImportedSessionHistory;
     this.#stopKeptSession = dependencies.stopKeptSession;
+    this.#restartCutOffNotes = dependencies.restartCutOffNotes;
     this.#onRequestSettled = dependencies.onRequestSettled;
     this.#resolveAppManagedTools = dependencies.resolveAppManagedTools;
     this.#serverProjects = dependencies.serverProjects;
@@ -2466,6 +2474,25 @@ export class WorkTurnService {
           : await (
               this.#carryAgentMessages?.(String(command.threadId)) ?? Promise.resolve([])
             ).catch(() => []);
+      // A turn the runtime started sends nothing, so it leaves the note for
+      // the next turn that does.
+      const restartNote =
+        options?.runtimeTurn === true
+          ? undefined
+          : this.#restartCutOffNotes?.note(String(command.threadId));
+      const restartNoteContribution: ReadonlyArray<WorkTurnContextContribution> =
+        restartNote === undefined
+          ? []
+          : [
+              {
+                text: restartNote,
+                sourceKind: "instruction",
+                referenceId: `restart-cut-off-tasks:${String(command.threadId)}`,
+                category: "octant-policy",
+                posture: "required",
+                block: { kind: "turn-instructions", text: restartNote },
+              },
+            ];
       const planCreatedAt = this.#clock();
       const planLeading = harnessContext.map(
         (block, index): WorkTurnContextContribution => ({
@@ -2568,6 +2595,7 @@ export class WorkTurnService {
           command.threadId,
         )),
         ...this.#issueContextContribution(command.threadId),
+        ...restartNoteContribution,
         ...agentMessages.map(
           (message): WorkTurnContextContribution => ({
             text: message.text,
@@ -2789,6 +2817,8 @@ export class WorkTurnService {
         throw this.#mapFailure(error);
       }
       this.#consumeIssueContextFramed?.(String(command.threadId));
+      // Admitted: the note is this turn's. A refused admission keeps it.
+      if (restartNote !== undefined) this.#restartCutOffNotes?.delivered(String(command.threadId));
       // After the turn, before its run: a turn with no mark is not the
       // person's words, so a failed or missing mark is the safe side.
       if (options?.typedByPerson === true && command.delivery === undefined) {

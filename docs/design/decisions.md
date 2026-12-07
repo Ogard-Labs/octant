@@ -50,7 +50,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
-| [Native harness](#native-harness)                                                     | 7         | 7       | 0            | 0                   |
+| [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **331**   | **233** | **95**       | **3**               |
+| **All areas**                                                                         | **331**   | **232** | **96**       | **3**               |
 
 ## Principles and hard lines
 
@@ -360,6 +360,7 @@ Background commands and command watches run outside Plan, and a Work or Code tur
 - The kept session is held to the thread's level, provider, model, binding and folder, and stops when its tasks end, when the person stops or changes the thread, or at the host's limits (maintainer request, 2026-11-15). Live tasks share one idle waiting row above the composer with Code pull-request waits, wake-ups, and working subagents; a per-task Stop appears in Details only where the driver reports it can stop that task alone (maintainer decision, 2026-11-26).
 - In child runs and single-use sessions such a turn is held inside the person's turn, through the same gate.
 - `Workflow` starts ask below Full access, and a remote run is refused. Scheduled wake-ups are answered from the thread's Octant-owned wake-ups, never run by the runtime ([Wake-ups the agent schedules](#wake-ups-the-agent-schedules)).
+- After a restart, the next admitted Work or Code turn names the tasks the restart cut off, once, as a fixed host note that says they may no longer be running; labels are one line, redacted, at most 160 characters. The list lives in a host-local table, not the journal (maintainer decisions, 2026-12-07).
 
 Not built yet:
 
@@ -1430,7 +1431,8 @@ A turn stopped by an explicit provider usage-limit signal carries a provider-neu
 
 - Only a protocol signal makes the fact, never text matching; an unknown reset stays unknown, and a billing stop gets no resume or snooze.
 - While the stop is the thread's latest turn, one strip above the composer names the provider, the limit and the reset, and offers Resume now, Resume at reset and Snooze until reset; no plan meters stand beside the composer (maintainer decision, 2026-11-26).
-- The host settings Resume at reset by default and Snooze until reset by default are off by default. Each arms once per stopped turn, only for a reset still ahead on a turn the person sent from a local window or a device they paired; the resume still passes ordinary admission, and a cancelled default stays cancelled.
+- The host settings Resume at reset by default and Snooze until reset by default are off by default. Each arms once per stopped turn, only for a reset still ahead, whoever started the turn: a routine's, an agent's or a queued message's turn is covered like one the person sent, and a default resume that stops at the limit again arms once more at its own reset (maintainer decision, 2026-12-07). The resume still passes ordinary admission, and a cancelled default stays cancelled.
+- The armed stops live in a host-local table, so a cancelled default stays cancelled across a restart (maintainer decision, 2026-12-07).
 - A stalled or looping turn gets a quiet notice outside Strict and is cut off under Strict, per [Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on). Its settings change only at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
 - Force stop kills only that attempt's process and leaves the thread resumable; a Stop naming a superseded turn is refused, and an unconfirmed Stop never invents an outcome.
 
@@ -1923,12 +1925,17 @@ Status: Built. Detail: [Architecture: Native harness](native-harness.md#native-h
 Direct-endpoint requests follow one retry policy, and models are chosen by routing slot.
 
 - A request retries only while nothing has streamed; a failure after output streamed never moves the turn.
+- The retry line also shows a provider runtime's own retries, read from its protocol fields, never its text: built for Claude Code's `api_retry`, clamped, with no retry of Octant's own added.
 - A role may hold any enabled provider's model; one the harness cannot run is skipped (maintainer decision, 2026-11-15).
 - Suggestions never change a role without a person's acceptance, and only a person changes a role or its per-Project override, journaled (maintainer decisions, 2026-11-15 and 2026-11-19).
 - The advisor may cancel, redirect or pause, never run tools, edit files or grant approvals.
 - The native harness resolver honors **Ask before using** (skipping models whose role requires asking) and **Continue on the fallback if the model stops** (stopping on the primary model when off).
 
-Status: Built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
+Not built yet:
+
+- Codex's own retries (maintainer decision, 2026-12-07): its app-server (0.174.0) announces one only as an `error` notification with `willRetry`, with no attempt, limit or wait, so Codex shows no retry line.
+
+Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
 
 ### Sees images
 

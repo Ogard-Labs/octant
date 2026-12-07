@@ -8680,7 +8680,6 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: () => true,
       providerInstanceOf: () => "provider",
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,

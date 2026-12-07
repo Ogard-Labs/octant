@@ -1,4 +1,3 @@
-import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
@@ -131,8 +130,6 @@ const SIDE_CHAT_WORK_READ_MAX_BYTES = 2 * 1024 * 1024;
 export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
-  /** Where the route records a turn the person sent, for the usage-limit defaults. */
-  readonly personSentTurns: PersonSentTurns;
   readonly hubActScopeSlot: HubActScopeSlot;
 } & Pick<
     AuthorityWiring,
@@ -1154,8 +1151,6 @@ export function wireChat(deps: ChatDependencies) {
     const chatRoutes = createChatRouteHandler({
       service: chatService,
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-      notePersonSentTurn: (turnId, attemptId) =>
-        deps.personSentTurns.note("chat", `${turnId}:${attemptId}`),
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
       maxAttachmentBodySize: MAX_CHAT_ATTACHMENT_BYTES,
