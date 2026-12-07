@@ -3771,6 +3771,7 @@ At a desktop window the person finds text on their Browser page and zooms it in,
 - With the page focused Octant takes ⌘/Ctrl+F, ⌘/Ctrl+=, +, - and 0 from it, so a page's own Find never fires; elsewhere the View menu zooms the window (maintainer decisions, 2026-12-07).
 - The agent sees and acts on the zoomed page; a zoom waits for an agent action in flight.
 - Not offered on a headless page, the embedded presentation, a page a paired device holds, or the paired browser and phone (maintainer decision, 2026-12-07).
+- A maintainer live check is still owed: in the packaged app on macOS and Windows, find and zoom from More and from the chords inside a page, the View menu's zoom with the page not focused, Pick element at 150%, and a phone's tap on a zoomed page.
 
 Status: Built. Since: 2026-12-07. Detail: [Workspace: Browser toolbar](workspace.md#browser-toolbar).
 

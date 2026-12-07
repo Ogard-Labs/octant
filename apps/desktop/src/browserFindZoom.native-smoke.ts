@@ -55,13 +55,20 @@ async function probe(root: string) {
     useContentSize: true,
     paintWhenInitiallyHidden: true,
   });
-  const views: BrowserSurfaceViewPort[] = [];
+  // The host holds each page as the port it was handed; the window places the
+  // real view that port stands for.
+  const views = new Map<BrowserSurfaceViewPort, WebContentsView>();
   const sent: Array<{ readonly channel: string; readonly payload: unknown }> = [];
   const shell: BrowserSurfaceShellWindowPort = {
     contentView: {
-      addChildView: (view) => window.contentView.addChildView(view as unknown as WebContentsView),
-      removeChildView: (view) =>
-        window.contentView.removeChildView(view as unknown as WebContentsView),
+      addChildView: (port) => {
+        const view = views.get(port);
+        if (view !== undefined) window.contentView.addChildView(view);
+      },
+      removeChildView: (port) => {
+        const view = views.get(port);
+        if (view !== undefined) window.contentView.removeChildView(view);
+      },
     },
     isDestroyed: () => window.isDestroyed(),
     isVisible: () => true,
@@ -71,9 +78,14 @@ async function probe(root: string) {
     createView: (options) => {
       const view = new WebContentsView({
         webPreferences: { partition: options.partition, ...options.webPreferences },
-      }) as unknown as BrowserSurfaceViewPort;
-      views.push(view);
-      return view;
+      });
+      const surface: BrowserSurfaceViewPort = {
+        setBounds: (bounds) => view.setBounds(bounds),
+        setVisible: (visible) => view.setVisible(visible),
+        webContents: view.webContents,
+      };
+      views.set(surface, view);
+      return surface;
     },
     isOwnerWindowAvailable: () => true,
   });
@@ -121,10 +133,13 @@ async function probe(root: string) {
       forward: true,
       next: false,
     });
-    await until(() => matches().length >= 1, "the first find count");
-    const first = matches().at(-1);
-    if (first?.total !== 3 || first.active !== 1)
-      throw Error(`find-counts: reported ${JSON.stringify(first)}, wanted 1 of 3.`);
+    // A final report may come before the active match is known; wait for the
+    // one that names it.
+    const counted = (active: number) => {
+      const last = matches().at(-1);
+      return last?.total === 3 && last.active === active;
+    };
+    await until(() => counted(1), `1 of 3 (last reported ${JSON.stringify(matches().at(-1))})`);
     checks.push("find-counts");
     await host.find(contextId, owner, {
       kind: "search",
@@ -132,10 +147,7 @@ async function probe(root: string) {
       forward: true,
       next: true,
     });
-    await until(() => matches().length >= 2, "the stepped find count");
-    const stepped = matches().at(-1);
-    if (stepped?.total !== 3 || stepped.active !== 2)
-      throw Error(`find-steps: reported ${JSON.stringify(stepped)}, wanted 2 of 3.`);
+    await until(() => counted(2), `2 of 3 (last reported ${JSON.stringify(matches().at(-1))})`);
     checks.push("find-steps");
     await host.find(contextId, owner, { kind: "stop" });
 
@@ -156,18 +168,22 @@ async function probe(root: string) {
       throw Error(`zoom-stays-in-its-tab: the first view read ${String(percent())}%.`);
     checks.push("zoom-stays-in-its-tab");
 
+    // The tab keeps its zoom when its page navigates.
+    const elsewhere = `http://a.octant.test:${String(port)}/elsewhere`;
+    await host.act(contextId, { kind: "navigate", target: elsewhere });
+    await until(() => state().url === elsewhere && !state().loading, "the next page to load");
+    await until(() => percent() === 110, `110% after navigating (read ${String(percent())}%)`);
+    checks.push("zoom-survives-navigation");
+
     // At 150% the agent's click by selector presses the target.
     await host.zoom(contextId, owner, "in");
     await host.zoom(contextId, owner, "in");
     if (percent() !== 150) throw Error(`zoom-150: read ${String(percent())}%.`);
-    const zoomedView = views[0];
+    const zoomedView = [...views.values()][0];
     if (zoomedView === undefined) throw Error("The zoomed view is missing.");
+    const contents = zoomedView.webContents;
     const clicks = async () =>
-      String(
-        await zoomedView.webContents.mainFrame.framesInSubtree[0]?.executeJavaScript(
-          "window.__clicks.join(',')",
-        ),
-      );
+      String(await contents.executeJavaScript("window.__clicks.join(',')"));
     steps.push("agent click");
     await host.act(contextId, { kind: "snapshot" });
     await host.act(contextId, { kind: "click", target: "#target" });
@@ -176,18 +192,47 @@ async function probe(root: string) {
       throw Error(`agent-click-at-150: the page saw clicks on [${clicked}], wanted target.`);
     checks.push("agent-click-at-150");
 
-    // A person's pick at the target's place on screen finds the target. The
-    // press is the view's own input, in its points: the target's centre in
+    // While picking, the outline follows the pointer onto the target. The
+    // pointer is the view's own input, in its points: the target's centre in
     // CSS pixels times the zoom.
-    steps.push("pick");
+    steps.push("hover outline");
+    const outlined: number[] = [];
+    const inspector = contents.debugger;
+    const command = inspector.sendCommand.bind(inspector);
+    inspector.sendCommand = (method, parameters, sessionId) => {
+      if (method === "Overlay.highlightNode" && typeof parameters?.backendNodeId === "number")
+        outlined.push(parameters.backendNodeId);
+      return command(method, parameters, sessionId);
+    };
     const requestId = randomUUID();
     await host.setPointSelection(contextId, owner, true, requestId);
     const press = { x: (400 + 80) * 1.5, y: (300 + 40) * 1.5 };
-    (
-      zoomedView.webContents as unknown as {
-        emit: (event: string, ...args: ReadonlyArray<unknown>) => void;
-      }
-    ).emit(
+    contents.emit(
+      "before-mouse-event",
+      { preventDefault: () => undefined },
+      { type: "mouseMove", x: press.x, y: press.y },
+    );
+    await until(() => outlined.length > 0, "the outline under the pointer");
+    const described: unknown = await command("DOM.describeNode", { backendNodeId: outlined[0] });
+    const node =
+      typeof described === "object" && described !== null && "node" in described
+        ? described.node
+        : undefined;
+    const attributes =
+      typeof node === "object" &&
+      node !== null &&
+      "attributes" in node &&
+      Array.isArray(node.attributes)
+        ? node.attributes.map(String)
+        : [];
+    const id = attributes.indexOf("id");
+    if (id < 0 || attributes[id + 1] !== "target")
+      throw Error(`hover-outline-at-150: outlined a node with [${attributes.join(" ")}].`);
+    checks.push("hover-outline-at-150");
+
+    // A person's pick at the same place finds the target.
+    steps.push("pick");
+    contents.emit(
       "before-mouse-event",
       { preventDefault: () => undefined },
       { type: "mouseDown", button: "left", x: press.x, y: press.y, clickCount: 1 },

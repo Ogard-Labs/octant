@@ -4583,9 +4583,14 @@ height, inset and hairline: the thread's find field ("Find on page", up to 512
 characters), "n of m" or "No matches" as a polite live line, **Previous
 match**, **Next match** and **Close find**. Typing searches the page in front;
 emptying the field ends the search; Enter and Shift+Enter step. Escape or Close
-ends the search, clears its highlight and returns focus to where it was. Another
-tab or a navigation ends the search and clears the count; the text stays, and
-the next step searches again. The row takes height from the page, since nothing
+ends the search, clears its highlight and returns focus to where it was, or to
+More Browser actions when the row was opened from inside the page. The host
+decides when a search ends and tells the window: when the page navigates (a
+reload at the same address included) or another tab comes to the front. The
+row then clears its count; the text stays, and the next step searches again.
+An address change within the page (a fragment or a history entry the page
+adds) does not end the search. Find pressed inside a page a paired device holds
+takes the page back, as any key there does, and the row opens once it has. The row takes height from the page, since nothing
 can be drawn over a live page. Find is offered only on the desktop window's own
 live page: not on a headless page, the embedded presentation, a page a paired
 device holds or the paired browser and phone. The desktop host searches only for
@@ -4602,16 +4607,21 @@ out**, each disabled at its end, and **Reset zoom (125%)**, which names the
 level and is drawn only off 100%. The levels are 25%, 33%, 50%, 67%, 75%, 80%,
 90%, 100%, 110%, 125%, 150%, 175%, 200%, 250%, 300%, 400% and 500%, Chromium's
 own range. While the page has the keyboard, Octant takes ⌘/Ctrl+F (find),
-⌘/Ctrl+= or + (zoom in), ⌘/Ctrl+- (zoom out) and ⌘/Ctrl+0 (100%) from it, so a
+⌘/Ctrl+= or + (zoom in), ⌘/Ctrl+- (zoom out) and ⌘/Ctrl+0 (100%) from it, the
+zoom chords with or without Shift for layouts that need it, so a
 page's own use of those chords, such as a web editor's search, never fires;
 everywhere else the View menu zooms Octant's window as before. These chords
 are fixed, not remappable. A page keeps its zoom until its tab closes: nothing
 is stored, and the site's other pages, an agent's included, keep their own.
-The pane's live region names the level. The page has one zoom: the agent's
+The pane's live region names the level, 100% included once the page has left
+it. The page has one zoom: the agent's
 Browser tool sees and acts on the zoomed page, and a zoom waits for an agent
 action already running, so it never lands in the middle of one. The same
 owner rule as find holds: only the window and thread that own the page may
 zoom it, an agent's context is refused, and a zoom is not input to the page.
+The key that asks for find or zoom inside the page is still the person's key,
+like any other key pressed there. Pick element reads the zoomed page in its own
+pixels, so its outline and its pick name the element under the pointer.
 
 **Page tools.** Under a page the Browser pane ends in one band, 44px high, with
 one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no
