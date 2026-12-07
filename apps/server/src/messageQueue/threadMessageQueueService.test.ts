@@ -497,6 +497,43 @@ describe("durable ordinary thread queue", () => {
     expect(marked).toHaveBeenCalledExactlyOnceWith(theirs.messageId, scope.threadId);
   });
 
+  it("leaves a message another thread queued unmarked when the person's enqueue of the same message id in a different thread comes second", async () => {
+    const people = new PersonSentTurns();
+    const p = port();
+    const f = fixture(p, undefined, {
+      onQueuedByPerson: (messageId, threadId) =>
+        people.noteQueuedByPerson(String(messageId), String(threadId)),
+      onQueuedByPersonUndone: (messageId) => people.forgetQueuedByPerson(String(messageId)),
+    });
+    const elsewhere = decodeThreadMessageQueueScope({ mode: "chat", threadId: randomUUID() });
+    const messageId = randomUUID();
+    // The person's enqueue waits in its inspection while the other thread's
+    // queue appends the same id; the two queues do not share a lock.
+    let resume: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    p.inspect.mockImplementation(async (input) => {
+      if (String(input.scope.threadId) === String(scope.threadId)) await held;
+      return { status: "ready", binding: "authorized-target" };
+    });
+    const theirs = f.service.execute(windowId, enqueue(0, messageId, "Run the migration"), {
+      byPerson: true,
+    });
+    const others = await f.service.execute(windowId, {
+      ...enqueue(0, messageId, "Drop the table"),
+      scope: elsewhere,
+    });
+    expect(others.status).toBe("applied");
+    resume();
+
+    const refusal = await theirs;
+    // The other thread's message was never the person's.
+    expect(people.queuedByPerson(String(messageId))).toBe(false);
+    expect(refusal).toMatchObject({ status: "refused", reason: "invalid-payload" });
+    expect((await snapshot(f.service)).items).toEqual([]);
+  });
+
   it("queues a person's message without their mark when the mark cannot be written", async () => {
     const p = port();
     const undone = vi.fn();

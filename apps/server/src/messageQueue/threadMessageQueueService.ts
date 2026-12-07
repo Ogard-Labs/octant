@@ -258,9 +258,13 @@ export class ThreadMessageQueueService {
           ? result("duplicate")
           : refused("invalid-payload");
       if (command.kind === "enqueue") {
-        if (previous !== undefined)
-          return previous.queue_id === id &&
-            previous.fingerprint ===
+        // Read again after the inspection: the lock is per queue, so another
+        // thread's queue may have appended this id meanwhile. Nothing awaits
+        // between here and the append, so the id stays free until then.
+        const queued = this.#store.identity(command.messageId);
+        if (queued !== undefined)
+          return queued.queue_id === id &&
+            queued.fingerprint ===
               queueFingerprint({ scope: command.scope, payload: command.payload })
             ? result("duplicate")
             : refused("invalid-payload");
@@ -346,11 +350,7 @@ export class ThreadMessageQueueService {
         if (outcome !== "applied") {
           if (marked) {
             try {
-              // The write also fails when another thread's queue appended this
-              // id in the meantime; that message keeps the mark its own
-              // enqueue wrote.
-              if (this.#store.identity(command.messageId) === undefined)
-                this.#onQueuedByPersonUndone?.(command.messageId);
+              this.#onQueuedByPersonUndone?.(command.messageId);
             } catch {
               // A mark left on a message that was never queued is never read.
             }
