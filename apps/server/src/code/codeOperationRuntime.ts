@@ -7158,12 +7158,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {
                 pullRequestExtended,
                 pullRequestExtendedApproval: {
-                  request: (summary, signal) => {
+                  request: (summary, signal, ask) => {
                     const bounded = boundProviderSummary(summary);
                     if (bounded === undefined || bounded !== summary.trim()) {
                       return Promise.resolve("too-large" as const);
                     }
-                    return this.#askToolApproval(active, bounded, undefined, signal);
+                    return this.#askToolApproval(
+                      active,
+                      bounded,
+                      undefined,
+                      signal,
+                      ask?.personOnly,
+                    );
                   },
                 },
               }),

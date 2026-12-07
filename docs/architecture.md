@@ -602,7 +602,8 @@ documents its authority, privacy, and release boundaries):
   rules in [Modes](#modes-chat-work-and-code). Built: a fast-forward push;
   opening a draft, ready, or stacked pull request and editing its title, body,
   or draft state; a person's merge of one pull request from a local window; a
-  person's approval or request for changes there; an agent's merge on the
+  person's approval or request for changes there; an agent's review, whose
+  approval asks the person every time at every level; an agent's merge on the
   person's request in the turn, after the person approves that one merge; an
   agent's merge on a Project setting or routine; the Merge when ready and
   Auto-fix switches the person turns on there; and a thread's watch on its own

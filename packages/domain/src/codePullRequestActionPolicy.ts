@@ -129,15 +129,20 @@ export function decideStackMerge(
 
 /**
  * Pull-request changes that need the person's approval for this one act at
- * every guardrail level, Full access included: only merging, which cannot be
- * taken back. A comment follows {@link decidePullRequestComment}. A watch
- * changes nothing on the forge and is bounded by its own wake and lifetime
- * limits, so it never asks; neither does ending one.
+ * every guardrail level, Full access included: merging, which cannot be taken
+ * back, and an approving review. Where a branch requires a review, the
+ * approval is the gate before a merge and is given under the person's GitHub
+ * identity, so an agent approving on its own would step around the hard line
+ * that an agent never merges on its own initiative. A comment follows
+ * {@link decidePullRequestComment}; a comment or request-changes review does
+ * not ask at Full access. A watch changes nothing on the forge and is bounded
+ * by its own wake and lifetime limits, so it never asks; neither does ending
+ * one.
  */
 export function pullRequestChangeNeedsPerActApproval(
-  kind: "merge" | "comment" | "close" | "reopen" | "labels" | "watch" | "unwatch",
+  kind: "merge" | "approve" | "comment" | "close" | "reopen" | "labels" | "watch" | "unwatch",
 ): boolean {
-  return kind === "merge";
+  return kind === "merge" || kind === "approve";
 }
 
 export type PullRequestCommentDecision = "post" | "post-on-project-choice" | "ask";

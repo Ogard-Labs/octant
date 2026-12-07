@@ -165,7 +165,13 @@ mechanisms are:
     2. Merge, plain force-push, and push to the default branch through
        Octant's own pull-request tool or Octant Harness, which follow the
        pull-request merge rules and the Project's "Agents may merge"
-       switch. A provider's own commands are not on the list outside
+       switch; and an agent's approving review through that tool, which asks
+       the person for that one act every time, is allowed only from a local
+       window or a device the person paired, and has no stored choice. Where
+       a branch requires a review, the approval is the gate before a merge,
+       given under the person's GitHub identity, so it protects the hard line
+       that an agent never merges on its own initiative (maintainer decision,
+       2026-12-07). A provider's own commands are not on the list outside
        Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no
@@ -179,7 +185,7 @@ mechanisms are:
        Browser or Computer (an email, a chat, a social post, a form that
        sends a message). A pull-request comment or review reply is not such
        a send: it follows the pull-request rules, which do not ask at this
-       level.
+       level, except for an approving review (item 2).
     6. Billed or off-machine desktops: the spend cap is mandatory, and
        inside it the confirmation of each billed or off-machine lease and
        each transfer to a cloud desktop is a setting, on by default.

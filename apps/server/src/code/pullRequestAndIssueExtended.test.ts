@@ -970,7 +970,13 @@ describe("extended octant_pull_request tool operations", () => {
         isError: false,
       })),
     };
-    const askExtended = vi.fn(async (_summary: string) => "approved" as const);
+    const askExtended = vi.fn(
+      async (
+        _summary: string,
+        _signal?: AbortSignal,
+        _ask?: { readonly personOnly: true },
+      ): Promise<"approved" | "denied"> => "approved",
+    );
     const tools = createCodeAppManagedTools({
       windowId,
       thread: t,
@@ -1159,6 +1165,53 @@ describe("extended octant_pull_request tool operations", () => {
     expect(extended.updateExtended).toHaveBeenCalledTimes(1);
     expect(extended.respondThread).not.toHaveBeenCalled();
     expect(extended.review).toHaveBeenCalledTimes(1);
+  });
+  it("asks the person before an agent's approving review at Full access, and sends nothing to GitHub when they decline", async () => {
+    const { run, extended, askExtended } = setup("full-access");
+    const sha = "e".repeat(40);
+    askExtended.mockResolvedValueOnce("denied");
+    expect(
+      await run({
+        operation: "review",
+        number: 42,
+        verdict: "approve",
+        expectedHeadSha: sha,
+        body: "Ship it.",
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-approval-denied" } });
+    expect(askExtended).toHaveBeenCalledTimes(1);
+    const [summary, , ask] = askExtended.mock.calls[0] ?? [];
+    expect(String(summary).split("\n")[0]).toBe(
+      `Approve PR #42 at head ${sha.slice(0, 12)} as you on GitHub?`,
+    );
+    expect(String(summary)).toContain("Ship it.");
+    expect(ask).toEqual({ personOnly: true });
+    expect(extended.review).not.toHaveBeenCalled();
+  });
+
+  it("asks again for a second approval in the same turn", async () => {
+    const { run, extended, askExtended } = setup("full-access");
+    const approve = {
+      operation: "review",
+      number: 42,
+      verdict: "approve",
+      expectedHeadSha: "f".repeat(40),
+    };
+    expect(await run(approve)).toMatchObject({ isError: false });
+    expect(await run(approve)).toMatchObject({ isError: false });
+    expect(askExtended).toHaveBeenCalledTimes(2);
+    expect(extended.review).toHaveBeenCalledTimes(2);
+  });
+
+  it("posts comment and request-changes reviews at Full access unasked", async () => {
+    const { run, extended, askExtended } = setup("full-access");
+    for (const verdict of ["comment", "request-changes"]) {
+      expect(
+        await run({ operation: "review", number: 42, verdict, body: "Please rename this." }),
+      ).toMatchObject({ isError: false });
+    }
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.review).toHaveBeenCalledTimes(2);
   });
 });
 

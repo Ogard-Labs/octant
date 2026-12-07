@@ -180,7 +180,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
+import { CODE_PULL_REQUEST_TOOL_NAME, CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
 import { GhPullRequestPort, type GhCommandPort } from "./ghPullRequestPort";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createCodeLanguageAgentTools } from "./codeLanguageAgentTools";
@@ -14955,6 +14955,7 @@ function runtimeFixture(options: {
   supportsAppManagedTools?: boolean;
   moveThreadToWorktree?: Parameters<typeof createCodeOperationRuntime>[0]["moveThreadToWorktree"];
   actsAsPerson?: Parameters<typeof createCodeOperationRuntime>[0]["actsAsPerson"];
+  pullRequestExtended?: Parameters<typeof createCodeOperationRuntime>[0]["pullRequestExtended"];
   /** Whether the provider natively serves ACP client capabilities. */
   supportsAcpClientCapabilities?: boolean;
   /** The checkout root a turn resolves (default a path that does not exist). */
@@ -15423,6 +15424,9 @@ function runtimeFixture(options: {
       ? {}
       : { moveThreadToWorktree: options.moveThreadToWorktree }),
     ...(options.actsAsPerson === undefined ? {} : { actsAsPerson: options.actsAsPerson }),
+    ...(options.pullRequestExtended === undefined
+      ? {}
+      : { pullRequestExtended: options.pullRequestExtended }),
     ...(options.serverCodeTurn === undefined ? {} : { serverCodeTurn: options.serverCodeTurn }),
     ...(options.holdsServerThread === undefined
       ? {}
@@ -16797,6 +16801,105 @@ describe("the threads tool on Code turns", () => {
           turnCompleted: true,
         }),
       );
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("leaves an approving-review ask open when a device the hub introduced allows it", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const review = vi.fn(async () => ({
+      result: { status: "reviewed", number: 42, verdict: "approve" },
+      isError: false,
+    }));
+    const unused = vi.fn(async () => {
+      throw new Error("not used by this test");
+    });
+    const hubWindow = "10000000-0000-4000-8000-0000000000ab" as WindowId;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      actsAsPerson: (candidate) => String(candidate) !== String(hubWindow),
+      pullRequestExtended: {
+        read: unused,
+        list: unused,
+        review,
+        respondThread: unused,
+        updateExtended: unused,
+        mergeExtended: unused,
+        watchExtended: unused,
+        link: unused,
+        unlink: unused,
+        listLinked: unused,
+        writeGuides: unused,
+      },
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
+    const startOperation = operationId(1311);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "approve-1",
+            toolName: CODE_PULL_REQUEST_TOOL_NAME,
+            inputJson: JSON.stringify({
+              operation: "review",
+              number: 42,
+              verdict: "approve",
+              expectedHeadSha: "a".repeat(40),
+            }),
+          }),
+        ),
+      );
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string; summary: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      expect(approval.event.summary).toContain("Approve PR #42");
+      expect(
+        JSON.stringify(
+          await fixture.runtime.execute(hubWindow, {
+            kind: "answer-provider-approval",
+            operationId: operationId(1313),
+            threadId,
+            checkoutId,
+            approvalId: approval.event.approvalId,
+            decision: "approved",
+          }),
+        ),
+      ).toContain("Only you");
+      expect(review).not.toHaveBeenCalled();
+      await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1312),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "approved",
+      });
+      await vi.waitFor(() => expect(review).toHaveBeenCalledOnce());
     } finally {
       await fixture.runtime.close();
       fixture.close();

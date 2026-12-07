@@ -127,8 +127,9 @@ describe("pull-request merge policy", () => {
     ).toEqual({ decision: "refuse", reason: "not-authorized" });
   });
 
-  it("asks for the person at every level for a merge only", () => {
+  it("asks for the person at every level for a merge and an approving review", () => {
     expect(pullRequestChangeNeedsPerActApproval("merge")).toBe(true);
+    expect(pullRequestChangeNeedsPerActApproval("approve")).toBe(true);
     expect(pullRequestChangeNeedsPerActApproval("comment")).toBe(false);
     expect(pullRequestChangeNeedsPerActApproval("labels")).toBe(false);
     expect(pullRequestChangeNeedsPerActApproval("close")).toBe(false);
