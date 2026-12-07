@@ -3735,6 +3735,36 @@ describe("CodeThreadWorkspace", () => {
       }
     });
 
+    it("declines nothing for a message that goes into a paused queue", async () => {
+      // The paused queue keeps the message, so it is not sent now.
+      const user = userEvent.setup();
+      const host = queueTestHost();
+      host.publish(
+        decodeThreadMessageQueueSnapshot({
+          scope: { mode: "code", threadId },
+          version: 1,
+          paused: true,
+          items: [],
+        }),
+      );
+      const declineProviderApproval = vi.fn(async () => "delivered" as const);
+      render(
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            declineProviderApproval,
+            providerRequests: [withReason],
+          })}
+          messageQueueClient={host}
+          threadId={threadId}
+        />,
+      );
+      await user.type(screen.getByLabelText("Follow-up message"), "After Resume.");
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(enqueued(host)).toHaveLength(1));
+      expect(declineProviderApproval).not.toHaveBeenCalled();
+    });
+
     it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {
       const user = userEvent.setup();
       // A denial the host refuses.

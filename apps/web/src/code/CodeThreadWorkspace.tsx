@@ -469,6 +469,12 @@ export interface CodeThreadWorkspaceProps {
 /** Shown when a message sent now could not decline the approvals it found. */
 const APPROVALS_NOT_DECLINED =
   "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
+/** Shown when the draft changed while the waiting approvals were declined. */
+const DRAFT_CHANGED_WHILE_DECLINING =
+  "The waiting approvals were declined, but the message changed meanwhile, so it was not sent. Send it again when it is ready.";
+/** Shown when a queued message the agent took as a reason could not leave the queue. */
+const DELIVERED_STILL_QUEUED =
+  "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
 
 export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const [lessonSource, setLessonSource] = useState<{
@@ -977,20 +983,33 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // Send now on a queued message declines the waiting approvals first, as a
   // message sent now from the composer does; one the agent took as its
   // reason leaves the queue instead of being sent again.
+  const sendingQueuedNow = useRef(false);
   const sendQueuedNow = async (messageId: string) => {
-    const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
-    const declined = await declineWaitingApprovals({
-      waiting: waitingApprovals,
-      reason: item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
-      decline: declineApproval,
-    });
-    if (declined === "refused") {
-      setSendNotice(APPROVALS_NOT_DECLINED);
-      return;
+    // One Send now at a time: a second press would decline the same
+    // approvals again.
+    if (sendingQueuedNow.current) return;
+    sendingQueuedNow.current = true;
+    try {
+      const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
+      const declined = await declineWaitingApprovals({
+        waiting: waitingApprovals,
+        reason: item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
+        decline: declineApproval,
+      });
+      if (declined === "refused") {
+        setSendNotice(APPROVALS_NOT_DECLINED);
+        return;
+      }
+      const changed = await messageQueue.change(
+        declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
+      );
+      // The agent has the words already; left queued, they would reach it twice.
+      if (declined === "delivered" && changed === "refused") {
+        setSendNotice(DELIVERED_STILL_QUEUED);
+      }
+    } finally {
+      sendingQueuedNow.current = false;
     }
-    await messageQueue.change(
-      declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
-    );
   };
   const [queuePreparing, setQueuePreparing] = useState(false);
   const queuePreparingRef = useRef(false);
@@ -1783,7 +1802,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         // The choice is for messages sent while a turn runs; one queued on an
         // idle thread behind a paused or held queue keeps its default.
         const timing = busy ? messageTiming(turnSendPreference, opposite) : undefined;
-        if (timing !== "next-turn") {
+        // A message going into a paused or held queue is not sent now: the
+        // queue keeps it, so it declines nothing.
+        const queueHeld =
+          messageQueue.snapshot?.paused === true || messageQueue.snapshot?.holdReason !== undefined;
+        if (timing !== "next-turn" && !queueHeld) {
           const textOnly =
             captured.length === 0 &&
             threadMentionIds.length === 0 &&
@@ -1820,7 +1843,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           }
           if (declined === "refused" || (declined === "declined" && !unchanged)) {
             attachments.releaseQueueClaim(captured);
-            setSendNotice(APPROVALS_NOT_DECLINED);
+            setSendNotice(
+              declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
+            );
             return;
           }
         }

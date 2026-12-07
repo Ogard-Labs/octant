@@ -22,6 +22,9 @@ const QUEUE_REFRESH_MS = 4_000;
 
 const APPROVALS_NOT_DECLINED =
   "A waiting approval could not be declined, or a new one arrived, so this message was not sent. Your draft stays here.";
+/** Shown when the draft changed while the waiting approvals were declined. */
+const DRAFT_CHANGED_WHILE_DECLINING =
+  "The waiting approvals were declined, but your message changed meanwhile, so it was not sent. Send it again when it is ready.";
 
 export interface TurnControl {
   /** The computer's own queue; undefined where this phone may not read or use one. */
@@ -105,11 +108,16 @@ export function useTurnControl(
   // message is on its way: a second press would queue the same words again.
   const changing = useRef(false);
   const [pending, setPending] = useState(false);
+  // The draft as the screen holds it now, read after the declines return.
+  const promptNow = useRef(input.prompt);
+  promptNow.current = input.prompt;
 
   // A message sent now declines the waiting approvals first. One the agent
   // took as its reason is done; one that could not decline them all stays.
   const declineFirst = async (reason: string | undefined): Promise<WaitingApprovalsDeclined> => {
-    if (!live || input.declineApprovals === undefined) return "none";
+    // A paused or held queue keeps the message, so nothing is sent now.
+    const held = queue?.paused === true || queue?.holdReason !== undefined;
+    if (!live || held || input.declineApprovals === undefined) return "none";
     changing.current = true;
     setPending(true);
     let declined: WaitingApprovalsDeclined;
@@ -179,11 +187,16 @@ export function useTurnControl(
         input.attachmentIds.length === 0 && mentionPaths === undefined ? prompt : undefined,
       );
       if (shown.current !== identity || declined === "refused") return;
+      const unchanged = promptNow.current.trim() === prompt;
       if (declined === "delivered") {
         // The computer journaled it on the asking turn already.
         hapticSuccess();
-        input.setPrompt("");
+        if (unchanged) input.setPrompt("");
         input.onQueued();
+        return;
+      }
+      if (declined === "declined" && !unchanged) {
+        ui.setError(DRAFT_CHANGED_WHILE_DECLINING);
         return;
       }
       const messageId =

@@ -210,6 +210,7 @@ describe("a message sent now while approvals wait", () => {
   function computer(options: {
     readonly waiting: () => ReadonlyArray<unknown>;
     readonly answer?: (command: Record<string, unknown>) => Record<string, unknown>;
+    readonly paused?: boolean;
   }) {
     const answers: Array<Record<string, unknown>> = [];
     const queued: Array<Record<string, unknown>> = [];
@@ -238,7 +239,10 @@ describe("a message sent now while approvals wait", () => {
             snapshot: { ...snapshot, version: 2 },
           });
         }
-        return Response.json({ status: "ready", snapshot });
+        return Response.json({
+          status: "ready",
+          snapshot: { ...snapshot, paused: options.paused ?? false },
+        });
       },
     };
     declineApprovals = (reason) =>
@@ -293,6 +297,15 @@ describe("a message sent now while approvals wait", () => {
     await render(host.transport);
     await act(async () => control.queueMessage(true));
     expect(host.answers).toEqual([]);
+  });
+
+  it("declines nothing for a message that goes into a paused queue", async () => {
+    // The paused queue keeps the message, so it is not sent now.
+    const host = computer({ waiting: () => [withReason], paused: true });
+    await render(host.transport);
+    await act(async () => control.queueMessage(true));
+    expect(host.answers).toEqual([]);
+    expect(host.queued).toHaveLength(1);
   });
 
   it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {

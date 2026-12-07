@@ -1485,8 +1485,9 @@ runtime took that way is not sent again. Otherwise the message follows the
 declines once. A message with files or added context passes no reason. If a
 denial is refused, a new approval arrives meanwhile, or the draft changed,
 nothing is sent and the message stays. Send now on a queued message does the
-same. A message kept for the next turn, a queued message the queue sends later,
-a routine and a host service decline nothing.
+same. A message kept for the next turn or sent into a paused or held queue, a
+queued message the queue sends later, a routine and a host service decline
+nothing.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Work or Code message sent during a turn does: **Steer** (the

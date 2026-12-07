@@ -8553,6 +8553,8 @@ describe("CodeOperationRuntime", () => {
         );
         expect(asked).toMatchObject({ action: "level-change", levelChange: { to: "plan" } });
       });
+      // A level change is the person's alone: it takes no reason and is never kept.
+      expect(asked).not.toHaveProperty("answers");
       // Listed as a level change, so a list opens the thread instead of
       // allowing it as one tool call.
       expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
@@ -18233,6 +18235,9 @@ it("carries a person's Remember for this Project answer only on an ask that offe
     const offered = ask("Send dist/app?", undefined, { canRememberForProject: true });
     const offeredAsk = await askedAt("Send dist/app?");
     expect(offeredAsk.canRememberForProject).toBe(true);
+    // Octant's own tool asks: no reason reaches the agent and nothing is kept
+    // for the session.
+    expect(offeredAsk).not.toHaveProperty("answers");
     await answerRemembering(offeredAsk.approvalId, 93, "user");
     await expect(offered).resolves.toEqual({
       kind: "remembered-for-project",
