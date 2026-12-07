@@ -257,14 +257,22 @@ describe("buildAutomationDraft", () => {
     );
   });
 
+  it("accepts a repeat interval of one minute", () => {
+    const result = buildAutomationDraft({
+      ...validFormInput(),
+      trigger: { kind: "interval", anchorAt: AUTOMATION_UI_TEST_DUE, intervalMinutes: 1 },
+    });
+    expect(result.kind).toBe("valid");
+  });
+
   it("rejects trigger values the contract would refuse", () => {
     const result = buildAutomationDraft({
       ...validFormInput(),
-      trigger: { kind: "interval", anchorAt: AUTOMATION_UI_TEST_DUE, intervalMinutes: 5 },
+      trigger: { kind: "interval", anchorAt: AUTOMATION_UI_TEST_DUE, intervalMinutes: 0 },
     });
     expect(result.kind).toBe("invalid");
     if (result.kind !== "invalid") return;
-    expect(result.issues).toContain("Repeat intervals run from 15 minutes to 30 days.");
+    expect(result.issues).toContain("Repeat intervals run from 1 minute to 30 days.");
   });
 
   it("rejects a weekly trigger without weekdays or with an unknown timezone", () => {

@@ -190,10 +190,11 @@ mechanisms are:
     thread there exactly as a local window does, with no owner-device
     requirement and no extra unlock, and an agent grant runs at Full access
     when the person chose that level for the grant (maintainer decision,
-    2026-11-12). An agent creating
-    or confirming a routine is not on the list either: at this level the
-    routine is created, active unless the person's Settings keep it paused,
-    and shown in the thread, which is behavior, not an ask. Built: the server takes the thread, Project, and default
+    2026-11-12). An agent creating,
+    confirming, resuming, editing, deleting, or running a routine now is not
+    on the list either: at this level a new routine is created, active unless
+    the person's Settings keep it paused, and shown in the thread, and the
+    other changes run without a card, which is behavior, not an ask. Built: the server takes the thread, Project, and default
     commands from such a device in Work and Code and journals the device as
     their actor; the paired browser's shell and the phone show the thread
     mode, the Project default, and the default for new threads, with the

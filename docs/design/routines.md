@@ -6,7 +6,8 @@
 
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
 definition that starts an ordinary Work or Code thread with a fixed task prompt
-on a trigger: once, every N minutes (15 minutes to 30 days), weekly at a
+on a trigger: once, every N minutes (1 minute to 30 days; the scheduler
+polls every 60 seconds, so a shorter interval could not be kept), weekly at a
 local time in an IANA time zone, or matching file arrivals in a local Work
 Project (Work and `new-thread` only). A routine targets a Chat, Work, or Code
 Project; a Work or Code routine may target a Project on a registered server,
@@ -299,10 +300,14 @@ Chat still take no app-managed tools.
   archive a routine (`automation-recursion`). No agent or provider tool reaches
   the routes. An agent takes part only through the proposal and the routine
   tools below: it may read routines, propose one, ask the person to pause or
-  archive one that is its thread's own, and report its own run's result.
-  Every change still happens as a person's principal, by confirming a card or,
-  for a routine the person asked the thread for, by their request (below);
-  resume, edit, run now, and cancel stay the person's alone.
+  archive one that is its thread's own, resume, edit, delete or run now any
+  routine of its thread's Project and mode, and report its own run's result.
+  Pause and archive wait for the person's card at every level. Resume, edit,
+  delete and run now ask the person below Full access and run without a card
+  at Full access, where an edit that sets the routine disabled pauses it and a
+  delete archives it. Every change runs as an ordinary Automation command
+  under the local person's principal with an interactive origin, after the
+  person's card, their confirmation, their request (below), or Full access.
 - **Proposed from a thread.** A Work or Code thread's agent may propose a
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
@@ -401,7 +406,8 @@ Chat still take no app-managed tools.
   is the person creating the routine in Automation Center.
 - **Routine tools in a thread.** A Work or Code thread's agent is also offered
   the app-managed `octant_routines` tool, on the same capability and never in
-  Chat, with `help`, `list`, `get`, `pause`, `archive`, and `report-result`.
+  Chat, with `help`, `list`, `get`, `pause`, `resume`, `update`, `archive`,
+  `delete`, `run-now`, and `report-result`, and `watch-merge` in Work.
   `list` and `get` read the routines of the thread's own Project and mode from
   the projection (a routine elsewhere reads as absent), with each routine's
   schedule, state, prompt, and recent runs, and flag a routine proposed or
@@ -420,7 +426,16 @@ Chat still take no app-managed tools.
   nobody is present to confirm, the card is listed only to the window that
   raised it and a host-run turn has none, and acting without a confirmation
   would be automation-origin execution pausing a routine. A run that should
-  stop says so through `report-result` instead. `report-result` takes an
+  stop says so through `report-result` instead. `resume`, `update` (`name`,
+  `prompt`, `enabled`, `everyMinutes`), `delete`, and `run-now` take any
+  routine of the thread's Project and mode, not only the thread's own. Plan
+  and host-started turns are refused. Below Full access each asks the person
+  for that one act; at Full access nothing asks, so `update` with `enabled:
+false` pauses and `delete` archives any routine of the Project without a
+  card. Each runs as an Automation command with the local person's principal
+  and an interactive origin; `update` keeps the routine's profiles, Project
+  level, run level and merge choice, and `delete` archives the routine.
+  `report-result` takes an
   outcome (`succeeded`, `nothing-to-do`, `needs-attention`, `failed`) and a
   summary of at most 1 KB, and is accepted only from the turn the dispatcher
   started for that run: the dispatcher hands the run's identity to the turn it

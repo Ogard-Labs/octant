@@ -108,7 +108,8 @@ export const workRoutinesDefinition = routineToolDefinition(true);
 const HELP = [
   "list: this Project's routines of this thread's kind, each with its schedule, state, latest run, and whether it is this thread's own (proposedHere, startedThisThread, runningThisTurn).",
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
-  "pause / resume / archive / delete { routineId, reason? }: pause, resume, or archive/delete a routine. Refused in Plan and in host-started routine runs; asks the person below Full access.",
+  "pause / archive { routineId, reason? }: ask to pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; waits for the person's card at every level.",
+  "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; asks the person below Full access.",
   "update { routineId, name?, prompt?, enabled?, everyMinutes? }: update only the given fields of a routine. Refused in Plan and host-started runs; asks below Full access.",
   "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,

@@ -1377,9 +1377,9 @@ A routine is a host-owned, Project-bound definition that starts an ordinary thre
 
 - The dispatcher revalidates host, Project, binding, profile, provider, model and authority at every occurrence; a stale definition never adopts replacement authority.
 - A routine runs as the host on an in-process timer; nothing runs in a cloud. An automation-origin turn cannot create, edit, run, pause or archive a routine.
-- An agent only proposes; a person confirms. When the person's own message asked for the routine, the host creates it at once outside Plan, active outside Strict and paused under it; on a thread that read outside content the agent's word is not believed. (maintainer decision, 2026-11-25)
+- An agent only proposes a new routine; a person confirms it. When the person's own message asked for the routine, the host creates it at once outside Plan, active outside Strict and paused under it; on a thread that read outside content the agent's word is not believed. (maintainer decision, 2026-11-25)
 - An agent's own suggestion waits for the card below Full access; at Full access it is created at once, active unless the person turned that off. Follow-ups and Plan turns always wait. (maintainer decision, 2026-11-12)
-- An agent may read its Project's routines and ask to pause or archive its thread's own; only the person's confirmation changes them. Resume, edit, run now and cancel stay the person's.
+- An agent may read its Project's routines and ask to pause or archive its thread's own; those wait for the person's card at every level. It may resume, edit, delete (archive) or run now any routine of its Project and mode: below Full access each asks the person, at Full access none does, so an edit can pause and a delete archive any of them without a card. Plan and host-started turns are refused.
 - A Work or Code routine may target a Project on a registered server at the same levels and approvals; only the host's own person sets that up. (maintainer decision, 2026-11-14)
 - A Chat routine keeps Chat's authority and finishes when its turn settles.
 - File and integration-event triggers deliver their input as framed external data, never as grants; held changes need the person's Review or Re-arm, and nothing re-arms by itself. Event triggers are set at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
