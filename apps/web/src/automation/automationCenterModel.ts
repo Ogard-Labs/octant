@@ -170,7 +170,7 @@ function intervalPhrase(intervalMinutes: number): string {
     const hours = intervalMinutes / 60;
     return hours === 1 ? "Every hour" : `Every ${hours} hours`;
   }
-  return `Every ${intervalMinutes} minutes`;
+  return intervalMinutes === 1 ? "Every minute" : `Every ${intervalMinutes} minutes`;
 }
 
 export function automationTriggerSummary(

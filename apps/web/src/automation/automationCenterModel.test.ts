@@ -89,6 +89,12 @@ describe("automationCenterModel labels", () => {
     ).toBe("Every 2 hours from Sep 1, 2026, 09:00");
     expect(
       automationTriggerSummary(
+        { kind: "interval", anchorAt: AUTOMATION_UI_TEST_DUE, intervalMinutes: 1 } as never,
+        { timeZone: "UTC" },
+      ),
+    ).toBe("Every minute from Sep 1, 2026, 09:00");
+    expect(
+      automationTriggerSummary(
         {
           kind: "weekly-local",
           weekdays: [1, 3],
