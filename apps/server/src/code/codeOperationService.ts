@@ -3293,7 +3293,9 @@ export class CodeOperationService {
         terminalId,
         (emission) => {
           if (resynchronise) return;
-          if (queue.length >= MAX_LIVE_TERMINAL_FRAMES_QUEUED) {
+          // While the catch-up is still being sent the reader is not behind:
+          // what the shell prints meanwhile may queue as long as the catch-up.
+          if (queue.length >= MAX_LIVE_TERMINAL_FRAMES_QUEUED + backlog.length) {
             // A reader this far behind is sent where the terminal is now, not
             // every step it missed; continuing from its queue would hand it
             // output the replacement already carries.

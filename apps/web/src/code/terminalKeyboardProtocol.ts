@@ -119,6 +119,44 @@ export function disambiguatedKey(event: KeyboardEvent, apple: boolean): string |
   const textModifiers = apple ? modifiers & ~2 : modifiers;
   // Shift alone only chooses the character, which is typed as text.
   if ((textModifiers & ~1) === 0) return undefined;
-  const code = event.key.toLowerCase().codePointAt(0);
+  // Off Apple hardware Control+Shift+C and Control+Shift+V are how a terminal
+  // copies and pastes; the engine never sends them, so they stay the browser's.
+  const letter = event.key.toLowerCase();
+  if (!apple && textModifiers === 5 && (letter === "c" || letter === "v")) {
+    return undefined;
+  }
+  // The protocol names a key by its unshifted character: Control+Shift+2 is
+  // `2` with Shift, not `@`.
+  const base = event.shiftKey ? (UNSHIFTED_BY_CODE[event.code] ?? event.key) : event.key;
+  const code = base.toLowerCase().codePointAt(0);
   return code === undefined ? undefined : sequence(code, textModifiers);
 }
+
+/**
+ * The character each key of the reference layout types without Shift, by its
+ * physical position. Letters lower-case on their own; these are the keys whose
+ * shifted character is another symbol.
+ */
+const UNSHIFTED_BY_CODE: Readonly<Record<string, string>> = {
+  Digit0: "0",
+  Digit1: "1",
+  Digit2: "2",
+  Digit3: "3",
+  Digit4: "4",
+  Digit5: "5",
+  Digit6: "6",
+  Digit7: "7",
+  Digit8: "8",
+  Digit9: "9",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Backquote: "`",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};

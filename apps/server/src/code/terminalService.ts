@@ -452,8 +452,8 @@ export class TerminalService {
    * The program running in the terminal in place of its shell, by base name,
    * for a window's tab and its question before a stop; undefined at the
    * prompt or where the platform cannot say. Read at most once a second per
-   * terminal, because on macOS each read starts `ps`. It goes only where the
-   * terminal's output goes, and is never journaled.
+   * terminal and off the event loop, because on macOS each read starts `ps`.
+   * It goes only where the terminal's output goes, and is never journaled.
    */
   runningProgram(terminalId: string): string | undefined {
     const record = this.#terminals.get(terminalId);
@@ -464,7 +464,7 @@ export class TerminalService {
     const last = record.runningProgram;
     if (last !== undefined && now - last.readAt < RUNNING_PROGRAM_READ_INTERVAL_MS)
       return last.name;
-    const foreground = record.process?.foreground?.();
+    const foreground = record.process?.runningProgram?.();
     const name =
       foreground === undefined || foreground === win32.basename(record.shell)
         ? undefined
@@ -513,8 +513,11 @@ export class TerminalService {
     // A reader that names the lines it keeps is caught up with that many of
     // the last lines; one that names none, with the 64 KiB tail. Either way a
     // reader further back than that is sent the window as a replace.
+    // Counting lines back from the end is a scan, so a poll that is caught up
+    // (the 150 ms read of a card while output flows) never makes one.
+    const farBehind = replace || end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS;
     const replayFrom =
-      options?.replayLines === undefined
+      options?.replayLines === undefined || !farBehind
         ? undefined
         : record.transcript.startOfLastLines(end, options.replayLines);
     const behind =

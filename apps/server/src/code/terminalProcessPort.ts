@@ -1,6 +1,7 @@
 import { registerSandboxCleanup, sandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import {
   chmodSync,
   existsSync,
@@ -104,13 +105,18 @@ export interface TerminalProcessHandle {
   close(): Promise<void>;
   readonly receiptReady?: Promise<void>;
   /**
-   * The name of the process in the terminal's foreground, or undefined where
-   * the platform cannot say. A Windows console reports its shell whatever runs
-   * in it, so there it is the shell's newest child, read from the process
-   * list at most once a second, and undefined while the shell has none, the
-   * first read is still out, or a read failed.
+   * The name of the process in the terminal's foreground, read as it is asked,
+   * or undefined where the platform cannot say: a Windows console reports its
+   * shell whatever runs in it.
    */
   foreground?(): string | undefined;
+  /**
+   * The program a window's tab names: the foreground process on macOS and
+   * Linux, and on Windows the shell's newest child. Read off the event loop
+   * at most once a second; undefined while the first read is out or after a
+   * read failed.
+   */
+  runningProgram?(): string | undefined;
 }
 
 export interface TerminalLaunchInput {
@@ -519,10 +525,15 @@ export class TerminalProcessPort {
       },
       pause: () => pty.pause(),
       resume: () => pty.resume(),
-      foreground:
+      foreground: () => (this.#dependencies.platform === "win32" ? undefined : pty.process),
+      // Read off the event loop and at most once a second, because a window
+      // asks for it on every live frame and on macOS a read starts `ps`.
+      runningProgram: followNewestWindowsChild(
+        pty.pid,
         this.#dependencies.platform === "win32"
-          ? followNewestWindowsChild(pty.pid, this.#dependencies.readNewestWindowsChild)
-          : () => pty.process,
+          ? this.#dependencies.readNewestWindowsChild
+          : (pid) => readForegroundProcessNameAsync(pid, this.#dependencies.platform),
+      ),
       close: () => {
         releaseOwnership();
         return closeOwnedProcess().then(async () => {
@@ -921,15 +932,16 @@ function tailUtf8Bytes(value: string, maxBytes: number): string {
   return bytes.subarray(start).toString("utf8");
 }
 
-/** How often a Windows terminal's running program may be read from the process list. */
+/** How often a terminal's running program may be read from the process list. */
 export const WINDOWS_FOREGROUND_READ_INTERVAL_MS = 1_000;
 
 /**
- * A Windows shell's running program, as `foreground` answers it: the last
- * read's answer at once, and a new read started in the background when the
- * last one is at least a second old and none is out. Only a caller that asks
- * (a window showing the terminal) causes a read, and a read that failed or
- * timed out names nothing, so the tab stays plain and nothing asks.
+ * A shell's running program, as `foreground` answers it: the last read's
+ * answer at once, and a new read started in the background when the last one
+ * is at least a second old and none is out. Only a caller that asks (a window
+ * showing the terminal) causes a read, and a read that failed or timed out
+ * names nothing, so the tab stays plain and nothing asks. Windows reads the
+ * shell's newest child; macOS and Linux the terminal's foreground process.
  */
 export function followNewestWindowsChild(
   pid: number,
@@ -965,6 +977,67 @@ function normalizeForegroundProcessName(raw: string): string | undefined {
   if (trimmed.length === 0) return undefined;
   const name = posix.basename(trimmed).replace(/^-/, "");
   return name.length > 0 ? name : undefined;
+}
+
+/**
+ * `readForegroundProcessName` without blocking: the same answer, read with
+ * asynchronous file reads and `ps` runs, for a caller that asks every second.
+ */
+async function readForegroundProcessNameAsync(
+  pid: number,
+  platform: NodeJS.Platform,
+): Promise<string | undefined> {
+  if (!Number.isSafeInteger(pid) || pid < 1) return undefined;
+  if (platform === "linux") {
+    try {
+      const stat = await readFile(`/proc/${pid}/stat`, "utf8");
+      const closeParen = stat.lastIndexOf(")");
+      if (closeParen === -1) return undefined;
+      const fields = stat
+        .slice(closeParen + 1)
+        .trim()
+        .split(/\s+/);
+      const tpgid = Number(fields[5]);
+      if (!Number.isSafeInteger(tpgid) || tpgid < 1) return undefined;
+      return normalizeForegroundProcessName(await readFile(`/proc/${tpgid}/comm`, "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+  if (platform !== "darwin") return undefined;
+  const ps = async (args: ReadonlyArray<string>) => {
+    try {
+      const { stdout } = await execFileAsync("/bin/ps", [...args], {
+        encoding: "utf8",
+        timeout: 1_000,
+        maxBuffer: 64 * 1024,
+      });
+      return stdout;
+    } catch {
+      return undefined;
+    }
+  };
+  const shell = await ps(["-o", "tpgid=,tty=,comm=", "-p", String(pid)]);
+  const match = shell === undefined ? null : /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(shell.trim());
+  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
+    return undefined;
+  }
+  const tpgid = Number(match[1]);
+  if (!Number.isSafeInteger(tpgid) || tpgid < 1) return undefined;
+  if (tpgid === pid) return normalizeForegroundProcessName(match[3]);
+  const foreground = await ps(["-o", "comm=", "-p", String(tpgid)]);
+  const direct = foreground === undefined ? undefined : normalizeForegroundProcessName(foreground);
+  if (direct !== undefined) return direct;
+  const tty = match[2];
+  if (!/^ttys\d+$/.test(tty)) return undefined;
+  const members = await ps(["-t", tty, "-o", "pgid=,comm="]);
+  for (const line of members?.split("\n") ?? []) {
+    const member = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+    if (member?.[1] !== undefined && member[2] !== undefined && Number(member[1]) === tpgid) {
+      return normalizeForegroundProcessName(member[2]);
+    }
+  }
+  return undefined;
 }
 
 /**

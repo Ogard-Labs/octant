@@ -288,6 +288,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       if (watchTerminal !== undefined) {
         if ((await followLive(watchTerminal)) === "settled") return;
         if (controller.signal.aborted) return;
+        // The journal carries no program name, so a name the stream gave
+        // last would stand, and ask before every stop, long after it ended.
+        setRunningProgram(undefined);
         // Whatever the stream delivered is rebuilt from the journal's own
         // record, so the two paths never both contribute the same bytes.
         outputSink.current?.replace(replayText.current);

@@ -108,7 +108,7 @@ describe("live terminal frames", () => {
             pause: vi.fn(),
             resume: vi.fn(),
             receiptReady: Promise.resolve(),
-            foreground: () => foreground,
+            runningProgram: () => foreground,
           }),
         },
         inheritedEnvironment: {},

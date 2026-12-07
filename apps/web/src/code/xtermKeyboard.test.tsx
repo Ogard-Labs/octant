@@ -105,6 +105,22 @@ describe("terminal keyboard", () => {
     host.remove();
   });
 
+  it("a program that asked for modified keys gets a shifted symbol by its key, and Control+Shift+V still pastes", async () => {
+    const { host, onData, press, session } = mounted(() => false);
+    await written(session, onData, "\u001b[>1u");
+
+    // Off Apple hardware Control+Shift+V is the terminal's paste; the press
+    // stays with the browser, which pastes, and the program reads nothing.
+    const paste = press({ key: "V", code: "KeyV", keyCode: 86, ctrlKey: true, shiftKey: true });
+    expect(paste.defaultPrevented).toBe(false);
+    expect(onData).not.toHaveBeenCalled();
+
+    press({ key: "@", code: "Digit2", keyCode: 50, ctrlKey: true, shiftKey: true });
+    expect(onData.mock.calls.map(([data]) => data)).toEqual(["\u001b[50;6u"]);
+    session.dispose();
+    host.remove();
+  });
+
   it("an emoji takes two cells", async () => {
     const { host, onData, session } = mounted(() => false);
     await written(session, onData, "\u{1F600}x");
