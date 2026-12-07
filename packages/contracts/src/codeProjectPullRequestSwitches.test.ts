@@ -126,6 +126,40 @@ describe("pull-request switch contracts", () => {
     ).toThrow();
   });
 
+  it("journals the new wake reasons by identity, and still reads a watch journaled before them", () => {
+    const wake = {
+      target,
+      threadId,
+      change: {
+        kind: "woke",
+        headSha: "a1",
+        signals: [
+          { kind: "behind", key: "a1" },
+          { kind: "workflow-approval", key: "a1" },
+          { kind: "merge-queue-removed", key: "RFMQE_1" },
+        ],
+        wake: 1,
+        result: "started",
+      },
+    };
+    expect(decodeCodeProjectPullRequestWatchRecorded(wake)).toEqual(wake);
+    expect(() =>
+      decodeCodeProjectPullRequestWatchRecorded({
+        ...wake,
+        change: {
+          ...wake.change,
+          signals: [{ kind: "merge-queue-removed", key: "RFMQE_1", reason: "failed checks" }],
+        },
+      }),
+    ).toThrow();
+    const before = {
+      target,
+      threadId,
+      change: { kind: "enabled", baseline: [{ kind: "conflict", key: "a1" }] },
+    };
+    expect(decodeCodeProjectPullRequestWatchRecorded(before)).toEqual(before);
+  });
+
   it("records the baseline a watch began from, which may be empty", () => {
     const enabled = { target, threadId, change: { kind: "enabled", baseline: [] } };
     expect(decodeCodeProjectPullRequestWatchRecorded(enabled)).toEqual(enabled);

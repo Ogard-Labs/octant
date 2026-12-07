@@ -204,6 +204,95 @@ describe("extended pull-request forge actions", () => {
     ]);
   });
 
+  it("ends the thread's own watch without a final wake when its own call merges or closes the pull request", async () => {
+    const thread = makeThread();
+    const unwatchPullRequest = vi.fn(async (input: { readonly target?: unknown }) => ({
+      status: "unwatched" as const,
+      target: input.target as never,
+    }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: vi.fn(async () => ({
+        rows: [
+          {
+            number: 42,
+            state: "open",
+            repositoryOwner: "octant",
+            repositoryName: "core",
+            headBranch: "feat/demo",
+            baseBranch: "main",
+          },
+        ],
+      })) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(async () => ({
+        status: "merged" as const,
+        number: 42,
+        method: "squash" as const,
+        mergedAt: "2026-11-01T10:00:00.000Z",
+      })) as never,
+      mergeStack: vi.fn(async () => ({ status: "merged" as const, merged: [42] })),
+      setMergeWhenReady: vi.fn(async () => ({ status: "applied" })) as never,
+      actions: {
+        summary: vi.fn(async () => ({ status: "read", headSha: "a".repeat(40) })),
+        setState: vi.fn(async () => ({ status: "done" })),
+        edit: vi.fn(async () => ({ status: "done" })),
+      } as never,
+      links: { listForThread: () => [], recordLink: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      unwatchPullRequest,
+    });
+    const target = expect.objectContaining({
+      repositoryOwner: "octant",
+      repositoryName: "core",
+      number: 42,
+    });
+
+    // A stack merge is not the plain merge the decision names: the watch stays on.
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+        stack: true,
+      }),
+    ).toMatchObject({ isError: false, result: { status: "merged", layers: [42] } });
+    // Turning auto-merge on or editing the title merges and closes nothing.
+    await service.mergeExtended({
+      windowId,
+      threadId: thread.id,
+      number: 42,
+      method: "squash",
+      headSha: "a".repeat(40),
+      auto: true,
+    });
+    await service.updateExtended({ windowId, threadId: thread.id, number: 42, title: "Renamed" });
+    expect(unwatchPullRequest).not.toHaveBeenCalled();
+
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "merged" } });
+    expect(unwatchPullRequest).toHaveBeenLastCalledWith({
+      threadId: thread.id,
+      providerInstanceId: String(thread.providerInstanceId),
+      target,
+    });
+
+    await service.updateExtended({ windowId, threadId: thread.id, number: 42, state: "closed" });
+    expect(unwatchPullRequest).toHaveBeenCalledTimes(2);
+    expect(unwatchPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ target }));
+  });
+
   it("parses GitHub pull request URLs and rejects invalid URLs", () => {
     expect(parseGithubPullRequestUrl("https://github.com/octant/core/pull/42/files")).toEqual({
       owner: "octant",
