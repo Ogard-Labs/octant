@@ -2241,20 +2241,38 @@ export function useCodeController(options: CodeControllerOptions) {
           }
           return true;
         };
-        const lookAtNewestTurn = async () => {
+        const lookAtNewestTurn = async (activity: number) => {
           if (!readsConversationWindow(client)) return true;
           const latest = await client.conversationWindow(threadId, { limit: 1 }, controller.signal);
           const newest = latest.turns.at(-1);
           if (!isActive(request, threadGeneration, mounted) || controller.signal.aborted)
             return true;
-          if (
-            newest === undefined ||
-            (newest.status !== "incomplete" &&
-              conversationRef.current.some(
-                (message) => String(message.operationId) === String(newest.operationId),
-              ))
-          )
+          const shown =
+            newest === undefined
+              ? []
+              : conversationRef.current.filter(
+                  (message) => String(message.operationId) === String(newest.operationId),
+                );
+          if (newest === undefined || (newest.status !== "incomplete" && shown.length > 0)) {
+            // The transcript holds the newest turn exactly as the host has it,
+            // so what moved the activity was not a turn: a terminal's output,
+            // a Git or review read. Those are journaled on the thread too, and
+            // nothing rendered them as read, so starting a shell in the open
+            // thread sent its row back to Ready for review. A turn shown in an
+            // older state, as one answered from a phone while it waited here,
+            // keeps its mark: its reply has not been on screen.
+            if (
+              newest === undefined ||
+              shown.some(
+                (message) =>
+                  message.role === "assistant" &&
+                  message.status === newest.status &&
+                  message.at === String(newest.updatedAt),
+              )
+            )
+              readCursorStore.markDeferred(threadId, activity);
             return true;
+          }
           return followTurn();
         };
         const follow = (activity: number, working: boolean): void => {
@@ -2289,7 +2307,7 @@ export function useCodeController(options: CodeControllerOptions) {
               follow(activity, working);
             });
           };
-          void (working || unread ? followTurn() : lookAtNewestTurn())
+          void (working || unread ? followTurn() : lookAtNewestTurn(activity))
             .then((read) => {
               if (!read) lookAgainLater();
             })
@@ -2444,6 +2462,7 @@ export function useCodeController(options: CodeControllerOptions) {
       installView,
       markRenderedActivity,
       noteSteeredMessages,
+      readCursorStore,
       readEarlierPage,
       reconnectDelayMs,
       recordSeenActivity,
