@@ -631,14 +631,16 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
 
   return (
     <div className="code-thread-environment">
-      <OpenInMenu
-        {...(props.active === undefined ? {} : { active: props.active })}
-        applications={props.openInApplications ?? []}
-        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        threadId={String(props.tab.threadId)}
-      />
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
+        openIn={
+          <OpenInMenu
+            {...(props.active === undefined ? {} : { active: props.active })}
+            applications={props.openInApplications ?? []}
+            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+            threadId={String(props.tab.threadId)}
+          />
+        }
         {...(props.threadMove === undefined
           ? {}
           : {

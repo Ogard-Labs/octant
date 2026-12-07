@@ -1554,8 +1554,8 @@ html[data-octant-native-host="true"]
   flex: 1 1 auto;
 }
 
-/* Open in, then the Project actions, after the title and the thread's own
-   controls. They keep their width: the free run gives way first, then the
+/* The Project actions, after the title and the thread's own controls. They
+   keep their width: the free run gives way first, then the
    Project actions fold into their menu (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {

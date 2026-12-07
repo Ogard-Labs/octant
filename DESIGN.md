@@ -799,14 +799,14 @@ interface size; a recipe never names a half step. `--oct-composer-gutter` is
 One scale. This table is the one statement; elsewhere this document names the
 token.
 
-| Token                | Value  | Every use                                                                                                                                                                                                                                                                                                  |
-| -------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a drag preview, a capsule or track that only groups controls, the Open in trigger |
-| `--oct-radius-md`    | 12px   | A container: a card, a Settings group, a dock card, an Environment card, a card that asks, a callout and composer notice card, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                       |
-| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card, palette, toast, the guided tour's card, composer popups; and the composer once it grows past one row                                                                                                |
-| `--oct-radius-xl`    | 20px   | A dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                    |
-| `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                           |
-| `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                          |
+| Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                         |
+| -------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners |
+| `--oct-radius-md`    | 12px   | A container: a card, a Settings group, a dock card, an Environment card, a card that asks, a callout and composer notice card, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                                              |
+| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card, palette, toast, the guided tour's card, composer popups; and the composer once it grows past one row                                                                                                                       |
+| `--oct-radius-xl`    | 20px   | A dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                           |
+| `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                  |
+| `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                 |
 
 - A part inside a control takes the control radius less the padding between
   them, never below 2px (a segmented thumb, a toggle-group item, a field's
@@ -1278,7 +1278,7 @@ A panel toggle's glyph shows the panel's edge, closed or open. Until 2026-12-05 
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
 the tools now open from the side panel's +, so the headers and the side panel's
-tab bar run to the sheet's edge. Open in and the Project's actions stand in the
+tab bar run to the sheet's edge. The Project's actions stand in the
 active thread's header (see [Window row and sheet headers](#window-row-and-sheet-headers)).
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
@@ -1432,8 +1432,8 @@ its count in the muted ink, and keeps its fold. A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. The active thread's header
-goes on with Open in and the Project's actions, after the breadcrumb and the thread's
-own controls; a pane at rest in a split has neither.
+goes on with the Project's actions, after the breadcrumb and the thread's
+own controls; a pane at rest in a split has none.
 
 **Hiding the sidebar.** Hidden, the sheet starts at the rail's right edge, or 4px
 from the window's left edge where no rail shows. The sidebar slides over
@@ -2187,15 +2187,14 @@ cut (maintainer request, 2026-11-16).
 
 The top of the window is two things on one line: the window's controls, placed by
 the window, and the headers of whatever the sheet shows, 32px each and centred on
-y 18 ([Window frame](#window-frame)). The active thread's header ends with Open in,
-a ghost button (no border, 28px, control corner, the muted ink), then the Project's
+y 18 ([Window frame](#window-frame)). The active thread's header ends with the Project's
 actions, 28px ghost buttons with the Play glyph and a More menu. When the header
 runs short the free run gives way first, then the Project's actions fold into their
 More menu one at a time from the last; only when no action is inline does the
 Project name drop to its mark (the mark stays), and only then does the title
 truncate. Coming back is the reverse: the name returns before any action, and an
 action returns only while the name is shown. A Project with no actions folds its
-name the same way. Open in never folds, and neither does the status chip. A header on the sheet reads
+name the same way. The status chip never folds. A header on the sheet reads
 `--oct-pane-header-h`, whatever stands below the window's controls starts at
 `--oct-window-row-h`, and a header that is not on the sheet reads
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen

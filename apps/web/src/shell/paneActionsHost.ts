@@ -1,18 +1,15 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Where Open in and the Project actions stand: two places in the active
- * pane's header, which the header hands over when it mounts. Each control
- * describes the window's active thread and Project, not a pane, so it is
- * drawn by the window and placed in the pane that has the keyboard. Two places
- * rather than one, so Open in comes first whichever control mounts first. With
- * no place (a pane drawn by itself, a resting pane of a split) a control draws
- * nothing.
+ * Where the Project actions stand: a place in the active pane's header, which
+ * the header hands over when it mounts. The actions describe the window's
+ * active thread and Project, not a pane, so they are drawn by the window and
+ * placed in the pane that has the keyboard. With no place (a pane drawn by
+ * itself, a resting pane of a split) they draw nothing.
  */
-export type PaneActionsSlot = "open-in" | "project-actions";
+export type PaneActionsSlot = "project-actions";
 
 const hosts: Record<PaneActionsSlot, HTMLElement | null> = {
-  "open-in": null,
   "project-actions": null,
 };
 const listeners = new Set<() => void>();

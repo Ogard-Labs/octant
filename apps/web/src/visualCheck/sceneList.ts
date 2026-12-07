@@ -237,8 +237,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-collapsed", waitFor: ".rail-usage-ring" },
   { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
-  { id: "shell-hidden-no-rail", waitFor: ".open-in-menu__trigger" },
-  { id: "shell-open-no-rail", waitFor: ".open-in-menu__trigger" },
+  { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
+  { id: "shell-open-no-rail", waitFor: ".environment-open-in__primary" },
   // The Inbox reads its sources after it mounts: wait for both cards' rows.
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },

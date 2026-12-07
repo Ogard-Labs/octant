@@ -64,10 +64,17 @@ describe("the shell's edges and gaps", () => {
     expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
   });
 
-  it("draws Open in as a ghost button, with no border", () => {
-    const trigger = rule(shell, ".open-in-menu__trigger");
-    expect(trigger).toMatch(/border:\s*0/);
-    expect(trigger).toMatch(/height:\s*28px/);
+  it("draws Open in as one split button: one height, one seam, only the outside corners rounded", () => {
+    const environment = read("environment.css");
+    const primary = rule(environment, ".environment-open-in > .environment-open-in__primary");
+    expect(primary).toMatch(/height:\s*var\(--environment-row-h\)/);
+    expect(primary).toMatch(/border-start-end-radius:\s*0/);
+    expect(primary).toMatch(/border-end-end-radius:\s*0/);
+    const more = rule(environment, ".environment-open-in > .environment-open-in__more");
+    expect(more).toMatch(/height:\s*var\(--environment-row-h\)/);
+    expect(more).toMatch(/margin-inline-start:\s*-1px/);
+    expect(more).toMatch(/border-start-start-radius:\s*0/);
+    expect(more).toMatch(/border-end-start-radius:\s*0/);
   });
 
   it("keeps the window's controls and a thread header's own controls on one 8px inset, and a tile bar's end on it", () => {
