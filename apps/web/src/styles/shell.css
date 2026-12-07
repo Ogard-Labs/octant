@@ -6,7 +6,7 @@
 }
 
 .shell.shell-frame {
-  --octant-sidebar-target-width: var(--octant-sidebar-width, 232px);
+  --octant-sidebar-target-width: var(--octant-sidebar-width, 264px);
   /* What the grid, the ground and the stage read. It follows the target at
      once, and glides to it only while the shell says the sidebar is sliding
      (data-octant-sidebar-sliding), so dragging the sidebar's edge or resizing
@@ -77,24 +77,15 @@
     var(--octant-text-strong)
   );
   --octant-stage-page: var(--octant-app-background);
-  /* A surface that holds running text (the thread's reading veil, the sidebar's
-     lists) keeps this much of its own colour over the application ground, so the
-     ground is a whisper behind words: at 82% and 80% a photo or a field of
-     characters still ran through the letters and read as noise. One variable, so
-     one edit moves every such surface; an empty area (a start screen, the
-     gutters) keeps the ground at full strength. */
-  --octant-reading-surface-keep: 94%;
-  /* A thread's plate: how far it runs past the text column on each side at
-     that keep, and how far it then eases out to nothing, so the ground stands
-     whole beside the column and no edge of the plate reads as a panel. */
-  --octant-reading-plate-pad: var(--oct-space-6);
-  --octant-reading-plate-feather: var(--oct-space-12);
-  /* The sidebar draws no fill: its rows are read on the ground. Where a
-     picture runs under them the ground keeps this much of its colour over it,
-     so the picture is as faint behind a thread's name as behind its words
-     (surface.css), and Environment lets it through as faintly. Reduced
-     transparency and increased contrast keep it whole. */
-  --octant-sidebar-keep: var(--octant-reading-surface-keep);
+  /* A surface that holds running text (a thread pane or destination page over
+     an application ground) lays one uniform veil over the ground so the
+     background glows gently across the whole surface with no center-column
+     band or seam (maintainer request, 2026-12-07). Reduced transparency and
+     increased contrast step back to 100%. */
+  --octant-reading-surface-keep: 82%;
+  /* The sidebar keeps a slightly denser ground keep so narrow navigation rows
+     stay razor-sharp over busy backgrounds. */
+  --octant-sidebar-keep: 90%;
   /* A bar inside the sheet (a lower tile's, a sticky file name, a code block's
      head) is the sheet a few steps toward the ground, so it reads as a bar with
      its hairline and not as a second panel. */
@@ -153,6 +144,16 @@ html[data-octant-theme-mode="light"] .shell {
    filter, so a blur here lays a second copy of the coat under the surface. A
    picture's veil is the one place a further tint is kept, so what lies over the
    picture stays readable. */
+/* Sidebar-only transparency: let the desktop show softly behind the icon rail
+   and sidebar at the person's chosen Opacity while the workspace sheet stays
+   solid and opaque (maintainer request, 2026-12-07). */
+.shell.shell--sidebar-translucent {
+  --octant-window-surface: var(
+    --octant-sidebar-translucent,
+    color-mix(in srgb, var(--octant-sidebar) 74%, transparent)
+  );
+}
+
 .shell.shell--material-translucent {
   --octant-window-surface: var(
     --octant-workspace-ground-subtle,
@@ -238,13 +239,19 @@ html[data-octant-desktop-window="true"]:not(
    worst desktop where the quiet steps fell to 3.1:1 (dark Strong). The
    attribute lists the levels that are thin. */
 html[data-octant-host-vibrancy="active"]
-  .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]) {
+  :is(
+    .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
+    .shell.shell--sidebar-translucent :is(.sidebar-rail, .sidebar)
+  ) {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
 }
 
 html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="subtle"]
-  .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"],
+  :is(
+    .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"],
+    .shell.shell--sidebar-translucent :is(.sidebar-rail, .sidebar)
+  ),
 html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="strong"]
   .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
   --octant-text-secondary: var(--octant-text-primary);
@@ -278,17 +285,17 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-veil-surface: initial;
   --octant-sidebar-keep: 100%;
   --octant-reading-surface-keep: 100%;
-  /* The thread's plate covers its whole pane, with no feather to show as a
-     band over the pane's own fill. */
-  --octant-reading-plate-pad: 50%;
-  --octant-reading-plate-feather: 0px;
   --octant-card: inherit;
   --card: inherit;
   --octant-outline-rest: initial;
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :is(.shell, .shell.shell--material-translucent[data-octant-sidebar-vibrancy]) {
+  :is(
+    .shell,
+    .shell.shell--sidebar-translucent,
+    .shell.shell--material-translucent[data-octant-sidebar-vibrancy]
+  ) {
     --octant-window-surface: var(--octant-ground-opaque);
     --octant-sheet-surface: var(--octant-workspace);
     --octant-stage-surface: var(--octant-app-background);
@@ -300,8 +307,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-veil-surface: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
-    --octant-reading-plate-pad: 50%;
-    --octant-reading-plate-feather: 0px;
     --octant-card: inherit;
     --card: inherit;
     --octant-outline-rest: initial;
@@ -324,9 +329,9 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
    46px under the sheet's edge (2026-12-03). */
 .shell.shell-frame.shell--wide-context-open {
   --octant-sidebar-target-width: max(
-    min(var(--octant-sidebar-width, 232px), 220px),
+    min(var(--octant-sidebar-width, 264px), 240px),
     min(
-      var(--octant-sidebar-width, 232px),
+      var(--octant-sidebar-width, 264px),
       calc(
         100vw - var(--octant-rail-offset, 0px) - var(--octant-narrow-primary-min) -
           var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)
@@ -336,12 +341,12 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
 }
 
 .shell.shell-frame.shell--projects-sidebar-open {
-  --octant-sidebar-target-width: calc(var(--octant-sidebar-width, 232px) + 320px);
+  --octant-sidebar-target-width: calc(var(--octant-sidebar-width, 264px) + 320px);
 }
 
 .shell.shell-frame.shell--wide-context-open.shell--projects-sidebar-open {
   --octant-sidebar-target-width: min(
-    calc(var(--octant-sidebar-width, 232px) + 320px),
+    calc(var(--octant-sidebar-width, 264px) + 320px),
     calc(
       100vw - var(--octant-rail-offset, 0px) - var(--octant-wide-primary-min) -
         var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)
@@ -599,7 +604,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   padding: calc(var(--oct-space-2) + var(--oct-space-1)) 0 var(--oct-space-3);
   overflow-x: hidden;
   overflow-y: auto;
@@ -623,7 +628,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
 }
 
 /* The sidebar's mode tray, stood on end. Its two faces are one switch, so they
@@ -671,7 +676,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   height: var(--oct-rail-face-h);
   align-items: center;
   justify-content: center;
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-md);
   background: var(--sidebar-rail-fill);
   color: var(--oct-fg-2);
 }
@@ -701,6 +706,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face,
 .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
   color: var(--oct-fg-strong);
 }
 
@@ -719,10 +725,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    reads on both. */
 .sidebar-rail__badge {
   position: absolute;
-  top: -2px;
-  right: -2px;
-  min-width: 15px;
-  height: 15px;
+  top: 0;
+  right: 0;
+  min-width: 14px;
+  height: 14px;
   padding: 0 4px;
   border-radius: var(--oct-radius-pill);
   background: var(--sidebar-tile-hue, var(--oct-fg-2));
@@ -731,7 +737,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
-  line-height: 15px;
+  line-height: 14px;
   text-align: center;
 }
 
@@ -778,8 +784,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    bright blocks that outweighed the places beside them. */
 .sidebar-rail__project {
   display: flex;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
@@ -998,7 +1004,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar--projects > .sidebar__primary {
-  flex: 0 0 var(--octant-sidebar-width, 232px);
+  flex: 0 0 var(--octant-sidebar-width, 264px);
   border-right: 1px solid var(--oct-border);
 }
 
@@ -1008,7 +1014,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 0 var(--oct-space-2) var(--oct-space-2);
+  padding: 0 var(--oct-space-3) var(--oct-space-2);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -1388,8 +1394,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .sidebar-search__icon {
   position: absolute;
-  inset-inline-start: var(--oct-space-3);
-  color: var(--oct-muted);
+  inset-inline-start: var(--oct-space-2);
+  color: var(--oct-meta);
   pointer-events: none;
 }
 
@@ -1398,39 +1404,43 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-width: 0;
   height: var(--oct-rail-button-h);
   padding-block: var(--oct-space-1);
-  padding-inline-start: calc(var(--oct-space-3) + 20px);
+  padding-inline-start: calc(var(--oct-space-2) + 20px);
   padding-inline-end: var(--oct-space-8);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  background: transparent;
 }
 
 .sidebar-search__field:hover {
-  border-color: var(--oct-hairline);
-  background: var(--oct-fill-3);
+  border-color: transparent;
+  background: var(--oct-fill-4);
 }
 
 .sidebar-search__field:focus-visible {
-  border-color: var(--octant-border-strong);
-  background: var(--oct-fill-2);
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
 }
 
 .sidebar-search__field:focus-visible::placeholder {
   color: var(--octant-text-primary);
 }
 
-/* Reserve room for the three-glyph shortcut hint ("⌘⇧K") while it is shown,
-   and hide the hint when the field narrows below 160px so it never overlaps
-   the "Search threads" placeholder. */
+/* Reserve room for the shortcut hint while hovered or focused, and hide it at
+   rest so long modifier labels ("Ctrl+Shift+K") never clutter the sidebar head. */
 .sidebar-search:has(.sidebar-search__hint) .sidebar-search__field {
   padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-4));
 }
 
-/* The key that finds a thread, inside the field's end while it is empty. */
+/* The key that finds a thread, quietly revealed on hover or focus. */
 .sidebar-search__hint {
   position: absolute;
   inset-inline-end: var(--oct-space-2);
+  opacity: 0;
   pointer-events: none;
+}
+
+.sidebar-search:is(:hover, :focus-within) .sidebar-search__hint {
+  opacity: 0.75;
 }
 
 @container (max-width: 159px) {
@@ -1536,20 +1546,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
      "Inbox" and "Board" start. Measured before this, the sidebar had seven
      left edges: titles at 42px, destinations at 45px, feed rows at 14px. */
   gap: var(--oct-space-2);
-  /* A row is the sum of its lines and 4px above and below them: 20px for the
-     title (14px text) and 18px for each quiet line (13px meta), so one, two
-     and three lines are 28, 46 and 64px, as the design draws them (measured,
-     2026-12-02). Compact takes two pixels off each line: 26, 42 and 58. A
-     row's height is no longer a multiple of 4; its top and the gap to the
-     next row are. The button recipe's fixed height would let a third line
-     overlap the next thread instead of growing this row. */
-  --thread-line-context: 18px;
+  /* A row is the sum of its lines and 8px above and below them (4px compact):
+     20px for the title (14px text) and 16px for each quiet line (12px meta)
+     with a 2px gap between lines, giving single-line rows 36px and two-line
+     rows crisp plush breathing room (maintainer request, 2026-12-07). */
+  --thread-line-context: 16px;
   --thread-line-title: 20px;
   height: auto;
-  /* A row of the title alone, not the navigation row's 32px: at 32 a one-line
-     row stood 2px looser above and below than the rows around it. */
-  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-1));
-  padding-block: var(--oct-space-1);
+  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-2));
+  padding-block: var(--oct-space-2);
   padding-inline: var(--oct-nav-inset);
   color: var(--oct-muted);
   background: transparent;
@@ -1678,6 +1683,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 
 /* A press shows on the open row too. Its selected fill has the weight of the
@@ -1696,8 +1702,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 html[data-octant-density="compact"] .sidebar-navigation__thread {
-  --thread-line-context: 16px;
+  --thread-line-context: 14px;
   --thread-line-title: 18px;
+  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-1));
+  padding-block: var(--oct-space-1);
 }
 
 /* The Project's mark on a row is 12px, the size of the line's other glyphs, so
@@ -1720,6 +1728,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: stretch;
+  gap: 2px;
 }
 
 /* The quiet line under the title says where the thread lives and what it

@@ -39,6 +39,7 @@ import {
 import {
   DEFAULT_APP_BACKGROUND,
   GLASS_TINT_DEFAULTS,
+  GLASS_TINT_FLOOR,
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
@@ -976,7 +977,7 @@ function SettingsSearchField(props: {
         value={props.value}
       />
       {props.value === "" ? (
-        <OctantKbd className="settings-view__search-shortcut" decorative>
+        <OctantKbd className="settings-view__search-shortcut" decorative form="bare">
           {isApplePlatform() ? "⌘F" : "Ctrl+F"}
         </OctantKbd>
       ) : (
@@ -3157,56 +3158,68 @@ function AppearanceSection({
     );
   const sidebarBackground =
     props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
-  // One control for what used to be two: a Translucent sidebar switch and a
-  // Vibrancy mode select that read and wrote the same material.
-  const glass: SidebarVibrancyMode =
-    props.settings.sidebarMaterial === "system" ? sidebarBackground.vibrancyMode : "off";
+  // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
+  // or translucent whole window (Window), paired with one Opacity slider.
+  type TransparencyScope = "off" | "sidebar" | "window";
+  const transparency: TransparencyScope =
+    props.settings.sidebarMaterial !== "system" || sidebarBackground.vibrancyMode === "off"
+      ? "off"
+      : props.settings.workspaceMaterial === "system"
+        ? "window"
+        : "sidebar";
   const themeDraft = props.themeController?.draft ?? props.themeController?.settings;
-  // Until a person moves the slider it shows what the chosen level uses.
-  const glassTint =
+  const resolvedMode =
+    themeDraft === undefined
+      ? "dark"
+      : resolveEffectiveThemeMode(
+          themeDraft,
+          typeof window !== "undefined" &&
+            window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
+        );
+  const minOpacity = GLASS_TINT_FLOOR[resolvedMode];
+  // Until a person moves the slider it shows the mode's default opacity.
+  const opacity = Math.max(
+    minOpacity,
     themeDraft?.glassTint ??
-    GLASS_TINT_DEFAULTS[
-      themeDraft === undefined
-        ? "dark"
-        : resolveEffectiveThemeMode(
-            themeDraft,
-            typeof window !== "undefined" &&
-              window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
-          )
-    ][glass === "strong" ? "strong" : "subtle"];
+      GLASS_TINT_DEFAULTS[resolvedMode][
+        sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
+      ],
+  );
   const windowSection = () => (
     <SettingsSection title="Window">
       <div className="setgroup">
         {isAvailable("sidebar-material") ? (
           <SettingRow
-            description="The frosted look behind the window."
-            more="Off makes it solid."
+            description="Let the desktop show softly behind the sidebar or the whole window."
+            more="Off makes the window solid."
             focused={focusedSetting === settingId("sidebar-material")}
-            label="Glass"
+            label="Transparency"
             scope="app"
             settingId="sidebar-material"
           >
-            <OctantToggleGroup<SidebarVibrancyMode>
-              aria-label="Glass"
+            <OctantToggleGroup<TransparencyScope>
+              aria-label="Transparency"
               onValueChange={(value) => {
                 const selected = value[0];
                 if (selected === undefined) return;
                 props.onSettingsChange({
                   sidebarMaterial: selected === "off" ? "opaque" : "system",
+                  workspaceMaterial: selected === "window" ? "system" : "opaque",
                 });
-                if (selected === sidebarBackground.vibrancyMode) return;
-                const next = { ...sidebarBackground, vibrancyMode: selected };
+                const nextVibrancy: SidebarVibrancyMode = selected === "off" ? "off" : "subtle";
+                if (nextVibrancy === sidebarBackground.vibrancyMode) return;
+                const next = { ...sidebarBackground, vibrancyMode: nextVibrancy };
                 if (props.themeController !== undefined) {
                   void props.themeController.applyPatch({ sidebarBackground: next });
                 } else {
                   props.onSettingsChange({ sidebarBackground: next });
                 }
               }}
-              value={[glass]}
+              value={[transparency]}
             >
               <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="subtle">Subtle</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="strong">Strong</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="sidebar">Sidebar</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="window">Window</OctantToggleGroupItem>
             </OctantToggleGroup>
             {props.settings.sidebarMaterial === "system" ? (
               <p
@@ -3219,28 +3232,30 @@ function AppearanceSection({
             ) : null}
           </SettingRow>
         ) : null}
-        {isAvailable("glass-tint") && glass !== "off" && props.themeController !== undefined ? (
+        {isAvailable("glass-tint") &&
+        transparency !== "off" &&
+        props.themeController !== undefined ? (
           <SettingRow
-            description="How much colour sits over the glass."
-            more="Lower is more see-through."
+            description="How solid the translucent surface stays."
+            more="Lower lets more of the desktop through."
             focused={focusedSetting === settingId("glass-tint")}
-            label="Tint"
+            label="Opacity"
             scope="app"
             settingId="glass-tint"
           >
             <SliderField
-              aria-label="Glass tint"
+              aria-label="Opacity"
               className="settings-view__range"
               format={(value) => `${String(value)}%`}
               max={90}
-              min={0}
+              min={minOpacity}
               onChange={(event) => {
                 void props.themeController?.applyPatch({
                   glassTint: Number(event.currentTarget.value),
                 });
               }}
               step={1}
-              value={glassTint}
+              value={opacity}
             />
           </SettingRow>
         ) : null}

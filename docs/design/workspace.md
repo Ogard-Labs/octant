@@ -3802,7 +3802,7 @@ window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
 rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (48px,
+sidebar is hidden. It is one rail in both states: as wide (52px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
@@ -3850,7 +3850,7 @@ stay as tiles in a sidebar with no rail beside it, maintainer request,
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 32px face; a
+outlined at icon size in the icons' muted ink, on the rail's own 36px squircle face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
@@ -3858,13 +3858,12 @@ maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
 field and New thread; then the Project scope, the view-and-filter control and the
 mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 20px on a 32px face,
-larger than the 16px of a row's icon, which has a label beside it: at 16px the rail
-read as a column of small marks (maintainer request, 2026-11-30), and at 18px on a
-28px face it still read as small and thin (maintainer request, 2026-12-03). A
+the same control, so nothing is offered twice. Rail icons are 18px on a 36px squircle face (20px for Project icons),
+larger than the 16px of a row's icon, which has a label beside it, with 8px
+between faces for crisp spacing (maintainer request, 2026-12-07). A
 selected place keeps its glyph and takes the
-face's fill and the primary ink; a count is a small filled badge on the face's
-upper trailing corner (16px tall, `--oct-text-2xs`, tabular figures, 99+ past
+face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
+upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
 99), in the destination's hue under Colour and the secondary ink under Mono,
 with the digits in the ground's colour, a 2px ring of the ground and no border. It replaces the plain
 numeral of 2026-11-28, whose two digits were drawn across the glyph's own

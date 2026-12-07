@@ -7223,7 +7223,7 @@ describe("App", () => {
     );
     resolveMaterial?.("translucent");
     await waitFor(() =>
-      expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
+      expect(document.querySelector(".shell")).toHaveClass("shell--sidebar-translucent"),
     );
 
     // The near-opaque native wash relaxes only on the host's report that a
@@ -7246,12 +7246,22 @@ describe("App", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible();
     expect(document.querySelector(".shell")).toHaveClass(
       "shell-frame",
-      "shell--material-translucent",
+      "shell--sidebar-translucent",
     );
     expect(document.querySelector(".shell")).not.toHaveClass("shell-frame--standalone");
     fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
     await user.click(
-      within(screen.getByRole("group", { name: "Glass" })).getByRole("button", { name: "Off" }),
+      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
+        name: "Window",
+      }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
+    );
+    await user.click(
+      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
+        name: "Off",
+      }),
     );
     await waitFor(() => expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("opaque"));
     await user.click(screen.getByRole("button", { name: "Close Settings" }));
@@ -8251,13 +8261,13 @@ describe("App", () => {
     await screen.findByRole("searchbox", { name: "Search settings" });
 
     // Search is navigation: typing "material" shows a result list, and
-    // selecting the Glass result deep-links to Appearance.
+    // selecting the Transparency result deep-links to Appearance.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "material");
     const listbox = await screen.findByRole("listbox", { name: "Settings search results" });
     listbox.focus();
     fireEvent.keyDown(listbox, { key: "ArrowDown" });
     fireEvent.keyDown(listbox, { key: "Enter" });
-    expect(screen.getByRole("group", { name: "Glass" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Transparency" })).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Enable Chat" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("listbox", { name: "Settings search results" }),

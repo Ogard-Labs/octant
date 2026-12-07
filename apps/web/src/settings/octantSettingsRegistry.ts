@@ -221,16 +221,16 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       settings: [
         {
           id: settingId("sidebar-material"),
-          label: "Glass",
+          label: "Transparency",
           scope: "app",
           keywords:
-            "glass translucent translucency window sidebar material vibrancy subtle strong frosted system opaque",
+            "transparency opacity glass translucent translucency window sidebar material vibrancy frosted system solid opaque",
         },
         {
           id: settingId("glass-tint"),
-          label: "Glass tint",
+          label: "Opacity",
           scope: "app",
-          keywords: "glass tint opacity transparency see-through darkness window vibrancy",
+          keywords: "opacity transparency glass tint see-through darkness window sidebar vibrancy",
         },
         {
           id: settingId("appearance.scheme.light-preset"),

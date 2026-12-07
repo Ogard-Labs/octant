@@ -504,7 +504,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .settings-view__field--search .settings-view__text-input {
-  min-height: 34px;
+  min-height: 32px;
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   padding-right: 36px;
@@ -512,7 +512,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .settings-view__field--search input {
-  min-height: 34px;
+  min-height: 32px;
   border-radius: var(--oct-radius-sm);
 }
 
@@ -520,12 +520,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   appearance: none;
 }
 
-/* The shortcut that focuses the field, where the clear button will be once
-   there is something to clear. */
+/* The shortcut that focuses the field, quiet at rest and revealed on hover or
+   focus so the search input stays calm and uncluttered. */
 .settings-view__search-shortcut {
   position: absolute;
   right: var(--oct-space-2);
+  opacity: 0;
   pointer-events: none;
+}
+
+.settings-view__field--search:is(:hover, :focus-within) .settings-view__search-shortcut {
+  opacity: 0.72;
 }
 
 .settings-view__search-clear {
@@ -2214,6 +2219,7 @@ textarea.settings-view__text-input {
 
 /* The sheet is drawn outside the shell, so it carries the fact itself. */
 .shell--material-translucent .settings-view__effective-note,
+.shell--sidebar-translucent .settings-view__effective-note,
 .octant-sheet--over-glass .settings-view__effective-note {
   display: none;
 }
@@ -2231,7 +2237,7 @@ textarea.settings-view__text-input {
 }
 
 @supports ((not (backdrop-filter: blur(1px))) and (not (-webkit-backdrop-filter: blur(1px)))) {
-  .shell--material-translucent .settings-view__effective-note {
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
     display: block;
   }
 }
@@ -2287,13 +2293,13 @@ textarea.settings-view__text-input {
     --oct-settings-card-fill: color-mix(in oklab, var(--oct-fg) 3%, var(--oct-bg));
   }
 
-  .shell--material-translucent .settings-view__effective-note {
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
     display: block;
   }
 }
 
 html[data-octant-increased-contrast="true"]
-  .shell--material-translucent
+  :is(.shell--material-translucent, .shell--sidebar-translucent)
   .settings-view__effective-note {
   display: block;
 }

@@ -786,16 +786,22 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   /* The menu trigger's 1px transparent border is inside its edge: it comes out
      of the inset so the glyph column starts at the rows' x. */
   padding: 0 calc(var(--oct-nav-inset) - 1px);
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
   text-align: start;
 }
 
-.code-project-views__trigger > span:last-child {
+.code-project-views__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.code-project-views__chevron {
+  flex: none;
+  color: var(--oct-meta);
 }
 
 .code-project-views__inline {

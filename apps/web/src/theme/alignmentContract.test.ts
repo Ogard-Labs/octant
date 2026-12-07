@@ -84,9 +84,9 @@ describe("the shell's edges and gaps", () => {
     expect(rule(dock, ".dock-tile__control > svg")).toContain("var(--oct-icon-md)");
   });
 
-  it("draws a 48px rail of 32px faces that start 4px under the window row, on every host", () => {
-    expect(octant).toMatch(/--oct-rail-w:\s*48px;/);
-    expect(octant).toMatch(/--oct-rail-face-h:\s*32px;/);
+  it("draws a 52px rail of 36px faces that start 4px under the window row, on every host", () => {
+    expect(octant).toMatch(/--oct-rail-w:\s*52px;/);
+    expect(octant).toMatch(/--oct-rail-face-h:\s*36px;/);
     const face = rule(shell, ".sidebar-rail__face");
     expect(face).toContain("width: var(--oct-rail-face-h);");
     expect(face).toContain("height: var(--oct-rail-face-h);");
@@ -96,7 +96,7 @@ describe("the shell's edges and gaps", () => {
     expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*border-0/);
     // The scrolling column starts 8px inside the window row and gives those
     // 8px back, so the first face stands 4px under the row (y 38) and its
-    // badge, 4px over the face, is clear of the edge the column fades at.
+    // badge is clear of the edge the column fades at.
     expect(rule(shell, ".sidebar-rail")).toContain(
       "padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));",
     );
@@ -104,7 +104,7 @@ describe("the shell's edges and gaps", () => {
     expect(scroll).toContain(
       "padding: calc(var(--oct-space-2) + var(--oct-space-1)) 0 var(--oct-space-3);",
     );
-    expect(scroll).toMatch(/gap:\s*var\(--oct-space-1\)/);
+    expect(scroll).toMatch(/gap:\s*var\(--oct-space-2\)/);
     // No host keeps a row of its own for the window's buttons.
     expect(shell).not.toMatch(/sidebar-rail__traffic-lights|--sidebar-rail-top/);
   });
@@ -164,28 +164,28 @@ describe("the shell's edges and gaps", () => {
     expect(rule(projectThreads, ".move-thread__title")).toContain("var(--oct-line-label)");
   });
 
-  it("gives a two-line thread row 46px (42 compact) with 4px above and below, and a heading 12px of clearance", () => {
-    // 4 + 20 + 18 + 4 = 46; compact lines of 18 and 16 make 4 + 18 + 16 + 4 = 42.
+  it("gives a two-line thread row generous padding (compact 4px) and 20px clearance between groups", () => {
     expect(rule(shell, ".sidebar-navigation__thread")).toContain(
-      "padding-block: var(--oct-space-1);",
+      "padding-block: var(--oct-space-2);",
     );
-    expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-context: 18px;");
+    expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-context: 16px;");
     expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-title: 20px;");
     const compact = rule(shell, 'html[data-octant-density="compact"] .sidebar-navigation__thread');
     expect(compact).toContain("--thread-line-title: 18px;");
-    expect(compact).toContain("--thread-line-context: 16px;");
+    expect(compact).toContain("--thread-line-context: 14px;");
+    expect(compact).toContain("padding-block: var(--oct-space-1);");
     // Settings draws the same row as a preview, on the same lines.
     expect(rule(read("sidebar-row-layout.css"), ".sidebar-row-layout-preview__row")).toContain(
-      "--thread-line-context: 18px;",
+      "--thread-line-context: 16px;",
     );
     // The preview follows the density too: it drew comfortable rows beside a
     // compact sidebar.
     expect(read("sidebar-row-layout.css")).toMatch(
-      /html\[data-octant-density="compact"\] \.sidebar-row-layout-preview__row \{\s*--thread-line-context: 16px;\s*--thread-line-title: 18px;/,
+      /html\[data-octant-density="compact"\] \.sidebar-row-layout-preview__row \{\s*--thread-line-context: 14px;\s*--thread-line-title: 18px;/,
     );
-    // The heading's clearance is the list's own 16px gap between groups.
+    // The heading's clearance is the list's own 20px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
-    expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-4);");
+    expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-5);");
   });
 
   it("gives the Move to Project list one icon box, whether the Project has a picture or not", () => {
@@ -388,14 +388,14 @@ describe("the shell's edges and gaps", () => {
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
   });
 
-  it("seats a rail badge on its face's top-right corner, ringed in the ground", () => {
+  it("seats a rail badge inside its face's top-right corner, ringed in the ground", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).toContain("top: -2px;");
-    expect(badge).toContain("right: -2px;");
+    expect(badge).toContain("top: 0;");
+    expect(badge).toContain("right: 0;");
     expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
-    // The 32px face sits with 8px either side inside the 48px rail, so the
-    // badge + 2px ring leaves 4px clear of the rail's right divider.
-    expect(8 + 32 + 2 + 2 + 4).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    // The 36px face sits with 8px either side inside the 52px rail, so the
+    // tucked badge + 2px ring leaves 6px clear of the rail's right divider.
+    expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
   it("draws a rail glyph 1:1 at 18px in the 32px face, and a mode's at 16px in the tray", () => {

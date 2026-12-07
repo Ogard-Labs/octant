@@ -10993,6 +10993,7 @@ function LaunchedShell(
           sidebarRail={sidebarRail}
           sidebarRailBeside={sidebarRailBeside}
           sidebarVibrancyMode={presentedShellSettings?.sidebarBackground.vibrancyMode ?? "off"}
+          workspaceMaterial={presentedShellSettings?.workspaceMaterial ?? "opaque"}
           showThreadProviderIcons={controller.settings.showThreadProviderIcons}
           transcriptTextSize={controller.settings.transcriptTextSize}
           transcriptWidth={controller.settings.transcriptWidth}

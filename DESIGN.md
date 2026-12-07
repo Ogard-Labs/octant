@@ -278,18 +278,24 @@ a stored choice whose plugin is off draws the default theme and comes back with 
 
 ### Translucency
 
-Window glass is the `sidebarMaterial` shell setting with a level (Settings ›
-Appearance › Window › Glass: Off, Subtle, Strong) and a Tint slider. It is on
-only when the host reports the native material applied
-(`html[data-octant-host-vibrancy="active"]` and `.shell--material-translucent`).
-The host withholds it under the system's Reduce transparency, high contrast and
-thermal pressure (the system's rich-animation hint, which reads false over
-screen sharing, is not a gate: Glass is a material, not an animation); a browser
-window never has it. While Glass is chosen and the window is opaque, the row
-says why in one sentence that starts "Glass is off because", naming the host's
-reason (Reduce transparency, Increase contrast, thermal pressure, an unsupported
-system) or, in a browser, that it has no material to frost. The
-desktop app logs the gate's inputs, and each change of them, to its log.
+Window transparency is controlled by one **Transparency** scope (`Off`, `Sidebar`,
+or `Window` — reading and writing `sidebarMaterial` and `workspaceMaterial`) and
+an **Opacity** slider (`45%` to `90%`, stored as `glassTint`, shown whenever
+Transparency is not `Off`) under Settings › Appearance › Window (maintainer
+request, 2026-12-07). Choosing `Sidebar` renders the native material behind the
+icon rail and sidebar only (`.shell--sidebar-translucent`, keeping the rounded
+workspace sheet solid and opaque); choosing `Window` extends transparency across
+the whole window (`.shell--material-translucent`). It is active only when the
+host reports the native material applied
+(`html[data-octant-host-vibrancy="active"]`). The host withholds it under the
+system's Reduce transparency, high contrast and thermal pressure (the system's
+rich-animation hint, which reads false over screen sharing, is not a gate:
+transparency is a material, not an animation); a browser window never has it.
+While Transparency is chosen and the window is opaque, the row says why in one
+sentence that starts "Transparency is off because", naming the host's reason
+(Reduce transparency, Increase contrast, thermal pressure, an unsupported
+system) or, in a browser, that it has no translucent material. The desktop app
+logs the gate's inputs, and each change of them, to its log.
 
 **The native material, by platform.** Glass is the platform's own material
 behind the web contents, with the one coat below painted over it unchanged; no
@@ -351,16 +357,16 @@ is left, and the ground takes what remains: for a coat `c`, a veil `v` and a ste
 percent. So the sheet on the ground is exactly as dense as coat and whole veil
 would be.
 
-| Level  | Token                                                                                | Dark  | Light |
-| ------ | ------------------------------------------------------------------------------------ | ----- | ----- |
-| Subtle | Coat (`--octant-workspace-translucent-subtle`)                                       | 74%   | 88%   |
-|        | Ground (`--octant-workspace-ground-subtle`)                                          | 86.4% | 90.7% |
-|        | Sheet, its step (`--octant-workspace-sheet-veil-subtle`) on the ground               | 88.3% | 92.0% |
-| Strong | Coat (`--octant-workspace-translucent-strong`)                                       | 58%   | 76%   |
-|        | Ground (`--octant-workspace-ground-strong`)                                          | 78.0% | 87.4% |
-|        | Sheet, its step (`--octant-workspace-sheet-veil-strong`) on the ground               | 81.1% | 89.2% |
-| Tint   | The person's Tint (0 to 90) replaces the level's coat, clamped to the floor below    |       |       |
-|        | At that floor (a coat of 45%): the ground is 71.2% and the sheet 75.3% in both modes |       |       |
+| Level   | Token                                                                                                      | Dark  | Light |
+| ------- | ---------------------------------------------------------------------------------------------------------- | ----- | ----- |
+| Subtle  | Coat (`--octant-workspace-translucent-subtle`)                                                             | 74%   | 88%   |
+|         | Ground (`--octant-workspace-ground-subtle`)                                                                | 86.4% | 90.7% |
+|         | Sheet, its step (`--octant-workspace-sheet-veil-subtle`) on the ground                                     | 88.3% | 92.0% |
+| Strong  | Coat (`--octant-workspace-translucent-strong`)                                                             | 58%   | 76%   |
+|         | Ground (`--octant-workspace-ground-strong`)                                                                | 78.0% | 87.4% |
+|         | Sheet, its step (`--octant-workspace-sheet-veil-strong`) on the ground                                     | 81.1% | 89.2% |
+| Opacity | The person's Opacity slider (45% to 90%, stored in `glassTint`; saved values under 45 clamp at paint time) |       |       |
+|         | At that floor (a coat of 45%): the ground is 71.2% and the sheet 75.3% in both modes                       |       |       |
 
 The coat alone is still what a Tint sets, what a start screen lays half of
 over its picture
@@ -474,25 +480,19 @@ under the fill).
   desktop behind dark, a white one behind light), where the outline alone tells
   the sheet from the ground.
 - **Text keeps a calm ground.** Where the application ground runs behind the
-  panes, every surface that holds running text (the thread's reading plate, the
-  sidebar's lists on the window's ground, and in the opaque window the dock
-  tiles and the bottom panel, which are opaque) keeps at least 94% of its own
-  surface colour over it: `--octant-reading-surface-keep`, one variable on the
-  shell. A thread's surface is a feathered plate behind its text column only
-  (the column and `--octant-reading-plate-pad`, 24px, past it, easing out over
-  `--octant-reading-plate-feather`, 48px), in the window coat's own colour, so
-  the ground shows at its own strength beside a conversation (v7, maintainer
-  decision 2026-11-28); it has no blur and no step-down of the ground under
-  Glass. Empty areas (a start screen's stage, the gutters beside a thread's
-  column) keep the ground at full strength; over the sheet's top row, where the
-  headers and the window's controls stand, the picture comes in from the edge
-  ([Application ground](docs/design/application-ground.md)). No blur, and the Glass coat
-  defaults are unchanged; Reduced transparency and Increased contrast resolve
-  to 100%. At 80% and 82% a photo or a field of characters ran through the
-  letters and read as noise (maintainer request, 2026-11-15). A start screen is no
-  exception: only its stage stays open on the ground, and a pane opened beside
-  it (a pull request in the dock, say) takes the same surface, the pane colour
-  or, under Glass, the workspace colour, at 94%.
+  panes, every surface that holds running text lays one uniform veil over the
+  ground (`--octant-reading-surface-keep`, 82% across thread panes and
+  destination pages; `--octant-sidebar-keep`, 90% under the sidebar lists) with
+  no vertical center-column reading plate or gradient seam, so backgrounds flow
+  cleanly edge-to-edge behind threads while text stays crisp (maintainer
+  request, 2026-12-07). Empty areas (a start screen's stage) keep the ground at
+  full strength; over the sheet's top row, where the headers and window controls
+  stand, the picture comes in from the edge
+  ([Application ground](docs/design/application-ground.md)). No blur, and the
+  Glass coat defaults are unchanged; Reduced transparency and Increased contrast
+  resolve both keeps to 100%. A start screen is no exception: only its stage
+  stays open on the ground, and a pane opened beside it (a pull request in the
+  dock, say) takes the same uniform veil.
 - **A float's edge catches the light under Glass.** Every floating surface's
   shadow (`--octant-shadow-pop`) starts with a rim slot, `--octant-float-rim`,
   that is an empty shadow everywhere except under the host's Glass rule (a
@@ -548,15 +548,16 @@ under the fill).
   that asks, tour card, and a dialog outside the Mac window, which softens the
   window behind it instead, below) is the dense 96% float with no blur whether
   Glass is on or off, except the composer's notices under Glass with no ground
-  (above), and a surface that sits over the application ground (a
-  person's message, a glass card, Zen's windows and bars over a ground they
-  cannot draw themselves, below; the composer box while
-  Glass is off) is the float colour at 96% with no tint image and no blur; a
-  card over the ground under Glass is its card colour at 94%. Under Glass the
-  composer box is the ink wash every control on the coat is (7%, no blur), so it
-  follows the glass level and the ground shows through it; Increased contrast,
-  Reduced transparency and a window with Glass off make it opaque. A browser keeps the frosted fills,
-  where the blur is drawn over an opaque page.
+  (above), and a surface that sits over the application ground uses translucent
+  card material where backgrounds should show gently through: in the desktop app
+  (no backdrop filter) the composer field uses 72% `--octant-card` (68% under
+  Glass and in browsers with blur) so thread backgrounds shine cleanly through
+  the composer while typed text stays readable, and a person's message bubble
+  uses 84% `--octant-card` (maintainer request, 2026-12-07). Glass cards and
+  Zen's panes over a ground they cannot draw themselves keep the dense 96%
+  float; a card over the ground under Glass is its card colour at 94%. Increased
+  contrast and Reduced transparency make every surface opaque. A browser keeps
+  the frosted fills, where the blur is drawn over an opaque page.
 - **Home's tiles are flat.** Nothing on New thread or Home is frosted: a Home
   tile is a hairline on the veil every destination page lays, with no fill,
   frost or shadow, on glass and off it (maintainer decision, 2026-12-03). The
@@ -722,26 +723,26 @@ read as a web page in a frame.
 Sizes and pixel leadings in this table are drawn pixels at the 14px default
 interface size.
 
-| Role             | Size at the 14px default    | Weight                      | Leading                      | Ink                                                 | Recipe and where                                                                                                                           |
-| ---------------- | --------------------------- | --------------------------- | ---------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Hero             | 22                          | 400                         | 28px                         | strong                                              | `oct-title--hero`: the welcome question only                                                                                               |
-| Title            | 30                          | 700                         | 1.15                         | strong                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                     |
-| Page title       | 28                          | 600                         | 1.15                         | strong                                              | `oct-page-title`: every destination and Settings page, the face's own tracking; its one line of state sits on the baseline, 14px secondary |
-| Dialog title     | 18                          | 600                         | 1.35                         | strong                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                       |
-| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                          | strong                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                             |
-| Section label    | 15                          | 600                         | 18px                         | secondary                                           | `oct-section-label`                                                                                                                        |
-| Row label        | 15                          | 400                         | 18px                         | primary                                             | `oct-row-label`                                                                                                                            |
-| Navigation name  | 14                          | 400                         | 17px                         | primary                                             | `oct-nav-name`                                                                                                                             |
-| Navigation group | 13                          | 400                         | 16px                         | muted                                               | `oct-nav-group`                                                                                                                            |
-| Menu option      | 14                          | 400                         | 17px                         | primary                                             | `oct-menu-option`                                                                                                                          |
-| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px          | Project secondary, slash muted at 60%, title strong | A thread's pane header: the Project's name, a slash, the thread's title                                                                    |
-| Tab label        | 14                          | 400                         | one line in a 28px tab       | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                  |
-| Body             | 14                          | 400                         | 1.5                          | primary                                             | Running interface text                                                                                                                     |
-| Reply text       | transcript size (14)        | 400                         | 1.55, in whole pixels (22px) | primary                                             | Text's transcript size; lists indent 16px                                                                                                  |
-| Activity line    | 13                          | 400                         | 1.4                          | muted                                               | `oct-activity-line`; a tool's or a step's disclosure line                                                                                  |
-| Detail           | 14                          | 400                         | 1.45                         | secondary                                           | `oct-row-detail`                                                                                                                           |
-| Meta             | 13                          | 400                         | 1.4                          | muted                                               | `oct-meta`                                                                                                                                 |
-| Identifier       | 12                          | 400                         | 1.4                          | muted, mono                                         | `oct-meta--mono`: one step under the meta line it stands in                                                                                |
+| Role             | Size at the 14px default    | Weight                      | Leading                      | Ink                                                 | Recipe and where                                                                                                                                                 |
+| ---------------- | --------------------------- | --------------------------- | ---------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hero             | 22                          | 400                         | 28px                         | strong                                              | `oct-title--hero`: the welcome question only                                                                                                                     |
+| Title            | 30                          | 700                         | 1.15                         | strong                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                                           |
+| Page title       | 22                          | 600                         | 1.2                          | strong                                              | `oct-page-title`: every destination and Settings page, snug display tracking (`--oct-tracking-snug`); its one line of state sits on the baseline, 14px secondary |
+| Dialog title     | 18                          | 600                         | 1.35                         | strong                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                                             |
+| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                          | strong                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                                                   |
+| Section label    | 15                          | 600                         | 18px                         | secondary                                           | `oct-section-label`                                                                                                                                              |
+| Row label        | 15                          | 400                         | 18px                         | primary                                             | `oct-row-label`                                                                                                                                                  |
+| Navigation name  | 14                          | 400                         | 17px                         | primary                                             | `oct-nav-name`                                                                                                                                                   |
+| Navigation group | 13                          | 400                         | 16px                         | muted                                               | `oct-nav-group`                                                                                                                                                  |
+| Menu option      | 14                          | 400                         | 17px                         | primary                                             | `oct-menu-option`                                                                                                                                                |
+| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px          | Project secondary, slash muted at 60%, title strong | A thread's pane header: the Project's name, a slash, the thread's title                                                                                          |
+| Tab label        | 14                          | 400                         | one line in a 28px tab       | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                                        |
+| Body             | 14                          | 400                         | 1.5                          | primary                                             | Running interface text                                                                                                                                           |
+| Reply text       | transcript size (14)        | 400                         | 1.55, in whole pixels (22px) | primary                                             | Text's transcript size; lists indent 16px                                                                                                                        |
+| Activity line    | 13                          | 400                         | 1.4                          | muted                                               | `oct-activity-line`; a tool's or a step's disclosure line                                                                                                        |
+| Detail           | 14                          | 400                         | 1.45                         | secondary                                           | `oct-row-detail`                                                                                                                                                 |
+| Meta             | 13                          | 400                         | 1.4                          | muted                                               | `oct-meta`                                                                                                                                                       |
+| Identifier       | 12                          | 400                         | 1.4                          | muted, mono                                         | `oct-meta--mono`: one step under the meta line it stands in                                                                                                      |
 
 - **Size tokens** (`octant.css`, each `round(N * --oct-text-step, 1px)`), as
   the step and then the pixels drawn at the 14px default: `--oct-text-2xs` 11,
@@ -1120,7 +1121,7 @@ the tokens in `octant.css`; what each region holds is in
 | `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
 | `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
 | `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 48px                   | The icon rail                                                                                                       |
+| `--oct-rail-w`        | 52px                   | The icon rail                                                                                                       |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the sheet's top edge 2px
@@ -1136,7 +1137,7 @@ them while the list is shown, from under the window row to the window's bottom
 edge; without it the two read as one column (maintainer request, 2026-12-03).
 While the list is hidden the sheet's outline stands at the rail's edge and is
 the line. Where a picture runs under the list, the ground keeps
-94% of its own colour over it (`--octant-sidebar-keep`; all of it under reduced
+90% of its own colour over it (`--octant-sidebar-keep`; all of it under reduced
 transparency and increased contrast).
 
 **The sheet.**
@@ -1299,14 +1300,14 @@ top-row header drags the window; a side panel tab there is dragged along its bar
 by its label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
 by its empty run too. Test the row's controls in the packaged app.
 
-**Icon rail.** `--oct-rail-w`, 48px, from y 34 to the window's bottom edge, with no
-fill and no outer line (a subtle inset hairline `--oct-border-faint` separates it from the open list). Its faces are 32px (`--oct-rail-face-h`) at the control radius with
-18px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 4px apart (the button's `rail` variant), so the first
-stands at y 38 and every glyph has 8px lateral clearance inside the 48px rail (maintainer decision, 2026-12-07). A divider is a 16px rule centred in an 8px box, which keeps every face under
+**Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
+fill and no outer line (a subtle inset hairline `--oct-border-faint` separates it from the open list). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+18px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 8px apart (the button's `rail` variant), so the first
+stands at y 38 and every face has 8px lateral clearance inside the 52px rail (maintainer decision, 2026-12-07). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
-`--oct-wash-selected`, strong ink and the selected stroke weight (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
-A control whose menu is open keeps the active face treatment. A count is a 15px badge
-at the face's top right (`top: -2px; right: -2px`) with a 2px ring of the ground round it, leaving clear margin inside the rail's right edge. The mode tray a
+`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the selected stroke weight (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+A control whose menu is open keeps the active face treatment. A count is a 14px badge
+tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. The mode tray a
 hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
 16px glyphs (ink 6%, the mode that is on ink 12%, as the sidebar's). The foot is
 one 26px usage ring per
@@ -1419,14 +1420,13 @@ The sizes of its lines are drawn pixels at the 14px default interface size
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A row draws from the scale: the
 text size (14px) for the title, the meta size (13px) for every other line, and
-the step under it (12px) for the branch. A two-line row is 46px (4, 20, 18 and
-4), a three-line row 64px and a thread with no quiet line the title alone at
-28px, the text block centred; Compact density takes the lines to 18 and 16, so
-the rows are 26, 42 and 58px. A row's top and the gap to the next stay on the
-4px grid; its height need not. A group heading stands 12px clear
-of the rows above it. The open thread takes
-`--oct-wash-selected` (7%) and its title the strong ink at 500; a pointed-at row
-takes `--oct-wash-hover` (3.5%); on either, the row's time and details read in
+the step under it (12px) for the branch, with 2px between lines and 8px padding
+above and below (4px in Compact density, where line heights tighten to 18 and
+14px). Group sections stand 20px apart (`.activity-nav`), with counts paired
+beside the right-edge chevron. The open thread takes
+`--oct-wash-selected` (9.5%), a faint inset rim (`--oct-border-faint`), and its
+title the strong ink at 500; a pointed-at row takes `--oct-wash-hover` (4.5%);
+on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
@@ -2039,15 +2039,18 @@ is costly to render mounts only while open.
 - **Purpose.** The one card every ask is drawn on: a permission, a question,
   an input, a sign-in or a proposal, standing in the
   [stack above the composer](#cards-above-the-composer).
-- **Anatomy.** `kind` names the ask in the head (a permission when absent);
-  `summary`, the question; `detail`, why it is asked, which a provider
-  approval derives from the thread's mode ("This thread asks before it runs
-  commands or changes files."); `context`, what to read before answering (for
-  a provider approval, the call it gates in an `AskWell`, when the runtime
-  named what that call runs); `children`, more of what the ask is about;
-  `where`, where it applies, at the foot's start; `actions`, the answers, each
-  an `AskAnswer`, absent on a card this window may read but not answer; and
-  `error`. `label` names the group. A card whose root is its own form or
+- **Anatomy.** A 3px semantic left accent rail (amber for Permission and
+  Sign-in, accent hue for Question, Input and Proposal; neutral in Mono) and a
+  subtle tinted hairline ring distinguish every ask card unmistakably from the
+  composer below it (maintainer request, 2026-12-07). `kind` renders as a
+  compact tinted eyebrow badge in the head beside its quiet right-aligned stack
+  place; `summary` (the question) stacks cleanly above `detail` (why it is
+  asked, derived from the thread's mode for provider approvals); `context`
+  renders in a recessed terminal well (`--octant-well` with a `--oct-hairline`
+  edge); `children` carry structured choice rows or forms; and a separated
+  footer strip (`border-top: 1px solid var(--oct-border-faint)`) holds `where`
+  at its start and `actions` (`AskAnswer`) at its end, followed by any `error`.
+  `label` names the group. A card whose root is its own form or
   section (a question set, a sign-in) draws the same parts, `AskCardHead`,
   `AskCardQuestion` and `AskCardError`, with its place in the stack read by
   `useAskPlace`; `AskStack` is the stack that gives each card that place.

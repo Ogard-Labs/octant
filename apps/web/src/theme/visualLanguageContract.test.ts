@@ -738,7 +738,7 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("draws every card that asks as one floating panel: a head naming the kind, the question, the call in a quiet well, then a foot with the answers at its end", () => {
+  it("draws every card that asks as one elevated prompt sheet: a left accent rail, a compact eyebrow badge, stacked question, recessed terminal well, and separated footer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
@@ -752,44 +752,50 @@ describe("the public-block visual language", () => {
         ),
       )?.[0] ?? "";
     expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
-    // The head is a row as Environment's is, under a hairline, in the waiting
-    // colour, with the card's place at its trailing edge.
+    expect(block(cards, ".ask-card:not(.canvas-choice *)::before")).toContain(
+      "background: var(--ask-card-accent)",
+    );
+    // The head pairs a compact tinted eyebrow badge with the card's place at
+    // the trailing edge instead of a boxed pane-header bar.
     const head = block(cards, ".ask-card__head");
-    expect(head).toContain("height: var(--oct-pane-header-h)");
-    expect(head).toContain("border-bottom: 1px solid var(--oct-hairline)");
-    expect(head).toContain("color: var(--oct-warn-fg)");
+    expect(head).not.toContain("border-bottom");
+    expect(head).toContain("color: var(--ask-card-ink)");
+    const badge = block(cards, ".ask-card__badge");
+    expect(badge).toContain("background: var(--ask-card-tint)");
+    expect(badge).toContain("color: var(--ask-card-ink)");
     expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
-    // The question in the strong ink; why it is asked in the quiet one, at the
-    // question's end while both fit.
+    // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
     expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");
-    expect(block(cards, ".ask-card__question")).toMatch(/flex-wrap:\s*wrap/);
-    // The foot: where it applies at the start, the answers from the trailing
-    // edge, each answer a real button at least 72px wide.
+    expect(block(cards, ".ask-card__question")).toMatch(/display:\s*grid/);
+    // The foot sits behind a faint top hairline, with where it applies at the
+    // start and the answers from the trailing edge, each at least 72px wide.
+    expect(block(cards, ".ask-card__foot")).toContain(
+      "border-top: 1px solid var(--oct-border-faint)",
+    );
     const answers = block(cards, ".ask-card__answers");
     expect(answers).toMatch(/justify-content:\s*flex-end/);
     expect(answers).toMatch(/margin-inline-start:\s*auto/);
     expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
       "min-width: 72px",
     );
-    // The call sits in a quiet ink wash, not the dark well a tray uses: the
-    // small radius, mono, wrapped, and three lines before Show all.
+    // The call sits in a recessed terminal well with a hairline edge, mono,
+    // wrapped, and three lines before Show all.
     const well = block(cards, ".approval-row__well");
-    expect(well).toContain("background: var(--oct-fill-3)");
-    expect(well).not.toContain("--octant-well");
+    expect(well).toContain("background: var(--octant-well)");
+    expect(well).toContain("border: 1px solid var(--oct-hairline)");
     expect(well).toContain("border-radius: var(--oct-radius-sm)");
     const code = block(cards, ".approval-row__well > code");
     expect(code).toContain("font-family: var(--oct-font-mono)");
     expect(code).toMatch(/overflow-wrap:\s*anywhere/);
     expect(code).toMatch(/-webkit-line-clamp:\s*3/);
-    // The material is the Environment card's: the float fill and its frost,
-    // the 12px corner and the pop shadow, whose ring is the card's only edge;
-    // and a short rise.
+    // The material is the float fill and its frost, the 12px corner, a subtle
+    // semantic hairline ring plus the pop shadow, and a short rise.
     const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1];
     expect(panel).toContain("background: var(--octant-float-glass)");
     expect(panel).toContain("backdrop-filter: var(--octant-float-blur)");
     expect(panel).toContain("border-radius: var(--oct-radius-md)");
-    expect(panel).toContain("box-shadow: var(--octant-shadow-pop)");
+    expect(panel).toContain("var(--octant-shadow-pop)");
     expect(panel).not.toMatch(/outline/);
     expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     // A card takes the floats' own roles, so an answer with an edge rests clear

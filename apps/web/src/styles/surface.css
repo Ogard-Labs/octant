@@ -55,19 +55,20 @@
   line-height: 1.1;
 }
 
-/* The page title is the large one: the display size (28px at the default)
-   and the strong weight, with the face's own spacing, so a page opens as a
-   place. Destinations and Settings share it, so the two page heads
-   cannot drift. A thread's title in its pane's header is a name in navigation,
-   not a page title. */
+/* The page title: a crisp native sheet heading (22px at the default) in strong
+   weight with snug display tracking, so utility destinations and Settings open
+   as native app surfaces rather than oversized marketing pages. Destinations
+   and Settings share it so the two page heads cannot drift. A thread's title in
+   its pane's header is a name in navigation, not a page title. */
 .oct-page-title {
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-2xl);
+  font-size: var(--oct-text-xl);
   font-weight: var(--oct-weight-strong);
-  line-height: 1.15;
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1614,7 +1615,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     ) {
     --octant-thread-veil: color-mix(
       in srgb,
-      var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%),
+      var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 82%),
       transparent
     );
   }
@@ -1636,67 +1637,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* A thread reads on a plate, not a wall: the veil runs behind the text column
-   and its pad, then eases out over the feather, so the ground shows at its
-   own strength in the gutters beside a conversation (v7, maintainer decision
-   2026-11-28) and is only a whisper behind the words. The column is the one
-   the transcript and the composer are laid in; a percentage in the gradient
-   is the pane's width, which is the column's container. The pane's header runs
-   its whole width with the title 20px from the edge, far outside the column, so
-   that row is one strip of the veil and the plate starts under it. No blur: the
-   desktop window draws none, and the ground is never frosted. Tool panes
-   (a browser, files, a diff), and a thread pane showing a picture or a
-   capture in its place, keep the full veil above, because their content runs
-   the pane's width. Under a destination page the panes stay clear (below).
-   Reduced transparency and increased contrast widen the plate to the whole
-   pane with no feather (shell.css), so no band of it shows over the pane's
-   own fill there. */
-.shell--app-backdrop.shell-frame:not(
-    :has(
-      .primary-workspace-layer
-        > :is(
-          .inbox-layer,
-          .code-board-layer,
-          .archive-layer,
-          .review-layer,
-          .projects-page-layer,
-          .agents-center-layer,
-          .automation-center-layer,
-          .artifact-library-layer
-        )
-    )
-  )
-  .workspace-pane:is([data-surface-kind="thread"], [data-surface-kind="side-chat"]):not(
-    :has(> .workspace-content-view:not([hidden]))
-  ) {
-  background-color: transparent;
-  background-image:
-    linear-gradient(var(--octant-thread-veil), var(--octant-thread-veil)),
-    linear-gradient(
-      to right,
-      transparent
-        calc(
-          50% - var(--oct-thread-column) / 2 - var(--octant-reading-plate-pad) -
-            var(--octant-reading-plate-feather)
-        ),
-      var(--octant-thread-veil)
-        calc(50% - var(--oct-thread-column) / 2 - var(--octant-reading-plate-pad)),
-      var(--octant-thread-veil)
-        calc(50% + var(--oct-thread-column) / 2 + var(--octant-reading-plate-pad)),
-      transparent
-        calc(
-          50% + var(--oct-thread-column) / 2 + var(--octant-reading-plate-pad) +
-            var(--octant-reading-plate-feather)
-        )
-    );
-  background-position:
-    0 0,
-    0 var(--oct-pane-header-h);
-  background-size:
-    100% var(--oct-pane-header-h),
-    100% calc(100% - var(--oct-pane-header-h));
-  background-repeat: no-repeat;
-}
+/* Threads over an application ground use the uniform edge-to-edge veil above
+   so the background flows evenly across the pane with no center-column
+   gradient band (maintainer request, 2026-12-07). */
 
 /* With Glass off the window lays the opaque pane fill under the thread's
    column (Glass clears it), and the workspace layer is a stacking context of

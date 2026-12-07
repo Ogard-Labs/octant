@@ -553,6 +553,28 @@ describe("ShellFrame", () => {
     expect(screen.queryByText("Workspace")).not.toBeInTheDocument();
   });
 
+  it("limits translucency to the sidebar class when workspaceMaterial is opaque", () => {
+    const { container } = render(
+      <ShellFrame
+        chrome={<header>Chrome</header>}
+        contextSidebarWidth={360}
+        material="translucent"
+        onCommitSidebarWidth={vi.fn()}
+        onPreviewSidebarWidth={vi.fn()}
+        sidebar={<aside>Sidebar</aside>}
+        sidebarResizable={false}
+        sidebarWidth={232}
+        wideContextOpen={false}
+        workspace={<main>Workspace</main>}
+        workspaceMaterial="opaque"
+      />,
+    );
+
+    const shell = container.firstElementChild;
+    expect(shell).toHaveClass("shell", "shell-frame", "shell--sidebar-translucent");
+    expect(shell).not.toHaveClass("shell--material-translucent");
+  });
+
   it("returns to the same first-run draft after Settings closes", () => {
     function FirstRunDraft({ concealed }: { readonly concealed: boolean }) {
       const [step, setStep] = useState(1);

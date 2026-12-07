@@ -174,20 +174,15 @@ in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
 lists sit in that column. A person
 may instead put the ground behind every page, on the sheet,
-and under the sidebar too when they ask for it (see [Depth](../../DESIGN.md#depth)). Under the sidebar it is as faint as a start screen's there. With the window opaque it runs unframed from the window's edges with the window's ground over it at 94%. Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 6% left of the sheet's edge and eases in over 24px past it; it keeps the sheet's other three edges ([Translucency](../../DESIGN.md#translucency)). Every
-surface that shows text or information softens it beneath one continuous
-reading veil, the sheet colour at 94% (`--octant-reading-surface-keep`, also the
-share of the window's ground that lies over a picture under the sidebar; at 80% and 82% a photo still ran through the letters, maintainer
-request 2026-11-15), so the ground is a whisper and agent replies remain bare prose: a thread, every other pane
+and under the sidebar too when they ask for it (see [Depth](../../DESIGN.md#depth)). Under the sidebar it is as faint as a start screen's there. With the window opaque it runs unframed from the window's edges with the window's ground over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 6% left of the sheet's edge and eases in over 24px past it; it keeps the sheet's other three edges ([Translucency](../../DESIGN.md#translucency)). Every
+surface that shows text or information softens it beneath one uniform
+edge-to-edge reading veil, the sheet colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread, every other pane
 (a Project's page, Settings, a file, a preview), and every destination page
 (Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
-generator). A thread's veil is a plate behind its text column only: the column
-and 24px past it, easing out over 48px, so the ground shows at its own strength
-in the gutters beside the conversation, with Glass on or off (v7, maintainer
-decision 2026-11-28; [Thread view](thread-view.md)). A pane's veil is the colour of what it lies on at 94%: the sheet's with the window
+generator). A pane's veil is the colour of what it lies on at 82%: the sheet's with the window
 opaque, the window coat's own under Glass. It starts at the sheet's top edge, under
 the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
-takes the window's own see-through ground (coat and veil together, [Translucency](../../DESIGN.md#translucency)) at 94%, and the application ground steps down to an eighth while a page is
+takes the window's own see-through ground (coat and veil together, [Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
 up. A veil of the coat alone would leave 12% of a white picture and desktop behind a page's rows in dark Strong, where the window's ground leaves 7%. A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind

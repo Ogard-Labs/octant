@@ -54,6 +54,7 @@ export interface ShellFrameProps {
   readonly navigatorPanelOpen?: boolean;
   readonly sidebarResizable: boolean;
   readonly sidebarVibrancyMode?: SidebarVibrancyMode;
+  readonly workspaceMaterial?: "opaque" | "system";
   readonly sidebarWidth: number;
   readonly standaloneSurface?: ReactNode;
   /**
@@ -262,6 +263,12 @@ export function ShellFrame(props: ShellFrameProps) {
     props.sidebarRailBeside,
     props.wideContextOpen,
   ]);
+  const shellMaterialClass =
+    props.material !== "translucent"
+      ? "shell--material-opaque"
+      : props.workspaceMaterial === "opaque"
+        ? "shell--sidebar-translucent"
+        : "shell--material-translucent";
   return (
     <ShellThemeRoot
       {...(props.theme === undefined ? {} : { theme: props.theme })}
@@ -282,8 +289,8 @@ export function ShellFrame(props: ShellFrameProps) {
         }}
         className={
           props.standaloneSurface !== undefined
-            ? `shell shell-frame--standalone shell--material-${props.material}`
-            : `shell shell-frame shell--material-${props.material}${props.wideContextOpen ? " shell--wide-context-open" : ""}${
+            ? `shell shell-frame--standalone ${shellMaterialClass}`
+            : `shell shell-frame ${shellMaterialClass}${props.wideContextOpen ? " shell--wide-context-open" : ""}${
                 props.sidebarCollapsed ? " shell--sidebar-collapsed" : ""
               }${
                 props.sidebarCollapsed && props.sidebarRail === true ? " shell--sidebar-rail" : ""

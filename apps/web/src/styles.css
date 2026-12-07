@@ -870,11 +870,10 @@ strong {
   --octant-project-view-color: var(--octant-palette-pink);
 }
 
-/* The groups stand 12px apart, a step more than the rows inside them, so the
-   list reads as groups of rows rather than one run. */
+/* Groups stand 20px apart so sections read with airy native-app rhythm. */
 .activity-nav {
   display: grid;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-5);
 }
 /* A group heading is a navigation group label (`oct-nav-group`). */
 .activity-nav__group > h2 {
@@ -885,21 +884,19 @@ strong {
   color: var(--oct-meta);
 }
 
-/* A status group's heading stands 12px clear of the rows above it: the list's
-   own gap, with no margin on top of it (the two summed to 16px between
-   groups). The first group stands the same 8px below the Project filter row. */
+/* A status group's heading stands 20px clear of the rows above it; the first
+   group stands 12px below the Project scope header. */
 .project-nav__toolbar + .activity-nav {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .activity-nav__group {
   display: grid;
-  gap: 2px;
+  gap: var(--oct-space-1);
 }
 
-/* The fold is the group's own heading made pressable. The link variant
-   already has no fill and no height of its own; this only keeps the heading's
-   type and sets the label, count, and chevron at glyph spacing. */
+/* The fold is the group's own heading made pressable: label on the left,
+   count and disclosure chevron paired cleanly on the right. */
 .activity-nav__fold {
   /* The recipe's default size still brings a control's height and side
      padding, which set the word 10px to the right of the group labels above
@@ -907,7 +904,7 @@ strong {
   height: auto;
   min-height: 0;
   /* Both margins take the recipe's 1px transparent border back, so the word
-     starts on the icon column and the count ends on the right edge. */
+     starts on the icon column and the count/chevron end on the right edge. */
   width: calc(100% + 2px);
   gap: var(--oct-space-1);
   margin-inline: -1px;
@@ -915,14 +912,17 @@ strong {
   font: inherit;
 }
 
-/* The button paints its own ink, so the heading's secondary ink is set on the
+/* The button paints its own ink, so the heading's muted ink is set on the
    word. */
 .activity-nav__fold > span:first-child {
   color: var(--oct-meta);
 }
 
 .activity-nav__fold > svg {
+  width: var(--oct-icon-xs);
+  height: var(--oct-icon-xs);
   color: var(--oct-meta);
+  opacity: 0.65;
 }
 
 /* A caption that folds its group is a control of the app, not a link in a
@@ -935,12 +935,13 @@ strong {
 
 .activity-nav__fold:hover > :is(span:first-child, svg) {
   color: var(--oct-fg);
+  opacity: 1;
 }
 
 .activity-nav__fold-count {
   margin-inline-start: auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-2xs);
   font-weight: var(--oct-weight-regular);
   letter-spacing: normal;
   font-variant-numeric: tabular-nums;
@@ -962,7 +963,7 @@ strong {
 
 .activity-nav__threads {
   display: grid;
-  gap: 2px;
+  gap: var(--oct-space-1);
 }
 
 .sidebar-profile {
