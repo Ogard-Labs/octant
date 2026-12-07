@@ -2509,20 +2509,31 @@ function switchFailure(result: GhAutoMergeResult): CodeProjectPullRequestSwitchO
   return { status: "unavailable", reason: result.reason };
 }
 
-/** A forge line a reader could take for a begin or end marker of the outside-content block. */
-const FORGED_MARKER_LINE = /^\s*-+\s*outside\s+content\s+(?:begins|ends)\s*-+\s*$/i;
+/**
+ * A forge line a reader could take for a begin or end marker of the
+ * outside-content block: any dash character, any spacing, either case.
+ */
+const FORGED_MARKER_LINE =
+  /^\s*[\p{Pd}\u2212]+\s*outside\s+content\s+(?:begins|ends)\s*[\p{Pd}\u2212]+\s*$/iu;
+/**
+ * Every character that reads as a line break. A comment's text keeps a bare
+ * carriage return and the Unicode line separators, so splitting on "\n" alone
+ * would leave a copied marker in the middle of what counts as one line.
+ */
+const LINE_BREAK = /(\r\n|[\n\r\v\f\u0085\u2028\u2029])/u;
 
 /**
  * Quotes every line of forge text that reads as a marker of the
  * outside-content block. Anyone who can comment on the pull request writes
  * part of that text, and a copied end marker would make what follows it read
- * as Octant's own words.
+ * as Octant's own words. Invisible format characters are ignored when a line
+ * is judged, so one inside the words does not hide the copy.
  */
 function quoteForgedMarkers(text: string): string {
   return text
-    .split("\n")
-    .map((line) => (FORGED_MARKER_LINE.test(line) ? `> ${line}` : line))
-    .join("\n");
+    .split(LINE_BREAK)
+    .map((line) => (FORGED_MARKER_LINE.test(line.replace(/\p{Cf}/gu, "")) ? `> ${line}` : line))
+    .join("");
 }
 
 /**
