@@ -254,6 +254,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [findFocusRequest, setFindFocusRequest] = useState(0);
   const findField = useRef<HTMLInputElement>(null);
   const findReturnFocus = useRef<HTMLElement | null>(null);
+  const findFocused = useRef(false);
+  // Find pressed inside a page a paired device held: the row opens once the
+  // page is this window's again.
+  const findAwaitingReclaim = useRef<string | undefined>(undefined);
+  // The page whose zoom has left 100%, so the return to 100% is announced.
+  const [zoomLeftDefault, setZoomLeftDefault] = useState<string>();
   const [signOutRequest, setSignOutRequest] = useState(0);
   const focusDrawButton = useRef(false);
   const [starting, setStarting] = useState(false);
@@ -541,12 +547,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           subscribe: props.hostBridge.subscribeBrowserSurfaceFind,
         }
       : undefined;
-  const findTarget =
+  const findPage =
     findBridge !== undefined &&
     activeContext &&
     nativeContext &&
     nativeSurface.embedded === undefined &&
-    !remoteHolds &&
     pairedLease === undefined &&
     snapshot?.context !== undefined &&
     props.tab.threadId !== undefined
@@ -556,16 +561,48 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           threadId: String(props.tab.threadId),
         }
       : undefined;
+  const findTarget = remoteHolds ? undefined : findPage;
   const findShown = findOpen && findTarget !== undefined;
   // Zoom follows find's rule; the page's level comes back in its state.
   const zoomPage = findTarget === undefined ? undefined : props.hostBridge?.zoomBrowserSurface;
   const zoomPercent = Math.round((nativeState?.zoomFactor ?? 1) * 100);
-  // The find row closes with the page it searched, rather than reopening
-  // over a later page.
-  const findAvailable = findTarget !== undefined;
+  const zoomPageKey =
+    zoomPage === undefined
+      ? undefined
+      : `${findTarget?.contextId}\u0000${nativeState?.activeTabId}`;
   useEffect(() => {
-    if (!findAvailable) setFindOpen(false);
-  }, [findAvailable]);
+    if (zoomPageKey !== undefined && zoomPercent !== 100) setZoomLeftDefault(zoomPageKey);
+  }, [zoomPageKey, zoomPercent]);
+  // A page that never left 100% says nothing about zoom; once it has, the
+  // return to 100% is a change of text the live region announces.
+  const zoomAnnounced =
+    zoomPageKey !== undefined && (zoomPercent !== 100 || zoomLeftDefault === zoomPageKey);
+  // The find row closes with the page it searched, rather than reopening
+  // over a later page. Focus in the row goes to More, not to the window.
+  const findAvailable = findTarget !== undefined;
+  const findPageContextId = findPage?.contextId;
+  useEffect(() => {
+    if (findAvailable) {
+      if (
+        findAwaitingReclaim.current !== undefined &&
+        findAwaitingReclaim.current === findPageContextId
+      ) {
+        findAwaitingReclaim.current = undefined;
+        findReturnFocus.current = null;
+        setFindOpen(true);
+        setFindFocusRequest((count) => count + 1);
+      }
+      return;
+    }
+    if (!remoteHolds || findAwaitingReclaim.current !== findPageContextId)
+      findAwaitingReclaim.current = undefined;
+    setFindOpen(false);
+    findReturnFocus.current = null;
+    if (findFocused.current) {
+      findFocused.current = false;
+      moreTrigger.current?.focus();
+    }
+  }, [findAvailable, findPageContextId, remoteHolds]);
   // The more menu hands focus back to its trigger a frame or two after it
   // closes, so the field takes focus after that hand-back, not before it.
   useEffect(() => {
@@ -582,17 +619,27 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       window.cancelAnimationFrame(second);
     };
   }, [findFocusRequest]);
-  const findSubscribe = findTarget?.subscribe;
-  const findContextId = findTarget?.contextId;
+  const findSubscribe = findPage?.subscribe;
+  const findHeld = useRef(remoteHolds);
+  findHeld.current = remoteHolds;
   // The host asks for the row when Find is pressed inside the page itself.
+  // While a paired device holds the page the key reclaims it, so the request
+  // waits for that rather than being lost.
   useEffect(() => {
-    if (findSubscribe === undefined || findContextId === undefined) return;
+    if (findSubscribe === undefined || findPageContextId === undefined) return;
     return findSubscribe((event) => {
-      if (event.kind !== "open" || event.contextId !== findContextId) return;
+      if (event.kind !== "open" || event.contextId !== findPageContextId) return;
+      if (findHeld.current) {
+        findAwaitingReclaim.current = findPageContextId;
+        return;
+      }
+      // Opened from the page: Close returns focus to More, not to a field an
+      // earlier search was opened from.
+      findReturnFocus.current = null;
       setFindOpen(true);
       setFindFocusRequest((count) => count + 1);
     });
-  }, [findContextId, findSubscribe]);
+  }, [findPageContextId, findSubscribe]);
   // A page that is gone leaves nothing to draw on.
   useEffect(() => {
     if (!activeContext) leaveMarkup();
@@ -2165,6 +2212,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }
   function closeFind(): void {
     setFindOpen(false);
+    findFocused.current = false;
     const target = findReturnFocus.current;
     findReturnFocus.current = null;
     (target?.isConnected === true ? target : moreTrigger.current)?.focus();
@@ -2246,7 +2294,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       className={`browser-workspace${notice === undefined && reopenLine === undefined ? "" : " browser-workspace--message"}${showFeedback || annotateTools.length > 0 ? " browser-workspace--feedback" : ""}${findShown ? " browser-workspace--find" : ""}`}
       onKeyDown={(event) => {
         // Find with focus in the pane is the page's find, never the thread's.
+        // A dialog or menu opened from the pane is portaled elsewhere; its
+        // keys still bubble here and are not the pane's.
         if (
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target) ||
           findTarget === undefined ||
           !(event.metaKey || event.ctrlKey) ||
           event.altKey ||
@@ -2452,9 +2504,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             <span>{snapshot.observation.title}</span>
           )}
           {showStatus ? <span>{statusText}</span> : null}
-          {zoomPage === undefined || zoomPercent === 100 ? null : (
-            <span>Page zoom {zoomPercent}%</span>
-          )}
+          {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
       {findShown ? (
@@ -2463,7 +2513,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           find={findTarget.find}
           key={findTarget.contextId}
           onClose={closeFind}
-          pageKey={`${nativeState?.activeTabId ?? ""}\u0000${nativeState?.url ?? ""}`}
+          onFocusWithin={(focused) => {
+            findFocused.current = focused;
+          }}
+          pageKey={nativeState?.activeTabId ?? ""}
           ref={findField}
           subscribe={findTarget.subscribe}
           threadId={findTarget.threadId}

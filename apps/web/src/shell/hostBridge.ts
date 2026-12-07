@@ -648,9 +648,12 @@ export interface OctantHostBridge
     },
   ) => Promise<BrowserSurfaceState>;
   /**
-   * Find on this window's own Browser page. Absent on a remote client and in
-   * Nightly. The text and the counts that come back stay on this window's own
-   * IPC: never an observation, a tool result, or a server call.
+   * Find on this window's own Browser page. Absent on a remote client. The
+   * Nightly bridge carries it, but its main process refuses the channel and
+   * the pane offers neither find nor zoom there, since Nightly shows the
+   * embedded presentation. The text and the counts that come back stay on
+   * this window's own IPC: never an observation, a tool result, or a server
+   * call.
    */
   readonly findInBrowserSurface?: (
     request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly find: BrowserSurfaceFindRequest },

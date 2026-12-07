@@ -18,10 +18,12 @@ export interface BrowserFindRowProps {
   }) => Promise<void>;
   readonly subscribe: (listener: (event: BrowserSurfaceFindEvent) => void) => () => void;
   /**
-   * Changes when the page in front changes: another tab or a navigation. The
-   * host ends the search then, so the row drops its count and keeps the text.
+   * Changes when another tab comes to the front. The host ends the search
+   * then and says so; the key also covers a tab that had none to end.
    */
   readonly pageKey: string;
+  /** Whether focus is inside the row, so a row that closes itself can hand it on. */
+  readonly onFocusWithin?: (focused: boolean) => void;
   readonly onClose: () => void;
 }
 
@@ -44,8 +46,15 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
     useEffect(
       () =>
         subscribe((event) => {
-          if (event.kind !== "matches" || event.contextId !== contextId) return;
-          setMatches({ active: event.active, total: event.total });
+          if (event.contextId !== contextId) return;
+          // The host ended the search (a navigation, even a reload at the same
+          // address): the next step starts it again. The text stays.
+          if (event.kind === "ended") {
+            searched.current = false;
+            setMatches(undefined);
+          } else if (event.kind === "matches") {
+            setMatches({ active: event.active, total: event.total });
+          }
         }),
       [contextId, subscribe],
     );
@@ -100,7 +109,13 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           : `${matches.active} of ${matches.total}`;
     const cannotStep = query === "" || matches?.total === 0;
     return (
-      <div aria-label="Find on page" className="browser-find" role="search">
+      <div
+        aria-label="Find on page"
+        className="browser-find"
+        onBlur={() => props.onFocusWithin?.(false)}
+        onFocus={() => props.onFocusWithin?.(true)}
+        role="search"
+      >
         <OctantInput
           aria-label="Find on page"
           autoComplete="off"
