@@ -625,37 +625,16 @@ html[data-octant-increased-contrast="true"]
   display: none;
 }
 
-/* Open in: one split button across the row under the computer. The label and
-   the chevron share one silhouette: the same height, a single hairline seam
-   (the chevron's left border overlaps the label's right), and only the
-   outside corners rounded. */
+/* Open in: one split button across the row under the computer. Its shape is
+   the shared split-button recipe's; this places it and its content. */
 .environment-open-in {
-  display: flex;
-  min-width: 0;
   margin: var(--oct-space-1) 0;
   padding: 0 var(--environment-row-inset);
 }
 
-.environment-open-in > .environment-open-in__primary {
-  height: var(--environment-row-h);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-detail);
-  flex: 1 1 auto;
-  min-width: 0;
-  justify-content: flex-start;
+.environment-open-in__action {
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-2);
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
-.environment-open-in > .environment-open-in__more {
-  height: var(--environment-row-h);
-  border-radius: var(--oct-radius-sm);
-  width: var(--environment-row-h);
-  margin-inline-start: -1px;
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
+  font-size: var(--oct-text-detail);
 }
 
 .environment-open-in__label {

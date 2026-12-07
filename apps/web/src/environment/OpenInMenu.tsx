@@ -1,19 +1,10 @@
 import type { OpenInApplicationId } from "@octant/contracts/shell";
-import {
-  ChevronDown,
-  Code2,
-  Folder,
-  Hammer,
-  SquareTerminal,
-  type IconComponent,
-} from "../ui/icons";
+import { Code2, Folder, Hammer, SquareTerminal, type IconComponent } from "../ui/icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
-import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantMenu } from "../ui/base/OctantMenu";
+import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantToast } from "../ui/base/OctantToast";
-import { cn } from "../ui/shadcn/utils";
 
 export interface OpenInOptions {
   readonly active?: boolean;
@@ -163,42 +154,30 @@ export function OpenInMenu(props: { readonly choices: OpenInChoices | undefined 
   const { primary, visible } = choices;
   const PrimaryIcon = APPLICATION_ICONS[primary.id];
   return (
-    <div
-      aria-label="Open checkout in an application"
+    <OctantSplitButton
+      actionClassName="environment-open-in__action"
       className="environment-open-in window-no-drag"
-      role="group"
-    >
-      <OctantButton
-        className="environment-open-in__primary"
-        onClick={() => choices.launch(primary)}
-        type="button"
-        variant="outline"
-      >
-        <PrimaryIcon aria-hidden="true" size={16} />
-        <span className="environment-open-in__label">Open in {primary.label}</span>
-      </OctantButton>
-      <OctantMenu
-        items={visible.map((entry) => {
+      groupLabel="Open checkout in an application"
+      menu={{
+        items: visible.map((entry) => {
           const Icon = APPLICATION_ICONS[entry.id];
           return {
             icon: <Icon aria-hidden="true" size={16} />,
             label: entry.label,
             value: entry.id,
           };
-        })}
-        onValueChange={(value) => {
+        }),
+        onValueChange: (value) => {
           const selected = visible.find((entry) => entry.id === value);
           if (selected !== undefined) choices.choose(selected);
-        }}
-        selectionMode="action"
-        trigger={<ChevronDown aria-hidden="true" size={14} />}
-        triggerClassName={cn(
-          octantButtonClassName({ variant: "outline", size: "icon" }),
-          "environment-open-in__more",
-        )}
-        triggerLabel="Choose the application to open in"
-        value={primary.id}
-      />
-    </div>
+        },
+        triggerLabel: "Choose the application to open in",
+        value: primary.id,
+      }}
+      onClick={() => choices.launch(primary)}
+    >
+      <PrimaryIcon aria-hidden="true" size={16} />
+      <span className="environment-open-in__label">Open in {primary.label}</span>
+    </OctantSplitButton>
   );
 }

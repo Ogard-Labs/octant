@@ -64,17 +64,14 @@ describe("the shell's edges and gaps", () => {
     expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
   });
 
-  it("draws Open in as one split button: one height, one seam, only the outside corners rounded", () => {
-    const environment = read("environment.css");
-    const primary = rule(environment, ".environment-open-in > .environment-open-in__primary");
-    expect(primary).toMatch(/height:\s*var\(--environment-row-h\)/);
-    expect(primary).toMatch(/border-start-end-radius:\s*0/);
-    expect(primary).toMatch(/border-end-end-radius:\s*0/);
-    const more = rule(environment, ".environment-open-in > .environment-open-in__more");
-    expect(more).toMatch(/height:\s*var\(--environment-row-h\)/);
-    expect(more).toMatch(/margin-inline-start:\s*-1px/);
-    expect(more).toMatch(/border-start-start-radius:\s*0/);
-    expect(more).toMatch(/border-end-start-radius:\s*0/);
+  it("draws a split button as one silhouette: one height, one seam, only the outside corners rounded", () => {
+    const split = source("ui/base/OctantSplitButton.tsx");
+    // Both halves are the recipe's 2rem step: the action at its default size,
+    // the chevron as its square icon size.
+    expect(split).toContain('variant="outline"');
+    expect(split).toContain('octantButtonClassName({ variant: "outline", size: "icon" })');
+    expect(split).toContain("rounded-e-none");
+    expect(split).toContain("-ms-px rounded-s-none");
   });
 
   it("keeps the window's controls and a thread header's own controls on one 8px inset, and a tile bar's end on it", () => {
