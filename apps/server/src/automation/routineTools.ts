@@ -108,9 +108,10 @@ export const workRoutinesDefinition = routineToolDefinition(true);
 const HELP = [
   "list: this Project's routines of this thread's kind, each with its schedule, state, latest run, and whether it is this thread's own (proposedHere, startedThisThread, runningThisTurn).",
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
-  "pause / resume / archive / delete { routineId, reason? }: pause, resume, or archive/delete a routine. Refused in Plan and in host-started routine runs; asks the person below Full access.",
-  "update { routineId, name?, prompt?, enabled?, everyMinutes? }: update only the given fields of a routine. Refused in Plan and host-started runs; asks below Full access.",
-  "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; asks below Full access.",
+  "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
+  "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, name?, prompt?, enabled?, everyMinutes? }: update only the given fields of a routine. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
 
@@ -451,9 +452,13 @@ function refused(reason: string, message: string): ToolOutcome {
 /**
  * The routine tools for one Work or Code thread's turn. Reads show the
  * routines a thread like this one could have made, in its own Project and
- * mode. A pause or archive is only asked: it waits for the person in the
+ * mode. Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07), so there a pause or archive of this thread's own routine, and a
+ * resume, update, delete or run now, runs at once for the turn's window. Under
+ * Strict a pause or archive is only asked: it waits for the person in the
  * thread, and their confirmation is their own pause or archive through the
- * ordinary Automation command path, never this tool's. A result is reported
+ * ordinary Automation command path, never this tool's; the others ask below
+ * Full access. A result is reported
  * only by the turn the dispatcher started for that run, which the host names
  * explicitly, so no other turn can write one. Chat is never offered the tool.
  */
@@ -466,6 +471,12 @@ export function createRoutineTools(input: {
   };
   /** Work and Code: the turn's posture when a call runs. Plan asks for nothing. */
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+  /**
+   * Whether this thread runs under Strict, read when a call runs. The tool
+   * shows a card only there. Absent reads as Strict, so a host that cannot
+   * tell asks.
+   */
+  readonly readStrict?: () => boolean;
   /**
    * Whether this turn runs as the host rather than for a person: a routine's
    * run, a usage-limit resume, a child's result. Nobody is there to confirm.
@@ -498,6 +509,14 @@ export function createRoutineTools(input: {
     hostStarted: input.isAutomationOrigin,
     plan: input.readPosture?.() === "plan",
   });
+  const strict = () => input.readStrict?.() !== false;
+  /**
+   * A change waits for the person under Strict, and also where the turn's
+   * level cannot be read: Plan cannot then be ruled out, and Plan changes no
+   * routine. A Work thread with no running turn reads no level.
+   */
+  const waitsForThePerson = (posture: ProviderExecutionPolicy | undefined) =>
+    strict() || posture === undefined;
   const { projection } = input.routines;
   /** The routine whose run started this thread, from the run journal. */
   const startedThisThreadBy = () => projection.runForThread(input.thread.id)?.automationId;
@@ -553,7 +572,7 @@ export function createRoutineTools(input: {
               "watch-merge needs repository (owner/name), a positive PR number, the prompt to resume, and an optional base branch.",
             );
           }
-          if (posture !== "full-access") {
+          if (strict() && posture !== "full-access") {
             const summary = `Resume this thread when ${repository}#${number} merges${baseBranch ? ` into ${baseBranch}` : ""}?\n${prompt}`;
             if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
               return refused(
@@ -651,6 +670,27 @@ export function createRoutineTools(input: {
           // The policy already refused an absent routine; this narrows it.
           if (routine === undefined) {
             return refused("routine-unavailable", "No routine with that id is in this Project.");
+          }
+          if (!waitsForThePerson(input.readPosture?.())) {
+            const management = input.routines.management;
+            if (management === undefined) {
+              return refused("unsupported", `Routine ${change} is unavailable on this host.`);
+            }
+            const target = {
+              windowId: input.windowId,
+              routine,
+              ...(signal === undefined ? {} : { signal }),
+            };
+            if (change === "pause") {
+              const paused = await management.update({ ...target, enabled: false });
+              return paused.status === "updated"
+                ? { result: { status: "paused", routineId: String(routine.id) } }
+                : refused("not-changed", paused.message);
+            }
+            const archived = await management.deleteRoutine(target);
+            return archived.status === "deleted"
+              ? { result: { status: "archived", routineId: String(routine.id) } }
+              : refused("not-changed", archived.message);
           }
           const outcome = await input.routines.changes.requestChange({
             windowId: input.windowId,
@@ -769,7 +809,7 @@ export function createRoutineTools(input: {
             };
           }
           const posture = input.readPosture?.();
-          if (posture !== "full-access") {
+          if (waitsForThePerson(posture) && posture !== "full-access") {
             if (management.askConfirm === undefined) {
               return refused(
                 "approval-unavailable",

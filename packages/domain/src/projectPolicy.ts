@@ -560,9 +560,27 @@ export function changeCodeProjectPullRequestBackgroundRefresh(
 }
 
 /**
- * Allow or stop a Code agent merging the pull request its thread owns without
- * asking for each merge. Absence reads as disabled, so a Project merges only on
- * the person's request until the person says otherwise. Rejects a non-Code
+ * Whether a Code agent merges the pull request its thread owns with no card.
+ * A Code Project that never set the switch lets it (maintainer decision,
+ * 2026-12-07): only a stored `"disabled"` turns it off. A Project that is gone
+ * or is not a Code Project allows nothing. It reads the two fields alone, so a
+ * client's view of a Project answers as the host's record does.
+ */
+export function codeProjectAgentsMayMerge(
+  project:
+    | {
+        readonly type: Project["type"];
+        readonly agentMerge?: CodeProjectAgentMerge | undefined;
+      }
+    | undefined,
+): boolean {
+  return project?.type === "code" && project.agentMerge !== "disabled";
+}
+
+/**
+ * Stop or allow again a Code agent merging the pull request its thread owns
+ * without asking for each merge. Absence reads as enabled, so a Project's
+ * agents merge until the person turns the switch off. Rejects a non-Code
  * Project and a no-op change so the journal never carries an event that changed
  * nothing.
  */
@@ -574,7 +592,7 @@ export function changeCodeProjectAgentMerge(
   if (project.type !== "code") {
     reject("binding-not-allowed", "Only Code Projects have an agent merge setting");
   }
-  if ((project.agentMerge ?? "disabled") === agentMerge) {
+  if ((project.agentMerge ?? "enabled") === agentMerge) {
     reject("invalid-lifecycle", "Code Project agent merge is already selected");
   }
   return { ...project, agentMerge, version: nextVersion(project), updatedAt };

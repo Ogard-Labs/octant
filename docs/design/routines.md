@@ -6,7 +6,8 @@
 
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
 definition that starts an ordinary Work or Code thread with a fixed task prompt
-on a trigger: once, every N minutes (15 minutes to 30 days), weekly at a
+on a trigger: once, every N minutes (1 minute to 30 days; the scheduler
+polls every 60 seconds, so a shorter interval could not be kept), weekly at a
 local time in an IANA time zone, or matching file arrivals in a local Work
 Project (Work and `new-thread` only). A routine targets a Chat, Work, or Code
 Project; a Work or Code routine may target a Project on a registered server,
@@ -298,11 +299,19 @@ Chat still take no app-managed tools.
   same ceiling. Automation-origin execution cannot create, edit, run, pause, or
   archive a routine (`automation-recursion`). No agent or provider tool reaches
   the routes. An agent takes part only through the proposal and the routine
-  tools below: it may read routines, propose one, ask the person to pause or
-  archive one that is its thread's own, and report its own run's result.
-  Every change still happens as a person's principal, by confirming a card or,
-  for a routine the person asked the thread for, by their request (below);
-  resume, edit, run now, and cancel stay the person's alone.
+  tools below: it may read routines, propose one, pause or archive one that is
+  its thread's own, resume, edit, delete or run now any routine of its thread's
+  Project and mode, and report its own run's result. Outside Strict none of
+  these shows a card at any level, so an edit that sets the routine disabled
+  pauses it and a delete archives it (maintainer decision, 2026-12-07). Under
+  Strict pause and archive wait for the person's card at every level, and
+  resume, edit, delete and run now ask below Full access. Every change runs as
+  an ordinary Automation command
+  with an interactive origin: a card or proposal under the principal that
+  confirmed it, which may be a paired device; a routine the person asked the
+  thread for, or one created at Full access, under the turn's window
+  principal (below); and resume, edit, delete and run now, and pause and archive
+  outside Strict, under a local-window principal for the turn's window.
 - **Proposed from a thread.** A Work or Code thread's agent may propose a
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
@@ -401,26 +410,42 @@ Chat still take no app-managed tools.
   is the person creating the routine in Automation Center.
 - **Routine tools in a thread.** A Work or Code thread's agent is also offered
   the app-managed `octant_routines` tool, on the same capability and never in
-  Chat, with `help`, `list`, `get`, `pause`, `archive`, and `report-result`.
+  Chat, with `help`, `list`, `get`, `pause`, `resume`, `update`, `archive`,
+  `delete`, `run-now`, and `report-result`, and `watch-merge` in Work.
   `list` and `get` read the routines of the thread's own Project and mode from
   the projection (a routine elsewhere reads as absent), with each routine's
   schedule, state, prompt, and recent runs, and flag a routine proposed or
   created from this thread, the routine whose run started this thread, and the
   run this turn belongs to. They answer at any posture, Plan included, and in
-  a routine's own turn. `pause` and `archive` only ask: the request waits as a
+  a routine's own turn. Under Strict `pause` and `archive` only ask: the request
+  waits as a
   card in the thread under the proposal rules above (the raising window or
   paired device only, no expiry, the shared cap of 32, withdrawn with the
   turn or the thread's archive), and the person's confirmation is their own pause or archive through
   the `proposals/decide` route and the ordinary command, under the same
   Project check, at the routine version the agent saw, so a routine changed
-  since is refused rather than changed. An agent may ask only about a routine
-  that is its thread's own: `originThreadId` is this thread, or one of the
+  since is refused rather than changed. Outside Strict they pause or archive at
+  once, as `update` with `enabled: false` and `delete` do (maintainer decision,
+  2026-12-07). Either way an agent may pause or archive only a routine that is
+  its thread's own: `originThreadId` is this thread, or one of the
   routine's runs started this thread. A Code turn in Plan is refused, and so
   is every turn the host runs on its own, the routine's own run included:
   nobody is present to confirm, the card is listed only to the window that
   raised it and a host-run turn has none, and acting without a confirmation
   would be automation-origin execution pausing a routine. A run that should
-  stop says so through `report-result` instead. `report-result` takes an
+  stop says so through `report-result` instead. `resume`, `update` (`name`,
+  `prompt`, `enabled`, `everyMinutes`), `delete`, and `run-now` take any
+  routine of the thread's Project and mode, not only the thread's own. Plan
+  and host-started turns are refused. Outside Strict none asks at any level, so
+  `update` with `enabled: false` pauses and `delete` archives any routine of the
+  Project without a card; under Strict each asks the person below Full access.
+  Where the turn's level cannot be read, as in a Work thread with no turn
+  running, `pause`, `archive` and these four wait for the person as under
+  Strict: Plan cannot be ruled out, and Plan changes no routine.
+  Each runs as an Automation command with a local-window principal for
+  the turn's window and an interactive origin; `update` keeps the routine's profiles, Project
+  level, run level and merge choice, and `delete` archives the routine.
+  `report-result` takes an
   outcome (`succeeded`, `nothing-to-do`, `needs-attention`, `failed`) and a
   summary of at most 1 KB, and is accepted only from the turn the dispatcher
   started for that run: the dispatcher hands the run's identity to the turn it

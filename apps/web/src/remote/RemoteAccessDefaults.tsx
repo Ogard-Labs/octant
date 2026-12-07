@@ -10,6 +10,7 @@ import {
   threadAccessOf,
   workAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
+import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { useEffect, useId, useState } from "react";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
@@ -121,7 +122,7 @@ function ProjectStandingPermissions(props: {
       {project.type !== "code" ? null : (
         <>
           <PermissionSwitch
-            checked={project.agentMerge === "enabled"}
+            checked={codeProjectAgentsMayMerge(project)}
             description={AGENT_MERGE_COPY}
             disabled={!props.connected || pending}
             label="Agents may merge"

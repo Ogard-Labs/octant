@@ -833,13 +833,14 @@ export type RoutineChangeRequestDecision =
     };
 
 /**
- * Whether a thread's agent may ask the person to pause or archive a routine.
- * Asking changes nothing; the person's confirmation is their own pause or
- * archive. Even so an agent may ask only about a routine that is this
- * thread's own: one proposed or created from this thread, or the routine
- * whose run started this thread. A turn the host runs on its own is refused,
- * because nobody is there to confirm and acting without a confirmation would
- * be automation-origin execution pausing or archiving a routine.
+ * Whether a thread's agent may pause or archive a routine. Under Strict it
+ * only asks: asking changes nothing, and the person's confirmation is their
+ * own pause or archive. Outside Strict the host pauses or archives at once for
+ * the turn's window. Either way it takes only a routine that is this thread's
+ * own: one proposed or created from this thread, or the routine whose run
+ * started this thread. A turn the host runs on its own is refused: nobody is
+ * there to confirm, and it would be automation-origin execution pausing or
+ * archiving a routine.
  */
 export function decideRoutineChangeRequest(input: {
   readonly turn: RoutineAgentTurn;

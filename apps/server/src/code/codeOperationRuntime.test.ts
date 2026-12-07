@@ -180,7 +180,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
+import { CODE_PULL_REQUEST_TOOL_NAME, CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
 import { GhPullRequestPort, type GhCommandPort } from "./ghPullRequestPort";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createCodeLanguageAgentTools } from "./codeLanguageAgentTools";
@@ -14955,6 +14955,7 @@ function runtimeFixture(options: {
   supportsAppManagedTools?: boolean;
   moveThreadToWorktree?: Parameters<typeof createCodeOperationRuntime>[0]["moveThreadToWorktree"];
   actsAsPerson?: Parameters<typeof createCodeOperationRuntime>[0]["actsAsPerson"];
+  pullRequestExtended?: Parameters<typeof createCodeOperationRuntime>[0]["pullRequestExtended"];
   /** Whether the provider natively serves ACP client capabilities. */
   supportsAcpClientCapabilities?: boolean;
   /** The checkout root a turn resolves (default a path that does not exist). */
@@ -15423,6 +15424,9 @@ function runtimeFixture(options: {
       ? {}
       : { moveThreadToWorktree: options.moveThreadToWorktree }),
     ...(options.actsAsPerson === undefined ? {} : { actsAsPerson: options.actsAsPerson }),
+    ...(options.pullRequestExtended === undefined
+      ? {}
+      : { pullRequestExtended: options.pullRequestExtended }),
     ...(options.serverCodeTurn === undefined ? {} : { serverCodeTurn: options.serverCodeTurn }),
     ...(options.holdsServerThread === undefined
       ? {}
@@ -16797,6 +16801,71 @@ describe("the threads tool on Code turns", () => {
           turnCompleted: true,
         }),
       );
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("posts an agent's approving review at Ask first with no card when the thread's Strict is off", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const review = vi.fn(async () => ({
+      result: { status: "reviewed", number: 42, verdict: "approve" },
+      isError: false,
+    }));
+    const unused = vi.fn(async () => {
+      throw new Error("not used by this test");
+    });
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      resolveStrict: () => false,
+      pullRequestExtended: {
+        read: unused,
+        list: unused,
+        review,
+        respondThread: unused,
+        updateExtended: unused,
+        mergeExtended: unused,
+        watchExtended: unused,
+        link: unused,
+        unlink: unused,
+        listLinked: unused,
+        writeGuides: unused,
+      },
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
+    const startOperation = operationId(1311);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "approve-1",
+            toolName: CODE_PULL_REQUEST_TOOL_NAME,
+            inputJson: JSON.stringify({
+              operation: "review",
+              number: 42,
+              verdict: "approve",
+              expectedHeadSha: "a".repeat(40),
+            }),
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(review).toHaveBeenCalledOnce());
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(false);
     } finally {
       await fixture.runtime.close();
       fixture.close();
@@ -19035,8 +19104,11 @@ it("keeps real Git previews on the original start tree through other writers, th
     expect(prepared.prepared.text).toContain("original boundary");
     expect(prepared.prepared.text).not.toContain("agent edit 7");
     await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
-    await vi.waitFor(() =>
-      expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+    // The final capture runs real git child processes, which take longer than
+    // the default one-second wait on a loaded machine.
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 5_000 },
     );
     f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "plan" }));
     const prompt = storedEvidence(1723, prepared.prepared.text);

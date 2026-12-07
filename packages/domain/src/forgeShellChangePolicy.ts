@@ -5,13 +5,16 @@
  *
  * At Full access the provider's own `git` and forge command-line tool are the
  * person's choice, so a push or a pull-request change through the shell is
- * journaled rather than asked about. Three acts stay the person's even there:
- * a merge, a plain force-push (each needs the person's approval for that one
- * act, which a standing Full access grant does not stand in for), and a push
- * to another thread's branch (never). A command that reads as one of those is
- * refused before it runs where Octant runs it; a command whose target hides
- * behind an expansion is recorded as unreadable, since a word check cannot
- * tell where it goes.
+ * journaled rather than asked about. Two acts stay the person's even there:
+ * a plain force-push (it needs the person's approval for that one act, which
+ * a standing Full access grant does not stand in for) and a push to another
+ * thread's branch (never). A merge follows the Project's Agents may merge
+ * switch, which is on unless the person turned it off (maintainer decision,
+ * 2026-12-07): with it off a merge needs the person's approval for that one
+ * act, as it does in Octant's own merge tool. A command that reads as one of
+ * those is refused before it runs where Octant runs it; a command whose
+ * target hides behind an expansion is recorded as unreadable, since a word
+ * check cannot tell where it goes.
  */
 
 export type ForgePushForce = "none" | "with-lease" | "plain";
@@ -375,12 +378,13 @@ export function forgeShellChanges(command: string): ReadonlyArray<ForgeShellChan
 }
 
 /**
- * The hard line a command crosses, or `undefined`. A merge and a plain
- * force-push (or a force of any kind onto a branch that is not the thread's
- * own) need the person's approval for that one act; a push that names
- * another thread's branch, or pushes every branch while other threads have
- * some, is never the thread's to make. A target the command hides is not a
- * crossing: Octant cannot see it, and records it instead.
+ * The line a command crosses, or `undefined`. A plain force-push (or a force
+ * of any kind onto a branch that is not the thread's own) needs the person's
+ * approval for that one act, and so does a merge where the person turned the
+ * Project's Agents may merge switch off; a push that names another thread's
+ * branch, or pushes every branch while other threads have some, is never the
+ * thread's to make. A target the command hides is not a crossing: Octant
+ * cannot see it, and records it instead.
  */
 export function forgeShellHardLine(
   changes: ReadonlyArray<ForgeShellChange>,
@@ -389,13 +393,22 @@ export function forgeShellHardLine(
     readonly ownBranch?: string | undefined;
     /** Branches other threads of the same repository work on. */
     readonly otherThreadBranches: ReadonlyArray<string>;
+    /**
+     * Whether a merge is the thread's to make: true unless the person turned
+     * its Project's Agents may merge switch off. Absent reads as off, so a
+     * host that cannot tell refuses the merge.
+     */
+    readonly agentsMayMerge?: boolean | undefined;
   },
 ): ForgeShellHardLine | undefined {
   const others = new Set(
     threads.otherThreadBranches.filter((branch) => branch !== threads.ownBranch),
   );
   for (const change of changes) {
-    if (change.kind === "merge") return "merge-not-asked";
+    if (change.kind === "merge") {
+      if (threads.agentsMayMerge !== true) return "merge-not-asked";
+      continue;
+    }
     if (change.kind !== "push") continue;
     if (change.branches.some((branch) => others.has(branch))) return "other-thread-branch";
     if (change.allBranches && others.size > 0) return "other-thread-branch";
@@ -412,7 +425,7 @@ export function forgeShellHardLine(
 export function forgeShellHardLineMessage(line: ForgeShellHardLine): string {
   switch (line) {
     case "merge-not-asked":
-      return "Octant refused this command: a pull request is merged only when the person asks. Ask them, or use Octant's merge tool, which asks for their approval.";
+      return "Octant refused this command: this Project's Agents may merge switch is off, so a pull request is merged only with the person's approval for that merge. Use Octant's merge tool, which asks for it, or ask the person to turn the switch on.";
     case "force-push-not-asked":
       return "Octant refused this command: a plain force-push, or a force or delete on a branch that is not this thread's own, happens only with the person's approval for that one act. Ask them, or use Octant's push tool with force-with-lease on this thread's own branch.";
     case "other-thread-branch":

@@ -7068,6 +7068,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ? undefined
               : this.#options.standingMergeAllowance?.(current)[0];
           },
+          strict: () => this.#strict(active.thread.id),
           projectAllowsComments: () => {
             const current = this.#effectiveThread(active.windowId, active.thread.id);
             return (
