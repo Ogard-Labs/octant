@@ -18,6 +18,7 @@ import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAd
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
 import { isApplePlatform } from "../platform";
+import { cssColorToHex } from "../theme/cssColorHex";
 import {
   findTerminalLinks,
   logicalLine,
@@ -738,19 +739,14 @@ export function findOptions(colors: TerminalColorProjection, incremental: boolea
 
 /**
  * A colour as #RRGGBB: as written when it already is, else as the page's own
- * canvas reads it (a named, `rgb()` or `hsl()` colour, opaque), else none.
+ * canvas paints it (a named, rgb or hsl colour), else none.
  */
 function asHex(color: string): string | undefined {
   if (/^#[0-9a-f]{6}$/i.test(color)) return color;
   if (/^#[0-9a-f]{3}$/i.test(color))
     return `#${Array.from(color.slice(1), (digit) => digit + digit).join("")}`;
   try {
-    const context = document.createElement("canvas").getContext("2d");
-    if (context === null) return undefined;
-    context.fillStyle = "#000000";
-    context.fillStyle = color;
-    const read = String(context.fillStyle);
-    return /^#[0-9a-f]{6}$/i.test(read) ? read : undefined;
+    return cssColorToHex(color);
   } catch {
     return undefined;
   }
