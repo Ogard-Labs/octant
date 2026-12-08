@@ -580,17 +580,6 @@
   margin-top: var(--oct-space-1);
 }
 
-.pr-detail__prose a {
-  color: var(--oct-accent);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, var(--oct-accent) 40%, transparent);
-  text-underline-offset: 2px;
-}
-
-.pr-detail__prose a:hover {
-  text-decoration-color: var(--oct-accent);
-}
-
 .pr-detail__prose :not(pre) > code {
   padding: 0 4px;
   border-radius: var(--oct-radius-sm);

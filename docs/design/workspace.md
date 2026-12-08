@@ -1471,8 +1471,9 @@ A file a Code thread's reply cites opens in that thread's Files tool, beside
 the thread (maintainer request, 2026-11-30). A citation is a Markdown link
 whose target is a path (absolute, under `~/`, relative to the thread's folder,
 or a `file://` URL) or inline code that names a path with a folder, either
-with an optional line (`src/app.ts:42`, `#L42`). It reads as the link or code
-it was written as; activating it opens the file, never the browser. Where the
+with an optional line (`src/app.ts:42`, `#L42`). It reads as a link, as code
+when it was written as code ([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows));
+activating it opens the file, never the browser. Where the
 surface cannot show the thread's files, and in Work and Chat for now, a cited
 path is its text, not a link: resolved as a web address, `/Users/me/app.ts`
 pointed at the app's own address.
@@ -5056,7 +5057,9 @@ in the system browser.
 Octant recognises full GitHub pull request URLs pointing to a connected
 Project's repository, held `owner/repo#N` tokens, and held bare `#N` tokens (in
 a thread whose Project resolves to a connected repository), rendering each as a
-quiet pull request chip (state glyph and `#N` or `owner/repo#N`) with an
+pull request reference (state glyph and `#N` or `owner/repo#N`, unboxed, as
+[DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows) draws every
+reference) with an
 `OctantPreviewCard` hover card drawn from held local data, primary click to open
 in the side panel, and the shared right-click menu (maintainer decision,
 2026-12-06). Recognition reads only already-held local data, makes zero network

@@ -196,7 +196,8 @@ describe("native feel", () => {
       ["threadReferences/thread-reference.css", ".thread-reference"],
       ["threadReferences/thread-reference.css", ".thread-reference-link"],
       ["trackerMentions/tracker-mention.css", ".tracker-mention"],
-      ["code/pull-request-reference.css", ".pr-mention-chip"],
+      // A pull request, an issue or a thread named in reading text.
+      ["ui/inline-reference.css", ".inline-reference"],
       // A file a reply cites, in its prose: the link it was written as,
       // opened in Files rather than the browser.
       ["styles/chat.css", ".markdown-cited-file"],

@@ -6,7 +6,10 @@ import {
   usePullRequestCatalog,
   usePullRequestThreadScope,
 } from "../code/PullRequestReferenceCatalog";
+import { pullRequestStateMark } from "../code/pullRequestState";
+import { TrackerMentionIcon } from "../trackerMentions/trackerMentionPresentation";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { useTrackerReferenceResolutions } from "./TrackerReferenceContext";
 import { trackerReferenceIdentity } from "./trackerReferenceResolve";
 
@@ -64,7 +67,7 @@ export function renderWithTrackerReferences(
 }
 
 /**
- * Inline chip for a resolved tracker tag. The tooltip carries title and
+ * Inline reference for a resolved tracker tag. The tooltip carries title and
  * status; the visible label stays the typed raw token so the transcript does
  * not invent a different identity than the journal text.
  */
@@ -83,17 +86,34 @@ export function TrackerReferenceChip(props: {
     <OctantTooltip label={label} side="top">
       <a
         aria-label={`${resolution.reference.raw}: ${resolution.title} (${stateLabel})`}
-        className="tracker-reference-chip"
+        className={INLINE_REFERENCE_CLASS}
         href={resolution.url}
         rel="noreferrer"
         target="_blank"
       >
-        <span className="tracker-reference-chip__raw">{resolution.reference.raw}</span>
-        <span aria-hidden="true" className="tracker-reference-chip__meta">
-          {stateLabel}
-        </span>
+        <InlineReferenceFace
+          glyph={chipGlyph(resolution)}
+          label={resolution.reference.raw}
+          meta={stateLabel}
+          {...(resolution.kind === "pull-request" ? { pullRequestState: resolution.state } : {})}
+        />
       </a>
     </OctantTooltip>
+  );
+}
+
+/** A pull request's state glyph; an issue's tracker glyph, its state in the word beside it. */
+function chipGlyph(
+  resolution: Extract<TrackerReferenceResolution, { readonly status: "resolved" }>,
+): ReactNode {
+  if (resolution.kind === "pull-request") {
+    const { Icon } = pullRequestStateMark(resolution.state);
+    return <Icon size={12} />;
+  }
+  return (
+    <TrackerMentionIcon
+      kind={resolution.reference.patternKind === "tracker-key" ? "linear-issue" : "github-issue"}
+    />
   );
 }
 

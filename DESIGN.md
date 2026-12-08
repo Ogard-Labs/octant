@@ -2484,6 +2484,12 @@ The kit is `settings/primitives.tsx`; contents are in
   ghost; destructive rows last, in their own group. No outline buttons.
 - **Rail**: 16px icons; the open page takes `--oct-wash-selected`, never the
   theme's selection hue.
+- **Buttons**: an action with words is a button with a fill at rest
+  (`secondary`, or `ghost` resting on `--oct-fill-4` inside Settings); never
+  bare text. Only an action standing in a sentence is text (`variant="link"`):
+  the foreground ink, an underline when pointed at, never the accent. A
+  hyperlink in reading text is not a button; see
+  [Transcript rows](#transcript-rows).
 - **Glass**: the rail and gutters are the window's ground, the page clear on the coat, the
   groups ink 2%.
 
@@ -2491,15 +2497,10 @@ The kit is `settings/primitives.tsx`; contents are in
 
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
-
-- **Buttons**: an action with words is a button with a fill at rest
-  (`secondary`, or `ghost` resting on `--oct-fill-4` inside Settings); never
-  bare text. Only an inline link in a sentence is text: the accent ink, an
-  underline when pointed at (`variant="link"`).
-  answer filled last, both 28px). A dialog that draws to its edges sets its inset
-  with one class. A sheet is for a page-sized surface with the app live behind it;
-  a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
-  sheets share `--oct-z-floating`; popups stand above them.
+answer filled last, both 28px). A dialog that draws to its edges sets its inset
+with one class. A sheet is for a page-sized surface with the app live behind it;
+a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
+sheets share `--oct-z-floating`; popups stand above them.
 
 ### Toasts and notices
 
@@ -2717,7 +2718,7 @@ how the card is drawn, not its words, its answers or which cards exist.
 - A state that is the whole window is `OctantEmpty`'s page layout
   (`layout="page"` with a `state`): centred, a 96px dot-grid
   mark in the primary ink, a title at `--oct-text-xl`, one secondary line, the
-  way back as an accent-ink link.
+  way back as a `link` button in the ink.
 
 ### Transcript rows
 
@@ -2745,6 +2746,22 @@ of its rows is here.
   misaligned), 12px apart. A count on one is a figure in the interface face
   with tabular digits, a path is mono. A request waiting on the
   person is not in the reply: it is a [card above the composer](#cards-above-the-composer).
+- **Links in reading text** (a reply in Chat, Work and Code, a pull request's
+  or issue's description and comments, a document) are one rule,
+  `.reading-link` in `ui/inline-reference.css`: `--oct-link` (the host's blue;
+  the ink under Mono), no underline at rest, underlined when pointed at or
+  focused, with the app's focus ring. The accent marks a choice and never a
+  link. A file a reply cites reads as a link; cited as code it keeps its code
+  chip, its text in the link colour.
+- **A reference in reading text** (a pull request, a GitHub or Linear issue, a
+  thread) is one recipe, `InlineReferenceFace` with `.inline-reference`:
+  unboxed (no border, fill or ring at rest), a glyph at `1em`, the label in the
+  ink at weight 500, on the text's baseline so it sits in the sentence. A state
+  colours the glyph alone (`--oct-pr-*` for a pull request); a tracker tag adds
+  its state's word in the meta ink, and a listed thread its state's dot in the
+  tone from the status table. Pointed at or focused it takes the hover wash.
+  Each kind keeps its own card and click. In the prompt the same item is a
+  boxed chip, one unit for the caret.
 
 ### Lists and rows
 

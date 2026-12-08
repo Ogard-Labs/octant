@@ -2233,9 +2233,9 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
   margin-top: var(--oct-space-2);
 }
 
-/* The link variant paints nothing of its own; the label carries the accent. */
+/* A button drawn as a link is an action, so it keeps the link variant's ink;
+   the accent marks a choice, never a link. */
 .shell-state__page-action-label {
-  color: var(--octant-accent-text);
   font-size: var(--oct-text-sm);
 }
 

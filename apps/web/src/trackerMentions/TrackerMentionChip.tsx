@@ -6,6 +6,7 @@ import { openExternalUrl } from "../shell/openExternalUrl";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
+import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { mentionedPullRequestIdentity } from "./mentionedPullRequestIdentity";
 import { trackerMentionFacts } from "./trackerMentionFacts";
 import {
@@ -97,12 +98,23 @@ export function TrackerMentionChip(props: TrackerMentionChipProps) {
       sideOffset={8}
       title={`${kind} details`}
       trigger={
-        <>
-          <TrackerMentionIcon kind={mention.kind} />
-          <span className="composer-chip__text">{`${label} ${props.title}`}</span>
-        </>
+        composer === undefined ? (
+          <InlineReferenceFace
+            glyph={<TrackerMentionIcon kind={mention.kind} />}
+            label={`${label} ${props.title}`}
+          />
+        ) : (
+          <>
+            <TrackerMentionIcon kind={mention.kind} />
+            <span className="composer-chip__text">{`${label} ${props.title}`}</span>
+          </>
+        )
       }
-      triggerClassName="composer-chip__button tracker-mention"
+      // In the prompt the chip is one unit for the caret and stays boxed; in a
+      // sent message it is a reference in a sentence.
+      triggerClassName={
+        composer === undefined ? INLINE_REFERENCE_CLASS : "composer-chip__button tracker-mention"
+      }
       triggerLabel={[`${kind} ${label}: ${title}`, state].filter(Boolean).join(", ")}
     >
       <p className="tracker-mention-card__kind">

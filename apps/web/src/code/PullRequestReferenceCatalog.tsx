@@ -15,6 +15,7 @@ import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
+import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { PullRequestContextMenu, usePullRequestActions } from "./PullRequestActionsMenu";
 import { pullRequestStateMark } from "./pullRequestState";
 import { PullRequestStatePill } from "./PullRequestStatePill";
@@ -267,8 +268,7 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
     >
       <OctantButton
         aria-label={accessibleName}
-        className="pr-mention-chip window-no-drag"
-        data-pr-state={mark.tone}
+        className={`${INLINE_REFERENCE_CLASS} window-no-drag`}
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey) {
             actions?.openInSystemBrowser(identity);
@@ -279,10 +279,11 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
         type="button"
         variant="bare"
       >
-        <span aria-hidden="true" className="pr-mention-chip__state" data-pr-state={mark.tone}>
-          <mark.Icon size={12} />
-        </span>
-        <span className="pr-mention-chip__label">{props.label}</span>
+        <InlineReferenceFace
+          glyph={<mark.Icon size={12} />}
+          label={props.label}
+          pullRequestState={mark.tone}
+        />
       </OctantButton>
     </OctantPreviewCard>
   );

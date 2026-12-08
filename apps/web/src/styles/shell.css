@@ -4169,8 +4169,6 @@ form > .work-composer-adapter__attachments {
   background: var(--oct-pr-closed-fill);
 }
 
-.pr-detail__prose a,
-.code-pr-review__prose a,
 .code-pr-review__github-link {
   color: var(--oct-link);
 }

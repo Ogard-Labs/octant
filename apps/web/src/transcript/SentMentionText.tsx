@@ -37,6 +37,7 @@ export function SentMentionText(props: {
     chip: (
       <ThreadReferenceChip
         key={`mention-${String(mention.start)}`}
+        look="reference"
         threadId={mention.threadId}
         title={mention.text.slice(2, -1)}
       />

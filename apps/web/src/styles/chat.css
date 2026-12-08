@@ -414,19 +414,15 @@
   line-height: 1;
 }
 
-.chat-rich-text a {
-  color: var(--oct-fg);
-  text-decoration-color: var(--oct-border);
-  text-underline-offset: 2px;
-}
-
-/* A file the reply cites: it reads as the link or code it was written as,
-   and opens the file in Files beside the thread. The button's recipe is a
-   block-level control (inline-flex, no wrapping, its own type size), so a
-   long path in a sentence would have pushed the line apart. A cited path in
-   code keeps its chip; the underline under it is what says it opens. */
+/* A file the reply cites: it reads as a link (`.reading-link`), and opens the
+   file in Files beside the thread. The button's recipe is a block-level
+   control (inline-flex, no wrapping, its own type size), so a long path in a
+   sentence would have pushed the line apart. A cited path in code keeps its
+   chip, its text in the link colour, which is what says it opens. */
 .markdown-cited-file {
   display: inline;
+  height: auto;
+  padding: 0;
   border: 0;
   font: inherit;
   white-space: normal;
@@ -434,15 +430,8 @@
   cursor: pointer;
 }
 
-.markdown-cited-file,
 .markdown-cited-file > code {
-  text-decoration: underline var(--oct-border);
-  text-underline-offset: 2px;
-}
-
-.markdown-cited-file:hover,
-.markdown-cited-file:hover > code {
-  text-decoration-color: currentColor;
+  color: inherit;
 }
 
 /* A fenced block: a header strip naming the language, with a ghost copy
@@ -1066,49 +1055,11 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   margin: 0;
 }
 
-/* Read-only tracker-tag chips. The raw token stays visible so the transcript
-   matches the journal text; title and status live on the tooltip / meta. */
+/* Read-only tracker tags, drawn as a reference (ui/inline-reference.css). The
+   raw token stays visible so the transcript matches the journal text; title
+   and status live on the tooltip and the word beside it. */
 .tracker-reference-text {
   white-space: pre-wrap;
-}
-
-.tracker-reference-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--oct-space-1);
-  max-width: 100%;
-  margin: 0 1px;
-  padding: 0 var(--oct-space-2);
-  color: var(--oct-fg);
-  background: color-mix(in oklab, var(--oct-selection) 55%, transparent);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  font-size: inherit;
-  font-weight: var(--oct-weight-medium);
-  line-height: 1.35;
-  text-decoration: none;
-  vertical-align: baseline;
-}
-
-.tracker-reference-chip:hover {
-  border-color: var(--octant-border-strong, var(--oct-border));
-  background: var(--oct-selection);
-}
-.tracker-reference-chip:active {
-  background: var(--oct-wash-pressed);
-}
-
-.tracker-reference-chip__raw {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tracker-reference-chip__meta {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
 }
 
 .tracker-reference-chip__tooltip {

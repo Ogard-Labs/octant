@@ -282,7 +282,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                description="Primary buttons, links in text, and the mark on what is chosen."
+                description="Primary buttons and the mark on what is chosen."
                 more="Mono is the grey look and sets Style to Mono."
                 focused={focusedSetting === "appearance.scheme.accent"}
                 label="Accent"

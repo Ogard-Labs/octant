@@ -755,8 +755,8 @@ logo or names).
 
 A thread chosen from the `#` list, dropped on the composer, or attached from
 its row menu sits in the prompt as one inline chip: its Project's mark (a `#`
-where it has none), its title, and a dot while it works or waits on the person
-(maintainer decision, 2026-11-25). There is no chip row above the prompt. The
+where it has none), its title, and a dot while it works or waits on the person,
+in that state's tone (maintainer decision, 2026-11-25). There is no chip row above the prompt. The
 prompt's text stays `#[Title]`, so a copy, a queued message and the provider
 read what they always did. The caret and deletion treat a chip as one unit, and
 a cut and paste or an undo that brings the text back brings its thread back.
@@ -784,7 +784,8 @@ Each hit of the `#` list shows the same facts in a row: the Project's mark, the
 title, the live state or the age, the provider and model, and the mode and
 Project. A phone's row leaves out the model.
 
-A sent message keeps its chips. The turn stores the mentioned ids and nothing
+A sent message keeps its chips, drawn there as references in the sentence
+rather than boxes ([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows)). The turn stores the mentioned ids and nothing
 else of their threads ([Architecture](../architecture.md#modes-chat-work-and-code)),
 in the order the text shows them. A message with exactly one chip text per id
 pairs them in that order, renamed threads included; otherwise an id takes the
@@ -869,7 +870,7 @@ A ticket key in a mentioned item's title is part of that mention: neither the
 composer nor the sent message looks it up as a reference of its own. Keys
 written outside a mention are looked up as before.
 
-**The sent message** keeps the chip. The turn stores each mentioned item's kind,
+**The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most
 20, read by the host from the message's own text
 ([Architecture](../architecture.md#modes-chat-work-and-code)). A reload or a

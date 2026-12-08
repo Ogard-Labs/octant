@@ -299,12 +299,6 @@
   margin-top: var(--oct-space-1);
 }
 
-.code-pr-review__prose a {
-  color: var(--oct-accent-fg);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .code-pr-review__prose hr {
   border: 0;
   border-top: 1px solid var(--oct-hairline);
