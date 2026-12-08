@@ -97,26 +97,28 @@ describe("NavigatorPanel", () => {
 
   it("offers no composer on an existing conversation until opening has put it on the configured model", async () => {
     const requested: string[] = [];
-    let finishOpening: () => void = () => {};
-    const navigator = {
-      ...client({}),
-      execute: () =>
-        new Promise<{ kind: "conversation-opened"; snapshot: NavigatorAssistantSnapshot }>(
-          (resolve) => {
-            finishOpening = () =>
-              resolve({ kind: "conversation-opened", snapshot: navigatorSnapshot() });
-          },
-        ),
-    };
+    const opening = Promise.withResolvers<{
+      kind: "conversation-opened";
+      snapshot: NavigatorAssistantSnapshot;
+    }>();
+    const execute = vi.fn(() => opening.promise);
+    const navigator = { ...client({}), execute };
 
     render(<Harness client={navigator} conversation={navigatorConversation(requested)} />);
 
+    // "Opening Navigator…" can be on screen before the panel's effect has
+    // asked the host to open, so wait for the ask itself.
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
     // The host already holds a conversation, but a turn sent now could still
     // run on the model it had before this open changes it.
-    expect(await screen.findByText("Opening Navigator…")).toBeInTheDocument();
+    expect(screen.getByText("Opening Navigator…")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+    expect(requested).toEqual([]);
 
-    await act(async () => finishOpening());
+    await act(async () =>
+      opening.resolve({ kind: "conversation-opened", snapshot: navigatorSnapshot() }),
+    );
+    await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
     await act(() => vi.dynamicImportSettled());
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
   });
@@ -233,7 +235,8 @@ describe("NavigatorPanel", () => {
 
   it("sends Report back into Navigator's conversation as the person's turn, not marked as typed", async () => {
     const user = userEvent.setup();
-    const conversation = navigatorConversation();
+    const requested: string[] = [];
+    const conversation = navigatorConversation(requested);
     const followed = decodeNavigatorFollowedThread({
       mode: "code",
       threadId: "dd000000-0000-4000-8000-000000000001",
@@ -257,6 +260,7 @@ describe("NavigatorPanel", () => {
         }}
       />,
     );
+    await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
     await act(() => vi.dynamicImportSettled());
 
     const report = await screen.findByRole("button", { name: "Report back" });
