@@ -4089,6 +4089,31 @@ describe("CodeOperationService", () => {
     );
   });
 
+  it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
+    });
+
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "full-access" },
+        {
+          routineRun: Schema.decodeUnknownSync(AutomationRunReference)({
+            automationId: "00000000-0000-4000-8000-000000000a01",
+            runId: "00000000-0000-4000-8000-000000000a02",
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ executionPolicy: "plan" }),
+      }),
+    );
+  });
+
   it("keeps a Plan thread read-only even when the composer asks to write", async () => {
     const fixture = providerTurnFixture({
       thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),

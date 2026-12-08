@@ -2674,6 +2674,22 @@ describe("WorkTurnService", () => {
     });
   });
 
+  it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
+    const seen: Array<WorkAccess | undefined> = [];
+    const fixture = serviceFixture({
+      threadAccess: "plan",
+      turnRuntime: {
+        run: async (input) => {
+          seen.push(input.access);
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand(), { runLevel: "full-access" });
+    await fixture.waitForIdle();
+    expect(seen).toEqual(["plan"]);
+  });
+
   describe("a thread started from a session begun outside Octant", () => {
     const cursor = decodeProviderResumeCursor({ driverKind: "claude", value: "outside-cursor" });
     const withSessions = (

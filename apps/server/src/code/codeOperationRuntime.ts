@@ -3688,14 +3688,16 @@ export function threadWithActiveTurnPosture(
  * The level a running turn holds against its thread's level now. A routine's
  * turn started at the level the routine was given keeps it, above or below
  * the thread's: the routine's level is the person's or the creating turn's
- * own grant, not a request the thread narrows. Any other turn is clamped, so
- * a later lower grant takes effect at once.
+ * own grant, not a request the thread narrows. Plan is the exception: a
+ * thread the person switches to Plan narrows the routine's turn too, as it
+ * would a message they queued. Any other turn is clamped, so a later lower
+ * grant takes effect at once.
  */
 export function activeTurnLevel(
   active: Pick<ActiveTurn, "thread" | "routineLevel">,
   thread: CodeThread["executionPolicy"],
 ): CodeThread["executionPolicy"] {
-  if (active.routineLevel === true) return active.thread.executionPolicy;
+  if (active.routineLevel === true && thread !== "plan") return active.thread.executionPolicy;
   return clampTurnAccessPosture({ requested: active.thread.executionPolicy, thread });
 }
 

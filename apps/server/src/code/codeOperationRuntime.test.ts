@@ -5997,6 +5997,11 @@ describe("CodeOperationRuntime", () => {
     ).toBe("full-access");
   });
 
+  it("narrows a routine's running turn to Plan when the person switches its thread to Plan", () => {
+    const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
+    expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "plan")).toBe("plan");
+  });
+
   it("keeps a running turn where the host reads its posture, and lets it go when the turn is cancelled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

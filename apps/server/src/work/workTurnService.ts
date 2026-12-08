@@ -1782,10 +1782,12 @@ export class WorkTurnService {
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     // The level this turn runs at, fixed at admission: a routine run's own
-    // level, otherwise the thread's, clamped to the caller's ceiling. It is
-    // journaled with the turn and is what the provider session starts with.
+    // level, otherwise the thread's, clamped to the caller's ceiling. A
+    // routine's level never overrides a Plan thread: its run is a Plan turn,
+    // as a message the person queued there would be. It is journaled with the
+    // turn and is what the provider session starts with.
     const turnAccess =
-      options?.runLevel !== undefined
+      options?.runLevel !== undefined && thread?.access !== "plan"
         ? options.runLevel
         : options?.accessCeiling === undefined
           ? (thread?.access ?? DEFAULT_WORK_ACCESS)

@@ -8681,7 +8681,8 @@ function recordedTurnAccessPosture(
  * The one exception is a routine's turn the dispatcher starts at the level the
  * routine was given (`routineRun`, which the wire command cannot carry): it
  * runs at that level, above or below the thread's, since the routine's level
- * is its own grant.
+ * is its own grant. Plan still wins: a run in a Plan thread is a Plan turn,
+ * as a message the person queued there would be.
  */
 function turnAccessPosture(
   thread: CodeThread,
@@ -8693,7 +8694,10 @@ function turnAccessPosture(
 ): CodeThread["executionPolicy"] {
   const requested = recorded ?? command.executionPolicy;
   const posture =
-    routineRun !== undefined && command.executionPolicy !== undefined && requested !== undefined
+    routineRun !== undefined &&
+    command.executionPolicy !== undefined &&
+    requested !== undefined &&
+    thread.executionPolicy !== "plan"
       ? requested
       : clampTurnAccessPosture({
           thread: thread.executionPolicy,
