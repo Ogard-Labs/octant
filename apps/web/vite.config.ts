@@ -28,6 +28,7 @@ const domTestFilesWithoutJsx = [
   "src/android/useAndroidEmulatorPaneOffer.test.ts",
   "src/code/monacoRuntime.test.ts",
   "src/code/xtermRuntime.test.ts",
+  "src/code/xtermLinkReentry.test.ts",
   "src/notifications/attentionSound.test.ts",
   "src/notifications/browserAttentionNotification.test.ts",
   "src/notifications/browserTabBadge.test.ts",
