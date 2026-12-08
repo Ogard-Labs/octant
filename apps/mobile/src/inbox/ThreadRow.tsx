@@ -80,6 +80,9 @@ const SMALL_SPINNER = 20;
 /** From here a title and its state no longer fit one line side by side. */
 export const LARGE_TEXT = 1.4;
 
+/** The system's menu acts on a held row; the row itself does nothing with it. */
+function holdForSystemMenu(): void {}
+
 /**
  * One thread in any list, at one of two heights. A thread still in play is a
  * full row: its Project's letters, its title with its age in a column of its
@@ -331,7 +334,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
             accessibilityRole="button"
             accessibilityState={{ selected }}
             onAccessibilityAction={onOffer}
-            {...(onLongPress === undefined ? {} : { onLongPress })}
+            // Where the system's menu answers a long press, the row still claims
+            // the hold, so letting go never also opens the thread: on a slow iOS
+            // Simulator the release reached the row while the menu was open, and
+            // the thread opened under it.
+            onLongPress={onLongPress ?? holdForSystemMenu}
             onPress={() => props.onOpen(row)}
             style={({ pressed }) => [
               styles.row,
