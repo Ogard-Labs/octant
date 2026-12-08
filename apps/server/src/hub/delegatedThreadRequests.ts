@@ -145,6 +145,15 @@ export function createDelegatedThreadRequests(sources: {
       const item = ownQuestion(threadId, questionId);
       if (item === undefined) return "request-not-found";
       if (item.secret === true) return "secret-question-forbidden";
+      // A set the sender was never shown is its person's here alone, as a
+      // local helper's withheld set is, whatever ids the sender guessed.
+      const view = sources.readSession(threadId);
+      if (
+        item.questionnaire !== undefined &&
+        modeQuestionnaire(view?.session.mode === "work" ? "work" : "code", item.questionnaire) ===
+          undefined
+      )
+        return "question-set-withheld";
       const outcome = sources.questions.answer(threadId, questionId, answer, actor);
       return outcome === "answered" || outcome === "invalid-answer" ? outcome : "request-not-found";
     },

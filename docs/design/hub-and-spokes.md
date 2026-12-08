@@ -1895,7 +1895,9 @@ person started is theirs. A's agent may answer such a question with `answer`
 (at most 16,384 characters, as for a local helper; a set only in its own JSON
 shape, checked on A before anyone is asked), over a signed answer route. B admits the answer as it admits a follow-up
 (delegated work on, A's grant still covering the Project at the delegated
-level) and takes it only for a question whose waiter is still live, then
+level) and takes it only for a question whose waiter is still live and whose
+set B's mode can show (a withheld set answers `question-set-withheld` and stays
+B's person's), then
 records it as A's agent (`peer-agent`, naming A and A's thread). An approval or a
 secret question carries no text and is never answered this way: approvals
 stay with B's person (Authority is checked on the host before any side

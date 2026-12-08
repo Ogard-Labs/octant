@@ -153,7 +153,9 @@ export function createAgentRemoteDelegation(
         : {
             prompt: pending.prompt,
             options: pending.options,
-            ...(pending.questionnaire === undefined ? {} : { questionnaire: pending.questionnaire }),
+            ...(pending.questionnaire === undefined
+              ? {}
+              : { questionnaire: pending.questionnaire }),
             ...(pending.questionSetWithheld === true ? { questionSetWithheld: true as const } : {}),
           };
     },
@@ -248,6 +250,7 @@ export function createAgentRemoteDelegation(
             };
           return outcome.reason === "request-not-found" ||
             outcome.reason === "secret-question-forbidden" ||
+            outcome.reason === "question-set-withheld" ||
             outcome.reason === "invalid-answer"
             ? { status: outcome.reason }
             : { status: "refused-by-target", memberId };

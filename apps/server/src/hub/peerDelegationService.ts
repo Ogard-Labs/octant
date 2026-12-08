@@ -149,7 +149,12 @@ export interface DelegatedThreadRequests {
     questionId: string,
     answer: string,
     actor: EventActor,
-  ) => "answered" | "request-not-found" | "secret-question-forbidden" | "invalid-answer";
+  ) =>
+    | "answered"
+    | "request-not-found"
+    | "secret-question-forbidden"
+    | "question-set-withheld"
+    | "invalid-answer";
 }
 
 export type StartedThread =
@@ -201,6 +206,7 @@ export type DelegationRefusalKind =
   | "thread-closed"
   | "request-not-found"
   | "secret-question-forbidden"
+  | "question-set-withheld"
   | "invalid-answer"
   | "invalid";
 

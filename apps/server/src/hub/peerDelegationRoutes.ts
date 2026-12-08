@@ -53,7 +53,7 @@ function refusalStatus(kind: DelegationRefusal["kind"]): number {
   if (kind === "unknown-request" || kind === "request-not-found") return 404;
   if (kind === "request-id-in-use" || kind === "thread-busy" || kind === "thread-closed")
     return 409;
-  if (kind === "invalid-answer") return 400;
+  if (kind === "invalid-answer" || kind === "question-set-withheld") return 400;
   if (kind === "too-many-open-delegations") return 429;
   if (NOT_AVAILABLE.has(kind)) return 422;
   if (kind === "start-failed") return 503;

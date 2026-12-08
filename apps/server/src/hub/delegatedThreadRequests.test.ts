@@ -182,6 +182,26 @@ describe("a delegated thread's requests as its sender sees them", () => {
     const withheld = asked("work", "/Users/someone/notes");
     expect(withheld).toMatchObject({ requestId: OWN_QUESTION, questionSetWithheld: true });
     expect(withheld).not.toHaveProperty("questionnaire");
+
+    // A set the sender was never shown takes no answer from it, however it guessed the ids.
+    const guessed = thread({
+      mode: "work",
+      questions: [
+        {
+          id: OWN_QUESTION,
+          askedAt: "2026-12-08T10:00:00.000Z",
+          questionnaire: set("/Users/someone/notes"),
+        },
+      ],
+    });
+    const answer = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "/Users/someone/notes", selectedOptionIds: ["q1"] }],
+    });
+    expect(guessed.requests.answer(THREAD, TURN, OWN_QUESTION, answer, SENDER)).toBe(
+      "question-set-withheld",
+    );
+    expect(guessed.answers).toEqual([]);
   });
 
   it("describes the next request when the oldest does not fit the wire", () => {
