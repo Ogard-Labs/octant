@@ -108,6 +108,8 @@ export interface WorkDelegationServices {
   /** Steers the sender's follow-up into the thread's running turn. */
   readonly steer?: (
     threadId: string,
+    /** The delegated turn; a turn a person started since takes nothing. */
+    turnId: string,
     message: string,
     sender: EventActor,
   ) => Promise<"steered" | "not-steered">;
@@ -244,7 +246,8 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
         if (String(active.turnId) !== input.turnId)
           return { status: "refused", kind: "thread-busy" };
         const steered =
-          (await services.steer?.(input.threadId, input.message, input.sender)) ?? "not-steered";
+          (await services.steer?.(input.threadId, input.turnId, input.message, input.sender)) ??
+          "not-steered";
         return steered === "steered"
           ? { status: "steered" }
           : { status: "refused", kind: "thread-busy" };
@@ -253,6 +256,9 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       const thread = services.readThread?.(input.threadId);
       if (thread?.bindingRevisionId === undefined)
         return { status: "refused", kind: "thread-unavailable" };
+      // As at the start: a person's own sign-in here never runs a peer's turn.
+      if (services.helperRunRefusal(thread.providerInstanceId) !== undefined)
+        return { status: "refused", kind: "provider-unavailable" };
       if (!input.admissionCurrent()) return { status: "refused", kind: "delegation-not-granted" };
       const turnId = uuid();
       try {

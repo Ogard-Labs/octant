@@ -740,6 +740,7 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/hub/peer/delegations",
     "/api/hub/peer/delegations/status",
     "/api/hub/peer/delegations/cancel",
+    "/api/hub/peer/delegations/read",
     "/api/hub/peer/delegations/follow-up",
     "/api/hub/peer/delegations/answer",
     "/api/hub/peer/delegations/projects",

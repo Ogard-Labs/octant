@@ -44,6 +44,8 @@ export function createCodeDelegationServices(input: {
   /** Steers the sender's follow-up into the delegated thread's running turn. */
   readonly steer?: (
     threadId: string,
+    /** The delegated turn; a turn a person started since takes nothing. */
+    turnId: string,
     message: string,
     sender: EventActor,
   ) => Promise<"steered" | "not-steered">;
@@ -170,12 +172,15 @@ export function createCodeDelegationServices(input: {
                 id,
                 decodeCodeConversationWindowRequest({ limit: 1 }),
               );
-        const latest = window?.status === "ok" ? window.window.turns.at(-1) : undefined;
+        // A conversation that cannot be read could hide a running turn.
+        if (window?.status !== "ok") return undefined;
+        const latest = window.window.turns.at(-1);
         return {
           checkoutId: String(view.thread.checkoutId),
           asksFirst: view.thread.executionPolicy === "approval-gated",
           latestOperationId: latest === undefined ? undefined : String(latest.operationId),
           latestActive: latest?.status === "incomplete" || latest?.status === "waiting",
+          providerInstanceId: latest === undefined ? undefined : String(latest.providerInstanceId),
         };
       } catch {
         return undefined;

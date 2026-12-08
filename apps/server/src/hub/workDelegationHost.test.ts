@@ -7,6 +7,7 @@ import {
   ProjectId,
   UtcTimestamp,
   WorkThreadId,
+  decodeEventActor,
   decodeWindowId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
@@ -385,6 +386,92 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
 
     expect(started).toMatchObject({ status: "started", threadId: THREAD });
     expect(order).toEqual([`marked:${THREAD}`, `started:${THREAD}:withheld=true`]);
+  });
+
+  describe("a follow-up from the member that started the thread", () => {
+    const sender = decodeEventActor({
+      kind: "peer-agent",
+      actorId: "14141414-1414-4414-8414-141414141414",
+      memberId: "15151515-1515-4515-8515-151515151515",
+      threadId: "16161616-1616-4616-8616-161616161616",
+    });
+    const followUp = {
+      threadId: THREAD,
+      turnId: DELEGATED_TURN,
+      message: "Now the April notes.",
+      sender,
+      admissionCurrent: () => true,
+    };
+    const finishedThread = {
+      turns: { ...baseTurns(), turns: async () => [turn("completed", "All done.")] },
+      readThread: () => ({
+        projectId: PROJECT,
+        bindingRevisionId: decodeRevisionId("66666666-6666-4666-8666-666666666666"),
+        providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        modelId: "model-a",
+      }),
+    };
+
+    it("steers into the delegated turn only, never into a turn a person started", async () => {
+      const steered: string[] = [];
+      const steer = async (_threadId: string, turnId: string) => {
+        steered.push(turnId);
+        return "steered" as const;
+      };
+      const delegated = services({ steer, turns: recordingTurns([turn("running")], []) });
+      const persons = services({
+        steer,
+        turns: recordingTurns(
+          [turn("completed", "All done."), turn("running", undefined, FOLLOW_UP_TURN)],
+          [],
+        ),
+      });
+
+      expect(await delegated.host.continueThread?.(followUp)).toEqual({ status: "steered" });
+      expect(await persons.host.continueThread?.(followUp)).toEqual({
+        status: "refused",
+        kind: "thread-busy",
+      });
+      expect(steered).toEqual([DELEGATED_TURN]);
+    });
+
+    it("starts a new turn on a finished thread that asks before every edit", async () => {
+      const options: unknown[] = [];
+      const { host } = services({
+        ...finishedThread,
+        turns: {
+          ...finishedThread.turns,
+          startFirstTurn: async (_scope, _command, startOptions) => {
+            options.push(startOptions);
+            return { kind: "accepted" };
+          },
+        },
+      });
+
+      expect(await host.continueThread?.(followUp)).toMatchObject({ status: "started" });
+      expect(options).toEqual([expect.objectContaining({ accessCeiling: "ask-first" })]);
+    });
+
+    it("starts no follow-up turn on a provider that keeps peer work off a personal sign-in", async () => {
+      const started: unknown[] = [];
+      const { host } = services({
+        ...finishedThread,
+        turns: {
+          ...finishedThread.turns,
+          startFirstTurn: async (_scope, command) => {
+            started.push(command);
+            return { kind: "accepted" };
+          },
+        },
+        helperRunRefusal: () => "A personal sign-in runs no helper.",
+      });
+
+      expect(await host.continueThread?.(followUp)).toEqual({
+        status: "refused",
+        kind: "provider-unavailable",
+      });
+      expect(started).toEqual([]);
+    });
   });
 });
 

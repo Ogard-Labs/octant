@@ -853,11 +853,13 @@ type RemoteDelegationArgs<K extends keyof RemoteDelegationPort> = Parameters<
  * The port `octant_agents` holds to helpers on other members, forwarding to
  * the one hub membership fills in later. Each method passes its arguments on
  * whole: a forwarder that named them dropped one a later change added (the
- * piece `wait` reads), and one that left a method out dropped it entirely.
+ * piece `wait` reads), and one that left a method out dropped it entirely
+ * (follow-up and answer answered not found outside the tests), so every
+ * method the port has is required here.
  */
 export function forwardRemoteDelegation(holder: {
   readonly port?: RemoteDelegationPort;
-}): RemoteDelegationPort {
+}): Required<RemoteDelegationPort> {
   return {
     start: async (...args: RemoteDelegationArgs<"start">) =>
       holder.port === undefined
@@ -875,6 +877,10 @@ export function forwardRemoteDelegation(holder: {
     collect: (...args: RemoteDelegationArgs<"collect">) => holder.port?.collect?.(...args),
     cancel: async (...args: RemoteDelegationArgs<"cancel">) =>
       (await holder.port?.cancel?.(...args)) ?? { status: "not-found" },
+    followUp: async (...args: RemoteDelegationArgs<"followUp">) =>
+      (await holder.port?.followUp?.(...args)) ?? { status: "not-found" },
+    answer: async (...args: RemoteDelegationArgs<"answer">) =>
+      (await holder.port?.answer?.(...args)) ?? { status: "not-found" },
   };
 }
 

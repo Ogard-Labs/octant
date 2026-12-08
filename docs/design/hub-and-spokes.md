@@ -1864,7 +1864,9 @@ may send its own thread's child a follow-up with `follow-up` and the request id
 grant and that the thread is one it started for A, steers the message into the
 delegated turn while it runs, and starts a new turn on a finished thread at
 the delegated level, under a new request id that reports back to A as a new
-result. That turn is one billed turn on B, under B's sign-ins. While the
+result. That turn is one billed turn on B, under B's sign-ins and never one
+that refuses helper runs. A keeps the new id before it sends, so a lost answer
+leaves the turn found by A's poll, and the same follow-up sent again reuses it. While the
 delegated turn waits on B's person, B's status names the request: its kind and
 id, and for a question that is not a secret its prompt and options, which A
 hands its agent only after marking the parent thread. A's agent may answer

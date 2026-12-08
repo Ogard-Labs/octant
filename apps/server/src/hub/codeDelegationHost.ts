@@ -94,12 +94,16 @@ export interface CodeDelegationServices {
         readonly asksFirst: boolean;
         readonly latestOperationId?: string | undefined;
         readonly latestActive: boolean;
+        /** The provider the thread's latest turn ran on, which a new turn continues. */
+        readonly providerInstanceId?: string | undefined;
       }
     | undefined
   >;
   /** Steers the sender's follow-up into the thread's running turn. */
   readonly steer?: (
     threadId: string,
+    /** The delegated turn; a turn a person started since takes nothing. */
+    turnId: string,
     message: string,
     sender: EventActor,
   ) => Promise<"steered" | "not-steered">;
@@ -243,7 +247,8 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
         if (thread.latestOperationId !== input.turnId)
           return { status: "refused", kind: "thread-busy" };
         const steered =
-          (await services.steer?.(input.threadId, input.message, input.sender)) ?? "not-steered";
+          (await services.steer?.(input.threadId, input.turnId, input.message, input.sender)) ??
+          "not-steered";
         return steered === "steered"
           ? { status: "steered" }
           : { status: "refused", kind: "thread-busy" };
@@ -251,6 +256,12 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
       // A person here may have raised the thread's level; a peer's turn never
       // runs above the level the delegation started it at.
       if (!thread.asksFirst) return { status: "refused", kind: "posture-unavailable" };
+      // As at the start: a person's own sign-in here never runs a peer's turn.
+      if (
+        thread.providerInstanceId === undefined ||
+        services.helperRunRefusal(thread.providerInstanceId) !== undefined
+      )
+        return { status: "refused", kind: "provider-unavailable" };
       if (!input.admissionCurrent()) return { status: "refused", kind: "delegation-not-granted" };
       const operationId = uuid();
       try {

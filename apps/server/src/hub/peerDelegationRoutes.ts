@@ -14,6 +14,8 @@ export const PEER_DELEGATION_ROUTES = {
   create: "/api/hub/peer/delegations",
   status: "/api/hub/peer/delegations/status",
   cancel: "/api/hub/peer/delegations/cancel",
+  /** The status route's answer plus the request the thread waits on, for a sender that reads it. */
+  read: "/api/hub/peer/delegations/read",
   followUp: "/api/hub/peer/delegations/follow-up",
   answer: "/api/hub/peer/delegations/answer",
   projects: "/api/hub/peer/delegations/projects",
@@ -99,8 +101,11 @@ export function createPeerDelegationRouteHandler(
         ? Response.json(receipt, { status: 201, headers: NO_STORE })
         : refusedWith(receipt);
     }
-    if (route === PEER_DELEGATION_ROUTES.status) {
-      const receipt = await options.delegation.status(signed);
+    if (route === PEER_DELEGATION_ROUTES.status || route === PEER_DELEGATION_ROUTES.read) {
+      const receipt = await options.delegation.status(
+        signed,
+        route === PEER_DELEGATION_ROUTES.read,
+      );
       return receipt.status === "read"
         ? Response.json(receipt.delegation, { headers: NO_STORE })
         : refusedWith(receipt);

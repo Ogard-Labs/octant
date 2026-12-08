@@ -1879,7 +1879,20 @@ export function wireRemote(deps: RemoteDependencies) {
    * the sender's agent. A turn under the provider's own reviewer takes none.
    */
   const steerDelegatedTurn =
-    (mode: "work" | "code") => async (threadId: string, message: string, sender: EventActor) => {
+    (mode: "work" | "code") =>
+    async (threadId: string, turnId: string, message: string, sender: EventActor) => {
+      const newest =
+        mode === "work"
+          ? deps.workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.turnId
+          : persistence.journal.latestThreadEvents({
+              aggregateType: "code-operation",
+              threadId,
+              kind: "conversation-turn-started",
+              limit: 1,
+            })[0]?.aggregateId;
+      // The live turn must still be the delegated one: a person may have
+      // started their own since the host checked.
+      if (newest === undefined || String(newest) !== turnId) return "not-steered" as const;
       const live = deps.liveTurns.connection(threadId);
       const steer = live?.connection.steer;
       if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))

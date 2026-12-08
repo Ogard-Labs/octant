@@ -111,6 +111,7 @@ export type ContinuedThread =
       readonly kind:
         | "thread-busy"
         | "thread-unavailable"
+        | "provider-unavailable"
         | "posture-unavailable"
         | "delegation-not-granted"
         | "start-failed";
@@ -447,6 +448,8 @@ export class PeerDelegationService {
     const continueThread = this.#options.host.continueThread;
     if (continueThread === undefined) return refusal("thread-unavailable");
     if (!this.accepting()) return refusal("not-accepting");
+    // A started follow-up is remembered as a delegation, so it is held to the same cap.
+    if (!(await this.#makeRoom())) return refusal("too-many-open-delegations");
     const request: DelegationRequest = {
       requestId: followUp.followUpRequestId,
       projectId: delegation.projectId,
@@ -579,7 +582,12 @@ export class PeerDelegationService {
     return delegationAcceptingSwitch(this.#options.state).read();
   }
 
-  async status(signed: SignedRequest): Promise<DelegationStatusReceipt> {
+  /**
+   * The delegated turn's state. `withRequest` adds the request it waits on;
+   * only the read route asks for it, since an older sender refuses a status
+   * with a field it does not know.
+   */
+  async status(signed: SignedRequest, withRequest = false): Promise<DelegationStatusReceipt> {
     const found = this.#find(signed);
     if (found.status === "refused") return found;
     if (found.status === "starting") {
@@ -597,7 +605,7 @@ export class PeerDelegationService {
     );
     if (reading === undefined) return refusal("thread-unavailable");
     const pending =
-      reading.state === "running" || reading.state === "waiting-for-approval"
+      withRequest && (reading.state === "running" || reading.state === "waiting-for-approval")
         ? this.#options.requests?.pending(found.delegation.threadId)
         : undefined;
     const delegation: DelegationStatus = {

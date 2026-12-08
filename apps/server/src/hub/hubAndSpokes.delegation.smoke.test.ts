@@ -927,7 +927,8 @@ describe("a delegation whose answer never reached the delegating spoke", () => {
       return (target) => {
         const send = inner(target);
         return async (url, init) => {
-          if (!url.endsWith(PEER_DELEGATION_ROUTES.status)) return send(url, init);
+          // A reads a child through the read route; the status route is an older sender's.
+          if (!url.endsWith(PEER_DELEGATION_ROUTES.read)) return send(url, init);
           gate.statusReads += 1;
           if (gate.hold && gate.statusReads === 1) {
             await new Promise<void>((resolve) => (gate.release = resolve));
@@ -2261,5 +2262,62 @@ describe("an agent's helper request that names another member", () => {
       waitingOn: { kind: "question", requestId: QUESTION_ID },
     });
     expect(JSON.stringify([read, listed])).not.toContain("Which quarter?");
+  });
+
+  it("keeps a follow-up whose answer was lost, so the poll finds its new turn and a resend starts no second one", async () => {
+    let loseFollowUpAnswer = true;
+    const { a, b, child } = await threeHosts({
+      aTransport: (inner) => (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          const response = await send(url, init);
+          if (loseFollowUpAnswer && url.endsWith(PEER_DELEGATION_ROUTES.followUp))
+            throw new Error("timed out");
+          return response;
+        };
+      },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.finish("First pass.");
+    await port.read?.(PARENT_THREAD, started.requestId);
+
+    const lost = await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.");
+    loseFollowUpAnswer = false;
+    const resent = await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.");
+
+    expect(lost).toEqual({ status: "unreachable", memberId: b.hostId });
+    if (resent?.status !== "started") throw new Error(JSON.stringify(resent));
+    // One new turn on B, under the id A kept before the answer was lost.
+    expect(child.continued).toEqual(["Now the April notes."]);
+    expect(port.list?.(PARENT_THREAD).map((entry) => entry.requestId)).toEqual([
+      started.requestId,
+      resent.requestId,
+    ]);
+  });
+
+  it("names a waiting request only on the read route, so an older sender's status stays readable", async () => {
+    const asked = delegatedRequests({
+      kind: "question",
+      requestId: QUESTION_ID as never,
+      prompt: "Which quarter?",
+      options: [],
+    });
+    const { a, b, child } = await threeHosts({ bRequests: asked.requests });
+    const started = await agentPort(a).start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.waitOnPerson();
+    const body = JSON.stringify({ requestId: started.requestId });
+
+    const status = await b.hubLink(
+      signedDelegation({ signer: a, recipient: b, path: PEER_DELEGATION_ROUTES.status, body }),
+    );
+    const read = await b.hubLink(
+      signedDelegation({ signer: a, recipient: b, path: PEER_DELEGATION_ROUTES.read, body }),
+    );
+
+    expect(await status?.json()).not.toHaveProperty("pending");
+    expect(await read?.json()).toMatchObject({ pending: { requestId: QUESTION_ID } });
   });
 });

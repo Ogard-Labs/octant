@@ -199,6 +199,14 @@ describe("the running server's port to helpers on other members", () => {
         note("cancel", args);
         return { status: "not-found" };
       },
+      followUp: async (...args) => {
+        note("followUp", args);
+        return { status: "not-found" };
+      },
+      answer: async (...args) => {
+        note("answer", args);
+        return { status: "not-found" };
+      },
     };
     return port;
   }

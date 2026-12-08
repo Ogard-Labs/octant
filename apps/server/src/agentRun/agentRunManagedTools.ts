@@ -1022,7 +1022,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           reason: "target-unreachable",
           runId: requestId,
           memberId: outcome.memberId,
-          message: "The member running this helper could not be reached. Nothing was sent.",
+          message:
+            "The member running this helper did not answer, so this may not have arrived. Read the helper with status before sending it again.",
         });
       case "remote-unsupported":
         return answer({
@@ -1091,7 +1092,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           reason: "target-unreachable",
           runId: requestId,
           memberId: outcome.memberId,
-          message: "The member running this helper could not be reached. Nothing was sent.",
+          message:
+            "The member running this helper did not answer, so this may not have arrived. Read the helper with status before sending it again.",
         });
       case "remote-unsupported":
         return answer({
