@@ -426,7 +426,9 @@ as a Code thread at the same level either way
 Project actions. A local Work Project's terminal shows whatever the switch says
 ([Project terminals](#project-and-provider-terminals)). On a server Work Project its
 existing Settings → Permissions → Servers row instead offers the same default-off
-presentation choice for saved actions and the person's Project terminal.
+presentation choice for saved actions; that row offers the person's Project
+terminal whatever the switch says outside Strict, and only with it on under
+Strict.
 Only this window's bound Work Project offers **Open terminal** in that row;
 the shell has Full remote SSH access and closes when the panel or that
 presentation closes. Saved action authority remains separate. No general
