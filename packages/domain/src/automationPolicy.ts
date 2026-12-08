@@ -1343,12 +1343,14 @@ export function automationFileSourceReviewedBy(
 export type RoutineRunLevel = WorkAccess | "unknown";
 
 /**
- * Every level a routine's runs execute at, read now: its stored level, and
- * for a routine that runs in a thread the level of that thread too. With no
- * stored level a routine in new threads asks first (a Work routine accepts
- * edits when its captured authority does), one opted into its Project's
- * level takes that, and one in a thread takes the thread's. A level the host
- * cannot read is `unknown`, never assumed narrow.
+ * The level a routine's runs execute at, read now: its stored level when it
+ * has one, in new threads or in a thread. With none, a routine in a thread
+ * takes the thread's level (its Project's level does not reach a run there),
+ * one opted into its Project's level takes that Project's new-thread level,
+ * and one in new threads asks first (a Work routine accepts edits when its
+ * captured authority does). A Plan thread narrows any run to Plan, which is
+ * never above anything, so it is left out. A level the host cannot read is
+ * `unknown`, never assumed narrow.
  */
 export function routineRunLevels(input: {
   readonly routine: {
@@ -1366,12 +1368,9 @@ export function routineRunLevels(input: {
 }): ReadonlyArray<RoutineRunLevel> {
   const { routine } = input;
   if (routine.targetPolicy === "same-thread") {
-    return [
-      ...(routine.runLevel === undefined || routine.projectLevel === "opted-in"
-        ? []
-        : [routine.runLevel]),
-      input.threadLevel ?? "unknown",
-    ];
+    return routine.runLevel !== undefined && routine.projectLevel !== "opted-in"
+      ? [routine.runLevel]
+      : [input.threadLevel ?? "unknown"];
   }
   if (routine.projectLevel === "opted-in") return [input.projectLevel ?? "unknown"];
   if (routine.runLevel !== undefined) return [routine.runLevel];
@@ -1396,6 +1395,24 @@ export function routineRunsAboveCaller(input: {
   return input.levels.some(
     (level) => level === "unknown" || !workAccessWithin(level, input.caller),
   );
+}
+
+/** A run level as the person reads it on a card or refusal. */
+export function routineRunLevelName(level: RoutineRunLevel): string {
+  switch (level) {
+    case "ask-first":
+      return "Ask first";
+    case "auto-accept-edits":
+      return "Accept edits";
+    case "auto":
+      return "Auto";
+    case "full-access":
+      return "Full access";
+    case "plan":
+      return "Plan";
+    case "unknown":
+      return "a level this computer cannot read now";
+  }
 }
 
 /**

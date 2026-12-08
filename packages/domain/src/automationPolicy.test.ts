@@ -27,6 +27,7 @@ import {
   resolveNextAutomationOccurrence,
   resolveWeeklyLocalOccurrence,
   validateAutomationDefinition,
+  routineRunLevelName,
   routineRunLevels,
   routineRunsAboveCaller,
 } from "./automationPolicy";
@@ -1163,22 +1164,37 @@ describe("an agent's change to a routine that runs above its own level", () => {
     ).toBe(false);
   });
 
-  it("asks for a routine whose stored level, or whose thread's level, is above the agent's", () => {
+  it("asks for a routine whose runs execute above the agent's level: its stored level, else its thread's", () => {
     expect(
       routineRunsAboveCaller({
         levels: routineRunLevels({ routine: routine({ runLevel: "full-access" }) }),
         caller: "ask-first",
       }),
     ).toBe(true);
+    // A level of its own is what runs in a thread, whatever the thread's.
+    expect(
+      routineRunLevels({
+        routine: routine({ targetPolicy: "same-thread", runLevel: "ask-first" }),
+        threadLevel: "full-access",
+      }),
+    ).toEqual(["ask-first"]);
     expect(
       routineRunsAboveCaller({
         levels: routineRunLevels({
-          routine: routine({ targetPolicy: "same-thread", runLevel: "ask-first" }),
+          routine: routine({ targetPolicy: "same-thread" }),
           threadLevel: "full-access",
         }),
         caller: "ask-first",
       }),
     ).toBe(true);
+    // In a thread, its Project's level is not what runs: the thread's is.
+    expect(
+      routineRunLevels({
+        routine: routine({ targetPolicy: "same-thread", projectLevel: "opted-in" }),
+        threadLevel: "auto",
+        projectLevel: "full-access",
+      }),
+    ).toEqual(["auto"]);
     // A level that cannot be read is treated as above, so the person decides.
     expect(
       routineRunsAboveCaller({
@@ -1201,6 +1217,11 @@ describe("an agent's change to a routine that runs above its own level", () => {
         caller: "auto-accept-edits",
       }),
     ).toBe(false);
+  });
+
+  it("names each run level as a card shows it", () => {
+    expect(routineRunLevelName("auto-accept-edits")).toBe("Accept edits");
+    expect(routineRunLevelName("unknown")).toBe("a level this computer cannot read now");
   });
 
   it("reads a Work routine with no level at the edits its captured authority accepts, and Auto apart from Accept edits", () => {

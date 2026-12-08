@@ -32,6 +32,7 @@ import {
   decideRoutineRunResultReport,
   isRoutineVisibleToTurn,
   routineRunLevels,
+  routineRunLevelName,
   routineRunsAboveCaller,
   triggerWithoutWebhookEndpoint,
   workAccessOfPosture,
@@ -1025,7 +1026,19 @@ export function createRoutineTools(input: {
             } else {
               summary = `Run "${op}" on routine "${routine.displayName}"?`;
             }
-            if (aboveCaller) summary += "\nIts runs take a level above this turn's.";
+            if (aboveCaller) {
+              const named = [...new Set([...levelsNow, ...levelsAfter])]
+                .filter(
+                  (level) =>
+                    caller === undefined || routineRunsAboveCaller({ levels: [level], caller }),
+                )
+                .map(routineRunLevelName)
+                .join(" or ");
+              summary +=
+                caller === undefined
+                  ? `\nIts runs take ${named}; this turn's level cannot be read now.`
+                  : `\nIts runs take ${named}; this turn runs at ${routineRunLevelName(caller)}.`;
+            }
             if (
               new TextEncoder().encode(summary.trim()).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
             ) {

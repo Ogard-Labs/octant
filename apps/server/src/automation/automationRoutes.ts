@@ -29,6 +29,7 @@ import {
   MAX_AUTOMATION_QUERY_CURSOR_LENGTH,
   MAX_AUTOMATION_QUERY_LIMIT,
   type AutomationCommand,
+  type AutomationDefinitionDraft,
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationDefinition,
@@ -663,18 +664,20 @@ async function handleCommand(
   // A device the host's person did not pair at Full may lower a thread but
   // never raise one to Full access, which is chosen at a window on this host
   // or on a device they paired there. A routine's runs are held to the same
-  // line: such a device neither moves a routine where its runs would take
-  // Full access nor changes, resumes, runs or confirms a held run of one whose
-  // runs take it. Pausing and archiving stay open to it.
-  if (
-    (body.kind === "update-automation" ||
-      body.kind === "resume-automation" ||
-      body.kind === "run-now-automation" ||
-      body.kind === "confirm-automation-run") &&
-    routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body)
-  ) {
+  // line: such a device neither sets up or moves a routine where its runs
+  // would take Full access nor changes, resumes, runs or confirms a held run
+  // of one whose runs take it. Pausing and archiving stay open to it.
+  const aboveGrant =
+    body.kind === "create-automation" ||
+    body.kind === "update-automation" ||
+    body.kind === "resume-automation" ||
+    body.kind === "run-now-automation" ||
+    body.kind === "confirm-automation-run"
+      ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body)
+      : undefined;
+  if (aboveGrant !== undefined) {
     return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("unauthorized", ABOVE_DEVICE_GRANT)),
+      decodeAutomationCommandResult(commandFailure("unauthorized", aboveDeviceGrant(aboveGrant))),
       200,
       origin,
     );
@@ -1289,15 +1292,14 @@ async function createThreadRoutine(
   }
   const built = dependencies.proposals.draft(proposal);
   if (built.status === "refused") return commandFailure("invalid", built.message);
-  if (
-    routineRunsAboveDeviceGrant(
-      dependencies,
-      context.principal,
-      built.draft,
-      built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
-    )
-  )
-    return commandFailure("unauthorized", ABOVE_DEVICE_GRANT);
+  const aboveGrant = routineRunsAboveDeviceGrant(
+    dependencies,
+    context.principal,
+    built.draft,
+    built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
+  );
+  if (aboveGrant !== undefined)
+    return commandFailure("unauthorized", aboveDeviceGrant(aboveGrant));
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
@@ -1436,6 +1438,16 @@ function checkRoutineThreadTarget(
   )
     return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
   const definition = checked.definition;
+  // A thread is named only for a routine that runs in one, so the route and
+  // the command service read where it lands the same way.
+  if (definition.targetPolicy !== "same-thread")
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        "A thread is picked only for an automation that runs in a thread.",
+      ),
+    };
   if (dependencies.readRoutineThread === undefined)
     return {
       kind: "refused",
@@ -1572,16 +1584,15 @@ async function handleFollowUp(
     );
   }
   // A new time is a change to the run, held to the same line as any other.
-  if (
-    routineRunsAboveDeviceGrant(
-      dependencies,
-      context.principal,
-      current,
-      current.originThreadId?.toString(),
-    )
-  )
+  const aboveGrant = routineRunsAboveDeviceGrant(
+    dependencies,
+    context.principal,
+    current,
+    current.originThreadId?.toString(),
+  );
+  if (aboveGrant !== undefined)
     return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("unauthorized", ABOVE_DEVICE_GRANT)),
+      decodeAutomationCommandResult(commandFailure("unauthorized", aboveDeviceGrant(aboveGrant))),
       200,
       origin,
     );
@@ -2045,9 +2056,9 @@ function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: 
       principal,
       routine,
       routine.targetPolicy === "same-thread" ? routine.originThreadId?.toString() : undefined,
-    )
-      ? withheld
-      : shown;
+    ) === undefined
+      ? shown
+      : withheld;
   };
   return {
     trigger,
@@ -2112,13 +2123,19 @@ function resultShownTo(
   return result;
 }
 
-const ABOVE_DEVICE_GRANT =
-  "An automation that runs at Full access is changed in the Octant window on this computer.";
+/** The refusal a device below Full gets, naming the level its runs execute at. */
+function aboveDeviceGrant(level: "full-access" | "unknown"): string {
+  return level === "full-access"
+    ? "An automation that runs at Full access is changed in the Octant window on this computer."
+    : "An automation whose mode this computer cannot read now is changed in the Octant window on this computer.";
+}
 
 /**
  * Whether a principal that is not the host's person would set a routine
- * running at Full access, or at a level the host cannot read now. A Chat
- * routine's runs take no level.
+ * running at Full access, or at a level the host cannot read now, and which.
+ * It judges the level a run executes at: the routine's own when it has one,
+ * else its thread's or its Project's (maintainer decision, 2026-12-08). A
+ * Chat routine's runs take no level.
  */
 function routineRunsAboveDeviceGrant(
   dependencies: AutomationRouteDependencies,
@@ -2128,8 +2145,8 @@ function routineRunsAboveDeviceGrant(
     "mode" | "projectId" | "targetPolicy" | "runLevel" | "projectLevel" | "authorityProfile"
   >,
   threadId: string | undefined,
-): boolean {
-  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return false;
+): "full-access" | "unknown" | undefined {
+  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
   const levels = routineRunLevels({
     routine: {
       mode: routine.mode,
@@ -2147,73 +2164,95 @@ function routineRunsAboveDeviceGrant(
       projectId: String(routine.projectId),
     }),
   });
-  return levels.some((level) => level === "full-access" || level === "unknown");
+  if (levels.includes("full-access")) return "full-access";
+  return levels.includes("unknown") ? "unknown" : undefined;
 }
 
 /**
- * A command from such a principal on a routine whose runs take Full access
- * now, or would once an update places it.
+ * A command from such a principal that would set runs going at Full access:
+ * one on a routine whose runs take it now, a held run made at it, or a
+ * create or update that lands one where its runs would take it. A change is
+ * judged at the higher of the level before and after it, so it can never
+ * lower the bar for itself. Where it lands is read as the command service
+ * reads it: a checked thread makes it run in that thread.
  */
 function routineCommandRunsAboveDeviceGrant(
   dependencies: AutomationRouteDependencies,
   principal: ClientPrincipal,
   body: Readonly<Record<string, unknown>>,
-): boolean {
-  if (principalActsAsHostPerson(principal)) return false;
-  let current: AutomationDefinition | undefined;
-  try {
-    current = dependencies.projection.getDefinition(decodeAutomationId(body.automationId));
-  } catch {
-    return false;
-  }
-  if (current === undefined) return false;
+): "full-access" | "unknown" | undefined {
+  if (principalActsAsHostPerson(principal)) return undefined;
   const runsIn = (routine: Pick<AutomationDefinition, "targetPolicy">, threadId: unknown) =>
     routine.targetPolicy === "same-thread" && typeof threadId === "string" ? threadId : undefined;
-  if (
-    routineRunsAboveDeviceGrant(
-      dependencies,
-      principal,
-      current,
-      runsIn(current, current.originThreadId),
-    )
-  )
-    return true;
-  if (body.kind === "confirm-automation-run") {
+  const higher = (
+    a: "full-access" | "unknown" | undefined,
+    b: "full-access" | "unknown" | undefined,
+  ) => (a === "full-access" || b === "full-access" ? "full-access" : (a ?? b));
+  let placed: { readonly draft: AutomationDefinitionDraft; readonly threadId: unknown } | undefined;
+  if (body.kind === "create-automation" || body.kind === "update-automation") {
+    let command: AutomationCommand;
+    try {
+      // Decoded as the command service will receive it; one it cannot
+      // decode is refused there.
+      command = decodeAutomationCommand({ ...body, principal, origin: { kind: "interactive" } });
+    } catch {
+      return undefined;
+    }
+    if (command.kind === "create-automation" || command.kind === "update-automation") {
+      const draft =
+        command.targetThreadId === undefined
+          ? command.definition
+          : { ...command.definition, targetPolicy: "same-thread" as const };
+      placed = { draft, threadId: command.targetThreadId };
+    }
+  }
+  let current: AutomationDefinition | undefined;
+  try {
+    current =
+      body.kind === "create-automation"
+        ? undefined
+        : dependencies.projection.getDefinition(decodeAutomationId(body.automationId));
+  } catch {
+    return undefined;
+  }
+  const now =
+    current === undefined
+      ? undefined
+      : routineRunsAboveDeviceGrant(
+          dependencies,
+          principal,
+          current,
+          runsIn(current, current.originThreadId),
+        );
+  if (body.kind === "confirm-automation-run" && current !== undefined) {
     // A held run starts with the levels saved when it was made, in the
     // routine's thread now, so a narrower pick since then does not lower it.
     let run: AutomationRun | undefined;
     try {
       run = dependencies.projection.getRun(decodeAutomationRunId(body.runId));
     } catch {
-      return false;
+      return now;
     }
-    return (
-      run !== undefined &&
-      String(run.automationId) === String(current.id) &&
+    if (run === undefined || String(run.automationId) !== String(current.id)) return now;
+    return higher(
+      now,
       routineRunsAboveDeviceGrant(
         dependencies,
         principal,
         run.definitionSnapshot,
         runsIn(run.definitionSnapshot, current.originThreadId),
-      )
+      ),
     );
   }
-  if (body.kind !== "update-automation" || !isRecord(body.definition)) return false;
-  // Where an update places it: the levels it names are refused above, so
-  // only its thread and Project can change what its runs take.
-  const { runLevel: _runLevel, projectLevel: _projectLevel, ...unleveled } = current;
-  const placed = {
-    ...unleveled,
-    targetPolicy:
-      body.definition.targetPolicy === "same-thread"
-        ? ("same-thread" as const)
-        : ("new-thread" as const),
-  };
-  return routineRunsAboveDeviceGrant(
-    dependencies,
-    principal,
-    placed,
-    runsIn(placed, body.targetThreadId ?? current.originThreadId),
+  if (placed === undefined) return now;
+  return higher(
+    now,
+    routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      placed.draft,
+      runsIn(placed.draft, placed.threadId ?? current?.originThreadId),
+    ),
   );
 }
 

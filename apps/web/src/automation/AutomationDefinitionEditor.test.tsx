@@ -829,6 +829,31 @@ describe("choosing where a routine runs", () => {
     expect(outPlacement).toBeUndefined();
   });
 
+  it("offers an in-thread automation its own mode or its thread's, and reads a stored Project mode as the thread's", async () => {
+    const inThread = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      targetPolicy: "same-thread",
+      originThreadId: thisThread,
+      projectLevel: "opted-in",
+    });
+    const props = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    render(<AutomationDefinitionEditor {...props} />);
+    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
+    expect(screen.getByText(/Follow the thread runs each turn at its thread's mode/)).toBeVisible();
+    await userEvent.click(screen.getByLabelText("Mode for each run"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Follow the thread",
+      "Ask first",
+      "Accept edits",
+      "Auto",
+      "Full access",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    const [draft] = await save(props);
+    expect(draft.projectLevel).toBeUndefined();
+    expect(draft.runLevel).toBeUndefined();
+  });
+
   it("drops the routine's current thread once the person picks another mode or Project", async () => {
     const inThread = decodeAutomationDefinition({
       ...automationDefinitionFixture(),

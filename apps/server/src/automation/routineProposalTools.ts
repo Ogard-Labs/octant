@@ -486,7 +486,7 @@ export function createRoutineProposalTools(input: {
       if (decided === "refused-in-plan") {
         return refused(
           "plan-mode-read-only",
-          "Plan mode cannot set up a routine in this thread. Mention it in your reply instead.",
+          "Plan mode cannot set up a routine that runs in this thread. Propose it with inThread: false to start new threads, which waits for the person's card, or mention it in your reply.",
         );
       }
       const askedAndBelieved = parsed.requestedByPerson && !strict && !readOutsideContent;

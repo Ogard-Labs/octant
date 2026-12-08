@@ -181,9 +181,12 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       : { status: "not-created", message: "The routine was not created." };
   });
   /** The level each thread runs at, as the host reads it; Ask first unless set. */
-  const threadLevels = new Map<string, WorkAccess>();
+  const threadLevels = new Map<string, WorkAccess | "unreadable">();
   const handler = createAutomationRouteHandler({
-    readThreadLevel: ({ threadId }) => threadLevels.get(threadId) ?? "ask-first",
+    readThreadLevel: ({ threadId }) => {
+      const level = threadLevels.get(threadId) ?? "ask-first";
+      return level === "unreadable" ? undefined : level;
+    },
     projection,
     commands,
     windowAuthorityStore: authority,
@@ -1446,6 +1449,91 @@ describe("routines a person runs in a thread", () => {
     ).toMatchObject(aboveGrant);
   });
 
+  it("judges a device's create and move by where the automation lands and the level its runs execute at", async () => {
+    const h = harness();
+    const fullThread = "bb000000-0000-4000-8000-000000000009";
+    h.threadLevels.set(fullThread, "full-access");
+    const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
+    const routine = h.projection.getDefinition(created.body.automation.id);
+    if (routine === undefined) throw new Error("routine not projected");
+    const device = async (body: unknown, kind: "person-full" | "approve-and-steer") =>
+      (await h.handler(fromDevice("commands", body, kind)))?.json();
+    const aboveGrant = {
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+      message:
+        "An automation that runs at Full access is changed in the Octant window on this computer.",
+    };
+    const { definition } = updateOf(routine);
+    const createIn = (automationId: string, threadId: string) => ({
+      kind: "create-automation",
+      automationId,
+      expectedVersion: 0,
+      definition: { ...definition, targetPolicy: "same-thread" },
+      targetThreadId: threadId,
+    });
+
+    // A new automation in a Full access thread would run unattended at Full access.
+    expect(
+      await device(createIn("bb000000-0000-4000-8000-0000000000c1", fullThread), "approve-and-steer"),
+    ).toMatchObject(aboveGrant);
+    expect(
+      h.projection.getDefinition("bb000000-0000-4000-8000-0000000000c1" as never),
+    ).toBeUndefined();
+    expect(
+      await device(createIn("bb000000-0000-4000-8000-0000000000c2", THREAD), "approve-and-steer"),
+    ).toMatchObject({ kind: "automation-created" });
+
+    // Where it lands is read one way: a thread named on the command is where
+    // it runs, and a thread is named only for an automation that runs in one.
+    const mismatched = updateOf(routine, { targetPolicy: "new-thread", targetThreadId: fullThread });
+    expect(await device(mismatched, "approve-and-steer")).toMatchObject(aboveGrant);
+    expect(await device(mismatched, "person-full")).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "invalid",
+      message: "A thread is picked only for an automation that runs in a thread.",
+    });
+    expect(h.projection.getDefinition(routine.id)?.targetPolicy).toBe("new-thread");
+
+    // One with a mode of its own runs at that mode in a Full access thread, so
+    // the device may run it.
+    expect(
+      await device(
+        updateOf(routine, {
+          targetPolicy: "same-thread",
+          targetThreadId: fullThread,
+          runLevel: "ask-first",
+        }),
+        "person-full",
+      ),
+    ).toMatchObject({ kind: "automation-updated" });
+    const own = h.projection.getDefinition(routine.id);
+    if (own === undefined) throw new Error("routine not projected");
+    expect(
+      await device(
+        {
+          kind: "run-now-automation",
+          automationId: own.id,
+          expectedVersion: own.version,
+          runNowRequestId: "bb000000-0000-4000-8000-000000000304",
+        },
+        "approve-and-steer",
+      ),
+    ).toMatchObject({ kind: "automation-run-accepted" });
+
+    // A thread whose level cannot be read is named as such.
+    const unreadable = "bb000000-0000-4000-8000-00000000000a";
+    h.threadLevels.set(unreadable, "unreadable");
+    expect(
+      await device(createIn("bb000000-0000-4000-8000-0000000000c3", unreadable), "approve-and-steer"),
+    ).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+      message:
+        "An automation whose mode this computer cannot read now is changed in the Octant window on this computer.",
+    });
+  });
+
   it("refuses a device below Full to confirm a run held at Full access after the routine's pick was lowered", async () => {
     const h = harness();
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
@@ -2127,6 +2215,8 @@ describe("routines an agent repeats in its own thread", () => {
     expect((await propose(h, hourly, "plan")).result).toMatchObject({
       status: "refused",
       reason: "plan-mode-read-only",
+      // It names what Plan still allows: one in new threads waits on the card.
+      message: expect.stringContaining("inThread: false"),
     });
     const hostRun = await h
       .tools(windowId, true, "full-access")

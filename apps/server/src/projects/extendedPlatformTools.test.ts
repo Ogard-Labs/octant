@@ -625,7 +625,7 @@ describe("extended routine proposals and management", () => {
     }
     expect(askConfirm).toHaveBeenCalledTimes(6);
     expect(String(askConfirm.mock.calls[0]?.[0])).toContain(
-      "Its runs take a level above this turn's",
+      "Its runs take Full access; this turn runs at Ask first.",
     );
     // Its runs take Full access, so only the person may allow it: a device
     // paired below Full is held to its grant here too.

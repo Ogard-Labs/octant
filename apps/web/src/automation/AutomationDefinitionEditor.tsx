@@ -274,8 +274,13 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const threadOptions = (catalog.threads ?? []).filter(
     (thread) => thread.mode === mode && thread.projectId === projectId,
   );
+  // A run in a thread takes either a mode of its own or its thread's; its
+  // Project's mode never reaches it, so a stored one reads as the thread's.
   const runLevelOptions = inThread
-    ? [AUTOMATION_FOLLOW_THREAD_OPTION, ...AUTOMATION_RUN_LEVEL_OPTIONS]
+    ? [
+        AUTOMATION_FOLLOW_THREAD_OPTION,
+        ...AUTOMATION_RUN_LEVEL_OPTIONS.filter((option) => option.id !== "project"),
+      ]
     : AUTOMATION_RUN_LEVEL_OPTIONS;
   const runLevelDefault: AutomationRunLevelChoice = inThread ? "thread" : "ask-first";
   const runLevelShown =
@@ -618,9 +623,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           />
           <p className="automation-editor__note" id={ids.runLevelNote}>
             {inThread
-              ? "Follow the thread runs each turn at its thread's level when it runs. "
-              : null}
-            A run uses the mode picked here, even above the Project&apos;s or its thread&apos;s.
+              ? "Follow the thread runs each turn at its thread's mode when it runs, Full access included if the thread is raised to it. Any other mode picked here is the one each run uses, above or below its thread's. "
+              : "A run uses the mode picked here, even above the Project's. "}
             Full access means no sandbox and no prompts, so a run may change files and run commands
             with nobody asked. Ask first, every run asks.
           </p>
