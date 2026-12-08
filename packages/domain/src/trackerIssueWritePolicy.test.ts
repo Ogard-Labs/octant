@@ -123,6 +123,20 @@ describe("decideAgentIssueUpdate", () => {
       decideAgentIssueUpdate({ ...base, projectAllowsUpdates: true, readOutsideContent: true }),
     ).toEqual({ decision: "ask" });
   });
+
+  it("gates an unlinked issue the caller allows as a linked one, on the Project's switch below Full access", () => {
+    const unlinked = { ...base, linked: [], allowUnlinked: true };
+    expect(decideAgentIssueUpdate({ ...unlinked, projectAllowsUpdates: true })).toEqual({
+      decision: "write-on-project-choice",
+    });
+    expect(decideAgentIssueUpdate(unlinked)).toEqual({ decision: "ask" });
+    expect(decideAgentIssueUpdate({ ...unlinked, posture: "full-access" })).toEqual({
+      decision: "write",
+    });
+    expect(decideAgentIssueUpdate({ ...unlinked, posture: "plan" })).toMatchObject({
+      decision: "refuse",
+    });
+  });
 });
 
 describe("withLinkedIssueReferences", () => {

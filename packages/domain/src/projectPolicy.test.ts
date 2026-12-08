@@ -33,8 +33,11 @@ import {
   changeCodeProjectDesktopRecipe,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectAgentMerge,
+  codeProjectAgentsMayComment,
   codeProjectAgentsMayMerge,
+  codeProjectAgentsMayUpdateIssues,
   changeCodeProjectDelegatedCode,
+  changeCodeProjectIssueUpdates,
   changeCodeProjectOwnToolchain,
   changeCodeProjectAgentPullRequestComments,
   changeCodeProjectPullRequestBackgroundRefresh,
@@ -53,6 +56,7 @@ import {
   rankBetween,
   relinkProject,
   renameProject,
+  projectAgentsMayWriteMemory,
   workProjectKeepsStatusFile,
 } from "./projectPolicy";
 
@@ -435,19 +439,22 @@ describe("Project creation and lifecycle", () => {
     expect("imageGenerationAskAgain" in askAgain).toBe(false);
   });
 
-  it("lets a Project of any mode allow agents to write its memory without asking, which starts off", () => {
+  it("lets a Project of any mode stop agents writing its memory without asking, which starts on", () => {
     for (const type of ["chat", "work", "code"] as const) {
       const project = makeProject(ids[type], "0/1", { type });
-      const allowed = changeProjectAgentMemoryWrites(project, "enabled", updatedAt);
-      expect(allowed).toMatchObject({ type, agentMemoryWrites: "enabled", version: 2 });
-      expect(changeProjectAgentMemoryWrites(allowed, "disabled", updatedAt)).toMatchObject({
-        agentMemoryWrites: "disabled",
+      expect(projectAgentsMayWriteMemory(project)).toBe(true);
+      const stopped = changeProjectAgentMemoryWrites(project, "disabled", updatedAt);
+      expect(stopped).toMatchObject({ type, agentMemoryWrites: "disabled", version: 2 });
+      expect(projectAgentsMayWriteMemory(stopped)).toBe(false);
+      expect(changeProjectAgentMemoryWrites(stopped, "enabled", updatedAt)).toMatchObject({
+        agentMemoryWrites: "enabled",
         version: 3,
       });
-      expect(() => changeProjectAgentMemoryWrites(project, "disabled", updatedAt)).toThrow(
+      expect(() => changeProjectAgentMemoryWrites(project, "enabled", updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
     }
+    expect(projectAgentsMayWriteMemory(undefined)).toBe(false);
   });
 
   it("lets a Work or Code Project's person turn a never-set cross-Project switch off or pin it on, and refuses Chat Projects", () => {
@@ -473,29 +480,61 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("lets a Code Project allow agent comments and default-branch pushes, each off until chosen", () => {
+  it("lets agents comment on a Code Project's pull requests until the person turns it off, and push to its default branch only once chosen", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
-    const comments = changeCodeProjectAgentPullRequestComments(project, "enabled", updatedAt);
-    expect(comments).toMatchObject({ agentPullRequestComments: "enabled", version: 2 });
+    expect(codeProjectAgentsMayComment(project)).toBe(true);
+    const comments = changeCodeProjectAgentPullRequestComments(project, "disabled", updatedAt);
+    expect(comments).toMatchObject({ agentPullRequestComments: "disabled", version: 2 });
+    expect(codeProjectAgentsMayComment(comments)).toBe(false);
     expect(comments).not.toHaveProperty("agentDefaultBranchPush");
     const pushes = changeCodeProjectAgentDefaultBranchPush(comments, "enabled", updatedAt);
     expect(pushes).toMatchObject({
-      agentPullRequestComments: "enabled",
+      agentPullRequestComments: "disabled",
       agentDefaultBranchPush: "enabled",
       version: 3,
     });
-    expect(() => changeCodeProjectAgentPullRequestComments(project, "disabled", updatedAt)).toThrow(
+    expect(() => changeCodeProjectAgentPullRequestComments(project, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
     expect(() => changeCodeProjectAgentDefaultBranchPush(project, "disabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
     const work = makeProject(ids.work, "0/1", { type: "work" });
+    expect(codeProjectAgentsMayComment(work)).toBe(false);
     expect(() => changeCodeProjectAgentPullRequestComments(work, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
     expect(() => changeCodeProjectAgentDefaultBranchPush(work, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
+    );
+  });
+
+  it("lets agents update a Code Project's linked issues until the person turns it off, keeping the host's own updates off until chosen", () => {
+    const project = makeProject(ids.code, "0/1", { type: "code" });
+    expect(codeProjectAgentsMayUpdateIssues(project)).toBe(true);
+    const stopped = changeCodeProjectIssueUpdates(
+      project,
+      { agentsMayUpdateIssues: false },
+      updatedAt,
+    );
+    expect(stopped).toMatchObject({
+      agentsMayUpdateIssues: false,
+      keepLinkedIssuesCurrent: false,
+      version: 2,
+    });
+    expect(codeProjectAgentsMayUpdateIssues(stopped)).toBe(false);
+    // Turning the host's own updates on leaves an agent's never-set switch on.
+    const kept = changeCodeProjectIssueUpdates(
+      project,
+      { keepLinkedIssuesCurrent: true },
+      updatedAt,
+    );
+    expect(codeProjectAgentsMayUpdateIssues(kept)).toBe(true);
+    expect(() =>
+      changeCodeProjectIssueUpdates(project, { agentsMayUpdateIssues: true }, updatedAt),
+    ).toThrow(ProjectPolicyRejected);
+    expect(codeProjectAgentsMayUpdateIssues(makeProject(ids.work, "0/1", { type: "work" }))).toBe(
+      false,
     );
   });
 

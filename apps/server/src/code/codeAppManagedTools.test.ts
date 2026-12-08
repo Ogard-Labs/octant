@@ -5052,9 +5052,11 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
   } as unknown as CodeProjectPullRequestSwitchTarget;
   const plan: PullRequestCiRerunPlanSummary = { number: 42, headSha: "h2", checks: ["test"] };
 
+  /** `strict` left out leaves the option absent, which reads as Strict. */
   function ciTools(
     threadOverrides: Partial<CodeThread> = {},
     answer: PullRequestCiConfirmation = "approved",
+    strict?: boolean,
   ) {
     const record = vi.fn(() => ({
       kind: "recorded" as const,
@@ -5095,6 +5097,7 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
       pullRequestApproval: { request: vi.fn() },
       pullRequestCi: { logs, rerun },
       pullRequestCiApproval: { request: ask },
+      ...(strict === undefined ? {} : { strict: () => strict }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -5199,12 +5202,38 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
     expect(plan_.rerun).not.toHaveBeenCalled();
     expect(plan_.ask).not.toHaveBeenCalled();
   });
+
+  it("reruns a failed check with no card at Ask first and Auto when Strict is off, and asks under Strict", async () => {
+    for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+      const off = ciTools({ executionPolicy }, "approved", false);
+      expect(await off.run({ operation: "ci-rerun", check: "test" })).toMatchObject({
+        result: { status: "rerun", checks: ["test"] },
+        isError: false,
+      });
+      expect(off.ask, executionPolicy).not.toHaveBeenCalled();
+      expect(off.rerun).toHaveBeenCalledWith({ check: "test" }, undefined);
+
+      const strict = ciTools({ executionPolicy }, "denied", true);
+      expect(await strict.run({ operation: "ci-rerun" })).toMatchObject({
+        result: { error: "pull-request-ci-rerun-denied" },
+        isError: true,
+      });
+      expect(strict.ask, executionPolicy).toHaveBeenCalledTimes(1);
+    }
+    const planned = ciTools({ executionPolicy: "plan" }, "approved", false);
+    expect(await planned.run({ operation: "ci-rerun" })).toMatchObject({
+      result: { error: "plan-mode-read-only" },
+    });
+    expect(planned.rerun).not.toHaveBeenCalled();
+  });
 });
 
 describe("review guides of the thread's own pull request as an agent tool", () => {
+  /** `strict` left out leaves the option absent, which reads as Strict. */
   function guideTools(
     threadOverrides: Partial<CodeThread> = {},
     answer: PullRequestCiConfirmation = "approved",
+    strict?: boolean,
   ) {
     const record = vi.fn(() => ({
       kind: "recorded" as const,
@@ -5237,6 +5266,7 @@ describe("review guides of the thread's own pull request as an agent tool", () =
       pullRequestApproval: { request: vi.fn() },
       pullRequestGuide: { read, write },
       pullRequestGuideApproval: { request: ask },
+      ...(strict === undefined ? {} : { strict: () => strict }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -5268,6 +5298,22 @@ describe("review guides of the thread's own pull request as an agent tool", () =
     });
     expect(planned.write).not.toHaveBeenCalled();
     expect(planned.ask).not.toHaveBeenCalled();
+  });
+
+  it("writes a pull-request guide with no card at Ask first when Strict is off, and asks under Strict", async () => {
+    const off = guideTools({ executionPolicy: "approval-gated" }, "approved", false);
+    expect(await off.run({ operation: "guide-write" })).toMatchObject({
+      result: { status: "written", number: 42 },
+      isError: false,
+    });
+    expect(off.ask).not.toHaveBeenCalled();
+
+    const strict = guideTools({ executionPolicy: "approval-gated" }, "denied", true);
+    expect(await strict.run({ operation: "guide-write" })).toMatchObject({
+      result: { error: "pull-request-guide-write-denied" },
+      isError: true,
+    });
+    expect(strict.ask).toHaveBeenCalledTimes(1);
   });
 
   it("reads a guide without asking, even in Plan, and marks the thread as having read outside content", async () => {

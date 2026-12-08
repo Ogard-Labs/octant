@@ -644,9 +644,55 @@ export function changeCodeProjectOwnToolchain(
 }
 
 /**
+ * Whether a Code agent below Full access comments on the pull request its
+ * thread owns with no card. A Code Project that never set the switch lets it:
+ * Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07), so only a stored `"disabled"` turns it off. A Project that is
+ * gone or is not a Code Project allows nothing.
+ */
+export function codeProjectAgentsMayComment(
+  project:
+    | {
+        readonly type: Project["type"];
+        readonly agentPullRequestComments?: CodeProjectAgentPullRequestComments | undefined;
+      }
+    | undefined,
+): boolean {
+  return project?.type === "code" && project.agentPullRequestComments !== "disabled";
+}
+
+/**
+ * Whether a Code agent below Full access updates its thread's linked issues
+ * with no card. Absence reads as on, for the same reason as the comment
+ * switch; only a stored `false` turns it off.
+ */
+export function codeProjectAgentsMayUpdateIssues(
+  project:
+    | {
+        readonly type: Project["type"];
+        readonly agentsMayUpdateIssues?: boolean | undefined;
+      }
+    | undefined,
+): boolean {
+  return project?.type === "code" && project.agentsMayUpdateIssues !== false;
+}
+
+/**
+ * Whether an agent below Full access writes the Project's memory with no
+ * card. Absence reads as on, for the same reason as the comment switch; only
+ * a stored `"disabled"` turns it off.
+ */
+export function projectAgentsMayWriteMemory(
+  project: { readonly agentMemoryWrites?: ProjectAgentMemoryWrites | undefined } | undefined,
+): boolean {
+  return project !== undefined && project.agentMemoryWrites !== "disabled";
+}
+
+/**
  * Let a Code agent below Full access comment on the pull request its thread
- * owns without asking for each post, or stop that. Absence reads as disabled.
- * Rejects a non-Code Project and a no-op change, as the merge setting does.
+ * owns without asking for each post, or stop that. Absence reads as enabled
+ * (see {@link codeProjectAgentsMayComment}). Rejects a non-Code Project and a
+ * no-op change, as the merge setting does.
  */
 export function changeCodeProjectAgentPullRequestComments(
   project: Project,
@@ -656,7 +702,7 @@ export function changeCodeProjectAgentPullRequestComments(
   if (project.type !== "code") {
     reject("binding-not-allowed", "Only Code Projects have an agent comment setting");
   }
-  if ((project.agentPullRequestComments ?? "disabled") === agentPullRequestComments) {
+  if ((project.agentPullRequestComments ?? "enabled") === agentPullRequestComments) {
     reject("invalid-lifecycle", "Code Project agent comment setting is already selected");
   }
   return { ...project, agentPullRequestComments, version: nextVersion(project), updatedAt };
@@ -665,7 +711,8 @@ export function changeCodeProjectAgentPullRequestComments(
 /**
  * Change either of a Code Project's two linked-issue choices: whether the host
  * keeps the issues linked to its threads current, and whether agents below
- * Full access update those issues without asking. Absence reads as off.
+ * Full access update those issues without asking. Absence reads as off for
+ * the first and on for the second (see {@link codeProjectAgentsMayUpdateIssues}).
  * Rejects a non-Code Project, a command naming neither, and a no-op change.
  */
 export function changeCodeProjectIssueUpdates(
@@ -680,10 +727,10 @@ export function changeCodeProjectIssueUpdates(
     reject("binding-not-allowed", "Only Code Projects have linked-issue settings");
   }
   const keep = change.keepLinkedIssuesCurrent ?? project.keepLinkedIssuesCurrent ?? false;
-  const agents = change.agentsMayUpdateIssues ?? project.agentsMayUpdateIssues ?? false;
+  const agents = change.agentsMayUpdateIssues ?? project.agentsMayUpdateIssues ?? true;
   if (
     keep === (project.keepLinkedIssuesCurrent ?? false) &&
-    agents === (project.agentsMayUpdateIssues ?? false)
+    agents === (project.agentsMayUpdateIssues ?? true)
   ) {
     reject("invalid-lifecycle", "Code Project linked-issue settings are already selected");
   }
@@ -740,7 +787,7 @@ export function changeWorkProjectStatusFile(
 
 /**
  * Let agents below Full access write this Project's memory without the person
- * confirming each change, or stop that. Absence reads as disabled. Every mode's
+ * confirming each change, or stop that. Absence reads as enabled. Every mode's
  * Project has memory, so every mode's Project takes the setting. Rejects a
  * no-op change so the journal never carries an event that changed nothing.
  */
@@ -749,7 +796,7 @@ export function changeProjectAgentMemoryWrites(
   agentMemoryWrites: ProjectAgentMemoryWrites,
   updatedAt: UtcTimestamp,
 ): Project {
-  if ((project.agentMemoryWrites ?? "disabled") === agentMemoryWrites) {
+  if ((project.agentMemoryWrites ?? "enabled") === agentMemoryWrites) {
     reject("invalid-lifecycle", "Project agent memory writes is already selected");
   }
   return { ...project, agentMemoryWrites, version: nextVersion(project), updatedAt };

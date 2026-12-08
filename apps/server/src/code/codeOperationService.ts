@@ -4602,6 +4602,18 @@ export class CodeOperationService {
       this.#isApprovedTerminalContinuation(windowId, command, thread, checkout)
     )
       return "allow";
+    // Octant's own tools show no card outside Strict (maintainer decision,
+    // 2026-12-07): an update to a pull request (title, body, draft, labels,
+    // close or reopen) asks only under Strict below Full access. Strict is
+    // read here, not taken from the command, and a host that cannot read it
+    // counts the thread as Strict.
+    if (
+      policy.decision === "prompt" &&
+      command.kind === "update-pull-request" &&
+      command.authorization.kind === "full-access" &&
+      (this.#options.threadStrict?.(thread) ?? true) === false
+    )
+      return "allow";
     const approvalId =
       "authorization" in command && command.authorization.kind === "approved"
         ? command.authorization.approvalId

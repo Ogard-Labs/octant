@@ -1,4 +1,5 @@
 import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
+import { projectAgentsMayWriteMemory } from "@octant/domain/project-policy";
 import { randomUUID } from "node:crypto";
 import { hostDefaultFolder } from "../defaultFolder";
 import { join } from "node:path";
@@ -426,7 +427,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           ? undefined
           : persistence.readProjectMemory(projectId),
       agentsWriteWithoutAsking: (projectId) =>
-        persistence.readProject(projectId)?.agentMemoryWrites === "enabled",
+        projectAgentsMayWriteMemory(persistence.readProject(projectId)),
       isHostScope: isRoutineHostScope,
       isPairedDeviceScope: isRestrictedDeviceScope,
       outsideContent: (threadId) => readApprovalOutsideContent(persistence.connection, threadId),

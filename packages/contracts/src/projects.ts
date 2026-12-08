@@ -193,8 +193,8 @@ export type ProjectColor = typeof ProjectColor.Type;
 
 /**
  * Whether an agent below Full access may write this Project's memory without
- * the person confirming each change. Absent means disabled: each write waits
- * for the person. Full access never asks and Plan never writes, whatever this
+ * the person confirming each change. Absent means enabled; a stored
+ * `"disabled"` makes each write wait for the person. Full access never asks and Plan never writes, whatever this
  * says. Only a window on the host sets it.
  */
 export const ProjectAgentMemoryWrites = Schema.Literals(["enabled", "disabled"]);
@@ -463,7 +463,7 @@ export const decodeCodeProjectDelegatedCode = Schema.decodeUnknownSync(
 /**
  * Whether a Code agent below Full access may post a comment or a review reply
  * on the pull request its thread owns without the per-post approval. Absent
- * means disabled: each post asks. Full access never asks, whatever this says.
+ * means enabled; a stored `"disabled"` makes each post ask. Full access never asks, whatever this says.
  * Only a window on the host sets it.
  */
 export const CodeProjectAgentPullRequestComments = Schema.Literals(["enabled", "disabled"]);
@@ -624,7 +624,8 @@ export const CodeProject = Schema.Struct({
   keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
   /**
    * Agents below Full access change the state of, or comment on, their
-   * thread's linked issues without asking for each act. Absent is off.
+   * thread's linked issues without asking for each act. Absent is on; a
+   * stored `false` makes each act ask.
    */
   agentsMayUpdateIssues: Schema.optional(Schema.Boolean),
   /**
@@ -708,7 +709,8 @@ const CodeProjectSummary = Schema.Struct({
   keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
   /**
    * Agents below Full access change the state of, or comment on, their
-   * thread's linked issues without asking for each act. Absent is off.
+   * thread's linked issues without asking for each act. Absent is on; a
+   * stored `false` makes each act ask.
    */
   agentsMayUpdateIssues: Schema.optional(Schema.Boolean),
   defaultPermissionMode: Schema.optional(PermissionMode),

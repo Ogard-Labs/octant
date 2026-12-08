@@ -6,6 +6,7 @@ import {
   type LinkedIssueRef,
 } from "@octant/contracts";
 import { clampTurnAccessPosture } from "@octant/domain";
+import { decidePullRequestComment } from "@octant/domain/code-pull-request-action-policy";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import {
   decideAgentIssueUpdate,
@@ -252,7 +253,16 @@ async function runAgentIssueCreate(input: {
   if (body !== undefined && Buffer.byteLength(body) > 16 * 1024) {
     return failure("invalid-issue", "An issue description must be at most 16 KB.");
   }
-  if (posture !== "full-access") {
+  // Gated as a write to an issue is: Full access creates, and below it the
+  // Project's "Agents may update linked issues" stands in for the ask on a
+  // thread that has not read outside content under Strict.
+  const asks =
+    decidePullRequestComment({
+      fullAccess: posture === "full-access",
+      projectAllowsComments: input.updates.projectAllowsUpdates(),
+      readOutsideContent: input.updates.readOutsideContent(),
+    }) === "ask";
+  if (asks) {
     const scope =
       input.issue.forge === "github"
         ? `${input.issue.owner}/${input.issue.repository}`

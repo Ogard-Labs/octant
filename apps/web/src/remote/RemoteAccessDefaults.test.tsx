@@ -220,13 +220,16 @@ describe("default modes on a browser the host's own person paired", () => {
         agentMerge: "disabled",
       }),
     );
+    // The memory and comment switches read as on until the person turns them off.
     for (const name of [
       "Agents may write Project memory without asking",
       "Agents may comment on pull requests",
-      "Use the Project's own toolchain",
     ]) {
-      expect(screen.getByRole("switch", { name })).toBeInTheDocument();
+      expect(screen.getByRole("switch", { name })).toBeChecked();
     }
+    expect(
+      screen.getByRole("switch", { name: "Use the Project's own toolchain" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: /default branch/i })).toBeNull();
   });
 

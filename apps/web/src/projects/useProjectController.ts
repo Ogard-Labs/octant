@@ -506,7 +506,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   ): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project?.type !== "code") return false;
-    if ((project.agentPullRequestComments ?? "disabled") === agentPullRequestComments) return true;
+    if ((project.agentPullRequestComments ?? "enabled") === agentPullRequestComments) return true;
     return execute(
       {
         kind: "change-code-project-agent-pull-request-comments",
@@ -561,8 +561,11 @@ export function useProjectController(options: ProjectControllerOptions) {
     if (project?.type !== "code") return false;
     const keep = "keepLinkedIssuesCurrent" in change;
     const enabled = keep ? change.keepLinkedIssuesCurrent : change.agentsMayUpdateIssues;
-    const current = keep ? project.keepLinkedIssuesCurrent : project.agentsMayUpdateIssues;
-    if ((current ?? false) === enabled) return true;
+    // Agents may update linked issues reads as on until the person turns it off.
+    const current = keep
+      ? (project.keepLinkedIssuesCurrent ?? false)
+      : (project.agentsMayUpdateIssues ?? true);
+    if (current === enabled) return true;
     return execute(
       {
         kind: "change-code-project-issue-updates",
@@ -610,7 +613,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   async function setAgentMemoryWrites(projectId: ProjectId, enabled: boolean): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project === undefined) return false;
-    if ((project.agentMemoryWrites === "enabled") === enabled) return true;
+    if ((project.agentMemoryWrites !== "disabled") === enabled) return true;
     return execute(
       {
         kind: "change-project-agent-memory-writes",

@@ -24,6 +24,7 @@ import {
   threadToolStepLimit,
   usageLimitFromReading,
 } from "@octant/domain";
+import { codeProjectAgentsMayUpdateIssues } from "@octant/domain/project-policy";
 import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
 import {
   physicalDirectoryIdentity,
@@ -830,7 +831,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           linked,
           projectAllowsUpdates: () => {
             const project = persistence.readProject(input.thread.projectId);
-            return project?.type === "code" && project.agentsMayUpdateIssues === true;
+            return codeProjectAgentsMayUpdateIssues(project);
           },
           readOutsideContent: input.readOutsideContent,
           ask: input.ask,

@@ -10575,6 +10575,8 @@ describe("CodeOperationRuntime", () => {
         readonly nativeApproval?: boolean;
         /** Whether the thread has read outside content; absent, the host cannot tell. */
         readonly readOutsideContent?: boolean;
+        /** Whether the thread runs under Strict; absent, the host cannot tell. */
+        readonly strict?: boolean;
         readonly resolvePullRequestTarget?: Parameters<
           typeof createCodeOperationRuntime
         >[0]["resolvePullRequestTarget"];
@@ -10616,6 +10618,9 @@ describe("CodeOperationRuntime", () => {
           ? {}
           : { resolvePullRequestTarget: overrides.resolvePullRequestTarget }),
         approvalValidator: overrides.nativeApproval ? false : () => overrides.approved ?? true,
+        ...(overrides.strict === undefined
+          ? {}
+          : { resolveStrict: () => overrides.strict === true }),
         ...(overrides.standing === undefined ? {} : { standingMergeAllowance: overrides.standing }),
         ...(overrides.projectForgeChoices === undefined
           ? {}
@@ -10675,6 +10680,49 @@ describe("CodeOperationRuntime", () => {
       expect(changed).toMatchObject({ kind: "pull-request-state", state: "existing", number: 7 });
       fixture.close();
       approvedFixture.fixture.close();
+    });
+
+    it("closes, reopens and relabels the thread's own pull request with no approval below Full access when Strict is off, and waits for one under Strict", async () => {
+      for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+        const off = actionFixture({ approved: false, strict: false });
+        off.fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy }));
+        for (const [index, change] of [
+          { state: "closed" as const },
+          { state: "open" as const },
+          { addLabels: ["bug"] },
+        ].entries()) {
+          expect(
+            await off.fixture.runtime.execute(windowId, {
+              kind: "update-pull-request",
+              ...scope(150 + index),
+              ...change,
+              authorization: { kind: "full-access" },
+            }),
+          ).toMatchObject({ kind: "pull-request-state", number: 7 });
+        }
+        expect(off.actions.setState).toHaveBeenCalledTimes(2);
+        expect(off.actions.editLabels).toHaveBeenCalledTimes(1);
+        off.fixture.close();
+
+        // Under Strict, and where Strict cannot be read, the claim is not enough.
+        for (const strict of [true, undefined]) {
+          const held = actionFixture({
+            approved: false,
+            ...(strict === undefined ? {} : { strict }),
+          });
+          held.fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy }));
+          expect(
+            await held.fixture.runtime.execute(windowId, {
+              kind: "update-pull-request",
+              ...scope(160),
+              state: "closed",
+              authorization: { kind: "full-access" },
+            }),
+          ).toMatchObject({ failure: { category: "waiting" } });
+          expect(held.actions.setState).not.toHaveBeenCalled();
+          held.fixture.close();
+        }
+      }
     });
 
     it("refuses a label the repository does not have rather than creating it", async () => {
