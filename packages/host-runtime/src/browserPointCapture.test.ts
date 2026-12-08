@@ -35,6 +35,7 @@ function fixture() {
       { name: "secret", get: { type: "function", objectId: "getter" } },
     ],
   };
+  let exceptionDetails: unknown = {};
   const sensitive = vi.fn(async () => false);
   const send = vi.fn(
     async (method: string, _parameters?: Record<string, unknown>): Promise<unknown> => {
@@ -87,6 +88,8 @@ function fixture() {
           : {};
       if (method === "Runtime.getProperties")
         return { result: pageObjects[String(_parameters?.objectId)] ?? [] };
+      if (method === "Runtime.getExceptionDetails")
+        return _parameters?.errorObjectId === "creation-stack" ? { exceptionDetails } : {};
       if (method === "Runtime.releaseObjectGroup") return {};
       if (method === "Runtime.evaluate")
         return {
@@ -154,6 +157,24 @@ function fixture() {
     },
     holdScreenshot: (effect: () => Promise<unknown>) => {
       screenshot = effect;
+    },
+    /** A React 19 development build whose creation stack answers `details`. */
+    react19: (details: unknown) => {
+      exceptionDetails = details;
+      pageObjects["page-node"] = [
+        { name: "__reactFiber$k3x9", value: { type: "object", objectId: "fiber" } },
+      ];
+      pageObjects.fiber = [
+        { name: "_debugOwner", value: { type: "object", objectId: "owner" } },
+        {
+          name: "_debugStack",
+          value: { type: "object", subtype: "error", objectId: "creation-stack" },
+        },
+      ];
+      pageObjects.owner = [{ name: "type", value: { type: "function", objectId: "owner-type" } }];
+      pageObjects["owner-type"] = [
+        { name: "name", value: { type: "string", value: "CheckoutButton" } },
+      ];
     },
   };
 }
@@ -357,6 +378,74 @@ describe("host point capture", () => {
       { propertyReads: 32, depth: 2 },
     );
     expect(deep.status === "described" && deep.component?.name).toBe("SaveButton");
+  });
+
+  // What a desktop page's error answers when it was created before the read
+  // attached the debugger: no structured frames, only the page's stack text.
+  const unrecordedStack = {
+    exceptionId: 1,
+    text: "Error: react-stack-top-frame",
+    lineNumber: -1,
+    columnNumber: -1,
+    exception: {
+      type: "object",
+      subtype: "error",
+      className: "Error",
+      description: [
+        "Error: react-stack-top-frame",
+        "    at exports.jsxDEV (http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=1:250:13)",
+        "    at CheckoutButton (http://localhost:5173/src/Checkout.tsx?t=17:42:7)",
+      ].join("\n"),
+    },
+  };
+
+  it("reads a React 19 component's file and line from the stack text when the debugger recorded no frames", async () => {
+    const f = fixture();
+    f.react19(unrecordedStack);
+    const result = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 32, depth: 8 },
+    );
+    expect(result).toMatchObject({
+      status: "described",
+      component: {
+        framework: "react",
+        name: "CheckoutButton",
+        source: { file: "/src/Checkout.tsx", line: 42 },
+      },
+    });
+    expect(result.status === "described" && result.component?.source?.column).toBeUndefined();
+    expect(
+      f.send.mock.calls.filter(([method]) => method === "Runtime.getExceptionDetails"),
+    ).toHaveLength(1);
+  });
+
+  it("counts the creation stack as one property read", async () => {
+    const f = fixture();
+    f.react19(unrecordedStack);
+    // The node, fiber, owner and type take four reads; the stack is the fifth.
+    const short = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 4, depth: 8 },
+    );
+    expect(short.status === "described" && short.component).toBeUndefined();
+    expect(f.send.mock.calls.map(([method]) => method)).not.toContain(
+      "Runtime.getExceptionDetails",
+    );
+    const enough = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 5, depth: 8 },
+    );
+    expect(enough.status === "described" && enough.component?.source?.line).toBe(42);
   });
 
   it("a note's read asks for no page-world object", async () => {

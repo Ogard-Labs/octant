@@ -9,6 +9,8 @@ import {
   type HumanBrowserResult,
 } from "@octant/contracts/browser-presentation";
 import { readBrowserEditableTarget } from "./browserEditableTarget";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -17,6 +19,11 @@ import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inflateSync } from "node:zlib";
+import {
+  captureBrowserFeedbackPoint,
+  pickReadsAddress,
+  type BrowserFeedbackCapturePort,
+} from "@octant/host-runtime";
 import { chromium, type Browser, type CDPSession, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -45,7 +52,8 @@ const chrome = [
 const scripts: Record<string, string> = {
   "/react-runtime.js": [
     "window.stackHookCalls = 0;",
-    "Error.prepareStackTrace = (error) => { window.stackHookCalls += 1; return String(error); };",
+    // Formats as V8 does by default, and counts each call.
+    'Error.prepareStackTrace = (error, frames) => { window.stackHookCalls += 1; return [String(error), ...frames.map((frame) => "    at " + frame.toString())].join("\\n"); };',
     'window.jsxDEV = function jsxDEV() { return new Error("react-stack"); };',
   ].join("\n"),
   "/src/Checkout.js": [
@@ -62,9 +70,11 @@ const pages: Record<string, string> = {
   "/pick-frame-child": `<!doctype html><title>Shop</title><button id="frame-buy" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Buy</button>`,
   "/pick-frame-signin": `<!doctype html><title>Sign-in frame</title><button id="top-help" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Help</button><iframe title="Sign in" src="{{other}}/pick-frame-login" style="position:absolute;left:200px;top:20px;width:300px;height:200px;border:0"></iframe>`,
   "/pick-frame-login": `<!doctype html><title>Sign in</title><form><input name="user" value="fixture-private-user"><input type="password" name="password" value="fixture-private-password"><button>Sign in</button></form>`,
-  // Development fields set by hand, as Vue 3 and Svelte leave them on a node. A
-  // getter counts any call: the picker lists properties and calls none.
-  "/feedback-component": `<!doctype html><title>Component page</title><button id="vue-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Save</button><span id="svelte-label" style="position:absolute;left:300px;top:100px;width:120px;height:50px;display:block">Label</span><script>window.getterCalls = 0;const type = { __name: "SaveButton", __file: "http://127.0.0.1:5173/src/components/SaveButton.vue?t=1" };Object.defineProperty(type, "name", { get() { window.getterCalls += 1; return "Trap"; } });Object.defineProperty(document.getElementById("vue-save"), "__vueParentComponent", { value: { uid: 1, type } });document.getElementById("svelte-label").__svelte_meta = { loc: { file: "src/routes/+page.svelte", line: 14, column: 2, char: 300 } };</script>`,
+  // Development fields set by hand, as Vue 3, Svelte 5 and Svelte 4 leave them
+  // on a node: Svelte 5 defines a non-enumerable field with a 1-based line,
+  // Svelte 4 assigns one with a 0-based line and a `char` offset. A getter
+  // counts any call: the picker lists properties and calls none.
+  "/feedback-component": `<!doctype html><title>Component page</title><button id="vue-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Save</button><span id="svelte-label" style="position:absolute;left:300px;top:100px;width:120px;height:50px;display:block">Label</span><span id="svelte4-label" style="position:absolute;left:500px;top:100px;width:120px;height:50px;display:block">Old label</span><script>window.getterCalls = 0;const type = { __name: "SaveButton", __file: "http://127.0.0.1:5173/src/components/SaveButton.vue?t=1" };Object.defineProperty(type, "name", { get() { window.getterCalls += 1; return "Trap"; } });Object.defineProperty(document.getElementById("vue-save"), "__vueParentComponent", { value: { uid: 1, type } });Object.defineProperty(document.getElementById("svelte-label"), "__svelte_meta", { value: { parent: null, loc: { file: "src/routes/+page.svelte", line: 14, column: 2 }, component: null }, enumerable: false, writable: true, configurable: true });document.getElementById("svelte4-label").__svelte_meta = { loc: { file: "src/Btn.svelte", line: 2, column: 2, char: 31 } };</script>`,
   // React 19 leaves a fiber whose creation stack is an Error; its first frame
   // lies in React's own script and the next in the component's file. The page
   // counts each time its stack hook formats a stack.
@@ -2552,6 +2562,14 @@ describe.skipIf(chrome === undefined)(
             source: { file: "src/routes/+page.svelte", line: 14, column: 3 },
           },
         });
+        expect(await pick(560, 125)).toMatchObject({
+          status: "described",
+          component: {
+            framework: "svelte",
+            name: "Btn",
+            source: { file: "src/Btn.svelte", line: 3, column: 3 },
+          },
+        });
         expect(await f.page.evaluate(() => Reflect.get(window, "getterCalls"))).toBe(0);
       } finally {
         await f.host.closeAll();
@@ -2559,33 +2577,38 @@ describe.skipIf(chrome === undefined)(
       }
     });
 
+    /** Pick the fixture's React button twice, as one person might. */
+    const pickReactTwice = async (f: Awaited<ReturnType<typeof surface>>) => {
+      f.host.attach(
+        f.contextId,
+        f.owner,
+        {
+          contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+          isDestroyed: () => false,
+          webContents: { send: () => undefined },
+        },
+        { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+      );
+      const pick = async () => {
+        f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID());
+        f.personPoint(160, 125);
+        const selected = f.host.state(f.contextId).pointSelection;
+        if (selected?.status !== "selected") throw Error("Host point receipt missing");
+        return f.host.describePoint(
+          f.contextId,
+          selected.point,
+          new AbortController().signal,
+          selected.selectionId,
+          true,
+          { componentRead: { propertyReads: 32, depth: 8 } },
+        );
+      };
+      return [await pick(), await pick()] as const;
+    };
+
     it("names a React component and runs the page's stack hook at most once per fiber", async () => {
       const f = await surface("/feedback-react");
       try {
-        f.host.attach(
-          f.contextId,
-          f.owner,
-          {
-            contentView: { addChildView: () => undefined, removeChildView: () => undefined },
-            isDestroyed: () => false,
-            webContents: { send: () => undefined },
-          },
-          { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
-        );
-        const pick = async () => {
-          f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID());
-          f.personPoint(160, 125);
-          const selected = f.host.state(f.contextId).pointSelection;
-          if (selected?.status !== "selected") throw Error("Host point receipt missing");
-          return f.host.describePoint(
-            f.contextId,
-            selected.point,
-            new AbortController().signal,
-            selected.selectionId,
-            true,
-            { componentRead: { propertyReads: 32, depth: 8 } },
-          );
-        };
         const expected = {
           status: "described",
           component: {
@@ -2594,14 +2617,134 @@ describe.skipIf(chrome === undefined)(
             source: { file: "/src/Checkout.js", line: 3, column: 22 },
           },
         };
-        expect(await pick()).toMatchObject(expected);
-        expect(await pick()).toMatchObject(expected);
+        for (const picked of await pickReactTwice(f)) expect(picked).toMatchObject(expected);
         expect(
           await f.page.evaluate(() => Reflect.get(window, "stackHookCalls")),
         ).toBeLessThanOrEqual(1);
       } finally {
         await f.host.closeAll();
         await f.page.close();
+      }
+    });
+
+    it("reads a React component's file and line from its stack text when no frames were recorded", async () => {
+      // The desktop attaches its debugger only for a read, so the page made its
+      // error with no debugger recording stacks. Playwright records from a
+      // page's first script, so this Chrome loads the page on its own and the
+      // shared capture sequence attaches over the raw protocol afterwards.
+      const profile = await mkdtemp(join(tmpdir(), "octant-unrecorded-stack-"));
+      const started = spawn(
+        chrome ?? "",
+        [
+          "--headless=new",
+          // As Playwright starts the harness's Chrome.
+          "--no-sandbox",
+          "--remote-debugging-port=0",
+          `--user-data-dir=${profile}`,
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--window-size=1280,720",
+          `${origin}/feedback-react`,
+        ],
+        { stdio: ["ignore", "ignore", "pipe"] },
+      );
+      const exited = new Promise((resolve) => started.once("exit", resolve));
+      try {
+        const address = await new Promise<string>((resolve, reject) => {
+          let output = "";
+          started.stderr.on("data", (chunk: Buffer) => {
+            output += chunk.toString();
+            const found = /ws:\/\/\S+/.exec(output);
+            if (found !== null) resolve(found[0]);
+          });
+          started.once("exit", () => reject(new Error("Chrome exited before listening.")));
+        });
+        const socket = new WebSocket(address);
+        await new Promise((resolve, reject) => {
+          socket.addEventListener("open", resolve, { once: true });
+          socket.addEventListener("error", reject, { once: true });
+        });
+        let id = 0;
+        const replies = new Map<number, (reply: Record<string, unknown>) => void>();
+        socket.addEventListener("message", (event) => {
+          const reply = JSON.parse(String(event.data)) as Record<string, unknown>;
+          if (typeof reply.id === "number") replies.get(reply.id)?.(reply);
+        });
+        const raw = (method: string, params: object = {}, sessionId?: string) =>
+          new Promise<Record<string, unknown>>((resolve, reject) => {
+            id += 1;
+            replies.set(id, (reply) =>
+              reply.error === undefined
+                ? resolve((reply.result ?? {}) as Record<string, unknown>)
+                : reject(new Error(JSON.stringify(reply.error))),
+            );
+            socket.send(
+              JSON.stringify({
+                id,
+                method,
+                params,
+                ...(sessionId === undefined ? {} : { sessionId }),
+              }),
+            );
+          });
+        let target: string | undefined;
+        while (target === undefined) {
+          const { targetInfos } = (await raw("Target.getTargets")) as {
+            targetInfos: ReadonlyArray<{ type: string; url: string; targetId: string }>;
+          };
+          target = targetInfos.find(
+            (info) => info.type === "page" && info.url.endsWith("/feedback-react"),
+          )?.targetId;
+          if (target === undefined) await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        const { sessionId } = (await raw("Target.attachToTarget", {
+          targetId: target,
+          flatten: true,
+        })) as { sessionId: string };
+        const page = async (expression: string) =>
+          (
+            (await raw("Runtime.evaluate", { expression, returnByValue: true }, sessionId))
+              .result as {
+              value?: unknown;
+            }
+          ).value;
+        while ((await page("document.readyState")) !== "complete")
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        const viewport = (await page("[innerWidth, innerHeight]")) as [number, number];
+        const port: BrowserFeedbackCapturePort = {
+          send: (method, parameters, session) =>
+            raw(method, parameters ?? {}, session ?? sessionId),
+          sensitive: async () => false,
+          current: () => true,
+          admits: pickReadsAddress,
+          digest: (value) => createHash("sha256").update(value).digest("hex"),
+        };
+        const point = { x: 160 / viewport[0], y: 125 / viewport[1] };
+        for (let pick = 0; pick < 2; pick += 1) {
+          const picked = await captureBrowserFeedbackPoint(
+            port,
+            point,
+            new AbortController().signal,
+            true,
+            { propertyReads: 32, depth: 8 },
+          );
+          expect(picked).toMatchObject({
+            status: "described",
+            component: {
+              framework: "react",
+              name: "CheckoutButton",
+              source: { file: "/src/Checkout.js", line: 3 },
+            },
+          });
+          // Only the file and line come from the text.
+          expect(picked.status === "described" && picked.component?.source?.column).toBeUndefined();
+        }
+        expect(await page("window.stackHookCalls")).toBeLessThanOrEqual(1);
+        socket.close();
+      } finally {
+        started.kill("SIGTERM");
+        await exited;
+        await rm(profile, { recursive: true, force: true });
       }
     });
 

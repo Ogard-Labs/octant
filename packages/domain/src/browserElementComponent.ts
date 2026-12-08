@@ -165,15 +165,20 @@ export function walkComponentProperties(
     case "svelte-meta":
       return follow(handle("loc"), { at: "svelte-location" });
     case "svelte-location": {
-      // Svelte records a 1-based line and a 0-based column, and no name: it
-      // names a component after its file, as `SaveButton.svelte` is SaveButton.
+      // Both versions record a 0-based column. Svelte 5 records a 1-based line;
+      // Svelte 4 a 0-based one, beside the `char` offset only it records
+      // (checked against both compilers' development output, 2026-12-08). Svelte
+      // records no name: it names a component after its file, as
+      // `SaveButton.svelte` is SaveButton.
+      const line = value("line");
       const column = value("column");
       const file = cleanSourceFile(value("file"));
+      const zeroBasedLine = typeof value("char") === "number";
       return reported(
         "svelte",
         file === undefined ? undefined : svelteComponentName(file),
         file,
-        sourcePosition(value("line")),
+        sourcePosition(typeof line === "number" && zeroBasedLine ? line + 1 : line),
         sourcePosition(typeof column === "number" ? column + 1 : undefined),
       );
     }
@@ -248,11 +253,18 @@ const REACT_FIBER_DEPTH = 1;
  * in another file is the component that created the element. When every frame
  * lies in React's file (React shares one stack past 10,000 elements in one
  * render), only the name is reported.
+ *
+ * The debugger has structured frames only for an error created while it was
+ * recording stacks; a desktop page's error usually predates the read. Then the
+ * page's own formatted stack text (`text`) is read instead, and only a file and
+ * a line are taken from it.
  */
 export function walkComponentCreationStack(
   step: Extract<ComponentWalkStep, { readonly kind: "read-creation-stack" }>,
   frames: ReadonlyArray<PageCallFrame>,
+  text?: string,
 ): ComponentWalkStep {
+  if (frames.length === 0 && text !== undefined) return creatorFromStackText(step, text);
   const react = frames[0]?.url;
   const creator = frames.find((frame) => frame.url.length > 0 && frame.url !== react);
   if (creator === undefined) return reported("react", step.position.name, undefined);
@@ -263,4 +275,64 @@ export function walkComponentCreationStack(
     sourcePosition(creator.lineNumber + 1),
     sourcePosition(creator.columnNumber + 1),
   );
+}
+
+/** How much of a page's stack text is looked at; React records ten frames. */
+const STACK_TEXT_CHARACTERS = 65_536;
+const STACK_TEXT_LINES = 64;
+const STACK_TEXT_LINE_CHARACTERS = 4_096;
+
+/**
+ * The first frame outside React's own file, as a file and a 1-based line. The
+ * text is the page's, so anything that is not a plain `at … (address:line:col)`
+ * frame with an absolute address is skipped, and the column and function name
+ * are never taken.
+ */
+function creatorFromStackText(
+  step: Extract<ComponentWalkStep, { readonly kind: "read-creation-stack" }>,
+  text: string,
+): ComponentWalkStep {
+  const frames = stackTextFrames(text);
+  const react = frames[0]?.url;
+  for (const frame of frames) {
+    if (frame.url === react) continue;
+    const file = cleanSourceFile(frame.url);
+    const line = sourcePosition(frame.line);
+    if (file !== undefined && line !== undefined)
+      return reported("react", step.position.name, file, line);
+  }
+  return reported("react", step.position.name, undefined);
+}
+
+function stackTextFrames(
+  text: string,
+): ReadonlyArray<{ readonly url: string; readonly line: number }> {
+  const frames: Array<{ readonly url: string; readonly line: number }> = [];
+  for (const raw of text.slice(0, STACK_TEXT_CHARACTERS).split("\n", STACK_TEXT_LINES)) {
+    const entry = raw.trim();
+    if (!entry.startsWith("at ") || entry.length > STACK_TEXT_LINE_CHARACTERS) continue;
+    let location = entry.slice("at ".length);
+    if (location.endsWith(")")) {
+      const open = location.lastIndexOf("(");
+      if (open === -1) continue;
+      location = location.slice(open + 1, -1);
+    }
+    const columnAt = location.lastIndexOf(":");
+    const lineAt = columnAt <= 0 ? -1 : location.lastIndexOf(":", columnAt - 1);
+    if (lineAt <= 0) continue;
+    const line = location.slice(lineAt + 1, columnAt);
+    const column = location.slice(columnAt + 1);
+    const url = location.slice(0, lineAt);
+    if (
+      !/^\d{1,8}$/.test(line) ||
+      !/^\d{1,8}$/.test(column) ||
+      // An absolute address only: `<anonymous>`, `native` and an `eval at …`
+      // frame name no file.
+      !/^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\/)/.test(url) ||
+      /[\s()]/.test(url)
+    )
+      continue;
+    frames.push({ url, line: Number(line) });
+  }
+  return frames;
 }

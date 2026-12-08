@@ -180,18 +180,23 @@ export async function captureBrowserFeedbackPoint(
         if (reads >= budget.propertyReads || step.depth > budget.depth) return undefined;
         reads += 1;
         if (step.kind === "read-creation-stack") {
-          // The debugger hands back the stack V8 recorded as structured frames,
-          // so no stack text is parsed. Listing the fiber that holds this error
-          // already let the page's own stack hook format it, at most once.
+          // Where V8 recorded the stack, the debugger hands it back as
+          // structured frames. Listing the fiber that holds this error already
+          // let the page's own stack hook format it, at most once.
           const details = record(
             record(
               await send("Runtime.getExceptionDetails", { errorObjectId: step.handle }, session),
             )?.exceptionDetails,
           );
           const frames = record(details?.stackTrace)?.callFrames;
+          // An error created before the debugger recorded stacks (a desktop
+          // page's, as the host attaches only for a read) has no frames; then
+          // the same answer's formatted stack text is the one source left.
+          const text = record(details?.exception)?.description;
           step = walkComponentCreationStack(
             step,
             Array.isArray(frames) ? frames.flatMap(pageCallFrame) : [],
+            typeof text === "string" ? text : undefined,
           );
           continue;
         }
