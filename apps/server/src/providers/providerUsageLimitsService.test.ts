@@ -74,6 +74,81 @@ describe("ProviderUsageLimitsService", () => {
     ]);
   });
 
+  it("hands each provider's own reading from a scheduled pass on as capacity facts, and nothing a person asked for", async () => {
+    let tick: (() => void) | undefined;
+    const observedFacts: ProviderServiceLimits[] = [];
+    const runtime = new ProviderRuntimeUsageLimitsStore();
+    const service = new ProviderUsageLimitsService({
+      listInstances: () => [instance(firstId), instance(secondId)],
+      observe: async (provider) =>
+        String(provider.id) === String(firstId)
+          ? { source: "provider-runtime" as const, limits: limits(firstId, 40) }
+          : undefined,
+      runtimeLimits: (instanceId, observedAt) => runtime.serviceLimits(instanceId, observedAt),
+      observedProviderFacts: (facts) => observedFacts.push(facts),
+      now: () => "2026-08-23T12:00:00.000Z" as UtcTimestamp,
+      schedule: (callback) => {
+        tick = callback;
+        return 0 as unknown as ReturnType<typeof setInterval>;
+      },
+      cancelSchedule: () => undefined,
+    });
+    service.start();
+    tick?.();
+    await service.refresh();
+    expect(observedFacts).toEqual([limits(firstId, 40)]);
+
+    await service.refresh({ onDemand: true });
+    expect(observedFacts).toEqual([limits(firstId, 40)]);
+  });
+
+  it("hands nothing on from a pass stopped before it finished", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const observedFacts: ProviderServiceLimits[] = [];
+    const service = new ProviderUsageLimitsService({
+      listInstances: () => [instance(firstId), instance(secondId)],
+      observe: async (provider) => {
+        if (String(provider.id) === String(secondId)) await gate;
+        return { source: "provider-runtime" as const, limits: limits(provider.id, 40) };
+      },
+      observedProviderFacts: (facts) => observedFacts.push(facts),
+      now: () => "2026-08-23T12:00:00.000Z" as UtcTimestamp,
+    });
+    const pass = service.refresh();
+    await Promise.resolve();
+    service.stop();
+    release?.();
+    await pass;
+
+    expect(observedFacts).toEqual([]);
+  });
+
+  it("keeps a usage reading when the capacity scheduler refuses its facts, and says so once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const service = new ProviderUsageLimitsService({
+        listInstances: () => [instance(firstId)],
+        observe: async () => ({ source: "provider-runtime" as const, limits: limits(firstId, 40) }),
+        observedProviderFacts: () => {
+          throw new Error("Observable concurrency ceiling exceeds the provider limit.");
+        },
+        now: () => "2026-08-23T12:00:00.000Z" as UtcTimestamp,
+      });
+      const first = await service.refresh();
+      await service.refresh();
+
+      expect(first.entries).toEqual([
+        expect.objectContaining({ providerInstanceId: firstId, status: "available" }),
+      ]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("asks a source for a fresh reading only when a person asked, and runs that after a scheduled pass", async () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {

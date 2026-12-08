@@ -713,7 +713,9 @@ export class ChatTurnRunner {
         return yield* unmarked();
       }
 
-      capacityScheduler.updateProviderFacts({
+      // Facts a scheduled usage reading took after this turn read its own stay:
+      // the older ones are ignored rather than refused, which failed the turn.
+      capacityScheduler.observeProviderFacts({
         limits: input.serviceLimits,
         enforcement: { kind: "observable-api", maxObservableConcurrency: 2 },
       });

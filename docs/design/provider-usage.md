@@ -184,13 +184,57 @@ its work no longer waits in the queue or holds a slot, and the scheduler no
 longer counts it toward the provider's allowance. A withdrawn request and work
 returned before it started are counted by nothing once they end, so asking
 again while waiting leaves nothing behind. Ended work that reached the provider
-stays counted until newer provider facts stop counting it, one record per
-request that ran; until then it stays, even once its window has reset or the
-provider reports no buckets, when it could no longer change an admission. After
+stays counted, one record per request that ran, while a bucket the provider
+reports still counts it: until that bucket's window resets, or, with no reset
+time, until the next scheduled reading was due after the scheduler received its
+facts or newer provider facts stop counting it. Work counted only in
+buckets the provider does not report changes no admission and is forgotten
+like the rest. After
 a record is forgotten, a repeated end signal for its id is refused as unknown. Nothing removed
 them before, and a routine run that withdrew and asked again on every pass
 left thousands a day. Every caller names each request with a fresh id; an id
 the scheduler has forgotten would be treated as a new request.
+
+Facts are evidence about the window they were read in. A bucket whose reset
+time has passed holds nothing until newer facts arrive, and work launched after
+the reset is not added up against it. A fact with no reset time is evidence
+only until the next scheduled reading would have arrived: one five-minute
+reading interval plus the read's 15-second timeout after the scheduler received
+it, whatever source brought it. Those are the two numbers the host already
+reads on, and their sum is the moment by which the next scheduled reading would
+have arrived had it succeeded, so while readings succeed the hold runs without
+a gap, and after a failed or missing reading it ends there: a reading that
+failed or was never taken says nothing about the window, so it cannot keep a
+hold alive. It counts from receipt, not from the reading's own time, because a
+reading served from the account-usage cache is already about an interval old
+when it is handed on. An exhausted quota refuses only while one of its
+exhausted windows still holds, each by its own rule: until its reset time, or
+with none, until the next reading was due. If the provider then refuses a
+request, that refusal is its own answer.
+
+A Chat turn reads the provider before it starts, and the usage reading the host
+already takes every five minutes hands each provider's own scheduled reading to
+the scheduler as well, for providers whose reading answers on that schedule, so
+a routine run, managed child or compaction is held at most until that reading,
+never until a person sends a Chat turn. A reading a person asked for is not
+handed on by the pass that took it, since it can come from a costlier source a
+Chat turn never reads. For a provider read through its account-usage endpoint,
+that reading fills the shared cache, and the next scheduled pass hands it on
+like any other. A reading no newer than the facts held is ignored rather than
+refused, so a Chat turn that read the provider just before the scheduled
+reading still starts, and keeps its two requests at once; a newer reading the
+scheduler cannot take is refused with its own cause. A newer reading that lifts
+a hold starts queued work and tells those waiting at once. Only a Chat turn
+refreshed facts before, so on a host that ran only routines an exhausted window
+held every run past its reset, with no retry time, until the person sent a Chat
+turn on that provider.
+
+Holding work while the provider reports its quota exhausted is an existing
+rule, which names no hard line; the scheduled reading changes only when the
+scheduler learns of it, so it can hold work before any Chat turn would have,
+work the provider would refuse anyway. That hold ends with its window, or, with
+no reset time, once the next reading was due after the scheduler received it, or
+with the next reading that no longer reports it exhausted.
 
 Only a capacity answer backs a provider off. When a Chat turn fails on a rate
 limit, or on an overloaded endpoint that named a `Retry-After`, the scheduler
@@ -258,7 +302,9 @@ starts it again once a slot frees. A longer wait would mean a person's
 unanswered question is holding the slot, and the helper should say so rather
 than look busy. A restart interrupts a waiting helper like any other
 unfinished child (`restart-without-resumable-execution`), because the lead's
-turn did not survive it either. A spent quota never frees by waiting, and
+turn did not survive it either. A spent quota does not free while the helper
+waits: it frees only once its window resets, the next reading was due after a
+reading with no reset time was received, or a newer reading says so, and
 the other typed start refusals (spend ceiling, workspace, provider, context)
 are not capacity: those end the child Interrupted at once under their own
 reason, and a process death is recorded only for a failure nothing typed.
