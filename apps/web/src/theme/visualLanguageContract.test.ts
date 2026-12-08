@@ -2356,7 +2356,7 @@ describe("shared recipes against the global stylesheets", () => {
       ["styles/environment.css", ".thread-move-frozen__surface"],
     ] as const) {
       const css = strip(readFileSync(join(webRoot, file), "utf8"));
-      const escaped = selector.replace(/[.]/g, "\\.");
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const rule = new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(css)?.[1];
       expect(rule, `${file} ${selector}`).toBeDefined();
       expect(rule, `${file} ${selector}`).not.toMatch(
