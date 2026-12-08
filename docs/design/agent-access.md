@@ -228,9 +228,9 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   `thread.input_required` carried, for every ask that emits it: a Work
   request resolved, cancelled, interrupted or expired; a Code approval
   answered or settled by an owner; a Code provider question answered; a Code
-  question or approval its turn left open, or withdrawn; a Code question whose
-  answer could not be sent; a settled harness approval or question; and a Chat
-  question answered, or left when its attempt ended. The Code cases come from
+  question or approval its turn left open, or withdrawn; a Code question or
+  approval whose answer could not be sent; a settled harness approval or
+  question; and a Chat question answered, or left when its attempt ended. The Code cases come from
   the `input-settled` operation event, which carries no answer text and names
   the ask (`question` or `approval`) and how it ended: `answered`,
   `unanswered` (the turn ended or the ask was withdrawn with no answer),

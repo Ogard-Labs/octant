@@ -6546,7 +6546,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               outcome = approved ? "approved" : "denied";
               return true;
             } finally {
-              if (!active.approvals.has(requestId)) {
+              // Once the turn has closed, its end already settled this ask.
+              if (!active.approvals.has(requestId) && !active.closed) {
                 const frame = this.#appendTurnEvent(active, {
                   event: {
                     kind: "owner-approval-settled",
@@ -6679,7 +6680,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.approvals.delete(input.approvalId);
       active.approvalPostures.delete(input.approvalId);
     }
-    const delivered = await Effect.runPromise(
+    const delivery = Effect.runPromise(
       Effect.suspend(() => {
         if (ownerCurrent !== undefined && !ownerCurrent())
           return Effect.die(new Error("Owner approval target changed before delivery."));
@@ -6716,6 +6717,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ),
       ),
     );
+    let delivered: Awaited<typeof delivery>;
+    try {
+      delivered = await delivery;
+    } catch (error) {
+      // The approval already left the turn's open asks, so it cannot be
+      // answered again; it is settled here rather than left waiting until the
+      // turn ends. An owner's answer journals its own settled row.
+      if (ownerCurrent === undefined)
+        this.#recordInputSettled(active, "approval", input.approvalId, "undelivered");
+      throw error;
+    }
     const { refused } = delivered;
     // A runtime that cannot take the answer as asked (an agent offering only
     // an allow that would outlast a one-call approval) heard nothing and still
@@ -6788,6 +6800,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     levelChangeApplied?: "in-place" | "next-turn",
     kept?: boolean,
   ): void {
+    // The turn's end already settled every ask it still held, so an answer
+    // that lands after it would settle the same ask twice.
+    if (active.closed) return;
     try {
       const frame = this.#appendTurnEvent(active, {
         event: {
@@ -6838,6 +6853,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.levelChanges.delete(input.approvalId);
     if (input.decision === "denied") {
       await answer(false);
+      this.#recordApprovalAnswered(active, input, "denied");
       return answeredTurnState(active.state);
     }
     // Worked out from the thread as it is now, not as the turn found it: a
@@ -6859,6 +6875,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ).catch(() => false);
     if (!changed) {
       await answer(false);
+      // The agent heard a denial, so the ask is settled as one.
+      this.#recordApprovalAnswered(active, input, "denied");
       return turnState("failed", {
         category: "failed",
         message: "The thread's level could not be changed. Change it from the level menu.",

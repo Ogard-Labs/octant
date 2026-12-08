@@ -1291,12 +1291,6 @@ export class CodeOperationEventStore {
   }
 
   /**
-   * Collect every Code operation event frame for one thread in journal order.
-   * Used by the Code Thread Board metadata projection (#12B/#12C). A scan-limit
-   * or invalid frame forces `rebuild-required` so the board never fabricates a
-   * Done status from a truncated history.
-   */
-  /**
    * The operation of the thread's newest turn, read from its newest
    * `conversation-turn-started` row alone, so a thread too long for
    * {@link historyForThread} still finds the turn a restart cut off.
@@ -1324,6 +1318,12 @@ export class CodeOperationEventStore {
     }
   }
 
+  /**
+   * Collect every Code operation event frame for one thread in journal order.
+   * Used by the Code Thread Board metadata projection (#12B/#12C). A scan-limit
+   * or invalid frame forces `rebuild-required` so the board never fabricates a
+   * Done status from a truncated history.
+   */
   historyForThread(threadIdInput: CodeThreadId):
     | {
         readonly status: "ok";

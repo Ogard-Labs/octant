@@ -5171,7 +5171,7 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
-  it("records an approval a completed turn left open as unanswered, and an answer that could not be sent as undelivered", async () => {
+  it("records an approval a completed turn left open as unanswered, and a question and an approval whose answers could not be sent as undelivered", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const fixture = runtimeFixture({ provider: providerDriver(connection) });
@@ -5200,6 +5200,17 @@ describe("CodeOperationRuntime", () => {
       Queue.offer(
         queue,
         providerEvent({
+          kind: "approval-request",
+          requestId: "provider-approval-2",
+          action: "write",
+          description: "Modify src/b.ts",
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
           kind: "user-input-request",
           requestId: "unsent-question",
           prompt: "Which host?",
@@ -5208,14 +5219,31 @@ describe("CodeOperationRuntime", () => {
       ),
     );
     const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
-    let approvalId = "";
+    let approvals: ReadonlyArray<CodeApprovalId> = [];
     await vi.waitFor(async () => {
       const current = await frames();
-      const approval = current.find((frame) => frame.event.kind === "approval-requested");
+      approvals = current.flatMap((frame) =>
+        frame.event.kind === "approval-requested" ? [frame.event.approvalId] : [],
+      );
       expect(current.some((frame) => frame.event.kind === "input-requested")).toBe(true);
-      if (approval?.event.kind !== "approval-requested") throw new Error("No approval yet");
-      approvalId = String(approval.event.approvalId);
+      expect(approvals).toHaveLength(2);
     });
+    const [approvalId, unsentApprovalId] = approvals;
+    if (approvalId === undefined || unsentApprovalId === undefined)
+      throw new Error("The turn never asked for both approvals.");
+    vi.mocked(connection.answerApproval).mockReturnValueOnce(
+      Effect.fail(new Error("The session closed.")) as never,
+    );
+    await fixture.runtime
+      .execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(45),
+        threadId,
+        checkoutId,
+        approvalId: unsentApprovalId,
+        decision: "approved",
+      })
+      .catch(() => undefined);
     vi.mocked(connection.answerUserInput).mockReturnValueOnce(
       Effect.fail(new Error("The session closed.")) as never,
     );
@@ -5243,11 +5271,22 @@ describe("CodeOperationRuntime", () => {
       ).toEqual([
         {
           kind: "input-settled",
+          ask: "approval",
+          requestId: String(unsentApprovalId),
+          resolution: "undelivered",
+        },
+        {
+          kind: "input-settled",
           ask: "question",
           requestId: "unsent-question",
           resolution: "undelivered",
         },
-        { kind: "input-settled", ask: "approval", requestId: approvalId, resolution: "unanswered" },
+        {
+          kind: "input-settled",
+          ask: "approval",
+          requestId: String(approvalId),
+          resolution: "unanswered",
+        },
       ]),
     );
     await fixture.runtime.close();
@@ -9091,6 +9130,8 @@ describe("CodeOperationRuntime", () => {
     });
     try {
       expect(declined.answered).toMatchObject({ state: "running" });
+      // A declined level change is an answered ask, never one left open.
+      expect(declined.answeredEvent).toMatchObject({ decision: "denied" });
       await Effect.runPromise(
         Queue.offer(declined.queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
       );
@@ -9100,6 +9141,11 @@ describe("CodeOperationRuntime", () => {
         ).toEqual(["interrupted"]),
       );
       expect(declined.onPlanApproved).not.toHaveBeenCalled();
+      expect(
+        (await operationEvents(declined.fixture.runtime, declined.turn)).filter(
+          (event) => event.kind === "input-settled",
+        ),
+      ).toEqual([]);
     } finally {
       declined.fixture.close();
     }
