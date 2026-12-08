@@ -7,7 +7,10 @@ export interface ThreadRowMenuProps {
   readonly transport: MobileRemoteTransport | undefined;
   readonly onChanged: () => void;
   readonly children: (offer: {
-    /** What a long press on the row opens; absent where the system's menu answers it. */
+    /**
+     * What a long press on the row opens; absent where the system's menu answers
+     * it, and the row then still claims the hold so letting go opens nothing.
+     */
     readonly onLongPress?: (() => void) | undefined;
     /** Opens the actions without a press, for a screen reader. */
     readonly onOffer: () => void;
