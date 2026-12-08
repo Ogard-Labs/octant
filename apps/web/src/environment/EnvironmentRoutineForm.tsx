@@ -19,6 +19,7 @@ import {
   type RoutineScheduleFormState,
 } from "../automation/RoutineScheduleFields";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -45,8 +46,11 @@ export function EnvironmentRoutineForm(props: {
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;
 }) {
-  const ids = { name: useId(), prompt: useId(), target: useId() };
+  const ids = { name: useId(), prompt: useId(), target: useId(), fresh: useId() };
   const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>("new-thread");
+  const [freshEachRun, setFreshEachRun] = useState(false);
+  // A clean session per run is a Code thread's choice for a routine that runs in it.
+  const offersFreshSession = props.mode === "code" && targetPolicy === "same-thread";
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [trigger, setTrigger] = useState<RoutineScheduleFormState>(() =>
@@ -91,6 +95,7 @@ export function EnvironmentRoutineForm(props: {
             : schedule,
         missedRunPolicy,
         ...(targetPolicy === "same-thread" ? { targetPolicy } : {}),
+        ...(offersFreshSession && freshEachRun ? { sessionPolicy: "fresh-each-run" } : {}),
       });
     } catch {
       setIssues(["Check the schedule: it is not one an automation can use."]);
@@ -143,6 +148,16 @@ export function EnvironmentRoutineForm(props: {
           value={targetPolicy}
         />
       </div>
+      {offersFreshSession ? (
+        <div className="automation-editor__field automation-editor__confirmation">
+          <OctantCheckbox
+            checked={freshEachRun}
+            id={ids.fresh}
+            onChange={(event) => setFreshEachRun(event.target.checked)}
+          />
+          <label htmlFor={ids.fresh}>Start a fresh session each run</label>
+        </div>
+      ) : null}
       <RoutineScheduleFields
         missedRunPolicy={missedRunPolicy}
         onMissedRunPolicyChange={setMissedRunPolicy}
@@ -159,7 +174,9 @@ export function EnvironmentRoutineForm(props: {
       )}
       <p className="environment-follow-up-picker__note">
         {targetPolicy === "same-thread"
-          ? "Each run is a new turn in this thread with this task, at this thread's level when it runs."
+          ? offersFreshSession && freshEachRun
+            ? "Each run is a new turn in this thread on a fresh session, at this thread's level when it runs. Your next message continues from the latest run."
+            : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
           : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, with this thread's access at most, and asks before it changes anything.`}
       </p>
       <div className="environment-routine__actions">

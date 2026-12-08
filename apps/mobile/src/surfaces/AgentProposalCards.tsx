@@ -383,7 +383,7 @@ function routineWords(request: RoutineAgentRequest): {
     detail: followUp
       ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread.`
       : inThisThread
-        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread with this prompt.`
+        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt.`
         : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt, and asks before it changes anything.`,
     allowLabel: followUp ? "Schedule follow-up" : "Create routine",
     denyLabel: "Decline",

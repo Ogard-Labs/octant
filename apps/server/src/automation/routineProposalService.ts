@@ -80,6 +80,8 @@ export interface WebhookRoutineCreateInput {
   readonly endpointId?: string;
   /** Each delivery is a new turn in the asking thread rather than a new thread. */
   readonly inThread?: boolean;
+  /** Each delivery in the thread starts on a clean provider session. */
+  readonly freshSession?: boolean;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }

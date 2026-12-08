@@ -93,6 +93,54 @@ function port(projectLevel: PermissionMode = "full-access", sourceBranch = "deve
   return { dispatch, execute };
 }
 
+/** Starts one run of an in-thread Code routine and returns the turn command it sent. */
+async function startInThread(overrides: Partial<AutomationDefinition>) {
+  const operations = {
+    execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+  };
+  const put = vi.fn((text: string) => ({ contentId: "c", digest: text, byteLength: 1 }));
+  const dispatch = createAutomationCodeDispatchPort({
+    codeService: {
+      execute: vi.fn() as never,
+      bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+    },
+    operations: operations as never,
+    evidence: { put: put as never },
+    clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+    uuid: () => "aa000000-0000-4000-8000-0000000000fa",
+    projectLevel: () => "ask-first",
+  });
+  const run = codeRun({
+    targetPolicy: "same-thread",
+    originThreadId: threadId as never,
+    trigger: {
+      kind: "interval",
+      anchorAt: "2026-08-10T12:00:00.000Z",
+      intervalMinutes: 60,
+    } as never,
+    nextDueAt: "2026-08-10T12:00:00.000Z" as never,
+    ...overrides,
+  });
+  await dispatch.startOrRecoverFirstTurn({
+    run,
+    threadId,
+    firstTurnRequestId: run.firstTurnRequestId,
+    promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+    scopeId,
+  });
+  const command = (
+    operations.execute.mock.calls[0] as unknown as [
+      unknown,
+      { executionPolicy?: string; freshContext?: boolean },
+    ]
+  )[1];
+  return {
+    executionPolicy: command.executionPolicy,
+    freshContext: command.freshContext,
+    prompt: put.mock.calls[0]?.[0],
+  };
+}
+
 describe("Code routine threads", () => {
   it("creates a managed run from the bound Project's current branch", async () => {
     const subject = port("ask-first", "main");
@@ -200,46 +248,7 @@ describe("Code routine threads", () => {
   });
 
   it("runs a person's in-thread routine at its thread's current level, and one at the level the person picked", async () => {
-    const start = async (overrides: Partial<AutomationDefinition>) => {
-      const operations = {
-        execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
-      };
-      const put = vi.fn((text: string) => ({ contentId: "c", digest: text, byteLength: 1 }));
-      const dispatch = createAutomationCodeDispatchPort({
-        codeService: {
-          execute: vi.fn() as never,
-          bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
-        },
-        operations: operations as never,
-        evidence: { put: put as never },
-        clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
-        uuid: () => "aa000000-0000-4000-8000-0000000000fa",
-        projectLevel: () => "ask-first",
-      });
-      const run = codeRun({
-        targetPolicy: "same-thread",
-        originThreadId: threadId as never,
-        trigger: {
-          kind: "interval",
-          anchorAt: "2026-08-10T12:00:00.000Z",
-          intervalMinutes: 60,
-        } as never,
-        nextDueAt: "2026-08-10T12:00:00.000Z" as never,
-        ...overrides,
-      });
-      await dispatch.startOrRecoverFirstTurn({
-        run,
-        threadId,
-        firstTurnRequestId: run.firstTurnRequestId,
-        promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
-        scopeId,
-      });
-      const command = (
-        operations.execute.mock.calls[0] as unknown as [unknown, { executionPolicy?: string }]
-      )[1];
-      return { executionPolicy: command.executionPolicy, prompt: put.mock.calls[0]?.[0] };
-    };
-
+    const start = startInThread;
     const following = await start({});
     expect(following.executionPolicy).toBeUndefined();
     expect(following.prompt?.startsWith(AUTOMATION_FOLLOW_UP_TURN_HEADING)).toBe(true);
@@ -261,6 +270,11 @@ describe("Code routine threads", () => {
         })
       ).executionPolicy,
     ).toBe("approval-gated");
+  });
+
+  it("starts each fresh-session run on a clean provider session", async () => {
+    expect((await startInThread({ sessionPolicy: "fresh-each-run" })).freshContext).toBe(true);
+    expect((await startInThread({})).freshContext).toBeUndefined();
   });
 
   it("hands the run's identity to the turn it starts beside the command, never inside it", async () => {

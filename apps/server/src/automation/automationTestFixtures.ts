@@ -181,6 +181,9 @@ export function automationRunForDefinition(
       ...(definition.projectLevel === undefined ? {} : { projectLevel: definition.projectLevel }),
       ...(definition.runLevel === undefined ? {} : { runLevel: definition.runLevel }),
       ...(definition.agentMerge === undefined ? {} : { agentMerge: definition.agentMerge }),
+      ...(definition.sessionPolicy === undefined
+        ? {}
+        : { sessionPolicy: definition.sessionPolicy }),
     },
     authoritySnapshot: {
       profileId: definition.authorityProfile.profileId,

@@ -43,6 +43,7 @@ export function AutomationEventSourceStatus(props: {
       ...(review.projectLevel === undefined ? {} : { projectLevel: review.projectLevel }),
       ...(review.runLevel === undefined ? {} : { runLevel: review.runLevel }),
       ...(review.agentMerge === undefined ? {} : { agentMerge: review.agentMerge }),
+      ...(review.sessionPolicy === undefined ? {} : { sessionPolicy: review.sessionPolicy }),
     };
     setBusy(true);
     const result = await props.execute(

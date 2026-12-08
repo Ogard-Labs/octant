@@ -257,6 +257,10 @@ async function startOrRecover(
     sessionId: sessionId as never,
     prompt,
     ...turnExecutionPolicy(input.run),
+    // A clean session with nothing handed over, as the person chose for each run.
+    ...(input.run.definitionSnapshot.sessionPolicy === "fresh-each-run"
+      ? { freshContext: true }
+      : {}),
   };
   try {
     // The run this turn is for, handed over here and nowhere else, so only

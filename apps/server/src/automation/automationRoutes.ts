@@ -1345,6 +1345,7 @@ async function handleThreadRoutine(
     trigger: request.trigger,
     missedRunPolicy: request.missedRunPolicy,
     targetPolicy: request.targetPolicy,
+    ...(request.sessionPolicy === undefined ? {} : { sessionPolicy: request.sessionPolicy }),
   });
   return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
 }
@@ -1511,6 +1512,10 @@ async function handleFollowUp(
       trigger,
       missedRunPolicy: current.missedRunPolicy,
       targetPolicy: current.targetPolicy,
+      // A new time is the only change: the level it was given stays.
+      ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
+      ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
+      ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
     },
   };
   const accessible = await accessibleProjects(dependencies, context);

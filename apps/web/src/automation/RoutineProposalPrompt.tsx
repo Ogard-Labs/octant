@@ -168,7 +168,7 @@ export function RoutineProposalPrompt(props: {
                   `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread, and is skipped if the thread is busy or archived by then.`
                 : `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread, asks before it changes anything, and is skipped if the thread is busy, done, or archived by then.`
               : inThisThread
-                ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread with this prompt, at the level this thread's turn had when it asked.`
+                ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread${pending.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt, at the level this thread's turn had when it asked.`
                 : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt, and asks before it changes anything.`}
           </p>
           <AskWell label="The prompt it would send" text={pending.taskPrompt} />

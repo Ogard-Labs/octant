@@ -377,6 +377,8 @@ export interface AutomationDraftFormInput {
    * Absent starts a new thread; an edited routine passes its own.
    */
   readonly targetPolicy?: AutomationTargetPolicy;
+  /** A clean provider session for each run; kept only on a Code routine in its thread. */
+  readonly freshSessionEachRun?: boolean;
   /** The person's choice to let a Code run merge the pull request its thread opened. */
   readonly mergesItsPullRequests?: boolean;
   readonly previousDeliveryTargetRevision?: number;
@@ -551,6 +553,12 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
         : { runLevel: input.runLevel }),
     ...(input.mergesItsPullRequests === true && input.mode === "code"
       ? { agentMerge: "allowed" }
+      : {}),
+    ...(input.freshSessionEachRun === true &&
+    input.mode === "code" &&
+    targetPolicy === "same-thread" &&
+    !followUp
+      ? { sessionPolicy: "fresh-each-run" }
       : {}),
   };
   try {

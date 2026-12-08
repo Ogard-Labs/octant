@@ -1911,6 +1911,9 @@ export function wireAutomation(deps: AutomationDependencies) {
       },
       missedRunPolicy: "skip",
       targetPolicy: input.inThread === true ? "same-thread" : "new-thread",
+      ...(input.inThread === true && input.freshSession === true
+        ? { sessionPolicy: "fresh-each-run" }
+        : {}),
     });
     if (built.status === "refused") {
       await cleanupEndpoint();

@@ -152,10 +152,12 @@ describe("extended routine proposals and management", () => {
         freshSession: true,
       },
       {
+        // A new thread per run already starts fresh.
         name: "Bad interval",
         prompt: "Check build",
         trigger: "interval",
         everyMinutes: 15,
+        inThread: false,
         freshSession: true,
       },
       {

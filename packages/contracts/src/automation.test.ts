@@ -317,6 +317,41 @@ describe("automation contracts", () => {
     expect(() => persists({ ...interval, originThreadId: undefined })).toThrow();
   });
 
+  it("refuses a fresh session on a new-thread routine and a follow-up", () => {
+    const code = {
+      ...definition,
+      mode: "code" as const,
+      binding: {
+        kind: "code" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+        bindingRevisionId: ids.binding,
+        repositoryId: `repo_${"b".repeat(64)}`,
+        checkoutId: "00000000-0000-4000-8000-000000000811",
+        worktreeReceiptId: "00000000-0000-4000-8000-000000000812",
+      },
+      executionProfile: { ...definition.executionProfile, mode: "code" as const },
+      deliveryTarget: { ...target, mode: "code" as const },
+      sessionPolicy: "fresh-each-run" as const,
+    };
+    expect(
+      persists({ ...code, targetPolicy: "same-thread", originThreadId: ids.run }),
+    ).toBeDefined();
+    expect(() => persists(code)).toThrow();
+    expect(() =>
+      persists({
+        ...code,
+        targetPolicy: "same-thread",
+        originThreadId: ids.run,
+        trigger: { kind: "once", scheduledAt: weeklyDueAt },
+        missedRunPolicy: "run-once",
+        nextDueAt: weeklyDueAt,
+        nextDueResolution: undefined,
+      }),
+    ).toThrow();
+  });
+
   it("still refuses a file or event routine in Chat", () => {
     const chatAuthority = {
       ...approvalAuthority,

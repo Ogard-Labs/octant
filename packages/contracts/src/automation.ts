@@ -773,6 +773,17 @@ export type AutomationRunLevel = typeof AutomationRunLevel.Type;
 export const AutomationAgentMerge = Schema.Literal("allowed");
 export type AutomationAgentMerge = typeof AutomationAgentMerge.Type;
 
+/**
+ * How a routine that runs in its thread meets the thread's provider session.
+ * `fresh-each-run` starts each run on a clean session with nothing carried
+ * in; the person's next message continues from that run. Absent, each run
+ * continues the thread's session. Only a routine that runs in its thread has
+ * one: a new-thread run always starts fresh, and a follow-up is meant to
+ * have the conversation.
+ */
+export const AutomationSessionPolicy = Schema.Literal("fresh-each-run");
+export type AutomationSessionPolicy = typeof AutomationSessionPolicy.Type;
+
 export const AutomationDefinitionDraft = Schema.Struct({
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
   taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
@@ -790,6 +801,7 @@ export const AutomationDefinitionDraft = Schema.Struct({
   projectLevel: Schema.optional(AutomationProjectLevel),
   runLevel: Schema.optional(AutomationRunLevel),
   agentMerge: Schema.optional(AutomationAgentMerge),
+  sessionPolicy: Schema.optional(AutomationSessionPolicy),
 });
 export type AutomationDefinitionDraft = typeof AutomationDefinitionDraft.Type;
 
@@ -859,6 +871,10 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     // missed window; the window, not the missed-run policy, bounds it. An
     // in-thread routine recurs, so it keeps either missed-run policy.
     (automationIsFollowUp(definition) && definition.missedRunPolicy !== "run-once") ||
+    // A fresh session per run belongs to a routine that runs in its thread;
+    // Work and Chat turns cannot start a clean session yet.
+    (definition.sessionPolicy !== undefined &&
+      !(automationRunsInThread(definition) && definition.mode === "code")) ||
     // One level choice at most: follow the Project's, or name one.
     (definition.projectLevel !== undefined && definition.runLevel !== undefined) ||
     // Chat has no level to pick, and its routine, a follow-up included,
@@ -1658,6 +1674,7 @@ export const RoutineProposal = Schema.Struct({
    * agent's input; absent, the routine stores no level.
    */
   runLevel: Schema.optional(AutomationRunLevel),
+  sessionPolicy: Schema.optional(AutomationSessionPolicy),
   /** The first time it would run, resolved by the host when it was proposed. */
   firstRunAt: UtcTimestamp,
   requestedAt: UtcTimestamp,
@@ -1827,6 +1844,7 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
   missedRunPolicy: AutomationMissedRunPolicy,
   /** `same-thread` runs each occurrence as a turn in this thread; absent starts a new thread per run. */
   targetPolicy: Schema.optional(AutomationTargetPolicy),
+  sessionPolicy: Schema.optional(AutomationSessionPolicy),
 });
 export type AutomationThreadRoutineRequest = typeof AutomationThreadRoutineRequest.Type;
 

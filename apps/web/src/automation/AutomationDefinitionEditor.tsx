@@ -116,6 +116,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     runLevelNote: useId(),
     eachRun: useId(),
     thread: useId(),
+    fresh: useId(),
     merge: useId(),
     mergeNote: useId(),
   };
@@ -164,6 +165,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       ? String(initial.originThreadId)
       : "";
   const [targetThreadId, setTargetThreadId] = useState(initialThreadId);
+  const [freshSessionEachRun, setFreshSessionEachRun] = useState(
+    initial?.sessionPolicy === "fresh-each-run",
+  );
   // Absent until the person picks one, so a routine moved into a thread
   // follows that thread's level and one moved out asks first.
   const [runLevel, setRunLevel] = useState<AutomationRunLevelChoice | undefined>(
@@ -311,6 +315,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       deliveryTargetConfirmed: targetConfirmed,
       runLevel: runLevelShown,
       targetPolicy,
+      freshSessionEachRun,
       mergesItsPullRequests,
       ...(initial === undefined
         ? {}
@@ -594,6 +599,23 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             </p>
           ) : null}
         </div>
+      ) : null}
+
+      {mode === "code" && inThread && trigger.kind !== "once" ? (
+        <>
+          <div className="automation-editor__field automation-editor__confirmation">
+            <OctantCheckbox
+              checked={freshSessionEachRun}
+              id={ids.fresh}
+              onChange={(event) => setFreshSessionEachRun(event.target.checked)}
+            />
+            <label htmlFor={ids.fresh}>Start a fresh session each run</label>
+          </div>
+          <p className="automation-editor__note">
+            Each run starts on a clean session in its thread; the next message there continues from
+            the latest run.
+          </p>
+        </>
       ) : null}
 
       {mode === "chat" ? (

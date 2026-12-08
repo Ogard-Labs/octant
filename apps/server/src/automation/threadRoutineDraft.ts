@@ -20,6 +20,7 @@ import {
   type AutomationMode,
   type AutomationMissedRunPolicy,
   type AutomationRunLevel,
+  type AutomationSessionPolicy,
   type AutomationScheduledTrigger,
   type AutomationTargetPolicy,
   type AutomationThreadFinishedTrigger,
@@ -79,6 +80,8 @@ export interface ThreadRoutineDraftInput {
   readonly targetPolicy?: AutomationTargetPolicy | undefined;
   /** The level of the agent's turn that set it up, read by the host; Work and Code only. */
   readonly runLevel?: AutomationRunLevel | undefined;
+  /** A clean provider session for each run of a routine that runs in this thread. */
+  readonly sessionPolicy?: AutomationSessionPolicy | undefined;
 }
 
 export function buildThreadRoutineDraft(
@@ -225,6 +228,7 @@ export function buildThreadRoutineDraft(
         ...(mode === "chat" || proposal.runLevel === undefined
           ? {}
           : { runLevel: proposal.runLevel }),
+        ...(proposal.sessionPolicy === undefined ? {} : { sessionPolicy: proposal.sessionPolicy }),
       }),
     };
   } catch {
