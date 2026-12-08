@@ -141,6 +141,7 @@ import {
   defaultPermissionModeFor,
   permissionModeOf,
   workAccessOfPermissionMode,
+  workProjectNewThreadAccess,
   defaultShellSettings,
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
@@ -1153,7 +1154,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       return undefined;
     }
   };
-  /** The level a Code Project's new threads start at now; Work's is not read here. */
+  /** The level a Code or Work Project's new threads start at now. */
   const readRoutineProjectLevel = ({
     mode,
     projectId,
@@ -1161,9 +1162,14 @@ export function wireAutomation(deps: AutomationDependencies) {
     readonly mode: OctantMode;
     readonly projectId: string;
   }): WorkAccess | undefined => {
-    if (mode !== "code") return undefined;
     try {
-      return workAccessOfPermissionMode(codeProjectNewThreadMode(decodeProjectId(projectId)));
+      if (mode === "code")
+        return workAccessOfPermissionMode(codeProjectNewThreadMode(decodeProjectId(projectId)));
+      if (mode !== "work") return undefined;
+      const project = persistence.readProject(decodeProjectId(projectId));
+      return project?.type === "work"
+        ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+        : undefined;
     } catch {
       return undefined;
     }

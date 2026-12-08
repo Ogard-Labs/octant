@@ -518,6 +518,19 @@ export function workThreadAccessOfMode(mode: PermissionMode): WorkAccess {
   return workAccessOfPermissionMode(mode);
 }
 
+/**
+ * The level a Work Project's new threads start at: the Project's own mode,
+ * else Settings › Chat & Work; none where neither can be read.
+ */
+export function workProjectNewThreadAccess(
+  project: { readonly defaultPermissionMode?: PermissionMode | undefined },
+  workDefaultAccess: WorkAccess | undefined,
+): WorkAccess | undefined {
+  return project.defaultPermissionMode === undefined
+    ? workDefaultAccess
+    : workThreadAccessOfMode(project.defaultPermissionMode);
+}
+
 /** The Code mode picker choice a Work access stands for. */
 export function permissionModeOfWorkAccess(access: WorkAccess): PermissionMode {
   switch (access) {

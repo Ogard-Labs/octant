@@ -637,7 +637,7 @@ export class AutomationCommandService {
       (String(command.definition.projectId) !== String(current.projectId) ||
         command.definition.mode !== current.mode)
     ) {
-      return failure("invalid", "Pick the thread this routine runs in, in its new Project.", {
+      return failure("invalid", "Pick the thread this automation runs in, in its new Project.", {
         automationId: command.automationId,
       });
     }

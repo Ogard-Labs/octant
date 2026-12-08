@@ -1133,7 +1133,11 @@ async function handleCommand(
       });
     }
   }
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 /**
@@ -1227,7 +1231,9 @@ async function handleProposalDecision(
       return jsonResponse(
         decodeRoutineProposalDecisionResult({
           kind: "routine-proposal-confirmed",
-          automation: changed.automation,
+          automation: shownToPrincipal(dependencies, context.principal).definition(
+            changed.automation,
+          ),
         }),
         200,
         origin,
@@ -1245,7 +1251,7 @@ async function handleProposalDecision(
     return jsonResponse(
       decodeRoutineProposalDecisionResult({
         kind: "routine-proposal-confirmed",
-        automation: result.automation,
+        automation: shownToPrincipal(dependencies, context.principal).definition(result.automation),
       }),
       200,
       origin,
@@ -1397,7 +1403,11 @@ async function handleThreadRoutine(
     targetPolicy: request.targetPolicy,
     ...(request.sessionPolicy === undefined ? {} : { sessionPolicy: request.sessionPolicy }),
   });
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 /**
@@ -1488,11 +1498,19 @@ async function handleFollowUp(
       nowMs,
       httpRequest,
     );
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (request.kind === "arm-routine-finish-wait") {
     const result = await armRoutineFinishWait(dependencies, context, request, nowMs, httpRequest);
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (Date.parse(request.scheduledAt) <= nowMs) {
     return jsonResponse(
@@ -1516,7 +1534,11 @@ async function handleFollowUp(
       missedRunPolicy: "run-once",
       targetPolicy: "same-thread",
     });
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (dependencies.historyAvailable?.() === false) {
     return jsonResponse(
@@ -1544,6 +1566,20 @@ async function handleFollowUp(
       origin,
     );
   }
+  // A new time is a change to the run, held to the same line as any other.
+  if (
+    routineRunsAboveDeviceGrant(
+      dependencies,
+      context.principal,
+      current,
+      current.originThreadId?.toString(),
+    )
+  )
+    return jsonResponse(
+      decodeAutomationCommandResult(commandFailure("unauthorized", ABOVE_DEVICE_GRANT)),
+      200,
+      origin,
+    );
   const update = {
     kind: "update-automation",
     automationId: current.id,
@@ -1578,7 +1614,11 @@ async function handleFollowUp(
     principal: context.principal,
     origin: { kind: "interactive" },
   } as AutomationCommand);
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 async function armThreadFinishFollowUp(
@@ -2006,6 +2046,10 @@ function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: 
   };
   return {
     trigger,
+    definition: (routine: AutomationDefinition): AutomationDefinition => ({
+      ...routine,
+      trigger: trigger(routine, routine.trigger),
+    }),
     summaryTrigger: (summary: {
       readonly id: AutomationId;
       readonly trigger: AutomationTrigger;
@@ -2030,8 +2074,41 @@ function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: 
   };
 }
 
+/**
+ * A command's result as this principal may see it: the routine or run it
+ * hands back passes the same filter as a read, so pausing a routine never
+ * shows a device what reading it would not.
+ */
+function resultShownTo(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  result: AutomationCommandResult,
+): AutomationCommandResult {
+  if (principalActsAsHostPerson(principal)) return result;
+  const shown = shownToPrincipal(dependencies, principal);
+  if ("automation" in result && result.automation !== undefined)
+    return { ...result, automation: shown.definition(result.automation) };
+  if ("run" in result && result.run !== undefined) {
+    const routine = dependencies.projection.getDefinition(result.run.automationId);
+    return {
+      ...result,
+      run:
+        routine === undefined
+          ? {
+              ...result.run,
+              definitionSnapshot: {
+                ...result.run.definitionSnapshot,
+                trigger: triggerWithoutWebhookEndpoint(result.run.definitionSnapshot.trigger),
+              },
+            }
+          : shown.run(routine, result.run),
+    };
+  }
+  return result;
+}
+
 const ABOVE_DEVICE_GRANT =
-  "A routine that runs at Full access is changed in the Octant window on this host.";
+  "An automation that runs at Full access is changed in the Octant window on this computer.";
 
 /**
  * Whether a principal that is not the host's person would set a routine

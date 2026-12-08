@@ -1166,6 +1166,30 @@ describe("automation routes", () => {
       expect(await read(path, false)).toContain(endpoint);
       expect(await read(path, true)).not.toContain(endpoint);
     }
+    // Nor does a command it may send hand the routine back with it.
+    const pause = postCommand({
+      kind: "pause-automation",
+      automationId: automationId("b301"),
+      expectedVersion: 1,
+    });
+    bindPrincipalRouteContext(pause, {
+      principal: {
+        kind: "remote-device",
+        hostId: "local" as never,
+        deviceId: remoteDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "d".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000403" as never,
+        admittedBy: "host-person",
+        accessLevel: "approve-and-steer",
+      },
+      scopeId: decodeWindowId(remoteDeviceId),
+    });
+    const paused = JSON.stringify(await json(await harness.handler(pause)));
+    expect(paused).toContain("automation-paused");
+    expect(paused).not.toContain(endpoint);
   });
 
   it("rejects malformed query parameters and oversized command bodies", async () => {

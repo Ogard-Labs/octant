@@ -594,6 +594,7 @@ describe("extended routine proposals and management", () => {
           management: attended ? { ...management, askConfirm } : management,
           readThreadLevel: ({ threadId }) =>
             threadId === "50000000-0000-4000-8000-000000000001" ? "full-access" : "ask-first",
+          readProjectLevel: () => "ask-first",
         },
         recordExternalContentIngestion: () => ({
           kind: "recorded",
@@ -644,6 +645,14 @@ describe("extended routine proposals and management", () => {
     expect(await call({ operation: "update", inThread: true })).toMatchObject({ isError: true });
     expect(askConfirm).toHaveBeenCalledTimes(7);
 
+    // One opted into its Project's level runs at what that Project's new
+    // threads start at, here the agent's own.
+    routine = routineAt({ projectLevel: "opted-in" });
+    expect(await call({ operation: "run-now" })).toMatchObject({
+      result: { status: "started" },
+    });
+    expect(askConfirm).toHaveBeenCalledTimes(7);
+
     // Where nobody can answer, it is refused with a plain reason.
     routine = routineAt({ runLevel: "full-access" });
     attended = false;
@@ -651,7 +660,8 @@ describe("extended routine proposals and management", () => {
       isError: true,
       result: { reason: "approval-unavailable" },
     });
-    expect(management.runNow).not.toHaveBeenCalled();
+    // Only the opted-in run above started.
+    expect(management.runNow).toHaveBeenCalledTimes(1);
   });
 
   it("withholds a webhook routine's endpoint from an agent below the level its runs take", async () => {

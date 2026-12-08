@@ -333,7 +333,7 @@ function routineWords(request: RoutineAgentRequest): {
             ? "It sends this prompt as a new turn in this thread."
             : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
           : request.action === "run-routine"
-            ? "It runs that routine once more, at the level it already has."
+            ? "It runs that automation once more, at the level it already has."
             : "It starts a new thread in this Project with this prompt, asking first.";
       return {
         summary: `Wait for ${targetRef}? The agent asks.`,

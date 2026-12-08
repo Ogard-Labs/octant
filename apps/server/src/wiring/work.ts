@@ -187,6 +187,7 @@ import {
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
   permissionModeOfWorkAccess,
+  workProjectNewThreadAccess,
   workThreadAccessOf,
 } from "@octant/domain";
 import {
@@ -1163,8 +1164,21 @@ export function wireWork(deps: WorkDependencies) {
             store: automationEventStore,
             changes: routineProposalService,
             ...(routineManagement === undefined ? {} : { management: routineManagement }),
-            // A Work routine runs in Work threads only. A Work Project's
-            // level is not read here, so a routine opted into it asks.
+            // A Work routine runs in Work threads only.
+            readProjectLevel: ({ mode, projectId }) => {
+              if (mode !== "work") return undefined;
+              try {
+                const project = persistence.readProject(decodeProjectId(projectId));
+                return project?.type === "work"
+                  ? workProjectNewThreadAccess(
+                      project,
+                      workThreadProjection.settings()?.defaultAccess,
+                    )
+                  : undefined;
+              } catch {
+                return undefined;
+              }
+            },
             readThreadLevel: ({ mode, threadId }) => {
               if (mode !== "work") return undefined;
               const thread = workThreadProjection.read(decodeWorkThreadId(threadId));

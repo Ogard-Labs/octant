@@ -264,8 +264,8 @@ Chat still take no app-managed tools.
   held to the same line (maintainer decision, 2026-12-08): it neither moves a
   routine where its runs would take Full access, nor sets one up in a Full
   access thread, nor changes, resumes, or runs now one whose runs take Full
-  access or a level the host cannot read. It is refused with "A routine that
-  runs at Full access is changed in the Octant window on this host." Pausing
+  access or a level the host cannot read. It is refused with "An automation
+  that runs at Full access is changed in the Octant window on this computer." Pausing
   and archiving stay open to it. This keeps the hard line that a phone or web
   client never exceeds what the person allowed on the host
   ([Remote client authority](remote-client-authority.md)). A person may instead

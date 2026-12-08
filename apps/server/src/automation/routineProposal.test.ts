@@ -1315,7 +1315,8 @@ describe("routines a person runs in a thread", () => {
     const aboveGrant = {
       kind: "automation-command-failed",
       reason: "unauthorized",
-      message: "A routine that runs at Full access is changed in the Octant window on this host.",
+      message:
+        "An automation that runs at Full access is changed in the Octant window on this computer.",
     };
 
     for (const kind of ["approve-and-steer", "hub-roster"] as const) {
@@ -1372,6 +1373,27 @@ describe("routines a person runs in a thread", () => {
         "approve-and-steer",
       ),
     ).not.toMatchObject(aboveGrant);
+
+    // Nor moves the time of a follow-up in that thread.
+    const followUp = await followUps(h.handler, {
+      kind: "schedule-follow-up",
+      threadId: fullThread,
+      mode: "work",
+      projectId: PROJECT,
+      scheduledAt: "2026-11-01T08:00:00.000Z",
+      taskPrompt: "See what changed and summarise it.",
+    });
+    expect(followUp.body).toMatchObject({ kind: "automation-created" });
+    const reschedule = {
+      kind: "reschedule-follow-up",
+      automationId: followUp.body.automation.id,
+      expectedVersion: followUp.body.automation.version,
+      scheduledAt: "2026-11-02T08:00:00.000Z",
+    };
+    expect(await device("follow-ups", reschedule, "approve-and-steer")).toMatchObject(aboveGrant);
+    expect(await device("follow-ups", reschedule, "person-full")).toMatchObject({
+      kind: "automation-updated",
+    });
 
     // Nor does it set up a new routine in that thread.
     expect(
