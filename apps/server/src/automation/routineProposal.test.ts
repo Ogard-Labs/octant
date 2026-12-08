@@ -1475,7 +1475,10 @@ describe("routines a person runs in a thread", () => {
 
     // A new automation in a Full access thread would run unattended at Full access.
     expect(
-      await device(createIn("bb000000-0000-4000-8000-0000000000c1", fullThread), "approve-and-steer"),
+      await device(
+        createIn("bb000000-0000-4000-8000-0000000000c1", fullThread),
+        "approve-and-steer",
+      ),
     ).toMatchObject(aboveGrant);
     expect(
       h.projection.getDefinition("bb000000-0000-4000-8000-0000000000c1" as never),
@@ -1486,7 +1489,10 @@ describe("routines a person runs in a thread", () => {
 
     // Where it lands is read one way: a thread named on the command is where
     // it runs, and a thread is named only for an automation that runs in one.
-    const mismatched = updateOf(routine, { targetPolicy: "new-thread", targetThreadId: fullThread });
+    const mismatched = updateOf(routine, {
+      targetPolicy: "new-thread",
+      targetThreadId: fullThread,
+    });
     expect(await device(mismatched, "approve-and-steer")).toMatchObject(aboveGrant);
     expect(await device(mismatched, "person-full")).toMatchObject({
       kind: "automation-command-failed",
@@ -1525,7 +1531,10 @@ describe("routines a person runs in a thread", () => {
     const unreadable = "bb000000-0000-4000-8000-00000000000a";
     h.threadLevels.set(unreadable, "unreadable");
     expect(
-      await device(createIn("bb000000-0000-4000-8000-0000000000c3", unreadable), "approve-and-steer"),
+      await device(
+        createIn("bb000000-0000-4000-8000-0000000000c3", unreadable),
+        "approve-and-steer",
+      ),
     ).toMatchObject({
       kind: "automation-command-failed",
       reason: "unauthorized",

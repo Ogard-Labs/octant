@@ -815,7 +815,7 @@ describe("automation scheduler reconciliation pass", () => {
         firstTurnRequestId: run.firstTurnRequestId,
         threadId: "aa000000-0000-4000-8000-0000000000f3" as never,
         authoritySnapshot: run.authoritySnapshot,
-        promptDigest: "prompt-digest",
+        promptDigest: "prompt-digest" as never,
         recordedAt: "2026-08-10T13:00:30.000Z" as never,
       },
       expectedVersion: 2,

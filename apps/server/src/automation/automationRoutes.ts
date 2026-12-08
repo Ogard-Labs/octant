@@ -1298,8 +1298,7 @@ async function createThreadRoutine(
     built.draft,
     built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
   );
-  if (aboveGrant !== undefined)
-    return commandFailure("unauthorized", aboveDeviceGrant(aboveGrant));
+  if (aboveGrant !== undefined) return commandFailure("unauthorized", aboveDeviceGrant(aboveGrant));
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
