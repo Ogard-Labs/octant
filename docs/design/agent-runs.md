@@ -190,7 +190,7 @@ live parent and child authority before and after the answer. A child approval
 permits only that request, never consumes or creates a remembered lead-session
 grant, and cannot approve an opaque provider action in Plan mode. Cancelled or
 expired requests and requests whose transport was lost at restart cannot be
-answered. The stack of cards that ask above the parent's composer holds eligible child approvals and questions as one card beside the parent's own requests, one request at a time with keyboard-selectable requests and an Open child action; nothing that asks is drawn inside the composer. The child's own thread shows the same card for its own requests above its composer; an answer in either place settles both, and the parent thread is where the person is asked first. The parent's agent is told too: `octant_agents` `status` names what each child waits on (`waitingOn`), and every `wait` on a child waiting on its person answers at once with `waiting-on-person` and the request id rather than blocking. An approval and a secret question carry no text; a question's prompt and options are the child's words, so the parent is marked before they are handed on, and they stay out when the mark cannot be recorded. A helper on another member that its member reports as waiting reads as waiting on a person there, with no id or text. It reads and answers the same authoritative pending IDs as Agents, names the child, provider/account and recorded target folder, and disables responses on a failed refresh or lost connection. A paired device receives a restricted child-request view with only eligible approvals and questions; parent sessions, turns, tool results, tasks, steering and follow-ups are never included. It may read and answer only requests from a child execution admitted by that device's own turn, approve once or deny; another device's, a local window's and host-owned executions remain unavailable. Admission and explicit Retry/Resume bind the execution to the authenticated scope; reads never transfer ownership, restart loses live ownership, and live parent/child authority is rechecked before the response can run. Settings, launch, pause, steering and remembered grants gain no remote route. The same
+answered. The stack of cards that ask above the parent's composer holds eligible child approvals and questions as one card beside the parent's own requests, one request at a time with keyboard-selectable requests and an Open child action; nothing that asks is drawn inside the composer. The child's own thread shows the same card for its own requests above its composer; an answer in either place settles both, and the parent thread is where the person is asked first. The parent's agent is told too: `octant_agents` `status` names what each child waits on (`waitingOn`), and every `wait` on a child waiting on its person answers at once with `waiting-on-person` and the request id rather than blocking. A `wait` on several helpers, local or on another member, returns as soon as any of them waits on its person: that one as `waiting-on-person`, the rest pending with their replies still owed. A question whose words pass 16 KiB (a questionnaire may, within its own limits) is named without them (`wordsWithheld`) and marks nothing, so one tool answer keeps every helper's request id; the person answers it on its card. An approval and a secret question carry no text; a question's prompt and options are the child's words, so the parent is marked before they are handed on, and they stay out when the mark cannot be recorded. A helper on another member that its member reports as waiting reads as waiting on a person there, with no id or text. It reads and answers the same authoritative pending IDs as Agents, names the child, provider/account and recorded target folder, and disables responses on a failed refresh or lost connection. A paired device receives a restricted child-request view with only eligible approvals and questions; parent sessions, turns, tool results, tasks, steering and follow-ups are never included. It may read and answer only requests from a child execution admitted by that device's own turn, approve once or deny; another device's, a local window's and host-owned executions remain unavailable. Admission and explicit Retry/Resume bind the execution to the authenticated scope; reads never transfer ownership, restart loses live ownership, and live parent/child authority is rechecked before the response can run. Settings, launch, pause, steering and remembered grants gain no remote route. The same
 request is a Needs you row naming the parent thread and the child (see
 pending requests across modes); the row has one action, which opens the parent's
 Agents tab on that child, and no way to answer.
@@ -484,34 +484,40 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   the helper the read-only grant a Plan parent's helper gets: no shell, Git or
   network. Otherwise only the execution policy narrows, so under an Auto
   parent the helper keeps the parent's reviewer, which it reads from its
-  parent when it asks. The run records the narrower authority in its existing
+  parent when it asks. A helper at Auto under an Auto parent holds the
+  parent's own grant, records no reviewer, and follows the parent down: once
+  the parent drops to Ask first its person answers, and it is not stopped. A
+  helper at Accept edits under an Auto parent ranks below it and records no
+  reviewer either; it starts wherever the parent is at Auto. The run records the narrower authority in its existing
   fields, and resume, retry and follow-up run at it. Targets are judged at the
   helper's level, so a runtime that carries Octant's tools only at Full access
   is not offered below it.
-- **Levels a reviewer ranks.** A helper at Auto under a Full access parent,
-  and one at Accept edits under an Auto parent, record Octant Shield as their
-  reviewer (the authority's `reviewer` field, which an older build refuses):
-  Shield answers the helper's prompts as it would the parent's at Auto,
-  whatever level above Auto the parent holds, and the person is asked only
-  when Shield asks. A helper at Auto under an Auto parent records it too
-  where Shield is that parent's reviewer. A recorded reviewer ranks the
-  helper at Auto, so every check that holds a helper within its parent's live
-  grant (each prompt, resume, retry, follow-up, a usage-limit resume) refuses
-  it once the parent ranks below Auto, and Accept edits ranks within an Auto
-  parent only while the parent stays at Auto. Shield reviews a Code helper
-  only, in its own worktree, and only where Shield would be the parent's
-  reviewer at Auto (the person chose it, or the provider has no reviewer of
-  its own) and can run. Where it cannot, both levels are refused with
-  `reviewer-unavailable` before anything is made, rather than run with the
-  person asked in the reviewer's place: a capability the host lacks, not a
-  policy limit. For the same reason a running helper that recorded Shield
-  stops, its prompts refused, once Shield would no longer answer for its
-  parent (the person chose the provider's own reviewer, or Shield cannot
-  run). Under Strict a Work parent's helpers stay at Ask first, and a Work
-  helper keeps no reviewer, so neither level starts there. A Full access
-  parent with the sandbox on ranks at Accept edits for its helpers, which
-  carry no sandbox, so Auto is above it and refused with
-  `level-above-parent`.
+- **The level a reviewer ranks.** Only a helper at Auto under a Full access
+  parent records a reviewer (the authority's `reviewer` field, which an older
+  build refuses): the person's own Auto reviewer, the Project's choice, else
+  Settings'. A helper's session carries no reviewer of the provider's own, so
+  "the provider's own" resolves for it as on a provider without one, to
+  Octant Shield, and the recorded value is Shield. Shield answers the
+  helper's prompts as it would the parent's at Auto, whatever level at or
+  above Auto the parent holds, and the person is asked only when Shield
+  asks. The recorded reviewer ranks the helper at Auto, so every check that
+  holds a helper within its parent's live grant (each prompt, resume, retry,
+  follow-up, a usage-limit resume) refuses it once the parent ranks below
+  Auto. Shield reviews a Code helper only, in its own worktree, and only
+  where it can run. Where it cannot, Auto under a Full access parent is
+  refused with `reviewer-unavailable` before anything is made, rather than
+  run with the person asked in the reviewer's place: a capability the host
+  lacks, not a policy limit. For the same reason a running helper that
+  recorded Shield stops, its prompts refused, once Shield can no longer run
+  for it. Under Strict a Work parent's helpers stay at Ask first, so Auto does
+  not start there.
+- **A sandboxed Full access parent.** A Full access parent with the sandbox on
+  ranks at Accept edits for its helpers: a helper carries no sandbox, and a
+  helper is never wider than its parent. Auto ranks above that, so it is
+  refused with `level-above-parent`, worded as the level this thread gives its
+  helpers rather than its own. The refusal protects the hard line that
+  authority is checked on the host before any side effect
+  ([principles](../architecture.md#overview-and-principles)).
   `level` on a helper on another
   member is refused with `remote-delegation-options-unsupported`; a remote
   helper is approval-gated at most. Absent, the helper runs at the parent's

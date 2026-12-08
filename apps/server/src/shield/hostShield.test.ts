@@ -107,12 +107,22 @@ describe("Octant Shield as the host wires it", () => {
     expect(await shield.review({ ...request, asAuto: true })).toMatchObject({ verdict: "allow" });
     expect(await shield.review(request)).toBeUndefined();
     expect(shield.reviewsAsAuto(threadId)).toBe(true);
-    // Where the parent's reviewer at Auto is the provider's own, no helper keeps Shield.
-    const providerOwn = hostShieldWith(atFull, {
-      providerCapabilities: () => ({ harnessAutoReview: "supported" }),
-    });
-    expect(providerOwn.reviewsAsAuto(threadId)).toBe(false);
-    expect(await providerOwn.review({ ...request, asAuto: true })).toBeUndefined();
+    // A helper's runtime carries no reviewer of the provider's own, so the
+    // person's "provider's own" choice means Shield for it, as on a provider
+    // without one.
+    for (const chosen of [undefined, "provider", "octant-shield"] as const) {
+      const providerOwn = hostShieldWith(atFull, {
+        providerCapabilities: () => ({ harnessAutoReview: "supported" }),
+        chosenReviewer: () => chosen,
+      });
+      expect(providerOwn.reviewsAsAuto(threadId)).toBe(true);
+      expect(await providerOwn.review({ ...request, asAuto: true })).toMatchObject({
+        verdict: "allow",
+      });
+    }
+    // Where Shield cannot run, no helper keeps it.
+    const unreachable = hostShieldWith(atFull, { routesApprovals: () => false });
+    expect(unreachable.reviewsAsAuto(threadId)).toBe(false);
   });
 
   it("leaves a provider's own reviewer in place by default", async () => {

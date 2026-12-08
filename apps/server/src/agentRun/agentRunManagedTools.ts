@@ -112,6 +112,16 @@ const MAX_WAIT_RUN_IDS = 16;
 const WAIT_ANSWER_ENVELOPE_BYTES = 1_024;
 const WAIT_ENTRY_OVERHEAD_BYTES = 512;
 /**
+ * At most this many bytes of one question's words (prompt, options and
+ * question set) go into a tool answer. A questionnaire within its own limits
+ * can pass 64 KiB, which would turn the whole answer into a cut preview and
+ * lose the other helpers' request ids; past this bound the question is named
+ * without its words.
+ */
+const QUESTION_WORDS_BYTES = 16_384;
+const QUESTION_WORDS_WITHHELD_MESSAGE =
+  "This question is too long to hand on in a tool answer. The person answers it on its card.";
+/**
  * How often `wait` asks a member about a helper it runs. Each read is a signed
  * request to another computer, so it is spaced as the host's own poll is.
  */
@@ -526,21 +536,45 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     return options.recordResultIngestion(run);
   };
   /**
-   * What a child waits on its person for, as this thread may read it. A
-   * question's words are the helper's, so the thread is marked before they
-   * are handed on, and they stay out when that cannot be recorded; an
-   * approval and a secret question never carry any.
+   * What a child waits on its person for, as this thread may read it, before
+   * any mark: a question's words only within `roomBytes` and the question
+   * bound, else its id alone. An approval and a secret question never carry
+   * words.
    */
+  const waitingWords = (
+    waiting: ChildWaitOnPerson,
+    roomBytes: number,
+  ): Readonly<Record<string, unknown>> => {
+    if (waiting.kind === "approval" || "secret" in waiting) return { ...waiting };
+    if (
+      Buffer.byteLength(JSON.stringify(waiting), "utf8") > Math.min(QUESTION_WORDS_BYTES, roomBytes)
+    )
+      return {
+        kind: "question",
+        requestId: waiting.requestId,
+        wordsWithheld: true,
+        message: QUESTION_WORDS_WITHHELD_MESSAGE,
+      };
+    return { ...waiting };
+  };
+  /**
+   * Hands on a question's words only once the thread is marked: they are the
+   * helper's, and they stay out when the mark cannot be recorded.
+   */
+  const markedWords = (
+    run: AgentRun,
+    words: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>> => {
+    if (!("prompt" in words)) return words;
+    return recordWaitedResultIngestion(run)
+      ? words
+      : { kind: "question", requestId: words["requestId"] };
+  };
   const waitingOn = (
     run: AgentRun,
     waiting: ChildWaitOnPerson,
-  ): Readonly<Record<string, unknown>> => {
-    if (waiting.kind === "approval" || "secret" in waiting) return { ...waiting };
-    if (!recordWaitedResultIngestion(run)) {
-      return { kind: "question", requestId: waiting.requestId };
-    }
-    return { ...waiting };
-  };
+    roomBytes: number = QUESTION_WORDS_BYTES,
+  ): Readonly<Record<string, unknown>> => markedWords(run, waitingWords(waiting, roomBytes));
   /**
    * Whether `wait` would answer for this child now, without collecting its
    * reply: the same cases `settleWait` answers, read with no side effect.
@@ -561,6 +595,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
    */
   const settleWait = (
     runId: string,
+    roomBytes: number = MAX_PROVIDER_TOOL_RESULT_BYTES,
   ): { readonly result: Record<string, unknown>; readonly isError?: boolean } | undefined => {
     const run = childRun(runId);
     if (run === undefined) return failure("run-not-found");
@@ -628,7 +663,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           lifecycleStatus: run.lifecycleStatus,
           runId: String(run.id),
           version: run.version,
-          waitingOn: waitingOn(run, waiting),
+          waitingOn: waitingOn(run, waiting, roomBytes - WAIT_ENTRY_OVERHEAD_BYTES),
           message: WAITING_ON_PERSON_MESSAGE,
         },
       };
@@ -869,12 +904,22 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 : { usageResume: { status: entry.usageResume.status } }),
               ...(waiting === undefined || run === undefined
                 ? {}
-                : { waitingOn: waitingOn(run, waiting) }),
+                : { waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES) }),
             };
           }),
           { status: "ok" },
         );
-        return answer(withRemoteHelpers(local, remoteChildren));
+        // Marked only for the words this answer carries, after the bound.
+        const carried = {
+          ...local,
+          children: local.children.map((child) => {
+            const run = child.waitingOn === undefined ? undefined : childRun(child.runId);
+            return run === undefined || child.waitingOn === undefined
+              ? child
+              : { ...child, waitingOn: markedWords(run, child.waitingOn) };
+          }),
+        };
+        return answer(withRemoteHelpers(carried, remoteChildren));
       }
 
       if (input.operation === "delegate") {
@@ -1087,24 +1132,47 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         };
         // Checked without collecting: a result counts as handed back only in
         // the answer this call returns.
+        const remoteWaitsOnPerson = (runId: string): boolean => {
+          const read = remoteReads.get(runId)?.read;
+          return read?.status === "in-progress" && read.state === "waiting-for-approval";
+        };
         const remoteSettles = (runId: string): boolean => {
           const read = remoteReads.get(runId)?.read;
           return (
             read?.status === "not-found" ||
             read?.status === "ended" ||
             read?.status === "completed" ||
-            (read?.status === "in-progress" && read.state === "waiting-for-approval")
+            remoteWaitsOnPerson(runId)
+          );
+        };
+        /**
+         * A helper waiting on its person makes no progress until the person
+         * answers, so it answers the wait at once even when every result was
+         * asked for: the rest stay pending, their replies still owed.
+         */
+        const waitsOnPerson = (runId: string): boolean => {
+          if (remoteIds.has(runId)) return remoteWaitsOnPerson(runId);
+          const run = childRun(runId);
+          return (
+            run !== undefined &&
+            !isTerminal(run.lifecycleStatus) &&
+            options.childWaitsOnPerson?.(run) !== undefined
           );
         };
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
           await readStaleRemote();
-          const ready = runIds.filter((runId) =>
+          const settles = runIds.filter((runId) =>
             remoteIds.has(runId)
               ? remoteSettles(runId)
               : waitSettles(runId) && !awaitingOutput(runId),
           );
-          const done = waitFor === "any" ? ready.length > 0 : ready.length === runIds.length;
+          const onPerson =
+            waitFor === "all" && settles.length < runIds.length ? runIds.filter(waitsOnPerson) : [];
+          const ready = onPerson.length > 0 ? onPerson : settles;
+          const done =
+            onPerson.length > 0 ||
+            (waitFor === "any" ? ready.length > 0 : ready.length === runIds.length);
           const remaining = deadline - Date.now();
           if (done || remaining <= 0) {
             const settled: Array<unknown> = [];
@@ -1149,7 +1217,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 withheld.push(runId);
                 continue;
               }
-              const settledEntry = settleWait(runId);
+              const settledEntry = settleWait(runId, MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes);
               const admittedEntry =
                 settledEntry === undefined
                   ? undefined
@@ -1162,7 +1230,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               settled.push(entry);
             }
             return answer({
-              status: done ? "settled" : "still-running",
+              status:
+                onPerson.length > 0 ? "waiting-on-person" : done ? "settled" : "still-running",
               waitFor,
               settled,
               pending: runIds.filter((runId) => !ready.includes(runId)),

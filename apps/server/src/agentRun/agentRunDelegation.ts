@@ -269,10 +269,11 @@ export interface AgentRunDelegationOptions {
   /** Absent when this host cannot reach other members; a target member is then refused. */
   readonly remote?: RemoteDelegationPort;
   /**
-   * Whether Octant Shield would answer a helper's prompts here as it answers
-   * this thread's at Auto: a Code helper, under a thread whose reviewer at
-   * Auto is Shield and whose Shield can run. Absent, no helper keeps one, so
-   * the levels a reviewer ranks are refused.
+   * Whether the person's Auto reviewer (the Project's, else Settings') can
+   * answer a helper's prompts here: a Code helper, in its own worktree, where
+   * Shield can run. A helper's session has no reviewer of the provider's own,
+   * so that choice means Shield for it. Absent, no helper records one, so Auto
+   * under a Full access parent is refused.
    */
   readonly shieldReviewsHelpers?: () => boolean;
 }
@@ -560,11 +561,9 @@ export async function startAgentRunDelegation(
             grant: parent.liveAuthority,
             level: input.level,
             parentReviewed: parent.parentReviewed === true,
-            // Auto, and Accept edits under an Auto parent, are the levels a
-            // reviewer answers for; at any other a helper's person answers.
-            ...((input.level === "auto" ||
-              (input.level === "auto-accept-edits" && parent.parentReviewed === true)) &&
-            options.shieldReviewsHelpers?.() === true
+            // Auto is the level a reviewer answers for; the narrowing records
+            // it only under a Full access parent, where it ranks the helper.
+            ...(input.level === "auto" && options.shieldReviewsHelpers?.() === true
               ? { reviewer: "octant-shield" }
               : {}),
           });
@@ -572,8 +571,8 @@ export async function startAgentRunDelegation(
             refusal = narrowed.reason;
             refusalMessage =
               narrowed.reason === "level-above-parent"
-                ? "A helper cannot run at a level above this thread's own."
-                : "No reviewer can answer this helper's prompts at this level: Octant Shield reviews a Code helper only, and only where Shield is this thread's reviewer at Auto.";
+                ? "A helper cannot run above the level this thread gives its helpers: its own, or Accept edits for a Full access thread that keeps its sandbox, since a helper carries none."
+                : "No reviewer can answer this helper's prompts at Auto: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run.";
             return undefined;
           }
           liveAuthority = narrowed.authority;

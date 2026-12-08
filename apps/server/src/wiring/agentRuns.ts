@@ -146,6 +146,7 @@ import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model
 import {
   activeChatTurns,
   browserToolTransport,
+  clampTurnAccessPosture,
   chatTurnAnsweredAttempt,
   modelCanTakeDelegatedWork,
   isNativeHarnessDriverKind,
@@ -1792,21 +1793,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   };
   const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
-  const executionPolicyRank: Record<ProviderExecutionPolicy, number> = {
-    plan: 0,
-    "approval-gated": 1,
-    "auto-accept-edits": 2,
-    "full-access": 3,
-  };
-  const lowerExecutionPolicy = (
-    helper: ProviderExecutionPolicy | undefined,
-    parent: ProviderExecutionPolicy | undefined,
-  ): ProviderExecutionPolicy | undefined =>
-    helper === undefined || parent === undefined
-      ? (parent ?? helper)
-      : executionPolicyRank[helper] < executionPolicyRank[parent]
-        ? helper
-        : parent;
   // Which parent turn `wait` told about which helper's pending question; a
   // report ends when its question settles, however it settled.
   const childQuestionReports = new ChildQuestionReports();
@@ -1902,11 +1888,18 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       // Octant tools are `mixed` is offered to a Full access parent only.
       // A helper at a chosen level is judged at that level, never above the
       // parent's; a level above it is refused when the helper is admitted.
-      listTargets: (executionPolicy) =>
-        agentRunTargetsFor(
+      listTargets: (executionPolicy) => {
+        const parent = parentExecutionPolicy();
+        return agentRunTargetsFor(
           input.projectId,
-          lowerExecutionPolicy(executionPolicy, parentExecutionPolicy()),
-        ).targets,
+          parent === undefined
+            ? executionPolicy
+            : clampTurnAccessPosture({
+                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+                thread: parent,
+              }),
+        ).targets;
+      },
       listUnavailableTargets: () =>
         agentRunTargetsFor(input.projectId, parentExecutionPolicy()).unavailable,
       projectId: input.projectId,
