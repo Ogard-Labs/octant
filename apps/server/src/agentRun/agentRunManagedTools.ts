@@ -35,6 +35,9 @@ import {
   type RemoteHelperCancel,
   type RemoteHelperEntry,
   type RemoteHelperRead,
+  type AgentRunStatusRow,
+  HELPER_QUESTION_WORDS_BYTES,
+  QUESTION_WORDS_WITHHELD_MESSAGE,
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { ChildWaitOnPerson } from "./childPendingRequests";
@@ -148,27 +151,19 @@ const AGENTS_TOOL_NAME = "octant_agents";
 /** What an answer to a question set must look like, as a refused one is told. */
 const INVALID_QUESTION_SET_ANSWER =
   'This question is a question set. Answer with JSON {"version":1,"answers":[{"questionId":"<id>","selectedOptionIds":["<option id>"]}]}: one entry per question, using the ids status or wait shows, within each question\'s selection limits; add "customAnswer" only where a question allows one.';
+const QUESTION_SET_WITHHELD_MESSAGE =
+  "Only the person can answer this question set, on its card: its ids cannot be shown here.";
 /** One wait covers at most a thread's whole concurrency ceiling. */
 const MAX_WAIT_RUN_IDS = 16;
 /** Room kept for a several-child answer's own fields and one entry's metadata. */
 const WAIT_ANSWER_ENVELOPE_BYTES = 1_024;
 const WAIT_ENTRY_OVERHEAD_BYTES = 512;
-/**
- * At most this many bytes of one question's words (prompt, options and
- * question set) go into a tool answer. A questionnaire within its own limits
- * can pass 64 KiB, which would turn the whole answer into a cut preview and
- * lose the other helpers' request ids; past this bound the question is named
- * without its words. A quarter of the provider's tool-result limit, so it
- * bounds one answer, not the helper: the person's card shows every word.
- */
-const QUESTION_WORDS_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES / 4;
+const QUESTION_WORDS_BYTES = HELPER_QUESTION_WORDS_BYTES;
 /**
  * A waiting helper's task in `status` when even the bare rows overflow: a
  * thread's whole ceiling of helpers, each with the longest task, fits.
  */
 const LEAST_TASK_CHARACTERS = 200;
-const QUESTION_WORDS_WITHHELD_MESSAGE =
-  "This question is too long to hand on in a tool answer. The person answers it on its card.";
 /** A waiting helper's earlier output that its question left no room for. */
 const OUTPUT_LEFT_OUT_MESSAGE =
   "This helper's structured output did not fit beside its question. A wait on this helper once the person has answered returns it.";
@@ -908,21 +903,39 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           kind: "settled",
           ...failure("invalid-agents-input", "offset is past the end of this helper's result."),
         };
-      case "in-progress":
+      case "in-progress": {
         // The member reports its helper waiting on a person there: blocking
         // would only hold this turn, so the wait answers at once.
-        return read.waitingOn !== undefined || read.state === "waiting-for-approval"
-          ? {
-              kind: "settled",
-              result: {
-                status: "waiting-on-person",
-                runId: requestId,
-                memberId: read.memberId,
-                waitingOn: read.waitingOn ?? { kind: "person-at-member" },
-                message: REMOTE_WAITING_ON_PERSON_MESSAGE,
-              },
-            }
-          : { kind: "pending" };
+        if (read.waitingOn === undefined && read.state !== "waiting-for-approval")
+          return { kind: "pending" };
+        const waiting = read.waitingOn ?? { kind: "person-at-member" };
+        // Words share the answer's budget as a local helper's do. The read
+        // marked the parent before handing them on; a mark for words this
+        // answer then leaves out is safe and unneeded.
+        const wordBytes = Buffer.byteLength(JSON.stringify(waiting), "utf8");
+        const fits = wordBytes + WAIT_ENTRY_OVERHEAD_BYTES <= roomBytes;
+        return {
+          kind: "settled",
+          result: {
+            status: "waiting-on-person",
+            runId: requestId,
+            memberId: read.memberId,
+            waitingOn:
+              fits || waiting.kind !== "question" || !("prompt" in waiting)
+                ? waiting
+                : {
+                    kind: "question",
+                    requestId: waiting.requestId,
+                    wordsWithheld: true,
+                    message:
+                      wordBytes > QUESTION_WORDS_BYTES
+                        ? QUESTION_WORDS_WITHHELD_MESSAGE
+                        : QUESTION_WORDS_LEFT_OUT_MESSAGE,
+                  },
+            message: REMOTE_WAITING_ON_PERSON_MESSAGE,
+          },
+        };
+      }
       case "unreachable":
       case "refused-by-target":
         return { kind: "pending" };
@@ -1102,8 +1115,11 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         return failure("run-not-found");
       case "request-not-found":
       case "secret-question-forbidden":
-      case "invalid-answer":
         return failure(outcome.status);
+      case "invalid-answer":
+        return failure(outcome.status, INVALID_QUESTION_SET_ANSWER);
+      case "question-set-withheld":
+        return failure(outcome.status, QUESTION_SET_WITHHELD_MESSAGE);
       case "answered":
         return answer({
           status: "answered",
@@ -1135,6 +1151,14 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           runId: requestId,
           memberId: outcome.memberId,
           message: "The member running this helper refused the answer.",
+        });
+      case "answer-too-long":
+        return answer({
+          status: "refused",
+          reason: "answer-too-long",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: `The answer is too long for the member running this helper: its build takes at most ${outcome.maxCharacters.toLocaleString("en-US")} characters. Send a shorter answer, or leave the question to the person.`,
         });
     }
   };
@@ -1186,31 +1210,40 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const remote = options.remote;
         const remoteRows = (remote?.list?.(options.parentThreadId) ?? [])
           .filter((entry) => input.runId === undefined || entry.requestId === input.runId)
-          .map((entry) => {
-            const row: RemoteHelperEntry =
-              entry.waitingOn === undefined && entry.state === "waiting-for-approval"
-                ? { ...entry, waitingOn: { kind: "person-at-member" } }
-                : entry;
-            const waiting = row.waitingOn;
-            const plain = { full: row, bare: row, waiting: waiting !== undefined };
-            if (waiting?.kind !== "question" || "secret" in waiting) return plain;
-            const words = remote?.questionOf?.(options.parentThreadId, row.requestId);
-            if (words === undefined) return plain;
-            const full: RemoteHelperEntry = {
-              ...row,
-              waitingOn: { ...waiting, prompt: words.prompt, options: words.options },
+          .map((entry): AgentRunStatusRow<RemoteHelperEntry> => {
+            if (entry.waitingOn === undefined && entry.state === "waiting-for-approval") {
+              const row: RemoteHelperEntry = { ...entry, waitingOn: { kind: "person-at-member" } };
+              return { full: row, bare: row, waiting: true };
+            }
+            const waiting = entry.waitingOn;
+            if (waiting === undefined) return { full: entry, bare: entry, waiting: false };
+            if (waiting.kind !== "question" || "secret" in waiting)
+              return { full: entry, bare: entry, waiting: true };
+            const words = remote?.questionOf?.(options.parentThreadId, entry.requestId);
+            if (words === undefined) return { full: entry, bare: entry, waiting: true };
+            const told = {
+              kind: "question" as const,
+              requestId: waiting.requestId,
+              prompt: words.prompt,
+              options: words.options,
+              ...(words.questionnaire === undefined ? {} : { questionnaire: words.questionnaire }),
+              ...(words.questionSetWithheld === true ? { questionSetWithheld: true as const } : {}),
             };
-            const fits =
-              Buffer.byteLength(JSON.stringify(full.waitingOn), "utf8") <= QUESTION_WORDS_BYTES;
+            // Words past a question's bound are withheld; words within it that
+            // this answer has no room for are left out, and say so.
+            const fits = Buffer.byteLength(JSON.stringify(told), "utf8") <= QUESTION_WORDS_BYTES;
             const bare: RemoteHelperEntry = {
-              ...row,
+              ...entry,
               waitingOn: {
-                ...waiting,
+                kind: "question",
+                requestId: waiting.requestId,
                 wordsWithheld: true,
                 message: fits ? QUESTION_WORDS_LEFT_OUT_MESSAGE : QUESTION_WORDS_WITHHELD_MESSAGE,
               },
             };
-            return { full: fits ? full : bare, bare, waiting: true };
+            return fits
+              ? { full: { ...entry, waitingOn: told }, bare, waiting: true }
+              : { full: bare, bare, waiting: true };
           });
         const local = budgetedAgentRunChildren(
           children.map((entry) => {
@@ -1778,10 +1811,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           return answer({ status: "answered", runId: String(run.id), requestId: input.requestId });
         if (outcome === "invalid-answer") return failure(outcome, INVALID_QUESTION_SET_ANSWER);
         if (outcome === "question-set-withheld")
-          return failure(
-            outcome,
-            "Only the person can answer this question set, on its card: its ids cannot be shown here.",
-          );
+          return failure(outcome, QUESTION_SET_WITHHELD_MESSAGE);
         if (outcome === "answer-unavailable")
           return failure(
             outcome,

@@ -210,6 +210,13 @@ export type DelegationFollowUpOutcome =
   /** The member has not accepted the request yet, so there is no thread to follow up. */
   | { readonly status: "not-started" }
   | { readonly status: "too-many-open-delegations" }
+  /** This host's rules for the parent thread, judged now, refuse it as they would a new delegation. */
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | Extract<ParentCheck, { readonly status: "refused" }>["kind"]
+        | "authority-above-parent";
+    }
   | { readonly status: "steered"; readonly requestId: DelegationRequestId }
   /** A new turn started; its result reports back under this new request id. */
   | { readonly status: "started"; readonly requestId: DelegationRequestId };
@@ -221,6 +228,11 @@ export type DelegationAnswerOutcome =
 export type DelegationCancellation =
   | { readonly status: "unknown-request" }
   | { readonly status: "target-unreachable" }
+  /**
+   * The member does not know a request still awaiting acceptance yet, so the
+   * cancel is not answered: it stays owed and the poll sends it again.
+   */
+  | { readonly status: "cancel-owed"; readonly requestId: DelegationRequestId }
   | { readonly status: "refused-by-target"; readonly httpStatus: number; readonly reason: string }
   | { readonly status: "cancelled" | "already-finished"; readonly requestId: DelegationRequestId };
 
@@ -237,20 +249,6 @@ export class DelegatingSpokeService {
    * question handed on again does not mark the parent again.
    */
   readonly #questionRead = new Map<string, string>();
-  /**
-   * The request each follow-up still awaiting acceptance follows up. Kept in
-   * memory, not with the request: an older build refuses a state file with a
-   * field it does not know and would start over empty. After a restart a
-   * resent follow-up gets a new id.
-   */
-  readonly #followUpOf = new Map<string, string>();
-  /**
-   * The starts still awaiting acceptance that `delegate` sent since this host
-   * started. Only these are resent under their own id: after a restart a
-   * pending record could be a follow-up with the same words, which the
-   * member would answer as the start it never was.
-   */
-  readonly #startsAwaiting = new Set<string>();
 
   constructor(options: DelegatingSpokeOptions) {
     this.#options = options;
@@ -398,14 +396,12 @@ export class DelegatingSpokeService {
 
     // A retry of a start still awaiting acceptance resends under the same id,
     // which the target answers idempotently, so it never runs a second child.
-    const pendingRequest = this.#options.state
-      .load()
-      .sent.find(
-        (entry) => this.#startsAwaiting.has(String(entry.requestId)) && isSameStart(entry, command),
-      );
+    const pendingRequest = this.#options.state.load().sent.find(
+      // A pending follow-up is never a start, even with the same words.
+      (entry) => entry.followUpOf === undefined && isSameStart(entry, command),
+    );
     const requestId =
       pendingRequest?.requestId ?? decodeRequestId((this.#options.uuid ?? randomUUID)());
-    this.#startsAwaiting.add(String(requestId));
     const request: DelegationRequest = {
       requestId,
       projectId: command.projectId,
@@ -719,6 +715,7 @@ export class DelegatingSpokeService {
       // "unknown" is not yet an answer: the poll asks again.
       if (sent.state === "awaiting-acceptance" && refusal.reason === "unknown-request") {
         this.#update(sent.requestId, { cancelRequested: true });
+        return { status: "cancel-owed", requestId: sent.requestId };
       }
       return { status: "refused-by-target", ...refusal };
     }
@@ -748,17 +745,34 @@ export class DelegatingSpokeService {
    * its own. The new id is kept before it is sent, as a delegation's is: if
    * the answer is lost the member may already run that turn, so the poll
    * finds it by that id, and the same follow-up sent again reuses it.
+   *
+   * A steer or a new turn is work the parent sends, so the parent passes the
+   * rules a new delegation passes, judged now: a parent since paused, lowered,
+   * or barred from helpers sends none, and the helper's turn never runs above
+   * what the parent holds now.
    */
-  async followUp(requestId: string, message: string): Promise<DelegationFollowUpOutcome> {
+  async followUp(
+    requestId: string,
+    message: string,
+    context: { readonly windowId: string },
+  ): Promise<DelegationFollowUpOutcome> {
     const sent = this.#find(requestId);
     if (sent === undefined) return { status: "unknown-request" };
     if (sent.state === "awaiting-acceptance") return { status: "not-started" };
+    const parent = this.#options.parent.check({
+      mode: sent.parent.mode,
+      threadId: sent.parent.threadId,
+      windowId: context.windowId,
+    });
+    if (parent.status === "refused") return { status: "refused", kind: parent.kind };
+    if (!delegationPostureWithin(sent.authority.posture, parent.ceiling))
+      return { status: "refused", kind: "authority-above-parent" };
     const current = this.#options.state.load();
     const retried = current.sent.find(
       (entry) =>
         entry.state === "awaiting-acceptance" &&
         entry.task === message &&
-        this.#followUpOf.get(String(entry.requestId)) === String(sent.requestId) &&
+        String(entry.followUpOf) === String(sent.requestId) &&
         entry.parent.threadId === sent.parent.threadId &&
         String(entry.targetMemberId) === String(sent.targetMemberId),
     );
@@ -781,11 +795,11 @@ export class DelegatingSpokeService {
             authority: sent.authority,
             state: "awaiting-acceptance",
             task: message,
+            followUpOf: sent.requestId,
             sentAt,
           },
         ],
       });
-      this.#followUpOf.set(String(followUpRequestId), String(sent.requestId));
     }
     const answer = await this.#control(sent, PEER_DELEGATION_ROUTES.followUp, {
       requestId: sent.requestId,
@@ -938,8 +952,6 @@ export class DelegatingSpokeService {
   #forget(requestId: string): void {
     this.#pending.delete(requestId);
     this.#questionRead.delete(requestId);
-    this.#followUpOf.delete(requestId);
-    this.#startsAwaiting.delete(requestId);
   }
 
   #find(requestId: string): SentDelegation | undefined {
@@ -956,10 +968,6 @@ export class DelegatingSpokeService {
   }
 
   #update(requestId: DelegationRequestId, change: Partial<SentDelegation>): void {
-    if (change.state !== undefined && change.state !== "awaiting-acceptance") {
-      this.#followUpOf.delete(String(requestId));
-      this.#startsAwaiting.delete(String(requestId));
-    }
     // An ended child waits on nobody, whatever its member last reported.
     if (change.state === "completed" || change.state === "failed" || change.state === "cancelled")
       this.#forget(String(requestId));
@@ -1040,8 +1048,7 @@ export class DelegatingSpokeService {
 
 /**
  * A pending record the same start would recreate: same parent, target, Project,
- * authority and task. The caller reuses only a start it sent itself since it
- * started: a pending follow-up is never one, even with the same words.
+ * authority and task.
  */
 function isSameStart(entry: SentDelegation, command: DelegationStartCommand): boolean {
   return (
@@ -1058,14 +1065,18 @@ function isSameStart(entry: SentDelegation, command: DelegationStartCommand): bo
 }
 
 /**
- * The task text is needed only while the target has not answered; any later
- * state drops it.
+ * The task text, and which helper a follow-up follows, are needed only while
+ * the target has not answered; any later state drops them.
  */
 function updated(entry: SentDelegation, change: Partial<SentDelegation>): SentDelegation {
-  const { task: _task, ...rest } = entry;
+  const { task: _task, followUpOf: _followUpOf, ...rest } = entry;
   const next = { ...rest, ...change };
   if (next.state !== "awaiting-acceptance") return next;
-  return { ...next, ...(entry.task === undefined ? {} : { task: entry.task }) };
+  return {
+    ...next,
+    ...(entry.task === undefined ? {} : { task: entry.task }),
+    ...(entry.followUpOf === undefined ? {} : { followUpOf: entry.followUpOf }),
+  };
 }
 
 /** The thread reference a request carries so the target knows which thread asked. */

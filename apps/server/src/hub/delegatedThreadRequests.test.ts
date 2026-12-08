@@ -28,13 +28,15 @@ function thread(input: {
     readonly oversized?: true;
     /** Journaled as pending, but its live waiter is gone (the member restarted). */
     readonly orphaned?: true;
+    readonly questionnaire?: unknown;
   }>;
   readonly approvals?: ReadonlyArray<{ readonly id: string; readonly askedAt: string }>;
   readonly newestTurn?: string;
+  readonly mode?: "work" | "code";
 }) {
   const answers: Array<{ readonly questionId: string; readonly answer: string }> = [];
   const view = {
-    session: { mode: "work" },
+    session: { mode: input.mode ?? "work" },
     questions: input.questions.map((question) => ({
       id: question.id,
       prompt: "Which quarter, in /Users/someone/notes?",
@@ -46,6 +48,7 @@ function thread(input: {
       askedAt: question.askedAt,
       ...(question.secret === true ? { secret: true } : {}),
       ...(question.helper === true ? { source: { runId: "run" } } : {}),
+      ...(question.questionnaire === undefined ? {} : { questionnaire: question.questionnaire }),
     })),
     approvals: (input.approvals ?? []).map((approval) => ({
       id: approval.id,
@@ -149,6 +152,36 @@ describe("a delegated thread's requests as its sender sees them", () => {
 
     expect(requests.answer(THREAD, TURN, OWN_QUESTION, "Q1", SENDER)).toBe("request-not-found");
     expect(answers).toEqual([]);
+  });
+
+  it("carries a question set as the thread's mode shows it, and says when it cannot", () => {
+    const set = (id: string) => ({
+      questions: [
+        {
+          id,
+          prompt: "Which quarter?",
+          selection: "single",
+          options: [
+            { id: "q1", label: "Q1" },
+            { id: "q2", label: "Q2" },
+          ],
+        },
+      ],
+    });
+    const asked = (mode: "work" | "code", id: string) =>
+      thread({
+        mode,
+        questions: [
+          { id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", questionnaire: set(id) },
+        ],
+      }).requests.pending(THREAD, TURN);
+
+    expect(asked("code", "quarter")).toMatchObject({ questionnaire: set("quarter") });
+    expect(asked("work", "quarter")).toMatchObject({ questionnaire: set("quarter") });
+    // A Work set whose ids Work cannot show goes without it; only the person answers it.
+    const withheld = asked("work", "/Users/someone/notes");
+    expect(withheld).toMatchObject({ requestId: OWN_QUESTION, questionSetWithheld: true });
+    expect(withheld).not.toHaveProperty("questionnaire");
   });
 
   it("describes the next request when the oldest does not fit the wire", () => {

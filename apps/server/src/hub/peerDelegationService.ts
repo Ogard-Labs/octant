@@ -126,6 +126,18 @@ export type ContinuedThread =
  * a question in a turn the person here started is theirs. `undescribed`
  * means a request waits that no description fits on the wire.
  */
+/**
+ * The words a delegated thread's running turn takes when the agent that
+ * delegated it sends a follow-up. No steer source names that agent: `person`
+ * would pass them off as this computer's person's, and `agent-result` is a
+ * finished helper's result. So they go as host-relayed words (`agent-result`)
+ * with the text itself saying whose they are: the delegating agent's, with
+ * the standing of the task it sent, never a person's here.
+ */
+export function peerFollowUpNote(message: string): string {
+  return `A follow-up from the agent that delegated this task from another computer, not from a person at this computer. It adds to the task you were given:\n\n${message}`;
+}
+
 export interface DelegatedThreadRequests {
   readonly pending: (
     threadId: string,

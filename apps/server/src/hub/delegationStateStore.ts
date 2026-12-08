@@ -5,7 +5,7 @@ import { nativeAuthorityState } from "./nativeAuthorityState";
 // and whether its result is recorded). The journal records every change with
 // its principal; this file is what a restart reads. It sits beside the hub
 // state in the Octant data folder where only the person's account reads it, and
-// a file that cannot be read back exactly is treated as no state.
+// a file that cannot be read back exactly is set aside and treated as no state.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -78,6 +78,13 @@ export const SentDelegation = Schema.Struct({
   task: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty()).pipe(Schema.check(Schema.isMaxLength(32_768))),
   ),
+  /**
+   * For a follow-up still awaiting acceptance, the request it follows up.
+   * Kept with the request so a follow-up resent after a restart reuses its id
+   * and the member applies it once, and so it is never taken for a start
+   * with the same words. Dropped once the target answers, as the task is.
+   */
+  followUpOf: Schema.optional(DelegationRequestId),
   /** Set once the result was recorded on the parent thread; a result is recorded once. */
   resultRecorded: Schema.optional(Schema.Literal(true)),
   /**
@@ -205,9 +212,19 @@ export function createDelegationStateStore(
   const path = join(directory, FILE);
   return {
     load: () => {
+      let text: string;
       try {
-        return decodeState(JSON.parse(readFileSync(path, "utf8")));
+        text = readFileSync(path, "utf8");
       } catch {
+        return EMPTY_DELEGATION_STATE;
+      }
+      try {
+        return decodeState(JSON.parse(text));
+      } catch {
+        // Read as no state, but never overwritten by the next save: the file
+        // may name children still running elsewhere and cancels still owed,
+        // so it is kept beside the new one for the person to recover.
+        renameSync(path, `${path}.unreadable-${Date.now()}`);
         return EMPTY_DELEGATION_STATE;
       }
     },

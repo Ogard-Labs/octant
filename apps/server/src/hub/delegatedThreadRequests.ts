@@ -3,7 +3,7 @@ import {
   type EventActor,
   type NativeHarnessSessionView,
 } from "@octant/contracts";
-import { modeText } from "../agentRun/childPendingRequests";
+import { modeQuestionnaire, modeText } from "../agentRun/childPendingRequests";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
 import type { DelegatedThreadRequests } from "./peerDelegationService";
 
@@ -45,11 +45,17 @@ export function createDelegatedThreadRequests(sources: {
       const view = sources.readSession(threadId);
       if (view === undefined) return undefined;
       const mode = view.session.mode === "work" ? "work" : "code";
-      const waits = [
+      /** A request, and a smaller form to send when it does not fit the wire. */
+      type Wait = {
+        readonly askedAt: string;
+        readonly request: unknown;
+        readonly fallback?: unknown;
+      };
+      const waits: Array<Wait> = [
         ...sources.approvals
           .waiting()
           .filter((wait) => wait.threadId === threadId)
-          .flatMap((wait) => {
+          .flatMap((wait): ReadonlyArray<Wait> => {
             const item = view.approvals?.find(
               (entry) =>
                 String(entry.id) === wait.approvalId &&
@@ -68,21 +74,39 @@ export function createDelegatedThreadRequests(sources: {
         ...sources.questions
           .waiting()
           .filter((wait) => wait.threadId === threadId)
-          .flatMap((wait) => {
+          .flatMap((wait): ReadonlyArray<Wait> => {
             const item = ownQuestion(threadId, wait.questionId);
             if (item === undefined) return [];
-            const request =
-              item.secret === true
-                ? { kind: "question", requestId: wait.questionId, secret: true }
-                : {
-                    kind: "question",
-                    requestId: wait.questionId,
-                    prompt: modeText(mode, "question", item.prompt) ?? "Input requested",
-                    options: item.options.flatMap(
-                      (option) => modeText(mode, "question", option) ?? [],
-                    ),
-                  };
-            return [{ askedAt: item.askedAt, request }];
+            if (item.secret === true)
+              return [
+                {
+                  askedAt: item.askedAt,
+                  request: { kind: "question", requestId: wait.questionId, secret: true },
+                },
+              ];
+            const words = {
+              kind: "question",
+              requestId: wait.questionId,
+              prompt: modeText(mode, "question", item.prompt) ?? "Input requested",
+              options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+            };
+            // A question set goes as the mode shows it, so the sender's agent
+            // answers it as it would here; one the mode cannot show, or the
+            // wire cannot carry, is named as withheld for this person to answer.
+            const questionnaire = modeQuestionnaire(mode, item.questionnaire);
+            const withheld = { ...words, questionSetWithheld: true };
+            return [
+              {
+                askedAt: item.askedAt,
+                request:
+                  item.questionnaire === undefined
+                    ? words
+                    : questionnaire === undefined
+                      ? withheld
+                      : { ...words, questionnaire },
+                ...(item.questionnaire === undefined ? {} : { fallback: withheld }),
+              },
+            ];
           }),
       ].sort((left, right) => left.askedAt.localeCompare(right.askedAt));
       if (waits.length === 0) return undefined;
@@ -90,10 +114,14 @@ export function createDelegatedThreadRequests(sources: {
       // way to the next one that fits; when none fits the sender still learns
       // a person is waited on, with nothing to answer.
       for (const wait of waits) {
-        try {
-          return decodeDelegationPendingRequest(wait.request);
-        } catch {
-          continue;
+        for (const request of wait.fallback === undefined
+          ? [wait.request]
+          : [wait.request, wait.fallback]) {
+          try {
+            return decodeDelegationPendingRequest(request);
+          } catch {
+            continue;
+          }
         }
       }
       return "undescribed";

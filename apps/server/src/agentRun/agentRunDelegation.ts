@@ -22,6 +22,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderModel,
+  type Questionnaire,
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
@@ -176,7 +177,7 @@ export interface RemoteDelegationPort {
   readonly questionOf?: (
     parentThreadId: string,
     requestId: string,
-  ) => { readonly prompt: string; readonly options: ReadonlyArray<string> } | undefined;
+  ) => RemoteHelperQuestionWords | undefined;
   /**
    * Marks the thread as reading that question, once per question however
    * often it is handed on. False when the mark cannot be recorded, so the
@@ -214,6 +215,8 @@ export interface RemoteDelegationPort {
     parentThreadId: string,
     requestId: string,
     message: string,
+    /** The window the parent's turn runs for, judged as a new delegation's is. */
+    windowId: string,
   ) => Promise<RemoteHelperFollowUp>;
   /**
    * Answers the pending question, not a secret, of a helper this thread
@@ -243,6 +246,8 @@ export type RemoteHelperFollowUp =
   | RemoteHelperControlRefusal
   | { readonly status: "not-started"; readonly memberId: string }
   | { readonly status: "too-many-open-delegations" }
+  /** Refused here, before anything is sent, by the rules a new delegation meets. */
+  | { readonly status: "refused"; readonly reason: string; readonly message?: string }
   | { readonly status: "steered"; readonly memberId: string }
   /** A new turn there; its result reports back under `requestId`, like any helper's. */
   | { readonly status: "started"; readonly memberId: string; readonly requestId: string };
@@ -253,10 +258,27 @@ export type RemoteHelperAnswer =
       readonly status:
         | "request-not-found"
         | "secret-question-forbidden"
+        | "question-set-withheld"
         | "invalid-answer"
         | "declined";
     }
+  /** The member runs a build that takes shorter answers than this host does. */
+  | {
+      readonly status: "answer-too-long";
+      readonly memberId: string;
+      readonly maxCharacters: number;
+    }
   | { readonly status: "answered"; readonly memberId: string };
+
+/** A remote helper's question words as its member reported them, and its set if any. */
+export interface RemoteHelperQuestionWords {
+  readonly prompt: string;
+  readonly options: ReadonlyArray<string>;
+  /** A question set, answered only in its own JSON shape. */
+  readonly questionnaire?: Questionnaire;
+  /** A question set the member could not show; only its person answers it. */
+  readonly questionSetWithheld?: true;
+}
 
 /**
  * What a helper on another member waits on its person for. Its member names
@@ -272,7 +294,9 @@ export type RemoteHelperWait =
       readonly requestId: string;
       readonly prompt?: string;
       readonly options?: ReadonlyArray<string>;
-      /** Set, with why, when the answer could not carry the words. */
+      readonly questionnaire?: Questionnaire;
+      readonly questionSetWithheld?: true;
+      /** Its words pass a question's bound or this answer's room; the person answers on its card. */
       readonly wordsWithheld?: true;
       readonly message?: string;
     };
@@ -982,18 +1006,18 @@ export function isAgentRunTargetEligible(
 
 /**
  * A follow-up to a helper this thread started on another member. It passes
- * the gates a new delegation passes here, since a follow-up to a finished
- * helper starts a turn there as a delegation does; the member checks its own
+ * every gate a new delegation to a member passes, since a follow-up to a
+ * finished helper starts a turn there as a delegation does: these here, then
+ * the parent's own rules in the delegating service (mode, Subagents, the
+ * personal sign-in refusal, a paused or `recovery-required` session, outside
+ * content, and the parent's level as the ceiling). The member checks its own
  * grant and that the helper is this host's.
  */
 export async function followUpRemoteHelper(
   options: AgentRunDelegationOptions,
   input: { readonly requestId: string; readonly message: string },
   signal?: AbortSignal,
-): Promise<
-  | RemoteHelperFollowUp
-  | { readonly status: "refused"; readonly reason: string; readonly message?: string }
-> {
+): Promise<RemoteHelperFollowUp> {
   const followUp = options.remote?.followUp;
   if (followUp === undefined || (options.mode !== "work" && options.mode !== "code"))
     return { status: "not-found" };
@@ -1002,7 +1026,7 @@ export async function followUpRemoteHelper(
   if (options.isPaused?.()) return { status: "refused", reason: "session-paused" };
   if (await markedDelegationRefused(options, signal))
     return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
-  return followUp(options.parentThreadId, input.requestId, input.message);
+  return followUp(options.parentThreadId, input.requestId, input.message, options.windowId);
 }
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
@@ -1249,6 +1273,19 @@ export function recordAgentRunResultConsumption(
     return { status: "settled", run: current };
   return { status: "refused" };
 }
+
+/**
+ * At most this many bytes of one helper question's words (prompt, options and
+ * question set) go into a tool answer, local or remote. A questionnaire within
+ * its own limits can pass 64 KiB, which would turn the whole answer into a cut
+ * preview and lose the other helpers' request ids; past this bound the
+ * question is named without its words. A quarter of the provider's
+ * tool-result limit, so it bounds one answer, not the helper: the person's
+ * card shows every word.
+ */
+export const HELPER_QUESTION_WORDS_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES / 4;
+export const QUESTION_WORDS_WITHHELD_MESSAGE =
+  "This question is too long to hand on in a tool answer. The person answers it on its card.";
 
 /** One `status` row in two forms: with a waiting question's words, and without. */
 export interface AgentRunStatusRow<T> {

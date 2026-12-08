@@ -2383,6 +2383,114 @@ describe("a helper waiting on its person", () => {
     }
   });
 
+  it("holds a remote helper's question words to a local one's bound and budget, and keeps every waiting helper's request id", async () => {
+    // Five helpers on another member, each waiting on about 14 KiB of words,
+    // and one whose words pass a question's 16 KiB bound.
+    const words = (index: number) => ({
+      prompt: `Question ${String(index)}`,
+      options: Array.from({ length: 4 }, (_, option) =>
+        `Option ${String(option)} `.padEnd(index === 5 ? 4_500 : 3_600, "x"),
+      ),
+    });
+    const remoteIds = Array.from({ length: 6 }, (_, index) => `remote-${String(index)}`);
+    const questionIds = remoteIds.map((_, index) => `question-${String(index)}`);
+    const marked: string[] = [];
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () =>
+        remoteIds.map((requestId, index) => ({
+          requestId,
+          memberId: "member-1",
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "question", requestId: questionIds[index] ?? "" },
+        })),
+      read: async () => ({ status: "in-progress", memberId: "member-1", state: "running" }),
+      questionOf: (_parent, requestId) => words(remoteIds.indexOf(requestId)),
+      markQuestionRead: (_parent, requestId) => {
+        marked.push(requestId);
+        return true;
+      },
+    };
+    const { set } = tool({ remote });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      remoteChildren: ReadonlyArray<{
+        requestId: string;
+        waitingOn?: { requestId?: string; prompt?: string; wordsWithheld?: true };
+      }>;
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThan(65_536);
+    expect(wire.remoteChildren.map((entry) => entry.waitingOn?.requestId)).toEqual(questionIds);
+    expect(wire.remoteChildren[0]?.waitingOn?.prompt).toBe("Question 0");
+    // Over a question's bound: named without its words, and the parent not marked for them.
+    expect(wire.remoteChildren[5]?.waitingOn).toMatchObject({ wordsWithheld: true });
+    expect(marked).not.toContain("remote-5");
+    expect(
+      wire.remoteChildren.some(
+        (entry, index) => index < 5 && entry.waitingOn?.wordsWithheld === true,
+      ),
+    ).toBe(true);
+    // Only the helpers whose words this answer carries were marked.
+    expect(marked).toEqual(
+      wire.remoteChildren
+        .filter((entry) => entry.waitingOn?.prompt !== undefined)
+        .map((entry) => entry.requestId),
+    );
+  });
+
+  it("keeps a waiting remote helper's request id when local children fill the status answer", async () => {
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        {
+          requestId: "remote-1",
+          memberId: "member-1",
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "approval", requestId: "approval-1" },
+        },
+      ],
+      read: async () => ({ status: "in-progress", memberId: "member-1", state: "running" }),
+    };
+    const helpers = Array.from({ length: 40 }, (_, index) =>
+      queuedRun({
+        id: `00000000-0000-4000-8000-0000000003${String(index).padStart(2, "0")}`,
+        lifecycleStatus: "running",
+      } as Partial<AgentRun>),
+    );
+    const { set } = tool({
+      remote,
+      runs: helpers,
+      summary: helpers.map((helper) => ({
+        runId: helper.id,
+        parentThreadId: helper.parentThreadId,
+        role: "research",
+        // Long enough that the local rows alone pass the answer's bound.
+        task: "Look ".repeat(400),
+        lifecycleStatus: "running",
+        executionKind: "octant-managed",
+        route: {},
+        resultAcknowledgement: { required: false, acknowledged: false },
+        version: helper.version,
+        updatedAt: "2026-10-17T10:00:00.000Z",
+      })) as never,
+    });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      remoteChildren?: ReadonlyArray<{ requestId: string }>;
+      bounds: { truncated: boolean; omittedChildren: number };
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThan(65_536);
+    expect(wire.bounds.truncated).toBe(true);
+    expect(wire.bounds.omittedChildren).toBeGreaterThan(0);
+    expect(wire.remoteChildren?.map((entry) => entry.requestId)).toEqual(["remote-1"]);
+  });
+
   it("keeps a helper on another member waiting on a person there in status beside four local helpers' long questions", async () => {
     const helpers = Array.from({ length: 4 }, (_, index) =>
       queuedRun({
@@ -3476,7 +3584,7 @@ describe("following up and answering a helper on another member", () => {
     });
 
     expect(sent).toEqual([
-      ["follow-up", String(ids.thread), REQUEST, "Also run the linter"],
+      ["follow-up", String(ids.thread), REQUEST, "Also run the linter", String(ids.window)],
       ["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"],
     ]);
   });
@@ -3527,7 +3635,9 @@ describe("following up and answering a helper on another member", () => {
       followUpOf: REQUEST,
       memberId: ids.member,
     });
-    expect(sent).toEqual([["follow-up", String(ids.thread), REQUEST, "Now the April notes."]]);
+    expect(sent).toEqual([
+      ["follow-up", String(ids.thread), REQUEST, "Now the April notes.", String(ids.window)],
+    ]);
   });
 
   it("sends no follow-up to another member from a thread that may not delegate", async () => {

@@ -17,6 +17,7 @@ import {
   type DelegationStartCommand,
   type EventActor,
   type PeerGrant,
+  MAX_QUESTIONNAIRE_ANSWER_LENGTH,
 } from "@octant/contracts";
 import type { DelegationProjectAuthority } from "@octant/domain";
 import { createAgentRemoteDelegation } from "./agentRemoteDelegation";
@@ -25,10 +26,11 @@ import type { DelegatingParentPort, ParentCheck } from "./delegatingSpokeService
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, signHubLinkRequest } from "./hubLink";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { PEER_DELEGATION_ROUTES } from "./peerDelegationRoutes";
-import type {
-  ChildReading,
-  DelegatedThreadRequests,
-  PeerDelegationHost,
+import {
+  peerFollowUpNote,
+  type ChildReading,
+  type DelegatedThreadRequests,
+  type PeerDelegationHost,
 } from "./peerDelegationService";
 import {
   MAX_OPEN_DELEGATIONS,
@@ -139,8 +141,9 @@ function fakeChildHost(
 }
 
 /** A's own rules for its parent thread, with the thread's taint recorded by the host. */
-function parentRules(check: ParentCheck = { status: "allowed", ceiling: "approval-gated" }) {
+function parentRules(initial: ParentCheck = { status: "allowed", ceiling: "approval-gated" }) {
   const ingested: Array<Parameters<DelegatingParentPort["ingest"]>[0]> = [];
+  let check = initial;
   const port: DelegatingParentPort = {
     check: () => check,
     ingest: (input) => {
@@ -148,7 +151,11 @@ function parentRules(check: ParentCheck = { status: "allowed", ceiling: "approva
       return "recorded";
     },
   };
-  return { port, ingested };
+  /** The parent's rules change as its thread's do: paused, lowered, or Subagents turned off. */
+  const become = (next: ParentCheck) => {
+    check = next;
+  };
+  return { port, ingested, become };
 }
 
 async function joinSpoke(hub: HubTestHost, spoke: HubTestHost) {
@@ -2065,6 +2072,7 @@ describe("an agent's helper request that names another member", () => {
       PARENT_THREAD,
       started.requestId,
       "Now the April notes.",
+      "window-a",
     );
 
     if (followed?.status !== "started") throw new Error(JSON.stringify(followed));
@@ -2088,7 +2096,12 @@ describe("an agent's helper request that names another member", () => {
     const started = await port.start(request(b));
     if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
 
-    const followed = await port.followUp?.(PARENT_THREAD, started.requestId, "Skip the drafts.");
+    const followed = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Skip the drafts.",
+      "window-a",
+    );
 
     expect(followed).toEqual({ status: "steered", memberId: b.hostId });
     expect(child.continued).toEqual([]);
@@ -2102,6 +2115,56 @@ describe("an agent's helper request that names another member", () => {
         }),
       },
     ]);
+  });
+
+  it("holds a follow-up to the gates a new delegation passes, judged on the parent as it is now", async () => {
+    const { a, b, child, parent } = await threeHosts();
+    const port = agentPort(a);
+    const running = await port.start(request(b));
+    if (running.status !== "delegated-remote") throw new Error(JSON.stringify(running));
+
+    // A running helper takes no steer from a parent that since lost the right to start one.
+    parent.become({ status: "refused", kind: "session-paused" });
+    const paused = await port.followUp?.(PARENT_THREAD, running.requestId, "Skip.", "window-a");
+    parent.become({ status: "refused", kind: "subagents-not-allowed" });
+    const signedIn = await port.followUp?.(PARENT_THREAD, running.requestId, "Skip.", "window-a");
+    // The parent dropped to Plan: the helper's turn would run above it.
+    parent.become({ status: "allowed", ceiling: "plan" });
+    const lowered = await port.followUp?.(PARENT_THREAD, running.requestId, "Skip.", "window-a");
+    expect(child.steered).toEqual([]);
+
+    child.finish("First pass.");
+    await port.read?.(PARENT_THREAD, running.requestId);
+    const finishedLowered = await port.followUp?.(
+      PARENT_THREAD,
+      running.requestId,
+      "Now April.",
+      "window-a",
+    );
+    parent.become({ status: "allowed", ceiling: "approval-gated" });
+    const workOff = await agentPort(a, { workEnabled: false }).followUp?.(
+      PARENT_THREAD,
+      running.requestId,
+      "Now April.",
+      "window-a",
+    );
+
+    expect(paused).toEqual({ status: "refused", reason: "session-paused" });
+    expect(signedIn).toEqual({ status: "refused", reason: "subagents-not-allowed" });
+    expect(lowered).toEqual({ status: "refused", reason: "authority-above-parent" });
+    expect(finishedLowered).toEqual({ status: "refused", reason: "authority-above-parent" });
+    expect(workOff).toMatchObject({ status: "refused", reason: "work-disabled" });
+    expect(child.continued).toEqual([]);
+    // Nothing was kept for a follow-up that never left.
+    expect(port.list?.(PARENT_THREAD).map((entry) => entry.requestId)).toEqual([running.requestId]);
+  });
+
+  it("frames a steered follow-up as the delegating agent's words, not this computer's person's", () => {
+    const note = peerFollowUpNote("Skip the drafts.");
+
+    expect(note).toContain("Skip the drafts.");
+    expect(note.startsWith("A follow-up from the agent that delegated this task")).toBe(true);
+    expect(note).toContain("not from a person at this computer");
   });
 
   it("steers a resent follow-up whose answer was lost into the running turn only once", async () => {
@@ -2121,9 +2184,19 @@ describe("an agent's helper request that names another member", () => {
     const started = await port.start(request(b));
     if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
 
-    const lost = await port.followUp?.(PARENT_THREAD, started.requestId, "Skip the drafts.");
+    const lost = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Skip the drafts.",
+      "window-a",
+    );
     loseFollowUpAnswer = false;
-    const resent = await port.followUp?.(PARENT_THREAD, started.requestId, "Skip the drafts.");
+    const resent = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Skip the drafts.",
+      "window-a",
+    );
 
     expect(lost).toEqual({ status: "unreachable", memberId: b.hostId });
     expect(resent).toEqual({ status: "steered", memberId: b.hostId });
@@ -2175,16 +2248,24 @@ describe("an agent's helper request that names another member", () => {
     if (first.status !== "delegated-remote" || second.status !== "delegated-remote")
       throw new Error(JSON.stringify([first, second]));
 
-    const lost = await port.followUp?.(PARENT_THREAD, first.requestId, "Skip the drafts.");
-    // Which helper it follows up is kept in memory: an older build refuses a
-    // state file with a field it does not know, and would start over empty.
+    const lost = await port.followUp?.(
+      PARENT_THREAD,
+      first.requestId,
+      "Skip the drafts.",
+      "window-a",
+    );
+    // Which helper it follows up is kept with the request, so a restart keeps it.
     const pendingOnDisk = a.delegationState
       .load()
       .sent.find((entry) => entry.state === "awaiting-acceptance");
-    expect(pendingOnDisk).toMatchObject({ task: "Skip the drafts." });
-    expect(Object.keys(pendingOnDisk ?? {})).not.toContain("followUpOf");
+    expect(pendingOnDisk).toMatchObject({ task: "Skip the drafts.", followUpOf: first.requestId });
     loseFollowUpAnswer = false;
-    const other = await port.followUp?.(PARENT_THREAD, second.requestId, "Skip the drafts.");
+    const other = await port.followUp?.(
+      PARENT_THREAD,
+      second.requestId,
+      "Skip the drafts.",
+      "window-a",
+    );
 
     expect(lost).toEqual({ status: "unreachable", memberId: b.hostId });
     expect(other).toEqual({ status: "steered", memberId: b.hostId });
@@ -2221,7 +2302,7 @@ describe("an agent's helper request that names another member", () => {
     const sent = b.requests.length;
 
     // Another thread on A is refused before anything is sent.
-    expect(await port.followUp?.(OTHER_THREAD, started.requestId, "Hello.")).toEqual({
+    expect(await port.followUp?.(OTHER_THREAD, started.requestId, "Hello.", "window-a")).toEqual({
       status: "not-found",
     });
     expect(await port.answer?.(OTHER_THREAD, started.requestId, QUESTION_ID, "Q1")).toEqual({
@@ -2393,8 +2474,8 @@ describe("an agent's helper request that names another member", () => {
     const port = agentPort(a);
     const started = await port.start(request(b));
     if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    // Nothing read the helper first: the answer reads what it waits on before anyone is asked.
     child.waitOnPerson();
-    await port.read?.(PARENT_THREAD, started.requestId);
     let asks = 0;
     const confirm = async () => {
       asks += 1;
@@ -2408,6 +2489,161 @@ describe("an agent's helper request that names another member", () => {
       await port.answer?.(PARENT_THREAD, started.requestId, QUESTION_ID, "Yes", confirm),
     ).toEqual({ status: "request-not-found" });
     expect(asks).toBe(0);
+  });
+
+  it("takes an answer as long as a local helper's, and refuses a longer one before anyone is asked", async () => {
+    const asked = delegatedRequests({
+      kind: "question",
+      requestId: QUESTION_ID as never,
+      prompt: "Which notes?",
+      options: [],
+    });
+    const { a, b, child } = await threeHosts({ bRequests: asked.requests });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.waitOnPerson();
+    let asks = 0;
+    const confirm = async () => {
+      asks += 1;
+      return true;
+    };
+
+    const tooLong = await port.answer?.(
+      PARENT_THREAD,
+      started.requestId,
+      QUESTION_ID,
+      "x".repeat(MAX_QUESTIONNAIRE_ANSWER_LENGTH + 1),
+      confirm,
+    );
+    expect(tooLong).toEqual({ status: "invalid-answer" });
+    expect(asks).toBe(0);
+
+    const long = "y".repeat(MAX_QUESTIONNAIRE_ANSWER_LENGTH);
+    const answered = await port.answer?.(
+      PARENT_THREAD,
+      started.requestId,
+      QUESTION_ID,
+      long,
+      confirm,
+    );
+    expect(answered).toEqual({ status: "answered", memberId: b.hostId });
+    expect(asked.answers.map((entry) => entry.answer)).toEqual([long]);
+  });
+
+  it("says an answer is too long for a member whose build takes shorter ones", async () => {
+    const asked = delegatedRequests({
+      kind: "question",
+      requestId: QUESTION_ID as never,
+      prompt: "Which notes?",
+      options: [],
+    });
+    const { a, b, child } = await threeHosts({
+      bRequests: asked.requests,
+      // A member built before answers took 16,384 characters refuses a longer one as invalid.
+      aTransport: (inner) => (target) => {
+        const send = inner(target);
+        return async (url, init) =>
+          url.endsWith(PEER_DELEGATION_ROUTES.answer)
+            ? Response.json({ status: "refused", kind: "invalid" }, { status: 400 })
+            : send(url, init);
+      },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.waitOnPerson();
+
+    const answered = await port.answer?.(
+      PARENT_THREAD,
+      started.requestId,
+      QUESTION_ID,
+      "z".repeat(5_000),
+    );
+
+    expect(answered).toEqual({
+      status: "answer-too-long",
+      memberId: b.hostId,
+      maxCharacters: 4_096,
+    });
+  });
+
+  it("answers a remote question set only in its own JSON shape, and leaves one its member withheld to the person", async () => {
+    const questionnaire = {
+      questions: [
+        {
+          id: "quarter",
+          prompt: "Which quarter?",
+          selection: "single" as const,
+          options: [
+            { id: "q1", label: "Q1" },
+            { id: "q2", label: "Q2" },
+          ],
+        },
+      ],
+    };
+    const asked = delegatedRequests({
+      kind: "question",
+      requestId: QUESTION_ID as never,
+      prompt: "Which quarter?",
+      options: [],
+      questionnaire,
+    } as never);
+    const { a, b, child } = await threeHosts({ bRequests: asked.requests });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.waitOnPerson();
+    let asks = 0;
+    const confirm = async () => {
+      asks += 1;
+      return true;
+    };
+
+    const read = await port.read?.(PARENT_THREAD, started.requestId);
+    const shape = await port.answer?.(PARENT_THREAD, started.requestId, QUESTION_ID, "Q2", confirm);
+    const valid = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "quarter", selectedOptionIds: ["q2"] }],
+    });
+    const answered = await port.answer?.(
+      PARENT_THREAD,
+      started.requestId,
+      QUESTION_ID,
+      valid,
+      confirm,
+    );
+
+    expect(read).toMatchObject({ waitingOn: { requestId: QUESTION_ID, questionnaire } });
+    expect(shape).toEqual({ status: "invalid-answer" });
+    expect(answered).toEqual({ status: "answered", memberId: b.hostId });
+    expect(asks).toBe(1);
+
+    const withheld = delegatedRequests({
+      kind: "question",
+      requestId: QUESTION_ID as never,
+      prompt: "Which quarter?",
+      options: [],
+      questionSetWithheld: true,
+    } as never);
+    const second = await threeHosts({ bRequests: withheld.requests });
+    const secondPort = agentPort(second.a);
+    const secondStarted = await secondPort.start(request(second.b));
+    if (secondStarted.status !== "delegated-remote") throw new Error(JSON.stringify(secondStarted));
+    second.child.waitOnPerson();
+    await secondPort.read?.(PARENT_THREAD, secondStarted.requestId);
+
+    expect(
+      await secondPort.answer?.(
+        PARENT_THREAD,
+        secondStarted.requestId,
+        QUESTION_ID,
+        valid,
+        confirm,
+      ),
+    ).toEqual({ status: "question-set-withheld" });
+    expect(asks).toBe(1);
+    expect(withheld.answers).toEqual([]);
   });
 
   it("sends nothing when the person declines the agent's answer", async () => {
@@ -2459,13 +2695,17 @@ describe("an agent's helper request that names another member", () => {
     child.finish("First pass.");
     await port.read?.(PARENT_THREAD, started.requestId);
 
-    expect(await port.followUp?.(PARENT_THREAD, started.requestId, "Now April.")).toEqual({
+    expect(
+      await port.followUp?.(PARENT_THREAD, started.requestId, "Now April.", "window-a"),
+    ).toEqual({
       status: "unreachable",
       memberId: b.hostId,
     });
     const kept = port.list?.(PARENT_THREAD).map((entry) => entry.requestId);
     followUpFault = "busy";
-    expect(await port.followUp?.(PARENT_THREAD, started.requestId, "Now April.")).toEqual({
+    expect(
+      await port.followUp?.(PARENT_THREAD, started.requestId, "Now April.", "window-a"),
+    ).toEqual({
       status: "unreachable",
       memberId: b.hostId,
     });
@@ -2473,7 +2713,12 @@ describe("an agent's helper request that names another member", () => {
     // The id B may already run the turn under is still known here.
     expect(port.list?.(PARENT_THREAD).map((entry) => entry.requestId)).toEqual(kept);
     followUpFault = undefined;
-    const resent = await port.followUp?.(PARENT_THREAD, started.requestId, "Now April.");
+    const resent = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Now April.",
+      "window-a",
+    );
     if (resent?.status !== "started") throw new Error(JSON.stringify(resent));
     expect(kept).toContain(resent.requestId);
     expect(child.continued).toEqual(["Now April."]);
@@ -2552,9 +2797,19 @@ describe("an agent's helper request that names another member", () => {
     child.finish("First pass.");
     await port.read?.(PARENT_THREAD, started.requestId);
 
-    const lost = await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.");
+    const lost = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Now the April notes.",
+      "window-a",
+    );
     loseFollowUpAnswer = false;
-    const resent = await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.");
+    const resent = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Now the April notes.",
+      "window-a",
+    );
 
     expect(lost).toEqual({ status: "unreachable", memberId: b.hostId });
     if (resent?.status !== "started") throw new Error(JSON.stringify(resent));
@@ -2580,7 +2835,7 @@ describe("an agent's helper request that names another member", () => {
     const port = agentPort(a);
     const started = await port.start(request(b));
     if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
-    await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.");
+    await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.", "window-a");
     const followUp = a.delegationState
       .load()
       .sent.find((entry) => entry.state === "awaiting-acceptance");
@@ -2602,6 +2857,123 @@ describe("an agent's helper request that names another member", () => {
     expect(String((restarted as { readonly requestId: unknown }).requestId)).not.toBe(
       String(followUp.requestId),
     );
+  });
+
+  /** A's agent port over a sending service started anew on A's saved state. */
+  const restartedPort = (a: HubTestHost) =>
+    createAgentRemoteDelegation({
+      delegation: a.restartDelegating(),
+      readProject: () => ({ type: "work" }),
+      isWorkEnabled: () => true,
+    });
+  /** A's transport, losing the answers to `route` while `lose()` says so. */
+  const losing =
+    (
+      route: string,
+      lose: () => boolean,
+    ): NonNullable<Parameters<typeof startHubTestHost>[0]["delegatingTransport"]> =>
+    (inner) =>
+    (target) => {
+      const send = inner(target);
+      return async (url, init) => {
+        const response = await send(url, init);
+        if (lose() && url.endsWith(route)) throw new Error("timed out");
+        return response;
+      };
+    };
+
+  it("keeps a cancel owed for a helper its member does not know yet, and says so", async () => {
+    // The start never reached the member, so it does not know the request.
+    const { a, b, child } = await threeHosts({
+      aTransport: (inner) => (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          if (url.endsWith(PEER_DELEGATION_ROUTES.create)) throw new Error("timed out");
+          return send(url, init);
+        };
+      },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+
+    const cancelled = await port.cancel?.(PARENT_THREAD, started.requestId);
+
+    expect(cancelled).toMatchObject({ status: "cancel-pending" });
+    expect(
+      a.delegationState.load().sent.find((entry) => String(entry.requestId) === started.requestId),
+    ).toMatchObject({ cancelRequested: true });
+    expect(child.started).toHaveLength(0);
+  });
+
+  it("resends a start whose answer was lost under its own id after the sender restarts, so one helper runs", async () => {
+    let lose = true;
+    const { a, b, child } = await threeHosts({
+      aTransport: losing(PEER_DELEGATION_ROUTES.create, () => lose),
+    });
+    const lost = await agentPort(a).start(request(b));
+    if (lost.status !== "delegated-remote") throw new Error(JSON.stringify(lost));
+    expect(lost.state).toBe("pending-acceptance");
+    lose = false;
+
+    const resent = await restartedPort(a).start(request(b));
+
+    expect(resent).toMatchObject({ status: "delegated-remote", requestId: lost.requestId });
+    expect(child.started).toHaveLength(1);
+  });
+
+  it("resends a follow-up whose answer was lost under its own id after the sender restarts, so one new turn runs", async () => {
+    let lose = true;
+    const { a, b, child } = await threeHosts({
+      aTransport: losing(PEER_DELEGATION_ROUTES.followUp, () => lose),
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.finish("First pass.");
+    await port.read?.(PARENT_THREAD, started.requestId);
+    await port.followUp?.(PARENT_THREAD, started.requestId, "Now April.", "window-a");
+    const kept = a.delegationState
+      .load()
+      .sent.find((entry) => entry.state === "awaiting-acceptance");
+    if (kept === undefined) throw new Error("A kept no pending follow-up.");
+    lose = false;
+
+    const resent = await restartedPort(a).followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Now April.",
+      "window-a",
+    );
+
+    expect(resent).toEqual({
+      status: "started",
+      memberId: b.hostId,
+      requestId: String(kept.requestId),
+    });
+    expect(child.continued).toEqual(["Now April."]);
+  });
+
+  it("steers a follow-up whose answer was lost only once when the sender resends it after a restart", async () => {
+    let lose = true;
+    const { a, b, child } = await threeHosts({
+      aTransport: losing(PEER_DELEGATION_ROUTES.followUp, () => lose),
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    await port.followUp?.(PARENT_THREAD, started.requestId, "Skip the drafts.", "window-a");
+    lose = false;
+
+    const resent = await restartedPort(a).followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Skip the drafts.",
+      "window-a",
+    );
+
+    expect(resent).toEqual({ status: "steered", memberId: b.hostId });
+    expect(child.steered.map((entry) => entry.message)).toEqual(["Skip the drafts."]);
   });
 
   it("names a waiting request only on the read route, so an older sender's status stays readable", async () => {

@@ -144,7 +144,7 @@ import {
   createCodeDelegationResultDeliveryPort,
   createWorkDelegationResultDeliveryPort,
 } from "../hub/delegationResultDeliveryService";
-import { PeerDelegationService } from "../hub/peerDelegationService";
+import { PeerDelegationService, peerFollowUpNote } from "../hub/peerDelegationService";
 import { createPeerDelegationRouteHandler } from "../hub/peerDelegationRoutes";
 import { createWorkDelegationHost } from "../hub/workDelegationHost";
 import { MemberLoad } from "../hub/memberLoad";
@@ -1915,9 +1915,11 @@ export function wireRemote(deps: RemoteDependencies) {
       if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))
         return "not-steered" as const;
       const outcome = await Effect.runPromise(
-        steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(
-          Effect.catch(() => Effect.succeed("unsupported" as const)),
-        ),
+        steer({
+          sessionId: live.sessionId,
+          message: peerFollowUpNote(message),
+          source: "agent-result",
+        }).pipe(Effect.catch(() => Effect.succeed("unsupported" as const))),
       );
       if (outcome !== "steered") return "not-steered" as const;
       try {

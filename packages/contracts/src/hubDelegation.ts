@@ -10,6 +10,7 @@ import {
   PeerDelegationMode,
 } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
+import { MAX_QUESTIONNAIRE_ANSWER_LENGTH, Questionnaire } from "./questionnaire";
 
 const bounded = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
@@ -86,6 +87,10 @@ export const DelegationPendingRequest = Schema.Union([
     requestId: GuidString,
     prompt: bounded(8_192),
     options: Schema.Array(bounded(256)).check(Schema.isMaxLength(20)),
+    /** A question set, as the delegated thread's mode shows it, answered only in its JSON shape. */
+    questionnaire: Schema.optional(Questionnaire),
+    /** A question set the member could not show; only its person answers it. */
+    questionSetWithheld: Schema.optional(Schema.Literal(true)),
   }),
 ]);
 export type DelegationPendingRequest = typeof DelegationPendingRequest.Type;
@@ -136,11 +141,14 @@ export const DelegationFollowUpAnswer = Schema.Union([
 ]);
 export type DelegationFollowUpAnswer = typeof DelegationFollowUpAnswer.Type;
 
-/** The sender's agent answers the delegated thread's pending question that is not a secret. */
+/**
+ * The sender's agent answers the delegated thread's pending question that is
+ * not a secret, bounded as an answer to a helper on the sender's own host is.
+ */
 export const DelegationQuestionAnswer = Schema.Struct({
   requestId: DelegationRequestId,
   questionId: GuidString,
-  answer: bounded(4_096),
+  answer: bounded(MAX_QUESTIONNAIRE_ANSWER_LENGTH),
 });
 export type DelegationQuestionAnswer = typeof DelegationQuestionAnswer.Type;
 
