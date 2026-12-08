@@ -149,6 +149,7 @@ import {
 } from "../finishedReceipts/finishedReceiptTools";
 import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
+import type { WorkThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
 import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
 import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
 import { formatPendingQuestionResponse } from "../siblingThreads/threadLifecycleService";
@@ -844,6 +845,8 @@ export function wireWork(deps: WorkDependencies) {
         signal?: AbortSignal,
       ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
       readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
+      /** The launching caller's level, where it is not its Work thread's own running turn's: a helper's. */
+      readonly callerAccess?: () => WorkAccess;
     }) => {
       const readThread = (threadId: WorkThreadId) => {
         try {
@@ -858,7 +861,10 @@ export function wireWork(deps: WorkDependencies) {
         clock: () => new Date().toISOString(),
         reads: workThreadReads,
         readThread,
-        accessOf: (thread) => workTurnService.runningTurnAccess(String(thread.id)) ?? thread.access,
+        accessOf: (thread) =>
+          input.callerAccess?.() ??
+          workTurnService.runningTurnAccess(String(thread.id)) ??
+          thread.access,
         executeThreadCommand: async (windowId, command) => {
           await workThreadServiceWithWorkflows.execute(windowId, command);
         },
@@ -1531,20 +1537,6 @@ export function wireWork(deps: WorkDependencies) {
               uuid: randomUUID,
               clock: () => new Date().toISOString(),
             });
-        // The other open Work threads of this Project (and on person-started turns,
-        // every open Work and Code thread this window can reach plus connected hub
-        // members), to read and to message: a Work turn carries the messages its
-        // siblings left it.
-        const fallbackWorkSource = workSiblingThreadSource(
-          {
-            threads: () => workThreadProjection.list(),
-            thread: (threadId) => workThreadProjection.read(threadId),
-            activity: observeWorkThreadRuntime,
-            turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
-            mentions: workThreadMentions,
-          },
-          input.windowId,
-        );
         // Every running turn but an outside agent's reads this host's other
         // Projects; hub members on other computers stay with person-started turns.
         const workPersonTurn =
@@ -1555,70 +1547,14 @@ export function wireWork(deps: WorkDependencies) {
             windowAuthorityStore.listWindowIds().includes(input.windowId));
         const threadsTools = !browserSupported
           ? undefined
-          : createThreadsTools({
-              mode: "work",
+          : workThreadsToolsFor({
               windowId: input.windowId,
-              service: siblingThreadsService,
-              messaging: agentMessageService,
-              source:
-                deps.hostSiblingThreadsSlot === undefined
-                  ? fallbackWorkSource
-                  : hostSiblingThreadSource({
-                      slot: deps.hostSiblingThreadsSlot,
-                      callerMode: "work",
-                      windowId: input.windowId,
-                      widerView: !isRestrictedDeviceScope(input.windowId),
-                      hubReads: workPersonTurn,
-                      callerProviderInstanceId: input.thread.providerInstanceId,
-                      callerModelId: input.thread.modelId,
-                      fallback: fallbackWorkSource,
-                    }),
-              callerThreadId: String(input.thread.id),
-              connectorHistory: {
-                providerInstanceId: input.thread.providerInstanceId,
-                policy: deps.connectorHistory,
-              },
-              toolConstraints: [],
-              profileDisplayName: "the bound profile",
-              lifecycle: workThreadActionsFor({
-                windowId: input.windowId,
-                callerProviderInstanceId: input.thread.providerInstanceId,
-                askApproval: askOnWorkThread(input.thread),
-              }),
-              deviceRestricted: isRestrictedDeviceScope(input.windowId),
-              ...(deps.codeThreadReads === undefined ? {} : { codeReads: deps.codeThreadReads }),
-              // A Code thread stands in another Project; acting on one, and
-              // launching into another Project, go through the host's own
-              // paths as this turn's window, with the card on this thread.
-              otherModeLifecycle: () =>
-                deps.codeThreadActionsFor?.({
-                  windowId: input.windowId,
-                  callerProviderInstanceId: input.thread.providerInstanceId,
-                  askApproval: askOnWorkThread(input.thread),
-                  outsideCaller: {
-                    threadId: String(input.thread.id),
-                    projectId: String(input.thread.projectId),
-                  },
-                }),
-              launchAcross: createCrossProjectLaunch({
-                uuid: randomUUID,
-                clock: () => new Date().toISOString(),
-                callerLevel: () =>
-                  workTurnService.runningTurnAccess(String(input.thread.id)) ?? input.thread.access,
-                ...crossProjectLaunchHost,
-                recordExternalContentIngestion: (mark) =>
-                  externalContentIngestionStore.record(mark),
-                askApproval: askOnWorkThread(input.thread),
-              }),
-              // Plan reads its siblings and sends them nothing.
+              thread: input.thread,
               readPosture: () => runningLevel().posture,
-              strict: () => resolveThreadStrict(String(input.thread.id)),
-              readsPerTurn: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .siblingThreadReadsPerTurn,
-              waitsPerTurn: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .siblingThreadWaitsPerTurn,
+              callerAccess: () =>
+                workTurnService.runningTurnAccess(String(input.thread.id)) ?? input.thread.access,
+              askApproval: askOnWorkThread(input.thread),
+              hubReads: workPersonTurn,
             });
         const routineTools = !browserSupported ? undefined : routineToolsForWorkTurn(input);
         const agentsTools = !browserSupported
@@ -2998,6 +2934,93 @@ export function wireWork(deps: WorkDependencies) {
         ? {}
         : { structuredOutputs: deps.structuredOutputs }),
     });
+    /**
+     * `octant_threads` for one caller Work thread: a Work turn's own, or the
+     * parent thread of a helper, which reads with its parent turn's scope and
+     * acts at its own level. Everything but the caller is the host's.
+     */
+    const workThreadsToolsFor: WorkThreadsToolsFor = (caller) => {
+      const { thread, windowId } = caller;
+      // The other open Work threads of this Project (and on person-started turns,
+      // every open Work and Code thread this window can reach plus connected hub
+      // members), to read and to message: a Work turn carries the messages its
+      // siblings left it.
+      const fallbackWorkSource = workSiblingThreadSource(
+        {
+          threads: () => workThreadProjection.list(),
+          thread: (threadId) => workThreadProjection.read(threadId),
+          activity: observeWorkThreadRuntime,
+          turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
+          mentions: workThreadMentions,
+        },
+        windowId,
+      );
+      const askApproval = caller.askApproval ?? (async () => "unavailable" as const);
+      return createThreadsTools({
+        mode: "work",
+        windowId,
+        service: siblingThreadsService,
+        messaging: agentMessageService,
+        source:
+          deps.hostSiblingThreadsSlot === undefined
+            ? fallbackWorkSource
+            : hostSiblingThreadSource({
+                slot: deps.hostSiblingThreadsSlot,
+                callerMode: "work",
+                windowId,
+                widerView: !isRestrictedDeviceScope(windowId),
+                hubReads: caller.hubReads,
+                callerProviderInstanceId: thread.providerInstanceId,
+                callerModelId: thread.modelId,
+                fallback: fallbackWorkSource,
+              }),
+        callerThreadId: String(thread.id),
+        connectorHistory: {
+          providerInstanceId: thread.providerInstanceId,
+          policy: deps.connectorHistory,
+        },
+        toolConstraints: [],
+        profileDisplayName: "the bound profile",
+        lifecycle: workThreadActionsFor({
+          windowId,
+          callerProviderInstanceId: thread.providerInstanceId,
+          askApproval,
+          callerAccess: caller.callerAccess,
+        }),
+        deviceRestricted: isRestrictedDeviceScope(windowId),
+        ...(deps.codeThreadReads === undefined ? {} : { codeReads: deps.codeThreadReads }),
+        // A Code thread stands in another Project; acting on one, and
+        // launching into another Project, go through the host's own
+        // paths as this caller's window, with the card on its thread.
+        otherModeLifecycle: () =>
+          deps.codeThreadActionsFor?.({
+            windowId,
+            callerProviderInstanceId: thread.providerInstanceId,
+            askApproval,
+            outsideCaller: {
+              threadId: String(thread.id),
+              projectId: String(thread.projectId),
+            },
+          }),
+        launchAcross: createCrossProjectLaunch({
+          uuid: randomUUID,
+          clock: () => new Date().toISOString(),
+          callerLevel: caller.callerAccess,
+          ...crossProjectLaunchHost,
+          recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+          askApproval,
+        }),
+        // Plan reads its siblings and sends them nothing.
+        readPosture: caller.readPosture,
+        strict: () => resolveThreadStrict(String(thread.id)),
+        readsPerTurn: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadReadsPerTurn,
+        waitsPerTurn: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitsPerTurn,
+      });
+    };
     if (deps.workThreadActionsSlot !== undefined)
       deps.workThreadActionsSlot.current = {
         actions: (input) => workThreadActionsFor(input),
@@ -3686,6 +3709,7 @@ export function wireWork(deps: WorkDependencies) {
       workThreadService,
       workThreadMentions,
       workThreadReads,
+      workThreadsToolsFor,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
       workThreadServiceWithWorkflows,

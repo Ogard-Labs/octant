@@ -339,6 +339,12 @@ worker thread under the rules in
   Code's commands check the window's Project, not the device's grant. This
   protects the hard line that a phone or web client never exceeds what the
   person allowed on the host ([principles](../architecture.md#hard-lines)).
+  A helper (a child run of a Work or Code turn) outside Plan gets the actions
+  at its own level and reads with its parent turn's scope, acting as its parent
+  thread: Strict is the parent's and asks on its card, hub members on other
+  computers are read only when the parent turn reads them, reads mark the
+  parent thread, and a helper nobody attends is refused where a card would be
+  needed. It has no `board`, `start` or `move-to-worktree`.
   They act on its own Project's threads and,
   where that Project's switch is on, on Work and Code threads in another
   Project on this host and as a `launch` there (`projectId`); an action on a

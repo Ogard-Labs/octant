@@ -1265,6 +1265,7 @@ export function startOctantServer(
       routeCodeService,
       onCodeTurnCancelled,
       terminalProcessPort,
+      codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
       projectHooks,
       connectorHistory,
@@ -1785,6 +1786,7 @@ export function startOctantServer(
       workThreadService,
       workThreadMentions,
       workThreadReads,
+      workThreadsToolsFor,
       workThreadServiceWithWorkflows,
       workTurnService,
       workflowService,
@@ -2765,6 +2767,7 @@ export function startOctantServer(
       childResources,
       childToolHost,
       codeOperationRuntime,
+      codeThreadsToolsFor,
       contributeChildTools,
       credentialOperations,
       credentialRequests,
@@ -2785,6 +2788,8 @@ export function startOctantServer(
       recordAppleEvidence,
       resolveThreadStrict,
       windowAuthorityStore,
+      workThreadProjection,
+      workThreadsToolsFor,
     });
     // Devices a child run had booted when the last host stopped; a boot never
     // waits on a toolchain that may be slow or gone.

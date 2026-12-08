@@ -198,7 +198,8 @@ import { describeTurnImages, type ImageDescriber } from "../harness/imageDescrip
 import { lookToolForThread } from "../image/lookTool";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
-import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
+import { createThreadsTools, type CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
+import type { CodeThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
 import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   readShieldWatcherLabels,
@@ -2745,155 +2746,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           planner,
           askPerson,
           worktreeMove,
-        }) => {
-          const codeEvidenceForThreads: CodeSiblingThreadEvidence = {
-            threads: () => persistence.readCodeThreads(),
-            thread: (threadId) => persistence.readCodeThread(threadId),
-            runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
-            turnAwaitsPerson: (threadId) =>
-              codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
-              threadAwaitsHarnessApproval(String(threadId)),
-            decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
-            mentions: {
-              readTranscript: async (readerWindowId, threadId, options) =>
-                await codeThreadMentionDirectory().readTranscript(
-                  readerWindowId,
-                  threadId,
-                  options,
-                ),
-            },
-          };
-          const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
-          const isActiveRoutine = persistence.automationProjection
-            .listDefinitions()
-            .some(
-              (definition) =>
-                String(
-                  persistence.automationProjection.activeRun(definition.id)?.threadId ?? "",
-                ) === String(thread.id),
-            );
-          const personTurn =
-            !isRoutineHostScope(windowId) &&
-            !deps.isRestrictedDeviceScope(windowId) &&
-            (deps.isPairedDeviceScope(windowId) ||
-              deps.windowAuthorityStore.listWindowIds().includes(windowId));
-          const coordinatorOwnTurn =
-            coordinatorService.isCoordinator(String(thread.id)) &&
-            !deps.isRestrictedDeviceScope(windowId) &&
-            !isActiveRoutine;
-          const source =
-            deps.hostSiblingThreadsSlot === undefined
-              ? fallback
-              : hostSiblingThreadSource({
-                  slot: deps.hostSiblingThreadsSlot,
-                  callerMode: "code",
-                  windowId,
-                  // Every running turn but an outside agent's reads this
-                  // host's other Projects; hub members on other computers
-                  // stay with person-started and coordinator turns.
-                  widerView: !deps.isRestrictedDeviceScope(windowId),
-                  hubReads: personTurn || coordinatorOwnTurn,
-                  callerProviderInstanceId: thread.providerInstanceId,
-                  callerModelId: thread.modelId,
-                  fallback,
-                });
-          // Every running turn outside Plan gets the thread actions: a
-          // routine run, a message wake and a launched thread's turn as well
-          // as the person's own. The tool refuses Plan and asks under Strict,
-          // and takes none for a restricted paired device (`deviceRestricted`).
-          const lifecycle = codeThreadActionsFor?.({
+        }) =>
+          codeThreadsToolsFor({
             windowId,
-            callerProviderInstanceId: thread.providerInstanceId,
-            ...(askPerson === undefined ? {} : { askApproval: askPerson }),
-          });
-          return createThreadsTools({
-            operationId,
-            deviceRestricted: deps.isRestrictedDeviceScope(windowId),
-            ...(worktreeMove === undefined ? {} : { worktreeMove }),
-            ...(lifecycle === undefined ? {} : { lifecycle }),
-            // A Code turn that searches and pages Code threads does the same for
-            // the Work threads its plain read admits.
-            ...(lifecycle === undefined || deps.workThreadReadsSlot?.current === undefined
-              ? {}
-              : { workReads: deps.workThreadReadsSlot.current }),
-            // A Work thread stands in another Project; acting on one, and
-            // launching into another Project, go through Work's and the host's
-            // own paths as this turn's window, with the card on this thread.
-            ...(lifecycle === undefined
-              ? {}
-              : {
-                  // A turn nobody can be asked on still acts; an action
-                  // that would ask is refused as not approved.
-                  otherModeLifecycle: () =>
-                    deps.workThreadActionsSlot?.current?.actions({
-                      windowId,
-                      callerProviderInstanceId: thread.providerInstanceId,
-                      askApproval: askPerson ?? (async () => "unavailable" as const),
-                      outsideCaller: {
-                        threadId: String(thread.id),
-                        projectId: String(thread.projectId),
-                      },
-                    }),
-                  launchAcross: async (launch, signal) => {
-                    const host = deps.workThreadActionsSlot?.current?.launchHost;
-                    if (host === undefined) {
-                      return {
-                        result: {
-                          status: "refused",
-                          error: "launch-unavailable",
-                          message: "Starting a thread in another Project is unavailable.",
-                        },
-                        isError: true,
-                      };
-                    }
-                    return await createCrossProjectLaunch({
-                      uuid: randomUUID,
-                      clock: () => new Date().toISOString(),
-                      callerLevel: () =>
-                        workThreadAccessOfMode(
-                          permissionModeOf({
-                            executionPolicy: readPosture(),
-                            autoApprove:
-                              persistence.readCodeThread(thread.id)?.autoApprove ??
-                              thread.autoApprove,
-                          }),
-                        ),
-                      ...host,
-                      recordExternalContentIngestion: (mark) =>
-                        externalContentIngestionStore.record(mark),
-                      ...(askPerson === undefined ? {} : { askApproval: askPerson }),
-                    })(launch, signal);
-                  },
-                }),
-            mode: "code",
-            windowId,
-            service: siblingThreadsService,
-            source,
-            callerThreadId: String(thread.id),
-            connectorHistory: {
-              providerInstanceId: thread.providerInstanceId,
-              policy: deps.connectorHistory,
-            },
-            toolConstraints: thread.toolConstraints ?? [],
-            profileDisplayName: thread.profileDisplayName ?? "the bound profile",
+            thread,
             readPosture,
-            messaging: agentMessageService,
-            ...(planner === undefined ? {} : { planner }),
-            coordinator: {
-              levelOf: (threadId) => coordinatorService.levelOf(threadId),
-              start: (input) => coordinatorService.start(input),
+            hubReads: codeTurnReadsHub(windowId, thread),
+            ...(askPerson === undefined ? {} : { askApproval: askPerson }),
+            ownTurn: {
+              ...(operationId === undefined ? {} : { operationId }),
+              ...(planner === undefined ? {} : { planner }),
+              ...(worktreeMove === undefined ? {} : { worktreeMove }),
             },
-            recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-            uuid: randomUUID,
-            strict: () => resolveThreadStrict(String(thread.id)),
-            readsPerTurn: () =>
-              (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                .siblingThreadReadsPerTurn,
-            waitsPerTurn: () =>
-              (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                .siblingThreadWaitsPerTurn,
-          });
-        },
+          }),
         isCoordinatorThread: (threadId) => coordinatorService.isCoordinator(threadId),
         coordinatorContext: (threadId) => coordinatorService.contextFor(threadId),
         carryAgentMessages: (threadId) => agentMessageService.carryIntoTurn(threadId),
@@ -3937,7 +3802,177 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           console.error("[code-settle] A merged thread could not be looked at again.", error),
         );
     });
+    /**
+     * Whether a Code thread's turn on this window reads hub members on other
+     * computers: a person-started turn, or a coordinator's own turn outside a
+     * routine run. The helper of a turn asks the same question of its parent.
+     */
+    const codeTurnReadsHub = (windowId: WindowId, thread: CodeThread): boolean => {
+      const isActiveRoutine = persistence.automationProjection
+        .listDefinitions()
+        .some(
+          (definition) =>
+            String(persistence.automationProjection.activeRun(definition.id)?.threadId ?? "") ===
+            String(thread.id),
+        );
+      const personTurn =
+        !isRoutineHostScope(windowId) &&
+        !deps.isRestrictedDeviceScope(windowId) &&
+        (deps.isPairedDeviceScope(windowId) ||
+          deps.windowAuthorityStore.listWindowIds().includes(windowId));
+      const coordinatorOwnTurn =
+        coordinatorService.isCoordinator(String(thread.id)) &&
+        !deps.isRestrictedDeviceScope(windowId) &&
+        !isActiveRoutine;
+      return personTurn || coordinatorOwnTurn;
+    };
+    /**
+     * `octant_threads` for one caller Code thread: a Code turn's own, or the
+     * parent thread of a helper, which reads with its parent turn's scope and
+     * acts at its own level. Only the thread's own turn carries what belongs to
+     * its operation: the planner, the worktree move and the coordinator start.
+     */
+    const codeThreadsToolsFor: CodeThreadsToolsFor = ({
+      windowId,
+      thread,
+      readPosture,
+      askApproval,
+      hubReads,
+      ownTurn,
+    }) => {
+      // The facts come from the host's own records on every call. The
+      // Code runtime, the decision reader, and the mention directory are
+      // declared later in this startup; a turn runs only after they exist.
+      const codeEvidenceForThreads: CodeSiblingThreadEvidence = {
+        threads: () => persistence.readCodeThreads(),
+        thread: (threadId) => persistence.readCodeThread(threadId),
+        runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+        turnAwaitsPerson: (threadId) =>
+          codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
+          threadAwaitsHarnessApproval(String(threadId)),
+        decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
+        mentions: {
+          readTranscript: async (readerWindowId, threadId, options) =>
+            await codeThreadMentionDirectory().readTranscript(readerWindowId, threadId, options),
+        },
+      };
+      const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
+      const coordinatorToolPort: CoordinatorToolPort = {
+        levelOf: (threadId) => coordinatorService.levelOf(threadId),
+        start: (input) => coordinatorService.start(input),
+      };
+      const source =
+        deps.hostSiblingThreadsSlot === undefined
+          ? fallback
+          : hostSiblingThreadSource({
+              slot: deps.hostSiblingThreadsSlot,
+              callerMode: "code",
+              windowId,
+              // Every running turn but an outside agent's reads this
+              // host's other Projects; hub members on other computers
+              // stay with person-started and coordinator turns.
+              widerView: !deps.isRestrictedDeviceScope(windowId),
+              hubReads,
+              callerProviderInstanceId: thread.providerInstanceId,
+              callerModelId: thread.modelId,
+              fallback,
+            });
+      // Every running turn outside Plan gets the thread actions: a
+      // routine run, a message wake and a launched thread's turn as well
+      // as the person's own. The tool refuses Plan and asks under Strict,
+      // and takes none for a restricted paired device (`deviceRestricted`).
+      const lifecycle = codeThreadActionsFor?.({
+        windowId,
+        callerProviderInstanceId: thread.providerInstanceId,
+        ...(askApproval === undefined ? {} : { askApproval }),
+      });
+      return createThreadsTools({
+        ...(ownTurn?.operationId === undefined ? {} : { operationId: ownTurn.operationId }),
+        deviceRestricted: deps.isRestrictedDeviceScope(windowId),
+        ...(ownTurn?.worktreeMove === undefined ? {} : { worktreeMove: ownTurn.worktreeMove }),
+        ...(lifecycle === undefined ? {} : { lifecycle }),
+        // A Code turn that searches and pages Code threads does the same for
+        // the Work threads its plain read admits.
+        ...(lifecycle === undefined || deps.workThreadReadsSlot?.current === undefined
+          ? {}
+          : { workReads: deps.workThreadReadsSlot.current }),
+        // A Work thread stands in another Project; acting on one, and
+        // launching into another Project, go through Work's and the host's
+        // own paths as this caller's window, with the card on its thread.
+        ...(lifecycle === undefined
+          ? {}
+          : {
+              // A caller nobody can be asked for still acts; an action
+              // that would ask is refused as not approved.
+              otherModeLifecycle: () =>
+                deps.workThreadActionsSlot?.current?.actions({
+                  windowId,
+                  callerProviderInstanceId: thread.providerInstanceId,
+                  askApproval: askApproval ?? (async () => "unavailable" as const),
+                  outsideCaller: {
+                    threadId: String(thread.id),
+                    projectId: String(thread.projectId),
+                  },
+                }),
+              launchAcross: async (launch, signal) => {
+                const host = deps.workThreadActionsSlot?.current?.launchHost;
+                if (host === undefined) {
+                  return {
+                    result: {
+                      status: "refused",
+                      error: "launch-unavailable",
+                      message: "Starting a thread in another Project is unavailable.",
+                    },
+                    isError: true,
+                  };
+                }
+                return await createCrossProjectLaunch({
+                  uuid: randomUUID,
+                  clock: () => new Date().toISOString(),
+                  callerLevel: () =>
+                    workThreadAccessOfMode(
+                      permissionModeOf({
+                        executionPolicy: readPosture(),
+                        autoApprove:
+                          persistence.readCodeThread(thread.id)?.autoApprove ?? thread.autoApprove,
+                      }),
+                    ),
+                  ...host,
+                  recordExternalContentIngestion: (mark) =>
+                    externalContentIngestionStore.record(mark),
+                  ...(askApproval === undefined ? {} : { askApproval }),
+                })(launch, signal);
+              },
+            }),
+        mode: "code",
+        windowId,
+        service: siblingThreadsService,
+        source,
+        callerThreadId: String(thread.id),
+        connectorHistory: {
+          providerInstanceId: thread.providerInstanceId,
+          policy: deps.connectorHistory,
+        },
+        toolConstraints: thread.toolConstraints ?? [],
+        profileDisplayName: thread.profileDisplayName ?? "the bound profile",
+        readPosture,
+        messaging: agentMessageService,
+        ...(ownTurn?.planner === undefined ? {} : { planner: ownTurn.planner }),
+        ...(ownTurn === undefined ? {} : { coordinator: coordinatorToolPort }),
+        recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
+        uuid: randomUUID,
+        strict: () => resolveThreadStrict(String(thread.id)),
+        readsPerTurn: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadReadsPerTurn,
+        waitsPerTurn: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitsPerTurn,
+      });
+    };
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
+    coordinatorWorkersHolder.isCoordinator = (threadId) =>
+      coordinatorService.isCoordinator(threadId);
     continueWorkerOnFallback.current = (threadId, availability, stopped) =>
       coordinatorService.continueOnFallback(String(threadId), availability, stopped);
     coordinatorService.startSweeping();
@@ -4839,6 +4874,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
       codeThreadActionsFor: (input: Parameters<ThreadActionsForCaller>[0]) =>
         codeThreadActionsFor?.(input),
+      codeThreadsToolsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       codeSessionRoutes,

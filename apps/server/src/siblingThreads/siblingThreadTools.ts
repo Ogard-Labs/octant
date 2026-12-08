@@ -180,7 +180,8 @@ export interface SiblingThreadSource {
   projectThreads(projectId: ProjectId): ReadonlyArray<SiblingThreadSnapshot>;
   /**
    * True for every running Work and Code turn on this host, routine runs,
-   * message wakes and launched threads included. Outside agents leave this
+   * message wakes and launched threads included, and for a helper of one,
+   * which reads with its parent turn's view. Outside agents leave this
    * false/absent and keep the same-Project view.
    */
   readonly widerView?: boolean;
