@@ -884,7 +884,11 @@ export function threadsToolDefinition(
       : []),
     ...(messaging ? ["message them"] : []),
     ...(lifecycleExtended
-      ? ["search, launch, organize, configure, fork, queue, or inspect worktrees"]
+      ? [
+          offers.has("worktree-status")
+            ? "search, launch, organize, configure, fork, queue, or inspect worktrees"
+            : "search, launch, organize, configure, fork, or queue",
+        ]
       : searching
         ? ["search them and page through their transcripts"]
         : []),
@@ -1211,7 +1215,20 @@ export function createThreadsTools(input: {
    * turn whose `lifecycle` is Work's own port, which reads Work threads itself.
    */
   readonly workReads?: ThreadReadToolPort;
+  /**
+   * Paged reads of Code threads for a Work turn. A Work turn that may read a
+   * Code thread whole pages it here, under the same admission.
+   */
+  readonly codeReads?: ThreadReadToolPort;
+  /**
+   * The turn runs for a paired device held below the person's own grant. That
+   * grant is the ceiling for the device's turns (remote client authority), so
+   * the turn takes no thread action, even with a `lifecycle` port passed: Work
+   * and Code commands check the window's Project, not the device's grant.
+   */
+  readonly deviceRestricted?: boolean;
 }): AppManagedToolSet {
+  const actions = input.deviceRestricted === true ? undefined : input.lifecycle;
   const callerThreadId = decodeSiblingThreadId(input.callerThreadId);
   let readsThisTurn = 0;
   let waitsThisTurn = 0;
@@ -1242,7 +1259,7 @@ export function createThreadsTools(input: {
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       worktreeMoveOffered: input.worktreeMove !== undefined,
-      ...(input.lifecycle === undefined ? {} : { extendedLifecycleOffered: true }),
+      ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
       ...(input.workReads === undefined ? {} : { searchOffered: true }),
       ...(input.hostConversation === true ? { hostConversation: true } : {}),
     });
@@ -1325,7 +1342,7 @@ export function createThreadsTools(input: {
       }
       const fields = raw as Record<string, unknown>;
       const operation = fields.operation;
-      const lifecycle = input.lifecycle;
+      const lifecycle = actions;
       const currentPosture = (): ProviderExecutionPolicy =>
         input.readPosture?.() ?? "approval-gated";
 
@@ -1809,7 +1826,9 @@ export function createThreadsTools(input: {
       }
       if (
         operation === "read" &&
-        (lifecycle?.readPaginated !== undefined || input.workReads !== undefined) &&
+        (lifecycle?.readPaginated !== undefined ||
+          input.workReads !== undefined ||
+          input.codeReads !== undefined) &&
         (fields.view !== undefined ||
           fields.afterPosition !== undefined ||
           fields.beforePosition !== undefined ||
@@ -1848,7 +1867,9 @@ export function createThreadsTools(input: {
               (targetMode === "work" ? input.workReads?.readPaginated : undefined))
             : targetMode === "work"
               ? input.workReads?.readPaginated
-              : undefined;
+              : targetMode === "code"
+                ? input.codeReads?.readPaginated
+                : undefined;
         if (readPaginated === undefined) {
           // Nothing was read, so the turn keeps the read admission counted.
           if (admittedTarget !== undefined) readsThisTurn -= 1;

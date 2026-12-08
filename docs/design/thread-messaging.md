@@ -326,12 +326,20 @@ worker thread under the rules in
   paged reads admit exactly what plain `read` admits for the turn, through the
   same rule, mark the caller before they return, and frame the text as data,
   so neither admits a thread `read` refuses. Every turn that has the thread
-  actions below gets them.
+  actions below gets them, and a Work turn pages a Code thread it may read
+  whole the same way. Search lists the newest matches first.
 - **Thread actions (maintainer decisions, 2026-12-07; approved 2026-12-08).**
   Every running Work or Code turn outside Plan whose profile names the tool
   gets the thread actions, each on a thread of its own mode and Project: a
   person's turn, a routine run, a message wake and a launched thread's turn
-  alike. Code has `launch` (1 to 20 threads, each with an optional first
+  alike. A turn running for a paired device held below the person's own
+  grant (one below Full access, or whose approval is unproved) gets none:
+  that device's grant is the ceiling for its turns
+  ([Remote client authority](remote-client-authority.md)), and Work's and
+  Code's commands check the window's Project, not the device's grant. This
+  protects the hard line that a phone or web client never exceeds what the
+  person allowed on the host ([principles](../architecture.md#hard-lines)).
+  Code has `launch` (1 to 20 threads, each with an optional first
   message, workspace strategy, model, level, and output schema), a direct
   `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
   `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`,

@@ -173,6 +173,7 @@ import {
 import {
   codeTranscriptEntries,
   createCodeThreadLifecyclePort,
+  createCodeThreadReadPort,
   formatPendingQuestionResponse,
 } from "../siblingThreads/threadLifecycleService";
 import type {
@@ -777,6 +778,25 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     octantInstructions,
   } = deps;
   return Effect.gen(function* () {
+    const readCodeTranscript = (
+      targetThreadId: CodeThreadId,
+      view: "messages" | "activity",
+      newestTurns?: number,
+    ) => {
+      const turns = codeThreadTurns(
+        (page) => codeBoardEventStore.conversation(page),
+        targetThreadId,
+      );
+      return turns === undefined
+        ? undefined
+        : codeTranscriptEntries(turns, view, (part) => codeEvidence.read(part), newestTurns);
+    };
+    // A Work turn pages the Code threads it may read whole through this.
+    const codeThreadReads = createCodeThreadReadPort({
+      readThread: (threadId) => persistence.readCodeThread(threadId),
+      listThreads: () => persistence.readCodeThreads(),
+      readTranscript: readCodeTranscript,
+    });
     // The coordinator service is wired after the Code runtime that reports
     // stopped turns to it; a stop before then has no worker to move.
     // The linked-issue write-back is built after the turn runtime it listens
@@ -2538,7 +2558,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 });
           // Every running turn outside Plan gets the thread actions: a
           // routine run, a message wake and a launched thread's turn as well
-          // as the person's own. The tool refuses Plan and asks under Strict.
+          // as the person's own. The tool refuses Plan and asks under Strict,
+          // and takes none for a restricted paired device (`deviceRestricted`).
           const lifecycle =
             builtCodeService !== undefined &&
             boardRouteCodeService.executeOperation !== undefined &&
@@ -2616,20 +2637,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                     }
                     return await stage(targetWindowId, targetThreadId, text);
                   },
-                  readTranscript: (targetThreadId, view, newestTurns) => {
-                    const turns = codeThreadTurns(
-                      (page) => codeBoardEventStore.conversation(page),
-                      targetThreadId,
-                    );
-                    return turns === undefined
-                      ? undefined
-                      : codeTranscriptEntries(
-                          turns,
-                          view,
-                          (part) => codeEvidence.read(part),
-                          newestTurns,
-                        );
-                  },
+                  readTranscript: readCodeTranscript,
                   ...(deps.threadQueueSlot === undefined
                     ? {}
                     : {
@@ -2784,6 +2792,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               : undefined;
           return createThreadsTools({
             operationId,
+            deviceRestricted: deps.isRestrictedDeviceScope(windowId),
             ...(worktreeMove === undefined ? {} : { worktreeMove }),
             ...(lifecycle === undefined ? {} : { lifecycle }),
             // A Code turn that searches and pages Code threads does the same for
@@ -4771,6 +4780,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
+      codeThreadReads,
       codeSiblingThreadEvidence: {
         threads: () => persistence.readCodeThreads(),
         thread: (threadId) => persistence.readCodeThread(threadId),

@@ -41,7 +41,9 @@ import {
 import {
   codeTranscriptEntries,
   createCodeThreadLifecyclePort,
+  createCodeThreadReadPort,
   formatPendingQuestionResponse,
+  type CodeThreadLifecycleDeps,
 } from "./threadLifecycleService";
 import { SIBLING_THREAD_UNREACHABLE, validateQuestionnaireAnswer } from "@octant/domain";
 import { createWorkThreadReadPort, workTranscriptEntries } from "./workThreadReadPort";
@@ -2700,6 +2702,7 @@ describe("paged reads of Work threads", () => {
     readonly crossProjectThreadReadsEnabled?: boolean;
     readonly widerView?: boolean;
     readonly readsPerTurn?: number;
+    readonly codeReads?: boolean;
   }) {
     const snapshots = new Map<string, SiblingThreadSnapshot>([
       [
@@ -2782,6 +2785,25 @@ describe("paged reads of Work threads", () => {
       profileDisplayName: "Default",
       readPosture: () => "approval-gated",
       workReads,
+      ...(options.codeReads === true
+        ? {
+            codeReads: createCodeThreadReadPort({
+              readThread: (id) =>
+                String(id) === String(foreignThreadId)
+                  ? makeThread({
+                      id: foreignThreadId,
+                      projectId: foreignProjectId,
+                      title: "A Code thread",
+                    })
+                  : undefined,
+              listThreads: () => [],
+              readTranscript: () => [
+                { id: "t0:user:0", role: "user", kind: "message", text: "fix the login" },
+                { id: "t0:answer", role: "assistant", kind: "message", text: "login fixed" },
+              ],
+            }),
+          }
+        : {}),
       ...(options.readsPerTurn === undefined
         ? {}
         : { strict: () => true, readsPerTurn: () => options.readsPerTurn ?? 0 }),
@@ -2951,6 +2973,22 @@ describe("paged reads of Work threads", () => {
       expect((await run({ operation: "read", reference: codeReference })).result).toMatchObject({
         status: "refused",
         reason: "rate-limited",
+      });
+    } finally {
+      close();
+    }
+  });
+
+  it("a Work turn pages a Code thread it may read whole", async () => {
+    const { run, close } = workFixture({ callerMode: "work", widerView: true, codeReads: true });
+    try {
+      const codeReference = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
+      const paged = await run({ operation: "read", reference: codeReference, limit: 2 });
+      expect(paged.isError).toBe(false);
+      expect(unframed(paged.result)).toMatchObject({
+        status: "read",
+        reference: codeReference,
+        items: [{ text: "fix the login" }, { text: "login fixed" }],
       });
     } finally {
       close();
@@ -3587,7 +3625,48 @@ describe("thread actions for every running turn", () => {
     }
   });
 
-  function codePort(caller: CodeThread) {
+  it("an attach whose second file cannot be staged discards the first and starts no turn", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-work-partial-"));
+    writeFileSync(join(folder, "first.md"), "first\n");
+    writeFileSync(join(folder, "second.md"), "second\n");
+    const discarded: string[] = [];
+    let staged = 0;
+    const { port, turns } = workPort({
+      readFolder: async () => folder,
+      stageAttachment: async () => {
+        staged += 1;
+        if (staged === 2) throw new Error("The attachment store is full.");
+        return "23000000-0000-4000-8000-000000000011";
+      },
+      discardAttachment: async (_w, _t, attachmentId) => {
+        discarded.push(attachmentId);
+      },
+    });
+    try {
+      expect(
+        await port.attach({
+          windowId,
+          callerThreadId: workCallerId,
+          strict: false,
+          reference: `${workSiblingId}@${String(projectId)}`,
+          paths: ["first.md", "second.md"],
+        }),
+      ).toMatchObject({
+        isError: true,
+        result: { error: "invalid-attachment", message: "The attachment store is full." },
+      });
+      expect(discarded).toEqual(["23000000-0000-4000-8000-000000000011"]);
+      expect(turns).toHaveLength(0);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  function codePort(
+    caller: CodeThread,
+    overrides: Partial<CodeThreadLifecycleDeps> = {},
+    others: ReadonlyArray<CodeThread> = [],
+  ) {
     const sibling = makeThread({ id: siblingThreadId, title: "Sibling" });
     const commands: Array<Record<string, unknown>> = [];
     const askApproval = vi.fn(async (_id: unknown, _summary: string) => "denied" as const);
@@ -3595,12 +3674,8 @@ describe("thread actions for every running turn", () => {
       uuid: randomUUID,
       clock: () => "2026-12-08T00:00:00.000Z",
       readThread: (id) =>
-        String(id) === String(caller.id)
-          ? caller
-          : String(id) === String(sibling.id)
-            ? sibling
-            : undefined,
-      listThreads: () => [caller, sibling],
+        [caller, sibling, ...others].find((thread) => String(thread.id) === String(id)),
+      listThreads: () => [caller, sibling, ...others],
       readProjectRoot: () => "/repo/root",
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
       executeCodeCommand: async (_w, command) => {
@@ -3631,6 +3706,7 @@ describe("thread actions for every running turn", () => {
         kind: "recorded",
         taint: { externalContentIngested: true, ingestedSources: [] },
       }),
+      ...overrides,
     });
     return { port, commands, askApproval };
   }
@@ -3699,9 +3775,65 @@ describe("thread actions for every running turn", () => {
     );
   });
 
+  it("a Code title the generator or the rename cannot produce comes back as a refusal", async () => {
+    const reference = `${String(siblingThreadId)}@${String(projectId)}`;
+    const base = {
+      windowId,
+      callerThreadId: String(threadId),
+      strict: false,
+      reference,
+      action: "regenerate-title",
+    } as const;
+    const generatorFails = codePort(makeThread(), {
+      regenerateTitle: async () => {
+        throw new Error("The title provider is unavailable.");
+      },
+    });
+    expect(await generatorFails.port.update(base)).toMatchObject({
+      isError: true,
+      result: { error: "update-failed", message: "The title provider is unavailable." },
+    });
+    const renameFails = codePort(makeThread(), {
+      regenerateTitle: async () => "Fresh title",
+      executeCodeCommand: async () => {
+        throw new Error("Code state changed; reload.");
+      },
+    });
+    expect(await renameFails.port.update(base)).toMatchObject({
+      isError: true,
+      result: { error: "update-failed", message: "Code state changed; reload." },
+    });
+  });
+
+  it("a Code search keeps the newest matches when more match than the limit", async () => {
+    const report = (id: string, updatedAt: string) =>
+      makeThread({
+        id: decodeCodeThreadId(id),
+        title: `Release report ${updatedAt.slice(0, 10)}`,
+        updatedAt: updatedAt as CodeThread["updatedAt"],
+      });
+    const { port } = codePort(makeThread(), {}, [
+      report("20000000-0000-4000-8000-000000000011", "2026-11-02T00:00:00.000Z"),
+      report("20000000-0000-4000-8000-000000000012", "2026-12-05T00:00:00.000Z"),
+      report("20000000-0000-4000-8000-000000000013", "2026-11-20T00:00:00.000Z"),
+    ]);
+    const searched = await port.search({
+      windowId,
+      callerThreadId: String(threadId),
+      query: "release report",
+      limit: 2,
+    });
+    expect(
+      (
+        searched.result as { readonly threads: ReadonlyArray<{ readonly title: string }> }
+      ).threads.map((thread) => thread.title),
+    ).toEqual(["Release report 2026-12-05", "Release report 2026-11-20"]);
+  });
+
   function toolWithActions(
     mode: "work" | "code",
     posture: "approval-gated" | "auto-accept-edits" | "full-access" | "plan",
+    options: { readonly deviceRestricted?: boolean } = {},
   ) {
     const ok = async () => ({ result: { status: "done" }, isError: false });
     const launch = vi.fn(async (input: { readonly threads: ReadonlyArray<unknown> }) => ({
@@ -3733,6 +3865,9 @@ describe("thread actions for every running turn", () => {
       readPosture: () => posture,
       strict: () => false,
       lifecycle,
+      ...(options.deviceRestricted === undefined
+        ? {}
+        : { deviceRestricted: options.deviceRestricted }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -3748,6 +3883,51 @@ describe("thread actions for every running turn", () => {
         expect(description).toContain(`"${operation}"`);
       }
     }
+  });
+
+  it("a turn from a restricted paired device is offered no action, and a direct call is refused", async () => {
+    for (const mode of ["work", "code"] as const) {
+      const { tools, run, lifecycle } = toolWithActions(mode, "full-access", {
+        deviceRestricted: true,
+      });
+      const description = JSON.stringify(tools.definitions);
+      for (const operation of [
+        "launch",
+        "interrupt",
+        "organize",
+        "update",
+        "attach",
+        "configure",
+      ]) {
+        expect(description).not.toContain(`"${operation}"`);
+      }
+      const reference =
+        mode === "work"
+          ? `${workSiblingId}@${String(projectId)}`
+          : `${String(siblingThreadId)}@${String(projectId)}`;
+      for (const input of [
+        { operation: "launch", threads: [{ title: "New" }] },
+        { operation: "interrupt", reference },
+        { operation: "organize", reference, action: "settle" },
+        { operation: "update", reference, action: "rename", title: "Renamed" },
+        { operation: "attach", reference, paths: ["notes.md"] },
+      ]) {
+        expect((await run(input)).isError).toBe(true);
+      }
+      expect(lifecycle.launch).not.toHaveBeenCalled();
+      expect(lifecycle.interrupt).not.toHaveBeenCalled();
+      expect(lifecycle.organize).not.toHaveBeenCalled();
+      expect(lifecycle.update).not.toHaveBeenCalled();
+      expect(lifecycle.attach).not.toHaveBeenCalled();
+    }
+  });
+
+  it("only a turn offered the worktree reads is told it can inspect worktrees", () => {
+    const definitionOf = (mode: "work" | "code") =>
+      JSON.stringify(toolWithActions(mode, "auto-accept-edits").tools.definitions);
+    expect(definitionOf("code")).toContain("inspect worktrees");
+    expect(definitionOf("work")).not.toContain("inspect worktrees");
+    expect(definitionOf("work")).toContain("search, launch, organize, configure, fork, or queue");
   });
 
   it("launch accepts 20 threads and refuses 21", async () => {

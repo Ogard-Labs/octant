@@ -43,6 +43,7 @@ import type {
   ThreadLaunchSpec,
   ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
+  ThreadReadToolPort,
 } from "./threadLifecyclePort";
 import {
   fitTextToFramedBudget,
@@ -197,6 +198,135 @@ function queueMutationReceipt(outcome: ThreadMessageQueueResult): {
   };
 }
 
+/** The thread a reference names, or the caller's own when it names none. */
+function resolveCodeThread(
+  readThread: CodeThreadLifecycleDeps["readThread"],
+  callerThreadId: string,
+  reference: string | undefined,
+): CodeThread | undefined {
+  try {
+    if (reference === undefined) return readThread(decodeCodeThreadId(callerThreadId));
+    const parsed = parseSiblingThreadReference(reference);
+    if (parsed === undefined) return readThread(decodeCodeThreadId(reference));
+    const target = readThread(decodeCodeThreadId(String(parsed.threadId)));
+    return target !== undefined && String(target.projectId) === String(parsed.projectId)
+      ? target
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Search and paged reads of Code threads, the part of the Code port a Work
+ * turn uses: a Work turn that may read a Code thread whole pages it the same
+ * way. Admission is the tool's; this only reads.
+ */
+export function createCodeThreadReadPort(
+  deps: Pick<CodeThreadLifecycleDeps, "readThread" | "listThreads" | "readTranscript">,
+): ThreadReadToolPort {
+  const resolveThread = (callerThreadId: string, reference: string | undefined) =>
+    resolveCodeThread(deps.readThread, callerThreadId, reference);
+  return {
+    search: async (input) => {
+      const needle = input.query.toLowerCase();
+      const limit = Math.min(50, Math.max(1, input.limit ?? 20));
+      const caller = resolveThread(input.callerThreadId, undefined);
+      const candidates = deps.listThreads().filter((thread) => {
+        if (thread.lifecycle !== "active") return false;
+        if (input.projectId !== undefined && String(thread.projectId) !== input.projectId) {
+          return false;
+        }
+        if (
+          input.projectId === undefined &&
+          caller !== undefined &&
+          String(thread.projectId) !== String(caller.projectId)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      // Newest first, so the limit keeps the most recent matches: the merged
+      // search with Work's threads sorts this way, and a cut taken in stored
+      // order could drop a newer match for an older one.
+      candidates.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      const matches: Array<Record<string, unknown>> = [];
+      for (const thread of candidates) {
+        const reference = `${String(thread.id)}@${String(thread.projectId)}`;
+        const isSelf = caller !== undefined && String(thread.id) === String(caller.id);
+        if (!isSelf && input.admitCandidate !== undefined && !input.admitCandidate(reference)) {
+          continue;
+        }
+        const meta =
+          `${thread.title} ${thread.deliveryTarget.branchIntent} ${thread.deliveryTarget.proposedBaseRepository}`.toLowerCase();
+        let matchedBy = meta.includes(needle) ? "metadata" : undefined;
+        let excerpt: string | undefined;
+        if (matchedBy === undefined) {
+          const mayReadText =
+            isSelf ||
+            input.canReadTranscript === undefined ||
+            (await input.canReadTranscript(reference));
+          if (!mayReadText) continue;
+          // Search reads the turns a `#thread` mention quotes, not the whole
+          // history: every stored part is a database read, and a search walks
+          // every candidate thread.
+          const transcript = deps.readTranscript(
+            thread.id,
+            "messages",
+            MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
+          );
+          const hit = transcript?.find(
+            (entry) => entry.kind !== "withheld" && entry.text.toLowerCase().includes(needle),
+          );
+          if (hit !== undefined) {
+            matchedBy = "message";
+            excerpt = hit.text.slice(0, 240);
+          }
+        }
+        if (matchedBy === undefined) continue;
+        matches.push({
+          reference,
+          title: thread.title,
+          branch: thread.deliveryTarget.branchIntent,
+          matchedBy,
+          ...(excerpt === undefined ? {} : { excerpt }),
+          updatedAt: thread.updatedAt,
+        });
+        if (matches.length >= limit) break;
+      }
+      return ok({
+        status: "searched",
+        query: input.query,
+        total: matches.length,
+        threads: matches,
+      });
+    },
+
+    readPaginated: async (input) => {
+      const thread = resolveThread(input.callerThreadId, input.reference);
+      if (thread === undefined) return fail("thread-not-found", "Target thread not found.");
+      const reference = `${String(thread.id)}@${String(thread.projectId)}`;
+      const view = input.view ?? "messages";
+      const all = deps.readTranscript(thread.id, view);
+      if (all === undefined) {
+        return fail("thread-unreadable", "That thread is too long to page.");
+      }
+      return pageTranscript({
+        reference,
+        title: thread.title,
+        entries:
+          view === "activity"
+            ? all
+            : all.filter(
+                (entry) =>
+                  entry.role === "user" || entry.role === "assistant" || entry.kind === "withheld",
+              ),
+        input,
+      });
+    },
+  };
+}
+
 /**
  * Implements `ThreadLifecycleToolPort` for Code threads by delegating directly
  * to Octant's authoritative Code commands, queue service, pending-request
@@ -205,34 +335,9 @@ function queueMutationReceipt(outcome: ThreadMessageQueueResult): {
 export function createCodeThreadLifecyclePort(
   deps: CodeThreadLifecycleDeps,
 ): ThreadLifecycleToolPort {
-  const resolveThread = (
-    callerThreadId: string,
-    reference: string | undefined,
-  ): CodeThread | undefined => {
-    if (reference === undefined) {
-      try {
-        return deps.readThread(decodeCodeThreadId(callerThreadId));
-      } catch {
-        return undefined;
-      }
-    }
-    const parsed = parseSiblingThreadReference(reference);
-    if (parsed !== undefined) {
-      try {
-        const target = deps.readThread(decodeCodeThreadId(String(parsed.threadId)));
-        return target !== undefined && String(target.projectId) === String(parsed.projectId)
-          ? target
-          : undefined;
-      } catch {
-        return undefined;
-      }
-    }
-    try {
-      return deps.readThread(decodeCodeThreadId(reference));
-    } catch {
-      return undefined;
-    }
-  };
+  const resolveThread = (callerThreadId: string, reference: string | undefined) =>
+    resolveCodeThread(deps.readThread, callerThreadId, reference);
+  const reads = createCodeThreadReadPort(deps);
 
   const resolveSameProjectTarget = (
     callerThreadId: string,
@@ -355,98 +460,8 @@ export function createCodeThreadLifecyclePort(
   });
 
   return {
-    search: async (input) => {
-      const needle = input.query.toLowerCase();
-      const limit = Math.min(50, Math.max(1, input.limit ?? 20));
-      const caller = resolveThread(input.callerThreadId, undefined);
-      const candidates = deps.listThreads().filter((thread) => {
-        if (thread.lifecycle !== "active") return false;
-        if (input.projectId !== undefined && String(thread.projectId) !== input.projectId) {
-          return false;
-        }
-        if (
-          input.projectId === undefined &&
-          caller !== undefined &&
-          String(thread.projectId) !== String(caller.projectId)
-        ) {
-          return false;
-        }
-        return true;
-      });
-      const matches: Array<Record<string, unknown>> = [];
-      for (const thread of candidates) {
-        const reference = `${String(thread.id)}@${String(thread.projectId)}`;
-        const isSelf = caller !== undefined && String(thread.id) === String(caller.id);
-        if (!isSelf && input.admitCandidate !== undefined && !input.admitCandidate(reference)) {
-          continue;
-        }
-        const meta =
-          `${thread.title} ${thread.deliveryTarget.branchIntent} ${thread.deliveryTarget.proposedBaseRepository}`.toLowerCase();
-        let matchedBy = meta.includes(needle) ? "metadata" : undefined;
-        let excerpt: string | undefined;
-        if (matchedBy === undefined) {
-          const mayReadText =
-            isSelf ||
-            input.canReadTranscript === undefined ||
-            (await input.canReadTranscript(reference));
-          if (!mayReadText) continue;
-          // Search reads the turns a `#thread` mention quotes, not the whole
-          // history: every stored part is a database read, and a search walks
-          // every candidate thread.
-          const transcript = deps.readTranscript(
-            thread.id,
-            "messages",
-            MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
-          );
-          const hit = transcript?.find(
-            (entry) => entry.kind !== "withheld" && entry.text.toLowerCase().includes(needle),
-          );
-          if (hit !== undefined) {
-            matchedBy = "message";
-            excerpt = hit.text.slice(0, 240);
-          }
-        }
-        if (matchedBy === undefined) continue;
-        matches.push({
-          reference,
-          title: thread.title,
-          branch: thread.deliveryTarget.branchIntent,
-          matchedBy,
-          ...(excerpt === undefined ? {} : { excerpt }),
-          updatedAt: thread.updatedAt,
-        });
-        if (matches.length >= limit) break;
-      }
-      return ok({
-        status: "searched",
-        query: input.query,
-        total: matches.length,
-        threads: matches,
-      });
-    },
-
-    readPaginated: async (input) => {
-      const thread = resolveThread(input.callerThreadId, input.reference);
-      if (thread === undefined) return fail("thread-not-found", "Target thread not found.");
-      const reference = `${String(thread.id)}@${String(thread.projectId)}`;
-      const view = input.view ?? "messages";
-      const all = deps.readTranscript(thread.id, view);
-      if (all === undefined) {
-        return fail("thread-unreadable", "That thread is too long to page.");
-      }
-      return pageTranscript({
-        reference,
-        title: thread.title,
-        entries:
-          view === "activity"
-            ? all
-            : all.filter(
-                (entry) =>
-                  entry.role === "user" || entry.role === "assistant" || entry.kind === "withheld",
-              ),
-        input,
-      });
-    },
+    search: reads.search,
+    readPaginated: reads.readPaginated,
 
     launch: async (input, signal) => {
       const caller = resolveThread(input.callerThreadId, undefined);
@@ -822,7 +837,17 @@ export function createCodeThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       if (input.action === "regenerate-title") {
-        const nextTitle = await deps.regenerateTitle?.(input.windowId, target.id);
+        // The generator calls a provider and the rename can meet a newer
+        // version; either failure comes back as a refusal, as Work's does.
+        let nextTitle: string | undefined;
+        try {
+          nextTitle = await deps.regenerateTitle?.(input.windowId, target.id);
+        } catch (error) {
+          return fail(
+            "update-failed",
+            error instanceof Error ? error.message : "The title could not be regenerated.",
+          );
+        }
         if (nextTitle === undefined || nextTitle.trim().length === 0) {
           return fail(
             "regenerate-title-unavailable",
@@ -832,16 +857,23 @@ export function createCodeThreadLifecyclePort(
         // The generator returns the title and renames nothing, so the thread
         // takes it through the same command a person's rename uses.
         const current = deps.readThread(target.id) ?? target;
-        await deps.executeCodeCommand(
-          input.windowId,
-          {
-            kind: "rename-code-thread",
-            threadId: current.id,
-            expectedVersion: current.version,
-            title: nextTitle.trim(),
-          },
-          signal,
-        );
+        try {
+          await deps.executeCodeCommand(
+            input.windowId,
+            {
+              kind: "rename-code-thread",
+              threadId: current.id,
+              expectedVersion: current.version,
+              title: nextTitle.trim(),
+            },
+            signal,
+          );
+        } catch (error) {
+          return fail(
+            "update-failed",
+            error instanceof Error ? error.message : "The thread could not be renamed.",
+          );
+        }
         return ok({
           status: "updated",
           action: "regenerate-title",

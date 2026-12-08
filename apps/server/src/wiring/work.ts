@@ -150,6 +150,7 @@ import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSour
 import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
 import { formatPendingQuestionResponse } from "../siblingThreads/threadLifecycleService";
 import { createWorkThreadLifecyclePort } from "../siblingThreads/workThreadLifecycleService";
+import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
@@ -239,6 +240,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
+  /** Paged reads of the Code threads a Work turn may read whole. */
+  readonly codeThreadReads?: ThreadReadToolPort;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -787,8 +790,8 @@ export function wireWork(deps: WorkDependencies) {
     // The thread actions a Work turn takes on Work threads of its own
     // Project, through Work's own commands as the turn's window: every
     // running turn outside Plan gets them, a routine run and a message wake
-    // included. The tool refuses Plan; this port asks under Strict and for a
-    // launch above the caller's level.
+    // included. The tool refuses Plan and a restricted paired device's turn;
+    // this port asks under Strict and for a launch above the caller's level.
     const decodeSanitizedAnswer = Schema.decodeUnknownSync(WorkRequestSanitizedText);
     const decodeEventActor = Schema.decodeUnknownSync(EventActor);
     const workThreadActionsFor = (input: {
@@ -1543,6 +1546,8 @@ export function wireWork(deps: WorkDependencies) {
               toolConstraints: [],
               profileDisplayName: "the bound profile",
               lifecycle: workThreadActionsFor(input),
+              deviceRestricted: isRestrictedDeviceScope(input.windowId),
+              ...(deps.codeThreadReads === undefined ? {} : { codeReads: deps.codeThreadReads }),
               // Plan reads its siblings and sends them nothing.
               readPosture: () => runningLevel().posture,
               strict: () => resolveThreadStrict(String(input.thread.id)),

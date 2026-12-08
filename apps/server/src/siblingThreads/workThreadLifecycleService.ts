@@ -200,6 +200,15 @@ const ATTACHMENT_MEDIA_TYPES: Readonly<Record<string, string>> = {
 export function createWorkThreadLifecyclePort(
   deps: WorkThreadLifecycleDeps,
 ): ThreadLifecycleToolPort {
+  const discardStaged = async (
+    windowId: WindowId,
+    threadId: WorkThreadId,
+    attachmentIds: ReadonlyArray<string>,
+  ) => {
+    for (const attachmentId of attachmentIds) {
+      await deps.discardAttachment?.(windowId, threadId, attachmentId).catch(() => undefined);
+    }
+  };
   const read = (id: string): WorkThread | undefined => {
     try {
       return deps.readThread(decodeWorkThreadId(id));
@@ -1024,6 +1033,8 @@ export function createWorkThreadLifecyclePort(
             }),
           );
         } catch (error) {
+          // The files staged before this one were for this turn alone.
+          await discardStaged(input.windowId, target.id, attachmentIds);
           return fail(
             "invalid-attachment",
             error instanceof Error ? error.message : "The file could not be attached.",
@@ -1037,11 +1048,7 @@ export function createWorkThreadLifecyclePort(
       });
       if (started !== "started") {
         // The files were staged for this turn alone; none is left behind.
-        for (const attachmentId of attachmentIds) {
-          await deps
-            .discardAttachment?.(input.windowId, target.id, attachmentId)
-            .catch(() => undefined);
-        }
+        await discardStaged(input.windowId, target.id, attachmentIds);
         return turnRefusal(started, "The thread is running a turn; attach when it is idle.");
       }
       return ok({
