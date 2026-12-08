@@ -390,7 +390,7 @@ export function createRoutineProposalTools(input: {
         }
         const armsUnasked =
           mode !== "chat" &&
-          input.proposals.armsFinishWaitUnasked?.() === true &&
+          input.proposals.armsFinishWaitUnasked?.(input.windowId) === true &&
           decideRoutineFromAgent({
             requestedByPerson: false,
             followUp: false,

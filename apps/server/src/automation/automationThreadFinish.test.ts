@@ -365,16 +365,19 @@ function createHarness(options?: {
     ],
   };
   const handler = createAutomationRouteHandler(routeDependencies);
-  proposals.bindFinishWaitArmer(async (input) => {
-    const armed = await armFinishWaitForWindow(routeDependencies, input);
-    return armed.kind === "automation-created" || armed.kind === "automation-updated"
-      ? { status: "confirmed", automationId: armed.automation.id }
-      : { status: "not-created", message: "The wait was not armed." };
-  });
+  proposals.bindFinishWaitArmer(
+    async (input) => {
+      const armed = await armFinishWaitForWindow(routeDependencies, input);
+      return armed.kind === "automation-created" || armed.kind === "automation-updated"
+        ? { status: "confirmed", automationId: armed.automation.id }
+        : { status: "not-created", message: "The wait was not armed." };
+    },
+    (windowId) => String(windowId) === String(WINDOW_ID),
+  );
 
-  const tools = (fullAccess = false, strict = true) =>
+  const tools = (fullAccess = false, strict = true, windowId: string = String(WINDOW_ID)) =>
     createRoutineProposalTools({
-      windowId: WINDOW_ID as WindowId,
+      windowId: windowId as WindowId,
       thread: { id: ORIGIN_THREAD, mode, projectId: PROJECT },
       isAutomationOrigin: false,
       proposals,
@@ -741,6 +744,31 @@ describe("thread-finished follow-ups and routine waits", () => {
     const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
     expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
     expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it("keeps the card for a turn whose scope is not a local window, even when Strict is off", async () => {
+    const h = createHarness();
+    const call = h.tools(false, false, "ee000000-0000-4000-8000-000000000001").execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Follow up after build",
+        trigger: "thread-finished",
+        action: "same-thread",
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "turn-finished",
+        prompt: "Inspect the test report.",
+      }),
+    });
+    const settled = await Promise.race([
+      call.then(() => "settled" as const),
+      new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), 50)),
+    ]);
+    if (settled === "settled") {
+      expect(await call).not.toMatchObject({ result: { status: "created" } });
+    }
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
   });
 
   it("holds agent-proposed thread-finished waits on the person's card under Strict even at Full access and arms only on confirm", async () => {

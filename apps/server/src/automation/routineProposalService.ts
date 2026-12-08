@@ -149,6 +149,7 @@ export class RoutineProposalService {
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
+  #armsForWindow: (windowId: WindowId) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
@@ -236,13 +237,19 @@ export class RoutineProposalService {
     });
   }
 
-  bindFinishWaitArmer(arm: FinishWaitArmer): void {
+  /**
+   * `armsForWindow` says whether the turn's window is one the armer may act
+   * as: the armer arms as a local window, so a turn from any other scope (a
+   * paired device's) keeps the card rather than borrowing that identity.
+   */
+  bindFinishWaitArmer(arm: FinishWaitArmer, armsForWindow: (windowId: WindowId) => boolean): void {
     this.#armFinishWait = arm;
+    this.#armsForWindow = armsForWindow;
   }
 
-  /** Whether a wait can be armed with no card here; without it the card is the only path. */
-  armsFinishWaitUnasked(): boolean {
-    return this.#armFinishWait !== undefined;
+  /** Whether a wait can be armed with no card for this window; otherwise the card is the only path. */
+  armsFinishWaitUnasked(windowId: WindowId): boolean {
+    return this.#armFinishWait !== undefined && this.#armsForWindow(windowId);
   }
 
   /**

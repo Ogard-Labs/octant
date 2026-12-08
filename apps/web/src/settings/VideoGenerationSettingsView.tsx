@@ -42,7 +42,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           createForm={<VideoProviderCreateForm controller={props.providerController} />}
           heading="Video providers"
           includes={isVideoProfileDriverKind}
-          note="Connect a video API and choose its models. An agent asks on a card, with the price, before it makes a clip."
+          note="Connect a video API and choose its models. Under Strict, an agent asks on a card, with the price, before it makes a clip."
         />
       )}
       {ready.length < 2 ? null : (
@@ -50,7 +50,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           <div className="setgroup">
             <SettingRow
               description="A thread at Full access, or outside Strict, whose Project keeps no choice makes clips with this profile without asking."
-              more={`It uses this profile's first model. First ready profile is ${firstReady ?? "the first one listed"} now. Below Full access the thread still asks.`}
+              more={`It uses this profile's first model. First ready profile is ${firstReady ?? "the first one listed"} now. Under Strict below Full access the thread still asks. Outside Strict below it, a profile named here is used, and with First ready profile the agent names one unless the Project keeps a choice.`}
               label="Video profile at Full access"
               scope="host"
               settingId="video-profile-full-access"

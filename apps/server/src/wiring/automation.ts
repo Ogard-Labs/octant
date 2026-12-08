@@ -1845,16 +1845,24 @@ export function wireAutomation(deps: AutomationDependencies) {
   const automationRoutes = createAutomationRouteHandler(automationRouteDependencies);
   // A wait-on-thread an agent sets up outside Strict is armed as its turn's
   // window through the same command a confirmed card takes.
-  routineProposalService.bindFinishWaitArmer(async (input) => {
-    const armed = await armFinishWaitForWindow(automationRouteDependencies, input);
-    return armed.kind === "automation-created" || armed.kind === "automation-updated"
-      ? { status: "confirmed", automationId: armed.automation.id }
-      : {
-          status: "not-created",
-          message:
-            armed.kind === "automation-command-failed" ? armed.message : "The wait was not armed.",
-        };
-  });
+  routineProposalService.bindFinishWaitArmer(
+    async (input) => {
+      const armed = await armFinishWaitForWindow(automationRouteDependencies, input);
+      return armed.kind === "automation-created" || armed.kind === "automation-updated"
+        ? { status: "confirmed", automationId: armed.automation.id }
+        : {
+            status: "not-created",
+            message:
+              armed.kind === "automation-command-failed"
+                ? armed.message
+                : "The wait was not armed.",
+          };
+    },
+    (windowId) =>
+      automationRouteDependencies.windowAuthorityStore
+        .listWindowIds()
+        .some((id) => String(id) === String(windowId)),
+  );
   // A routine the person asked a thread for is created at once, paused, as
   // that window's principal through the same draft and command path a
   // confirmed card takes, so only the card and the pause differ.
