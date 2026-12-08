@@ -35,13 +35,27 @@ export interface ThreadWorkspaceStrategy {
   readonly worktreePath?: string;
 }
 
+/** The levels a launched Code thread may name. */
+export const CODE_LAUNCH_LEVELS = ["approval-gated", "auto-accept-edits", "full-access"] as const;
+/** The levels a launched Work thread may name. */
+export const WORK_LAUNCH_LEVELS = [
+  "ask-first",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+] as const;
+export type ThreadLaunchLevel =
+  | (typeof CODE_LAUNCH_LEVELS)[number]
+  | (typeof WORK_LAUNCH_LEVELS)[number];
+
 export interface ThreadLaunchSpec {
   readonly title: string;
   readonly message?: string;
   readonly workspaceStrategy?: ThreadWorkspaceStrategy;
   readonly providerInstanceId?: string;
   readonly modelId?: string;
-  readonly level?: "approval-gated" | "auto-accept-edits" | "full-access";
+  /** A Code level in a Code Project, a Work level in a Work Project; never Plan. */
+  readonly level?: ThreadLaunchLevel;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
 }
 
@@ -54,9 +68,12 @@ export interface ThreadLifecycleToolOutcome {
  * Extended thread lifecycle, queue, pending-request, search, attachment, and
  * worktree control port for `octant_threads`.
  *
- * Every mutation re-checks thread identity, access level, and Plan mode on the
- * server; read operations stay Plan-safe and mark external content where they
- * expose text from other threads.
+ * Every mutation re-checks thread identity on the server; the tool refuses
+ * every mutation in Plan before calling. `strict` is whether Strict is on for
+ * the caller now: under Strict every action asks the person, and otherwise
+ * only a launch that names a level above the caller's asks. Read operations
+ * stay Plan-safe and mark external content where they expose text from other
+ * threads.
  */
 export interface ThreadLifecycleToolPort {
   readonly search: (
@@ -94,7 +111,9 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
+      /** The caller turn's level now; a launch naming a level above it asks. */
       readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly threads: ReadonlyArray<ThreadLaunchSpec>;
     },
     signal?: AbortSignal,
@@ -104,7 +123,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference: string;
       readonly message: string;
       readonly mode: ThreadSendMode;
@@ -118,7 +137,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly reason?: string;
     },
@@ -129,7 +148,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadOrganizeAction;
       readonly snoozedUntil?: string;
@@ -141,7 +160,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadUpdateAction;
       readonly title?: string;
@@ -153,7 +172,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly modelSelection?: {
         readonly providerInstanceId?: string;
@@ -168,7 +187,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadTransferAction;
       readonly title?: string;
@@ -182,7 +201,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadQueueAction;
       readonly queuedId?: string;
@@ -198,7 +217,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadPendingRequestAction;
       readonly requestId?: string;
@@ -211,7 +230,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly paths: ReadonlyArray<string>;
       readonly message?: string;

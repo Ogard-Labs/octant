@@ -1217,6 +1217,7 @@ Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads
 - Under Strict a turn's reads, waits and asks are capped by settings; outside Strict none is capped (maintainer decision, 2026-11-19).
 - A message wakes an idle recipient only when a person at a local window turned its wake switch on, or as [Coordinator threads](#coordinator-threads) say, through ordinary admission within bounded rounds (maintainer requests, 2026-11-07 and 2026-11-13).
 - Plan leaves messaging out. A non-empty profile allowlist must name `octant_threads.send` to send, so merging tools widens no allowlist.
+- Every running Work or Code turn outside Plan, routine runs, message wakes and launched threads included, gets the thread actions on its own Project's threads of its mode; Work gets each action it has a command for and refuses `pin`, `unpin`, `mark-unread`, `merge-back` and the worktree reads (maintainer decisions, 2026-12-07; approved 2026-12-08). Plan refuses, Strict asks, and otherwise only a `launch` naming a level above the caller's asks, protecting the hard line that the journal records every lowered guardrail. One `launch` takes 1 to 20 threads ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
 - Work-to-Work messaging and wakes have not run against a real provider.
 
 Not built yet:

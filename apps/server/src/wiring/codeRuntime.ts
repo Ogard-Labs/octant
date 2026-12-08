@@ -2536,8 +2536,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   callerModelId: thread.modelId,
                   fallback,
                 });
+          // Every running turn outside Plan gets the thread actions: a
+          // routine run, a message wake and a launched thread's turn as well
+          // as the person's own. The tool refuses Plan and asks under Strict.
           const lifecycle =
-            personTurn &&
             builtCodeService !== undefined &&
             boardRouteCodeService.executeOperation !== undefined &&
             boardRouteCodeService.stageEvidence !== undefined
@@ -2746,6 +2748,23 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                         askApproval: async (_callerId, summary, signal) =>
                           await askPerson(summary, signal),
                       }),
+                  // A regenerated title is one automatic-model call on the
+                  // thread's first message, billed as its first title is.
+                  regenerateTitle: async (_targetWindowId, targetThreadId) => {
+                    const first = codeThreadTurns(
+                      (page) => codeBoardEventStore.conversation(page),
+                      targetThreadId,
+                    )?.[0];
+                    const prompt =
+                      first === undefined ? undefined : codeEvidence.read(first.prompt);
+                    return prompt === undefined
+                      ? undefined
+                      : await nativeHarnessHooks.titleFirstTurn.regenerate(
+                          "code",
+                          String(targetThreadId),
+                          prompt,
+                        );
+                  },
                   onUnreadMarked: async (targetThreadId) => {
                     const view = codeFollowUpService.read(targetThreadId);
                     await codeFollowUpService.observeTrigger({

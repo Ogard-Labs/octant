@@ -87,18 +87,21 @@ import type {
   ConnectorHistoryHandoffSource,
   ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
-import type {
-  ThreadLaunchSpec,
-  ThreadLifecycleToolOutcome,
-  ThreadLifecycleToolPort,
-  ThreadOrganizeAction,
-  ThreadPendingRequestAction,
-  ThreadQueueAction,
-  ThreadReadToolPort,
-  ThreadSendMode,
-  ThreadTransferAction,
-  ThreadUpdateAction,
-  ThreadWorkspaceStrategy,
+import {
+  CODE_LAUNCH_LEVELS,
+  WORK_LAUNCH_LEVELS,
+  type ThreadLaunchLevel,
+  type ThreadLaunchSpec,
+  type ThreadLifecycleToolOutcome,
+  type ThreadLifecycleToolPort,
+  type ThreadOrganizeAction,
+  type ThreadPendingRequestAction,
+  type ThreadQueueAction,
+  type ThreadReadToolPort,
+  type ThreadSendMode,
+  type ThreadTransferAction,
+  type ThreadUpdateAction,
+  type ThreadWorkspaceStrategy,
 } from "./threadLifecyclePort";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
@@ -826,7 +829,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   board:
     "board reads this Project's task board as its designated planner: each task's state, delivery evidence, checks, and helper-agent activity, at most 100 tasks with truncated stated. It changes nothing; offer new work with octant_offer_side_task and target board.",
   launch:
-    "launch creates and optionally starts one or more top-level threads (title, optional message, workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?}, modelId, providerInstanceId, level, outputSchema, or threads array). Use only when the person asks for new top-level threads.",
+    "launch creates and optionally starts 1 to 20 top-level threads in this Project (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level, and one above yours asks the person first. Use only when the person asks for new top-level threads.",
   interrupt:
     "interrupt stops a top-level thread's active turn (optional reference, defaults to this thread, optional reason).",
   organize:
@@ -1195,11 +1198,16 @@ export function createThreadsTools(input: {
       },
     ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large">;
   };
-  /** Extended lifecycle, queue, search, transfer, pending-requests, attachment, and worktree port. */
+  /**
+   * The caller mode's thread actions: launch, send, interrupt, organize,
+   * update, configure, transfer, queue, pending requests, attach, search and
+   * paged reads, and in Code the worktree reads.
+   */
   readonly lifecycle?: ThreadLifecycleToolPort;
   /**
    * Search and paged reads of Work threads. It offers `search` on its own, and
-   * a paged `read` of a Work thread goes here whichever mode the caller is in.
+   * a paged `read` of a Work thread goes here, unless the caller is a Work
+   * turn whose `lifecycle` is Work's own port, which reads Work threads itself.
    */
   readonly workReads?: ThreadReadToolPort;
 }): AppManagedToolSet {
@@ -1321,7 +1329,11 @@ export function createThreadsTools(input: {
         input.readPosture?.() ?? "approval-gated";
 
       if (operation === "search") {
-        const searchPorts = [lifecycle, input.workReads].filter(
+        // A Work turn's lifecycle port is Work's own and already searches Work
+        // threads; only a Code turn adds Work's search to its own.
+        const workSearch =
+          input.mode === "work" && lifecycle !== undefined ? undefined : input.workReads;
+        const searchPorts = [lifecycle, workSearch].filter(
           (port): port is ThreadReadToolPort | ThreadLifecycleToolPort => port !== undefined,
         );
         if (searchPorts.length === 0) return policy("Thread search is unavailable.");
@@ -1618,7 +1630,9 @@ export function createThreadsTools(input: {
           lifecycle,
           windowId: input.windowId,
           callerThreadId: String(callerThreadId),
+          mode: input.mode === "work" ? "work" : "code",
           posture,
+          strict: input.strict?.() ?? true,
           signal,
         });
         if (lifecycleOutcome.isError || admittedLifecycleRead === undefined) {
@@ -1658,7 +1672,7 @@ export function createThreadsTools(input: {
             {
               windowId: input.windowId,
               callerThreadId: String(callerThreadId),
-              posture,
+              strict: input.strict?.() ?? true,
               reference: fields.reference,
               message: fields.message,
               mode,
@@ -1826,7 +1840,12 @@ export function createThreadsTools(input: {
         // Each mode pages its own transcripts. The target is already admitted,
         // so naming the gap here confirms nothing the caller could not read.
         const readPaginated =
-          targetMode === "work" ? input.workReads?.readPaginated : lifecycle?.readPaginated;
+          targetMode === input.mode
+            ? (lifecycle?.readPaginated ??
+              (targetMode === "work" ? input.workReads?.readPaginated : undefined))
+            : targetMode === "work"
+              ? input.workReads?.readPaginated
+              : undefined;
         if (readPaginated === undefined) {
           // Nothing was read, so the turn keeps the read admission counted.
           if (admittedTarget !== undefined) readsThisTurn -= 1;
@@ -2027,6 +2046,13 @@ interface TargetCall {
   readonly signal: AbortSignal | undefined;
 }
 
+/**
+ * The most threads one `launch` call starts. It bounds one call's reply and
+ * its card, not how many threads an agent may start: a chain of launches is
+ * bounded by spend ceilings and usage limits, as every turn is.
+ */
+const MAX_THREADS_PER_LAUNCH = 20;
+
 async function executeLifecycleOperation(input: {
   readonly operation:
     | "launch"
@@ -2042,10 +2068,12 @@ async function executeLifecycleOperation(input: {
   readonly lifecycle: ThreadLifecycleToolPort;
   readonly windowId: WindowId;
   readonly callerThreadId: string;
+  readonly mode: "work" | "code";
   readonly posture: ProviderExecutionPolicy;
+  readonly strict: boolean;
   readonly signal: AbortSignal | undefined;
 }): Promise<{ readonly result: unknown; readonly isError: boolean }> {
-  const { fields, lifecycle, windowId, callerThreadId, posture, signal } = input;
+  const { fields, lifecycle, windowId, callerThreadId, posture, strict, signal } = input;
   const invalid = (message: string) => ({
     result: { status: "refused", reason: "policy", message },
     isError: true,
@@ -2056,8 +2084,8 @@ async function executeLifecycleOperation(input: {
     const rawList: ReadonlyArray<unknown> = Array.isArray(fields.threads)
       ? fields.threads
       : [fields];
-    if (rawList.length === 0 || rawList.length > 8) {
-      return invalid("launch accepts 1 to 8 threads.");
+    if (rawList.length === 0 || rawList.length > MAX_THREADS_PER_LAUNCH) {
+      return invalid(`launch accepts 1 to ${String(MAX_THREADS_PER_LAUNCH)} threads.`);
     }
     const specs: ThreadLaunchSpec[] = [];
     for (const item of rawList) {
@@ -2091,12 +2119,12 @@ async function executeLifecycleOperation(input: {
           ...(typeof ws.worktreePath === "string" ? { worktreePath: ws.worktreePath } : {}),
         };
       }
-      const level =
-        rec.level === "approval-gated" ||
-        rec.level === "auto-accept-edits" ||
-        rec.level === "full-access"
-          ? rec.level
-          : undefined;
+      const levels: ReadonlyArray<ThreadLaunchLevel> =
+        input.mode === "work" ? WORK_LAUNCH_LEVELS : CODE_LAUNCH_LEVELS;
+      const level = levels.find((candidate) => candidate === rec.level);
+      if (rec.level !== undefined && level === undefined) {
+        return invalid(`launch level must be one of: ${levels.join(", ")}.`);
+      }
       const outputSchema =
         typeof rec.outputSchema === "object" &&
         rec.outputSchema !== null &&
@@ -2117,7 +2145,7 @@ async function executeLifecycleOperation(input: {
         ...(outputSchema === undefined ? {} : { outputSchema }),
       });
     }
-    return lifecycle.launch({ windowId, callerThreadId, posture, threads: specs }, signal);
+    return lifecycle.launch({ windowId, callerThreadId, posture, strict, threads: specs }, signal);
   }
 
   if (input.operation === "interrupt") {
@@ -2125,7 +2153,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         ...(typeof fields.reason === "string" ? { reason: fields.reason } : {}),
       },
@@ -2161,7 +2189,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         action: action as ThreadOrganizeAction,
         ...(typeof fields.snoozedUntil === "string" ? { snoozedUntil: fields.snoozedUntil } : {}),
@@ -2185,7 +2213,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         action: action as ThreadUpdateAction,
         ...(typeof fields.title === "string" ? { title: fields.title.trim() } : {}),
@@ -2236,7 +2264,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         ...(modelSelection === undefined ? {} : { modelSelection }),
       },
@@ -2253,7 +2281,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         action: action as ThreadTransferAction,
         ...(typeof fields.title === "string" ? { title: fields.title.trim() } : {}),
@@ -2286,7 +2314,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         action: action as ThreadQueueAction,
         ...(typeof fields.queuedId === "string" ? { queuedId: fields.queuedId } : {}),
@@ -2320,7 +2348,7 @@ async function executeLifecycleOperation(input: {
       {
         windowId,
         callerThreadId,
-        posture,
+        strict,
         ...(ref === undefined ? {} : { reference: ref }),
         action: action as ThreadPendingRequestAction,
         ...(typeof fields.requestId === "string" ? { requestId: fields.requestId } : {}),
@@ -2343,7 +2371,7 @@ async function executeLifecycleOperation(input: {
     {
       windowId,
       callerThreadId,
-      posture,
+      strict,
       ...(ref === undefined ? {} : { reference: ref }),
       paths: fields.paths as ReadonlyArray<string>,
       ...(typeof fields.message === "string" ? { message: fields.message } : {}),

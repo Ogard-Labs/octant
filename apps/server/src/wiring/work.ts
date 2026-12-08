@@ -27,7 +27,7 @@ import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { mkdirSync, rmSync } from "node:fs";
 import { lstat } from "node:fs/promises";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import {
   decodeAgentRunParentThreadId,
   decodeChatThreadId,
@@ -46,6 +46,12 @@ import {
   decodeWorkTurnUpdated,
   THREAD_RETENTION_EVENT_NAMES,
   decodeWorkTurnRequestId,
+  decodeWorkAttachmentId,
+  decodeWorkAttachmentMediaType,
+  decodeWorkQuestionnaireResponse,
+  EventActor,
+  WorkRequestSanitizedText,
+  type WorkRequestResolution,
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type AutomationRunReference,
@@ -58,7 +64,7 @@ import {
   type WorkThreadId,
   type WorkStatusDatedItem,
 } from "@octant/contracts";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
@@ -142,6 +148,8 @@ import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
 import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
+import { formatPendingQuestionResponse } from "../siblingThreads/threadLifecycleService";
+import { createWorkThreadLifecyclePort } from "../siblingThreads/workThreadLifecycleService";
 import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
@@ -776,6 +784,236 @@ export function wireWork(deps: WorkDependencies) {
         }),
     });
 
+    // The thread actions a Work turn takes on Work threads of its own
+    // Project, through Work's own commands as the turn's window: every
+    // running turn outside Plan gets them, a routine run and a message wake
+    // included. The tool refuses Plan; this port asks under Strict and for a
+    // launch above the caller's level.
+    const decodeSanitizedAnswer = Schema.decodeUnknownSync(WorkRequestSanitizedText);
+    const decodeEventActor = Schema.decodeUnknownSync(EventActor);
+    const workThreadActionsFor = (input: {
+      readonly windowId: WindowId;
+      readonly thread: WorkThread;
+    }) => {
+      const readThread = (threadId: WorkThreadId) => {
+        try {
+          return workThreadProjection.read(threadId);
+        } catch {
+          return undefined;
+        }
+      };
+      const turnsOf = (threadId: WorkThreadId) => workTurnProjection.listForThread(threadId);
+      return createWorkThreadLifecyclePort({
+        uuid: randomUUID,
+        clock: () => new Date().toISOString(),
+        reads: workThreadReads,
+        readThread,
+        accessOf: (thread) => workTurnService.runningTurnAccess(String(thread.id)) ?? thread.access,
+        executeThreadCommand: async (windowId, command) => {
+          await workThreadServiceWithWorkflows.execute(windowId, command);
+        },
+        createThread: async (windowId, thread) => {
+          const project = persistence.readProject(thread.projectId);
+          const binding = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+          if (binding === undefined) return false;
+          const created = await workThreadServiceWithWorkflows.execute(windowId, {
+            kind: "create-work-thread",
+            threadId: thread.threadId,
+            projectId: thread.projectId,
+            title: thread.title,
+            access: thread.access,
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+            hostId: LOCAL_HOST_ID,
+            bindingRevisionId: binding.revisionId,
+          });
+          return "kind" in created && created.kind === "thread-created";
+        },
+        startTurn: async (windowId, turn) => {
+          const thread = readThread(turn.threadId);
+          if (thread === undefined || thread.bindingRevisionId === undefined) return "refused";
+          if (workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id))
+            return "busy";
+          const result = await workTurnService.startFirstTurn(windowId, {
+            kind: "start-work-thread-turn",
+            requestId: decodeWorkTurnRequestId(randomUUID()),
+            threadId: thread.id,
+            turnId: decodeWorkTurnId(randomUUID()),
+            prompt: turn.prompt,
+            ...(turn.attachmentIds === undefined || turn.attachmentIds.length === 0
+              ? {}
+              : { attachmentIds: turn.attachmentIds.map((id) => decodeWorkAttachmentId(id)) }),
+            // The thread's own folder, as the composer and the queue send it.
+            authority: {
+              hostId: LOCAL_HOST_ID,
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? ".",
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: thread.workingFolderId }),
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
+          });
+          return result.kind === "accepted" ? "started" : "refused";
+        },
+        cancelRunningTurn: async (windowId, threadId) => {
+          let cancelled = false;
+          for (const turn of turnsOf(threadId)) {
+            if (
+              turn.status === "completed" ||
+              turn.status === "cancelled" ||
+              turn.status === "failed"
+            )
+              continue;
+            await workTurnService.cancelFirstTurn(windowId, {
+              kind: "cancel-work-turn",
+              requestId: turn.requestId,
+              threadId: turn.threadId,
+              turnId: turn.turnId,
+            });
+            cancelled = true;
+          }
+          return cancelled ? "cancelled" : "idle";
+        },
+        forkPoint: (threadId, requested) => {
+          const completed = turnsOf(threadId).filter((turn) => turn.status === "completed");
+          const point =
+            requested === undefined
+              ? completed.at(-1)
+              : completed.find((turn) => String(turn.requestId) === requested);
+          return point?.requestId;
+        },
+        queue: {
+          read: async (scope) => {
+            const read = await threadMessageQueue.read(input.windowId, scope);
+            if (read.status !== "ready") throw new Error(`Queue read refused: ${read.reason}`);
+            return read.snapshot;
+          },
+          execute: async (command) => await threadMessageQueue.execute(input.windowId, command),
+        },
+        questions: {
+          list: (threadId) => {
+            const thread = readThread(threadId);
+            if (thread === undefined) return [];
+            return workRequestService.listForThread(thread.projectId, threadId).flatMap((request) =>
+              request.status === "pending" && request.detail.kind === "user-input"
+                ? [
+                    {
+                      requestId: String(request.requestId),
+                      text: request.detail.prompt,
+                      requestedAt: request.requestedAt,
+                      secret: request.detail.secret === true,
+                      ...(request.detail.questionnaire === undefined
+                        ? {}
+                        : { questionnaire: request.detail.questionnaire }),
+                    },
+                  ]
+                : [],
+            );
+          },
+          answer: async (_windowId, answer) => {
+            const thread = readThread(answer.threadId);
+            const request =
+              thread === undefined
+                ? undefined
+                : workRequestService
+                    .listForThread(thread.projectId, answer.threadId)
+                    .find((entry) => String(entry.requestId) === answer.requestId);
+            if (request === undefined || request.detail.kind !== "user-input") {
+              return { status: "refused", message: "That question is no longer pending." };
+            }
+            const text = formatPendingQuestionResponse(request.detail, answer.answers);
+            let reply: WorkRequestResolution;
+            try {
+              reply = {
+                kind: "user-input",
+                answer:
+                  request.detail.questionnaire === undefined
+                    ? decodeSanitizedAnswer(text)
+                    : decodeWorkQuestionnaireResponse(JSON.parse(text)),
+              };
+            } catch {
+              return {
+                status: "refused",
+                message:
+                  "The answer is not one this question takes: plain text without paths or links, or its listed choices.",
+              };
+            }
+            const caller = readThread(answer.callerThreadId);
+            const resolved = await workRequestService.resolve(
+              {
+                kind: "resolve-work-request",
+                requestId: request.requestId,
+                expectedVersion: request.version,
+                resolution: reply,
+              },
+              undefined,
+              decodeEventActor({
+                kind: "agent",
+                actorId: OCTANT_LOCAL_ACTOR_ID,
+                providerInstanceId: String(
+                  caller?.providerInstanceId ?? input.thread.providerInstanceId,
+                ),
+                threadId: String(answer.callerThreadId),
+              }),
+            );
+            return resolved.status === "ok"
+              ? { status: "answered" }
+              : { status: "refused", message: resolved.failure.message };
+          },
+        },
+        // A regenerated title is one automatic-model call on the thread's
+        // first message, billed as its first title is.
+        regenerateTitle: async (_windowId, thread) => {
+          const first = turnsOf(thread.id)[0];
+          return first === undefined
+            ? undefined
+            : await nativeHarnessHooks.titleFirstTurn.regenerate(
+                "work",
+                String(thread.id),
+                first.prompt,
+              );
+        },
+        readFolder: (thread) => {
+          const project = persistence.readProject(thread.projectId);
+          if (project === undefined || project.type !== "work") return undefined;
+          return path.resolve(project.binding.canonicalRoot, thread.workingDirectory ?? ".");
+        },
+        stageAttachment: async (windowId, file) => {
+          const staged = await workTurnService.stageAttachment(windowId, {
+            threadId: file.threadId,
+            attachmentId: decodeWorkAttachmentId(randomUUID()),
+            displayName: file.displayName,
+            mediaType: decodeWorkAttachmentMediaType(file.mediaType),
+            bytes: file.bytes,
+          });
+          return String(staged.attachmentId);
+        },
+        recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+        askApproval: async (callerThreadId, summary, signal) => {
+          const outcome = await nativeHarnessApprovals.ask({
+            threadId: String(callerThreadId),
+            mode: "work",
+            projectId: input.thread.projectId,
+            lead: {
+              hostId: LOCAL_HOST_ID,
+              providerInstanceId: input.thread.providerInstanceId,
+              modelId: input.thread.modelId,
+            },
+            toolName: "provider-action",
+            summary,
+            approvalClass: "threads.manage",
+            singleUse: true,
+            signal,
+          });
+          return outcome === "too-many-waiting" ? "denied" : outcome;
+        },
+      });
+    };
+
     const feedbackTurns = createProductFeedbackTurnPort({ service: productFeedbackService });
     // A Work turn's routine tools, local or on a server: they act on this
     // host's routine records alone, never on a folder.
@@ -1293,7 +1531,7 @@ export function wireWork(deps: WorkDependencies) {
               },
               toolConstraints: [],
               profileDisplayName: "the bound profile",
-              workReads: workThreadReads,
+              lifecycle: workThreadActionsFor(input),
               // Plan reads its siblings and sends them nothing.
               readPosture: () => runningLevel().posture,
               strict: () => resolveThreadStrict(String(input.thread.id)),

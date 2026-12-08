@@ -27,7 +27,11 @@ import {
   type ThreadMessageQueueSnapshot,
   type WindowId,
 } from "@octant/contracts";
-import { deriveDeliveryBranch, parseSiblingThreadReference } from "@octant/domain";
+import {
+  accessPosturesAbove,
+  deriveDeliveryBranch,
+  parseSiblingThreadReference,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
@@ -312,14 +316,16 @@ export function createCodeThreadLifecyclePort(
     };
   };
 
+  // Octant's own thread actions ask only under Strict; outside it the turn's
+  // level already holds what the agent may do. A launch that names a level
+  // above the caller's asks at every level instead (see `launch`).
   const requireApproval = async (
     callerThreadId: string,
-    posture: ProviderExecutionPolicy,
+    ask: boolean,
     summary: string,
-    alwaysAsk: boolean,
     signal?: AbortSignal,
   ): Promise<ThreadLifecycleToolOutcome | undefined> => {
-    if (!alwaysAsk && posture === "full-access") return undefined;
+    if (!ask) return undefined;
     if (deps.askApproval === undefined) {
       return fail("approval-unavailable", "Human confirmation is required for this action.");
     }
@@ -445,9 +451,31 @@ export function createCodeThreadLifecyclePort(
     launch: async (input, signal) => {
       const caller = resolveThread(input.callerThreadId, undefined);
       if (caller === undefined) return fail("thread-not-found");
-      const summaryLines: string[] = [`Launch ${input.threads.length} new thread(s)?`];
+      // A thread with no level named starts at the level the caller's turn
+      // runs at now, never the wider one its thread may store.
+      const callerLevel = input.posture === "plan" ? caller.executionPolicy : input.posture;
+      const levels: Array<CodeThread["executionPolicy"]> = [];
       for (const spec of input.threads) {
-        const effectiveLevel = spec.level ?? caller.executionPolicy;
+        const level = spec.level ?? callerLevel;
+        if (
+          level !== "approval-gated" &&
+          level !== "auto-accept-edits" &&
+          level !== "full-access"
+        ) {
+          return fail(
+            "invalid-input",
+            "A Code thread's level is approval-gated, auto-accept-edits, or full-access.",
+          );
+        }
+        levels.push(level);
+      }
+      // Starting a thread above the caller's level lowers a guardrail, which
+      // the journal records with who allowed it: that launch asks at every
+      // level, and nothing starts on a decline.
+      const raisesLevel = levels.some((level) => accessPosturesAbove(callerLevel).includes(level));
+      const summaryLines: string[] = [`Launch ${input.threads.length} new thread(s)?`];
+      for (const [index, spec] of input.threads.entries()) {
+        const effectiveLevel = levels[index] ?? callerLevel;
         const levelLabel =
           effectiveLevel === "full-access" ? "full-access (unattended)" : effectiveLevel;
         const parts = [`- "${spec.title}" [access: ${levelLabel}`];
@@ -470,19 +498,19 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict || raisesLevel,
         summaryLines.join("\n"),
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
-      for (const spec of input.threads) {
+      for (const [index, spec] of input.threads.entries()) {
         const created = await launchOneCodeThread({
           deps,
           windowId: input.windowId,
           caller,
           spec,
+          executionPolicy: levels[index] ?? callerLevel,
           signal,
         });
         launched.push(created);
@@ -530,9 +558,8 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         `Send message (${modeParts.join(", ")}) to thread "${target.title}"?\n\n${input.message}`,
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -676,9 +703,8 @@ export function createCodeThreadLifecyclePort(
       const { target } = resolved;
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         `Interrupt active turn on thread "${target.title}"?`,
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -702,13 +728,10 @@ export function createCodeThreadLifecyclePort(
       const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
-      // Settling/completing/archiving changes Done/lifecycle state, so require confirmation below Full access (and always for settle on self unless person asked).
-      const alwaysAsk = input.action === "settle" || input.action === "archive";
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         `Run "${input.action}" on thread "${target.title}"?`,
-        alwaysAsk && input.posture !== "full-access",
         signal,
       );
       if (gate !== undefined) return gate;
@@ -791,11 +814,10 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         input.action === "regenerate-title"
           ? `Regenerate title for thread "${target.title}"?`
           : `Rename thread "${target.title}" to "${input.title ?? ""}"?`,
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -876,11 +898,10 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         `Change model on thread "${target.title}" to ${input.modelSelection.modelId}${
           requestedReasoning === undefined ? "" : ` (reasoning: ${requestedReasoning})`
         }?`,
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -954,9 +975,8 @@ export function createCodeThreadLifecyclePort(
         }
         const gate = await requireApproval(
           input.callerThreadId,
-          input.posture,
+          input.strict,
           `Fork thread "${target.title}" into a new thread?`,
-          false,
           signal,
         );
         if (gate !== undefined) return gate;
@@ -1021,9 +1041,8 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         `Merge context from "${target.title}" back into "${sourceThread.title}"?`,
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -1112,13 +1131,7 @@ export function createCodeThreadLifecyclePort(
                   : ` before ${input.beforeId}`
               }?`
             : `Queue action "${input.action}" on queued message ${input.queuedId} in "${target.title}"?`;
-      const gate = await requireApproval(
-        input.callerThreadId,
-        input.posture,
-        queueSummary,
-        false,
-        signal,
-      );
+      const gate = await requireApproval(input.callerThreadId, input.strict, queueSummary, signal);
       if (gate !== undefined) return gate;
       const messageId = decodeQueueMessageId(input.queuedId);
       const base = {
@@ -1272,9 +1285,8 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         `Respond to pending question ${input.requestId} on thread "${target.title}"?\nAnswers: ${JSON.stringify(input.answers)}`,
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -1306,9 +1318,8 @@ export function createCodeThreadLifecyclePort(
       }
       const gate = await requireApproval(
         input.callerThreadId,
-        input.posture,
+        input.strict,
         attachLines.join("\n"),
-        false,
         signal,
       );
       if (gate !== undefined) return gate;
@@ -1509,7 +1520,7 @@ export function createCodeThreadLifecyclePort(
  * using the same data-frame contract as `AgentMessageService.carryIntoTurn`.
  * Everything outside the frame is host-authored provenance metadata.
  */
-function formatAgentAuthoredPrompt(input: {
+export function formatAgentAuthoredPrompt(input: {
   readonly callerThreadId: string;
   readonly sentAt: string;
   readonly body: string;
@@ -1615,7 +1626,16 @@ export function codeTranscriptEntries<TPart>(
  * structured questionnaires, or plain text for single-prompt questions).
  */
 export function formatPendingQuestionResponse(
-  request: PendingRequest,
+  request: {
+    readonly questionnaire?:
+      | {
+          readonly questions: ReadonlyArray<{
+            readonly id: string;
+            readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+          }>;
+        }
+      | undefined;
+  },
   answers: Readonly<Record<string, unknown>>,
 ): string {
   if ("questionnaire" in request && request.questionnaire !== undefined) {
@@ -1669,9 +1689,10 @@ async function launchOneCodeThread(input: {
   readonly windowId: WindowId;
   readonly caller: CodeThread;
   readonly spec: ThreadLaunchSpec;
+  readonly executionPolicy: CodeThread["executionPolicy"];
   readonly signal: AbortSignal | undefined;
 }): Promise<Record<string, unknown>> {
-  const { deps, windowId, caller, spec, signal } = input;
+  const { deps, windowId, caller, spec, executionPolicy, signal } = input;
   if (spec.outputSchema !== undefined && deps.structuredOutputs === undefined) {
     return {
       title: spec.title,
@@ -1716,7 +1737,6 @@ async function launchOneCodeThread(input: {
   const providerInstanceId = (spec.providerInstanceId ??
     String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
   const modelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
-  const executionPolicy = spec.level ?? caller.executionPolicy;
   try {
     const prepared = await deps.executeCodeCommand(
       windowId,

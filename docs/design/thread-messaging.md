@@ -325,24 +325,49 @@ worker thread under the rules in
   is refused `thread-unreadable` rather than paged as empty. Search and
   paged reads admit exactly what plain `read` admits for the turn, through the
   same rule, mark the caller before they return, and frame the text as data,
-  so neither admits a thread `read` refuses. Every Work turn and every Code turn that
-  has the thread actions below gets them.
-- **Thread actions (Code).** A Code turn a person started also gets the
-  thread actions, each on a thread of its own Project: `launch` (1 to 8
-  threads, each with an optional first message, workspace strategy, model,
-  level, and output schema), a direct `send` that starts, queues, steers, or
-  restarts a turn there, `interrupt`, `organize` (`pin`, `unpin`, `snooze`,
-  `unsnooze`, `settle`, `unsettle`, `archive`, `unarchive`, `mark-unread`),
-  `update` (`rename`, `regenerate-title`), `configure`, `transfer` (`fork`,
-  `merge-back`, `status`), `queue`, `pending-requests` (questions only, never
-  an approval), `attach`, `worktree-status`, and `worktree-list`. Plan refuses
-  every action and keeps the reads; below Full access each action asks the
-  person, and at Full access none does. Text an action sends marks the target
-  thread first and is framed as data. An agent's `settle` runs the same
-  command as a person's Settle, under the same refusals
-  ([Settling and snoozing threads](decisions.md#settling-and-snoozing-threads)),
-  and no action marks a thread Done or answers an approval. Work turns have
-  none of these actions yet.
+  so neither admits a thread `read` refuses. Every turn that has the thread
+  actions below gets them.
+- **Thread actions (maintainer decisions, 2026-12-07; approved 2026-12-08).**
+  Every running Work or Code turn outside Plan whose profile names the tool
+  gets the thread actions, each on a thread of its own mode and Project: a
+  person's turn, a routine run, a message wake and a launched thread's turn
+  alike. Code has `launch` (1 to 20 threads, each with an optional first
+  message, workspace strategy, model, level, and output schema), a direct
+  `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
+  `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`,
+  `archive`, `unarchive`, `mark-unread`), `update` (`rename`,
+  `regenerate-title`), `configure`, `transfer` (`fork`, `merge-back`,
+  `status`), `queue`, `pending-requests` (questions only, never an approval),
+  `attach`, `worktree-status`, and `worktree-list`. Work has each action it
+  has a command for, run through Work's own commands as the turn's window:
+  `launch` (title, first message, model, level), `send`, `interrupt`,
+  `organize` (`snooze`, `unsnooze`, `settle`, `unsettle`, `archive`,
+  `unarchive`), `update` (`rename`, `regenerate-title`), `configure` (model),
+  `transfer` (`fork`, `status`), `queue`, `pending-requests` (questions only,
+  never a secret one), and `attach` (files from the caller's folder, up to
+  10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
+  `mark-unread`, `merge-back` and the worktree reads refuse in Work with
+  "Not available in Work.": a Work thread has no pinned or unread state and
+  no worktree.
+  - **Asks.** Plan refuses every action and keeps the reads. Under Strict
+    every action asks the person, and a decline changes nothing. Otherwise no
+    action asks, `settle` and `archive` included, except a `launch` that names
+    a level above the caller's: that call asks once, and nothing starts on a
+    decline. It protects the hard line "the journal records every lowered
+    guardrail, with who allowed it". A launch that names no level starts at
+    the caller's level. A turn nobody attends is refused where a card would be
+    needed.
+  - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's
+    reply and card readable; it does not limit how many threads an agent may
+    start. A chain of launches is bounded by spend ceilings and usage limits,
+    and each started turn passes ordinary admission. A regenerated title is
+    one automatic-model call on the thread's first message, billed as its
+    first title is.
+  - **Marks.** Text an action sends marks the target thread first and is
+    framed as data. An agent's `settle` runs the same command as a person's
+    Settle, under the same refusals
+    ([Settling and snoozing threads](decisions.md#settling-and-snoozing-threads)),
+    and no action marks a thread Done or answers an approval.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,
