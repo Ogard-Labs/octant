@@ -702,9 +702,9 @@ describe("sibling thread policy", () => {
 
 describe("the model a launched thread runs on", () => {
   const offered = [
-    { providerInstanceId: "anthropic-1", modelIds: ["claude-x", "claude-y"] },
-    { providerInstanceId: "openai-1", modelIds: ["gpt-a", "gpt-b"] },
-    { providerInstanceId: "openai-2", modelIds: ["gpt-a"] },
+    { providerInstanceId: "anthropic-1", ready: true, modelIds: ["claude-x", "claude-y"] },
+    { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
+    { providerInstanceId: "openai-2", ready: true, modelIds: ["gpt-a"] },
   ];
   const fallback = { providerInstanceId: "anthropic-1", modelId: "claude-y" };
 
@@ -754,5 +754,54 @@ describe("the model a launched thread runs on", () => {
       message:
         'No provider lists model "nowhere"; name a model a provider offers, with its providerInstanceId.',
     });
+  });
+
+  it("prefers the one ready provider that lists a named model, and falls back to an unready one only when no ready one lists it", () => {
+    const mixed = [
+      { providerInstanceId: "openai-1", ready: false, modelIds: ["gpt-a", "gpt-c"] },
+      { providerInstanceId: "openai-2", ready: true, modelIds: ["gpt-a"] },
+      { providerInstanceId: "openai-3", ready: false, modelIds: ["gpt-c", "gpt-d"] },
+    ];
+    expect(launchModelPair({ modelId: "gpt-a", fallback, offered: mixed })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-2",
+      modelId: "gpt-a",
+    });
+    // Only an unready provider lists it: it starts there, and the provider says why it cannot run.
+    expect(launchModelPair({ modelId: "gpt-d", fallback, offered: mixed })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-3",
+      modelId: "gpt-d",
+    });
+    // Two unready providers and no ready one: the choice is still the caller's.
+    expect(launchModelPair({ modelId: "gpt-c", fallback, offered: mixed })).toEqual({
+      status: "refused",
+      message: 'Model "gpt-c" is offered by openai-1 and openai-3; name providerInstanceId too.',
+    });
+  });
+
+  it("refuses a named pair the host knows cannot run, but not one whose provider is only not ready", () => {
+    expect(
+      launchModelPair({ providerInstanceId: "openai-1", modelId: "claude-x", fallback, offered }),
+    ).toEqual({
+      status: "refused",
+      message:
+        'Provider "openai-1" does not list model "claude-x"; name a model it lists, or the provider that lists yours.',
+    });
+    expect(
+      launchModelPair({ providerInstanceId: "gone-1", modelId: "gpt-a", fallback, offered }),
+    ).toEqual({
+      status: "refused",
+      message: 'No provider "gone-1" is set up on this host; name one it lists.',
+    });
+    const unready = [{ providerInstanceId: "openai-1", ready: false, modelIds: ["gpt-a"] }];
+    expect(
+      launchModelPair({
+        providerInstanceId: "openai-1",
+        modelId: "gpt-a",
+        fallback,
+        offered: unready,
+      }),
+    ).toEqual({ status: "named", providerInstanceId: "openai-1", modelId: "gpt-a" });
   });
 });

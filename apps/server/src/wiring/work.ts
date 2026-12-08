@@ -152,7 +152,10 @@ import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import type { WorkThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
 import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
 import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
-import { formatPendingQuestionResponse } from "../siblingThreads/threadLifecycleService";
+import {
+  formatPendingQuestionResponse,
+  offeredProviderModels,
+} from "../siblingThreads/threadLifecycleService";
 import { createWorkThreadLifecyclePort } from "../siblingThreads/workThreadLifecycleService";
 import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
@@ -833,12 +836,11 @@ export function wireWork(deps: WorkDependencies) {
         });
         return outcome === "too-many-waiting" ? "denied" : outcome;
       };
-    /** Each provider instance and the models it lists now, which a launch pairs a half-named model from. */
-    const offeredProviderModels = () =>
-      providerRuntimeRegistry.observedStates().map((state) => ({
-        providerInstanceId: String(state.instanceId),
-        modelIds: state.models.map((model) => String(model.id)),
-      }));
+    /** Each provider instance and the models it lists now, which a launch pairs a model from. */
+    const providerModelsNow = () =>
+      offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
+        providerRuntimeRegistry.observedState(instanceId),
+      );
     /**
      * The Work thread actions for one turn: a Work turn's own, or a Code
      * turn's acting on a Work thread in another Project (`outsideCaller`).
@@ -1049,7 +1051,7 @@ export function wireWork(deps: WorkDependencies) {
         // The folder the caller works in now, as its turn resolves it: an
         // approved working folder and the thread's directory below it.
         readFolder: async (thread) => await workThreadFolderNow(thread.id),
-        providerModels: offeredProviderModels,
+        providerModels: providerModelsNow,
         stageAttachment: async (windowId, file) => {
           const staged = await workTurnService.stageAttachment(windowId, {
             threadId: file.threadId,
@@ -2958,7 +2960,7 @@ export function wireWork(deps: WorkDependencies) {
               modelId: String(settings.defaultModelId),
             };
       },
-      providerModels: offeredProviderModels,
+      providerModels: providerModelsNow,
       startProjectThread: async (input) => {
         const started = await startProjectThread(input);
         return started.status === "started"

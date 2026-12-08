@@ -348,7 +348,12 @@ worker thread under the rules in
   (an approval-gated helper of an Auto parent launches as Ask first), and its
   model: a Project's provider rule and connector history are checked against
   the helper's provider and model, which receive what it reads, not its
-  parent's. It has no `board`, `start` or `move-to-worktree`.
+  parent's. Acting as its parent thread, it may stop the parent's running
+  turn and answer a question the parent left pending, as the parent's own
+  turn may (maintainer decision, 2026-12-08): approvals and secret questions
+  are never answered this way, a sibling thread's agent can already answer
+  the same question, and Strict asks. It has no `board`, `start` or
+  `move-to-worktree`.
   They act on its own Project's threads and,
   where that Project's switch is on, on Work and Code threads in another
   Project on this host and as a `launch` there (`projectId`); an action on a
@@ -403,9 +408,20 @@ worker thread under the rules in
     caller's in its Project, Settings' default in another) when that model
     is the provider's, and otherwise the first model the provider lists: an
     agent provider records no default model of its own. A model with no
-    provider takes the one provider that lists it. A provider that lists no
+    provider takes the one ready provider that lists it, even where an unready
+    one lists it too; only when no ready provider lists it does it take the one
+    unready provider that does, so the person hears that provider's own reason
+    at start instead of a refusal that hides it (maintainer decision,
+    2026-12-08). Readiness belongs to a provider, not to its models, so a
+    named provider's models are not ranked by it. A provider that lists no
     model, and a model that none or several providers list, refuse with words
-    that name the choice, before any card, and nothing starts. An
+    that name the choice, before any card, and nothing starts. A pair named
+    whole is refused the same way where the host knows it cannot run: no
+    provider of that id is set up on this host, or the provider's listed
+    models leave the model out. A provider that is only not ready keeps its
+    pair and fails at start with its own message, and so does one set up but
+    not probed yet, which lists no models: an outside endpoint is probed only
+    on a check or a turn (maintainer decision, 2026-12-08). An
     `outputSchema` needs a first `message`, which is what asks the thread for
     its result; without one the launch is refused.
   - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's

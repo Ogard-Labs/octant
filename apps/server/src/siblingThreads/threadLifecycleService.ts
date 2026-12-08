@@ -1584,6 +1584,31 @@ export function createCodeThreadLifecyclePort(
 }
 
 /**
+ * Every provider instance set up on this host, with the readiness and models
+ * it was last observed with. One not observed yet lists nothing and is not
+ * ready: an outside endpoint is probed only on a check or a turn, one just
+ * turned on loses its observation, and the startup probe reaches each in
+ * turn, so a pair naming it is kept and its start says what it finds.
+ */
+export function offeredProviderModels<InstanceId>(
+  instances: ReadonlyArray<{ readonly id: InstanceId }>,
+  observed: (
+    instanceId: InstanceId,
+  ) =>
+    | { readonly readiness: string; readonly models: ReadonlyArray<{ readonly id: unknown }> }
+    | undefined,
+): ReadonlyArray<OfferedProviderModels> {
+  return instances.map((instance) => {
+    const state = observed(instance.id);
+    return {
+      providerInstanceId: String(instance.id),
+      ready: state?.readiness === "ready",
+      modelIds: state?.models.map((model) => String(model.id)) ?? [],
+    };
+  });
+}
+
+/**
  * A launch's entries with each half-named provider and model paired as
  * `launchModelPair` decides, the caller's own pair standing in for the
  * launch's default; or the first entry's refusal, so nothing asks or starts.

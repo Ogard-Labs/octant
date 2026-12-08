@@ -209,9 +209,10 @@ export function siblingThreadActionable(
   );
 }
 
-/** A provider instance and the models it lists now, in its own order. */
+/** A provider instance, whether it is ready to run now, and the models it lists, in its own order. */
 export interface OfferedProviderModels {
   readonly providerInstanceId: string;
+  readonly ready: boolean;
   readonly modelIds: ReadonlyArray<string>;
 }
 
@@ -223,9 +224,14 @@ export interface OfferedProviderModels {
  * (`fallback`: the caller's in its own Project, Settings' default in another)
  * when that model is the provider's, and otherwise the first model the
  * provider lists: an agent provider records no default model of its own. A
- * named model takes the one provider that lists it. A provider that lists no
- * model, and a model that none or several providers list, refuse with words
- * that name the choice. A launch naming neither or both is left as it is.
+ * named model takes the one ready provider that lists it, or, when no ready
+ * one does, the one unready provider that lists it, so the person hears that
+ * provider's own reason at start instead of a refusal that hides it. A
+ * provider that lists no model, and a model that none or several providers
+ * list, refuse with words that name the choice. A pair named whole is
+ * refused only where the host knows it cannot run: no such provider, or one
+ * whose listed models leave the model out. A provider merely not ready keeps
+ * its pair. A launch naming neither is left as it is.
  */
 export function launchModelPair(input: {
   readonly providerInstanceId?: string | undefined;
@@ -238,6 +244,20 @@ export function launchModelPair(input: {
   | { readonly status: "refused"; readonly message: string } {
   const { providerInstanceId, modelId, fallback, offered } = input;
   if (providerInstanceId !== undefined && modelId !== undefined) {
+    const listed = offered.find((entry) => entry.providerInstanceId === providerInstanceId);
+    if (listed === undefined) {
+      return {
+        status: "refused",
+        message: `No provider "${providerInstanceId}" is set up on this host; name one it lists.`,
+      };
+    }
+    // A provider still listing nothing (its models not yet read) says nothing against the pair.
+    if (listed.modelIds.length > 0 && !listed.modelIds.includes(modelId)) {
+      return {
+        status: "refused",
+        message: `Provider "${providerInstanceId}" does not list model "${modelId}"; name a model it lists, or the provider that lists yours.`,
+      };
+    }
     return { status: "named", providerInstanceId, modelId };
   }
   if (providerInstanceId !== undefined) {
@@ -257,7 +277,9 @@ export function launchModelPair(input: {
   }
   if (modelId === undefined) return { status: "unnamed" };
   const named = modelId;
-  const offering = offered.filter((entry) => entry.modelIds.includes(named));
+  const listing = offered.filter((entry) => entry.modelIds.includes(named));
+  const ready = listing.filter((entry) => entry.ready);
+  const offering = ready.length > 0 ? ready : listing;
   const only = offering.length === 1 ? offering[0] : undefined;
   if (only !== undefined) {
     return { status: "named", providerInstanceId: only.providerInstanceId, modelId: named };

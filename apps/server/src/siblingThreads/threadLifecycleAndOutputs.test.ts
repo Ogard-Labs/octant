@@ -40,6 +40,7 @@ import {
   type SiblingThreadSource,
 } from "./siblingThreadTools";
 import {
+  offeredProviderModels,
   codeTranscriptEntries,
   createCodeThreadLifecyclePort,
   createCodeThreadReadPort,
@@ -3774,8 +3775,8 @@ describe("thread actions for every running turn", () => {
 
   it("a launch that names only a provider or only a model starts on a pair that provider offers, and refuses a choice it cannot make", async () => {
     const offered = [
-      { providerInstanceId: "openai-1", modelIds: ["gpt-a", "gpt-b"] },
-      { providerInstanceId: "openai-2", modelIds: ["gpt-a"] },
+      { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
+      { providerInstanceId: "openai-2", ready: true, modelIds: ["gpt-a"] },
     ];
     const code = codePort(makeThread(), { providerModels: () => offered });
     const launched = await code.port.launch({
@@ -3817,6 +3818,50 @@ describe("thread actions for every running turn", () => {
       threads: [{ title: "Only a model", modelId: "gpt-b" }],
     });
     expect(work.created[0]).toMatchObject({ providerInstanceId: "openai-1", modelId: "gpt-b" });
+    // A provider set up on this host but not probed yet (an outside endpoint
+    // after a restart, one just turned on) lists nothing and is not ready, so
+    // a pair naming it is kept and the start says what it finds.
+    const unprobed = offeredProviderModels([{ id: "openai-1" }, { id: "endpoint-1" }], (id) =>
+      id === "openai-1"
+        ? { readiness: "ready", models: [{ id: "gpt-a" }, { id: "gpt-b" }] }
+        : undefined,
+    );
+    expect(unprobed).toEqual([
+      { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
+      { providerInstanceId: "endpoint-1", ready: false, modelIds: [] },
+    ]);
+    const toEndpoint = codePort(makeThread(), { providerModels: () => unprobed });
+    await toEndpoint.port.launch({
+      windowId,
+      callerThreadId: String(threadId),
+      posture: "approval-gated",
+      strict: false,
+      threads: [{ title: "Endpoint", providerInstanceId: "endpoint-1", modelId: "m-1" }],
+    });
+    expect(
+      toEndpoint.commands.find((command) => command.kind === "create-code-thread")?.thread,
+    ).toMatchObject({ providerInstanceId: "endpoint-1", modelId: "m-1" });
+
+    // A pair named whole that the host knows cannot run starts nothing and asks nothing.
+    const mismatched = codePort(makeThread(), { providerModels: () => offered });
+    expect(
+      await mismatched.port.launch({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "approval-gated",
+        strict: true,
+        threads: [{ title: "Crossed", providerInstanceId: "openai-2", modelId: "gpt-b" }],
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: {
+        message:
+          '"Crossed": Provider "openai-2" does not list model "gpt-b"; name a model it lists, or the provider that lists yours.',
+      },
+    });
+    expect(mismatched.commands).toHaveLength(0);
+    expect(mismatched.askApproval).not.toHaveBeenCalled();
+
     const unknown = workPort({ providerModels: () => offered });
     expect(
       await unknown.port.launch({
@@ -4704,9 +4749,10 @@ describe("thread actions across Projects", () => {
         windowMayStartIn: () => true,
         defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
         providerModels: () => [
-          { providerInstanceId: "anthropic-1", modelIds: ["claude-x"] },
-          { providerInstanceId: "openai-1", modelIds: ["gpt-a", "gpt-b"] },
-          { providerInstanceId: "openai-2", modelIds: ["gpt-a"] },
+          { providerInstanceId: "anthropic-1", ready: true, modelIds: ["claude-x"] },
+          { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
+          { providerInstanceId: "openai-2", ready: true, modelIds: ["gpt-a"] },
+          { providerInstanceId: "local-1", ready: false, modelIds: ["llama-z"] },
         ],
         startProjectThread: async () => ({ status: "not-started", message: "unused" }),
         sendTurn: async () => true,
@@ -4728,6 +4774,19 @@ describe("thread actions across Projects", () => {
     });
     expect(admit({ modelId: "gpt-a" })).toMatchObject({ status: "refused" });
     expect(admit({})).toEqual({ status: "admitted" });
+    // A pair named whole that cannot run is refused before the card; one on a
+    // provider that is only not ready keeps its pair and hears why at start.
+    expect(admit({ providerInstanceId: "openai-1", modelId: "claude-x" })).toMatchObject({
+      status: "refused",
+    });
+    expect(admit({ providerInstanceId: "gone-1", modelId: "gpt-a" })).toMatchObject({
+      status: "refused",
+    });
+    expect(admit({ providerInstanceId: "local-1", modelId: "llama-z" })).toEqual({
+      status: "admitted",
+      providerInstanceId: "local-1",
+      modelId: "llama-z",
+    });
 
     // With no default model saved, a launch naming none is refused before the card.
     const noDefault = createCrossProjectLaunchHost({

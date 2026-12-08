@@ -171,6 +171,7 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import {
+  offeredProviderModels,
   codeTranscriptEntries,
   createCodeThreadLifecyclePort,
   createCodeThreadReadPort,
@@ -1451,10 +1452,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   .observedState(providerInstanceId)
                   ?.models.find((model) => String(model.id) === String(modelId))?.options,
               providerModels: () =>
-                providerRuntimeRegistry.observedStates().map((state) => ({
-                  providerInstanceId: String(state.instanceId),
-                  modelIds: state.models.map((model) => String(model.id)),
-                })),
+                offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
+                  providerRuntimeRegistry.observedState(instanceId),
+                ),
               executeCodeCommand: async (targetWindowId, command) =>
                 await codeService.execute(targetWindowId, command),
               executeCodeOperation: async (targetWindowId, command) => {
