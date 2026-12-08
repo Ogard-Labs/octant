@@ -330,16 +330,52 @@ worker thread under the rules in
   whole the same way. Search lists the newest matches first.
 - **Thread actions (maintainer decisions, 2026-12-07; approved 2026-12-08).**
   Every running Work or Code turn outside Plan whose profile names the tool
-  gets the thread actions, each on a thread of its own mode and Project: a
-  person's turn, a routine run, a message wake and a launched thread's turn
-  alike. A turn running for a paired device held below the person's own
-  grant (one below Full access, or whose approval is unproved) gets none:
-  that device's grant is the ceiling for its turns
+  gets the thread actions: a person's turn, a routine run, a message wake and
+  a launched thread's turn alike. A turn running for a paired device held
+  below the person's own grant (one below Full access, or whose approval is
+  unproved) gets none, and no search or paged read either: that device's
+  grant is the ceiling for its turns
   ([Remote client authority](remote-client-authority.md)), and Work's and
   Code's commands check the window's Project, not the device's grant. This
   protects the hard line that a phone or web client never exceeds what the
   person allowed on the host ([principles](../architecture.md#hard-lines)).
-  Code has `launch` (1 to 20 threads, each with an optional first
+  A helper (a child run of a Work or Code turn) outside Plan gets the actions
+  at its own level and reads with its parent turn's scope, acting as its parent
+  thread: Strict is the parent's and asks on its card, hub members on other
+  computers are read only when the parent turn reads them, reads mark the
+  parent thread, and a helper nobody attends is refused where a card would be
+  needed. What is its own is its level, which a launch is judged against
+  (an approval-gated helper of an Auto parent launches as Ask first), and its
+  model: a Project's provider rule and connector history are checked against
+  the helper's provider and model, which receive what it reads, not its
+  parent's. Acting as its parent thread, it may stop the parent's running
+  turn and answer a question the parent left pending, as the parent's own
+  turn may (maintainer decision, 2026-12-08): approvals and secret questions
+  are never answered this way, a sibling thread's agent can already answer
+  the same question, and Strict asks. It has no `board`, `start` or
+  `move-to-worktree`.
+  They act on its own Project's threads and,
+  where that Project's switch is on, on Work and Code threads in another
+  Project on this host and as a `launch` there (`projectId`); an action on a
+  thread of the other mode runs through that mode's own commands. One pure
+  rule, `siblingThreadActionable`, decides before any ask: the turn reads
+  there (it has the wider view), its window reaches the Project, its provider
+  rule admits the caller's model, and its switch is on. Every refusal is one
+  sentence, so none confirms a thread exists. A launch there is checked whole
+  before any card: the window may start a thread in that Project by the
+  target mode's own check, a model is named only where the Project has no
+  provider rule, and an existing worktree is only the Project's checkout; an
+  entry that fails refuses the call and nothing starts. A thread launched in
+  another Project with no level named starts at the lower of the caller's
+  level and New thread's there. A Code thread
+  launched there may start on a new worktree of that Project and be asked
+  for a structured result, as in the caller's own Project (maintainer
+  decision, 2026-12-08); a Work thread takes neither. A routine's run
+  launches into another Code Project as any turn does: Code's rule that a
+  routine's window starts no thread yields to a launch the host decided,
+  and every other check holds (maintainer decision, 2026-12-08). Text sent
+  there names the sending thread and Project in its frame.
+  Agent messages (`send` with `recipients`) keep their per-Project mailbox. Code has `launch` (1 to 20 threads, each with an optional first
   message, workspace strategy, model, level, and output schema), a direct
   `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
   `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`,
@@ -365,6 +401,29 @@ worker thread under the rules in
     guardrail, with who allowed it". A launch that names no level starts at
     the caller's level. A turn nobody attends is refused where a card would be
     needed.
+  - **Model.** A `launch` entry that names only one of `providerInstanceId`
+    and `modelId` starts on a pair that provider offers, in the caller's
+    Project and in another alike, so no thread is created whose first turn
+    cannot run. A provider with no model takes the launch's own model (the
+    caller's in its Project, Settings' default in another) when that model
+    is the provider's, and otherwise the first model the provider lists: an
+    agent provider records no default model of its own. A model with no
+    provider takes the one ready provider that lists it, even where an unready
+    one lists it too; only when no ready provider lists it does it take the one
+    unready provider that does, so the person hears that provider's own reason
+    at start instead of a refusal that hides it (maintainer decision,
+    2026-12-08). Readiness belongs to a provider, not to its models, so a
+    named provider's models are not ranked by it. A provider that lists no
+    model, and a model that none or several providers list, refuse with words
+    that name the choice, before any card, and nothing starts. A pair named
+    whole is refused the same way where the host knows it cannot run: no
+    provider of that id is set up on this host, or the provider's listed
+    models leave the model out. A provider that is only not ready keeps its
+    pair and fails at start with its own message, and so does one set up but
+    not probed yet, which lists no models: an outside endpoint is probed only
+    on a check or a turn (maintainer decision, 2026-12-08). An
+    `outputSchema` needs a first `message`, which is what asks the thread for
+    its result; without one the launch is refused.
   - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's
     reply and card readable; it does not limit how many threads an agent may
     start. A chain of launches is bounded by spend ceilings and usage limits,
@@ -403,18 +462,22 @@ worker thread under the rules in
   message between a Work and a Code thread as unreachable at admission and
   again at delivery, whatever Project their records name.
 
-- **Who may see whom (amended 2026-11-29).** The caller is a Work or Code
-  thread's turn. On turns started by a person (local window or person-paired
-  Full device) and on a coordinator's own turns, `list` and `wait` see every
-  open Work and Code thread the turn's window can reach on this host whose
-  target Project's provider rule admits the reading thread's model; `read`
-  reaches same-Project threads as before and reaches another Project on this
-  host only when the person enabled that Project's per-Project switch
-  **"Agents in other Projects may read threads here"** (off by default, Work
-  and Code only, journaled as `project.cross-project-thread-reads-changed@1`,
-  person-only) and the target Project's provider rule admits the reading
-  thread's model. Routines, message wakes, delegated work, and outside agents
-  keep the same-Project, same-mode set. The caller itself, child runs (they
+- **Who may see whom (amended 2026-11-29 and 2026-12-08).** The caller is a
+  Work or Code thread's turn. Every running turn on this host, routine runs,
+  message wakes and launched threads included, reads (`list`, `wait`, `read`
+  and `search`) its own Project's threads as before and the open Work and
+  Code threads of another Project on this host where the turn's window
+  reaches that Project, its provider rule admits the reading thread's model,
+  and its per-Project switch **"Agents in other Projects may read and work
+  with threads here"** is on (maintainer decisions, 2026-12-07; approved
+  2026-12-08). The switch covers reads and every thread action. Never set, it
+  reads as on, in old journals too, except on a Project that carries a
+  provider rule: that Project stays withheld until its person turns the
+  switch on, because of the hard line that nothing leaves unless the person
+  sent it or chose where it goes. An explicit off stays off. Only the host's
+  own person sets it, for Work and Code Projects, journaled as
+  `project.cross-project-thread-reads-changed@1`. Outside agents keep the
+  same-Project, same-mode set. The caller itself, child runs (they
   have the managed `status` and `wait`), completed, archived, or deleted
   threads, and every Chat thread are never listed or readable. Across
   connected hub members, person-started and coordinator turns may also call

@@ -985,6 +985,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // coordinator.
   const coordinatorWorkersHolder: {
     read?: NonNullable<AgentRunRouteDependencies["coordinatorWorkers"]>;
+    /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
+    isCoordinator?: (threadId: string) => boolean;
   } = {};
   // Read per call: the service is built after this wiring, before any child runs.
   const spendService = (): SpendCeilingService => {
@@ -1149,6 +1151,35 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     window: (run) => {
       const owner = agentRunRequestOwner(run);
       return owner === undefined ? undefined : decodeWindowId(owner);
+    },
+    // The question the parent's own turn asks (Work: `workPersonTurn`; Code:
+    // `personTurn || coordinatorOwnTurn`), asked of its parent thread.
+    parentReadsHub: (run, windowId) => {
+      if (isRestrictedDeviceScope(windowId)) return false;
+      const parentId = String(run.parentThreadId);
+      // A coordinator's own turn reads hub members on the routine's scope too,
+      // so only the person branch leaves that scope out.
+      const person =
+        !isRoutineHostScope(windowId) &&
+        (isPairedDeviceScope(windowId) ||
+          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)));
+      const underRoutine = persistence.automationProjection
+        .listDefinitions()
+        .some(
+          (definition) =>
+            String(persistence.automationProjection.activeRun(definition.id)?.threadId ?? "") ===
+            parentId,
+        );
+      switch (run.routingReceipt.mode) {
+        case "work":
+          return person && !underRoutine;
+        case "code":
+          return (
+            person || (coordinatorWorkersHolder.isCoordinator?.(parentId) === true && !underRoutine)
+          );
+        case "chat":
+          return false;
+      }
     },
     windowCanAnswer: (windowId) =>
       !isRoutineHostScope(windowId) &&

@@ -827,7 +827,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Sets whether agents in other Projects on this computer may read transcripts here. */
+  /** Sets whether agents in other Projects on this computer may read and work with threads here. */
   async function setCrossProjectThreadReads(
     projectId: ProjectId,
     enabled: boolean,
@@ -835,7 +835,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     const project = projectById.get(projectId);
     if (project === undefined || project.type === "chat") return false;
     const crossProjectThreadReads = enabled ? "enabled" : "disabled";
-    if ((project.crossProjectThreadReads ?? "disabled") === crossProjectThreadReads) return true;
+    if (project.crossProjectThreadReads === crossProjectThreadReads) return true;
     return execute(
       {
         kind: "change-project-cross-project-thread-reads",
@@ -844,8 +844,8 @@ export function useProjectController(options: ProjectControllerOptions) {
         crossProjectThreadReads,
       },
       enabled
-        ? "Agents in other Projects may now read threads here."
-        : "Agents in other Projects can no longer read transcripts here.",
+        ? "Agents in other Projects may now read and work with threads here."
+        : "Agents in other Projects can no longer read or work with threads here.",
     );
   }
 

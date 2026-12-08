@@ -2425,6 +2425,7 @@ export class CodeService {
       readonly title: string;
       readonly model: NonNullable<CodeSettings["defaultModel"]>;
       readonly settings: CodeSettings;
+      readonly permissionMode?: PermissionMode;
     },
   ): Promise<{ readonly kind: "create-code-thread"; readonly thread: CodeThread }> {
     const { project, settings } = input;
@@ -2437,7 +2438,9 @@ export class CodeService {
     const head = prepared.checkout.head;
     const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
     const timestamp = this.#clock();
-    const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
+    const posture = threadAccessOf(
+      input.permissionMode ?? defaultPermissionModeFor({ project, settings }),
+    );
     return {
       kind: "create-code-thread",
       thread: decodeCodeThread({
@@ -2470,15 +2473,46 @@ export class CodeService {
   /**
    * Starts a thread in a Code Project for a caller that names only the
    * Project and a title: it gets the default Code model and the level a new
-   * thread there gets, on the Project's current checkout. Refused for a window
-   * that cannot open the Project and when no default Code model is set.
+   * thread there gets, on the Project's current checkout or a new worktree of
+   * it. Refused for a window that cannot open the Project and when no default
+   * Code model is set. A routine's window starts no thread here unless the
+   * host decided the launch.
    */
   async startProjectThread(
     authenticatedWindowId: WindowId,
-    input: { readonly projectId: ProjectId; readonly title: string },
+    input: {
+      readonly projectId: ProjectId;
+      readonly title: string;
+      /**
+       * The level the host decided for an agent's launch from another Project:
+       * never above that agent's own without the person's approval, and with
+       * none named the lower of the agent's and New thread's.
+       */
+      readonly permissionMode?: PermissionMode;
+      /** A model the agent named; absent gives the default Code model. */
+      readonly model?: NonNullable<CodeSettings["defaultModel"]>;
+      /**
+       * A new worktree for the thread, as Code's own launch makes one: on
+       * `branch` (or a derived delivery branch) from `baseRef` (or the
+       * checkout's branch). Absent starts it on the current checkout.
+       */
+      readonly worktree?: {
+        readonly branch?: string;
+        readonly baseRef?: string;
+        readonly startFromOrigin?: boolean;
+      };
+      /**
+       * Set only by the host's launch from another Project, which already
+       * checked that Project's switch and decided the level, asking where it
+       * had to. A routine's run launching there is let through on it; Code's
+       * rule that a routine's window starts no thread holds for every other
+       * caller under that scope.
+       */
+      readonly launchDecidedByHost?: true;
+    },
   ): Promise<CodeThread> {
     if (
-      isRoutineHostScope(authenticatedWindowId) ||
+      (isRoutineHostScope(authenticatedWindowId) && input.launchDecidedByHost !== true) ||
       !(await this.#access.canAccessProject(authenticatedWindowId, input.projectId))
     ) {
       throw this.#failure("unauthorized", "This window cannot start a thread in that Project.");
@@ -2488,22 +2522,76 @@ export class CodeService {
       throw this.#failure("unavailable", "The Code Project is unavailable.");
     }
     const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
-    if (settings.defaultModel === undefined) {
+    const model = input.model ?? settings.defaultModel;
+    if (model === undefined) {
       throw this.#failure("unavailable", "Choose a default Code model in Settings first.");
     }
+    const rootCommand = await this.#projectThreadCommand(authenticatedWindowId, {
+      project,
+      title: input.title,
+      model,
+      settings,
+      ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
+    });
     const created = await this.execute(
       authenticatedWindowId,
-      await this.#projectThreadCommand(authenticatedWindowId, {
-        project,
-        title: input.title,
-        model: settings.defaultModel,
-        settings,
-      }),
+      input.worktree === undefined
+        ? rootCommand
+        : this.#managedProjectThreadCommand(rootCommand.thread, input.worktree, settings),
     );
-    if (created.kind !== "thread-created") {
+    if (created.kind !== "thread-created" && created.kind !== "managed-thread-created") {
       throw this.#failure("unavailable", "The thread could not be started.");
     }
     return created.thread;
+  }
+
+  /**
+   * The same thread on a new worktree of its Project, named and based as
+   * Code's own launch names and bases one. `execute` decodes it as it decodes
+   * every command.
+   */
+  #managedProjectThreadCommand(
+    thread: CodeThread,
+    worktree: {
+      readonly branch?: string;
+      readonly baseRef?: string;
+      readonly startFromOrigin?: boolean;
+    },
+    settings: CodeSettings,
+  ) {
+    const baseBranch = worktree.baseRef ?? thread.deliveryTarget.proposedBaseBranch;
+    const projectWorktrees = resolveWorktreeSettingsForProject(
+      settings.worktrees,
+      thread.projectId,
+    );
+    const named = worktree.branch?.trim();
+    const branch =
+      named !== undefined && named.length > 0
+        ? named
+        : deriveDeliveryBranch({
+            baseBranch,
+            shortId: String(thread.id).replace(/-/g, "").slice(0, 12),
+            prefix: projectWorktrees.branchPrefix,
+            existingBranches: this.#persistence
+              .readCodeThreads()
+              .filter((candidate) => String(candidate.projectId) === String(thread.projectId))
+              .map((candidate) => candidate.deliveryTarget.branchIntent),
+          });
+    return {
+      kind: "create-managed-code-thread",
+      threadId: thread.id,
+      projectId: thread.projectId,
+      bindingRevisionId: thread.bindingRevisionId,
+      title: thread.title,
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+      executionPolicy: thread.executionPolicy,
+      permissionPersistence: thread.permissionPersistence,
+      ...(thread.autoApprove === true ? { autoApprove: true } : {}),
+      deliveryTarget: { ...thread.deliveryTarget, branchIntent: branch },
+      sourceBranch: baseBranch,
+      startFromOrigin: worktree.startFromOrigin ?? projectWorktrees.startFromOrigin ?? true,
+    } as const;
   }
 
   async execute(
@@ -2687,6 +2775,13 @@ export class CodeService {
             "This provider or model is not allowed by this Code Project's provider policy.",
           );
         }
+        // A detached checkout has no branch, so a launch from it carries the
+        // checkout's commit as its base. `refs/heads/<commit>` does not exist and
+        // `origin/<commit>` cannot be fetched, so such a base is the revision to
+        // start from, which never goes to the remote.
+        const baseIsCommit =
+          command.sourceRevision === undefined &&
+          /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(command.sourceBranch);
         const creationInput = {
           authenticatedWindowId,
           projectId: command.projectId,
@@ -2694,12 +2789,14 @@ export class CodeService {
           threadId: command.threadId,
           branchIntent: command.deliveryTarget.branchIntent,
           sourceBranch: command.sourceBranch,
-          startFromOrigin: command.startFromOrigin,
+          startFromOrigin: baseIsCommit ? false : command.startFromOrigin,
           ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
           ...(command.repositories === undefined ? {} : { repositories: command.repositories }),
-          ...(command.sourceRevision === undefined
-            ? {}
-            : { sourceRevision: command.sourceRevision }),
+          ...(baseIsCommit
+            ? { sourceRevision: command.sourceBranch }
+            : command.sourceRevision === undefined
+              ? {}
+              : { sourceRevision: command.sourceRevision }),
           ...(sourceFiles === undefined ? {} : { sourceFiles }),
           executionPolicy: managedAuthority.executionPolicy,
         };
@@ -3505,6 +3602,8 @@ export class CodeService {
           };
         }
         this.#journalNewThread(thread.id, inheritedMark ?? terminalSession?.mark, () => {
+          // A routine's run is never the person, on the checkout as on a
+          // worktree: its thread is journaled as the host's.
           this.#append(
             "code-thread",
             thread.id,
@@ -3514,7 +3613,7 @@ export class CodeService {
               kind: "thread-created",
               thread,
             },
-            actor,
+            isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
           );
           if (terminalSession !== undefined) {
             this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);

@@ -394,6 +394,27 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         MAC_TOOL,
         projectMemoryDefinition,
         ...mediaTools("work", CHILD_MEDIA),
+        // A helper acts as its parent thread at its own level: no board, no
+        // start and no move to a worktree, which belong to the thread's own turn.
+        threadsToolDefinition([
+          "list",
+          "read",
+          "wait",
+          "search",
+          "send",
+          "acknowledge",
+          "receipts",
+          "launch",
+          "interrupt",
+          "organize",
+          "update",
+          "configure",
+          "transfer",
+          "queue",
+          "pending-requests",
+          "attach",
+          "help",
+        ]),
       ];
     case "code-child":
       return [
@@ -411,6 +432,28 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         appleDefinition,
         androidDefinition,
         OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
+        // As in Work, and with the worktree reads of the Project's checkouts.
+        threadsToolDefinition([
+          "list",
+          "read",
+          "wait",
+          "search",
+          "send",
+          "acknowledge",
+          "receipts",
+          "launch",
+          "interrupt",
+          "organize",
+          "update",
+          "configure",
+          "transfer",
+          "queue",
+          "pending-requests",
+          "attach",
+          "worktree-status",
+          "worktree-list",
+          "help",
+        ]),
       ];
   }
 }

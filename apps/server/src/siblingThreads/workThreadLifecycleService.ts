@@ -20,13 +20,17 @@ import {
   type WorkThreadCommand,
   type WorkThreadId,
 } from "@octant/contracts";
-import { parseSiblingThreadReference, workAccessWithin } from "@octant/domain";
+import {
+  parseSiblingThreadReference,
+  workAccessWithin,
+  type OfferedProviderModels,
+} from "@octant/domain";
 import { Schema } from "effect";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { formatAgentAuthoredPrompt } from "./threadLifecycleService";
+import { formatAgentAuthoredPrompt, pairLaunchModels } from "./threadLifecycleService";
 import {
   NOT_AVAILABLE_IN_WORK,
   type ThreadLifecycleToolOutcome,
@@ -56,6 +60,11 @@ export interface WorkPendingQuestion {
 
 /** The host's Work records and commands the thread actions act through. */
 export interface WorkThreadLifecycleDeps {
+  /**
+   * The calling turn's thread when it is not a Work thread: a Code turn acting
+   * on a Work thread in another Project. Absent, the caller is a Work thread.
+   */
+  readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
   readonly uuid: () => string;
   readonly clock: () => string;
   /** Search and paged reads of Work threads, under the tool's admission. */
@@ -119,6 +128,8 @@ export interface WorkThreadLifecycleDeps {
   ) => Promise<string | undefined>;
   /** The thread's folder, where `attach` reads the files it names. */
   readonly readFolder: (thread: WorkThread) => Promise<string | undefined>;
+  /** Each provider instance and the models it lists now, to pair a half-named launch model. */
+  readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
   /** Stages one file for the thread's next turn, as the composer's upload does. */
   readonly stageAttachment?: (
     windowId: WindowId,
@@ -143,6 +154,13 @@ export interface WorkThreadLifecycleDeps {
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+}
+
+/** The thread a call acts for: a Work thread, or a Code thread in another Project. */
+interface ActingCaller {
+  readonly id: string;
+  readonly projectId: string;
+  readonly own: WorkThread | undefined;
 }
 
 function ok(result: unknown): ThreadLifecycleToolOutcome {
@@ -228,13 +246,27 @@ export function createWorkThreadLifecyclePort(
       ? target
       : undefined;
   };
-  const resolveSameProjectTarget = (
+  const callerOf = (callerThreadId: string): ActingCaller | undefined => {
+    const outside = deps.outsideCaller;
+    if (outside !== undefined && outside.threadId === callerThreadId) {
+      return { id: outside.threadId, projectId: outside.projectId, own: undefined };
+    }
+    const own = read(callerThreadId);
+    return own === undefined
+      ? undefined
+      : { id: String(own.id), projectId: String(own.projectId), own };
+  };
+  // A target in another Project reaches here only after the tool admitted it
+  // with `siblingThreadActionable`: the window reaches that Project, its
+  // provider rule admits the caller, and its person left agents from other
+  // Projects on.
+  const resolveTarget = (
     callerThreadId: string,
     reference: string | undefined,
   ):
-    | { readonly ok: true; readonly caller: WorkThread; readonly target: WorkThread }
+    | { readonly ok: true; readonly caller: ActingCaller; readonly target: WorkThread }
     | { readonly ok: false; readonly response: ThreadLifecycleToolOutcome } => {
-    const caller = read(callerThreadId);
+    const caller = callerOf(callerThreadId);
     if (caller === undefined) {
       return { ok: false, response: fail("thread-not-found", "Caller thread not found.") };
     }
@@ -242,22 +274,13 @@ export function createWorkThreadLifecyclePort(
     if (target === undefined || target.lifecycle === "deleting" || target.lifecycle === "deleted") {
       return { ok: false, response: fail("thread-not-found", "Target thread not found.") };
     }
-    if (String(target.projectId) !== String(caller.projectId)) {
-      return {
-        ok: false,
-        response: fail(
-          "cross-project-refused",
-          "A thread can only modify threads inside its own Project.",
-        ),
-      };
-    }
     return { ok: true, caller, target };
   };
 
   // Text an agent sends marks the target as holding outside content before
   // it arrives, and reaches the target framed as data, never as the person.
   const prepareAgentAuthoredPrompt = (input: {
-    readonly caller: WorkThread;
+    readonly caller: ActingCaller;
     readonly target: WorkThread;
     readonly body: string;
     readonly referencePrefix: string;
@@ -294,7 +317,9 @@ export function createWorkThreadLifecyclePort(
     return {
       ok: true,
       text: formatAgentAuthoredPrompt({
-        callerThreadId: String(input.caller.id),
+        callerThreadId: input.caller.id,
+        callerProjectId: input.caller.projectId,
+        targetProjectId: String(input.target.projectId),
         sentAt: deps.clock(),
         body: input.body,
       }),
@@ -437,9 +462,12 @@ export function createWorkThreadLifecyclePort(
     launch: async (input, signal) => {
       const caller = read(input.callerThreadId);
       if (caller === undefined) return fail("thread-not-found");
+      const paired = pairLaunchModels(input.threads, caller, deps.providerModels?.() ?? []);
+      if (!paired.ok) return fail("invalid-input", paired.message);
+      const threads = paired.threads;
       const callerAccess = deps.accessOf(caller);
       const levels: WorkAccess[] = [];
-      for (const spec of input.threads) {
+      for (const spec of threads) {
         if (spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined) {
           return fail(
             "invalid-input",
@@ -465,8 +493,8 @@ export function createWorkThreadLifecyclePort(
       // level, and nothing starts on a decline.
       const raisesLevel = levels.some((level) => !workAccessWithin(level, callerAccess));
       const summary = [
-        `Launch ${String(input.threads.length)} new thread(s)?`,
-        ...input.threads.flatMap((spec, index) => [
+        `Launch ${String(threads.length)} new thread(s)?`,
+        ...threads.flatMap((spec, index) => [
           `- "${spec.title}" [access: ${levels[index] ?? callerAccess}${
             spec.modelId === undefined ? "" : `, model: ${spec.modelId}`
           }]`,
@@ -481,7 +509,7 @@ export function createWorkThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
-      for (const [index, spec] of input.threads.entries()) {
+      for (const [index, spec] of threads.entries()) {
         const threadId = decodeWorkThreadId(deps.uuid());
         const created = await deps
           .createThread(input.windowId, {
@@ -504,7 +532,7 @@ export function createWorkThreadLifecyclePort(
           continue;
         }
         const prepared = prepareAgentAuthoredPrompt({
-          caller,
+          caller: { id: String(caller.id), projectId: String(caller.projectId), own: caller },
           target,
           body: spec.message,
           referencePrefix: "agent-thread-launch",
@@ -529,7 +557,7 @@ export function createWorkThreadLifecyclePort(
     },
 
     sendDirect: async (input, signal) => {
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { caller, target } = resolved;
       if (input.freshContext === true || input.outputSchema !== undefined) {
@@ -574,7 +602,7 @@ export function createWorkThreadLifecyclePort(
     },
 
     interrupt: async (input, signal) => {
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       const gate = await requireApproval(
@@ -596,7 +624,7 @@ export function createWorkThreadLifecyclePort(
       if (input.action === "pin" || input.action === "unpin" || input.action === "mark-unread") {
         return notInWork();
       }
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       let until: ReturnType<typeof decodeUtcTimestamp> | undefined;
@@ -635,7 +663,7 @@ export function createWorkThreadLifecyclePort(
     },
 
     update: async (input, signal) => {
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       if (input.action === "regenerate-title" && deps.regenerateTitle === undefined) {
@@ -701,7 +729,7 @@ export function createWorkThreadLifecyclePort(
           access: target.access,
         });
       }
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       if (input.modelSelection.reasoning !== undefined) {
@@ -746,7 +774,7 @@ export function createWorkThreadLifecyclePort(
         if (target === undefined) return fail("thread-not-found");
         return ok({ status: "read", reference: referenceOf(target) });
       }
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       const throughRequestId = deps.forkPoint(target.id, input.throughOperationId);
@@ -788,9 +816,7 @@ export function createWorkThreadLifecyclePort(
       const queue = deps.queue;
       if (queue === undefined) return fail("queue-unavailable");
       const isRead = input.action === "list" || input.action === "read";
-      const scoped = isRead
-        ? undefined
-        : resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const scoped = isRead ? undefined : resolveTarget(input.callerThreadId, input.reference);
       if (scoped !== undefined && !scoped.ok) return scoped.response;
       const target =
         scoped?.ok === true ? scoped.target : resolveThread(input.callerThreadId, input.reference);
@@ -891,9 +917,7 @@ export function createWorkThreadLifecyclePort(
       const questions = deps.questions;
       if (questions === undefined) return fail("pending-requests-unavailable");
       const isRead = input.action === "list" || input.action === "read";
-      const scoped = isRead
-        ? undefined
-        : resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const scoped = isRead ? undefined : resolveTarget(input.callerThreadId, input.reference);
       if (scoped !== undefined && !scoped.ok) return scoped.response;
       const target =
         scoped?.ok === true ? scoped.target : resolveThread(input.callerThreadId, input.reference);
@@ -957,7 +981,7 @@ export function createWorkThreadLifecyclePort(
     attach: async (input, signal) => {
       const stageAttachment = deps.stageAttachment;
       if (stageAttachment === undefined) return fail("attachments-unavailable");
-      const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
+      const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { caller, target } = resolved;
       const gate = await requireApproval(
@@ -972,8 +996,9 @@ export function createWorkThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       // Files come from the caller's own folder: an agent attaches what its
-      // own thread may read, never a path outside it.
-      const folder = await deps.readFolder(caller);
+      // own thread may read, never a path outside it. A Code caller has no
+      // Work folder, so it attaches from the target's, as Code's attach does.
+      const folder = await deps.readFolder(caller.own ?? target);
       if (folder === undefined) return fail("workspace-unavailable");
       let canonicalRoot: string;
       try {

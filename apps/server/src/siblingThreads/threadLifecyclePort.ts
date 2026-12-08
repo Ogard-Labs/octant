@@ -65,6 +65,28 @@ export interface ThreadLifecycleToolOutcome {
 }
 
 /**
+ * Starts threads in another Work or Code Project of this host for an agent's
+ * `launch`, after the tool admitted that Project with
+ * `siblingThreadActionable`. The caller's level and its ask are bound where
+ * the turn is wired. A thread with no level named starts at the lower of the
+ * caller's level and New thread's there; one named above the caller's asks,
+ * and under Strict every launch asks. Each new thread is marked before its
+ * first message, which is framed as data.
+ */
+export type CrossProjectLaunch = (
+  input: {
+    readonly windowId: WindowId;
+    readonly callerThreadId: string;
+    readonly callerProjectId: string;
+    readonly projectId: string;
+    readonly mode: "work" | "code";
+    readonly strict: boolean;
+    readonly threads: ReadonlyArray<ThreadLaunchSpec>;
+  },
+  signal?: AbortSignal,
+) => Promise<ThreadLifecycleToolOutcome>;
+
+/**
  * Extended thread lifecycle, queue, pending-request, search, attachment, and
  * worktree control port for `octant_threads`.
  *
