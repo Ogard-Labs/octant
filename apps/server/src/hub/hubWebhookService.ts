@@ -10,6 +10,11 @@ import {
   HubMemberId,
   WEBHOOK_BODY_MAX_BYTES,
   WEBHOOK_FORWARDED_HEADERS,
+  WEBHOOK_HEADER_NAME,
+  WEBHOOK_HEADER_VALUE_MAX_CHARS,
+  WEBHOOK_HEADERS_MAX,
+  WEBHOOK_QUERY_MAX_CHARS,
+  webhookNameMarksCredential,
   WEBHOOK_HOLD_MS,
   WEBHOOK_TIMESTAMP_WINDOW_MS,
   WEBHOOK_QUEUE_MAX_BYTES,
@@ -339,12 +344,7 @@ export class HubWebhookService {
     ) {
       return NOT_FOUND;
     }
-    const headers = Object.fromEntries(
-      WEBHOOK_FORWARDED_HEADERS.flatMap((name) => {
-        const value = request.headers.get(name);
-        return value === undefined ? [] : [[name, value]];
-      }),
-    );
+    const headers = forwardedHeaders(request.headers);
     const reading = readWebhookHeaders(endpoint.scheme, headers);
     if (reading.status === "refused") {
       this.#count("refused");
@@ -399,6 +399,9 @@ export class HubWebhookService {
         deliveryId: verified.deliveryId,
         receivedAt: now,
         headers,
+        ...(request.query === "" || request.query.length > WEBHOOK_QUERY_MAX_CHARS
+          ? {}
+          : { query: request.query }),
         body: body.bytes.toString("base64"),
       },
     };
@@ -613,4 +616,31 @@ export class HubWebhookService {
 
 function emptyCounts() {
   return { forwarded: 0, refused: 0, expired: 0 };
+}
+
+/**
+ * The headers a delivery carries to the spoke: the scheme's signing headers,
+ * for verification, then the sender's others in the order sent, except those
+ * whose name marks a credential, up to the bound. A value too long to carry
+ * is left out rather than cut, so no header reaches a routine changed.
+ */
+function forwardedHeaders(sent: ReadonlyMap<string, string>): Record<string, string> {
+  const signing = WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>;
+  const kept: Record<string, string> = {};
+  let count = 0;
+  for (const name of signing) {
+    const value = sent.get(name);
+    if (value === undefined || value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS) continue;
+    kept[name] = value;
+    count += 1;
+  }
+  for (const [name, value] of sent) {
+    if (count >= WEBHOOK_HEADERS_MAX) break;
+    if (signing.includes(name) || webhookNameMarksCredential(name)) continue;
+    if (!WEBHOOK_HEADER_NAME.test(name)) continue;
+    if (value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS) continue;
+    kept[name] = value;
+    count += 1;
+  }
+  return kept;
 }

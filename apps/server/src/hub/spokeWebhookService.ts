@@ -28,6 +28,7 @@ import {
   WEBHOOK_TIMESTAMP_WINDOW_MS,
   WEBHOOK_VERIFICATION_HEADERS,
   WebhookEndpointId,
+  webhookNameMarksCredential,
   type AutomationIntegrationEvent,
   type HubMembershipChangedPayload,
   type HubSealingKey,
@@ -1161,20 +1162,29 @@ function foldRulesText(filters: Readonly<Record<string, string>>): string {
 
 /**
  * What the spoke keeps of a verified request for its routines: the content
- * type, every forwarded header except those that only prove the delivery, and
- * the body when it is text.
+ * type, every forwarded header except those that only prove the delivery, the
+ * query (the first value of a repeated name), and the body when it is text.
+ * A header or query value whose name marks a credential is dropped here too,
+ * whatever the hub sent (hard line: Octant never journals a secret value).
  */
 function keptRequest(envelope: WebhookDeliveryEnvelope, body: Buffer): WebhookRequest {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(envelope.headers)) {
-    if (!VERIFICATION_HEADERS.has(name)) headers[name] = value;
+    if (VERIFICATION_HEADERS.has(name) || webhookNameMarksCredential(name)) continue;
+    headers[name] = value;
+  }
+  // A Map, so a name such as `__proto__` or `constructor` is an ordinary key.
+  const query = new Map<string, string>();
+  for (const [name, value] of new URLSearchParams(envelope.query ?? "")) {
+    if (name === "" || query.has(name) || webhookNameMarksCredential(name)) continue;
+    query.set(name, value);
   }
   const contentType = envelope.headers["content-type"];
   const text = body.toString("utf8");
   return {
     ...(contentType === undefined ? {} : { contentType }),
     headers,
-    query: {},
+    query: Object.fromEntries(query),
     ...(Buffer.from(text, "utf8").equals(body) ? { body: text } : {}),
   };
 }

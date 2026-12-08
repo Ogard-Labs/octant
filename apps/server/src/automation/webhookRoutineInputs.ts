@@ -51,7 +51,7 @@ export function webhookRoutineInputProperties(clearable: boolean): Record<string
       items: { type: "string" },
       maxItems: AUTOMATION_WEBHOOK_CONDITIONS_MAX,
       description:
-        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each) or headers.x; all must hold',
+        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each), headers.x or query.x; all must hold',
     },
     webhookFoldSeconds: {
       type: "integer",
@@ -164,7 +164,7 @@ export function webhookRoutineKeysRefusal(
 }
 
 const GRAMMAR =
-  'Conditions are "<expression> <test>", expressions body.<path> or headers.<name>, and a replay key holds at least one {{expression}}.';
+  'Conditions are "<expression> <test>", expressions body.<path>, headers.<name> or query.<name>, and a replay key holds at least one {{expression}}.';
 
 function neverPresentText(key: string, value: string, reason: string): string {
   return `"${value}" can never ${key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX) ? "hold" : "fill"}: ${reason}.`;

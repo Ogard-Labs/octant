@@ -1,5 +1,10 @@
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
-import type { HubMemberId, StableHostId, WebhookEndpointId } from "@octant/contracts";
+import type {
+  HubMemberId,
+  StableHostId,
+  WebhookDeliveryEnvelope,
+  WebhookEndpointId,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { HubStatePort, HubState } from "./hubStateStore";
 import { HubWebhookService } from "./hubWebhookService";
@@ -45,6 +50,7 @@ function setup(
 ) {
   const clock = { now: NOW };
   const forwarded: string[] = [];
+  const envelopes: WebhookDeliveryEnvelope[] = [];
   const woken: string[] = [];
   const identity = hubIdentity();
   const service = new HubWebhookService({
@@ -60,6 +66,7 @@ function setup(
         return { status: "refused", kind: "busy" };
       }
       forwarded.push(envelope.deliveryId);
+      envelopes.push(envelope);
       return { status: "accepted" };
     },
     ...(options.members === undefined ? {} : { members: options.members }),
@@ -109,7 +116,7 @@ function setup(
         ],
       })),
     });
-  return { service, secret, clock, forwarded, woken, handEndpoints };
+  return { service, secret, clock, forwarded, envelopes, woken, handEndpoints };
 }
 
 function delivery(input: {
@@ -119,6 +126,8 @@ function delivery(input: {
   readonly body?: string;
   readonly endpointId?: string;
   readonly signature?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly query?: string;
 }): PublicRequest {
   const body = Buffer.from(input.body ?? '{"ref":"refs/heads/main"}');
   const seconds = Math.floor(input.timestampMs / 1000);
@@ -133,11 +142,13 @@ function delivery(input: {
     params: { id: input.endpointId ?? ENDPOINT },
     method: "POST",
     path: `/hooks/${input.endpointId ?? ENDPOINT}`,
+    query: input.query ?? "",
     headers: new Map([
       ["webhook-id", input.id],
       ["webhook-timestamp", String(seconds)],
       ["webhook-signature", `v1,${signature}`],
       ["content-type", "application/json"],
+      ...Object.entries(input.headers ?? {}),
     ]),
     principal: { kind: "webhook", endpointId: input.endpointId ?? ENDPOINT },
     readBody: async (maxBytes) =>
@@ -189,6 +200,7 @@ function stripeDelivery(input: {
     params: { id: STRIPE_ENDPOINT },
     method: "POST",
     path: `/hooks/${STRIPE_ENDPOINT}`,
+    query: "",
     headers: new Map([
       ["stripe-signature", `t=${seconds},v1=${signature}`],
       ["content-type", "application/json"],
@@ -280,9 +292,56 @@ describe("webhook receipt on the hub", () => {
     );
     expect(unknown.status).toBe(404);
     const large = await service.handle(
-      delivery({ secret, id: "m", timestampMs: NOW, body: "x".repeat(256 * 1024 + 1) }),
+      delivery({ secret, id: "m", timestampMs: NOW, body: "x".repeat(1024 * 1024 + 1) }),
     );
     expect(large.status).toBe(413);
+  });
+
+  it("queues a one-mebibyte body and refuses one byte more", async () => {
+    const { service, secret } = setup({ forward: "unreachable" });
+    const body = (length: number) => JSON.stringify({ text: "x".repeat(length - 11) });
+    expect(Buffer.byteLength(body(1024 * 1024))).toBe(1024 * 1024);
+    const largest = await service.handle(
+      delivery({ secret, id: "largest", timestampMs: NOW, body: body(1024 * 1024) }),
+    );
+    expect(largest.status).toBe(202);
+    const over = await service.handle(
+      delivery({ secret, id: "over", timestampMs: NOW, body: body(1024 * 1024 + 1) }),
+    );
+    expect(over.status).toBe(413);
+    expect(service.status().queued).toBe(1);
+  });
+
+  it("forwards the query and ordinary headers, never a cookie or a credential-named header", async () => {
+    const { service, secret, envelopes } = setup({ forward: "accepted" });
+    const answer = await service.handle(
+      delivery({
+        secret,
+        id: "with-extras",
+        timestampMs: NOW,
+        query: "source=ci&token=never-forwarded",
+        headers: {
+          "user-agent": "Sender/1",
+          "x-request-source": "nightly",
+          "set-cookie": "session=never",
+          "x-api-key": "never-forwarded",
+          "x-auth-token": "never-forwarded",
+          "x-client-secret": "never-forwarded",
+        },
+      }),
+    );
+    expect(answer.status).toBe(202);
+    await service.tick();
+    const sent = envelopes.at(-1);
+    expect(sent?.query).toBe("source=ci&token=never-forwarded");
+    expect(sent?.headers).toMatchObject({
+      "user-agent": "Sender/1",
+      "x-request-source": "nightly",
+      "content-type": "application/json",
+      "webhook-signature": expect.stringMatching(/^v1,/),
+    });
+    expect(Object.keys(sent?.headers ?? {})).not.toEqual(expect.arrayContaining(["set-cookie"]));
+    expect(JSON.stringify(sent?.headers)).not.toContain("never");
   });
 
   it("takes sixty deliveries a minute on one endpoint and answers the next with 429", async () => {

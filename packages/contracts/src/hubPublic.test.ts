@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decodeHubRelayDevicesReceipt, decodeRelayAddress } from "./hubPublic";
+import {
+  decodeHubRelayDevicesReceipt,
+  decodeRelayAddress,
+  decodeWebhookDeliveryEnvelope,
+} from "./hubPublic";
 
 const HUB = "11111111-1111-4111-8111-111111111111";
 
@@ -21,5 +25,38 @@ describe("the relay address a hub names", () => {
         relayUrl,
       ).toThrow();
     }
+  });
+});
+
+describe("a webhook delivery on its way to the spoke", () => {
+  it("decodes an envelope with a query and ordinary headers and refuses a credential-named header", () => {
+    const envelope = {
+      endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+      deliveryId: "msg_1",
+      receivedAt: 1,
+      headers: {
+        "webhook-signature": "v1,abc",
+        "x-hub-signature-256": "sha256=abc",
+        "content-type": "application/json",
+        "x-github-event": "push",
+        "user-agent": "GitHub-Hookshot/1",
+      },
+      query: "source=ci&run=7",
+      body: Buffer.from("{}").toString("base64"),
+    };
+    expect(decodeWebhookDeliveryEnvelope(envelope)).toMatchObject({
+      query: "source=ci&run=7",
+      headers: { "user-agent": "GitHub-Hookshot/1" },
+    });
+    for (const name of ["x-api-key", "x-auth-token", "authorization", "x-signature", "cookie"]) {
+      expect(
+        () => decodeWebhookDeliveryEnvelope({ ...envelope, headers: { [name]: "secret" } }),
+        name,
+      ).toThrow();
+    }
+    const many = Object.fromEntries(
+      Array.from({ length: 65 }, (_, index) => [`x-extra-${index}`, "1"]),
+    );
+    expect(() => decodeWebhookDeliveryEnvelope({ ...envelope, headers: many })).toThrow();
   });
 });

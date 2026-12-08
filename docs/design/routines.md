@@ -164,12 +164,10 @@ Chat still take no app-managed tools.
   The Webhook source a spoke contributes for its own endpoints
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)) reads an
   endpoint's unread deliveries. Its optional keys `when-1` to `when-32` are
-  conditions, each `<expression> <test>`. An expression is `body.<path>` or
-  `headers.<name>` (lower case) for a header the hub carries to a routine,
-  which is `content-type` or `x-github-event`: the hub forwards only the
-  headers its schemes sign or name, and the spoke keeps none of those that
-  only prove a delivery. Save refuses a condition, fold key or replay key on
-  any other header or on a query value, and names it; a path segment ending in
+  conditions, each `<expression> <test>`. An expression is `body.<path>`,
+  `headers.<name>` (lower case) or `query.<name>`. The spoke keeps none of
+  the headers that only prove a delivery, so Save refuses a condition, fold
+  key or replay key on one of them, and names it; a path segment ending in
   `[]` applies the rest of the path to each element of an array. A test is
   `is a, b`, `is-not a, b` (for a `[]` path, no element equals one),
   `starts-with text` or `exists`, exact and case-sensitive. A JSON body is

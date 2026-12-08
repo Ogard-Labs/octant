@@ -1007,7 +1007,10 @@ describe("automation routes", () => {
                 kind: "integration-event",
                 integrationId: "octant.webhooks",
                 sourceId: "endpoint",
-                filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA", "when-1": "query.ref is main" },
+                filters: {
+                  endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+                  "when-1": "headers.webhook-signature exists",
+                },
                 pollMinutes: 1,
                 automaticStartLimit: 8,
               },
@@ -1018,7 +1021,9 @@ describe("automation routes", () => {
     );
     expect(result).toMatchObject({
       kind: "automation-command-failed",
-      message: expect.stringMatching(/"query\.ref is main" can never hold: .*query\.ref/),
+      message: expect.stringMatching(
+        /"headers\.webhook-signature exists" can never hold: the webhook-signature header/,
+      ),
     });
   });
 

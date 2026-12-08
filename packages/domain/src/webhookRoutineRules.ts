@@ -15,7 +15,6 @@ import {
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
   AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
-  WEBHOOK_FORWARDED_HEADERS,
   WEBHOOK_VERIFICATION_HEADERS,
 } from "@octant/contracts";
 
@@ -115,26 +114,17 @@ export type WebhookRoutineRulesReading =
       readonly reason: string;
     };
 
-/** The forwarded headers the spoke keeps for its routines. */
-const ROUTINE_HEADERS: ReadonlyArray<string> = WEBHOOK_FORWARDED_HEADERS.filter(
-  (name) => !(WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name),
-);
-
 /**
  * Why no delivery a routine reads carries this value, or nothing when one can.
  * A condition on such a name never holds (or, with `is-not`, always does), so
- * a Save refuses it rather than store a rule that cannot work. The hub
- * forwards only the headers its schemes sign or name, and no query.
+ * a Save refuses it rather than store a rule that cannot work.
  */
 export function webhookExpressionNeverPresent(expression: WebhookExpression): string | undefined {
-  if (expression.kind === "body") return undefined;
+  if (expression.kind !== "headers") return undefined;
   const { name } = expression;
-  if (expression.kind === "query")
-    return `Octant does not keep a delivery's query, so query.${name} is never there`;
-  if ((WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name))
-    return `the ${name} header only proves a delivery, and the spoke does not keep it`;
-  if (ROUTINE_HEADERS.includes(name)) return undefined;
-  return `Octant keeps only a delivery's ${ROUTINE_HEADERS.join(" and ")} headers, not ${name}`;
+  return (WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name)
+    ? `the ${name} header only proves a delivery, and the spoke does not keep it`
+    : undefined;
 }
 
 const SEGMENT = /^([^\s.[\]{}]+)(\[\])?$/;

@@ -22,6 +22,7 @@ import {
   PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
   PUBLIC_ENTRANCE_REQUESTS_PER_MINUTE,
   PUBLIC_FORWARD_MAX_BODY_BYTES,
+  WEBHOOK_QUERY_MAX_CHARS,
   type PublicForwardAnswer,
   type PublicForwardEnvelope,
 } from "@octant/contracts";
@@ -102,6 +103,8 @@ export interface PublicRequest {
   readonly params: { readonly id?: string; readonly asset?: string };
   readonly method: string;
   readonly path: string;
+  /** The query string after `?`, empty when there is none. */
+  readonly query: string;
   /** Lowercase names, without cookies, credentials, or forwarding claims. */
   readonly headers: ReadonlyMap<string, string>;
   readonly principal: PublicPrincipal;
@@ -384,6 +387,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   const answer = async (input: {
     readonly method: string;
     readonly path: string;
+    readonly query: string;
     readonly headers: ReadonlyMap<string, string>;
     readonly readBody: PublicRequest["readBody"];
     readonly signal: AbortSignal;
@@ -423,6 +427,10 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
         const reply = await options.forward?.({
           method: input.method as PublicForwardEnvelope["method"],
           path: input.path,
+          // A query past the bound is left behind, as the hub leaves it out of a delivery.
+          ...(input.query === "" || input.query.length > WEBHOOK_QUERY_MAX_CHARS
+            ? {}
+            : { query: input.query }),
           headers: Object.fromEntries(input.headers),
           body: body.bytes.toString("base64"),
         });
@@ -445,6 +453,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       params: match.params,
       method: input.method,
       path: input.path,
+      query: input.query,
       headers: input.headers,
       principal: principalFor(match),
       readBody: input.readBody,
@@ -453,7 +462,10 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   };
 
   const onRequest: RequestListener = (incoming, response) => {
-    const path = (incoming.url ?? "/").split("?")[0] ?? "/";
+    const url = incoming.url ?? "/";
+    const mark = url.indexOf("?");
+    const path = mark === -1 ? url : url.slice(0, mark);
+    const query = mark === -1 ? "" : url.slice(mark + 1);
     const request = new AbortController();
     const abort = () => request.abort();
     // The request's own "close" fires once its body is read, so a stream
@@ -465,6 +477,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
     void answer({
       method: incoming.method ?? "GET",
       path,
+      query,
       headers: publicRequestHeaders(incoming.headers),
       readBody: readFrom(incoming),
       signal: request.signal,
@@ -548,6 +561,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       const reply = await answer({
         method: envelope.method,
         path: envelope.path,
+        query: envelope.query ?? "",
         headers: publicRequestHeaders(envelope.headers),
         readBody: async (maxBytes) => {
           if (read) return { status: "aborted" };

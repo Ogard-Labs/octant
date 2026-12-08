@@ -270,6 +270,41 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(existsSync(path)).toBe(false);
   });
 
+  it("never keeps a credential-named header or query value in the body file", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "with-extras",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    expect(
+      service.receive({
+        ...envelope,
+        headers: {
+          ...envelope.headers,
+          "user-agent": "Sender/1",
+          "x-api-key": "never-kept",
+          "x-session-token": "never-kept",
+        },
+        query: "source=ci&access_token=never-kept&source=second&client_secret=never-kept",
+      }),
+    ).toEqual({ status: "accepted" });
+    const stored = readFileSync(bodyPath(directory, created.endpointId, "with-extras"), "utf8");
+    expect(JSON.parse(stored)).toMatchObject({
+      headers: { "x-github-event": "push", "user-agent": "Sender/1" },
+      query: { source: "ci" },
+    });
+    expect(stored).not.toContain("never-kept");
+    const copy = service.deliveryDetail(created.endpointId, "with-extras");
+    expect(copy?.request.query).toEqual({ source: "ci" });
+    expect(JSON.stringify(copy)).not.toContain("never-kept");
+    // A condition reads the kept query.
+    const read = await readEvents(service, created.endpointId, { "when-1": "query.source is ci" });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:with-extras`]);
+  });
+
   it("holds only the latest delivery while the window is open and frees the earlier ones", async () => {
     const { service, created, send, clock } = await pullRequests();
     const fold = { "fold-seconds": "60", "fold-by": "body.number" };
@@ -1270,6 +1305,7 @@ describe("copies on a standby", () => {
         params: { id: endpointId },
         method: "POST",
         path: `/hooks/${endpointId}`,
+        query: "",
         headers: new Map([["stripe-signature", header]]),
         principal: { kind: "webhook", endpointId },
         readBody: async () => ({ status: "read", bytes: Buffer.from(body) }),

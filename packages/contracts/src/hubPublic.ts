@@ -101,7 +101,11 @@ export const WebhookSignatureScheme = Schema.Literals(["standard-webhooks", "git
 export type WebhookSignatureScheme = typeof WebhookSignatureScheme.Type;
 
 export const WEBHOOK_TIMESTAMP_WINDOW_MS = 5 * 60 * 1000;
-export const WEBHOOK_BODY_MAX_BYTES = 256 * 1024;
+/**
+ * A sender's body up to 1 MiB, as the largest common senders send; the queue's
+ * byte bound, not this one, keeps the hub's memory and state file in check.
+ */
+export const WEBHOOK_BODY_MAX_BYTES = 1024 * 1024;
 export const WEBHOOK_REQUESTS_PER_MINUTE = 60;
 export const WEBHOOK_QUEUE_MAX_DELIVERIES = 500;
 export const WEBHOOK_QUEUE_MAX_BYTES = 32 * 1024 * 1024;
@@ -152,7 +156,11 @@ export const decodeHubWebhookEndpoint = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** The headers a delivery keeps on its way to the spoke: the ones its scheme signs or names. */
+/**
+ * The headers a scheme reads to verify a delivery. They travel to the spoke
+ * whatever their names, for verification; the spoke never stores the
+ * signature, timestamp and id ones.
+ */
 export const WEBHOOK_FORWARDED_HEADERS = [
   "webhook-id",
   "webhook-timestamp",
@@ -163,6 +171,15 @@ export const WEBHOOK_FORWARDED_HEADERS = [
   "stripe-signature",
   "content-type",
 ] as const;
+
+/** The most headers a delivery carries to the spoke, and the longest value of each. */
+export const WEBHOOK_HEADERS_MAX = 64;
+export const WEBHOOK_HEADER_VALUE_MAX_CHARS = 4096;
+/** The longest query string, after `?`, a delivery carries to the spoke. */
+export const WEBHOOK_QUERY_MAX_CHARS = 4096;
+
+const CREDENTIAL_NAME =
+  /token|secret|password|credential|auth|key|jwt|hmac|assertion|signature|cookie/;
 
 /**
  * The scheme headers that only prove a delivery. They travel to the spoke for
@@ -178,9 +195,24 @@ export const WEBHOOK_VERIFICATION_HEADERS = [
 ] as const;
 
 /**
- * One delivery as the hub queues and forwards it: the original bytes and the
- * headers the spoke needs to check them again. `deliveryId` is the sender's
- * own id; the spoke's dedupe keys come from it and, for GitHub, the body.
+ * Whether a header or query name marks a credential. Such a value is never
+ * forwarded past the hub or stored on the spoke (hard line: Octant never
+ * journals a secret value), apart from a scheme's own signing headers, which
+ * travel for verification only.
+ */
+export function webhookNameMarksCredential(name: string): boolean {
+  return CREDENTIAL_NAME.test(name.toLowerCase());
+}
+
+/** A lower-case header name as the envelope carries it. */
+export const WEBHOOK_HEADER_NAME = /^[a-z0-9!#$%&'*+^_`|~.-]{1,128}$/;
+
+/**
+ * One delivery as the hub queues and forwards it: the original bytes, the
+ * scheme's signing headers the spoke needs to check them again, the sender's
+ * other headers except those that mark a credential, and the raw query.
+ * `deliveryId` is the sender's own id; the spoke's dedupe keys come from it
+ * and, for GitHub, the body.
  */
 export const WebhookDeliveryEnvelope = Schema.Struct({
   endpointId: WebhookEndpointId,
@@ -188,13 +220,17 @@ export const WebhookDeliveryEnvelope = Schema.Struct({
   receivedAt: millis,
   headers: Schema.Record(
     Schema.String.check(
-      Schema.makeFilter((name) =>
-        (WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>).includes(name),
+      Schema.makeFilter(
+        (name) =>
+          (WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>).includes(name) ||
+          (WEBHOOK_HEADER_NAME.test(name) && !webhookNameMarksCredential(name)),
       ),
     ),
-    Schema.String.check(Schema.isMaxLength(4096)),
-  ),
-  /** The original body as base64; a 256 KiB body is at most this long. */
+    Schema.String.check(Schema.isMaxLength(WEBHOOK_HEADER_VALUE_MAX_CHARS)),
+  ).check(Schema.makeFilter((headers) => Object.keys(headers).length <= WEBHOOK_HEADERS_MAX)),
+  /** The query string after `?`, as the sender sent it; the spoke drops credential-named values. */
+  query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
+  /** The original body as base64; a 1 MiB body is at most this long. */
   body: Schema.String.check(
     Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/),
     Schema.isMaxLength(Math.ceil(WEBHOOK_BODY_MAX_BYTES / 3) * 4),
@@ -290,8 +326,8 @@ export const decodeHubWebhookHandback = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** The most raw bytes a forwarded request or its answer carries, before base64. */
-export const PUBLIC_FORWARD_MAX_BODY_BYTES = 512 * 1024;
+/** The most raw bytes a forwarded request or its answer carries, before base64: a webhook's largest body. */
+export const PUBLIC_FORWARD_MAX_BODY_BYTES = WEBHOOK_BODY_MAX_BYTES;
 
 /**
  * The most bytes a forwarded request or answer takes on the private link: the
@@ -299,7 +335,14 @@ export const PUBLIC_FORWARD_MAX_BODY_BYTES = 512 * 1024;
  * route policy and the pinned transport both hold to it, so neither cuts off
  * an answer the other let through.
  */
-export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 768 * 1024;
+export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 1536 * 1024;
+
+/**
+ * The most bytes one webhook delivery takes on the private link, from the hub
+ * to its spoke or from a standby back to the hub: the largest body as base64,
+ * every header at its longest, and the query, inside its signed JSON.
+ */
+export const WEBHOOK_DELIVERY_MAX_WIRE_BYTES = 2 * 1024 * 1024;
 
 /**
  * A request a member's entrance admitted and hands to the acting hub over the
@@ -309,6 +352,8 @@ export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 768 * 1024;
 export const PublicForwardEnvelope = Schema.Struct({
   method: Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
   path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+  /** The query string after `?`; a member forwards it so a webhook's query reaches the hub. */
+  query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
   headers: Schema.Record(Schema.String, Schema.String),
   body: Schema.String,
 });

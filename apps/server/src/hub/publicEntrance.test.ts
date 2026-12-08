@@ -191,15 +191,20 @@ describe("health", () => {
   });
 
   it("carries a member's request to the acting hub unchanged", async () => {
-    const forwarded: Array<{ method: string; path: string; body: string }> = [];
+    const forwarded: Array<{ method: string; path: string; query?: string; body: string }> = [];
     const { base } = await boot({
       role: () => "forward",
       forward: async (envelope) => {
-        forwarded.push({ method: envelope.method, path: envelope.path, body: envelope.body });
+        forwarded.push({
+          method: envelope.method,
+          path: envelope.path,
+          ...(envelope.query === undefined ? {} : { query: envelope.query }),
+          body: envelope.body,
+        });
         return { status: 202, headers: { "content-type": "application/json" }, body: "e30" };
       },
     });
-    const response = await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA`, {
+    const response = await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA?source=ci`, {
       method: "POST",
       body: '{"a":1}',
     });
@@ -209,6 +214,7 @@ describe("health", () => {
       {
         method: "POST",
         path: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        query: "source=ci",
         body: Buffer.from('{"a":1}').toString("base64"),
       },
     ]);
