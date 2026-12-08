@@ -677,7 +677,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     agent created, the level of the turn that created it; a person's routine
     in a thread with none follows the thread's level. An agent's repeating
     routine in its own thread is created with no card outside Plan and
-    Strict; the host setting **Confirm routines an agent repeats in its own
+    Strict; the host setting **Confirm automations an agent repeats in its own
     thread**, off by default, adds the card
     ([Routines](routines.md#routines-and-the-automation-center)).
   - **Work and Code are guarded identically.** A level means the same in

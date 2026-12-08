@@ -1266,7 +1266,7 @@ export function decideRoutineFromAgent(input: {
   readonly followUp: boolean;
   /** A recurring routine whose every run is a turn in the agent's own thread. */
   readonly inThread?: boolean;
-  /** Settings' "Confirm routines an agent repeats in its own thread"; absent is off. */
+  /** Settings' "Confirm automations an agent repeats in its own thread"; absent is off. */
   readonly inThreadWaitsForCard?: boolean;
   /** A wait-on-thread proposal always waits on the person's card at every level. */
   readonly finishWait?: boolean;

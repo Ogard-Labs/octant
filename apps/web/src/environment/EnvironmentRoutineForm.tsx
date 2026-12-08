@@ -151,7 +151,8 @@ export function EnvironmentRoutineForm(props: {
                   id: "new-thread",
                   label: "Starts a new thread",
                   disabled: true,
-                  disabledReason: "A Chat routine that starts new threads is made in Automations.",
+                  disabledReason:
+                    "A Chat automation that starts new threads is made in Automations.",
                 }
               : { id: "new-thread", label: "Starts a new thread" },
             { id: "same-thread", label: "Continues in this thread" },

@@ -196,7 +196,7 @@ export function createRoutineProposalTools(input: {
    */
   readonly readOutsideContent?: () => boolean;
   /**
-   * Settings' "Confirm routines an agent repeats in its own thread", read at
+   * Settings' "Confirm automations an agent repeats in its own thread", read at
    * each call. Absent is off: such a routine is created with no card outside
    * Plan and Strict.
    */

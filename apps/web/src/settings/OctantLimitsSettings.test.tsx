@@ -48,12 +48,12 @@ describe("Octant's own limits in Settings", () => {
       />,
     );
     const toggle = screen.getByRole("switch", {
-      name: "Confirm routines an agent repeats in its own thread",
+      name: "Confirm automations an agent repeats in its own thread",
     });
     expect(toggle).not.toBeChecked();
     expect(
       screen.getByText(
-        "An agent that sets up a repeating routine in its own thread waits for you to confirm its card.",
+        "An agent that sets up a repeating automation in its own thread waits for you to confirm its card.",
       ),
     ).toBeInTheDocument();
     await userEvent.setup().click(toggle);

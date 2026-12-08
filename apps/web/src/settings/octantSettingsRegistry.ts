@@ -1795,7 +1795,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("agent-in-thread-routines-card"),
-          label: "Confirm routines an agent repeats in its own thread",
+          label: "Confirm automations an agent repeats in its own thread",
           scope: "host",
           keywords: "routines automation agent repeat same thread card confirm ask",
         },

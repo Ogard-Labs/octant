@@ -371,7 +371,7 @@ Chat still take no app-managed tools.
   2026-12-07). Such a routine is created at once, active and with no card, at
   every level, in Chat too, with two exceptions: a turn in Plan is refused,
   and under Strict it waits on the card as any suggestion does. The host
-  setting **Confirm routines an agent repeats in its own thread**
+  setting **Confirm automations an agent repeats in its own thread**
   (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Limits)
   makes it wait on the card at every level for a person who wants one. A turn
   the host runs is still refused (`automation-recursion`). No hard line needs

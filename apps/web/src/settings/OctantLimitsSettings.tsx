@@ -380,16 +380,16 @@ export function OctantLimitsSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="An agent that sets up a repeating routine in its own thread waits for you to confirm its card."
-            more="Off, such a routine is created at once at the level of the turn that set it up. Plan never creates one, and under Strict it always waits for your card."
+            description="An agent that sets up a repeating automation in its own thread waits for you to confirm its card."
+            more="Off, such an automation is created at once at the level of the turn that set it up. Plan never creates one, and under Strict it always waits for your card."
             focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
-            label="Confirm routines an agent repeats in its own thread"
+            label="Confirm automations an agent repeats in its own thread"
             scope="host"
             settingId="agent-in-thread-routines-card"
           >
             <OctantSwitch
               checked={props.settings.agentInThreadRoutinesWaitForCard}
-              label="Confirm routines an agent repeats in its own thread"
+              label="Confirm automations an agent repeats in its own thread"
               onCheckedChange={(checked) =>
                 props.onSettingsChange({ agentInThreadRoutinesWaitForCard: checked })
               }
