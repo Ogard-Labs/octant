@@ -54,7 +54,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
-| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 8       | 4            | 0                   |
+| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 9       | 3            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **333**   | **233** | **97**       | **3**               |
+| **All areas**                                                                         | **333**   | **234** | **96**       | **3**               |
 
 ## Principles and hard lines
 
@@ -237,7 +237,7 @@ Status: Built. Since: 2026-10-31. Detail: [Architecture: Security and authority,
 Work and Code run under the same levels with the same capabilities. They differ in what they show and which tools a thread starts with.
 
 - Shell, Git, files, SSH, provider-native tools, subagents, routines and Full access are governed alike.
-- Work hides developer surfaces until the person turns on Developer tools for that Project. Only a person sets it, from a window on this host or a device the host's own person paired (maintainer decision, 2026-11-12); no agent, routine or import does.
+- Work hides developer surfaces until the person turns on Developer tools for that Project, except a local Work Project's terminal, which a Work window shows either way (maintainer decision, 2026-12-07), and a server Work Project's terminal, which needs it only under Strict (maintainer decision, 2026-12-08). Only a person sets it, from a window on this host or a device the host's own person paired (maintainer decision, 2026-11-12); no agent, routine or import does.
 - A thread keeps the kind it was created with.
 - An ACP agent whose shell runs in-process without a protocol request is refused below Full access.
 
@@ -734,7 +734,8 @@ The menu bar is the closed-window fleet roster, read from the host rather than f
 - The menu bar raises no notifications, and thread titles never enter the public health response or diagnostics.
 - The renderer draws every context menu except the code editor's text-editing one (maintainer decision, 2026-11-15).
 - A contribution cannot supply roles, callbacks, paths, URLs or native commands.
-- The native View menu shows or hides the sidebar, the terminal and Environment through the window's own commands, with only the sidebar's chord as an accelerator (maintainer request, 2026-11-29).
+- The native View menu shows or hides the sidebar, the terminal and Environment through the window's own commands, showing the sidebar's and the terminal's chords without registering them (maintainer requests, 2026-11-29 and 2026-12-07).
+- On Windows and Linux, File › Close registers no Control+W, which the shell reads.
 
 Status: Built. Detail: [Architecture: Desktop menu bar](workspace.md#desktop-menu-bar) and [Architecture: Desktop context menus](workspace.md#desktop-context-menus).
 
@@ -2419,7 +2420,7 @@ A Project terminal is the person's shell, not an agent's. No provider, tool call
 - A shell shown on several windows or devices is the size of the one that typed last; one that only watches does not resize it (maintainer decision, 2026-11-30). A terminal's own answers to a program are not typing, and the shell gets only the answer of whoever typed last.
 - A saved action's run, a provider program's terminal and a login on a server that a device opened still end after a minute with no command from that device, because no other window or device can reach them.
 - Outside Strict it runs unconfined; under Strict it runs through a thread terminal's confinement ([Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)). It carries no credential references, and a Plan checkout stays read-only.
-- Its lifecycle is journaled, its output never is. A Work Project shows one only after its Developer tools are on; Chat has none.
+- Its lifecycle is journaled, its output never is. A Work window shows a local Work Project's terminal, in the dock's Terminal tool and Zen's This Project, whatever its Developer tools switch says (maintainer decision, 2026-12-07); a server Work Project's shell needs the switch only under Strict, Work's default in Settings (maintainer decision, 2026-12-08). Chat has none.
 
 Not built yet:
 
@@ -2463,12 +2464,10 @@ The terminal in Code and Work does what a person's own terminal app does, and ad
 - A terminal's tab names the program running in place of its shell (on Windows, the shell's newest child), and Stop, Close and Restart ask first while one runs, naming it; a per-client setting, on by default, turns the question off. The name goes only where the terminal's output goes and is never journaled.
 - A program that asks gets modified keys such as Shift+Enter as `CSI … u` (the protocol's first level, through the engine's parser hooks), and a plain shell the legacy bytes. Queries in output written again on attach or reload go unanswered, and of a window's views of one shell only the last focused answers. Emoji take their two cells, ligatures draw under the GPU renderer from a fixed set without asking for local font access, and `Symbols Nerd Font Mono` ships with its licences.
 - A URL or file path in the output opens on a plain click (Shift+click selects; `Mod`+click while a program reads the mouse): a URL as a reply's link does, a path at its line in a Code thread's Files tab, else in the person's editor where the window can launch one, else in Work's file preview of the Project's folder. Outside Strict a path opens wherever it lies on the host, for the host's own person; under Strict the host keeps it inside the terminal's bound folders, links followed, counting the folder the host itself started the shell in (a Work task's worktree included). A file link opens in an editor, never a terminal app, since one would run an executable. An OSC 8 link opens only an http, https or `file:` target on this host, with no confirmation (maintainer decisions, 2026-12-07 and 2026-12-08).
+- A Code Terminal tab splits right or down, each split its own shell, with no limit. Split, New terminal and Close take the Apple chords of the terminal Octant follows and hold Shift on Windows and Linux; `Mod+J` shows or hides the terminal everywhere, and hides rather than stops a shell; a focused terminal claims it, so on Windows and Linux a program that binds Control+J (nano, fzf, vim, less) loses it unless the person rebinds the toggle. Keeping the chord in a focused terminal follows the maintainer's standing parity instruction: the terminal Octant follows keeps it there too. A held chord acts once.
+- A Work window's Terminal tool opens the local Work Project's terminal with Developer tools off. It reattaches its shell across a reload, starts none for a tab restored with the layout until the person asks, asks before a close stops a busy shell, and ends the shell when its thread is archived, marked Done or deleted. A server Work Project's shell starts with Developer tools off outside Strict; under Strict the host still refuses it until the switch is on, and turning Strict on retires it.
 
-Not built yet:
-
-- Splitting and showing or hiding the terminal from the keyboard, and the terminal in a Work window.
-
-Status: Partly built. Since: 2026-12-07. Detail: [Workspace: Terminal actions](workspace.md#terminal-actions), [Keybinding conflicts](workspace.md#keybinding-conflicts) and [Terminal output](workspace.md#terminal-output-and-shell-configuration).
+Status: Built. Since: 2026-12-07. Detail: [Workspace: Terminal actions](workspace.md#terminal-actions), [Keybinding conflicts](workspace.md#keybinding-conflicts) and [Terminal output](workspace.md#terminal-output-and-shell-configuration).
 
 ### Project browsing contexts and profiles
 

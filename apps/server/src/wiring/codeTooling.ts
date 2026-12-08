@@ -8,7 +8,7 @@ import {
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
-import { workThreadAccessOf } from "@octant/domain";
+import { resolveStrict, workThreadAccessOf } from "@octant/domain";
 import { clampAgentRunSessionAuthority } from "../agentRun/agentRunSessionRuntime";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
@@ -107,6 +107,7 @@ import {
 import { suggestProjectActions } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
 import { resolvePrintedPathTarget } from "../code/printedPathTarget";
+import { workThreadStillHoldsShell } from "../work/workThreadShellHold";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createLocalServerRouteHandler } from "../localServerRoutes";
 import { createRemoteServerGrantLocalRouteHandler } from "../remoteServerGrantLocalRoutes";
@@ -534,7 +535,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                   physicalCurrent() &&
                   latest?.type === "work" &&
                   approvedWorkingFolderRoot(latest, thread.workingFolderId) === selected &&
-                  JSON.stringify(workThreadProjection.read(threadId)) === JSON.stringify(thread) &&
+                  workThreadStillHoldsShell(thread, workThreadProjection.read(threadId)) &&
                   canAccessTerminalWorkProject(windowId, projectId)
                 );
               };
@@ -696,7 +697,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 bindingRevisionId,
                 ...(project.mode === "work"
                   ? {
-                      interactiveAllowed: project.developerTools?.enabled === true,
+                      developerTools: project.developerTools?.enabled === true,
+                      // A server Project has no Strict choice of its own, so
+                      // Work's default in Settings decides it.
+                      strict: resolveStrict({ settings: workThreadProjection.settings() }),
                       current: () => {
                         const fresh = serverProjectStore.workProject(String(projectId));
                         const freshServer = serverProjectStore.serverOf(String(projectId));
@@ -734,7 +738,13 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const unsubscribeProjectTerminalAuthority = persistence.journal.subscribeCommitted((append) => {
       if (projectTerminals === undefined) return;
       for (const event of append.events) {
-        if (event.aggregateType === "server-projects" || event.aggregateType === "shield-servers") {
+        if (
+          event.aggregateType === "server-projects" ||
+          event.aggregateType === "shield-servers" ||
+          // Work's Strict default decides whether a server Work shell needs
+          // Developer tools, and its projection applies after append returns.
+          event.aggregateType === "work-settings"
+        ) {
           // These catalogs apply their records after append returns. Read the
           // committed state, rather than keeping a session against the old one.
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
@@ -744,10 +754,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // the next command or the periodic check.
         if (event.aggregateType === "remote-device" || event.aggregateType === "remote-host")
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
+        // The Work thread service applies a thread's change to its projection
+        // after the append returns, and a shell started for the thread holds
+        // only while that projection agrees; read at once, the archive, Done
+        // or delete that should end the shell was not there yet.
+        if (event.aggregateType === "work-thread")
+          queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
         if (
           event.aggregateType === "code-thread" ||
           event.aggregateType === "code-checkout" ||
-          event.aggregateType === "work-thread" ||
           event.aggregateType === "shell-settings" ||
           event.aggregateType === "window-workspace"
         )

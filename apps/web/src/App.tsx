@@ -677,11 +677,11 @@ import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
 import {
-  confirmBusyTerminalClose,
-  forgetRunningPrograms,
+  loadTerminalCloses,
   runningProgramOf,
   useBusyTerminalQuestionAsked,
 } from "./code/terminalRunningPrograms";
+import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -6085,11 +6085,11 @@ function LaunchedShell(
   ) {
     if (surface === "terminal") {
       // The tool's button and menu close every Terminal tab at once, and each
-      // one the + added stops its shell, so each busy one is asked about first,
-      // as its own tab's close asks.
+      // one the + added, and every one in Work, stops its shell, so each busy
+      // one is asked about first, as its own tab's close asks.
       const busy = tabIds.filter(
         (tabId) =>
-          addedTerminalId(tabId) !== undefined &&
+          (addedTerminalId(tabId) !== undefined || activeMode === "work") &&
           runningProgramOf(dockTerminalTabKey(tabId, dockThread?.threadId)) !== undefined,
       );
       if (busy.length === 0) {
@@ -6098,6 +6098,7 @@ function LaunchedShell(
       }
       const asked = dockThreadKey;
       void (async () => {
+        const { confirmBusyTerminalClose } = await loadTerminalCloses();
         for (const tabId of busy) {
           if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId, dockThread?.threadId))))
             return;
@@ -6147,64 +6148,62 @@ function LaunchedShell(
       setPanelAskedIn((asked) => (asked === closing ? undefined : asked));
     }
   }
+  /**
+   * Ends what a closed panel Terminal tab ran (`closeDockTerminal`): a shell
+   * the + added, or Work's Project shell. A stop a later close can get past
+   * (Plan refuses every shell operation) brings the tab back, or the shell
+   * would run on with no tab to reach it.
+   */
+  function closeDockTerminalTab(closedTabId: string) {
+    const programKey = dockTerminalTabKey(closedTabId, dockThread?.threadId);
+    const terminalId = addedTerminalId(closedTabId);
+    const closedIn = dockThreadKey;
+    const ends: DockTerminalEnds | undefined =
+      activeMode === "work" && activeProjectId !== undefined && dockThread !== undefined
+        ? {
+            kind: "work",
+            client: projectTerminalClient,
+            place: {
+              projectId: activeProjectId,
+              workThreadId: dockThread.threadId,
+              tabId: closedTabId,
+            },
+          }
+        : activeMode === "code" &&
+            terminalId !== undefined &&
+            dockThread?.checkoutId !== undefined &&
+            closedIn !== undefined
+          ? {
+              kind: "added",
+              client: codeController.client,
+              tabTerminalId: terminalId,
+              tabId: closedTabId,
+              threadId: decodeCodeThreadId(dockThread.threadId),
+              checkoutId: dockThread.checkoutId,
+            }
+          : undefined;
+    void loadTerminalCloses().then(async ({ closeDockTerminal }) => {
+      const closed = await closeDockTerminal({ programKey, ends });
+      if (closed.status === "stopped") return;
+      if (closed.status === "reopened" && closedIn !== undefined) {
+        setDockStatesByThread((current) =>
+          addThreadUtilityTab(current, closedIn, "terminal", closedTabId),
+        );
+      }
+      setThreadExportNotice(closed.notice);
+    });
+  }
+
   function closeDockTab(tabId: string) {
     const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
     removeDockTab(tabId);
     // The tab that named its program is gone; a Terminal opened again names
     // it afresh from the host.
-    if (closedTab?.surface === "terminal")
-      forgetRunningPrograms(dockTerminalTabKey(tabId, dockThread?.threadId));
+    if (closedTab?.surface === "terminal") closeDockTerminalTab(closedTab.id);
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
     // so closing it stops the thread's session too.
-    // A Terminal the + added runs a shell of its own that only its tab knows,
-    // so closing the tab ends the shell, or it runs on with nothing able to
-    // reach it. The thread's own Terminal is the thread's shell, which moves
-    // between the panels and keeps running when its tab closes. A stop a
-    // later close can get past (Plan refuses every shell operation) brings the
-    // tab back, or the shell would run on with no tab to reach it.
-    if (
-      closedTab?.surface === "terminal" &&
-      closedTab.id !== "terminal" &&
-      activeMode === "code" &&
-      dockThread !== undefined &&
-      dockThread.checkoutId !== undefined &&
-      dockThreadKey !== undefined
-    ) {
-      const terminalId = addedTerminalId(closedTab.id);
-      const closedIn = dockThreadKey;
-      if (terminalId !== undefined) {
-        const stopping = {
-          client: codeController.client,
-          tabTerminalId: terminalId,
-          threadId: decodeCodeThreadId(dockThread.threadId),
-          checkoutId: dockThread.checkoutId,
-        };
-        // The record of each tab's shells loads with the terminal, not with
-        // the window.
-        void import("./code/terminalTabShells").then(async ({ stopTabShells }) => {
-          const stop = await stopTabShells(stopping);
-          if (stop.status === "stopped") return;
-          const reason = stop.reason.replace(/\.$/, "");
-          // A tab that came back on a refusal no close can get past could
-          // never be closed, so only Plan's, or this computer out of reach,
-          // brings it back.
-          if (stop.status === "out-of-reach") {
-            setThreadExportNotice(
-              `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
-            );
-            return;
-          }
-          setDockStatesByThread((current) =>
-            addThreadUtilityTab(current, closedIn, "terminal", closedTab.id),
-          );
-          setThreadExportNotice(
-            `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
-          );
-        });
-      }
-    }
     if (
       dockThreadKey !== undefined &&
       closedTab?.browserContextId !== undefined &&
@@ -6399,7 +6398,8 @@ function LaunchedShell(
     }
   }
 
-  function closeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus = true) {
+  /** Takes a tool out of the bottom panel and leaves what it shows running. */
+  function removeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus: boolean) {
     const nextState = closeUtilityTabState(renderedBottomPanelState, surface);
     if (dockThreadKey === undefined) {
       setFallbackBottomPanelState(nextState);
@@ -6412,6 +6412,22 @@ function LaunchedShell(
       });
     }
     if (nextState.tabs.length === 0) closeBottomPanel(restoreFocus);
+  }
+  /**
+   * Closes a tool in the bottom panel. Work's Terminal is its Project's own
+   * shell, which only its tab reaches, so every close of it there (its ×,
+   * the tool's button, the close chord) stops the shell, as its close beside
+   * the thread does, asking first while a program runs in it.
+   */
+  function closeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus = true) {
+    if (surface !== "terminal" || activeMode !== "work") {
+      removeBottomPanelTab(surface, restoreFocus);
+      return;
+    }
+    closeToolTab(surface, () => {
+      removeBottomPanelTab(surface, restoreFocus);
+      closeDockTerminalTab(surface);
+    }, [surface]);
   }
   function openBottomTool(surface: RightUtilityDockSurfaceId) {
     if (!bottomPanelSurfaces.some((candidate) => candidate.id === surface)) return;
@@ -6430,7 +6446,9 @@ function LaunchedShell(
         new Map(current).set(dockThreadKey, nextBottomState),
       );
     }
-    closeDockTab(surface);
+    // A move, not a close: the tool keeps running below, a Terminal's shell
+    // and its output, and a Browser's page.
+    removeDockTab(surface);
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
   /**
@@ -6439,7 +6457,11 @@ function LaunchedShell(
    * button, so the two cannot disagree. Focus stays on the button: nothing here
    * asks the panel to take it.
    */
-  function toggleDockTool(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
+  function toggleDockTool(
+    surface: RightUtilityDockSurfaceId,
+    opener: HTMLElement,
+    keepShells = false,
+  ) {
     const button = allDockToolButtons(dockToolButtons).find(
       (candidate) => candidate.id === surface,
     );
@@ -6477,6 +6499,16 @@ function LaunchedShell(
         selectDockTab(press.tabId);
         return;
       case "close":
+        // A Terminal the + added, and Work's Terminal, stop their shells as
+        // their tabs close, so the terminal's toggle hides the panel instead
+        // and every shell runs on.
+        if (
+          keepShells &&
+          (activeMode === "work" || press.tabIds.some((tabId) => tabId !== surface))
+        ) {
+          setActivePaneDockVisible(false);
+          return;
+        }
         closeToolTab(
           surface,
           () => {
@@ -6523,7 +6555,7 @@ function LaunchedShell(
    * side panel it opens as the same tool, not a second one.
    */
   function moveBottomToolToSide(surface: RightUtilityDockSurfaceId) {
-    closeBottomPanelTab(surface, false);
+    removeBottomPanelTab(surface, false);
     // It comes back as a tab in front, as the tool was before it moved.
     if (surface === "review") setRequestedAgentReview(undefined);
     if (surface === "terminal") {
@@ -6560,7 +6592,7 @@ function LaunchedShell(
   }
   useViewMenuCommands(props.hostBridge, {
     toggleSidebar: toggleSidebarFromKeyboard,
-    toggleTerminal: (opener) => toggleDockTool("terminal", opener),
+    toggleTerminal: (opener) => toggleDockTool("terminal", opener, true),
     toggleEnvironment: (opener) => toggleDockTool("environment", opener),
   });
   function toggleDock(opener: HTMLElement) {
@@ -7401,6 +7433,7 @@ function LaunchedShell(
       arrangeSideBySide: controller.arrangeSideBySide,
       closeDock,
       closeDockTab,
+      closeToolTab,
       closePane: controller.closePane,
       closeHome,
       closeWorkspaceReaders,
@@ -11552,6 +11585,7 @@ function LaunchedShell(
                       : { overviewThread: dockOverviewThread })}
                     projectNames={workingNowProjectNames}
                     projectClient={projectController.client}
+                    projectTerminalClient={projectTerminalClient}
                     projects={projectController.allProjects}
                     projectPullRequestReviewOpen={projectPullRequestReviewOpen}
                     {...(toolsPresented ? { providerController } : {})}

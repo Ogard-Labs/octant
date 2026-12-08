@@ -23,7 +23,9 @@ import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
-import { publishRunningProgram, runningProgramOf } from "../code/terminalRunningPrograms";
+import { runningProgramOf } from "../code/terminalRunningPrograms";
+import { publishRunningProgram } from "../code/terminalShellPrograms";
+import { writeTerminalSplits } from "../code/terminalSplits";
 import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
@@ -2302,7 +2304,7 @@ describe("WorkspaceView tab isolation", () => {
       typeof vi.fn
     >;
     const onCloseContentTab = vi.fn();
-    publishRunningProgram(String(busy.id), "vim");
+    publishRunningProgram(String(busy.id), "vim", terminalId);
     render(
       <WorkspaceView
         {...base}
@@ -2357,6 +2359,30 @@ describe("WorkspaceView tab isolation", () => {
     expect(executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "stop-terminal", terminalId }),
     );
+  });
+
+  it("closes the thread's own terminal tab without asking about the thread's shell, which runs on", async () => {
+    const own = codeTab("code-terminal", "Terminal");
+    const props = propsFor(own);
+    // The thread's own shell runs a program and the tab's one split sits at
+    // its prompt: the close stops only the split, so it asks nothing.
+    const split = "b0000000-0000-4000-8000-0000000000aa";
+    writeTerminalSplits(String(own.id), String(codeIds.thread), {
+      kind: "split",
+      direction: "right",
+      first: { kind: "shell", terminalId: String(codeIds.thread) },
+      second: { kind: "shell", terminalId: split },
+    });
+    publishRunningProgram(String(own.id), "npm", String(codeIds.thread));
+    render(<WorkspaceView {...props} />);
+
+    // The pane names the program running in the thread's shell.
+    await closePaneShowing("npm");
+
+    await waitFor(() => expect(props.onClosePane).toHaveBeenCalled());
+    expect(busyTerminalPromptSnapshot()).toBeUndefined();
+    expect(runningProgramOf(String(own.id))).toBeUndefined();
+    sessionStorage.clear();
   });
 
   // The tab is the only thing carrying the identity, so if it goes while the

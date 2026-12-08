@@ -2,11 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import {
-  DockTerminalProgramKeyContext,
-  forgetRunningPrograms,
-  publishRunningProgram,
-} from "../code/terminalRunningPrograms";
+import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";
+import { forgetRunningPrograms, publishRunningProgram } from "../code/terminalShellPrograms";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { BottomUtilityPanel } from "./BottomUtilityPanel";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";

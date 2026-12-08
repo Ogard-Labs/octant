@@ -20,6 +20,7 @@ import { useTerminalPreferences } from "../code/terminalPreferences";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
+  type TerminalPaneCommand,
   type XtermAdapterRuntime,
 } from "../code/XtermTerminalAdapter";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -69,6 +70,16 @@ export interface ZenProjectTerminalCardProps {
   readonly startedHere?: boolean;
   /** Told once the card has drawn the opening of a shell it was told it started. */
   readonly onStartDrawn?: () => void;
+  /**
+   * Closes the tab this terminal stands in, for the terminal's close chord.
+   * Absent on a card, where the chord is left to the window.
+   */
+  readonly onCloseTab?: () => void;
+  /**
+   * Told the program running in place of the shell as the host reads it, so
+   * the tab that shows this terminal names it and its close asks first.
+   */
+  readonly onRunningProgram?: (program: string | undefined) => void;
 }
 
 /**
@@ -102,6 +113,11 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   const fileView = useProjectFileView();
   const onServer = props.serverConnection === true;
   const networkName = useHostNetworkName();
+  const runningProgram = terminal?.state === "running" ? terminal.runningProgram : undefined;
+  const onRunningProgram = props.onRunningProgram;
+  // Kept as the card unmounts: a tab behind another still runs its program,
+  // and its close asks about it.
+  useEffect(() => onRunningProgram?.(runningProgram), [onRunningProgram, runningProgram]);
   // A Project terminal has no checkout: a printed path opens in the person's
   // editor where the window can launch one, else in Work's own file view.
   const linkActions = useMemo<TerminalLinkActions>(
@@ -410,6 +426,15 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           ariaLabel="Project terminal"
           interactive={running}
           {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+          {...(props.onCloseTab === undefined
+            ? {}
+            : {
+                onCommand: (command: TerminalPaneCommand) => {
+                  if (command !== "terminal-close") return false;
+                  props.onCloseTab?.();
+                  return true;
+                },
+              })}
           onData={write}
           onOutputSink={(sink) => {
             outputSinkRef.current = sink;

@@ -58,6 +58,12 @@ export interface ServerProjectsSettingsProps {
   readonly actionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
+  /**
+   * Work's Strict default, which a server Work Project follows. Under Strict
+   * its shell waits for Developer tools; outside it the shell is offered
+   * whatever the switch says, as the host decides.
+   */
+  readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   /** Opens a host-relayed server Project preview through the desktop forwarder. */
   readonly onOpenRelayedPreview?: ServerProjectRelayedPreviewOpener;
@@ -319,8 +325,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                       <div>
                         <h3>Developer tools</h3>
                         <p id={`${fieldId}-${project.id}-actions`}>
-                          Show saved actions and your Project terminal. Threads keep their existing
-                          access.
+                          Show saved actions, and under Strict your Project terminal. Threads keep
+                          their existing access.
                         </p>
                       </div>
                       <OctantSwitch
@@ -340,7 +346,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   </div>
                 ) : null}
                 {project.mode === "work" &&
-                project.developerTools?.enabled === true &&
+                (project.developerTools?.enabled === true || props.workStrict !== true) &&
                 String(props.workProjectId) === String(project.id) &&
                 props.terminalClient !== undefined ? (
                   <ServerWorkProjectTerminal
@@ -559,6 +565,7 @@ export function ServerAccessSettings(props: {
   readonly actionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
+  readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   readonly onOpenRelayedPreview?: ServerProjectRelayedPreviewOpener;
   readonly servers: ShieldServersClient | undefined;
@@ -597,6 +604,7 @@ export function ServerAccessSettings(props: {
       <ServerProjectsSettings
         codeProjectId={props.codeProjectId}
         workProjectId={props.workProjectId}
+        {...(props.workStrict === undefined ? {} : { workStrict: props.workStrict })}
         {...(props.onOpenServerProject === undefined
           ? {}
           : { onOpenServerProject: props.onOpenServerProject })}
