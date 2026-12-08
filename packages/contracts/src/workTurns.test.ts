@@ -338,6 +338,15 @@ describe("work turn contracts", () => {
     });
     expect(window.hasEarlier).toBe(true);
     expect(window.hasLater).toBe(false);
+    // The newest page says when the thread was rewound with no turn since.
+    expect(window.rewoundSinceLatestTurn).toBeUndefined();
+    expect(
+      decodeWorkThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: true })
+        .rewoundSinceLatestTurn,
+    ).toBe(true);
+    expect(() =>
+      decodeWorkThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: false }),
+    ).toThrow();
     for (const excess of [{ cursor: "next" }, { supersededTurnCount: 0 }]) {
       expect(() =>
         decodeWorkThreadTranscriptWindow({

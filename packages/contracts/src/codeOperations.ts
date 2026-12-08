@@ -3095,6 +3095,13 @@ export const CodeConversationPage = Schema.Struct({
    * replaced nothing.
    */
   restoreUndo: Schema.optional(CodeCheckpoint),
+  /**
+   * The conversation was rewound after the thread's latest provider session
+   * was recorded. That session still holds the removed turns, so the next
+   * turn neither resumes it nor copies it to another account: a window says
+   * so before the person sends. Thread state, as `restoreUndo` is.
+   */
+  rewoundAfterSession: Schema.optional(Schema.Literal(true)),
 });
 export type CodeConversationPage = typeof CodeConversationPage.Type;
 
@@ -3137,8 +3144,9 @@ export type CodeConversationUsageTotals = typeof CodeConversationUsageTotals.Typ
  * it is the newest turns; `before` is the page just before the named turn and
  * `through` the page that ends with it. `earlierUsage` folds every turn of the
  * thread older than the page's first, so totals stay whole while earlier
- * pages are not loaded. `limits` and `restoreUndo` are thread state and come
- * on the newest page only, as the forward page would report them.
+ * pages are not loaded. `limits`, `restoreUndo` and `rewoundAfterSession` are
+ * thread state and come on the newest page only, as the forward page would
+ * report them.
  */
 export const CodeConversationWindow = Schema.Struct({
   version: Schema.Literal(1),
@@ -3150,6 +3158,7 @@ export const CodeConversationWindow = Schema.Struct({
   earlierUsage: Schema.optional(CodeConversationUsageTotals),
   limits: Schema.optional(Schema.Array(CodeProviderLimit).check(Schema.isMaxLength(8))),
   restoreUndo: Schema.optional(CodeCheckpoint),
+  rewoundAfterSession: Schema.optional(Schema.Literal(true)),
 });
 export type CodeConversationWindow = typeof CodeConversationWindow.Type;
 

@@ -373,6 +373,44 @@ describe("sibling thread policy", () => {
       expect(threadsToolOperations({ ...work, profileAllowsSend: false })).not.toContain("send");
     });
 
+    it("offers the actions to a Work turn outside Plan, without the worktree reads", () => {
+      const work = {
+        ...code,
+        mode: "work",
+        posture: "auto",
+        extendedLifecycleOffered: true,
+      } as const;
+      expect(threadsToolOperations(work)).toEqual([
+        "help",
+        "list",
+        "read",
+        "wait",
+        "search",
+        "send",
+        "acknowledge",
+        "receipts",
+        "launch",
+        "interrupt",
+        "organize",
+        "update",
+        "configure",
+        "transfer",
+        "queue",
+        "pending-requests",
+        "attach",
+      ]);
+      expect(threadsToolOperations({ ...work, posture: "plan" })).not.toContain("launch");
+    });
+
+    it("offers search alone when only search is offered", () => {
+      const work = { ...code, mode: "work", posture: "plan", searchOffered: true } as const;
+      expect(threadsToolOperations(work)).toEqual(["help", "list", "read", "wait", "search"]);
+      expect(
+        threadsToolOperations({ ...code, searchOffered: true, profileAllowsSend: false }),
+      ).toEqual(["help", "list", "read", "wait", "search"]);
+      expect(threadsToolOperations({ ...work, profileAllowsRead: false })).not.toContain("search");
+    });
+
     it("offers move-to-worktree only to an attended Code turn outside Plan on a shared checkout", () => {
       expect(threadsToolOperations(code)).not.toContain("move-to-worktree");
       expect(threadsToolOperations({ ...code, worktreeMoveOffered: true })).toContain(

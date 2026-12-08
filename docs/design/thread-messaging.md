@@ -295,13 +295,87 @@ Seeing sibling threads is the read-only companion to messaging, approved by
 the maintainer on 2026-10-13 and extended to Work on 2026-11-05, when the
 maintainer folded messaging and the planner's board into the same tool. The
 `octant_threads` tool lets a Work or Code turn see the other threads of its
-own Project, message one, or wait for one to finish. Its
-operations are `help`, `list`, `read`, `wait`, `send`, `acknowledge`,
-`receipts`, and in Code the planner's `board`. No operation creates,
-steers, completes, archives, or stops a thread. The coordinator operation
-`start`, offered only to a coordinator thread, is the one exception:
-it creates a worker thread, under the rules in
+own Project, search and page through them, message one, or wait for one to
+finish. Its read operations are `help`, `list`, `read`, `wait`, and `search`;
+its messaging operations are `send`, `acknowledge`, and `receipts`; in Code
+the planner has `board`, and a coordinator thread has `start`, which creates a
+worker thread under the rules in
 [Coordinator threads](coordinator-threads.md#starting-workers).
+
+- **Search and paged reads.** `search` finds open threads by title (in Code
+  also branch and repository) or by message text (in Code, the text of the
+  newest 12 turns, which a `#thread` mention quotes), in the caller's own
+  Project or in a Project it names, at most 50 a call. A `read` that names `view`, a
+  position, `limit`, `itemId`, or `textOffset` returns one page of the
+  thread's transcript: the newest 20 items by default (`limit` 1 to 100),
+  `beforePosition` back toward the first item, `afterPosition` forward from
+  one, and `itemId` with `textOffset` for an item cut short, each page within
+  the 64 KiB tool-result bound. `view: "messages"` is the person's text and
+  the text of completed answers; `view: "activity"` is every item the turns
+  carry. Pages of a Work or Code thread reach its first turn (maintainer
+  decision, 2026-12-07), and the activity view adds an unfinished turn's
+  partial answer, each tool call with what the host kept of it (in Work the
+  call's input and output; in Code its argument and its latest progress or
+  result message), and a turn's failure. Private reasoning is never shown.
+  The connector-sharing check at admission sees the providers of the
+  completed answers a `#thread` mention quotes: every turn of a Work thread,
+  the newest 12 of a Code thread. When those answers all came from one
+  provider, what a turn on another provider wrote (its answer, tool calls and
+  failure) is left out, and the page says so. A Code thread too long to walk
+  is refused `thread-unreadable` rather than paged as empty. Search and
+  paged reads admit exactly what plain `read` admits for the turn, through the
+  same rule, mark the caller before they return, and frame the text as data,
+  so neither admits a thread `read` refuses. Every turn that has the thread
+  actions below gets them, and a Work turn pages a Code thread it may read
+  whole the same way. Search lists the newest matches first.
+- **Thread actions (maintainer decisions, 2026-12-07; approved 2026-12-08).**
+  Every running Work or Code turn outside Plan whose profile names the tool
+  gets the thread actions, each on a thread of its own mode and Project: a
+  person's turn, a routine run, a message wake and a launched thread's turn
+  alike. A turn running for a paired device held below the person's own
+  grant (one below Full access, or whose approval is unproved) gets none:
+  that device's grant is the ceiling for its turns
+  ([Remote client authority](remote-client-authority.md)), and Work's and
+  Code's commands check the window's Project, not the device's grant. This
+  protects the hard line that a phone or web client never exceeds what the
+  person allowed on the host ([principles](../architecture.md#hard-lines)).
+  Code has `launch` (1 to 20 threads, each with an optional first
+  message, workspace strategy, model, level, and output schema), a direct
+  `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
+  `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`,
+  `archive`, `unarchive`, `mark-unread`), `update` (`rename`,
+  `regenerate-title`), `configure`, `transfer` (`fork`, `merge-back`,
+  `status`), `queue`, `pending-requests` (questions only, never an approval),
+  `attach`, `worktree-status`, and `worktree-list`. Work has each action it
+  has a command for, run through Work's own commands as the turn's window:
+  `launch` (title, first message, model, level), `send`, `interrupt`,
+  `organize` (`snooze`, `unsnooze`, `settle`, `unsettle`, `archive`,
+  `unarchive`), `update` (`rename`, `regenerate-title`), `configure` (model),
+  `transfer` (`fork`, `status`), `queue`, `pending-requests` (questions only,
+  never a secret one), and `attach` (files from the caller's folder, up to
+  10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
+  `mark-unread`, `merge-back` and the worktree reads refuse in Work with
+  "Not available in Work.": a Work thread has no pinned or unread state and
+  no worktree.
+  - **Asks.** Plan refuses every action and keeps the reads. Under Strict
+    every action asks the person, and a decline changes nothing. Otherwise no
+    action asks, `settle` and `archive` included, except a `launch` that names
+    a level above the caller's: that call asks once, and nothing starts on a
+    decline. It protects the hard line "the journal records every lowered
+    guardrail, with who allowed it". A launch that names no level starts at
+    the caller's level. A turn nobody attends is refused where a card would be
+    needed.
+  - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's
+    reply and card readable; it does not limit how many threads an agent may
+    start. A chain of launches is bounded by spend ceilings and usage limits,
+    and each started turn passes ordinary admission. A regenerated title is
+    one automatic-model call on the thread's first message, billed as its
+    first title is.
+  - **Marks.** Text an action sends marks the target thread first and is
+    framed as data. An agent's `settle` runs the same command as a person's
+    Settle, under the same refusals
+    ([Settling and snoozing threads](decisions.md#settling-and-snoozing-threads)),
+    and no action marks a thread Done or answers an approval.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,
@@ -469,11 +543,15 @@ it creates a worker thread, under the rules in
   omitted when no operation is left. In Work they reach every turn whose
   provider carries app-managed tools, as Work's other tools do, and
   Navigator's conversation gets them the same way Chat's contributed tools
-  arrive. A turn may make 8 `read` and 4 `wait`
-  calls by default, counts the person can change (maintainer request,
-  2026-11-12; not built yet: today they are constants); the next refuses `rate-limited`. Every `read` and `wait` whose input
+  arrive. Under Strict a turn may make 8 `read` and 4 `wait` calls by
+  default, counts the person changes in Settings (maintainer request,
+  2026-11-12); the next refuses `rate-limited`. Outside Strict neither is
+  capped (maintainer decision, 2026-11-19). Every `read` and `wait` whose input
   decodes counts, refused or not, so probing references spends the same
-  budget as reading them. `list` is not counted. Each answered `read` and
+  budget as reading them. A paged `read` of the caller's own thread is not
+  counted, and a paged `read` of a thread whose mode this turn cannot page
+  gives its count back, since it is refused before anything is read. `list` is not counted, and neither is `search`: its excerpts, at
+  most 240 characters of each match, are not counted against the cap. Each answered `read` and
   `wait` is journaled as `thread.sibling-observed@1` on the reader's own
   `sibling-thread-observation` stream with reader, target, action, time, and
   the bytes returned, never the text; purging the reader purges it. A call

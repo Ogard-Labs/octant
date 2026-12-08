@@ -509,6 +509,13 @@ export const WorkThreadTranscriptWindow = Schema.Struct({
   turns: Schema.Array(WorkTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
   liveCursor: NonNegativeInt,
   ...ThreadWindowBoundsFields,
+  /**
+   * The person rewound the thread and it has accepted no turn since. The
+   * session its last kept turn ran in still holds the removed turns, so the
+   * next turn neither resumes it nor copies it to another account: a window
+   * says so before the person sends. On the newest page only.
+   */
+  rewoundSinceLatestTurn: Schema.optional(Schema.Literal(true)),
 });
 export type WorkThreadTranscriptWindow = typeof WorkThreadTranscriptWindow.Type;
 

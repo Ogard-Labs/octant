@@ -11,6 +11,9 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { octantButtonClassName } from "../ui/base/OctantButton";
+import type { TranscriptProviderSelection } from "../transcript/TranscriptHandoff";
+import { accountMoveContinuesOn, accountMoveCopiesSession } from "./conversationHandoff";
+import { useHostProviderAccounts } from "./hostProviderAccounts";
 
 const WAIT = "wait";
 
@@ -23,6 +26,21 @@ export interface ThreadAccountControlProps {
   readonly unavailableReason?: string;
   /** Present where the thread offers Move to account here rather than elsewhere. */
   readonly onMove?: (providerInstanceId: ProviderInstanceId) => Promise<string | undefined>;
+  /**
+   * The account the thread's latest turn ran on, whose session a move could
+   * copy. `undefined` when the thread holds no session the host could copy: a
+   * fork that has run no turn of its own, a thread rewound since its last
+   * turn, one whose last turn may never have received its own handoff or
+   * stopped before its session started, or a thread in a Project on a server.
+   * The move dialog then promises only the text handoff.
+   */
+  readonly sessionAccountId?: ProviderInstanceId | undefined;
+  /**
+   * The session the thread's next message would take up, and the model it
+   * ran: where it is, a move back continues it. `undefined` when the next
+   * message takes no session up.
+   */
+  readonly continuableSession?: TranscriptProviderSelection | undefined;
   /** Sets the opt-in to that account, or off; resolves to the host's refusal. */
   readonly onUsageLimitHandoffChange: (
     providerInstanceId: ProviderInstanceId | undefined,
@@ -40,6 +58,7 @@ export interface ThreadAccountControlProps {
 export function ThreadAccountControl(props: ThreadAccountControlProps) {
   const [moveOpen, setMoveOpen] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const hostAccounts = useHostProviderAccounts();
   const targets = providerAccountMoveTargets(props.groups, {
     providerInstanceId: props.providerInstanceId,
     modelId: props.modelId,
@@ -132,6 +151,17 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
               id: group.instance.id,
               name: group.instance.displayName,
             }))}
+            copiesSession={accountMoveCopiesSession({
+              groups: props.groups,
+              accounts: hostAccounts,
+              sessionAccountId: props.sessionAccountId,
+              targets,
+            })}
+            continuesOn={accountMoveContinuesOn({
+              session: props.continuableSession,
+              modelId: props.modelId,
+              targets,
+            })}
             onClose={() => setMoveOpen(false)}
             onMove={async (providerInstanceId) => {
               try {

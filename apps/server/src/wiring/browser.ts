@@ -31,6 +31,7 @@ import {
   type EventActor,
   type ProjectId,
   type RememberedBrowserTransfer,
+  type ShellSettings,
   type StoredBrowserProfile,
   sameToolActionAuthority,
   type WindowId,
@@ -92,7 +93,10 @@ import {
   workThreadAccessOf,
   type AppToolThreadLevel,
 } from "@octant/domain";
-import { prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
+import {
+  prepareBrowserDownloadHoldRoot,
+  type BrowserComponentReadBudget,
+} from "@octant/host-runtime";
 import { createBrowserDownloadJournal } from "../browser/browserDownloadJournal";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -988,7 +992,12 @@ export function wireBrowser(deps: BrowserDependencies) {
             ...(input.expectedObservationRevision === undefined
               ? {}
               : { expectedObservationRevision: input.expectedObservationRevision }),
-            ...(input.withMarkup === true ? { withMarkup: true } : {}),
+            ...feedbackPointRead({
+              withMarkup: input.withMarkup === true,
+              // Only a pick asks; a note keeps the sign-in check whatever the level.
+              strict: input.withMarkup !== true || resolveThreadStrict(input.threadId),
+              settings: persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            }),
             ...(input.current === undefined ? {} : { current: input.current }),
             ...(input.signal === undefined ? {} : { signal: input.signal }),
           })) ?? { status: "unavailable" },
@@ -1257,4 +1266,30 @@ export function createBrowserRememberCallbacks(input: {
   };
 
   return { rememberBrowserOrigin, rememberBrowserProfileSite, rememberBrowserTransfer };
+}
+
+/**
+ * What the feedback service's point read asks the Browser for. Only the
+ * element picker reads markup; its component read is held to the person's
+ * Settings › Limits values, and outside Strict a sign-in field does not refuse
+ * it. Under Strict, and for every note, the all-frame sign-in check stays.
+ */
+export function feedbackPointRead(input: {
+  readonly withMarkup: boolean;
+  readonly strict: boolean;
+  readonly settings: Pick<ShellSettings, "pickComponentPropertyReads" | "pickComponentDepth">;
+}): {
+  readonly withMarkup?: true;
+  readonly componentRead?: BrowserComponentReadBudget;
+  readonly readsSignInPages?: true;
+} {
+  if (!input.withMarkup) return {};
+  return {
+    withMarkup: true,
+    componentRead: {
+      propertyReads: input.settings.pickComponentPropertyReads,
+      depth: input.settings.pickComponentDepth,
+    },
+    ...(input.strict ? {} : { readsSignInPages: true }),
+  };
 }

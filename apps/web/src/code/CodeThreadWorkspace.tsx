@@ -212,11 +212,14 @@ import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usag
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
 import {
   TranscriptHandoff,
+  handoffEndpointLabel,
+  pendingTranscriptHandoff,
   resolveTranscriptHandoff,
+  type HandoffAccount,
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import {
-  pendingProviderSwitchNotice,
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
   forkMergeBackOutcomeMessage,
@@ -505,6 +508,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // this host (checkpoints, rewind, forks, changed files, path mentions,
   // connectors) is left out, and the host refuses each anyway.
   const serverCheckout = view?.checkout.kind === "remote-root";
+  const hostAccounts = useHostProviderAccounts();
   const serverCodeProjects = useServerCodeProjects().projects;
   const serverProject = serverCheckout
     ? serverCodeProjectFor(serverCodeProjects, view?.thread.projectId)
@@ -1483,7 +1487,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   };
   const messages = props.controller.conversation;
   const subagentWindows = codeSubagentWindows(messages);
-  const handoffPlacements = codeHandoffPlacements(messages, providerGroups);
+  const handoffPlacements = codeHandoffPlacements(messages, providerGroups, hostAccounts);
   // Only a coordinator's worker carries a host move's reason.
   const continuedOnFallback =
     view?.thread.coordinatorThreadId === undefined || view.thread.coordinatorChoice === undefined
@@ -1519,8 +1523,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // finished reply came from, or the one a switching turn's journaled handoff
   // opened a session on even if that turn then stopped: the host records the
   // handoff only once the new session is ready. A thread now pointed
-  // elsewhere starts a new session on its next message, and the person is
-  // told so before they send, not after.
+  // elsewhere starts a new session on its next message, and the person sees
+  // that boundary above the composer before they send, not after.
   const sessionReply = messages.findLast(
     (message) =>
       message.role === "assistant" &&
@@ -1530,20 +1534,45 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const sessionModelGroup = providerGroups.find(
     (group) => String(group.instance.id) === String(sessionReply?.providerInstanceId),
   );
-  const pendingSwitchNotice =
+  const inheritedSession = sessionReply?.sourceThreadId !== undefined;
+  // A thread moved into its own worktree left its session with the folder it
+  // ran in: the host starts a new one from text there, on any account.
+  const sessionOnAnotherCheckout =
+    sessionReply?.checkoutId !== undefined &&
+    String(sessionReply.checkoutId) !== String(thread.checkoutId);
+  // The session the next message would take up where it is, on this computer
+  // or a server: the thread's own, on this checkout, and not one it was
+  // rewound under, which still holds the removed turns. A fork's inherited
+  // reply ran in its source's session.
+  const continuableSession =
+    sessionReply === undefined ||
+    inheritedSession ||
+    sessionOnAnotherCheckout ||
+    props.controller.rewoundAfterSession
+      ? undefined
+      : { providerInstanceId: sessionReply.providerInstanceId, modelId: sessionReply.modelId };
+  // The account whose session a move could copy: that session's, unless it
+  // is on a server and so not in this computer's account folders.
+  const sessionAccountId = serverCheckout ? undefined : continuableSession?.providerInstanceId;
+  const pendingSwitch =
     sessionReply !== undefined &&
     (String(sessionReply.providerInstanceId) !== String(thread.providerInstanceId) ||
       // Another model of the same provider that cannot carry the session on
       // also starts a fresh session with a handoff on the next message.
       (String(sessionReply.modelId) !== String(thread.modelId) &&
         sessionModelGroup?.modelSwitch !== "supported"))
-      ? pendingProviderSwitchNotice(
-          providerModelLabel(providerGroups, thread),
-          providerModelLabel(providerGroups, {
+      ? pendingTranscriptHandoff({
+          // A fork that has run no turn of its own shows its source's replies:
+          // the session they ran in stays with the source, and the fork's
+          // first message on another provider or account starts from text.
+          kind: inheritedSession ? "fork" : "context-handoff",
+          from: {
             providerInstanceId: sessionReply.providerInstanceId,
             modelId: sessionReply.modelId,
-          }),
-        )
+          },
+          to: thread,
+          noSessionCopy: sessionAccountId === undefined,
+        })
       : undefined;
   const canvasClient = props.canvasClient;
   const openInSidebar = props.onOpenCanvasInSidebar;
@@ -3509,6 +3538,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
+            {...(pendingSwitch === undefined || providerChanging || busy
+              ? {}
+              : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -3658,6 +3690,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   providerInstanceId={thread.providerInstanceId}
                   modelId={thread.modelId}
                   usageLimitHandoff={thread.usageLimitHandoff}
+                  continuableSession={continuableSession}
+                  sessionAccountId={sessionAccountId}
                   onMove={async (providerInstanceId) => {
                     const result = await props.controller.execute({
                       kind: "move-code-thread-account",
@@ -4137,19 +4171,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       text: props.controller.accessNotice,
                     },
                   ]),
-              // What a picked provider will not carry over stays true until the
-              // next message starts the new session, so it is a card that wraps:
-              // as a one-line passing message it was cut in a narrow pane before
-              // the part about hidden reasoning.
-              ...(pendingSwitchNotice === undefined || providerChanging
-                ? []
-                : [
-                    {
-                      key: "pending-switch",
-                      tone: "neutral" as const,
-                      text: pendingSwitchNotice,
-                    },
-                  ]),
               // A restore point outlives the message that announced it, so the
               // offer stands on the undo point alone. Returning to the thread
               // after a tab switch finds the way back still here, described
@@ -4404,6 +4425,7 @@ function waitingTurnLabel(requests: CodeController["providerRequests"]): string 
 function codeHandoffPlacements(
   messages: ReadonlyArray<CodeConversationMessage>,
   providerGroups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
 ): ReadonlyMap<string, TranscriptHandoffEntry> {
   const placements = new Map<string, TranscriptHandoffEntry>();
   let previousAssistant: CodeConversationMessage | undefined;
@@ -4430,7 +4452,7 @@ function codeHandoffPlacements(
       message.handoff === undefined
         ? undefined
         : conversationHandoffDisclosure(message.handoff, (selection) =>
-            providerModelLabel(providerGroups, selection),
+            handoffEndpointLabel(providerGroups, accounts, selection),
           );
     const entry = resolveTranscriptHandoff({
       previous,

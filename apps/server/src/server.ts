@@ -192,6 +192,7 @@ import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
 import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
+import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
@@ -1231,6 +1232,7 @@ export function startOctantServer(
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
+    const workThreadReadsSlot: { current?: ThreadReadToolPort } = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
@@ -1246,6 +1248,7 @@ export function startOctantServer(
       activeWorkProjects,
       codeActiveWorkForWindow,
       codeSiblingThreadEvidence,
+      codeThreadReads,
       codeTurnDecisions,
       mergedThreadPutAway,
       linkedIssueWriteBack,
@@ -1273,6 +1276,7 @@ export function startOctantServer(
       isRestrictedDeviceScope,
       structuredOutputs,
       threadQueueSlot,
+      workThreadReadsSlot,
       readStartFromOriginDefault: () =>
         persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
       threadSecrets,
@@ -1774,6 +1778,7 @@ export function startOctantServer(
       onWorkTurnCancelled,
       workThreadService,
       workThreadMentions,
+      workThreadReads,
       workThreadServiceWithWorkflows,
       workTurnService,
       workflowService,
@@ -1808,6 +1813,7 @@ export function startOctantServer(
       narrationForTurn,
       hubActScopeSlot,
       hostSiblingThreadsSlot,
+      codeThreadReads,
       transcriptionForTurn,
       imageDescriber,
       resolveThreadStrict,
@@ -1919,6 +1925,7 @@ export function startOctantServer(
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
+    workThreadReadsSlot.current = workThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
       execute: (targetWindowId, command) => threadMessageQueue.execute(targetWindowId, command),

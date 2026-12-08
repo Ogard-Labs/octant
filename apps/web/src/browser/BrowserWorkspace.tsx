@@ -726,6 +726,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     threadId: props.tab.threadId === undefined ? undefined : String(props.tab.threadId),
     native: nativeContext,
     feedback: elementPicker,
+    forPick: true,
     ...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge }),
     ...(feedbackSelectionUnavailable === undefined
       ? {}

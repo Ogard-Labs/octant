@@ -285,13 +285,16 @@ import {
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import {
   TranscriptHandoff,
+  handoffEndpointLabel,
   resolveTranscriptHandoff,
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { HarnessRetryStatus, type HarnessRetryStreamEvent } from "../transcript/HarnessRetryStatus";
 import {
-  pendingThreadHandoffNotice,
+  pendingThreadHandoff,
   threadHandoffDisclosure,
+  undeliveredHandoff,
 } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
@@ -438,6 +441,12 @@ interface WorkNewestTurns {
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly liveCursor: number;
   readonly hasEarlier: boolean;
+  /**
+   * Whether the host says the thread was rewound and has accepted no turn
+   * since. Absent from a read that does not say: a live snapshot, or a host
+   * without the window route.
+   */
+  readonly rewound?: boolean;
 }
 
 /**
@@ -450,6 +459,13 @@ interface WorkLoadedTurns {
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly hasEarlier: boolean;
   readonly offerEarlier: boolean;
+  /**
+   * The newest turn (`newestWorkTurnKey`) when the host last said the thread
+   * was rewound with nothing accepted since. A turn accepted later starts a
+   * session of its own, so the mark counts only while the thread still ends
+   * in that turn, without waiting for the next read to clear it.
+   */
+  readonly rewoundAfter?: string;
 }
 
 const NO_LOADED_TURNS: WorkLoadedTurns = {
@@ -460,6 +476,26 @@ const NO_LOADED_TURNS: WorkLoadedTurns = {
 };
 
 const workTurnKey = (turn: WorkTurnState) => String(turn.requestId);
+
+/** The thread's newest turn, or the empty key of a thread that holds none. */
+function newestWorkTurnKey(turns: ReadonlyArray<WorkTurnState>): string {
+  const newest = turns.at(-1);
+  return newest === undefined ? "" : workTurnKey(newest);
+}
+
+/** The rewind mark after a newest read; a read that does not say keeps the one held. */
+function rewoundAfterRead(
+  held: string | undefined,
+  newest: WorkNewestTurns,
+): Pick<WorkLoadedTurns, "rewoundAfter"> {
+  const mark =
+    newest.rewound === undefined
+      ? held
+      : newest.rewound
+        ? newestWorkTurnKey(newest.turns)
+        : undefined;
+  return mark === undefined ? {} : { rewoundAfter: mark };
+}
 
 /** Clients that already answered 404 for the window route; asked once per client. */
 const clientsWithoutWorkWindow = new WeakSet<WorkTurnClient>();
@@ -477,7 +513,12 @@ async function readNewestWorkTurns(
         { limit: WORK_TRANSCRIPT_PAGE_TURNS },
         signal,
       );
-      return { turns: window.turns, liveCursor: window.liveCursor, hasEarlier: window.hasEarlier };
+      return {
+        turns: window.turns,
+        liveCursor: window.liveCursor,
+        hasEarlier: window.hasEarlier,
+        rewound: window.rewoundSinceLatestTurn === true,
+      };
     } catch (error) {
       if (!(error instanceof WorkTurnClientFailure && error.status === 404)) throw error;
       clientsWithoutWorkWindow.add(client);
@@ -499,13 +540,26 @@ function withNewestWorkTurns(
       turns: newest.turns,
       hasEarlier: newest.hasEarlier,
       offerEarlier: newest.hasEarlier,
+      ...rewoundAfterRead(undefined, newest),
     };
   }
   const refreshed = refreshNewestTurns(current.turns, newest.turns, workTurnKey);
   const turns = samePollingData(current.turns, refreshed.turns) ? current.turns : refreshed.turns;
   const hasEarlier = refreshed.kind === "spliced" ? current.hasEarlier : newest.hasEarlier;
-  if (turns === current.turns && hasEarlier === current.hasEarlier) return current;
-  return { threadKey, turns, hasEarlier, offerEarlier: current.offerEarlier || hasEarlier };
+  const rewound = rewoundAfterRead(current.rewoundAfter, newest);
+  if (
+    turns === current.turns &&
+    hasEarlier === current.hasEarlier &&
+    rewound.rewoundAfter === current.rewoundAfter
+  )
+    return current;
+  return {
+    threadKey,
+    turns,
+    hasEarlier,
+    offerEarlier: current.offerEarlier || hasEarlier,
+    ...rewound,
+  };
 }
 
 /**
@@ -1095,6 +1149,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
   const continuation = useContinuationInputPolicy("work", String(props.threadId), props.serverUrl);
+  const hostAccounts = useHostProviderAccounts();
   // A Work turn keeps the turn id its sender chose, which is how a turn an
   // outside agent sent is named for that agent.
   const agentTurnSender = useAgentTurnSenders();
@@ -1289,14 +1344,53 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   };
   // The next turn starts a new session with the conversation handed over as
   // text when the selected provider keeps its own session and the latest turn
-  // ran on another provider; the person hears that before sending.
-  const handoffNotice =
+  // ran on another provider, or is a fork's copy of a turn that ran in its
+  // source; the person sees that boundary above the composer before sending.
+  const latestTurn = turns.at(-1);
+  const rewoundSinceLatestTurn =
+    loaded.rewoundAfter !== undefined && loaded.rewoundAfter === newestWorkTurnKey(turns);
+  const undelivered = undeliveredHandoff(
+    latestTurn && { handoff: latestTurn.handoff, completed: latestTurn.status === "completed" },
+  );
+  // The session the next turn would take up, which is also the one a move to
+  // another account could copy: the latest turn's own (not a fork's copy),
+  // started, whole, not one a rewind left holding removed turns, and run in
+  // the folder and binding the next turn will run in.
+  const continuableSession =
+    thread === undefined ||
+    latestTurn === undefined ||
+    latestTurn.carriedFrom !== undefined ||
+    latestTurn.resumeCursor === undefined ||
+    latestTurn.providerSessionId === undefined ||
+    rewoundSinceLatestTurn ||
+    undelivered !== undefined ||
+    String(latestTurn.authority.bindingRevisionId) !== String(thread.bindingRevisionId) ||
+    String(latestTurn.authority.workingDirectory) !== String(thread.workingDirectory ?? ".")
+      ? undefined
+      : latestTurn.authority;
+  const latestStatus = latestTurn?.status;
+  // A turn parked on a usage limit stops holding the thread once it has moved
+  // off that account: the host records the released stop on the move, and the
+  // queue reads the same record.
+  const latestStopReleased =
+    thread !== undefined &&
+    latestTurn !== undefined &&
+    parkedStopReleased(thread, String(latestTurn.turnId));
+  const turnRunning =
+    latestStatus === "accepted" ||
+    latestStatus === "running" ||
+    (latestStatus === "waiting" && !latestStopReleased);
+  const pendingHandoff =
     thread === undefined
       ? undefined
-      : pendingThreadHandoffNotice({
+      : pendingThreadHandoff({
           groups: props.providerGroups ?? [],
           selected: thread,
-          latest: turns.at(-1)?.authority,
+          latest: latestTurn?.authority,
+          copyWithoutSession: latestTurn?.carriedFrom === undefined ? undefined : "fork",
+          undelivered,
+          turnGoing: turnRunning,
+          noSessionToCopy: continuableSession === undefined,
         });
   const {
     serverUrl,
@@ -1341,19 +1435,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
-  const latestTurn = turns.at(-1);
-  const latestStatus = latestTurn?.status;
-  // A turn parked on a usage limit stops holding the thread once it has moved
-  // off that account: the host records the released stop on the move, and the
-  // queue reads the same record.
-  const latestStopReleased =
-    thread !== undefined &&
-    latestTurn !== undefined &&
-    parkedStopReleased(thread, String(latestTurn.turnId));
-  const turnRunning =
-    latestStatus === "accepted" ||
-    latestStatus === "running" ||
-    (latestStatus === "waiting" && !latestStopReleased);
   // A rewind or fork acts on settled turns only, so either waits while any
   // turn of the thread is still going.
   const anyTurnActive = turns.some(
@@ -1403,6 +1484,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         turns: newest.turns,
         hasEarlier: newest.hasEarlier,
         offerEarlier: newest.hasEarlier,
+        ...rewoundAfterRead(undefined, newest),
       });
     } catch (error) {
       setRewind({
@@ -1792,6 +1874,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   turns: newest.turns,
                   hasEarlier: newest.hasEarlier,
                   offerEarlier: current.offerEarlier || newest.hasEarlier,
+                  ...rewoundAfterRead(current.rewoundAfter, newest),
                 },
           );
           setEarlierState("idle");
@@ -2007,7 +2090,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           turn.handoff === undefined
             ? undefined
             : threadHandoffDisclosure(turn.handoff, (selection) =>
-                providerModelLabel(groups, selection),
+                handoffEndpointLabel(groups, hostAccounts, selection),
               ),
       });
       const head: WorkTranscriptRow = {
@@ -2115,6 +2198,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     activePendingUserText,
     finishedReceipts,
     firstPageSettled,
+    hostAccounts,
     loadedTurnIds,
     props.providerGroups,
     sideTasks,
@@ -4068,6 +4152,16 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
+            // A message already on its way is crossing the boundary: drawn
+            // under it, the line still said "your next message".
+            {...(pendingHandoff === undefined || completionLocked || turnRunning || creating
+              ? {}
+              : {
+                  pendingHandoff: {
+                    entry: pendingHandoff,
+                    providerGroups: props.providerGroups ?? [],
+                  },
+                })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -4161,6 +4255,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         modelId={thread.modelId}
                         usageLimitHandoff={thread.usageLimitHandoff}
                         disabled={creating || completionLocked}
+                        continuableSession={continuableSession}
+                        sessionAccountId={continuableSession?.providerInstanceId}
                         onMove={async (providerInstanceId) => {
                           const result = await props.threadClient.execute({
                             kind: "move-work-thread-account",
@@ -4591,9 +4687,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   ]
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
-              ...(handoffNotice === undefined || completionLocked || turnRunning
-                ? []
-                : [{ key: "handoff", tone: "neutral" as const, text: handoffNotice }]),
               // A settled thread says when, with the way back; a task marked
               // Done says so below instead, and its Reopen also un-settles it.
               ...(completionLocked

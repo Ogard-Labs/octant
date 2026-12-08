@@ -1,12 +1,28 @@
-import type { ChatAttemptHandoff, WorkTurnHandoff } from "@octant/contracts";
-import { providerKeepsConversation, type PickerGroup } from "@octant/domain";
+import type {
+  ChatAttempt,
+  ChatAttemptHandoff,
+  ChatTurn,
+  ProviderInstanceId,
+  WorkTurnHandoff,
+} from "@octant/contracts";
+import {
+  accountMoveMayCopySession,
+  providerKeepsConversation,
+  type PickerGroup,
+} from "@octant/domain";
+import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
   accountMoveSessionDisclosure,
   conversationHandoffDisclosure,
   omissionsDisclosure,
-  pendingProviderSwitchNotice,
 } from "../code/providerSwitchHandoff";
-import { providerModelLabel } from "./providerModelLabel";
+import {
+  handoffAccountOf,
+  pendingTranscriptHandoff,
+  type HandoffAccount,
+  type TranscriptHandoffEntry,
+  type TranscriptProviderSelection,
+} from "../transcript/TranscriptHandoff";
 
 function count(value: number, one: string, many: string): string {
   return `${value} ${value === 1 ? one : many}`;
@@ -47,33 +63,207 @@ export function threadHandoffDisclosure(
 }
 
 /**
- * What the next message will do when it starts a new provider session: said
- * under the composer before the person sends, only when the selected provider
- * keeps its own session and the conversation so far is not in one of its
- * sessions, because another provider holds it or because a branch carries only
- * the original's messages.
+ * The attempt whose session a Chat thread's next message takes up, read the
+ * way the host reads it when the message arrives. A rewound tail turn ran in
+ * a session that still holds the turns the person removed, so it is never
+ * taken up again; an attempt that ran on a kept turn since the rewind (a
+ * retry) started a session of its own and is the one to carry on from. With
+ * nothing kept the thread starts again as it did at first.
  */
-export function pendingThreadHandoffNotice(input: {
+export function chatSessionTail(turns: ReadonlyArray<ChatTurn>): {
+  readonly turn: ChatTurn | undefined;
+  readonly attempt: ChatAttempt | undefined;
+  /** The thread was rewound and no attempt has run since. */
+  readonly rewound: boolean;
+} {
+  const tail = turns.at(-1);
+  const rewoundAt = tail?.rewound?.rewoundAt;
+  if (rewoundAt === undefined)
+    return { turn: tail, attempt: tail?.attempts.at(-1), rewound: false };
+  const kept = activeChatTurns(turns);
+  const since = kept
+    .flatMap((turn) => turn.attempts.map((attempt) => ({ turn, attempt })))
+    .filter(({ attempt }) => attempt.createdAt > rewoundAt)
+    .reduce<{ turn: ChatTurn; attempt: ChatAttempt } | undefined>(
+      (latest, candidate) =>
+        latest === undefined || candidate.attempt.createdAt >= latest.attempt.createdAt
+          ? candidate
+          : latest,
+      undefined,
+    );
+  if (since !== undefined) return { ...since, rewound: false };
+  const turn = kept.length === 0 ? undefined : tail;
+  return { turn, attempt: turn?.attempts.at(-1), rewound: true };
+}
+
+/**
+ * The handoff a thread's latest attempt or turn started its session with and
+ * may never have delivered: the session's cursor is recorded before the
+ * provider is sent anything, so one that did not complete is not taken up
+ * again and the host hands the conversation over once more. A session copied
+ * from another account already held the whole conversation, so it left
+ * nothing undelivered.
+ */
+export function undeliveredHandoff<Handoff extends { readonly reason: string }>(
+  latest: { readonly handoff?: Handoff | undefined; readonly completed: boolean } | undefined,
+): Handoff | undefined {
+  return latest?.handoff === undefined ||
+    latest.completed ||
+    latest.handoff.reason === "account-move"
+    ? undefined
+    : latest.handoff;
+}
+
+/**
+ * Whether a move to one of these accounts may keep the provider's own
+ * session, so the Move to account dialog says what the host will do.
+ * `sessionAccountId` is the account the thread's latest turn ran on, absent
+ * when the thread holds no session the host could copy: a branch or fork that
+ * has run no turn of its own, a thread rewound since its last turn, one whose
+ * last turn may never have received its own handoff or stopped before its
+ * session started, or a thread in a Project on a server.
+ */
+export function accountMoveCopiesSession(input: {
   readonly groups: ReadonlyArray<PickerGroup>;
-  readonly selected: { readonly providerInstanceId: unknown; readonly modelId: unknown };
+  readonly accounts: ReadonlyArray<HandoffAccount>;
+  readonly sessionAccountId: unknown;
+  readonly targets: ReadonlyArray<PickerGroup>;
+}): boolean {
+  return accountMoveMayCopySession({
+    sessionAccount:
+      input.sessionAccountId === undefined
+        ? undefined
+        : handoffAccountOf(input.groups, input.accounts, input.sessionAccountId),
+    targets: input.targets.map((group) => group.instance),
+  });
+}
+
+/**
+ * The account among a move's targets that already holds the session the
+ * thread's next message would take up. A thread pointed at another account
+ * that has run no turn there still has its session where its latest turn ran,
+ * so a move back continues it: called a new session started from text, the
+ * way back from a move made by mistake read as one that loses the session.
+ * `session` is absent when the next message would take no session up.
+ */
+export function accountMoveContinuesOn(input: {
+  readonly session: TranscriptProviderSelection | undefined;
+  /** The thread's model, which a move keeps. */
+  readonly modelId: unknown;
+  readonly targets: ReadonlyArray<PickerGroup>;
+}): ProviderInstanceId | undefined {
+  const { session } = input;
+  if (session === undefined) return undefined;
+  return input.targets.find(
+    (target) =>
+      String(target.instance.id) === String(session.providerInstanceId) &&
+      providerKeepsConversation(target.instance.driverKind) &&
+      (String(session.modelId) === String(input.modelId) || target.modelSwitch === "supported"),
+  )?.instance.id;
+}
+
+/**
+ * The boundary the next message will cross when it starts a new provider
+ * session: drawn above the composer before the person sends, only when the
+ * selected provider keeps its own session and the conversation so far is not
+ * in one of its sessions, because another provider holds it, because a branch
+ * or fork carries only its source's messages, or because the turn that was to
+ * hand it over stopped before it finished.
+ */
+export function pendingThreadHandoff(input: {
+  readonly groups: ReadonlyArray<PickerGroup>;
+  readonly selected: TranscriptProviderSelection;
   /** The latest attempt or turn, whose provider holds the conversation so far. */
-  readonly latest: { readonly providerInstanceId: unknown; readonly modelId: unknown } | undefined;
-  /** A branch that has run no turn of its own yet. */
-  readonly branchWithoutSession?: boolean;
-}): string | undefined {
-  const group = input.groups.find(
-    (candidate) => String(candidate.instance.id) === String(input.selected.providerInstanceId),
-  );
-  if (group === undefined || !providerKeepsConversation(group.instance.driverKind))
-    return undefined;
-  const next = providerModelLabel(input.groups, input.selected);
-  if (input.branchWithoutSession === true) {
-    return `Your next message starts a new session on ${next}. The branched conversation goes as text; hidden reasoning and the original session do not carry over.`;
+  readonly latest: TranscriptProviderSelection | undefined;
+  /** A branch (Chat) or fork (Work) that has run no turn of its own yet. */
+  readonly copyWithoutSession?: "branch" | "fork" | undefined;
+  /** What `latest` was to hand over and may never have delivered (`undeliveredHandoff`). */
+  readonly undelivered?: ChatAttemptHandoff | WorkTurnHandoff | undefined;
+  /**
+   * `latest` is still going. Its own handoff may yet be delivered, so no
+   * boundary is drawn for it again: drawn while the switching turn streamed,
+   * it told the person under that reply that their next message starts a new
+   * session, which a finished turn makes false.
+   */
+  readonly turnGoing?: boolean | undefined;
+  /**
+   * `latest` left no session the host would copy to another account: the
+   * thread was rewound and nothing has run since, so its session still holds
+   * the removed turns, or the turn stopped before its session started.
+   */
+  readonly noSessionToCopy?: boolean | undefined;
+  /**
+   * The thread routes its turns through this model pool. The pool picks each
+   * turn's provider when the message is sent and never changes the thread's
+   * own, so nothing here says where the next turn runs: a boundary drawn from
+   * the thread's provider named a handoff after every routed turn, also when
+   * the next one went back to the same session.
+   */
+  readonly modelPool?:
+    | { readonly candidates: ReadonlyArray<{ readonly providerInstanceId: unknown }> }
+    | undefined;
+}): TranscriptHandoffEntry | undefined {
+  const keepsItsSession = (providerInstanceId: unknown) => {
+    const group = input.groups.find(
+      (candidate) => String(candidate.instance.id) === String(providerInstanceId),
+    );
+    return group !== undefined && providerKeepsConversation(group.instance.driverKind);
+  };
+  if (input.modelPool !== undefined) {
+    // A branch or fork still starts its first session from its source's
+    // messages whichever model the pool picks, as long as each keeps a
+    // session of its own. Where it will run is not known, so no route.
+    return input.copyWithoutSession !== undefined &&
+      input.modelPool.candidates.every((candidate) => keepsItsSession(candidate.providerInstanceId))
+      ? pendingTranscriptHandoff({
+          kind: input.copyWithoutSession,
+          from: undefined,
+          to: input.selected,
+        })
+      : undefined;
   }
-  if (
-    input.latest === undefined ||
-    String(input.latest.providerInstanceId) === String(input.selected.providerInstanceId)
-  )
-    return undefined;
-  return pendingProviderSwitchNotice(next, providerModelLabel(input.groups, input.latest));
+  if (!keepsItsSession(input.selected.providerInstanceId)) return undefined;
+  if (input.copyWithoutSession !== undefined) {
+    return pendingTranscriptHandoff({
+      kind: input.copyWithoutSession,
+      from: input.latest,
+      to: input.selected,
+    });
+  }
+  const { undelivered } = input;
+  const stopped = input.turnGoing === true ? undefined : undelivered;
+  // A switch that stopped is made again from the provider the conversation
+  // came from, not the one that may never have received it. Its session is
+  // not copied to another account either: it may hold less than the thread.
+  if (stopped?.reason === "provider-switch") {
+    return pendingTranscriptHandoff({
+      kind: "context-handoff",
+      from: {
+        providerInstanceId: stopped.previousProviderInstanceId,
+        modelId: stopped.previousModelId,
+      },
+      to: input.selected,
+      noSessionCopy: true,
+    });
+  }
+  const onSelectedAccount =
+    input.latest !== undefined &&
+    String(input.latest.providerInstanceId) === String(input.selected.providerInstanceId);
+  // A branch's or fork's first turn that stopped left the thread as it was
+  // before it: still only its source's messages, handed over again. On another
+  // provider since, the host reads the same turn as a plain switch.
+  if (onSelectedAccount && (stopped?.reason === "branch" || stopped?.reason === "fork")) {
+    return pendingTranscriptHandoff({
+      kind: stopped.reason,
+      from: input.latest,
+      to: input.selected,
+    });
+  }
+  if (input.latest === undefined || onSelectedAccount) return undefined;
+  return pendingTranscriptHandoff({
+    kind: "context-handoff",
+    from: input.latest,
+    to: input.selected,
+    noSessionCopy: input.noSessionToCopy === true || undelivered !== undefined,
+  });
 }

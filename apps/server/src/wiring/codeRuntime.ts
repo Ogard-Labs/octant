@@ -171,8 +171,9 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import {
-  buildAdmittedCodeTranscriptEntries,
+  codeTranscriptEntries,
   createCodeThreadLifecyclePort,
+  createCodeThreadReadPort,
   formatPendingQuestionResponse,
 } from "../siblingThreads/threadLifecycleService";
 import type {
@@ -193,6 +194,7 @@ import { lookToolForThread } from "../image/lookTool";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
+import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   readShieldWatcherLabels,
   readThreadExternalContentTaint,
@@ -631,6 +633,8 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    /** Work thread search and paged reads, bound after Work wiring completes. */
+    readonly workThreadReadsSlot?: { current?: ThreadReadToolPort };
     /** Queue port bound after Work wiring completes; used by thread lifecycle tools. */
     readonly threadQueueSlot?: {
       current?: {
@@ -774,6 +778,25 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     octantInstructions,
   } = deps;
   return Effect.gen(function* () {
+    const readCodeTranscript = (
+      targetThreadId: CodeThreadId,
+      view: "messages" | "activity",
+      newestTurns?: number,
+    ) => {
+      const turns = codeThreadTurns(
+        (page) => codeBoardEventStore.conversation(page),
+        targetThreadId,
+      );
+      return turns === undefined
+        ? undefined
+        : codeTranscriptEntries(turns, view, (part) => codeEvidence.read(part), newestTurns);
+    };
+    // A Work turn pages the Code threads it may read whole through this.
+    const codeThreadReads = createCodeThreadReadPort({
+      readThread: (threadId) => persistence.readCodeThread(threadId),
+      listThreads: () => persistence.readCodeThreads(),
+      readTranscript: readCodeTranscript,
+    });
     // The coordinator service is wired after the Code runtime that reports
     // stopped turns to it; a stop before then has no worker to move.
     // The linked-issue write-back is built after the turn runtime it listens
@@ -2535,8 +2558,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   callerModelId: thread.modelId,
                   fallback,
                 });
+          // Every running turn outside Plan gets the thread actions: a
+          // routine run, a message wake and a launched thread's turn as well
+          // as the person's own. The tool refuses Plan and asks under Strict,
+          // and takes none for a restricted paired device (`deviceRestricted`).
           const lifecycle =
-            personTurn &&
             builtCodeService !== undefined &&
             boardRouteCodeService.executeOperation !== undefined &&
             boardRouteCodeService.stageEvidence !== undefined
@@ -2613,14 +2639,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                     }
                     return await stage(targetWindowId, targetThreadId, text);
                   },
-                  readTranscript: (targetThreadId) =>
-                    buildAdmittedCodeTranscriptEntries(
-                      codeThreadTurns(
-                        (page) => codeBoardEventStore.conversation(page),
-                        targetThreadId,
-                      ) ?? [],
-                      (part) => codeEvidence.read(part),
-                    ),
+                  readTranscript: readCodeTranscript,
                   ...(deps.threadQueueSlot === undefined
                     ? {}
                     : {
@@ -2739,6 +2758,23 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                         askApproval: async (_callerId, summary, signal) =>
                           await askPerson(summary, signal),
                       }),
+                  // A regenerated title is one automatic-model call on the
+                  // thread's first message, billed as its first title is.
+                  regenerateTitle: async (_targetWindowId, targetThreadId) => {
+                    const first = codeThreadTurns(
+                      (page) => codeBoardEventStore.conversation(page),
+                      targetThreadId,
+                    )?.[0];
+                    const prompt =
+                      first === undefined ? undefined : codeEvidence.read(first.prompt);
+                    return prompt === undefined
+                      ? undefined
+                      : await nativeHarnessHooks.titleFirstTurn.regenerate(
+                          "code",
+                          String(targetThreadId),
+                          prompt,
+                        );
+                  },
                   onUnreadMarked: async (targetThreadId) => {
                     const view = codeFollowUpService.read(targetThreadId);
                     await codeFollowUpService.observeTrigger({
@@ -2758,8 +2794,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               : undefined;
           return createThreadsTools({
             operationId,
+            deviceRestricted: deps.isRestrictedDeviceScope(windowId),
             ...(worktreeMove === undefined ? {} : { worktreeMove }),
             ...(lifecycle === undefined ? {} : { lifecycle }),
+            // A Code turn that searches and pages Code threads does the same for
+            // the Work threads its plain read admits.
+            ...(lifecycle === undefined || deps.workThreadReadsSlot?.current === undefined
+              ? {}
+              : { workReads: deps.workThreadReadsSlot.current }),
             mode: "code",
             windowId,
             service: siblingThreadsService,
@@ -4740,6 +4782,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
+      codeThreadReads,
       codeSiblingThreadEvidence: {
         threads: () => persistence.readCodeThreads(),
         thread: (threadId) => persistence.readCodeThread(threadId),

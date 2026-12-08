@@ -1174,6 +1174,9 @@ describe("Code operation contracts", () => {
     } as const;
     expect(decodeCodeConversationPage(page)).toEqual(page);
     expect(
+      decodeCodeConversationPage({ ...page, rewoundAfterSession: true }).rewoundAfterSession,
+    ).toBe(true);
+    expect(
       decodeCodeConversationPage({
         ...page,
         turns: [{ ...page.turns[0]!, executionPolicy: "plan" }],
@@ -1206,6 +1209,12 @@ describe("Code operation contracts", () => {
       },
     } as const;
     expect(decodeCodeConversationWindow(window)).toEqual(window);
+    // Thread state on the newest page: the conversation was rewound after its
+    // latest session was recorded.
+    expect(
+      decodeCodeConversationWindow({ ...window, rewoundAfterSession: true }).rewoundAfterSession,
+    ).toBe(true);
+    expect(() => decodeCodeConversationWindow({ ...window, rewoundAfterSession: false })).toThrow();
     // Every wire struct is strict: an older client refuses a field it does not
     // know, so the window carries no cursor and the forward page no bounds.
     for (const excess of [{ nextCursor: 3 }, { hasMore: true }]) {

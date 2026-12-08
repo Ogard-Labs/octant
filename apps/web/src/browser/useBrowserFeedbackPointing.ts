@@ -16,6 +16,7 @@ interface Owner {
   readonly cancelPrepare: ProductFeedback["cancelPrepare"];
   readonly pauseRefresh: ProductFeedback["pauseRefresh"];
   readonly unavailableReason: string | undefined;
+  readonly forPick: boolean;
 }
 interface PointRequest {
   readonly owner: Owner;
@@ -34,6 +35,11 @@ export function useBrowserFeedbackPointing(input: {
   readonly bridge?: PointBridge;
   readonly feedback: Pick<ProductFeedback, "prepare" | "cancelPrepare" | "pauseRefresh">;
   readonly unavailableReason?: string;
+  /**
+   * The element picker's gesture: a native page arms for any http or https
+   * page. It grants nothing alone; the server's pick is what reads the page.
+   */
+  readonly forPick?: boolean;
 }) {
   const owner = useMemo<Owner>(
     () => ({
@@ -45,6 +51,7 @@ export function useBrowserFeedbackPointing(input: {
       cancelPrepare: input.feedback.cancelPrepare,
       pauseRefresh: input.feedback.pauseRefresh,
       unavailableReason: input.unavailableReason,
+      forPick: input.forPick === true,
     }),
     [
       input.contextId,
@@ -55,6 +62,7 @@ export function useBrowserFeedbackPointing(input: {
       input.feedback.cancelPrepare,
       input.feedback.pauseRefresh,
       input.unavailableReason,
+      input.forPick,
     ],
   );
   const latest = useRef(owner);
@@ -201,6 +209,7 @@ export function useBrowserFeedbackPointing(input: {
           threadId: owner.threadId,
           enabled: true,
           requestId: owned.id,
+          ...(owner.forPick ? { forPick: true } : {}),
         })
         .catch((error: unknown) => {
           finish(owned, error instanceof Error ? error.message : "Native pointing is unavailable.");

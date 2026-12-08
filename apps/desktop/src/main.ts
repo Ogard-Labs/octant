@@ -4470,10 +4470,16 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.browserSurfacePoint, (event, value: unknown) => {
     const context = ownedTopLevelWindowContext(event);
     if (
-      !isStrictRecord(value, ["contextId", "threadId", "enabled", "requestId"]) ||
+      !isStrictRecord(
+        value,
+        typeof value === "object" && value !== null && "forPick" in value
+          ? ["contextId", "threadId", "enabled", "requestId", "forPick"]
+          : ["contextId", "threadId", "enabled", "requestId"],
+      ) ||
       typeof value.enabled !== "boolean" ||
       typeof value.requestId !== "string" ||
-      !UUID_PATTERN.test(value.requestId)
+      !UUID_PATTERN.test(value.requestId) ||
+      ("forPick" in value && value.forPick !== true)
     ) {
       throw new Error("Octant rejected an invalid Browser selection request.");
     }
@@ -4487,6 +4493,7 @@ function installIpcHandlers(): void {
       { windowId: context.windowId, threadId: request.threadId },
       value.enabled,
       value.requestId,
+      value.forPick === true,
     );
   });
   ipcMain.handle(IPC_CHANNELS.browserSurfaceTab, async (event, value: unknown) => {

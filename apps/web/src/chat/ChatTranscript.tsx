@@ -26,7 +26,12 @@ import { threadHandoffDisclosure } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnHeader, TurnLiveLine, TurnTime, turnWorkedFor } from "../transcript/TurnHeader";
-import { TranscriptHandoff, resolveTranscriptHandoff } from "../transcript/TranscriptHandoff";
+import {
+  TranscriptHandoff,
+  handoffEndpointLabel,
+  resolveTranscriptHandoff,
+} from "../transcript/TranscriptHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import {
@@ -260,6 +265,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     ),
   );
 
+  const hostAccounts = useHostProviderAccounts();
   // The newest reply's task list, for the Tasks dock panel. Read from the live
   // view, not a detached jump back, so the panel always shows current work.
   const liveTurns = props.view.turns;
@@ -677,7 +683,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                   firstAttempt.handoff === undefined
                     ? undefined
                     : threadHandoffDisclosure(firstAttempt.handoff, (selection) =>
-                        providerModelLabel(providerGroups, selection),
+                        handoffEndpointLabel(providerGroups, hostAccounts, selection),
                       ),
               });
         return (
@@ -1117,6 +1123,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   readonly canvasPreview: ChatTranscriptProps["canvasPreview"];
 }) {
   const providerGroups = props.providerGroups ?? [];
+  const hostAccounts = useHostProviderAccounts();
   const attemptHandoff = props.handoffRenderedAtTurn
     ? undefined
     : resolveTranscriptHandoff({
@@ -1127,7 +1134,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           props.attempt.handoff === undefined
             ? undefined
             : threadHandoffDisclosure(props.attempt.handoff, (selection) =>
-                providerModelLabel(providerGroups, selection),
+                handoffEndpointLabel(providerGroups, hostAccounts, selection),
               ),
       });
   const regenerated =

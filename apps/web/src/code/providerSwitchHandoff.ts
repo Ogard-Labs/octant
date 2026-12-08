@@ -236,8 +236,3 @@ export function forkMergeBackOutcomeMessage(outcome: CodeForkMergeBackOutcome): 
   if (outcome.status === "refused") return MERGE_BACK_REFUSALS[outcome.reason];
   return `Merged ${count(outcome.messages, "message", "messages")} back into the thread this was forked from. Its next message carries them; nothing runs until then.`;
 }
-
-/** What the next message will do after the person picked a different provider. */
-export function pendingProviderSwitchNotice(nextLabel: string, previousLabel: string): string {
-  return `Your next message starts a new session on ${nextLabel}. Recent messages go as text; hidden reasoning and the ${previousLabel} session do not carry over.`;
-}

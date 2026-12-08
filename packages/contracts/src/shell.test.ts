@@ -123,6 +123,8 @@ const settings = {
   siblingThreadReadsPerTurn: 8,
   siblingThreadWaitsPerTurn: 4,
   browserWaitLimitMinutes: 10,
+  pickComponentPropertyReads: 32,
+  pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
   shieldDenialsInARow: 3,
   shieldDenialsPerThread: 20,
@@ -236,6 +238,27 @@ describe("default folder paths", () => {
 });
 
 describe("shell bootstrap contracts", () => {
+  it("defaults the picker's property reads to 32 and depth to 8 and refuses values outside their range", () => {
+    const { pickComponentPropertyReads: _reads, pickComponentDepth: _depth, ...saved } = settings;
+    expect(decodeShellSettings(saved)).toMatchObject({
+      pickComponentPropertyReads: 32,
+      pickComponentDepth: 8,
+    });
+    expect(
+      decodeShellSettings({
+        ...settings,
+        pickComponentPropertyReads: 1_024,
+        pickComponentDepth: 64,
+      }),
+    ).toMatchObject({ pickComponentPropertyReads: 1_024, pickComponentDepth: 64 });
+    for (const value of [0, 1_025, 2.5])
+      expect(() =>
+        decodeShellSettings({ ...settings, pickComponentPropertyReads: value }),
+      ).toThrow();
+    for (const value of [0, 65, 2.5])
+      expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
+  });
+
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {
     const { browserCapturesPerThread: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).browserCapturesPerThread).toBe(200);

@@ -1,0 +1,135 @@
+import { useEffect, useState } from "react";
+import {
+  modeShowsBanners,
+  useDesktopNotificationMode,
+  useInAppNotices,
+  writeDesktopNotificationMode,
+  writeInAppNotices,
+  type DesktopNotificationMode,
+} from "../notifications/desktopNotificationMode";
+import { browserRefusesBanners } from "../notifications/browserAttentionNotification";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { SettingRow, SettingsSection } from "./primitives";
+
+const MODE_OPTIONS: ReadonlyArray<{
+  readonly id: DesktopNotificationMode;
+  readonly label: string;
+}> = [
+  { id: "banner", label: "Banner" },
+  { id: "sound", label: "Sound" },
+  { id: "banner-and-sound", label: "Banner and sound" },
+  { id: "off", label: "Off" },
+];
+
+function isMode(value: string): value is DesktopNotificationMode {
+  return MODE_OPTIONS.some((option) => option.id === value);
+}
+
+/** What the browser says of its notification permission; absent where it has none. */
+function browserPermission(): NotificationPermission | undefined {
+  try {
+    return typeof Notification === "undefined" ? undefined : Notification.permission;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * How every banner reaches the person on this device, and whether an event
+ * shows a notice in the window while it is in front. Both are kept on this
+ * device only. In a browser, a mode with banners asks the browser's
+ * permission from the person's own click.
+ */
+export function DesktopNotificationSettings(props: {
+  /** The desktop app's bridge shows banners itself; a browser uses its own. */
+  readonly desktopApp: boolean;
+  readonly focusedSetting?: string | undefined;
+}) {
+  const mode = useDesktopNotificationMode(props.desktopApp);
+  const inAppNotices = useInAppNotices();
+  const [permission, setPermission] = useState(browserPermission);
+  // Probed once, when the row is drawn; a later look reads only what a banner
+  // attempt has since recorded.
+  const [refused, setRefused] = useState(
+    () => !props.desktopApp && browserRefusesBanners({ probe: true }),
+  );
+  // The person may allow or block notifications in the browser's own site
+  // settings; the row says what the browser says when they come back.
+  useEffect(() => {
+    if (props.desktopApp) return;
+    const reread = () => {
+      setPermission(browserPermission());
+      setRefused(browserRefusesBanners());
+    };
+    window.addEventListener("focus", reread);
+    return () => window.removeEventListener("focus", reread);
+  }, [props.desktopApp]);
+  const canNotify = props.desktopApp || permission !== undefined;
+  const choose = (next: DesktopNotificationMode) => {
+    writeDesktopNotificationMode(next);
+    if (props.desktopApp || !modeShowsBanners(next) || permission !== "default") return;
+    try {
+      void Notification.requestPermission()
+        .then(setPermission)
+        .catch(() => setPermission(browserPermission()));
+    } catch {
+      setPermission(browserPermission());
+    }
+  };
+  const blocked =
+    !props.desktopApp && !refused && permission === "denied" && modeShowsBanners(mode);
+  return (
+    <SettingsSection title="Desktop notifications">
+      <div className="setgroup">
+        <SettingRow
+          description="How every banner reaches you: finished turns, approvals, questions, follow-ups, failed turns and usage limits."
+          more="Sound plays Octant's own sounds, one for a finished turn and one for anything that needs you, whether or not the window is in front. The Inbox and the waiting count are not banners and stay as they are. Kept on this device only."
+          focused={props.focusedSetting === "desktop-notifications"}
+          label="Desktop notifications"
+          scope="app"
+          settingId="desktop-notifications"
+        >
+          {canNotify ? (
+            <OctantSelectField
+              aria-label="Desktop notifications"
+              id="desktop-notifications"
+              onValueChange={(value) => {
+                if (isMode(value)) choose(value);
+              }}
+              options={MODE_OPTIONS}
+              value={mode}
+            />
+          ) : (
+            <p className="settings-section-line">This browser cannot show banners or sound.</p>
+          )}
+        </SettingRow>
+        {refused && canNotify ? (
+          <p className="settings-section-line" role="status">
+            This browser cannot show Octant&apos;s banners, so Banner shows nothing here. Sound
+            still works.
+          </p>
+        ) : null}
+        {blocked ? (
+          <p className="settings-section-line" role="status">
+            This browser blocks notifications for this page, so it shows no banners. Sound still
+            works.
+          </p>
+        ) : null}
+        <SettingRow
+          description="When this window is in front, a thread you are not looking at shows a notice with Open thread."
+          focused={props.focusedSetting === "desktop-notifications-in-app"}
+          label="Show notices in the app"
+          scope="app"
+          settingId="desktop-notifications-in-app"
+        >
+          <OctantSwitch
+            checked={inAppNotices}
+            label="Show notices in the app"
+            onCheckedChange={writeInAppNotices}
+          />
+        </SettingRow>
+      </div>
+    </SettingsSection>
+  );
+}
