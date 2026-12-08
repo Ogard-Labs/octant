@@ -614,19 +614,26 @@ attached the same way.
   second), at most 120 frames, each scaled by the page's own screencast to fit
   800 pixels on its longer side, and at most 2 MiB in all. It stops taking
   frames at whichever it meets first and says which (`duration-limit`,
-  `frame-limit`, `size-limit`). A resize ends it too (`viewport-changed`):
-  an animation has one size. A `resize` step that sets a viewport, or a bare
-  `resize` that restores the page's own, ends it as the step starts, before
-  the page takes the new size, so a page that paints no frame of the new size
-  before the call moves on is still cut there; a `resize` that changes only
-  touch or color scheme does not end it. A frame of a different size (the
-  view was resized another way) ends it as it arrives. The call goes on; only
-  the recording stops. A capture is labelled with the
-  recorded tab's address and title as they were when frame collection
-  stopped: at the bound, for one cut short, so a later navigation of the same
-  tab does not lend it the name of a page it never showed; at the call's end,
-  for one that ran that long, whose last frame is of that page even when the
-  call navigated on the way.
+  `frame-limit`, `size-limit`). A resize ends it too (`viewport-changed`): an
+  animation has one size. A `resize` step that changes the page's size ends it
+  as the step starts, once nothing can refuse the step and before the page
+  takes the new size, so a page that paints no frame of the new size before
+  the call moves on is still cut there. A `resize` that changes no size (a
+  size the page was already given, a bare `resize` on a page with nothing
+  emulated, or only touch or color scheme) leaves it running, and so does one
+  refused before it applies. Where the Browser cannot tell from its own state
+  whether the size changes (the desktop sizing a page it has not sized before;
+  the headless Browser under a device scale or mobile override), it ends the
+  recording. A frame of a different size (the view was resized another way)
+  ends it as it arrives. Starting waits up to two seconds for the page's first
+  frame, so a resize as the call's first step still keeps the page as it was.
+  The call goes on; only the recording stops. A capture is labelled with the
+  recorded tab's address and title as they were when frame collection stopped:
+  at the bound, for one cut short (for a frame that met it, those of the last
+  frame kept, since that frame may be looked at only after the tab moved on),
+  so a later navigation of the same tab does not lend it the name of a page it
+  never showed; at the call's end, for one that ran that long, whose last
+  frame is of that page even when the call navigated on the way.
 - **One tab.** A recording belongs to the tab it started on. When another tab
   comes to the front (the call opens or switches to one, the person switches,
   or the recorded tab closes), the recording stops at that moment

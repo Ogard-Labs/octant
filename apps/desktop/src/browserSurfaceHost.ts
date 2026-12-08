@@ -767,7 +767,12 @@ interface SurfaceRecording {
   readonly timer: ReturnType<typeof setTimeout>;
   /** Settles once every frame that arrived so far has been looked at. */
   readonly settled: () => Promise<void>;
+  /** Stop waiting for a first frame: the recording is ending. */
+  readonly stopWaiting: () => void;
 }
+
+/** How long starting a recording waits for the page's first frame. */
+const FIRST_FRAME_WAIT_MS = 2_000;
 
 /**
  * Why the host itself cut a recording short. A resize is one: the frames would
@@ -3887,10 +3892,9 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               case "resize":
                 // A size change ends the recording before the page takes the
                 // new size, under the page it shows now.
-                if (request.viewport !== undefined || emulationRestore(request)) {
-                  cutRecording(owned, "viewport-changed");
-                }
-                await emulateDevice(contentsView(owned), request);
+                await emulateDevice(contentsView(owned), request, () =>
+                  cutRecording(owned, "viewport-changed"),
+                );
                 break;
               case "hover":
                 await hoverTarget(contentsView(owned), owned.policy, request.target);
@@ -6270,6 +6274,19 @@ interface DeviceEmulationState {
 }
 const deviceEmulations = new WeakMap<object, DeviceEmulationState>();
 
+/** The size, scale and screen kind a `resize` gave a view, until a restore. */
+interface AppliedViewport {
+  readonly width: number;
+  readonly height: number;
+  readonly deviceScaleFactor: number;
+  readonly mobile: boolean;
+}
+/**
+ * Electron reports no device emulation back, so what was applied is kept per
+ * page; it lives in the view, not the debugger, and outlasts an attachment.
+ */
+const appliedViewports = new WeakMap<object, AppliedViewport>();
+
 /**
  * The emulation a page's debugger holds. The protocol overrides end when the
  * attachment does, whoever ended it (developer tools opening on the view
@@ -6296,10 +6313,14 @@ function emulationOf(
  * person's window, and the protocol sets touch and color scheme for this page
  * alone. A page whose developer tools someone else attached is left alone. Each
  * field changes what it names; a call naming none restores all of them.
+ * `beforeSizeChange` runs once nothing can refuse the call any more and only
+ * when the page's size changes, or may change: a size set on a page this host
+ * has not sized before may be the one it already has, and that is not known.
  */
 async function emulateDevice(
   view: BrowserSurfaceViewPort,
   request: BrowserSurfaceAction,
+  beforeSizeChange: () => void,
 ): Promise<void> {
   checkExecutionView(view);
   const contents = view.webContents;
@@ -6311,7 +6332,9 @@ async function emulateDevice(
   const protocolChange = touch !== state.touch || colorScheme !== state.colorScheme;
   // The action's own dialog guard usually holds the attachment already; when
   // it could not, this attaches. A debugger someone else holds is theirs, and
-  // that is found out before the size changes, so a refused call changes nothing.
+  // that is found out before the size changes, so a refused call changes
+  // nothing. A call that fails while it is being applied (the page closing)
+  // may have changed some of it.
   let attachedHere = false;
   if (protocolChange) {
     if (!client.isAttached()) {
@@ -6322,7 +6345,23 @@ async function emulateDevice(
       throw new Error("Browser automation control is already in use.");
     }
   }
+  const applied = appliedViewports.get(contents);
   if (request.viewport !== undefined) {
+    const next: AppliedViewport = {
+      ...request.viewport,
+      deviceScaleFactor: request.deviceScaleFactor ?? 0,
+      mobile: request.mobile === true,
+    };
+    if (
+      applied === undefined ||
+      applied.width !== next.width ||
+      applied.height !== next.height ||
+      applied.deviceScaleFactor !== next.deviceScaleFactor ||
+      applied.mobile !== next.mobile
+    ) {
+      beforeSizeChange();
+    }
+    appliedViewports.set(contents, next);
     contents.enableDeviceEmulation?.({
       screenPosition: request.mobile === true ? "mobile" : "desktop",
       screenSize: request.viewport,
@@ -6332,7 +6371,10 @@ async function emulateDevice(
       viewSize: request.viewport,
       scale: 1,
     });
-  } else if (restoring) {
+  } else if (restoring && applied !== undefined) {
+    // Only this call sizes a view, so one it never sized has nothing to undo.
+    beforeSizeChange();
+    appliedViewports.delete(contents);
     contents.disableDeviceEmulation?.();
   }
   if (!protocolChange) return;
@@ -6606,6 +6648,10 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
   let tail: Promise<void> = Promise.resolve();
   let ended: RecordingEnd | undefined;
   let lastShownFacts: RecordedTabFacts | undefined;
+  let firstFrameLooked = (): void => undefined;
+  const firstFrame = new Promise<void>((resolve) => {
+    firstFrameLooked = resolve;
+  });
   const endCollection = (
     atMs: number,
     reason?: RecordingCut,
@@ -6658,6 +6704,7 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
       } catch {
         frames.leaveOut();
       } finally {
+        firstFrameLooked();
         // Acknowledged after it was looked at: the page sends the next frame
         // only then, so a busy page cannot queue frames without bound.
         await client
@@ -6699,8 +6746,26 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
     listener,
     timer,
     settled: () => tail,
+    stopWaiting: firstFrameLooked,
   };
   owned.recording = recording;
+  // A page that does not repaint sends one frame at the start. Starting
+  // returns once it was looked at, as on the headless Browser, so the call's
+  // first step (a resize, a click that moves the page on) cannot end the
+  // recording before it holds the page it started on. A page that sends none
+  // does not hold the call beyond the bound.
+  let boundTimer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      firstFrame,
+      new Promise((resolve) => {
+        boundTimer = setTimeout(resolve, FIRST_FRAME_WAIT_MS);
+        boundTimer.unref?.();
+      }),
+    ]);
+  } finally {
+    clearTimeout(boundTimer);
+  }
 }
 
 /**
@@ -6711,6 +6776,7 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
  */
 function endScreencast(owned: OwnedSurface, recording: SurfaceRecording): void {
   clearTimeout(recording.timer);
+  recording.stopWaiting();
   const { client } = recording;
   try {
     client.removeListener?.("message", recording.listener);

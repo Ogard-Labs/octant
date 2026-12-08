@@ -664,8 +664,13 @@ async function surface(
  * Pass the page's first screencast frame to the host and withhold every later
  * one, so the test, not the page's painting, decides which frames the host
  * sees. `looked` counts the frames the host has finished with (acknowledged).
+ * `firstFrameDelayMs` hands the first frame over that much later, to a
+ * listener still registered then, as a page slow to paint would.
  */
-function onlyTheFirstFrame(view: BrowserSurfaceViewPort): { readonly looked: () => number } {
+function onlyTheFirstFrame(
+  view: BrowserSurfaceViewPort,
+  options: { readonly firstFrameDelayMs?: number } = {},
+): { readonly looked: () => number } {
   const port = view.webContents.debugger;
   const { on, removeListener, sendCommand } = port;
   const gated = new Map<SurfaceProtocolListener, SurfaceProtocolListener>();
@@ -678,6 +683,12 @@ function onlyTheFirstFrame(view: BrowserSurfaceViewPort): { readonly looked: () 
       if (method === "Page.screencastFrame") {
         first ??= params;
         if (params !== first) return;
+        if (options.firstFrameDelayMs !== undefined) {
+          setTimeout(() => {
+            if (gated.get(listener) === gate) listener(sent, method, params, sessionId);
+          }, options.firstFrameDelayMs);
+          return;
+        }
       }
       listener(sent, method, params, sessionId);
     };
@@ -1901,6 +1912,47 @@ describe.skipIf(chrome === undefined)(
           url: `${origin}/red`,
           title: "Red",
         });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("keeps the page's first frame of a recording that a resize ends right after it starts", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        // The page's first frame comes late; the call's first step is a resize.
+        onlyTheFirstFrame(view, { firstFrameDelayMs: 500 });
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          frames: 1,
+          truncated: "viewport-changed",
+          url: `${origin}/red`,
+          title: "Red",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("keeps recording across a resize that changes no size", async () => {
+      const { host, contextId, page } = await surface("/red");
+      try {
+        // A bare resize on a page with nothing emulated.
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize" });
+        const unemulated = await host.act(contextId, { kind: "record-stop" });
+        expect(unemulated.recording).toMatchObject({ status: "recorded" });
+        expect(unemulated.recording).not.toHaveProperty("truncated");
+        // The size the page was already given.
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const same = await host.act(contextId, { kind: "record-stop" });
+        expect(same.recording).toMatchObject({ status: "recorded" });
+        expect(same.recording).not.toHaveProperty("truncated");
       } finally {
         await page.close();
       }

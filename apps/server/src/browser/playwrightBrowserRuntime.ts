@@ -1530,10 +1530,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       case "resize":
         // A size change ends the recording before the page takes the new
         // size, under the page it shows now.
-        if (request.viewport !== undefined || emulationRestore(request)) {
-          await this.#cutRecording(owned, "viewport-changed");
-        }
-        await this.#emulate(page, request);
+        await this.#emulate(page, request, () => this.#cutRecording(owned, "viewport-changed"));
         break;
       case "hover": {
         const target = await at(request.target, "Hover actions require an element.");
@@ -1765,11 +1762,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameLooked = resolve;
     });
-    const endCollection = (atMs: number, reason?: RecordingCut): RecordingEnd => {
+    let lastShown: Promise<RecordedTabFacts> | undefined;
+    const endCollection = (
+      atMs: number,
+      reason?: RecordingCut,
+      facts?: Promise<RecordedTabFacts>,
+    ): RecordingEnd => {
       ended ??= {
         atMs,
         ...(reason === undefined ? {} : { reason }),
-        facts: recordedTabFacts(page).catch(() => ({})),
+        facts: facts ?? recordedTabFacts(page).catch(() => ({})),
       };
       return ended;
     };
@@ -1798,9 +1800,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
             frames.leaveOut();
             return;
           }
-          frames.offer(Uint8Array.from(Buffer.from(frame.data, "base64")), performance.now());
-          // A bound this frame met stopped the frames; the page is the one it showed.
-          if (!frames.recording) endCollection(performance.now());
+          const offer = frames.offer(
+            Uint8Array.from(Buffer.from(frame.data, "base64")),
+            performance.now(),
+          );
+          if (offer === "kept" || offer === "replaced" || offer === "unchanged") {
+            lastShown = recordedTabFacts(page).catch(() => ({}));
+          }
+          // A bound this frame met stopped the frames without keeping this
+          // frame, which may have been looked at only after the tab moved to
+          // another page; label the recording with the last page kept.
+          if (!frames.recording) endCollection(performance.now(), undefined, lastShown);
         } catch {
           frames.leaveOut();
         } finally {
@@ -1953,7 +1963,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
    * context and the browser stay as they were. Each field changes what it
    * names; a call naming none restores size, touch, and color scheme together.
    */
-  async #emulate(page: PlaywrightPagePort, request: BrowserRuntimeAction): Promise<void> {
+  /**
+   * `beforeSizeChange` runs once nothing can refuse the call any more and only
+   * when the page's size changes, or may change: the scale an override set is
+   * not kept, so a page under one counts as changing.
+   */
+  async #emulate(
+    page: PlaywrightPagePort,
+    request: BrowserRuntimeAction,
+    beforeSizeChange: () => Promise<void>,
+  ): Promise<void> {
     const restoring = emulationRestore(request);
     const state = this.#emulation.get(page) ?? {
       deviceOverride: false,
@@ -1967,10 +1986,39 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       state.session = opened;
       return opened;
     };
-    if (request.viewport !== undefined || restoring) {
-      const size = request.viewport ?? DEFAULT_VIEWPORT;
-      const scale = request.deviceScaleFactor ?? 1;
-      const mobile = request.mobile ?? false;
+    const sizing = request.viewport !== undefined || restoring;
+    const size = request.viewport ?? DEFAULT_VIEWPORT;
+    const scale = request.deviceScaleFactor ?? 1;
+    const mobile = request.mobile ?? false;
+    const touch = restoring ? false : request.touch;
+    const colorScheme = restoring ? "default" : request.colorScheme;
+    // Nothing was overridden yet, so there is nothing for "default" to undo.
+    const schemeChange =
+      colorScheme !== undefined &&
+      !(colorScheme === "default" && state.baselineScheme === undefined);
+    // What can refuse the call is found out before the page changes at all,
+    // so a refused call leaves the page, and a recording of it, as they were.
+    if (
+      (sizing && (state.deviceOverride || scale !== 1 || mobile)) ||
+      (touch !== undefined && touch !== state.touch)
+    ) {
+      await session();
+    }
+    if (schemeChange && page.emulateMedia === undefined) {
+      throw new Error("This Browser cannot emulate a device.");
+    }
+    if (sizing) {
+      const held = page.viewportSize();
+      if (
+        state.deviceOverride ||
+        scale !== 1 ||
+        mobile ||
+        held === null ||
+        held.width !== size.width ||
+        held.height !== size.height
+      ) {
+        await beforeSizeChange();
+      }
       // The protocol override replaces the viewport's own, so it is cleared
       // before the viewport is set again and set last when a device needs it.
       if (state.deviceOverride) {
@@ -1999,7 +2047,6 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         state.deviceOverride = true;
       }
     }
-    const touch = restoring ? false : request.touch;
     if (touch !== undefined && touch !== state.touch) {
       await (
         await session()
@@ -2009,13 +2056,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       });
       state.touch = touch;
     }
-    const colorScheme = restoring ? "default" : request.colorScheme;
-    // Nothing was overridden yet, so there is nothing for "default" to undo.
-    if (
-      colorScheme !== undefined &&
-      !(colorScheme === "default" && state.baselineScheme === undefined)
-    ) {
-      if (page.emulateMedia === undefined) throw new Error("This Browser cannot emulate a device.");
+    if (schemeChange && page.emulateMedia !== undefined) {
       if (state.baselineScheme === undefined) {
         const before = await measureEmulation(page);
         if (before !== undefined) state.baselineScheme = before.colorScheme;

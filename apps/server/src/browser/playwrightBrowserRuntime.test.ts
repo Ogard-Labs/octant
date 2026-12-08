@@ -945,6 +945,77 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(stopped.recording).not.toHaveProperty("truncated");
   });
 
+  it("keeps recording across a resize that changes no size", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A bare resize on a page with nothing emulated, then the size it already has.
+    await runtime.act(firstId, action("resize"), new AbortController().signal);
+    await runtime.act(
+      firstId,
+      { ...action("resize"), viewport: { width: 1280, height: 720 } },
+      new AbortController().signal,
+    );
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("leaves a recording running when a resize is refused before the page changes size", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A device scale needs a protocol session this page can no longer open.
+    Object.assign(pages[0]!, { context: () => ({ newCDPSession: async () => undefined }) });
+
+    await expect(
+      runtime.act(
+        firstId,
+        { ...action("resize"), viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("This Browser cannot emulate a device.");
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(pages[0]!.setViewportSize).not.toHaveBeenCalledWith({ width: 390, height: 844 });
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("keeps a recording a frame of another size cut short after a navigation under the page it showed", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The page was resized some other way, and its first frame of the new size
+    // is looked at only once the tab is on the next page.
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      status: "recorded",
+      frames: 1,
+      truncated: "viewport-changed",
+      url: "https://example.com/start",
+    });
+  });
+
   it("labels a recording that ran on across a navigation with the page it stopped on", async () => {
     const { checks, recorder, runtime } = await recordingHarness();
     recorder.frame();
@@ -1158,7 +1229,7 @@ async function recordingHarness(options: { readonly startFrame?: boolean } = {})
       stopScreencast = listener;
     },
   };
-  return { checks, recorder, runtime, session, starting };
+  return { checks, pages, recorder, runtime, session, starting };
 }
 
 /** A one-pixel RGBA PNG, the shape a page's screencast sends. */
