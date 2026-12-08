@@ -3122,8 +3122,11 @@ The sidebar speaks about what a thread is doing now with one fixed vocabulary, a
 - Code and Work list each approval with what it approves, one tool call or a move into or out of Plan; no list (sidebar, Needs you card, Board, Inbox, Review, palette, the `octant agent` terminal) answers anything but a tool call, and an approval from a host that does not say is answered only in its thread. The terminal shows a Work level change's plan and level from the Work request itself; a Code one, whose plan the list does not carry, it sends to the app.
 - A Needs-you row offers its answers whether or not the row shows its Status mark, and lists from the window's one pending-request read rather than a read of its own.
 - Every Working row says what its turn is doing in plain words made from the live step ("Running bun bench.ts", "Editing composerThreadDraft.ts"), and a server Project's working row names its server; a local Project names none (maintainer decision, 2026-11-28).
+- A failed turn and a usage-limit stop raise their own notification ("Turn failed", "Usage limit reached") in place of "Turn finished", from a failure the host reports on the navigation row; neither enters the Inbox, the badge or the jump (maintainer decisions, 2026-12-07).
+- One per-device mode, Banner, Sound, Banner and sound or Off, governs every notification in the desktop app and in a browser (Banner by default in the desktop app, Off in a browser). Its sounds are Octant's own two, finished and needs you, played whether or not the window is in front, with silent banners (maintainer decisions, 2026-12-07).
+- An opt-in, per-device switch shows an event announced while the window is in front as an in-app notice with Open thread (maintainer decision, 2026-12-07).
 
-Status: Built. Detail: [Workspace: Sidebar thread status](workspace.md#sidebar-thread-status) and [Jump to the next waiting thread](workspace.md#jump-to-the-next-waiting-thread).
+Status: Built. Detail: [Workspace: Sidebar thread status](workspace.md#sidebar-thread-status), [Jump to the next waiting thread](workspace.md#jump-to-the-next-waiting-thread) and [Desktop notifications](workspace.md#desktop-notifications).
 
 ### Resuming after a host restart
 
