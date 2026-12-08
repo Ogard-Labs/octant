@@ -626,8 +626,8 @@ export async function startAgentRunDelegation(
               ...decision,
               candidate: { ...decision.candidate, reasoning: input.reasoning },
             };
-          options.routing.recordDecision(parent, decision);
           if (decision.kind === "unroutable") {
+            options.routing.recordDecision(parent, decision);
             refusal = `delegate-route-${decision.reason}`;
             return undefined;
           }
@@ -663,6 +663,10 @@ export async function startAgentRunDelegation(
           if (refuseNarrowing(narrowed)) return undefined;
           if (narrowed.status === "narrowed") liveAuthority = narrowed.authority;
         }
+        // A chosen route is journaled only once the helper is admitted at its
+        // level, so a refusal above journals nothing.
+        if (decision !== undefined && decision.kind !== "unroutable")
+          options.routing?.recordDecision(parent, decision);
         return {
           ...parent,
           liveAuthority,
@@ -1044,15 +1048,22 @@ export interface AgentRunStatusRow<T> {
   readonly bare: T;
   /** A helper waiting on its person: its row, and so its request id, is never dropped. */
   readonly waiting: boolean;
+  /**
+   * A waiting row's last resort when even the bare rows overflow: its task cut
+   * at a whole character, its run and request ids kept.
+   */
+  readonly least?: T;
 }
 
 /**
  * Bounds a `status` answer with one running budget across its rows. Rows
  * start without their question words; a row is dropped only when even the
  * bare rows overflow, newest-listed first and never a helper waiting on its
- * person; then words are added back in listing order while they fit. Five
- * helpers each waiting on a 14 KiB question set so all keep their request
- * ids, and the later ones are named without words rather than cut whole.
+ * person; a waiting row then takes its least form, newest-listed first, as
+ * a task may run to 8,192 three-byte characters; then words are added back
+ * in listing order while they fit. Five helpers each waiting on a 14 KiB
+ * question set so all keep their request ids, and the later ones are named
+ * without words rather than cut whole.
  */
 export function budgetedAgentRunChildren<T, H extends object>(
   rows: ReadonlyArray<AgentRunStatusRow<T>>,
@@ -1084,8 +1095,13 @@ export function budgetedAgentRunChildren<T, H extends object>(
     if (bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES) break;
     if (rows[index]?.waiting !== true) included[index] = false;
   }
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    if (bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES) break;
+    const least = rows[index]?.least;
+    if (included[index] === true && least !== undefined) forms[index] = least;
+  }
   rows.forEach((row, index) => {
-    if (included[index] !== true || row.full === row.bare) return;
+    if (included[index] !== true || row.full === row.bare || forms[index] !== row.bare) return;
     forms[index] = row.full;
     if (bytes(response()) > MAX_PROVIDER_TOOL_RESULT_BYTES) forms[index] = row.bare;
   });
