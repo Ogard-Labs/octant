@@ -50,6 +50,7 @@ const queryExecutable = win32.join(
   "powershell.exe",
 );
 const local = await new Promise<string>((resolve, reject) => {
+  const queryBegan = performance.now();
   const child = execFile(
     queryExecutable,
     [
@@ -59,7 +60,8 @@ const local = await new Promise<string>((resolve, reject) => {
       '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::WriteLine([Environment]::GetFolderPath("LocalApplicationData"))',
     ],
     {
-      timeout: 8_000,
+      // A cold PowerShell start; the limit is room for a slow runner's disk.
+      timeout: 30_000,
       killSignal: "SIGKILL",
       maxBuffer: 32768,
       windowsHide: true,
@@ -67,10 +69,26 @@ const local = await new Promise<string>((resolve, reject) => {
         Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"),
       ),
     },
-    (error, stdout) => {
+    (error, stdout, stderr) => {
       children.delete(child);
-      if (error !== null) reject(new Error("The independent native known-folder query failed."));
-      else resolve(stdout.trim());
+      if (error === null) {
+        resolve(stdout.trim());
+        return;
+      }
+      // Say whether the limit fired or PowerShell itself failed, and after how long.
+      const elapsedMs = Math.ceil(performance.now() - queryBegan);
+      const outcome =
+        error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+          ? `printed more than 32 KiB after ${elapsedMs} ms`
+          : error.killed
+            ? `was stopped at its limit after ${elapsedMs} ms`
+            : `exited with ${String(error.code ?? error.signal)} after ${elapsedMs} ms`;
+      const detail = stderr.replace(/\s+/g, " ").trim().slice(0, 300);
+      reject(
+        new Error(
+          `The independent native known-folder query ${outcome}${detail === "" ? "." : `: ${detail}`}`,
+        ),
+      );
     },
   );
   children.add(child);
@@ -123,7 +141,11 @@ for (const root of roots) {
   cleanup.add(root + ".original");
   cleanup.add(root + ".moved");
 }
+// Every wall-clock limit here only guards against a hang; none is a proof. Each
+// says when it fires, so a slow runner is told apart from a wrong result.
+let stepLimitFired = false;
 const deadline = setTimeout(() => {
+  stepLimitFired = true;
   for (const child of children) child.kill();
 }, 240_000);
 async function run(
@@ -225,13 +247,28 @@ async function run(
       console.log(line);
     }
   });
-  const timer = setTimeout(() => child.kill(), limit);
+  const began = performance.now();
+  let limitFired = false;
+  const timer = setTimeout(() => {
+    limitFired = true;
+    child.kill();
+  }, limit);
   try {
     const code = await new Promise<number | null>((resolve, reject) => {
       child.once("error", () => reject(new Error("Owned profile fixture did not start.")));
       child.once("close", resolve);
     });
-    if (code !== 0 || invalidOutput) throw new Error("Owned profile fixture failed.");
+    if (code !== 0 || invalidOutput) {
+      const elapsedMs = Math.ceil(performance.now() - began);
+      const outcome = limitFired
+        ? `was stopped by its ${limit / 1000}-second limit after ${elapsedMs} ms`
+        : stepLimitFired
+          ? `was stopped by the 240-second step limit after ${elapsedMs} ms`
+          : invalidOutput
+            ? `printed output that is not a fixture record (exit ${String(code)}, ${elapsedMs} ms)`
+            : `exited with ${String(code)} after ${elapsedMs} ms`;
+      throw new Error(`Owned profile fixture ${outcome}.`);
+    }
     if (executable === launcher && !joined)
       throw new Error("Owned restricted job did not confirm cleanup.");
   } finally {
@@ -252,7 +289,9 @@ async function probe(runtime: string, profile: string, mode = "normal") {
       ...process.env,
       ...(runtime.toLowerCase().endsWith("electron.exe") ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     },
-    45_000,
+    // A slow runner disk stretched the publication proof alone to 35 seconds;
+    // this stays under the launcher's own 90-second wait so this limit names itself.
+    75_000,
   );
 }
 async function acl(profile: string, mode: string) {

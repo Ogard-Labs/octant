@@ -785,6 +785,7 @@ export function startOctantServer(
       latencyStats,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
+      capacityScheduler,
       nativeHarnessRouter,
       nativeHarnessSessions,
       options,
