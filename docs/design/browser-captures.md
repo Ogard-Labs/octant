@@ -622,7 +622,8 @@ attached the same way.
   size the page was already given, a bare `resize` on a page with nothing
   emulated, or only touch or color scheme) leaves it running, and so does one
   refused before it applies. Where the Browser cannot tell from its own state
-  whether the size changes (the desktop sizing a page it has not sized before;
+  whether the size changes (the desktop sizing a page it has not sized since
+  that page last navigated, as a new document may come with a new renderer;
   the headless Browser under a device scale or mobile override), it ends the
   recording. A frame of a different size (the view was resized another way)
   ends it as it arrives. Starting waits up to two seconds for the page's first
@@ -630,10 +631,12 @@ attached the same way.
   The call goes on; only the recording stops. A capture is labelled with the
   recorded tab's address and title as they were when frame collection stopped:
   at the bound, for one cut short (for a frame that met it, those of the last
-  frame kept, since that frame may be looked at only after the tab moved on),
-  so a later navigation of the same tab does not lend it the name of a page it
-  never showed; at the call's end, for one that ran that long, whose last
-  frame is of that page even when the call navigated on the way.
+  frame kept, since that frame may be looked at only after the tab moved on; a
+  title read while the tab moved on is left out, so an address and a title
+  always come from one page), so a later navigation of the same tab does not
+  lend it the name of a page it never showed; at the call's end, for one that
+  ran that long, whose last frame is of that page even when the call navigated
+  on the way.
 - **One tab.** A recording belongs to the tab it started on. When another tab
   comes to the front (the call opens or switches to one, the person switches,
   or the recorded tab closes), the recording stops at that moment

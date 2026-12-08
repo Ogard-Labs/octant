@@ -2468,7 +2468,13 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     if (view.human !== undefined)
       tab.releasePopups = watchHumanPagePopups(contextId, owned, view, popups);
     owned.tabs.push(tab);
-    view.webContents.on("render-process-gone", () => forgetTab(String(contextId), owned, tab));
+    view.webContents.on("render-process-gone", () => {
+      forgetAppliedViewport(view.webContents);
+      forgetTab(String(contextId), owned, tab);
+    });
+    // Electron's `did-navigate` is a main-frame, cross-document commit; a
+    // change within the page keeps its document, renderer, and emulation.
+    view.webContents.on("did-navigate", () => forgetAppliedViewport(view.webContents));
     view.webContents.on("did-start-navigation", (event, ...details) => {
       scriptGenerations.set(view, (scriptGenerations.get(view) ?? 0) + 1);
       if (!navigationMainFrame(event, details, false)) return;
@@ -3976,7 +3982,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               case "screenshot":
                 break;
               case "record-start":
-                await startRecording(owned, activeTab(owned));
+                await startRecording(owned, activeTab(owned), signal);
                 break;
               case "record-stop":
                 break;
@@ -6284,8 +6290,16 @@ interface AppliedViewport {
 /**
  * Electron reports no device emulation back, so what was applied is kept per
  * page; it lives in the view, not the debugger, and outlasts an attachment.
+ * A new document may be drawn by a new renderer, and Electron does not say
+ * the emulation follows it, so after a main-frame navigation or a renderer
+ * that is gone the size is `unknown`: something may still be applied, but
+ * not necessarily what was recorded.
  */
-const appliedViewports = new WeakMap<object, AppliedViewport>();
+const appliedViewports = new WeakMap<object, AppliedViewport | "unknown">();
+
+function forgetAppliedViewport(contents: object): void {
+  if (appliedViewports.has(contents)) appliedViewports.set(contents, "unknown");
+}
 
 /**
  * The emulation a page's debugger holds. The protocol overrides end when the
@@ -6354,6 +6368,7 @@ async function emulateDevice(
     };
     if (
       applied === undefined ||
+      applied === "unknown" ||
       applied.width !== next.width ||
       applied.height !== next.height ||
       applied.deviceScaleFactor !== next.deviceScaleFactor ||
@@ -6627,7 +6642,11 @@ function attachmentHeld(client: BrowserSurfaceViewPort["webContents"]["debugger"
  * that holds a credential field withholds the whole recording, as a
  * screenshot of it would be withheld. A debugger someone else holds is theirs.
  */
-async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void> {
+async function startRecording(
+  owned: OwnedSurface,
+  tab: OwnedTab,
+  signal: AbortSignal | undefined,
+): Promise<void> {
   dropRecording(owned);
   const { view } = tab;
   const client = view.webContents.debugger;
@@ -6753,8 +6772,10 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
   // returns once it was looked at, as on the headless Browser, so the call's
   // first step (a resize, a click that moves the page on) cannot end the
   // recording before it holds the page it started on. A page that sends none
-  // does not hold the call beyond the bound.
+  // does not hold the call beyond the bound, and a cancelled call not at all.
   let boundTimer: ReturnType<typeof setTimeout> | undefined;
+  signal?.addEventListener("abort", firstFrameLooked, { once: true });
+  if (signal?.aborted === true) firstFrameLooked();
   try {
     await Promise.race([
       firstFrame,
@@ -6765,6 +6786,7 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
     ]);
   } finally {
     clearTimeout(boundTimer);
+    signal?.removeEventListener("abort", firstFrameLooked);
   }
 }
 

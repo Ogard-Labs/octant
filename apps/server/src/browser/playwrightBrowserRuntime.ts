@@ -1762,7 +1762,8 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameLooked = resolve;
     });
-    let lastShown: Promise<RecordedTabFacts> | undefined;
+    // The facts of the last frame kept, read once for each address it showed.
+    let lastShown: { readonly address: string; readonly facts: RecordedTabFacts } | undefined;
     const endCollection = (
       atMs: number,
       reason?: RecordingCut,
@@ -1804,13 +1805,25 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
             Uint8Array.from(Buffer.from(frame.data, "base64")),
             performance.now(),
           );
-          if (offer === "kept" || offer === "replaced" || offer === "unchanged") {
-            lastShown = recordedTabFacts(page).catch(() => ({}));
+          if (
+            (offer === "kept" || offer === "replaced" || offer === "unchanged") &&
+            lastShown?.address !== shown
+          ) {
+            lastShown = {
+              address: shown,
+              facts: await recordedTabFacts(page, shown).catch(() => ({})),
+            };
           }
           // A bound this frame met stopped the frames without keeping this
           // frame, which may have been looked at only after the tab moved to
           // another page; label the recording with the last page kept.
-          if (!frames.recording) endCollection(performance.now(), undefined, lastShown);
+          if (!frames.recording) {
+            endCollection(
+              performance.now(),
+              undefined,
+              lastShown === undefined ? undefined : Promise.resolve(lastShown.facts),
+            );
+          }
         } catch {
           frames.leaveOut();
         } finally {
@@ -3070,11 +3083,20 @@ interface RecordedTabFacts {
   readonly title?: string;
 }
 
-/** The recorded tab's address and title, read as an observation reads them. */
-async function recordedTabFacts(page: PlaywrightPagePort): Promise<RecordedTabFacts> {
-  const url = page.url();
+/**
+ * The recorded tab's address and title, read as an observation reads them.
+ * The title takes a round trip, so it counts only if the tab still shows the
+ * same address after it: one read while the tab moved on would pair this
+ * page's address with the next page's title, a page the recording never
+ * showed and may have been refused to show.
+ */
+async function recordedTabFacts(
+  page: PlaywrightPagePort,
+  url = page.url(),
+): Promise<RecordedTabFacts> {
   // A closed tab still reports the address it last showed, but not its title.
-  const title = await page.title().catch(() => "");
+  const read = await page.title().catch(() => "");
+  const title = page.url() === url ? read : "";
   return {
     ...(url === "" || url === "about:blank" ? {} : { url: bounded(url, 4096) }),
     ...(title.trim() === "" ? {} : { title: bounded(title, 1024) }),
