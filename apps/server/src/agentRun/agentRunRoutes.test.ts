@@ -47,6 +47,7 @@ import {
   AgentRunEventStore,
 } from "./agentRunEventStore";
 import {
+  AgentRunOrchestrationError,
   AgentRunOrchestrationService,
   type AgentRunProcessSupervisorPort,
   createInMemoryCapacityPort,
@@ -2648,7 +2649,7 @@ describe("agentRunRoutes", () => {
     };
     // Admitted at its own level, as the delegation tool admits a helper it narrowed.
     let grant: { live: AgentRunAuthority; reviewed: boolean } = { live: helper, reviewed: false };
-    const { handler, token, persistence, create } = createHandler({
+    const { handler, token, persistence, orchestration, create } = createHandler({
       parentMode: "work",
       workspace: workspaceStub("work"),
       parentGrant: () => grant,
@@ -2680,11 +2681,47 @@ describe("agentRunRoutes", () => {
     grant = { live: askFirst, reviewed: false };
     expect((await retry())?.status).toBe(409);
     expect(persistence.getById(run.id)?.lifecycleStatus).toBe("failed");
+    // The service answers a lowered parent as a refused command, not a throw.
+    const failed = persistence.getById(run.id);
+    if (failed === undefined) throw new Error("Missing run");
+    expect(orchestration.retry(run.id, failed.version, askFirst)).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
+    expect(await orchestration.resume(run.id, failed.version, askFirst)).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
 
     grant = { live: askFirst, reviewed: true };
     const accepted = await retry();
     expect(accepted?.status).toBe(200);
     expect(await accepted?.json()).toMatchObject({ run: { lifecycleStatus: "starting" } });
+  });
+
+  it("leaves a refused workspace on retry as the error it was, not a refused transition", async () => {
+    const { handler, token, persistence, orchestration, create } = createHandler();
+    const run = await startedRun(create);
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: run.id,
+      expectedVersion: run.version,
+      recoveryReason: "provider-unavailable",
+    });
+    vi.spyOn(orchestration, "retry").mockImplementation(() => {
+      throw new AgentRunOrchestrationError("workspace-denied", "The workspace is not allowed.");
+    });
+    const response = handler(
+      new Request("http://127.0.0.1/api/agent-runs/retry", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": token },
+        body: JSON.stringify({
+          runId: run.id,
+          expectedVersion: persistence.getById(run.id)?.version,
+        }),
+      }),
+    );
+    await expect(response).rejects.toThrow("The workspace is not allowed.");
   });
 
   it("requires an authorized explicit message to resume a completed child at a new generation", async () => {
@@ -2758,17 +2795,21 @@ describe("agentRunRoutes", () => {
     async (removed, duringPreflight) => {
       let revoked = !duringPreflight;
       const resume = vi.fn();
+      const judgedAt: Array<string | undefined> = [];
       const { handler, token, persistence, orchestration, create } = createHandler({
         reasoning: "high",
-        listTargets: () => [
-          {
-            providerInstanceId: revoked && removed === "provider" ? "unavailable" : ids.provider,
-            modelIds: revoked && removed === "model" ? [] : ["gpt-4o"],
-            reasoningByModel: { "gpt-4o": revoked && removed === "reasoning" ? [] : ["high"] },
-            displayName: "Fixture",
-            driverKind: "openai",
-          },
-        ],
+        listTargets: (_parent, executionPolicy) => {
+          judgedAt.push(executionPolicy);
+          return [
+            {
+              providerInstanceId: revoked && removed === "provider" ? "unavailable" : ids.provider,
+              modelIds: revoked && removed === "model" ? [] : ["gpt-4o"],
+              reasoningByModel: { "gpt-4o": revoked && removed === "reasoning" ? [] : ["high"] },
+              displayName: "Fixture",
+              driverKind: "openai",
+            },
+          ];
+        },
         processes: {
           start: vi.fn(),
           resume,
@@ -2813,6 +2854,8 @@ describe("agentRunRoutes", () => {
       });
       expect(resume).not.toHaveBeenCalled();
       expect(persistence.getById(run.id)).toEqual(delivered.run);
+      // Judged at the helper's own level, as delegate judged it.
+      expect(judgedAt.at(-1)).toBe(run.authority.executionPolicy);
     },
   );
 

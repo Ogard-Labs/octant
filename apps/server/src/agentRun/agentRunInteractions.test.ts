@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentRun, ProviderRuntimeEvent } from "@octant/contracts";
+import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { createAgentRunInteractions } from "./agentRunInteractions";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
@@ -133,6 +134,7 @@ describe("a child under a parent Octant Shield reviews", () => {
       call: expect.objectContaining({ command: "bun run test", workingDirectory: "/child" }),
       alsoTainted: true,
       alsoWatcherLabels: ["hidden-text"],
+      runtime: effectiveAgentRunExecutionTarget(run.routingReceipt),
       signal,
     });
     expect(ask).not.toHaveBeenCalled();
@@ -222,7 +224,13 @@ describe("a helper that recorded Octant Shield as its reviewer", () => {
         signal: new AbortController().signal,
       }),
     ).toBe("approved-by-reviewer");
-    expect(review).toHaveBeenCalledWith(expect.objectContaining({ asAuto: true }));
+    // Shield is judged on the helper's own runtime, not the parent's.
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asAuto: true,
+        runtime: effectiveAgentRunExecutionTarget(reviewedRun.routingReceipt),
+      }),
+    );
     expect(ask).not.toHaveBeenCalled();
   });
 

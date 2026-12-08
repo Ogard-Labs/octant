@@ -1906,9 +1906,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       remote: remoteDelegation,
       // Shield reviews a Code helper's prompts in its own worktree; a Work
       // helper's prompts reach its person, so none keeps Shield.
-      shieldReviewsHelpers: () =>
+      shieldReviewsHelpers: (target) =>
         input.mode === "code" &&
-        deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId) === true,
+        deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId, target) === true,
       routing: {
         router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
         recordDecision: (parent, decision) => {
@@ -2091,12 +2091,17 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               ),
       });
     },
-    listTargets: (parent) =>
+    // A retried or resumed helper is judged at its own level, never above
+    // the parent's live one, as `delegate` judged it.
+    listTargets: (parent, executionPolicy) =>
       agentRunTargetsFor(
         parent.parentRoute.projectId === undefined
           ? undefined
           : decodeProjectId(parent.parentRoute.projectId),
-        parent.liveAuthority.executionPolicy,
+        clampTurnAccessPosture({
+          ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+          thread: parent.liveAuthority.executionPolicy,
+        }),
       ).targets,
     onExecutionAccepted: onAgentRunExecutionAccepted,
     drainRefusal: () => hostDrain.refusal(),

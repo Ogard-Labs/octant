@@ -912,10 +912,14 @@ export class AgentRunOrchestrationService {
     input?: { readonly ownerWindowId?: string },
   ): AgentRunCommandResult {
     // Checked before the retry is journaled, so a refused retry leaves the
-    // run failed rather than queued under a grant that no longer holds it.
+    // run failed rather than queued under a grant that no longer holds it. A
+    // parent lowered below its helper is the person's answer, so it comes
+    // back as a refused command rather than an error.
     const current = this.#persistence.getById(runId);
-    if (current !== undefined)
-      this.#assertAuthorityWithinLiveAuthority(current.authority, liveAuthority);
+    const drift =
+      current === undefined ? undefined : this.#authorityDrift(current.authority, liveAuthority);
+    if (drift !== undefined)
+      return { kind: "run-command-failed", reason: "unsupported-transition", message: drift };
     const retried = this.#persistence.applyCommand({
       kind: "retry-agent-run",
       runId,
@@ -1009,7 +1013,9 @@ export class AgentRunOrchestrationService {
         reason: "unsupported-transition",
         message: "The parent execution authority is no longer available.",
       };
-    this.#assertAuthorityWithinLiveAuthority(current.authority, authority);
+    const drift = this.#authorityDrift(current.authority, authority);
+    if (drift !== undefined)
+      return { kind: "run-command-failed", reason: "unsupported-transition", message: drift };
     // A person resuming the run is the release a restart waits for.
     const releasedRestartHold = this.#heldSinceRestart.delete(runId);
     if (waitingOnDependencies) {
@@ -1638,28 +1644,23 @@ export class AgentRunOrchestrationService {
   }
 
   #assertAuthorityWithinLiveAuthority(effective: AgentRunAuthority, live: AgentRunAuthority): void {
+    const drift = this.#authorityDrift(effective, live);
+    if (drift !== undefined) throw new AgentRunOrchestrationError("authority-drift", drift);
+  }
+
+  /** Why the live grant no longer holds the admitted authority, if it does not. */
+  #authorityDrift(effective: AgentRunAuthority, live: AgentRunAuthority): string | undefined {
     const booleanKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;
-    if (booleanKeys.some((key) => effective[key] && !live[key])) {
-      throw new AgentRunOrchestrationError(
-        "authority-drift",
-        "Live authority no longer permits the admitted AgentRun authority.",
-      );
-    }
-    if (agentRunExecutionRank(effective) > agentRunExecutionRank(live)) {
-      throw new AgentRunOrchestrationError(
-        "authority-drift",
-        "Live authority no longer permits the admitted AgentRun execution policy.",
-      );
-    }
+    if (booleanKeys.some((key) => effective[key] && !live[key]))
+      return "Live authority no longer permits the admitted AgentRun authority.";
+    if (agentRunExecutionRank(effective) > agentRunExecutionRank(live))
+      return "Live authority no longer permits the admitted AgentRun execution policy.";
     if (
       effective.permissionPersistence === "project-default" &&
       live.permissionPersistence !== "project-default"
-    ) {
-      throw new AgentRunOrchestrationError(
-        "authority-drift",
-        "Live authority no longer permits the admitted AgentRun permission persistence.",
-      );
-    }
+    )
+      return "Live authority no longer permits the admitted AgentRun permission persistence.";
+    return undefined;
   }
 }
 

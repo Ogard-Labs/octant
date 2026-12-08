@@ -115,7 +115,9 @@ function tool(
     listTargetsAt?: (executionPolicy?: string) => ReadonlyArray<AgentsToolTarget>;
     questionReports?: ChildQuestionReports;
     parentTurnId?: string;
-    shieldReviewsHelpers?: boolean;
+    shieldReviewsHelpers?:
+      | boolean
+      | ((target: { readonly providerInstanceId: string; readonly modelId: string }) => boolean);
   } = {},
 ) {
   const calls: string[] = [];
@@ -200,7 +202,15 @@ function tool(
       ...(options.remote === undefined ? {} : { remote: options.remote }),
       ...(options.shieldReviewsHelpers === undefined
         ? {}
-        : { shieldReviewsHelpers: () => options.shieldReviewsHelpers === true }),
+        : {
+            shieldReviewsHelpers: (target: {
+              readonly providerInstanceId: string;
+              readonly modelId: string;
+            }) =>
+              typeof options.shieldReviewsHelpers === "function"
+                ? options.shieldReviewsHelpers(target)
+                : options.shieldReviewsHelpers === true,
+          }),
       ...(options.structuredOutputs === undefined
         ? {}
         : { structuredOutputs: options.structuredOutputs }),
@@ -1939,7 +1949,7 @@ describe("a helper waiting on its person", () => {
       });
     }
     expect(several.result).toMatchObject({
-      status: "settled",
+      status: "waiting-on-person",
       settled: [{ runId: ids.run, status: "waiting-on-person" }],
       pending: [],
     });
@@ -2076,6 +2086,33 @@ describe("a helper waiting on its person", () => {
     expect(naps).toEqual([]);
   });
 
+  it("says waiting-on-person when every helper settled but one of them waits on its person", async () => {
+    const finished = queuedRun({
+      id: "00000000-0000-4000-8000-0000000000a2" as never,
+      lifecycleStatus: "completed",
+      result: { text: "x" } as never,
+    });
+    const { set } = tool({
+      runs: [running, finished],
+      summary,
+      resultTexts: { [String(finished.id)]: "Done." },
+      waitReads: waiting({ kind: "question" }),
+    });
+
+    const both = await call(set, {
+      operation: "wait",
+      runIds: [String(finished.id), ids.run],
+      timeoutMs: 0,
+    });
+
+    expect(both.result).toMatchObject({
+      status: "waiting-on-person",
+      settled: expect.arrayContaining([
+        expect.objectContaining({ runId: ids.run, status: "waiting-on-person" }),
+      ]),
+    });
+  });
+
   it("names a question too long for one answer without its words, and marks nothing for it", async () => {
     const long = waiting({ kind: "question" });
     const view = long.readSession(String(ids.thread)) as unknown as {
@@ -2104,6 +2141,68 @@ describe("a helper waiting on its person", () => {
       children: [{ runId: ids.run, waitingOn: { requestId: QUESTION, wordsWithheld: true } }],
     });
     expect(ingested).toEqual([]);
+  });
+
+  it("withholds question words before it drops a helper from status, and keeps every waiting helper's request id", async () => {
+    const helpers = Array.from({ length: 5 }, (_, index) =>
+      queuedRun({
+        id: `00000000-0000-4000-8000-00000000010${String(index)}`,
+        lifecycleStatus: "running",
+        routingReceipt: { mode: "code" },
+      } as Partial<AgentRun>),
+    );
+    const questionIds = helpers.map(
+      (_, index) => `00000000-0000-4000-8000-00000000020${String(index)}`,
+    );
+    const view = {
+      questions: helpers.map((helper, index) => ({
+        id: questionIds[index],
+        prompt: `Question ${String(index)}`,
+        // About 14 KiB of words each: under one question's bound, over the
+        // answer's once five are listed.
+        options: Array.from({ length: 4 }, (_, option) =>
+          `Option ${String(option)} `.padEnd(3_600, "x"),
+        ),
+        status: "pending",
+        source: { ...source, runId: helper.id },
+        askedAt: "2026-10-17T10:00:00.000Z",
+      })),
+    };
+    const { set } = tool({
+      runs: helpers,
+      summary: helpers.map((helper) => ({
+        runId: helper.id,
+        parentThreadId: helper.parentThreadId,
+        role: "research",
+        task: "Look",
+        lifecycleStatus: "running",
+        executionKind: "octant-managed",
+        route: {},
+        resultAcknowledgement: { required: false, acknowledged: false },
+        version: helper.version,
+        updatedAt: "2026-10-17T10:00:00.000Z",
+      })) as never,
+      waitReads: {
+        approvals: { waiting: () => [] },
+        questions: {
+          waiting: () =>
+            questionIds.map((questionId) => ({ threadId: String(ids.thread), questionId })),
+        },
+        readSession: (threadId) => (threadId === String(ids.thread) ? (view as never) : undefined),
+      },
+    });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      children: ReadonlyArray<{ waitingOn?: { requestId?: string; wordsWithheld?: true } }>;
+      bounds: { omittedChildren: number };
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThan(65_536);
+    expect(wire.bounds.omittedChildren).toBe(0);
+    expect(wire.children.map((child) => child.waitingOn?.requestId)).toEqual(questionIds);
+    expect(wire.children[0]?.waitingOn?.wordsWithheld).toBeUndefined();
+    expect(wire.children.some((child) => child.waitingOn?.wordsWithheld === true)).toBe(true);
   });
 
   it("answers wait at once while a helper on another member waits on a person there", async () => {
@@ -2279,6 +2378,36 @@ describe("a helper started at a chosen level", () => {
     });
   });
 
+  it("judges Auto's reviewer on the runtime the helper runs on, not the parent's", async () => {
+    const judgedOn: string[] = [];
+    // Shield can review a helper on the small model only.
+    const reviewsOn = (target: { readonly modelId: string }) => {
+      judgedOn.push(target.modelId);
+      return target.modelId === "gpt-4o-mini";
+    };
+    const onSmall = tool({ workspace, parent: at("full-access"), shieldReviewsHelpers: reviewsOn });
+    const onLarge = tool({ workspace, parent: at("full-access"), shieldReviewsHelpers: reviewsOn });
+    const delegateOn = (set: typeof onSmall.set, modelId: string) =>
+      call(set, {
+        operation: "delegate",
+        task: "Edit",
+        level: "auto",
+        providerInstanceId: String(ids.provider),
+        modelId,
+      });
+
+    expect((await delegateOn(onSmall.set, "gpt-4o-mini")).result).toMatchObject({
+      status: "accepted",
+    });
+    expect(onSmall.admitted[0]?.liveAuthority).toMatchObject({ reviewer: "octant-shield" });
+    // The parent runs on gpt-4o, which Shield could not review either way.
+    expect((await delegateOn(onLarge.set, "gpt-4o")).result).toMatchObject({
+      status: "refused",
+      reason: "reviewer-unavailable",
+    });
+    expect(judgedOn).toEqual(["gpt-4o-mini", "gpt-4o"]);
+  });
+
   it("starts Auto under a Full access parent with Octant Shield as its recorded reviewer", async () => {
     const { set, admitted } = tool({
       workspace,
@@ -2427,5 +2556,49 @@ describe("a helper started at a chosen level", () => {
     });
     expect(judgedAt).toContain("auto-accept-edits");
     expect(calls).not.toContain("start");
+  });
+
+  it("judges a follow-up's target at the helper's own level, as delegate does", async () => {
+    const judgedAt: Array<string | undefined> = [];
+    const completed = queuedRun({
+      authority: { ...fullAccess, executionPolicy: "auto-accept-edits" },
+      routingReceipt: {
+        mode: "work",
+        projectId: ids.project,
+        selectedProviderInstanceId: ids.provider,
+        selectedModelId: decodeProviderModelId("gpt-4o"),
+      } as never,
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 2 as never,
+    });
+    const resumed: string[] = [];
+    const resume: AgentRunOrchestrationService["resume"] = async (id) => {
+      resumed.push(String(id));
+      return { kind: "run-updated", run: { ...completed, lifecycleStatus: "starting" } } as never;
+    };
+    const { set } = tool({
+      workspace,
+      mode: "work",
+      runs: [completed],
+      resume,
+      parent: at("full-access"),
+      listTargetsAt: (executionPolicy) => {
+        judgedAt.push(executionPolicy);
+        // This runtime carries Octant's tools only at Full access.
+        return executionPolicy === undefined || executionPolicy === "full-access" ? TARGETS : [];
+      },
+    });
+
+    const followedUp = await call(set, {
+      operation: "follow-up",
+      runId: ids.run,
+      expectedVersion: 2,
+      message: "Go on",
+    });
+
+    expect(followedUp.result).toMatchObject({ status: "refused" });
+    expect(judgedAt).toContain("auto-accept-edits");
+    expect(resumed).toEqual([]);
   });
 });

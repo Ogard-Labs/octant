@@ -270,12 +270,16 @@ export interface AgentRunDelegationOptions {
   readonly remote?: RemoteDelegationPort;
   /**
    * Whether the person's Auto reviewer (the Project's, else Settings') can
-   * answer a helper's prompts here: a Code helper, in its own worktree, where
-   * Shield can run. A helper's session has no reviewer of the provider's own,
-   * so that choice means Shield for it. Absent, no helper records one, so Auto
-   * under a Full access parent is refused.
+   * answer a helper's prompts on `target`, the runtime the helper runs on: a
+   * Code helper, in its own worktree, where Shield can run on that runtime.
+   * A helper's session has no reviewer of the provider's own, so that choice
+   * means Shield for it. Absent, no helper records one, so Auto under a Full
+   * access parent is refused.
    */
-  readonly shieldReviewsHelpers?: () => boolean;
+  readonly shieldReviewsHelpers?: (target: {
+    readonly providerInstanceId: AgentRunControlParentFacts["parentRoute"]["providerInstanceId"];
+    readonly modelId: AgentRunControlParentFacts["parentRoute"]["modelId"];
+  }) => boolean;
 }
 
 export type AgentRunDelegationResult =
@@ -555,28 +559,30 @@ export async function startAgentRunDelegation(
         }
         // Authority is checked on the host before any side effect: a level
         // above the parent's is refused here, before a worktree is made.
-        let liveAuthority = parent.liveAuthority;
-        if (input.level !== undefined) {
-          const narrowed = narrowAgentRunGrant({
-            grant: parent.liveAuthority,
-            level: input.level,
-            parentReviewed: parent.parentReviewed === true,
-            // Auto is the level a reviewer answers for; the narrowing records
-            // it only under a Full access parent, where it ranks the helper.
-            ...(input.level === "auto" && options.shieldReviewsHelpers?.() === true
-              ? { reviewer: "octant-shield" }
-              : {}),
-          });
-          if (narrowed.status === "refused") {
-            refusal = narrowed.reason;
-            refusalMessage =
-              narrowed.reason === "level-above-parent"
-                ? "A helper cannot run above the level this thread gives its helpers: its own, or Accept edits for a Full access thread that keeps its sandbox, since a helper carries none."
-                : "No reviewer can answer this helper's prompts at Auto: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run.";
-            return undefined;
-          }
-          liveAuthority = narrowed.authority;
-        }
+        // Auto is the level a reviewer answers for; the narrowing records it
+        // only under a Full access parent, where it ranks the helper, and
+        // whether the reviewer can answer is judged on the helper's own
+        // runtime once that is chosen below.
+        const narrowedTo = (reviewerAnswers: boolean) =>
+          input.level === undefined
+            ? undefined
+            : narrowAgentRunGrant({
+                grant: parent.liveAuthority,
+                level: input.level,
+                parentReviewed: parent.parentReviewed === true,
+                ...(input.level === "auto" && reviewerAnswers ? { reviewer: "octant-shield" } : {}),
+              });
+        const refuseNarrowing = (narrowed: ReturnType<typeof narrowAgentRunGrant>): boolean => {
+          if (narrowed.status !== "refused") return false;
+          refusal = narrowed.reason;
+          refusalMessage =
+            narrowed.reason === "level-above-parent"
+              ? "A helper cannot run above the level this thread gives its helpers: its own, or Accept edits for a Full access thread that keeps its sandbox, since a helper carries none."
+              : "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
+          return true;
+        };
+        const early = narrowedTo(true);
+        if (early !== undefined && refuseNarrowing(early)) return undefined;
         if (!allowedAgentRunRolesForMode(parent.parentMode).includes(controlRequest.role)) {
           refusal = "unsupported";
           return undefined;
@@ -644,6 +650,18 @@ export async function startAgentRunDelegation(
         ) {
           refusal = "delegate-target-unavailable";
           return undefined;
+        }
+        let liveAuthority = parent.liveAuthority;
+        const narrowed = narrowedTo(
+          input.level === "auto" &&
+            options.shieldReviewsHelpers?.({
+              providerInstanceId: selected.providerInstanceId,
+              modelId: selected.modelId,
+            }) === true,
+        );
+        if (narrowed !== undefined) {
+          if (refuseNarrowing(narrowed)) return undefined;
+          if (narrowed.status === "narrowed") liveAuthority = narrowed.authority;
         }
         return {
           ...parent,
@@ -922,7 +940,8 @@ export async function followUpAgentRunDelegation(
       parentAuthority: parent.parentAuthority,
       liveParentGrant: ceiling,
     });
-    if (!isAgentRunTargetEligible(run, options.listTargets()))
+    // Judged at the helper's own level, as delegate judged it.
+    if (!isAgentRunTargetEligible(run, options.listTargets(run.authority.executionPolicy)))
       return { status: "refused", reason: "delegate-target-unavailable" };
     const result = await options.orchestration.resume(run.id, request.expectedVersion, ceiling, {
       message: request.message,
@@ -956,7 +975,8 @@ export async function followUpAgentRunDelegation(
           parentAuthority: currentParent.parentAuthority,
           liveParentGrant: currentCeiling,
         });
-        if (!isAgentRunTargetEligible(run, options.listTargets())) return undefined;
+        if (!isAgentRunTargetEligible(run, options.listTargets(run.authority.executionPolicy)))
+          return undefined;
         return currentCeiling;
       },
       onExecutionAccepted: (accepted) => {
@@ -1018,9 +1038,24 @@ export function recordAgentRunResultConsumption(
   return { status: "refused" };
 }
 
-/** Whole child rows fit with their bounds; inspecting them never consumes results. */
-export function boundedAgentRunChildren<T, H extends object>(
-  children: ReadonlyArray<T>,
+/** One `status` row in two forms: with a waiting question's words, and without. */
+export interface AgentRunStatusRow<T> {
+  readonly full: T;
+  readonly bare: T;
+  /** A helper waiting on its person: its row, and so its request id, is never dropped. */
+  readonly waiting: boolean;
+}
+
+/**
+ * Bounds a `status` answer with one running budget across its rows. Rows
+ * start without their question words; a row is dropped only when even the
+ * bare rows overflow, newest-listed first and never a helper waiting on its
+ * person; then words are added back in listing order while they fit. Five
+ * helpers each waiting on a 14 KiB question set so all keep their request
+ * ids, and the later ones are named without words rather than cut whole.
+ */
+export function budgetedAgentRunChildren<T, H extends object>(
+  rows: ReadonlyArray<AgentRunStatusRow<T>>,
   header: Readonly<H>,
 ): Readonly<H> & {
   readonly children: ReadonlyArray<T>;
@@ -1030,23 +1065,30 @@ export function boundedAgentRunChildren<T, H extends object>(
     readonly omittedChildren: number;
   };
 } {
-  const carried: T[] = [];
-  const response = () => ({
-    ...header,
-    children: carried,
-    bounds: {
-      truncated: carried.length < children.length,
-      returnedChildren: carried.length,
-      omittedChildren: children.length - carried.length,
-    },
-  });
-  for (const child of children) {
-    carried.push(child);
-    if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
-      carried.pop();
-      break;
-    }
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8");
+  const included = rows.map(() => true);
+  const forms = rows.map((row) => row.bare);
+  const response = () => {
+    const children = forms.filter((_, index) => included[index] === true);
+    return {
+      ...header,
+      children,
+      bounds: {
+        truncated: children.length < rows.length,
+        returnedChildren: children.length,
+        omittedChildren: rows.length - children.length,
+      },
+    };
+  };
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    if (bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES) break;
+    if (rows[index]?.waiting !== true) included[index] = false;
   }
+  rows.forEach((row, index) => {
+    if (included[index] !== true || row.full === row.bare) return;
+    forms[index] = row.full;
+    if (bytes(response()) > MAX_PROVIDER_TOOL_RESULT_BYTES) forms[index] = row.bare;
+  });
   return response();
 }
 

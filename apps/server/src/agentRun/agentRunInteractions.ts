@@ -87,7 +87,12 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     if (
       run.authority.reviewer === "octant-shield" &&
       (childRoot(run) === undefined ||
-        options.shield?.()?.reviewsAsAuto?.(String(run.parentThreadId)) !== true)
+        options
+          .shield?.()
+          ?.reviewsAsAuto?.(
+            String(run.parentThreadId),
+            effectiveAgentRunExecutionTarget(run.routingReceipt),
+          ) !== true)
     )
       return false;
     const live = options.getById(run.id);
@@ -194,6 +199,11 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         // A helper started at Auto under a Full access parent keeps Shield
         // whatever level at or above Auto its parent holds.
         ...(input.run.authority.reviewer === "octant-shield" ? { asAuto: true } : {}),
+        // Judged on the helper's own runtime, whose approvals Shield answers.
+        // That session has no reviewer of the provider's own, so a parent at
+        // Auto with the provider's own reviewer has Shield answer its helper
+        // rather than the person.
+        runtime: effectiveAgentRunExecutionTarget(input.run.routingReceipt),
         signal: input.signal,
       });
       if (!current(input.run, input.signal)) return { outcome: "cancelled" };
