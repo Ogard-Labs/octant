@@ -917,9 +917,11 @@ describe("RepositoryTestProcessPort", () => {
     { leader: "exited 1", exit: [1, null] },
     { leader: "ended by a signal", exit: [null, "SIGSEGV"] },
     { leader: "status unknown", exit: undefined },
+    { leader: "exited 0, receipt write failed", exit: [0, null], writeFails: true },
   ] as const)(
     "fails a check whose leader left something holding its output, with or without a receipt ($leader)",
-    async ({ exit }) => {
+    async (shape) => {
+      const { exit } = shape;
       // `sh -c 'server > /dev/stdout & exit 0'`: the leader exits, and what it
       // started keeps the group and the pipes, so no close comes until a stop.
       const run = async (receipt: "kept" | "failed") => {
@@ -933,7 +935,9 @@ describe("RepositoryTestProcessPort", () => {
             processIdentity: async () => {
               // Node reaps the leader, and says so, before the identity read finishes.
               if (exit !== undefined) child.emit("exit", exit[0], exit[1]);
-              return receipt === "kept" ? `sha256:${"a".repeat(64)}` : undefined;
+              if (receipt === "kept") return `sha256:${"a".repeat(64)}`;
+              if ("writeFails" in shape) throw new Error("disk full");
+              return undefined;
             },
             processGroupExists: () => groupAlive,
             killProcessGroup: (pid, signal) => {
