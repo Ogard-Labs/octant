@@ -2425,6 +2425,7 @@ export class CodeService {
       readonly title: string;
       readonly model: NonNullable<CodeSettings["defaultModel"]>;
       readonly settings: CodeSettings;
+      readonly permissionMode?: PermissionMode;
     },
   ): Promise<{ readonly kind: "create-code-thread"; readonly thread: CodeThread }> {
     const { project, settings } = input;
@@ -2437,7 +2438,9 @@ export class CodeService {
     const head = prepared.checkout.head;
     const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
     const timestamp = this.#clock();
-    const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
+    const posture = threadAccessOf(
+      input.permissionMode ?? defaultPermissionModeFor({ project, settings }),
+    );
     return {
       kind: "create-code-thread",
       thread: decodeCodeThread({
@@ -2475,7 +2478,18 @@ export class CodeService {
    */
   async startProjectThread(
     authenticatedWindowId: WindowId,
-    input: { readonly projectId: ProjectId; readonly title: string },
+    input: {
+      readonly projectId: ProjectId;
+      readonly title: string;
+      /**
+       * The level the host decided for an agent's launch from another Project:
+       * never above that agent's own without the person's approval, and with
+       * none named the lower of the agent's and New thread's.
+       */
+      readonly permissionMode?: PermissionMode;
+      /** A model the agent named; absent gives the default Code model. */
+      readonly model?: NonNullable<CodeSettings["defaultModel"]>;
+    },
   ): Promise<CodeThread> {
     if (
       isRoutineHostScope(authenticatedWindowId) ||
@@ -2488,7 +2502,8 @@ export class CodeService {
       throw this.#failure("unavailable", "The Code Project is unavailable.");
     }
     const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
-    if (settings.defaultModel === undefined) {
+    const model = input.model ?? settings.defaultModel;
+    if (model === undefined) {
       throw this.#failure("unavailable", "Choose a default Code model in Settings first.");
     }
     const created = await this.execute(
@@ -2496,8 +2511,9 @@ export class CodeService {
       await this.#projectThreadCommand(authenticatedWindowId, {
         project,
         title: input.title,
-        model: settings.defaultModel,
+        model,
         settings,
+        ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
       }),
     );
     if (created.kind !== "thread-created") {

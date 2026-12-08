@@ -47,7 +47,12 @@ const modelId = decodeProviderModelId("gpt-5");
 
 function fixture(options: {
   readonly widerView: boolean;
-  readonly crossProjectReadB?: "enabled" | "disabled";
+  /** Defaults to `widerView`, as a person-started turn has both. */
+  readonly hubReads?: boolean;
+  /** `unset` is a Project whose journal never set the switch. */
+  readonly crossProjectReadB?: "enabled" | "disabled" | "unset";
+  /** Gives Project B a provider rule that admits the caller. */
+  readonly providerRuleB?: boolean;
   readonly callerProviderId?: typeof providerAllowed;
   readonly restrictedPeerTranscript?: string;
 }) {
@@ -97,7 +102,12 @@ function fixture(options: {
         type: "code",
         name: "Beta",
         lifecycle: "active",
-        crossProjectThreadReads: options.crossProjectReadB ?? "disabled",
+        ...(options.crossProjectReadB === "unset"
+          ? {}
+          : { crossProjectThreadReads: options.crossProjectReadB ?? "disabled" }),
+        ...(options.providerRuleB === true
+          ? { providerPolicy: { mode: "whitelist", providerInstanceIds: [providerAllowed] } }
+          : {}),
       } as unknown as Project,
     ],
     [
@@ -246,6 +256,7 @@ function fixture(options: {
     callerMode: "code",
     windowId,
     widerView: options.widerView,
+    hubReads: options.hubReads ?? options.widerView,
     callerProviderInstanceId: options.callerProviderId ?? providerAllowed,
     callerModelId: modelId,
     fallback: {
@@ -303,7 +314,53 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
     expect(serialized).not.toContain("UNTRUSTED ISSUE TITLE");
   });
 
-  it("keeps routine, message-wake, delegated, and outside-agent turns (widerView: false) on their own Project only", async () => {
+  it("lets a routine's turn read a thread in another Project whose switch was never set, without hub members", async () => {
+    const { service, source, slot } = fixture({
+      widerView: true,
+      hubReads: false,
+      crossProjectReadB: "unset",
+    });
+    slot.bindRemote({ members: () => [] } as unknown as Parameters<typeof slot.bindRemote>[0]);
+    const sourceFor = (hubReads: boolean) =>
+      hostSiblingThreadSource({
+        slot,
+        callerMode: "code",
+        windowId,
+        widerView: true,
+        hubReads,
+        callerProviderInstanceId: providerAllowed,
+        callerModelId: modelId,
+        fallback: source,
+      });
+    expect(sourceFor(false).remote).toBeUndefined();
+    expect(sourceFor(true).remote).toBeDefined();
+    const read = await service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source,
+      call: { operation: "read", reference: `${String(threadBCode)}@${String(projectB)}` },
+    });
+    expect(read.answer.status).toBe("read");
+  });
+
+  it("withholds a Project with a provider rule whose switch was never set, even from a caller its rule admits", async () => {
+    const { service, source } = fixture({
+      widerView: true,
+      crossProjectReadB: "unset",
+      providerRuleB: true,
+    });
+    const read = await service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source,
+      call: { operation: "read", reference: `${String(threadBCode)}@${String(projectB)}` },
+    });
+    expect(read.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+  });
+
+  it("keeps outside-agent turns (widerView: false) on their own Project only", async () => {
     const { service, source } = fixture({ widerView: false, crossProjectReadB: "enabled" });
     const listed = await service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
@@ -327,7 +384,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
   });
 
   it("gates cross-Project transcript reads behind the per-Project switch and enforces the target Project's provider rule", async () => {
-    // Switch off by default -> read refused uniformly, wait allowed.
+    // Switch turned off -> read refused uniformly, wait allowed.
     const off = fixture({ widerView: true, crossProjectReadB: "disabled" });
     const refusedRead = await off.service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),

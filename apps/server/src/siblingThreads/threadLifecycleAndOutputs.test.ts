@@ -45,7 +45,11 @@ import {
   formatPendingQuestionResponse,
   type CodeThreadLifecycleDeps,
 } from "./threadLifecycleService";
-import { SIBLING_THREAD_UNREACHABLE, validateQuestionnaireAnswer } from "@octant/domain";
+import {
+  SIBLING_THREAD_UNACTIONABLE,
+  SIBLING_THREAD_UNREACHABLE,
+  validateQuestionnaireAnswer,
+} from "@octant/domain";
 import { createWorkThreadReadPort, workTranscriptEntries } from "./workThreadReadPort";
 import {
   NOT_AVAILABLE_IN_WORK,
@@ -53,6 +57,7 @@ import {
   type WorkThreadLifecycleDeps,
 } from "./workThreadLifecycleService";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
+import { createCrossProjectLaunch, type CrossProjectLaunchDeps } from "./crossProjectLaunch";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
@@ -1816,88 +1821,73 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const foreignRef = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
     const siblingRef = `${String(siblingThreadId)}@${String(projectId)}`;
 
-    // 1. Cross-Project mutations are refused before approval or side effects (even at Full access).
-    for (const outcome of [
-      await lifecycle.sendDirect({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        message: "Run in another Project",
-        mode: "auto",
-      }),
-      await lifecycle.sendDirect({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        message: "Queue in another Project",
-        mode: "queue",
-      }),
-      await lifecycle.interrupt({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-      }),
-      await lifecycle.organize({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        action: "pin",
-      }),
-      await lifecycle.update({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        action: "rename",
-        title: "Hijacked",
-      }),
-      await lifecycle.configure({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        modelSelection: { modelId: "gpt-5" },
-      }),
-      await lifecycle.transfer({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        action: "fork",
-      }),
-      await lifecycle.queue({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
+    // 1. With the other Project's switch off, every mutation there is refused
+    // by the tool before any approval or side effect (even at Full access),
+    // in the sentence an unknown thread gets.
+    const snapshot = (id: string, project: typeof projectId, open: boolean) => ({
+      threadId: decodeSiblingThreadId(id),
+      projectId: project,
+      mode: "code" as const,
+      closed: false,
+      title: "Thread",
+      state: "idle" as const,
+      stateChangedAt: "2026-11-01T00:00:00.000Z",
+      windowCanReachProject: true,
+      providerRuleAdmitsCaller: true,
+      crossProjectThreadReadsEnabled: open,
+    });
+    const guarded = createThreadsTools({
+      mode: "code",
+      windowId,
+      service: {} as never,
+      source: {
+        thread: (id) =>
+          String(id) === String(threadId)
+            ? snapshot(String(threadId), projectId, true)
+            : String(id) === String(foreignThreadId)
+              ? snapshot(String(foreignThreadId), foreignProjectId, false)
+              : undefined,
+        projectThreads: () => [],
+        readTranscript: async () => [],
+      },
+      callerThreadId: String(threadId),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "full-access",
+      strict: () => false,
+      lifecycle,
+    });
+    for (const input of [
+      { operation: "send", reference: foreignRef, message: "Run in another Project" },
+      { operation: "send", reference: foreignRef, message: "Queue there", mode: "queue" },
+      { operation: "interrupt", reference: foreignRef },
+      { operation: "organize", reference: foreignRef, action: "pin" },
+      { operation: "update", reference: foreignRef, action: "rename", title: "Hijacked" },
+      { operation: "configure", reference: foreignRef, modelSelection: { modelId: "gpt-5" } },
+      { operation: "transfer", reference: foreignRef, action: "fork" },
+      {
+        operation: "queue",
         reference: foreignRef,
         action: "edit",
         queuedId: "90000000-0000-4000-8000-000000000001",
         text: "Injected",
-      }),
-      await lifecycle.pendingRequests({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
+      },
+      {
+        operation: "pending-requests",
         reference: foreignRef,
         action: "respond",
         requestId: "req-foreign-q",
         answers: { answer: "yes" },
-      }),
-      await lifecycle.attach({
-        windowId,
-        callerThreadId: String(threadId),
-        strict: false,
-        reference: foreignRef,
-        paths: ["README.md"],
-      }),
+      },
+      { operation: "attach", reference: foreignRef, paths: ["README.md"] },
     ]) {
+      const outcome = await guarded.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify(input),
+      });
       expect(outcome).toMatchObject({
         isError: true,
-        result: { status: "refused", error: "cross-project-refused" },
+        result: { status: "refused", message: SIBLING_THREAD_UNACTIONABLE },
       });
     }
     expect(askApproval).not.toHaveBeenCalled();
@@ -3971,5 +3961,284 @@ describe("thread actions for every running turn", () => {
     expect(lifecycle.organize).not.toHaveBeenCalled();
     expect(lifecycle.update).not.toHaveBeenCalled();
     expect(lifecycle.attach).not.toHaveBeenCalled();
+  });
+});
+
+describe("thread actions across Projects", () => {
+  const workProjectId = decodeProjectId("30000000-0000-4000-8000-000000000003");
+  const foreignRef = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
+  const snapshot = (
+    id: string,
+    project: typeof projectId,
+    mode: "work" | "code",
+    switchOn: boolean,
+  ) => ({
+    threadId: decodeSiblingThreadId(id),
+    projectId: project,
+    mode,
+    closed: false,
+    title: "Thread",
+    state: "idle" as const,
+    stateChangedAt: "2026-12-08T00:00:00.000Z",
+    windowCanReachProject: true,
+    providerRuleAdmitsCaller: true,
+    crossProjectThreadReadsEnabled: switchOn,
+  });
+  const source = (foreignSwitchOn: boolean, foreignMode: "work" | "code" = "code") => ({
+    thread: (id: unknown) =>
+      String(id) === String(threadId)
+        ? snapshot(String(threadId), projectId, "code", true)
+        : String(id) === String(foreignThreadId)
+          ? snapshot(String(foreignThreadId), foreignProjectId, foreignMode, foreignSwitchOn)
+          : undefined,
+    project: (id: unknown) =>
+      String(id) === String(workProjectId)
+        ? {
+            projectId: workProjectId,
+            mode: "work" as const,
+            windowCanReachProject: true,
+            providerRuleAdmitsCaller: true,
+            crossProjectThreadReadsEnabled: foreignSwitchOn,
+          }
+        : undefined,
+    projectThreads: () => [],
+    readTranscript: async () => [],
+  });
+
+  function codeActions() {
+    const caller = makeThread({ title: "Caller", executionPolicy: "approval-gated" });
+    const foreign = makeThread({ id: foreignThreadId, projectId: foreignProjectId, title: "Far" });
+    const commands: Array<Record<string, unknown>> = [];
+    const askApproval = vi.fn(async (_id: unknown, _summary: string) => "approved" as const);
+    const port = createCodeThreadLifecyclePort({
+      uuid: randomUUID,
+      clock: () => "2026-12-08T00:00:00.000Z",
+      readThread: (id) =>
+        String(id) === String(caller.id)
+          ? caller
+          : String(id) === String(foreign.id)
+            ? foreign
+            : undefined,
+      listThreads: () => [caller, foreign],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: async (_w, command) => {
+        commands.push(command as unknown as Record<string, unknown>);
+        return { kind: "thread-updated", thread: foreign } as never;
+      },
+      executeCodeOperation: async () => ({ kind: "operation-accepted" }) as never,
+      stagePrompt: async (_w, _t, text) => ({ text }) as never,
+      readTranscript: () => [],
+      askApproval,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+    });
+    return { port, commands, askApproval };
+  }
+
+  function launchHost(newThread: "auto" | "full-access" | "auto-accept-edits") {
+    const events: string[] = [];
+    const started: Array<Record<string, unknown>> = [];
+    const sent: Array<{ readonly threadId: string; readonly prompt: string }> = [];
+    const askApproval = vi.fn(
+      async (_summary: string): Promise<"approved" | "denied"> => "approved",
+    );
+    return {
+      events,
+      started,
+      sent,
+      askApproval,
+      deps: (
+        callerLevel: "auto" | "full-access" | "auto-accept-edits" | "ask-first",
+      ): CrossProjectLaunchDeps => ({
+        uuid: randomUUID,
+        clock: () => "2026-12-08T00:00:00.000Z",
+        callerLevel: () => callerLevel,
+        newThreadLevel: () => newThread,
+        start: async (_w, input) => {
+          started.push({ ...input });
+          events.push("start");
+          return {
+            status: "started" as const,
+            mode: "work" as const,
+            threadId: "23000000-0000-4000-8000-000000000001",
+          };
+        },
+        send: async (_w, input) => {
+          events.push(`send:${input.threadId}`);
+          sent.push(input);
+          return true;
+        },
+        recordExternalContentIngestion: (mark) => {
+          events.push(`mark:${mark.threadId}`);
+          return {
+            kind: "recorded",
+            taint: { externalContentIngested: true, ingestedSources: [] },
+          };
+        },
+        askApproval,
+      }),
+    };
+  }
+
+  const toolFor = (input: Partial<Parameters<typeof createThreadsTools>[0]>) => {
+    const tools = createThreadsTools({
+      mode: "code",
+      windowId,
+      service: {} as never,
+      source: source(true),
+      callerThreadId: String(threadId),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "approval-gated",
+      strict: () => false,
+      ...input,
+    });
+    return (fields: Record<string, unknown>) =>
+      tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(fields) });
+  };
+
+  it("a Code turn starts a thread in a Work Project with no card at Auto", async () => {
+    const host = launchHost("auto");
+    const run = toolFor({
+      lifecycle: codeActions().port,
+      launchAcross: createCrossProjectLaunch(host.deps("auto")),
+    });
+    const outcome = await run({
+      operation: "launch",
+      projectId: String(workProjectId),
+      title: "Collect the invoices",
+      message: "Gather March's invoices.",
+    });
+    expect(outcome).toMatchObject({ isError: false, result: { status: "launched" } });
+    expect(host.askApproval).not.toHaveBeenCalled();
+    expect(host.started[0]).toMatchObject({
+      projectId: String(workProjectId),
+      title: "Collect the invoices",
+      level: "auto",
+    });
+    // Marked before its first message, which names the sending Project.
+    expect(host.events).toEqual([
+      "start",
+      "mark:23000000-0000-4000-8000-000000000001",
+      "send:23000000-0000-4000-8000-000000000001",
+    ]);
+    expect(host.sent[0]?.prompt).toContain(
+      `thread ${String(threadId)}@${String(projectId)} in another Project`,
+    );
+    expect(host.sent[0]?.prompt).toContain("external-content");
+  });
+
+  it("a thread started in another Project with no level gets the lower of New thread's level and the caller's", async () => {
+    const lowerCaller = launchHost("full-access");
+    await createCrossProjectLaunch(lowerCaller.deps("auto-accept-edits"))({
+      windowId,
+      callerThreadId: String(threadId),
+      callerProjectId: String(projectId),
+      projectId: String(workProjectId),
+      mode: "work",
+      strict: false,
+      threads: [{ title: "One" }],
+    });
+    expect(lowerCaller.started[0]).toMatchObject({ level: "auto-accept-edits" });
+
+    const lowerNewThread = launchHost("auto");
+    await createCrossProjectLaunch(lowerNewThread.deps("full-access"))({
+      windowId,
+      callerThreadId: String(threadId),
+      callerProjectId: String(projectId),
+      projectId: String(workProjectId),
+      mode: "work",
+      strict: false,
+      threads: [{ title: "Two" }],
+    });
+    expect(lowerNewThread.started[0]).toMatchObject({ level: "auto" });
+
+    // A level named above the caller's asks, and nothing starts on a decline.
+    const above = launchHost("auto");
+    above.askApproval.mockImplementation(async () => "denied");
+    const declined = await createCrossProjectLaunch(above.deps("auto"))({
+      windowId,
+      callerThreadId: String(threadId),
+      callerProjectId: String(projectId),
+      projectId: String(workProjectId),
+      mode: "work",
+      strict: false,
+      threads: [{ title: "Three", level: "full-access" }],
+    });
+    expect(declined).toMatchObject({ isError: true, result: { error: "action-denied" } });
+    expect(above.askApproval).toHaveBeenCalledTimes(1);
+    expect(above.started).toEqual([]);
+  });
+
+  it("a Code turn settles, renames and archives a thread in another Project with no card at Auto", async () => {
+    const { port, commands, askApproval } = codeActions();
+    const run = toolFor({ lifecycle: port });
+    for (const fields of [
+      { operation: "organize", reference: foreignRef, action: "settle" },
+      { operation: "update", reference: foreignRef, action: "rename", title: "Renamed" },
+      { operation: "organize", reference: foreignRef, action: "archive" },
+    ]) {
+      expect((await run(fields)).isError).toBe(false);
+    }
+    expect(askApproval).not.toHaveBeenCalled();
+    expect(commands.map((command) => command.kind)).toEqual([
+      "complete-code-thread",
+      "rename-code-thread",
+      "change-code-thread-lifecycle",
+    ]);
+  });
+
+  it("with a Project's switch off an agent is refused there in the words used for an unknown thread", async () => {
+    const { port, commands, askApproval } = codeActions();
+    const host = launchHost("auto");
+    const run = toolFor({
+      source: source(false),
+      lifecycle: port,
+      launchAcross: createCrossProjectLaunch(host.deps("auto")),
+    });
+    const switchedOff = await run({
+      operation: "organize",
+      reference: foreignRef,
+      action: "settle",
+    });
+    const unknown = await run({
+      operation: "organize",
+      reference: `${String(randomUUID())}@${String(foreignProjectId)}`,
+      action: "settle",
+    });
+    expect(switchedOff).toEqual(unknown);
+    expect(switchedOff).toMatchObject({
+      isError: true,
+      result: { message: SIBLING_THREAD_UNACTIONABLE },
+    });
+    const launch = await run({
+      operation: "launch",
+      projectId: String(workProjectId),
+      title: "Blocked",
+    });
+    expect(launch.isError).toBe(true);
+    expect(host.started).toEqual([]);
+    expect(commands).toEqual([]);
+    expect(askApproval).not.toHaveBeenCalled();
+  });
+
+  it("an action on a thread of the other mode goes to that mode's actions", async () => {
+    const own = codeActions();
+    const other = {
+      ...own.port,
+      organize: vi.fn(async () => ({ result: { status: "organized" }, isError: false })),
+    };
+    const run = toolFor({
+      source: source(true, "work"),
+      lifecycle: own.port,
+      otherModeLifecycle: () => other,
+    });
+    const outcome = await run({ operation: "organize", reference: foreignRef, action: "settle" });
+    expect(outcome.isError).toBe(false);
+    expect(other.organize).toHaveBeenCalledTimes(1);
+    expect(own.commands).toEqual([]);
   });
 });

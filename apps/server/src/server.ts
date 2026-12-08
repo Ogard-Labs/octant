@@ -193,6 +193,7 @@ import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
+import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
@@ -1232,10 +1233,12 @@ export function startOctantServer(
       };
     } = {};
     const workThreadReadsSlot: { current?: ThreadReadToolPort } = {};
+    const workThreadActionsSlot: WorkThreadActionsSlot = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCodeService,
+      codeThreadActionsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       codeSessionRoutes,
@@ -1276,6 +1279,7 @@ export function startOctantServer(
       structuredOutputs,
       threadQueueSlot,
       workThreadReadsSlot,
+      workThreadActionsSlot,
       readStartFromOriginDefault: () =>
         persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
       threadSecrets,
@@ -1783,6 +1787,8 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      workThreadActionsSlot,
+      codeThreadActionsFor,
       htmlVisualToolsFor: (input) =>
         taintAppManagedToolResults({
           tools: createHtmlVisualTools({

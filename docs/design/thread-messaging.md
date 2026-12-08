@@ -330,16 +330,27 @@ worker thread under the rules in
   whole the same way. Search lists the newest matches first.
 - **Thread actions (maintainer decisions, 2026-12-07; approved 2026-12-08).**
   Every running Work or Code turn outside Plan whose profile names the tool
-  gets the thread actions, each on a thread of its own mode and Project: a
-  person's turn, a routine run, a message wake and a launched thread's turn
-  alike. A turn running for a paired device held below the person's own
-  grant (one below Full access, or whose approval is unproved) gets none:
-  that device's grant is the ceiling for its turns
+  gets the thread actions: a person's turn, a routine run, a message wake and
+  a launched thread's turn alike. A turn running for a paired device held
+  below the person's own grant (one below Full access, or whose approval is
+  unproved) gets none, and no search or paged read either: that device's
+  grant is the ceiling for its turns
   ([Remote client authority](remote-client-authority.md)), and Work's and
   Code's commands check the window's Project, not the device's grant. This
   protects the hard line that a phone or web client never exceeds what the
   person allowed on the host ([principles](../architecture.md#hard-lines)).
-  Code has `launch` (1 to 20 threads, each with an optional first
+  They act on its own Project's threads and,
+  where that Project's switch is on, on Work and Code threads in another
+  Project on this host and as a `launch` there (`projectId`); an action on a
+  thread of the other mode runs through that mode's own commands. One pure
+  rule, `siblingThreadActionable`, decides before any ask: the turn's window
+  reaches the Project, its provider rule admits the caller's model, and its
+  switch is on. Every refusal is one sentence, so none confirms a thread
+  exists. A thread launched in another Project with no level named starts at
+  the lower of the caller's level and New thread's there; a Code workspace
+  strategy and an output schema stay with launches in the caller's own
+  Project. Text sent there names the sending thread and Project in its frame.
+  Agent messages (`send` with `recipients`) keep their per-Project mailbox. Code has `launch` (1 to 20 threads, each with an optional first
   message, workspace strategy, model, level, and output schema), a direct
   `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
   `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`,
@@ -403,18 +414,23 @@ worker thread under the rules in
   message between a Work and a Code thread as unreachable at admission and
   again at delivery, whatever Project their records name.
 
-- **Who may see whom (amended 2026-11-29).** The caller is a Work or Code
-  thread's turn. On turns started by a person (local window or person-paired
-  Full device) and on a coordinator's own turns, `list` and `wait` see every
+- **Who may see whom (amended 2026-11-29 and 2026-12-08).** The caller is a
+  Work or Code thread's turn. Every running turn on this host, routine runs,
+  message wakes and launched threads included, `list`s and `wait`s on every
   open Work and Code thread the turn's window can reach on this host whose
   target Project's provider rule admits the reading thread's model; `read`
-  reaches same-Project threads as before and reaches another Project on this
-  host only when the person enabled that Project's per-Project switch
-  **"Agents in other Projects may read threads here"** (off by default, Work
-  and Code only, journaled as `project.cross-project-thread-reads-changed@1`,
-  person-only) and the target Project's provider rule admits the reading
-  thread's model. Routines, message wakes, delegated work, and outside agents
-  keep the same-Project, same-mode set. The caller itself, child runs (they
+  and `search` reach same-Project threads as before and reach another Project
+  on this host where its per-Project switch **"Agents in other Projects may
+  read and work with threads here"** is on and its provider rule admits the
+  reading thread's model (maintainer decisions, 2026-12-07; approved
+  2026-12-08). The switch covers reads and every thread action. Never set, it
+  reads as on, in old journals too, except on a Project that carries a
+  provider rule: that Project stays withheld until its person turns the
+  switch on, because of the hard line that nothing leaves unless the person
+  sent it or chose where it goes. An explicit off stays off. Only the host's
+  own person sets it, for Work and Code Projects, journaled as
+  `project.cross-project-thread-reads-changed@1`. Outside agents keep the
+  same-Project, same-mode set. The caller itself, child runs (they
   have the managed `status` and `wait`), completed, archived, or deleted
   threads, and every Chat thread are never listed or readable. Across
   connected hub members, person-started and coordinator turns may also call

@@ -10,6 +10,8 @@ import {
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNREACHABLE,
+  crossProjectLaunchLevel,
+  crossProjectThreadsOpen,
   decideSiblingThreadCall,
   decideSiblingThreadTarget,
   listSiblingThreads,
@@ -18,6 +20,7 @@ import {
   parseSiblingThreadReference,
   remoteSiblingThreadReference,
   siblingThreadAccessible,
+  siblingThreadActionable,
   siblingThreadActionIngestsContent,
   siblingThreadReference,
   siblingThreadWaitMs,
@@ -474,6 +477,66 @@ describe("sibling thread policy", () => {
 
   describe("cross-Project admission and remote references", () => {
     const widerCaller: SiblingThreadCaller = { ...caller, widerView: true };
+
+    it("refuses an action across Projects when the target's provider rule does not admit the caller", () => {
+      const open = sibling(2, {
+        projectId: projectB,
+        mode: "work",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
+      });
+      // No wider view is needed: every running turn acts where the switch allows.
+      expect(siblingThreadActionable(caller, open)).toBe(true);
+      expect(siblingThreadActionable(caller, { ...open, providerRuleAdmitsCaller: false })).toBe(
+        false,
+      );
+      expect(siblingThreadActionable(caller, { ...open, windowCanReachProject: false })).toBe(
+        false,
+      );
+      expect(
+        siblingThreadActionable(caller, { ...open, crossProjectThreadReadsEnabled: false }),
+      ).toBe(false);
+      expect(siblingThreadActionable(caller, { ...open, mode: "chat" })).toBe(false);
+      // A closed thread stays actionable, so an agent can reopen or unarchive it.
+      const closed: SiblingThreadFacts = { ...open, closed: true };
+      expect(siblingThreadActionable(caller, closed)).toBe(true);
+      // In its own Project the caller acts as built, without the switch.
+      expect(siblingThreadActionable(caller, sibling(3))).toBe(true);
+      expect(
+        siblingThreadActionable(
+          { threadId: threadId(1), projectId: undefined, mode: "chat", hostConversation: true },
+          open,
+        ),
+      ).toBe(false);
+    });
+
+    it("withholds a Project with a provider rule whose switch was never set", () => {
+      expect(crossProjectThreadsOpen({})).toBe(true);
+      expect(crossProjectThreadsOpen({ crossProjectThreadReads: "disabled" })).toBe(false);
+      const ruled = {
+        providerPolicy: { mode: "whitelist", providerInstanceIds: [] },
+      } as const;
+      expect(crossProjectThreadsOpen(ruled)).toBe(false);
+      expect(crossProjectThreadsOpen({ ...ruled, crossProjectThreadReads: "enabled" })).toBe(true);
+    });
+
+    it("starts a thread in another Project at the lower of the two levels, asking only above the caller's", () => {
+      expect(crossProjectLaunchLevel({ caller: "auto", newThread: "full-access" })).toEqual({
+        level: "auto",
+        asks: false,
+      });
+      expect(crossProjectLaunchLevel({ caller: "full-access", newThread: "auto" })).toEqual({
+        level: "auto",
+        asks: false,
+      });
+      expect(
+        crossProjectLaunchLevel({ named: "full-access", caller: "auto", newThread: "auto" }),
+      ).toEqual({ level: "full-access", asks: true });
+      expect(
+        crossProjectLaunchLevel({ named: "ask-first", caller: "auto", newThread: "full-access" }),
+      ).toEqual({ level: "ask-first", asks: false });
+    });
 
     it("admits status across reachable Work and Code Projects only when widerView is on and provider policy admits the caller", () => {
       const otherCode = sibling(2, {

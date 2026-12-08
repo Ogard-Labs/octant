@@ -40,6 +40,8 @@ import {
   decodeThreadMessageQueueScope,
   decodeThreadWorkingDirectory,
   decodeProjectId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
   decodeWindowId,
   decodeWorkThreadId,
   decodeWorkTurnId,
@@ -60,6 +62,7 @@ import {
   type OctantMode,
   type ProjectId,
   type WindowId,
+  type WorkAccess,
   type WorkThread,
   type WorkThreadId,
   type WorkStatusDatedItem,
@@ -152,6 +155,12 @@ import { formatPendingQuestionResponse } from "../siblingThreads/threadLifecycle
 import { createWorkThreadLifecyclePort } from "../siblingThreads/workThreadLifecycleService";
 import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
+  createCrossProjectLaunch,
+  type CrossProjectLaunchHost,
+  type ThreadActionsForOutsideCaller,
+  type WorkThreadActionsSlot,
+} from "../siblingThreads/crossProjectLaunch";
+import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
@@ -167,7 +176,10 @@ import {
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
+  defaultPermissionModeFor,
+  permissionModeOfWorkAccess,
   workThreadAccessOf,
+  workThreadAccessOfMode,
 } from "@octant/domain";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
@@ -242,6 +254,10 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
   /** Paged reads of the Code threads a Work turn may read whole. */
   readonly codeThreadReads?: ThreadReadToolPort;
+  /** Filled here once Work has wired, for Code turns acting on Work threads. */
+  readonly workThreadActionsSlot?: WorkThreadActionsSlot;
+  /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
+  readonly codeThreadActionsFor?: ThreadActionsForOutsideCaller;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -794,9 +810,39 @@ export function wireWork(deps: WorkDependencies) {
     // this port asks under Strict and for a launch above the caller's level.
     const decodeSanitizedAnswer = Schema.decodeUnknownSync(WorkRequestSanitizedText);
     const decodeEventActor = Schema.decodeUnknownSync(EventActor);
+    // The card an action asks under Strict, or a launch above its caller's
+    // level, shows on the calling Work thread.
+    const askOnWorkThread =
+      (thread: WorkThread) => async (summary: string, signal?: AbortSignal) => {
+        const outcome = await nativeHarnessApprovals.ask({
+          threadId: String(thread.id),
+          mode: "work",
+          projectId: thread.projectId,
+          lead: {
+            hostId: LOCAL_HOST_ID,
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+          },
+          toolName: "provider-action",
+          summary,
+          approvalClass: "threads.manage",
+          singleUse: true,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        return outcome === "too-many-waiting" ? "denied" : outcome;
+      };
+    /**
+     * The Work thread actions for one turn: a Work turn's own, or a Code
+     * turn's acting on a Work thread in another Project (`outsideCaller`).
+     */
     const workThreadActionsFor = (input: {
       readonly windowId: WindowId;
-      readonly thread: WorkThread;
+      readonly callerProviderInstanceId: WorkThread["providerInstanceId"];
+      readonly askApproval: (
+        summary: string,
+        signal?: AbortSignal,
+      ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+      readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
     }) => {
       const readThread = (threadId: WorkThreadId) => {
         try {
@@ -965,7 +1011,7 @@ export function wireWork(deps: WorkDependencies) {
                 kind: "agent",
                 actorId: randomUUID(),
                 providerInstanceId: String(
-                  caller?.providerInstanceId ?? input.thread.providerInstanceId,
+                  caller?.providerInstanceId ?? input.callerProviderInstanceId,
                 ),
                 threadId: String(answer.callerThreadId),
               }),
@@ -1007,24 +1053,9 @@ export function wireWork(deps: WorkDependencies) {
             decodeWorkAttachmentId(attachmentId),
           ),
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
-        askApproval: async (callerThreadId, summary, signal) => {
-          const outcome = await nativeHarnessApprovals.ask({
-            threadId: String(callerThreadId),
-            mode: "work",
-            projectId: input.thread.projectId,
-            lead: {
-              hostId: LOCAL_HOST_ID,
-              providerInstanceId: input.thread.providerInstanceId,
-              modelId: input.thread.modelId,
-            },
-            toolName: "provider-action",
-            summary,
-            approvalClass: "threads.manage",
-            singleUse: true,
-            signal,
-          });
-          return outcome === "too-many-waiting" ? "denied" : outcome;
-        },
+        askApproval: async (_callerThreadId, summary, signal) =>
+          await input.askApproval(summary, signal),
+        ...(input.outsideCaller === undefined ? {} : { outsideCaller: input.outsideCaller }),
       });
     };
 
@@ -1513,6 +1544,8 @@ export function wireWork(deps: WorkDependencies) {
           },
           input.windowId,
         );
+        // Every running turn but an outside agent's reads this host's other
+        // Projects; hub members on other computers stay with person-started turns.
         const workPersonTurn =
           input.routineRun === undefined &&
           !isRoutineHostScope(input.windowId) &&
@@ -1533,7 +1566,8 @@ export function wireWork(deps: WorkDependencies) {
                       slot: deps.hostSiblingThreadsSlot,
                       callerMode: "work",
                       windowId: input.windowId,
-                      widerView: workPersonTurn,
+                      widerView: !isRestrictedDeviceScope(input.windowId),
+                      hubReads: workPersonTurn,
                       callerProviderInstanceId: input.thread.providerInstanceId,
                       callerModelId: input.thread.modelId,
                       fallback: fallbackWorkSource,
@@ -1545,9 +1579,36 @@ export function wireWork(deps: WorkDependencies) {
               },
               toolConstraints: [],
               profileDisplayName: "the bound profile",
-              lifecycle: workThreadActionsFor(input),
+              lifecycle: workThreadActionsFor({
+                windowId: input.windowId,
+                callerProviderInstanceId: input.thread.providerInstanceId,
+                askApproval: askOnWorkThread(input.thread),
+              }),
               deviceRestricted: isRestrictedDeviceScope(input.windowId),
               ...(deps.codeThreadReads === undefined ? {} : { codeReads: deps.codeThreadReads }),
+              // A Code thread stands in another Project; acting on one, and
+              // launching into another Project, go through the host's own
+              // paths as this turn's window, with the card on this thread.
+              otherModeLifecycle: () =>
+                deps.codeThreadActionsFor?.({
+                  windowId: input.windowId,
+                  callerProviderInstanceId: input.thread.providerInstanceId,
+                  askApproval: askOnWorkThread(input.thread),
+                  outsideCaller: {
+                    threadId: String(input.thread.id),
+                    projectId: String(input.thread.projectId),
+                  },
+                }),
+              launchAcross: createCrossProjectLaunch({
+                uuid: randomUUID,
+                clock: () => new Date().toISOString(),
+                callerLevel: () =>
+                  workTurnService.runningTurnAccess(String(input.thread.id)) ?? input.thread.access,
+                ...crossProjectLaunchHost,
+                recordExternalContentIngestion: (mark) =>
+                  externalContentIngestionStore.record(mark),
+                askApproval: askOnWorkThread(input.thread),
+              }),
               // Plan reads its siblings and sends them nothing.
               readPosture: () => runningLevel().posture,
               strict: () => resolveThreadStrict(String(input.thread.id)),
@@ -2784,12 +2845,18 @@ export function wireWork(deps: WorkDependencies) {
      * sends it its first message. The caller names the Project, a title and
      * the message; the model and the access level are what New thread gives
      * in that Project, so nothing a caller says can start a thread above it.
+     * Only the host names a `level` or a model: an agent's launch from another
+     * Project, whose level the host decided (`crossProjectLaunchLevel`). With
+     * no `prompt` the thread starts empty, for a caller that marks it first.
      */
     const startProjectThread = async (input: {
       readonly windowId: string;
       readonly projectId: string;
       readonly title: string;
-      readonly prompt: string;
+      readonly prompt?: string;
+      readonly level?: WorkAccess;
+      readonly providerInstanceId?: string;
+      readonly modelId?: string;
     }): Promise<
       | {
           readonly status: "started";
@@ -2806,6 +2873,7 @@ export function wireWork(deps: WorkDependencies) {
       // reporting nothing started would leave Navigator without the thread's
       // reference, and a retry would create a second one.
       const sendFirstMessage = async (mode: "work" | "code", threadId: string) => {
+        if (input.prompt === undefined) return false;
         try {
           return await sendSideTaskTurn({
             windowId: input.windowId,
@@ -2827,9 +2895,25 @@ export function wireWork(deps: WorkDependencies) {
           if (codeService.startProjectThread === undefined) {
             return notStarted("Starting a Code thread is unavailable.");
           }
+          const defaultModel = persistence.readCodeSettings()?.settings.defaultModel;
+          const providerInstanceId = input.providerInstanceId ?? defaultModel?.providerInstanceId;
+          const modelId = input.modelId ?? defaultModel?.modelId;
           const thread = await codeService.startProjectThread(window, {
             projectId: project.id,
             title: input.title,
+            ...(input.level === undefined
+              ? {}
+              : { permissionMode: permissionModeOfWorkAccess(input.level) }),
+            ...((input.providerInstanceId === undefined && input.modelId === undefined) ||
+            providerInstanceId === undefined ||
+            modelId === undefined
+              ? {}
+              : {
+                  model: {
+                    providerInstanceId: decodeProviderInstanceId(String(providerInstanceId)),
+                    modelId: decodeProviderModelId(String(modelId)),
+                  },
+                }),
           });
           return {
             status: "started",
@@ -2848,14 +2932,21 @@ export function wireWork(deps: WorkDependencies) {
         const binding = project.bindingHistory.at(-1);
         if (binding === undefined) return notStarted("That Project has no folder yet.");
         const threadId = randomUUID();
-        // No level is named, so the thread takes the Project's own.
+        // With no level named, the thread takes the Project's own.
         const created = await workThreadServiceWithWorkflows.execute(window, {
           kind: "create-work-thread",
           threadId,
           projectId: project.id,
           title: input.title,
-          providerInstanceId: settings.defaultProviderInstanceId,
-          modelId: settings.defaultModelId,
+          ...(input.level === undefined ? {} : { access: input.level }),
+          providerInstanceId:
+            input.providerInstanceId === undefined
+              ? settings.defaultProviderInstanceId
+              : decodeProviderInstanceId(input.providerInstanceId),
+          modelId:
+            input.modelId === undefined
+              ? settings.defaultModelId
+              : decodeProviderModelId(input.modelId),
           hostId: LOCAL_HOST_ID,
           bindingRevisionId: binding.revisionId,
         });
@@ -2876,6 +2967,45 @@ export function wireWork(deps: WorkDependencies) {
         );
       }
     };
+    /**
+     * Where an agent's launch into another Project starts its threads, for a
+     * Work or a Code turn: New thread's level there, a start at the level the
+     * host decided, and the framed first message once the thread is marked.
+     */
+    const crossProjectLaunchHost: CrossProjectLaunchHost = {
+      newThreadLevel: (projectId) => {
+        let project: ReturnType<typeof persistence.readProject>;
+        try {
+          project = persistence.readProject(decodeProjectId(projectId));
+        } catch {
+          return undefined;
+        }
+        if (project === undefined || project.lifecycle !== "active") return undefined;
+        if (project.type === "code") {
+          const settings = persistence.readCodeSettings()?.settings;
+          return settings === undefined
+            ? undefined
+            : workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
+        }
+        if (project.type !== "work") return undefined;
+        return project.defaultPermissionMode === undefined
+          ? workThreadProjection.settings()?.defaultAccess
+          : workThreadAccessOfMode(project.defaultPermissionMode);
+      },
+      start: async (windowId, input) => {
+        const started = await startProjectThread({ windowId: String(windowId), ...input });
+        return started.status === "started"
+          ? { status: "started", mode: started.mode, threadId: started.threadId }
+          : started;
+      },
+      send: async (windowId, input) =>
+        await sendSideTaskTurn({ windowId: String(windowId), ...input }),
+    };
+    if (deps.workThreadActionsSlot !== undefined)
+      deps.workThreadActionsSlot.current = {
+        actions: (input) => workThreadActionsFor(input),
+        launchHost: crossProjectLaunchHost,
+      };
     followUpCreation.current = {
       chat: chatService,
       work: workThreadServiceWithWorkflows,

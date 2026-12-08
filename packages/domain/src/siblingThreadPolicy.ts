@@ -21,7 +21,15 @@ import {
   decodeSiblingThreadReference,
 } from "@octant/contracts";
 import { HubMemberId as HubMemberIdSchema } from "@octant/contracts";
+import type {
+  ProjectCrossProjectThreadReads,
+  ProjectProviderPolicy,
+  ProviderExecutionPolicy,
+  WorkAccess,
+} from "@octant/contracts";
 import { Schema } from "effect";
+import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
+import { effectiveProjectProviderPolicy } from "./projectProviderPolicy";
 
 const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
 
@@ -41,6 +49,15 @@ const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
  */
 export const SIBLING_THREAD_UNREACHABLE = "That thread cannot be read from this thread.";
 
+/**
+ * The one sentence every thread action refuses with when its target is
+ * outside what the caller may act on: an unknown reference, a Chat thread, a
+ * Project the window cannot reach, one whose provider rule does not admit the
+ * caller, and one whose person turned agents from other Projects off all read
+ * the same, so a refusal never confirms that a thread exists.
+ */
+export const SIBLING_THREAD_UNACTIONABLE = "That thread cannot be changed from this thread.";
+
 /** Whether the caller asks for status (`list`, `wait`) or transcript text (`read`). */
 export type SiblingThreadReadDepth = "status" | "text";
 
@@ -51,9 +68,9 @@ export interface SiblingThreadCaller {
   readonly projectId: ProjectId | undefined;
   readonly mode: OctantMode;
   /**
-   * True only for turns started by a person (local window or person-paired
-   * device) and a coordinator's own turns. Absent or false holds the caller to
-   * its own Project (routines, message wakes, delegated work, outside agents).
+   * True for every running Work and Code turn on this host: a person's, a
+   * routine's, a message wake's, a launched thread's. Absent or false holds
+   * the caller to its own Project (outside agents).
    */
   readonly widerView?: boolean;
   /**
@@ -86,10 +103,28 @@ export interface SiblingThreadFacts {
    */
   readonly providerRuleAdmitsCaller?: boolean;
   /**
-   * Whether the person enabled "Agents in other Projects may read threads here"
-   * on the target Project. Off (false/undefined) by default.
+   * Whether "Agents in other Projects may read and work with threads here" is
+   * on for the target Project, as {@link crossProjectThreadsOpen} reads it.
    */
   readonly crossProjectThreadReadsEnabled?: boolean;
+}
+
+/**
+ * Whether agents in other Projects on this host may read and act on the
+ * threads of a Project. The person's explicit choice wins. Never set, it is on,
+ * except on a Project that carries a provider rule: that Project stays closed
+ * until its person turns the switch on, because of the hard line that nothing
+ * leaves unless the person sent it or chose where it goes, and a caller from
+ * another Project is a destination the rule's person never chose.
+ */
+export function crossProjectThreadsOpen(project: {
+  readonly crossProjectThreadReads?: ProjectCrossProjectThreadReads | undefined;
+  readonly providerPolicy?: ProjectProviderPolicy | undefined;
+}): boolean {
+  if (project.crossProjectThreadReads !== undefined) {
+    return project.crossProjectThreadReads === "enabled";
+  }
+  return effectiveProjectProviderPolicy(project).mode === "all";
 }
 
 /**
@@ -135,6 +170,67 @@ export function siblingThreadAccessible(
   if (target.providerRuleAdmitsCaller !== true) return false;
   if (depth === "text") return target.crossProjectThreadReadsEnabled === true;
   return true;
+}
+
+/**
+ * Whether a running Work or Code turn may take a thread action on the target,
+ * or launch a thread in the target's Project. In its own
+ * Project the caller acts as built. In another Project of this host it acts
+ * only where its window reaches that Project, that Project's provider rule
+ * admits the caller's model, and its person left agents from other Projects on
+ * ({@link crossProjectThreadsOpen}). A closed thread stays actionable, so an
+ * agent can reopen or unarchive it; Chat threads and Navigator never are.
+ */
+export function siblingThreadActionable(
+  caller: SiblingThreadCaller,
+  target: Pick<
+    SiblingThreadFacts,
+    | "projectId"
+    | "mode"
+    | "windowCanReachProject"
+    | "providerRuleAdmitsCaller"
+    | "crossProjectThreadReadsEnabled"
+  >,
+): boolean {
+  if (caller.hostConversation === true) return false;
+  if (caller.mode !== "work" && caller.mode !== "code") return false;
+  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (caller.projectId === undefined || target.projectId === undefined) return false;
+  if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
+    return target.providerRuleAdmitsCaller !== false;
+  }
+  return (
+    target.windowCanReachProject === true &&
+    target.providerRuleAdmitsCaller === true &&
+    target.crossProjectThreadReadsEnabled === true
+  );
+}
+
+/**
+ * A Code level in the Work vocabulary the launch rules compare in. A Code
+ * thread has no Auto, so approval-gated reads as Ask first.
+ */
+export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAccess {
+  return posture === "approval-gated" ? "ask-first" : posture;
+}
+
+/**
+ * The level a thread an agent launches in another Project starts at, and
+ * whether that launch asks first. A named level above the caller's asks, as
+ * in the caller's own Project: a thread above its caller is a lowered
+ * guardrail the journal records with who allowed it. With none named, the
+ * thread gets the lower of the caller's level and New thread's level there,
+ * so a launch never starts a thread above either.
+ */
+export function crossProjectLaunchLevel(input: {
+  readonly named?: WorkAccess | undefined;
+  readonly caller: WorkAccess;
+  readonly newThread: WorkAccess;
+}): { readonly level: WorkAccess; readonly asks: boolean } {
+  if (input.named !== undefined) {
+    return { level: input.named, asks: !workAccessWithin(input.named, input.caller) };
+  }
+  return { level: clampWorkAccess(input.newThread, input.caller), asks: false };
 }
 
 /**

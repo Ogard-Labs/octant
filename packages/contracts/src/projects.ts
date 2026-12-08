@@ -380,8 +380,9 @@ const BoundProjectFields = {
   /** Absent on older Projects and interpreted as allow-all. */
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   /**
-   * Whether agents in other Projects on this host may read thread transcripts
-   * here. Absent reads as disabled (off by default); set only by the person.
+   * Whether agents in other Projects on this host may read and work with the
+   * threads here. Set only by the person. Absent reads as on, except on a
+   * Project with a provider rule, where it reads as off.
    */
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   /**

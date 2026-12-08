@@ -25,6 +25,7 @@ import {
   MAX_COORDINATOR_WORKER_TITLE_LENGTH,
   UtcTimestamp,
   decodeCodeThreadId,
+  decodeProjectId,
   decodeSiblingThreadId,
   decodeSiblingThreadObserved,
   decodeSiblingThreadObservedRemote,
@@ -49,6 +50,7 @@ import {
 } from "@octant/contracts";
 import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
+  SIBLING_THREAD_UNACTIONABLE,
   SIBLING_THREAD_UNREACHABLE,
   boundThreadMentionTranscript,
   decideProfileToolConstraint,
@@ -60,6 +62,7 @@ import {
   parseSiblingThreadReference,
   remoteSiblingThreadReference,
   siblingThreadActionIngestsContent,
+  siblingThreadActionable,
   siblingThreadReference,
   siblingThreadWaitMs,
   threadsToolOperations,
@@ -90,6 +93,7 @@ import type {
 import {
   CODE_LAUNCH_LEVELS,
   NOT_AVAILABLE_IN_WORK,
+  type CrossProjectLaunch,
   WORK_LAUNCH_LEVELS,
   type ThreadLaunchLevel,
   type ThreadLaunchSpec,
@@ -157,12 +161,27 @@ export interface SiblingThreadSnapshot extends SiblingThreadFacts {
  */
 export interface SiblingThreadSource {
   thread(threadId: SiblingThreadId): SiblingThreadSnapshot | undefined;
+  /**
+   * The facts a launch into a Work or Code Project decides on; absent where
+   * the source knows only its own Project.
+   */
+  project?(
+    projectId: ProjectId,
+  ):
+    | Pick<
+        SiblingThreadFacts,
+        | "projectId"
+        | "mode"
+        | "windowCanReachProject"
+        | "providerRuleAdmitsCaller"
+        | "crossProjectThreadReadsEnabled"
+      >
+    | undefined;
   projectThreads(projectId: ProjectId): ReadonlyArray<SiblingThreadSnapshot>;
   /**
-   * True only for turns started by a person (local window or person-paired
-   * device) and a coordinator's own turns. Routines, message wakes, delegated
-   * work, and outside agents leave this false/absent and keep the same-Project
-   * view.
+   * True for every running Work and Code turn on this host, routine runs,
+   * message wakes and launched threads included. Outside agents leave this
+   * false/absent and keep the same-Project view.
    */
   readonly widerView?: boolean;
   /**
@@ -177,7 +196,10 @@ export interface SiblingThreadSource {
   readonly allThreads?: () =>
     | Promise<ReadonlyArray<SiblingThreadSnapshot>>
     | ReadonlyArray<SiblingThreadSnapshot>;
-  /** Cross-computer thread reads for hub members when `widerView` is true. */
+  /**
+   * Cross-computer thread reads for hub members, present only on a turn a
+   * person started or a coordinator's own turn.
+   */
   readonly remote?: RemoteThreadsPort;
   readTranscript(
     threadId: SiblingThreadId,
@@ -830,7 +852,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   board:
     "board reads this Project's task board as its designated planner: each task's state, delivery evidence, checks, and helper-agent activity, at most 100 tasks with truncated stated. It changes nothing; offer new work with octant_offer_side_task and target board.",
   launch:
-    "launch creates and optionally starts 1 to 20 top-level threads in this Project (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level, and one above yours asks the person first. Use only when the person asks for new top-level threads.",
+    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. Use only when the person asks for new top-level threads.",
   interrupt:
     "interrupt stops a top-level thread's active turn (optional reference, defaults to this thread, optional reason).",
   organize:
@@ -1228,11 +1250,20 @@ export function createThreadsTools(input: {
    * Search and paged reads come with the actions, so it gets neither.
    */
   readonly deviceRestricted?: boolean;
+  /**
+   * The other mode's thread actions for this same turn. A thread of the
+   * other mode always stands in another Project; an action on it goes there.
+   */
+  readonly otherModeLifecycle?: () => ThreadLifecycleToolPort | undefined;
+  /** Starts threads in another Work or Code Project, for a `launch` naming one. */
+  readonly launchAcross?: CrossProjectLaunch;
 }): AppManagedToolSet {
   const restricted = input.deviceRestricted === true;
   const actions = restricted ? undefined : input.lifecycle;
   const workReads = restricted ? undefined : input.workReads;
   const codeReads = restricted ? undefined : input.codeReads;
+  const otherModeActions = restricted ? undefined : input.otherModeLifecycle;
+  const launchesAcross = restricted ? undefined : input.launchAcross;
   const callerThreadId = decodeSiblingThreadId(input.callerThreadId);
   let readsThisTurn = 0;
   let waitsThisTurn = 0;
@@ -1423,6 +1454,40 @@ export function createThreadsTools(input: {
         if (ref === undefined || ref === String(callerThreadId)) return true;
         const parsedRef = parseSiblingThreadReference(ref);
         return parsedRef !== undefined && String(parsedRef.threadId) === String(callerThreadId);
+      };
+      const unactionable = () => answered(refused("unauthorized", SIBLING_THREAD_UNACTIONABLE));
+      const actionTargetOf = (ref: string): SiblingThreadSnapshot | undefined => {
+        const named = parseSiblingThreadReference(ref);
+        let threadId: SiblingThreadId;
+        try {
+          threadId = named?.threadId ?? decodeSiblingThreadId(ref);
+        } catch {
+          return undefined;
+        }
+        const target = input.source.thread(threadId);
+        return target === undefined ||
+          (named !== undefined && String(target.projectId) !== String(named.projectId))
+          ? undefined
+          : target;
+      };
+      /**
+       * The port a call on `ref` goes to, decided on the caller's own thread
+       * before any ask: a thread the caller may not act on (another Project's,
+       * unless `siblingThreadActionable` admits it) refuses in one sentence,
+       * and a thread of the other mode goes to that mode's actions.
+       */
+      const actionPortFor = (
+        ref: string | undefined,
+        read: boolean,
+      ): ThreadLifecycleToolPort | "refused" | undefined => {
+        if (ref === undefined || isSelfReference(ref)) return actions;
+        const target = actionTargetOf(ref);
+        const caller = callerOf(input.source, callerThreadId);
+        if (target === undefined || caller === undefined) {
+          return read ? actions : "refused";
+        }
+        if (!read && !siblingThreadActionable(caller, target)) return "refused";
+        return target.mode === input.mode ? actions : otherModeActions?.();
       };
       const admitSiblingContentRead = async (
         ref: string,
@@ -1647,15 +1712,69 @@ export function createThreadsTools(input: {
               : { connectorSource: admitted.connectorSource }),
           };
         }
+        let port: ThreadLifecycleToolPort | undefined = lifecycle;
+        let across: LaunchAcross | undefined;
+        const strict = input.strict?.() ?? true;
+        const actingCaller = callerOf(input.source, callerThreadId);
+        const launchProjectId = typeof fields.projectId === "string" ? fields.projectId : undefined;
+        if (
+          operation === "launch" &&
+          launchProjectId !== undefined &&
+          launchProjectId !== String(actingCaller?.projectId)
+        ) {
+          let facts: ReturnType<NonNullable<SiblingThreadSource["project"]>>;
+          try {
+            facts = input.source.project?.(decodeProjectId(launchProjectId));
+          } catch {
+            facts = undefined;
+          }
+          const launchAcross = launchesAcross;
+          if (
+            actingCaller?.projectId === undefined ||
+            facts === undefined ||
+            launchAcross === undefined ||
+            (facts.mode !== "work" && facts.mode !== "code") ||
+            !siblingThreadActionable(actingCaller, facts)
+          ) {
+            return policy(LAUNCH_ACROSS_REFUSED);
+          }
+          const mode = facts.mode;
+          const callerProjectId = String(actingCaller.projectId);
+          across = {
+            mode,
+            run: async (threads) =>
+              await launchAcross(
+                {
+                  windowId: input.windowId,
+                  callerThreadId: String(callerThreadId),
+                  callerProjectId,
+                  projectId: launchProjectId,
+                  mode,
+                  strict,
+                  threads,
+                },
+                signal,
+              ),
+          };
+        } else if (operation !== "launch") {
+          const routed = actionPortFor(
+            lifecycleRef,
+            isMetadataReadLifecycle || isContentReadLifecycle,
+          );
+          if (routed === "refused") return unactionable();
+          if (routed === undefined) return policy(`Operation "${operation}" is unavailable.`);
+          port = routed;
+        }
         const lifecycleOutcome = await executeLifecycleOperation({
           operation,
           fields,
-          lifecycle,
+          lifecycle: port,
+          ...(across === undefined ? {} : { launchAcross: across }),
           windowId: input.windowId,
           callerThreadId: String(callerThreadId),
           mode: input.mode === "work" ? "work" : "code",
           posture,
-          strict: input.strict?.() ?? true,
+          strict,
           signal,
         });
         if (lifecycleOutcome.isError || admittedLifecycleRead === undefined) {
@@ -1691,7 +1810,10 @@ export function createThreadsTools(input: {
             !Array.isArray(fields.outputSchema)
               ? (fields.outputSchema as Readonly<Record<string, unknown>>)
               : undefined;
-          return await lifecycle.sendDirect(
+          const sendPort = actionPortFor(fields.reference, false);
+          if (sendPort === "refused") return unactionable();
+          if (sendPort === undefined) return policy("send is unavailable for that thread.");
+          return await sendPort.sendDirect(
             {
               windowId: input.windowId,
               callerThreadId: String(callerThreadId),
@@ -2080,6 +2202,13 @@ interface TargetCall {
  */
 const MAX_THREADS_PER_LAUNCH = 20;
 
+interface LaunchAcross {
+  readonly mode: "work" | "code";
+  readonly run: (threads: ReadonlyArray<ThreadLaunchSpec>) => Promise<ThreadLifecycleToolOutcome>;
+}
+
+const LAUNCH_ACROSS_REFUSED = "No thread can be started in that Project from this thread.";
+
 async function executeLifecycleOperation(input: {
   readonly operation:
     | "launch"
@@ -2093,6 +2222,8 @@ async function executeLifecycleOperation(input: {
     | "attach";
   readonly fields: Readonly<Record<string, unknown>>;
   readonly lifecycle: ThreadLifecycleToolPort;
+  /** A launch into another Project: its mode, and where its threads start. */
+  readonly launchAcross?: LaunchAcross;
   readonly windowId: WindowId;
   readonly callerThreadId: string;
   readonly mode: "work" | "code";
@@ -2147,7 +2278,9 @@ async function executeLifecycleOperation(input: {
         };
       }
       const levels: ReadonlyArray<ThreadLaunchLevel> =
-        input.mode === "work" ? WORK_LAUNCH_LEVELS : CODE_LAUNCH_LEVELS;
+        (input.launchAcross?.mode ?? input.mode) === "work"
+          ? WORK_LAUNCH_LEVELS
+          : CODE_LAUNCH_LEVELS;
       const level = levels.find((candidate) => candidate === rec.level);
       if (rec.level !== undefined && level === undefined) {
         return invalid(`launch level must be one of: ${levels.join(", ")}.`);
@@ -2172,6 +2305,7 @@ async function executeLifecycleOperation(input: {
         ...(outputSchema === undefined ? {} : { outputSchema }),
       });
     }
+    if (input.launchAcross !== undefined) return await input.launchAcross.run(specs);
     return lifecycle.launch({ windowId, callerThreadId, posture, strict, threads: specs }, signal);
   }
 

@@ -450,7 +450,7 @@ describe("Project creation and lifecycle", () => {
     }
   });
 
-  it("lets Work and Code Projects allow cross-Project thread reads (off by default) and refuses Chat Projects", () => {
+  it("lets a Work or Code Project's person turn a never-set cross-Project switch off or pin it on, and refuses Chat Projects", () => {
     for (const type of ["work", "code"] as const) {
       const project = makeProject(ids[type], "0/1", { type });
       const allowed = changeProjectCrossProjectThreadReads(project, "enabled", updatedAt);
@@ -459,7 +459,11 @@ describe("Project creation and lifecycle", () => {
         crossProjectThreadReads: "disabled",
         version: 3,
       });
-      expect(() => changeProjectCrossProjectThreadReads(project, "disabled", updatedAt)).toThrow(
+      expect(changeProjectCrossProjectThreadReads(project, "disabled", updatedAt)).toMatchObject({
+        crossProjectThreadReads: "disabled",
+        version: 2,
+      });
+      expect(() => changeProjectCrossProjectThreadReads(allowed, "enabled", updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
     }
