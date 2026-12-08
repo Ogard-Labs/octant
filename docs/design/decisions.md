@@ -3700,6 +3700,7 @@ The agent's Browser tool reads a page as an outline with element refs and acts b
 - An address the person types, at a window or a Full device, is their own browsing: its redirects are followed, a site a redirect reaches outside the approved origins shows only to the person, and the agent gains nothing there. A restricted or hub-introduced device's navigation keeps the approved-origin rule (maintainer decision, 2026-11-26). The headless Browser holds the typed sites (maintainer decision, 2026-11-17).
 - A site the person types that the page does not admit joins that page's own sites, checked on the server, so the address loads in the same page; the agent may then act there, with a Project or Personal page's sign-in and no site approval. A redirect's final site is never added. A headless page that accepts a local server's own certificate gains no site; there the address replaces the page in the same tab, without the certificate exception (maintainer decision, 2026-12-04).
 - Both Browsers refuse a page-started navigation onto this computer or its network before checking the allowlist or grants.
+- A navigate replaces a page still loading: desktop stops that page, waits up to two seconds for it to stop, and refuses its own moves meanwhile, granting no site.
 - Audits read the open page without changing it, and their results stay on this computer.
 - A Project's threads each reach only their own page context, checked on the server.
 
