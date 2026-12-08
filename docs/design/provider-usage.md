@@ -186,7 +186,8 @@ returned before it started are counted by nothing once they end, so asking
 again while waiting leaves nothing behind. Ended work that reached the provider
 stays counted, one record per request that ran, while a bucket the provider
 reports still counts it: until that bucket's window resets, or, with no reset
-time, until newer provider facts stop counting it. Work counted only in
+time, until its reading is older than the five-minute reading interval or newer
+provider facts stop counting it. Work counted only in
 buckets the provider does not report changes no admission and is forgotten
 like the rest. After
 a record is forgotten, a repeated end signal for its id is refused as unknown. Nothing removed

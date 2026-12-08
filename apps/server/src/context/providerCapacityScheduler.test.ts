@@ -5,6 +5,7 @@ import type {
   ProviderInstanceId,
   ProviderModelId,
   ProviderServiceLimits,
+  UtcTimestamp,
 } from "@octant/contracts";
 import {
   DEFAULT_CAPACITY_BACKOFF_MS,
@@ -1161,6 +1162,11 @@ describe("ProviderCapacityScheduler", () => {
         holding.scheduler.observeProviderFacts({ limits: narrow(baseMs + 10), enforcement: chat }),
       ).toThrow(/Observable concurrency ceiling exceeds the provider limit/);
       expect(holding.scheduler.providerFacts(providerA)?.limits.updatedAt).toBe(at(baseMs));
+      expect(() =>
+        holding.scheduler.observeProviderFacts({
+          limits: { ...narrow(baseMs), updatedAt: "not a time" as UtcTimestamp },
+        }),
+      ).toThrow(/Provider service-limit facts are malformed/);
     });
 
     it("reports a bucket past its reset as unenforced when it admits work", () => {

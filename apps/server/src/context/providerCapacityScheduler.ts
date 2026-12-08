@@ -457,9 +457,15 @@ export class ProviderCapacityScheduler {
     const held = this.#providers.get(input.limits.providerInstanceId);
     const enforcement = input.enforcement ?? held?.facts.enforcement;
     if (enforcement === undefined) return false;
+    const readAtMs = Date.parse(input.limits.updatedAt);
+    const heldAtMs = held === undefined ? Number.NaN : Date.parse(held.facts.limits.updatedAt);
+    // Only a reading known to be no newer is ignored; one whose time cannot be
+    // read goes on to `updateProviderFacts`, which refuses it with that cause.
     if (
       held !== undefined &&
-      !(Date.parse(input.limits.updatedAt) > Date.parse(held.facts.limits.updatedAt))
+      Number.isFinite(readAtMs) &&
+      Number.isFinite(heldAtMs) &&
+      readAtMs <= heldAtMs
     ) {
       // The reading is older, but the work it came with still names how it
       // runs: a Chat turn keeps its two requests at once even when a scheduled
