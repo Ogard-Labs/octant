@@ -98,7 +98,12 @@ export function AutomationWebhookDeliveries(props: {
       {openFailed === undefined ? null : <p role="status">{openFailed}</p>}
       <OctantDialogPresence>
         {opened === undefined ? null : (
-          <OctantDialog open onClose={() => setOpened(undefined)} label="Webhook delivery">
+          <OctantDialog
+            open
+            onClose={() => setOpened(undefined)}
+            label="Webhook delivery"
+            className="automation-webhook-delivery"
+          >
             <p>
               {opened.request.method ?? "POST"}
               {opened.request.contentType === undefined ? "" : ` · ${opened.request.contentType}`}
