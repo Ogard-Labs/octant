@@ -294,6 +294,89 @@ describe("PlaywrightDownloadHold", () => {
     }
   });
 
+  it("holds the download a clicked link becomes even when the browser reports it after the action", async () => {
+    // Chromium ends the link's navigation before Playwright reports the
+    // download, so on a busy machine the report can come after the page has
+    // gone quiet.
+    const hold = new PlaywrightDownloadHold();
+    hold.begin();
+    hold.navigationStarted("https://example.com/dl/report.pdf");
+    const finishing = hold.finish();
+    const download = await fakeDownload("report.pdf", "%PDF-1.4");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    hold.onDownload(download);
+    await finishing;
+    expect(download.cancel).not.toHaveBeenCalled();
+    expect(hold.takeReports()).toMatchObject([{ state: "held", downloadId: "d1" }]);
+    expect(hold.claim("d1")).toBeDefined();
+  });
+
+  it("does not wait for a download once the navigation opened its page", async () => {
+    const hold = new PlaywrightDownloadHold();
+    hold.begin();
+    hold.navigationStarted("https://example.com/next#top");
+    hold.navigationCommitted("https://example.com/next");
+    const started = Date.now();
+    await hold.finish();
+    expect(Date.now() - started).toBeLessThan(500);
+    const late = await fakeDownload("late.txt", "x");
+    hold.onDownload(late);
+    expect(late.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("does not wait once the navigation ended with no page and no download", async () => {
+    const hold = new PlaywrightDownloadHold();
+    hold.begin();
+    hold.navigationStarted("https://example.com/no-content");
+    hold.navigationEnded();
+    const started = Date.now();
+    await hold.finish();
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it("keeps waiting when the page only changes its own address meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted("https://example.com/dl/report.pdf");
+      // A script's own history entry is a commit at another address.
+      hold.navigationCommitted("https://example.com/files?tab=2");
+      let finished = false;
+      const finishing = hold.finish().then(() => {
+        finished = true;
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(finished).toBe(false);
+      hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"));
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      expect(hold.takeReports()).toMatchObject([{ state: "held", downloadId: "d1" }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting for a navigation that never becomes a page or a download", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted("https://example.com/hangs");
+      let finished = false;
+      const finishing = hold.finish().then(() => {
+        finished = true;
+      });
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(finished).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+      expect(hold.takeReports()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops accepting downloads once it starts waiting, so none slips past the bounded wait", async () => {
     const hold = new PlaywrightDownloadHold();
     hold.begin();

@@ -158,15 +158,33 @@ export interface PlaywrightPagePort {
     listener: (response: {
       status(): number;
       url(): string;
-      request(): { method(): string };
+      request(): {
+        method(): string;
+        isNavigationRequest?(): boolean;
+        frame?(): unknown;
+      };
     }) => void,
   ): void;
+  /** A frame committed a document; the page's own frame is `mainFrame()`. */
+  on?(event: "framenavigated", listener: (frame: { url(): string }) => void): void;
+  on?(
+    event: "request",
+    listener: (request: {
+      url(): string;
+      isNavigationRequest?(): boolean;
+      frame?(): unknown;
+    }) => void,
+  ): void;
+  /** Optional, like the event listeners: a test double need not model frames. */
+  mainFrame?(): unknown;
   on?(
     event: "requestfailed",
     listener: (request: {
       url(): string;
       method(): string;
       failure(): { errorText: string } | null;
+      isNavigationRequest?(): boolean;
+      frame?(): unknown;
     }) => void,
   ): void;
   /**
@@ -2235,6 +2253,34 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         ...(method === "" ? {} : { method }),
         status,
       });
+    });
+    // A navigation the action started on the front page may end as a
+    // download rather than a page; the hold keeps accepting its download
+    // until one of them happens. A No Content answer (how a refused hop is
+    // answered) and a failure other than the abort a download causes end it
+    // with neither.
+    const frontMainFrame = (request: {
+      isNavigationRequest?(): boolean;
+      frame?(): unknown;
+    }): boolean =>
+      owned.page === page &&
+      request.isNavigationRequest?.() === true &&
+      request.frame?.() === page.mainFrame?.();
+    page.on?.("request", (request) => {
+      if (frontMainFrame(request)) owned.downloads.navigationStarted(request.url());
+    });
+    page.on?.("response", (response) => {
+      const status = response.status();
+      if ((status === 204 || status === 205) && frontMainFrame(response.request()))
+        owned.downloads.navigationEnded();
+    });
+    page.on?.("requestfailed", (request) => {
+      if (request.failure()?.errorText !== "net::ERR_ABORTED" && frontMainFrame(request))
+        owned.downloads.navigationEnded();
+    });
+    page.on?.("framenavigated", (frame) => {
+      if (owned.page === page && frame === page.mainFrame?.())
+        owned.downloads.navigationCommitted(frame.url());
     });
     page.on?.("download", (download) => owned.downloads.onDownload(download));
     page.on?.("dialog", (dialog) => {
