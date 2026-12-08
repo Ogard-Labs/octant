@@ -2437,7 +2437,7 @@ with only its prompt, so a reader can tell it was scheduled and not typed. The
 sidebar row shows no mark for a pending follow-up: no existing row mark fits a
 scheduled turn, and the Environment row is where it is managed.
 
-Under Strict below Full access, an agent's request to pause or archive one of
+Under Strict, at every level, an agent's request to pause or archive one of
 its thread's routines waits in the same stack, as a Proposal card; outside
 Strict it pauses or archives with no card. It states the routine's name, what the
 change does, and the agent's reason in its own words under "Why the agent
