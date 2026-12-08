@@ -15,6 +15,7 @@ import { holdSecretValue } from "../process/secretRedaction";
 import { ThreadSecretService, type ThreadSecretCaller } from "../threadSecrets/threadSecretService";
 import {
   closeSecretCardsOnMessage,
+  recordDeclineReasonAsMessageSent,
   codeThreadSecrets,
   threadSecretReach,
   workThreadSecrets,
@@ -301,6 +302,27 @@ describe("a message sent now on a thread", () => {
     sent({ scope: scope("chat"), windowId, hubIntroduced: false });
     expect(closedByMessage).not.toHaveBeenCalled();
   });
+
+  it.each(["code", "work"] as const)(
+    "closes a card when the agent took a %s thread's message as its decline reason",
+    (mode) => {
+      // The message went with the denial and never reached the queue, whose
+      // send is what closes a card otherwise.
+      const closedByMessage = vi.fn();
+      const recorded = vi.fn();
+      const record = recordDeclineReasonAsMessageSent({
+        record: recorded,
+        service: { closedByMessage },
+      });
+      record({ mode, threadId: base.id, body: "Use the staging bucket." });
+      expect(recorded).toHaveBeenCalledWith({
+        mode,
+        threadId: base.id,
+        body: "Use the staging bucket.",
+      });
+      expect(closedByMessage).toHaveBeenCalledWith(base.id);
+    },
+  );
 
   it("closes no card for a hub-introduced device outside its Act item", () => {
     const refused = listener("refused");

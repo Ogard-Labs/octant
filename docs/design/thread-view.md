@@ -1486,7 +1486,8 @@ message kept for the next turn, or sent into a paused or held queue, closes
 none. In Work and Code it also declines every approval card the thread shows,
 on the computer and on the phone, each through its own Deny; the first whose
 runtime takes a reason gets the message as its reason, and a message the
-runtime took that way is not sent again. Otherwise the message follows the
+runtime took that way is not sent again, though it still closes the waiting
+secret card. Otherwise the message follows the
 declines once. A message with files or added context passes no reason. If a
 denial is refused, a new approval arrives meanwhile, or the draft changed,
 nothing is sent and the message stays. Send now on a queued message does the

@@ -24,6 +24,7 @@ import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import type { ThreadMessageSentNow } from "../messageQueue/threadMessageQueueRoutes";
+import type { DeclineReasonRecorder } from "./workRequestState";
 import { readDeviceAccessLevel } from "../persistence/remoteAccessProjection";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import { holdSecretValue } from "../process/secretRedaction";
@@ -194,6 +195,23 @@ export function closeSecretCardsOnMessage(sources: {
     )
       return;
     sources.service.closedByMessage(threadId);
+  };
+}
+
+/**
+ * A message sent now that the agent's runtime took as a decline reason went
+ * with the denial and never reached the queue, whose send closes a card
+ * otherwise. Recording it on the asking turn closes the thread's waiting
+ * secret cards too: its sender answered an approval there, so the answer
+ * route has already held them to what may answer a card.
+ */
+export function recordDeclineReasonAsMessageSent(sources: {
+  readonly record: DeclineReasonRecorder;
+  readonly service: Pick<ThreadSecretService, "closedByMessage">;
+}): DeclineReasonRecorder {
+  return (input) => {
+    sources.record(input);
+    sources.service.closedByMessage(input.threadId);
   };
 }
 

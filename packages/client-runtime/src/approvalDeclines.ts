@@ -56,7 +56,10 @@ export async function declineWaitingApprovals(input: {
     return "none";
   }
   if (shown.length === 0) return "none";
-  const reason = input.reason?.trim() === "" ? undefined : input.reason;
+  // The host decodes a reason as trimmed text and refuses a padded one, so a
+  // message ending in a space or a new line would decline nothing.
+  const trimmed = input.reason?.trim();
+  const reason = trimmed === "" ? undefined : trimmed;
   const reasonFor = reason === undefined ? undefined : shown.find((ask) => ask.takesReason)?.id;
   let delivered = false;
   for (const approval of shown) {

@@ -2634,6 +2634,65 @@ describe("Code routes", () => {
     expect((await read("&reads=approval-answers", true)).event).not.toHaveProperty("answers");
   });
 
+  it("reads an answered approval and its answer's result as before to a reader that did not ask for approval answers", async () => {
+    // A client built before Allow for this session and Decline with a reason
+    // decodes these frames strictly; a field it does not know stops the read.
+    const frames: ReadonlyArray<CodeOperationEventFrame> = [
+      {
+        threadId,
+        operationId,
+        cursor: 1,
+        occurredAt: now,
+        event: {
+          kind: "approval-answered",
+          approvalId: "00000000-0000-4000-8000-0000000009e4",
+          decision: "approved",
+          kept: "session",
+        },
+      },
+      {
+        threadId,
+        operationId,
+        cursor: 2,
+        occurredAt: now,
+        event: {
+          kind: "operation-result",
+          result: {
+            kind: "provider-turn-state",
+            operationId,
+            state: "running",
+            declineReason: "delivered",
+          },
+        },
+      },
+    ] as never;
+    const route = routeFixture({
+      subscribeOperation: vi.fn(async function* () {
+        yield* frames;
+      }),
+    });
+    const read = async (query: string) => {
+      const response = await route(
+        request(
+          `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0${query}`,
+        ),
+      );
+      expect(response?.status).toBe(200);
+      return ((await response?.text()) ?? "")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as { event: Record<string, unknown> });
+    };
+    const [answered, result] = await read("");
+    expect(answered?.event).toMatchObject({ kind: "approval-answered", decision: "approved" });
+    expect(answered?.event).not.toHaveProperty("kept");
+    expect(result?.event["result"]).toMatchObject({ kind: "provider-turn-state" });
+    expect(result?.event["result"]).not.toHaveProperty("declineReason");
+    const [keptAnswer, keptResult] = await read("&reads=approval-answers");
+    expect(keptAnswer?.event).toMatchObject({ kept: "session" });
+    expect(keptResult?.event["result"]).toMatchObject({ declineReason: "delivered" });
+  });
+
   it("enriches provider text frames in one authorized batch", async () => {
     const operationFrame = {
       threadId,

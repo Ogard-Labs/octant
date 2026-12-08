@@ -1628,7 +1628,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         reason,
         keepInComposer: (text) => {
           if (currentThreadKeyRef.current !== threadKey) return;
-          const next = withKeptText(composerDraft.text, text);
+          // Read from the store: the person may have typed while the denial
+          // and the queue answered, after this render captured its text.
+          const next = withKeptText(composerDraft.readFor(threadKey)?.text ?? "", text);
           composerDraft.setDraft(next, next.length);
         },
       });

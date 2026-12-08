@@ -3,6 +3,7 @@ import { CodeService } from "../code/codeService";
 import { createCredentialTool } from "../credentials/credentialTool";
 import {
   closeSecretCardsOnMessage,
+  recordDeclineReasonAsMessageSent,
   workThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./threadSecrets";
@@ -2708,9 +2709,12 @@ export function wireWork(deps: WorkDependencies) {
       if (input.mode === "work") workTurnService.showSteeredMessage(record);
       return true;
     };
-    declineReasonHolder.record = ({ messageId, ...input }) => {
-      recordMessageInTurn({ ...input, messageId: messageId ?? randomUUID() });
-    };
+    declineReasonHolder.record = recordDeclineReasonAsMessageSent({
+      record: ({ messageId, ...input }) => {
+        recordMessageInTurn({ ...input, messageId: messageId ?? randomUUID() });
+      },
+      service: threadSecretFacts.service,
+    });
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),

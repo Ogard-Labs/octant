@@ -23,8 +23,9 @@ export function approvalAnswersRead(
 /**
  * The value as a reader that did not ask for approval answers must see it:
  * no `answers` on an approval (a Code `approval-requested` event, a Work
- * request's approval detail, a pending-requests item) and no `kept` on a Work
- * request. Everything else is returned as it was.
+ * request's approval detail, a pending-requests item), no `kept` on a Work
+ * request or a Code `approval-answered` event, and no `declineReason` on the
+ * journaled result of a Code answer. Everything else is returned as it was.
  */
 export function withoutApprovalAnswers<T>(value: T): T {
   return strip(value) as T;
@@ -45,9 +46,15 @@ function strip(value: unknown): unknown {
   let changed = false;
   const next: Record<string, unknown> = {};
   const approval = record["kind"] === "approval-requested" || record["kind"] === "approval";
-  const workRequest = "requestId" in record && "detail" in record;
+  const answered =
+    ("requestId" in record && "detail" in record) || record["kind"] === "approval-answered";
+  const answerResult = record["kind"] === "provider-turn-state";
   for (const [key, field] of Object.entries(record)) {
-    if ((approval && key === "answers") || (workRequest && key === "kept")) {
+    if (
+      (approval && key === "answers") ||
+      (answered && key === "kept") ||
+      (answerResult && key === "declineReason")
+    ) {
       changed = true;
       continue;
     }

@@ -2423,6 +2423,68 @@ describe("WorkThreadWorkspace", () => {
     expect(enqueued()[0]?.[0]).not.toHaveProperty("payload.typedByPerson");
   });
 
+  it("keeps what the person typed while a decline was on its way when the queue refuses the reason", async () => {
+    const user = userEvent.setup();
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = { transcript: vi.fn(async () => ({ threadId, turns: [] })) };
+    let answer: (value: unknown) => void = () => undefined;
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            status: "pending",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save notes.md in the Project root.",
+              answers: { reason: true },
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    };
+    const host = queueTestHost();
+    host.execute.mockImplementation(async (command) =>
+      command.kind === "enqueue"
+        ? { status: "refused", requestId: command.requestId, reason: "storage-unavailable" }
+        : host.apply(command),
+    );
+    render(
+      <WorkThreadWorkspace
+        messageQueueClient={host}
+        requestClient={requestClient as never}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Use brief.md.");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(requestClient.execute).toHaveBeenCalledOnce());
+    // The person goes on typing while the denial is on its way.
+    const composer = screen.getByLabelText("Work prompt");
+    await user.clear(composer);
+    await user.type(composer, "Also check README.");
+    answer({ kind: "work-request-resolved", declineReason: "not-delivered" });
+    await waitFor(() => expect(composer).toHaveValue("Also check README.\n\nUse brief.md."));
+  });
+
   describe("a message sent now while approvals wait", () => {
     const projectId = "20000000-0000-4000-8000-000000000101";
     const approval = (requestId: string, description: string, reason: boolean) => ({
