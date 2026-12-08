@@ -598,6 +598,19 @@ export interface CodeOperationRuntimeOptions {
   readonly actor: EventActor;
   readonly clock: () => string;
   readonly uuid: () => string;
+  /**
+   * Journals a decline reason the runtime took with its denial as the
+   * answerer's message on the asking turn, the way a steered message is.
+   * Never marked as typed by the person. A failed write leaves the answer as
+   * it was: the agent already has the reason.
+   */
+  readonly recordDeclineReason?: (input: {
+    readonly threadId: string;
+    readonly turnKey: string;
+    readonly messageId: string;
+    readonly body: string;
+    readonly actor?: EventActor;
+  }) => void;
   /** Reports a board-record failure without exposing journal or provider details. */
   readonly reportRuntimeWorkFailure?: (failure: CodeRuntimeWorkRecordFailure) => void;
   /**
@@ -3792,6 +3805,8 @@ interface ActiveTurn {
    * stays pending under the current one.
    */
   readonly approvalPostures: Map<string, string | undefined>;
+  /** The pending provider approvals that offered Allow for this session, by approval id. */
+  readonly sessionOffers: Set<string>;
   /**
    * Each app-managed tool ask's settle function: a Browser session, with the
    * site it waits to open, or a device effect, which has none.
@@ -5095,6 +5110,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       approvals: new Map(),
       levelChanges: new Map(),
       approvalPostures: new Map(),
+      sessionOffers: new Set(),
       toolApprovals: new Map(),
       turnTiming: createTurnActivityTiming(),
       browserGrantKeys: new Set(),
@@ -5873,6 +5889,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             approves: event.action === "level-change" ? "level-change" : "tool-call",
             ...(browserOrigin === undefined ? {} : { browserOrigin }),
             ...(event.canRememberForProject === true ? { canRememberForProject: true } : {}),
+            ...(event.answers === undefined ? {} : { answers: event.answers }),
           });
         } else if (event.kind === "input-requested" && active.questions.has(event.requestId)) {
           asked.set(`question:${event.requestId}`, {
@@ -6480,24 +6497,32 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const connection = active.connection;
     // The provider session was opened with the persistence the turn started
     // with. After the person changed it, an allow is delivered for this one
-    // call, so nothing is remembered beyond what either setting allows. A
-    // thread that keeps answers only as the Project's default says so with
-    // each answer, so a host default of `current-session` never lets the
-    // runtime remember the allow for the session. A thread that keeps answers
-    // for the session names that too, so a Project-wide host default does not
-    // make the runtime ask again for the same action. Only the host's own
-    // person has an answer kept: anyone else's allow covers this one call.
-    const once =
-      ownerCurrent !== undefined ||
-      (input.decision === "approved" && input.answeredByPerson !== true) ||
+    // call, so nothing is remembered beyond what either setting allows. An
+    // allow is kept for the session only when the answerer chose Allow for
+    // this session on an ask that offered it, while the thread keeps answers
+    // for its session; every other allow names one call, so neither host
+    // default makes the runtime remember what the person did not choose.
+    const sessionChanged =
       active.thread.permissionPersistence !== "current-session" ||
       active.thread.permissionPersistence !== input.thread.permissionPersistence;
+    const kept =
+      input.decision === "approved" &&
+      input.keepForSession === true &&
+      ownerCurrent === undefined &&
+      active.sessionOffers.has(input.approvalId) &&
+      !sessionChanged;
+    const once =
+      !kept && (ownerCurrent !== undefined || input.decision === "approved" || sessionChanged);
     const askedUnder = active.approvalPostures.get(input.approvalId);
+    // The person's reason goes with a denial of the runtime's own ask; an
+    // owner's unlock answer and an allow carry none.
+    const reason =
+      input.decision === "denied" && ownerCurrent === undefined ? input.reason : undefined;
     if (ownerCurrent === undefined) {
       active.approvals.delete(input.approvalId);
       active.approvalPostures.delete(input.approvalId);
     }
-    const refused = await Effect.runPromise(
+    const delivered = await Effect.runPromise(
       Effect.suspend(() => {
         if (ownerCurrent !== undefined && !ownerCurrent())
           return Effect.die(new Error("Owner approval target changed before delivery."));
@@ -6518,18 +6543,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           approved: input.decision === "approved",
           ...(once
             ? { scope: "once" as const }
-            : input.decision === "approved"
-              ? { persistence: active.thread.permissionPersistence }
+            : kept
+              ? { persistence: "current-session" as const }
               : {}),
+          ...(reason === undefined ? {} : { reason }),
         });
       }).pipe(
-        Effect.as(undefined),
+        Effect.map((answered) => ({
+          refused: undefined,
+          reasonDelivered: answered?.reasonDelivered === true,
+        })),
         Effect.catchIf(
           (failure) => failure.category === "unsupported",
-          (failure) => Effect.succeed(failure),
+          (failure) => Effect.succeed({ refused: failure, reasonDelivered: false }),
         ),
       ),
     );
+    const { refused } = delivered;
     // A runtime that cannot take the answer as asked (an agent offering only
     // an allow that would outlast a one-call approval) heard nothing and still
     // waits, so the ask stays open for a denial and nothing is journaled.
@@ -6542,11 +6572,46 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return turnState("failed", { category: "failed", message: refused.message });
     }
     // An owner's answer journals `owner-approval-settled` instead.
-    if (ownerCurrent === undefined) this.#recordApprovalAnswered(active, input, input.decision);
+    active.sessionOffers.delete(input.approvalId);
+    if (ownerCurrent === undefined)
+      this.#recordApprovalAnswered(active, input, input.decision, undefined, kept);
+    if (reason !== undefined && delivered.reasonDelivered)
+      this.#recordDeclineReason(active, input, reason);
     // A denial goes back to the model, which adjusts, as on the provider's
     // own: no count of denials ends the turn (Architecture: "Octant adds no
     // restrictions of its own unless Strict is on", in Strict too).
-    return answeredTurnState(active.state);
+    return {
+      ...answeredTurnState(active.state),
+      ...(reason === undefined
+        ? {}
+        : { declineReason: delivered.reasonDelivered ? "delivered" : "not-delivered" }),
+    };
+  }
+
+  /**
+   * The runtime took the person's reason with its denial: it is shown as their
+   * message on the asking turn, as a message steered into it is. The reason
+   * travels with the answer, not through the queue, so it is never marked as
+   * typed and a paired device's reason is shown too.
+   */
+  #recordDeclineReason(
+    active: ActiveTurn,
+    answer: Pick<Parameters<CodeOperationTurnPort["answerApproval"]>[0], "answeredAs">,
+    reason: string,
+  ): void {
+    try {
+      this.#options.recordDeclineReason?.({
+        threadId: String(active.thread.id),
+        turnKey: String(active.operationId),
+        messageId: this.#options.uuid(),
+        body: reason,
+        ...(answer.answeredAs === undefined || answer.answeredAs === "host"
+          ? {}
+          : { actor: answer.answeredAs.actor }),
+      });
+    } catch {
+      // The agent already has the reason; the transcript misses one line.
+    }
   }
 
   /**
@@ -6564,6 +6629,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     >,
     decision: "approved" | "denied",
     levelChangeApplied?: "in-place" | "next-turn",
+    kept?: boolean,
   ): void {
     try {
       const frame = this.#appendTurnEvent(active, {
@@ -6572,6 +6638,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           approvalId: CodeApprovalId.make(answer.approvalId),
           decision,
           ...(levelChangeApplied === undefined ? {} : { levelChangeApplied }),
+          ...(kept === true ? { kept: "session" as const } : {}),
         },
         journaledAs: answer.answeredAs,
       });
@@ -8227,6 +8294,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     if (operationEvent.kind === "approval-requested") {
       active.approvalPostures.set(String(operationEvent.approvalId), this.#approvalPosture(active));
+      if (operationEvent.answers?.session !== undefined)
+        active.sessionOffers.add(String(operationEvent.approvalId));
     }
     this.#noteHarnessRetry(active, operationEvent);
     // Text that could not be journaled must not sit under a completed turn.
@@ -9162,6 +9231,16 @@ function normalizedOperationEvent(
         boundProviderSummary(event.text ?? "Provider approval requested.") ??
         "Provider approval requested.",
       ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }),
+      // A provider runtime's own tool call: its denial may carry a reason, and
+      // where the thread keeps answers for its session, an allow the driver
+      // can keep may be kept.
+      answers: {
+        reason: true,
+        ...(event.sessionAnswer !== undefined &&
+        active.thread.permissionPersistence === "current-session"
+          ? { session: event.sessionAnswer }
+          : {}),
+      },
     };
   }
   // The provider's own reviewer answered a call itself. It is journaled under

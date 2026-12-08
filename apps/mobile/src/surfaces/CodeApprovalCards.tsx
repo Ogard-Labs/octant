@@ -66,6 +66,8 @@ export async function answerThreadCodeApproval(input: {
   readonly request: ThreadPendingCodeApproval;
   readonly decision: "approved" | "denied";
   readonly rememberForProject?: boolean;
+  /** Allow for this session, on an ask whose agent offers it. */
+  readonly keepForSession?: boolean;
 }): Promise<string | undefined> {
   const result = await executeMobileCodeOperation(input.transport, {
     kind: "answer-provider-approval",
@@ -76,6 +78,9 @@ export async function answerThreadCodeApproval(input: {
     decision: input.decision,
     ...(input.decision === "approved" && input.rememberForProject === true
       ? { rememberForProject: true as const }
+      : {}),
+    ...(input.decision === "approved" && input.keepForSession === true
+      ? { keepForSession: true as const }
       : {}),
   });
   return codeApprovalRefusal(result);
@@ -165,7 +170,15 @@ function CodeApprovalCard(props: {
     props.request.canRememberForProject === true &&
     props.request.approves !== "level-change";
 
-  const decide = async (decision: "approved" | "denied", rememberForProject = false) => {
+  // Any device that may allow may keep the answer for the session: it lasts
+  // no longer than the agent's runtime, and the host refuses it on an ask
+  // whose runtime offered none.
+  const sessionAnswer = props.request.answers?.session;
+
+  const decide = async (
+    decision: "approved" | "denied",
+    keep: "once" | "project" | "session" = "once",
+  ) => {
     if (props.watchingOnly || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
@@ -175,7 +188,8 @@ function CodeApprovalCard(props: {
           transport: props.transport,
           request: props.request,
           decision,
-          ...(rememberForProject && canAlwaysAllow ? { rememberForProject: true } : {}),
+          ...(keep === "project" && canAlwaysAllow ? { rememberForProject: true } : {}),
+          ...(keep === "session" && sessionAnswer !== undefined ? { keepForSession: true } : {}),
         });
       const outcome: ConfirmedSendResult<string | undefined> =
         decision === "denied"
@@ -228,11 +242,18 @@ function CodeApprovalCard(props: {
       ) : null}
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
-          allowLabel="Allow once"
-          allowSessionLabel="Always allow"
+          allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : "Allow once"}
+          // An app-managed ask may be remembered for the Project; a provider
+          // runtime's ask may be kept for its session. No ask offers both.
+          allowSessionLabel={canAlwaysAllow ? "Always allow" : MOBILE_COPY.approvalAllowForSession}
           busy={busy}
-          onAllow={() => void decide("approved")}
-          {...(canAlwaysAllow ? { onAllowSession: () => void decide("approved", true) } : {})}
+          // Where the agent offers only a session answer, that is the allow.
+          onAllow={() => void decide("approved", sessionAnswer === "only" ? "session" : "once")}
+          {...(canAlwaysAllow
+            ? { onAllowSession: () => void decide("approved", "project") }
+            : sessionAnswer === "offered"
+              ? { onAllowSession: () => void decide("approved", "session") }
+              : {})}
           onDeny={() => void decide("denied")}
         />
       )}

@@ -36,12 +36,46 @@ describe("createWorkRequestClient", () => {
     const client = createWorkRequestClient({ baseUrl, fetch, windowCapability: capability });
     await expect(client.list(projectId)).resolves.toEqual(listFixture);
     expect(fetch).toHaveBeenCalledWith(
-      `${baseUrl}/api/work/requests?projectId=${encodeURIComponent(String(projectId))}`,
+      `${baseUrl}/api/work/requests?projectId=${encodeURIComponent(String(projectId))}&reads=approval-answers`,
       expect.objectContaining({
         method: "GET",
         headers: expect.objectContaining({ "x-octant-window-capability": capability }),
       }),
     );
+  });
+
+  it("asks for what an ask can be answered with, and reads as before from a host built before that word", async () => {
+    const marked = {
+      requests: [{ ...pending, detail: { ...pending.detail, answers: { reason: true } } }],
+    };
+    const fetch = vi.fn(async (url: RequestInfo | URL) =>
+      String(url).includes("reads=approval-answers")
+        ? Response.json(
+            { code: "invalid", message: "Work request list request is invalid." },
+            {
+              status: 400,
+            },
+          )
+        : Response.json(listFixture, { status: 200 }),
+    );
+    const client = createWorkRequestClient({ baseUrl, fetch, windowCapability: capability });
+    await expect(client.list(projectId)).resolves.toEqual(listFixture);
+    await client.list(projectId);
+    // The host refused the word once; later reads send one request.
+    expect(fetch.mock.calls.map(([url]) => String(url).includes("reads="))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    const current = vi.fn(async () => Response.json(marked, { status: 200 }));
+    const reader = createWorkRequestClient({
+      baseUrl,
+      fetch: current,
+      windowCapability: capability,
+    });
+    await expect(reader.list(projectId)).resolves.toMatchObject({
+      requests: [{ detail: { answers: { reason: true } } }],
+    });
   });
 
   it("lists requests scoped to a Project and thread", async () => {
@@ -51,7 +85,7 @@ describe("createWorkRequestClient", () => {
     const client = createWorkRequestClient({ baseUrl, fetch, windowCapability: capability });
     await client.list(projectId, threadId);
     expect(fetch).toHaveBeenCalledWith(
-      `${baseUrl}/api/work/requests?projectId=${encodeURIComponent(String(projectId))}&threadId=${encodeURIComponent(String(threadId))}`,
+      `${baseUrl}/api/work/requests?projectId=${encodeURIComponent(String(projectId))}&threadId=${encodeURIComponent(String(threadId))}&reads=approval-answers`,
       expect.anything(),
     );
   });

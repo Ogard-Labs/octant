@@ -453,6 +453,63 @@ describe("the card", () => {
     expect(records()).toEqual([]);
   });
 
+  it("closes a waiting card when a message is sent now, and tells the agent one is coming", async () => {
+    const context = host();
+    const asked = context.service.request(context.caller, request());
+    const { id } = card(context.service);
+    context.service.closedByMessage(THREAD);
+    expect(await asked).toMatchObject({
+      status: "cancelled",
+      note: expect.stringMatching(/message was sent in this thread/i),
+    });
+    expect(
+      await context.service.answer(WINDOW, THREAD, { id, action: "decline" }, { paired: false }),
+    ).toEqual({ status: "gone" });
+  });
+
+  it("leaves a card that is saving its answer, and another thread's card", async () => {
+    let finish: (value: CredentialRequestResolution) => void = () => undefined;
+    const context = host({ read: () => new Promise((resolve) => (finish = resolve)) });
+    const asked = context.service.request(context.caller, request());
+    const answered = save(context.service, {
+      fields: [
+        {
+          name: "DEPLOY_TOKEN",
+          source: "onepassword",
+          store: "onepassword",
+          reference: "op://Private/Deploy/credential",
+          freshEachUse: false,
+        },
+      ],
+    });
+    const other = context.service.request(
+      { ...context.caller, threadId: OTHER_THREAD },
+      request({ name: "OTHER" }),
+    );
+    expect(card(context.service).state).toBe("saving");
+    context.service.closedByMessage(THREAD);
+    expect(card(context.service, OTHER_THREAD).state).toBe("pending");
+    finish({ status: "read", value: VALUE });
+    expect(await answered).toEqual({ status: "accepted" });
+    expect(await asked).toMatchObject({ status: "saved" });
+    context.service.closedByMessage(OTHER_THREAD);
+    expect(await other).toMatchObject({ status: "cancelled" });
+  });
+
+  it("keeps a closed card as a Closed line until its turn ends", async () => {
+    const context = host();
+    const asked = context.service.request(context.caller, request());
+    context.service.closedByMessage(THREAD);
+    await asked;
+    const view = decodeThreadSecretsView(context.service.view(WINDOW, THREAD));
+    expect(view.requests.map(({ name, state }) => [name, state])).toEqual([
+      ["DEPLOY_TOKEN", "cancelled"],
+    ]);
+    expect(records()).toEqual([]);
+    context.service.turnEnded(THREAD, "turn");
+    expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
+  });
+
   it("tells the agent not to ask again after a decline", async () => {
     const context = host();
     const asked = context.service.request(context.caller, request());

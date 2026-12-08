@@ -3,55 +3,7 @@ import type {
   CodeConversationTurnHandoff,
   CodeForkMergeBack,
   CodeForkMergeBackOutcome,
-  CodeOperationEvent,
 } from "@octant/contracts";
-
-/** The part of a journaled handoff the transcript shows; the text itself stays on the host. */
-export function handoffSummary(
-  event: Extract<CodeOperationEvent, { readonly kind: "context-handoff-attached" }>,
-): CodeConversationTurnHandoff {
-  switch (event.reason) {
-    case "provider-switch":
-    case "rewind":
-      return {
-        reason: event.reason,
-        previousProviderInstanceId: event.previousProviderInstanceId,
-        previousModelId: event.previousModelId,
-        messages: event.messages,
-        omissions: event.omissions,
-        externalContentIngested: event.externalContentIngested,
-        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
-        ...(event.inherited === undefined ? {} : { inherited: event.inherited }),
-        ...(event.accountMoveTextCause === undefined
-          ? {}
-          : { accountMoveTextCause: event.accountMoveTextCause }),
-      };
-    case "fork":
-      return {
-        reason: event.reason,
-        forkedFrom: event.forkedFrom,
-        messages: event.messages,
-        omissions: event.omissions,
-        externalContentIngested: event.externalContentIngested,
-        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
-      };
-    case "fork-native-session":
-      return { reason: event.reason, forkedFrom: event.forkedFrom };
-    case "rewind-native-session":
-      return {
-        reason: event.reason,
-        previousSessionId: event.previousSessionId,
-        throughOperationId: event.throughOperationId,
-      };
-    case "account-move-native-session":
-      return {
-        reason: event.reason,
-        previousProviderInstanceId: event.previousProviderInstanceId,
-        previousModelId: event.previousModelId,
-        previousSessionId: event.previousSessionId,
-      };
-  }
-}
 
 function count(value: number, one: string, many: string): string {
   return `${value} ${value === 1 ? one : many}`;
@@ -187,14 +139,6 @@ export function accountMoveTextCauseDisclosure(
     case "session-not-adopted":
       return " The new account could not continue the copied session.";
   }
-}
-
-/** The part of a journaled merge delivery the transcript shows. */
-export function forkMergeBackSummary(
-  event: Extract<CodeOperationEvent, { readonly kind: "fork-context-delivered" }>,
-): CodeForkMergeBack {
-  const { kind: _kind, mergeOperationId: _merge, ...mergeBack } = event;
-  return mergeBack;
 }
 
 /**

@@ -101,7 +101,11 @@ const evidence = {
 
 function hostListing(
   requests: ReadonlyArray<unknown>,
-  options: { readonly truncated?: boolean; readonly refusesThreadReads?: boolean } = {},
+  options: {
+    readonly truncated?: boolean;
+    readonly refusesThreadReads?: boolean;
+    readonly refusesAnswerReads?: boolean;
+  } = {},
 ) {
   const sent: Array<{ readonly method: string; readonly path: string; readonly body: unknown }> =
     [];
@@ -113,6 +117,9 @@ function hostListing(
         reads.push(path);
         const [, query = ""] = path.split("?");
         const threadId = new URLSearchParams(query).get("threadId");
+        // A host from before approval answers refuses the word with 400.
+        if (new URLSearchParams(query).has("reads") && options.refusesAnswerReads === true)
+          return new Response(null, { status: 400 });
         // A host from before thread reads refuses every query: its remote
         // listener, which the phone always goes through, with 404.
         if (threadId !== null && options.refusesThreadReads === true)
@@ -198,7 +205,19 @@ describe("a Chat question on the phone", () => {
   it("reads its own thread's requests, so a host with many waiting elsewhere still shows it", async () => {
     const { transport, reads } = hostListing([chatQuestionnaire, codeQuestion]);
     const container = await render(transport, "chat", chatThreadId);
-    expect(reads).toEqual([`/api/pending-requests?threadId=${chatThreadId}`]);
+    expect(reads).toEqual([
+      `/api/pending-requests?threadId=${chatThreadId}&reads=approval-answers`,
+    ]);
+    expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
+  });
+
+  it("reads its own thread again without the answers word on a host that refuses it", async () => {
+    const { transport, reads } = hostListing([chatQuestionnaire], { refusesAnswerReads: true });
+    const container = await render(transport, "chat", chatThreadId);
+    expect(reads).toEqual([
+      `/api/pending-requests?threadId=${chatThreadId}&reads=approval-answers`,
+      `/api/pending-requests?threadId=${chatThreadId}`,
+    ]);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
   });
 
@@ -206,7 +225,7 @@ describe("a Chat question on the phone", () => {
     const { transport, reads } = hostListing([chatQuestionnaire], { refusesThreadReads: true });
     const container = await render(transport, "chat", chatThreadId);
     expect(reads).toEqual([
-      `/api/pending-requests?threadId=${chatThreadId}`,
+      `/api/pending-requests?threadId=${chatThreadId}&reads=approval-answers`,
       "/api/pending-requests",
     ]);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);

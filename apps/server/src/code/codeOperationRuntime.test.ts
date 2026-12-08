@@ -4896,11 +4896,12 @@ describe("CodeOperationRuntime", () => {
       requestId: "question-1",
       answer: "A",
     });
+    // A plain allow covers the one call, whatever the thread keeps.
     expect(connection.answerApproval).toHaveBeenCalledWith({
       sessionId,
       requestId: "provider-approval-1",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
     expect(connection.interrupt).toHaveBeenCalledWith(sessionId);
     await fixture.runtime.close();
@@ -5384,14 +5385,30 @@ describe("CodeOperationRuntime", () => {
 
   it.each([
     [
-      "keeps the allow for the session when the host's own person answers",
+      "keeps an answer for the session only when the person chose it",
       "user",
+      "offered",
+      true,
       { persistence: "current-session" },
     ],
-    ["keeps anyone else's allow to this one call", "agent", { scope: "once" }],
+    ["holds a plain allow to one call", "user", "offered", false, { scope: "once" }],
+    [
+      "keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item",
+      "agent",
+      "only",
+      true,
+      { persistence: "current-session" },
+    ],
+    [
+      "holds an allow to one call where the ask offered no session answer",
+      "user",
+      undefined,
+      true,
+      { scope: "once" },
+    ],
   ] as const)(
     "answers an approval requested by a narrowed turn on a broader thread: %s",
-    async (_name, initiator, kept) => {
+    async (_name, initiator, sessionAnswer, keepForSession, kept) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = providerConnection(queue);
       const fixture = runtimeFixture({
@@ -5421,6 +5438,7 @@ describe("CodeOperationRuntime", () => {
             requestId: "provider-approval-narrowed",
             action: "write",
             description: "Modify src/a.ts",
+            ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
           }),
         ),
       );
@@ -5439,6 +5457,14 @@ describe("CodeOperationRuntime", () => {
       );
       expect(approval).toBeDefined();
       if (approval === undefined) return;
+      // The thread keeps answers for its session, so the ask says what the
+      // driver can keep.
+      expect(approval.event).toMatchObject({
+        answers: {
+          reason: true,
+          ...(sessionAnswer === undefined ? {} : { session: sessionAnswer }),
+        },
+      });
 
       await expect(
         fixture.runtime.execute(
@@ -5450,6 +5476,7 @@ describe("CodeOperationRuntime", () => {
             checkoutId,
             approvalId: approval.event.approvalId,
             decision: "approved",
+            ...(keepForSession ? { keepForSession: true } : {}),
           },
           { initiator },
         ),
@@ -5460,9 +5487,136 @@ describe("CodeOperationRuntime", () => {
         approved: true,
         ...kept,
       });
+      const answered = (
+        await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40)
+      ).find((frame) => frame.event.kind === "approval-answered");
+      expect(answered?.event).toMatchObject({ kind: "approval-answered", decision: "approved" });
+      expect(answered === undefined ? undefined : Reflect.get(answered.event, "kept")).toBe(
+        "persistence" in kept ? "session" : undefined,
+      );
       fixture.close();
     },
   );
+
+  describe("a decline reason", () => {
+    const startAndAsk = async (
+      answered: (input: { readonly approved: boolean; readonly reason?: string }) => unknown,
+    ) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = {
+        ...providerConnection(queue),
+        answerApproval: vi.fn((input: { readonly approved: boolean; readonly reason?: string }) =>
+          Effect.succeed(answered(input) as void),
+        ),
+      };
+      const recorded: Array<Record<string, unknown>> = [];
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        approvalValidator: false,
+        recordDeclineReason: (input) => recorded.push({ ...input }),
+      });
+      const startOperation = operationId(61);
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: startOperation,
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        }),
+      ).resolves.toMatchObject({ state: "running" });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "provider-approval-reason",
+            action: "write",
+            description: "Modify src/a.ts",
+          }),
+        ),
+      );
+      let approval: Extract<OperationFrame["event"], { kind: "approval-requested" }> | undefined;
+      await vi.waitFor(async () => {
+        const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40);
+        approval = frames
+          .map((frame) => frame.event)
+          .find((event) => event.kind === "approval-requested");
+        expect(approval).toBeDefined();
+      });
+      if (approval === undefined) throw new Error("Expected a provider approval");
+      const deny = (reason?: string) =>
+        fixture.runtime.execute(
+          windowId,
+          {
+            kind: "answer-provider-approval",
+            operationId: operationId(62),
+            threadId,
+            checkoutId,
+            approvalId: approval!.approvalId,
+            decision: "denied",
+            ...(reason === undefined ? {} : { reason }),
+          },
+          { initiator: "user" },
+        );
+      return { fixture, connection, approval, deny, recorded };
+    };
+
+    it("marks only a provider runtime's tool-call ask", async () => {
+      const { fixture, approval } = await startAndAsk(() => undefined);
+      expect(approval).toMatchObject({ action: "provider-tool", answers: { reason: true } });
+      fixture.close();
+    });
+
+    it("records a delivered reason as the answerer's message on the asking turn", async () => {
+      const { fixture, connection, deny, recorded } = await startAndAsk(({ reason }) =>
+        reason === undefined ? undefined : { reasonDelivered: true },
+      );
+      await expect(deny("Keep the old file; add a new one.")).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+        declineReason: "delivered",
+      });
+      expect(connection.answerApproval).toHaveBeenCalledWith({
+        sessionId,
+        requestId: "provider-approval-reason",
+        approved: false,
+        reason: "Keep the old file; add a new one.",
+      });
+      expect(recorded).toEqual([
+        {
+          threadId: String(threadId),
+          turnKey: String(operationId(61)),
+          messageId: expect.any(String),
+          body: "Keep the old file; add a new one.",
+        },
+      ]);
+      fixture.close();
+    });
+
+    it("delivers a denial whether or not its reason can be, and says a reason was not delivered when the runtime takes none", async () => {
+      const { fixture, connection, deny, recorded } = await startAndAsk(() => undefined);
+      await expect(deny("Use the staging bucket.")).resolves.toMatchObject({
+        state: "running",
+        declineReason: "not-delivered",
+      });
+      expect(connection.answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ approved: false, reason: "Use the staging bucket." }),
+      );
+      expect(recorded).toEqual([]);
+      fixture.close();
+    });
+
+    it("says nothing about a reason on a plain denial", async () => {
+      const { fixture, deny } = await startAndAsk(() => undefined);
+      const answered = await deny();
+      expect(answered).toMatchObject({ state: "running" });
+      expect(answered).not.toHaveProperty("declineReason");
+      fixture.close();
+    });
+  });
 
   it("refuses an allow answered after the thread's posture changed, asks again, and still delivers a denial", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -5544,7 +5698,7 @@ describe("CodeOperationRuntime", () => {
       sessionId,
       requestId: "provider-approval-before-auto",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
 
     // Narrowed to Plan while asked: the allow is refused, the denial is delivered.
@@ -6120,7 +6274,7 @@ describe("CodeOperationRuntime", () => {
       sessionId,
       requestId: "provider-approval-listed",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
     expect((await fixture.runtime.pendingRequests?.(windowId))?.map((r) => r.kind)).toEqual([
       "question",
@@ -8399,6 +8553,8 @@ describe("CodeOperationRuntime", () => {
         );
         expect(asked).toMatchObject({ action: "level-change", levelChange: { to: "plan" } });
       });
+      // A level change is the person's alone: it takes no reason and is never kept.
+      expect(asked).not.toHaveProperty("answers");
       // Listed as a level change, so a list opens the thread instead of
       // allowing it as one tool call.
       expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
@@ -14943,6 +15099,7 @@ function runtimeFixture(options: {
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
   restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
+  recordDeclineReason?: Parameters<typeof createCodeOperationRuntime>[0]["recordDeclineReason"];
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
@@ -15448,6 +15605,9 @@ function runtimeFixture(options: {
     ...(options.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
+    ...(options.recordDeclineReason === undefined
+      ? {}
+      : { recordDeclineReason: options.recordDeclineReason }),
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),
@@ -18075,6 +18235,9 @@ it("carries a person's Remember for this Project answer only on an ask that offe
     const offered = ask("Send dist/app?", undefined, { canRememberForProject: true });
     const offeredAsk = await askedAt("Send dist/app?");
     expect(offeredAsk.canRememberForProject).toBe(true);
+    // Octant's own tool asks: no reason reaches the agent and nothing is kept
+    // for the session.
+    expect(offeredAsk).not.toHaveProperty("answers");
     await answerRemembering(offeredAsk.approvalId, 93, "user");
     await expect(offered).resolves.toEqual({
       kind: "remembered-for-project",

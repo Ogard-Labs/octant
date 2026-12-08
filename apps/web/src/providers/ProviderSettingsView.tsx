@@ -571,7 +571,10 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
           <div className="setrow">
             <span className="setrow-label">Permission persistence</span>
             <p className="setrow-hint">
-              <span>How long a granted provider approval lasts.</span>
+              <span>
+                With Current session only, an approval card offers Allow for this session where the
+                agent can keep it. Allow once covers one call.
+              </span>
             </p>
             <div className="setrow-control">
               <OctantSelectField

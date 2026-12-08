@@ -2965,7 +2965,7 @@ function makeConnection(
               return Effect.fail(
                 failure(
                   "unsupported",
-                  `${name} only offers Always allow here. Approve it where approvals are kept for the session, at the computer or a Full device, or deny it.`,
+                  `${name} only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it.`,
                 ),
               );
             }

@@ -132,6 +132,7 @@ export * from "./mobileThreadLevel";
 export * from "./mobileCodeCreateClient";
 export * from "./mobilePushTokenClient";
 export * from "./mobileProviderClient";
+export * from "./approvalDeclines";
 export * from "./mobileWorkClient";
 export { readMobileProjectHookResults } from "./projectHookClient";
 export * from "./mobileProjectToolsClient";

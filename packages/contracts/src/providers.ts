@@ -3273,6 +3273,13 @@ export const ProviderRuntimeEvent = Schema.Union([
      * from the thread's next session.
      */
     levelChange: Schema.optional(ProviderLevelChangeRequest),
+    /**
+     * The driver can keep an allow of this ask for the provider session, so
+     * the runtime does not ask again for what that answer covers: `offered`
+     * beside a one-call allow, `only` when the runtime offers no one-call
+     * allow. Absent where a kept answer would change no later ask.
+     */
+    sessionAnswer: Schema.optional(Schema.Literals(["offered", "only"])),
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,

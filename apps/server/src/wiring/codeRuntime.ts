@@ -548,7 +548,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "keptVideoChoices"
     | "projectService"
   > &
-  Pick<WorkRequestStateWiring, "workRequestRuntime"> &
+  Pick<WorkRequestStateWiring, "workRequestRuntime" | "declineReasonHolder"> &
   Pick<HarnessStateWiring, "onHarnessQuestionAsked" | "onHarnessQuestionSettled"> &
   Pick<
     DevicesWiring,
@@ -1617,6 +1617,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
         restartCutOffNotes: restartCutOffCodeTasks,
+        recordDeclineReason: (input) =>
+          deps.declineReasonHolder.record?.({ mode: "code", ...input }),
         projectHooksBeforeCommit: (input) => {
           const project = persistence.readProject(input.thread.projectId);
           if (

@@ -2061,10 +2061,16 @@ is costly to render mounts only while open.
   (solid, the ink) or `quiet` (secondary), all at the default 28px, the way out
   and the one that proceeds at least 72px wide. A provider approval reads
   Deny, Remember for this Project (secondary) when the ask can be remembered, and
-  Allow once last, or Approve when it cannot be remembered; a level change
+  Allow once last, or Approve when it cannot be remembered; where its runtime
+  can keep the answer for the session, Deny, Allow for this session (secondary),
+  Allow once, or Deny and Allow for this session (proceed) when the agent
+  offers no one-call answer; a level change
   reads Keep working or Keep planning, then Switch to Plan or Approve plan;
   a harness approval reads Deny, Allow for this session (secondary, on the lead's
-  own unless it is single-use), then Allow. No answer is bare text, and none has a keyboard shortcut:
+  own unless it is single-use), then Allow. A provider runtime's tool-call ask
+  adds Decline with a reason (secondary) after Deny; it opens an `OctantTextarea`
+  under the call with a quiet caption, and the foot then reads Back (secondary)
+  and Deny. Enter in the field adds a line. No answer is bare text, and none has a keyboard shortcut:
   Enter never grants access.
 - **States.** The stack's: the dense float fill with the standard hairline,
   the opaque float under reduced transparency and increased contrast, the

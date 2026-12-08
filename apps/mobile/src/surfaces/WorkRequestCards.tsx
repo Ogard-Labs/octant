@@ -266,9 +266,16 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
 function ToolApprovalCard(props: CardProps & { readonly label: string; readonly summary: string }) {
   const { colors } = useTheme();
   const { busy, note, run } = useWorkAnswer(props.onSettled, props.watchingOnly);
-  const decide = (approved: boolean) => {
+  const detail = props.request.detail;
+  const sessionAnswer = detail.kind === "approval" ? detail.answers?.session : undefined;
+  const decide = (approved: boolean, keepForSession = false) => {
     const send = () =>
-      resolveMobileWorkApproval({ transport: props.transport, request: props.request, approved });
+      resolveMobileWorkApproval({
+        transport: props.transport,
+        request: props.request,
+        approved,
+        ...(keepForSession ? { keepForSession: true } : {}),
+      });
     void run(() =>
       approved
         ? decideWithConfirmation({ authenticator: props.authenticator, reason: "approve", send })
@@ -287,9 +294,18 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
       </Text>
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
-          allowLabel={MOBILE_COPY.workApprovalApprove}
+          allowLabel={
+            sessionAnswer === "only"
+              ? MOBILE_COPY.approvalAllowForSession
+              : sessionAnswer === "offered"
+                ? "Allow once"
+                : MOBILE_COPY.workApprovalApprove
+          }
           busy={busy}
-          onAllow={() => decide(true)}
+          // Where the agent offers only a session answer, that is the allow.
+          onAllow={() => decide(true, sessionAnswer === "only")}
+          allowSessionLabel={MOBILE_COPY.approvalAllowForSession}
+          {...(sessionAnswer === "offered" ? { onAllowSession: () => decide(true, true) } : {})}
           onDeny={() => decide(false)}
         />
       )}

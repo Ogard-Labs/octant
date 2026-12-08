@@ -73,7 +73,14 @@
   still fails. Asks a person decides on (approvals, questions, and proposals,
   marked `personDecides` in the contracts) stay strict inside an answer: an
   unknown field there refuses the whole answer, so a person is never shown less
-  than the ask authorizes. A thread's service offers are the one list read in
+  than the ask authorizes. So an ask gains a field only for a reader that asks
+  for it: a reader that sends the query word `reads=approval-answers` on a
+  Code operation stream, conversation or conversation-window read, or on the
+  Work request list or command, is sent what an approval can be answered with
+  (`answers`); an agent's grant never is, and every other reader gets the ask
+  as before. A query word and not a header, because a paired device's
+  forwarding refuses a header it does not list. A client that sends the word
+  to an older host, which refuses it, reads again without it. A thread's service offers are the one list read in
   two steps: the list decodes each offer's envelope only (its id, kind, thread
   and request time), and the kind's card decodes that whole offer with its
   strict schema before it shows or answers anything. An offer that decode

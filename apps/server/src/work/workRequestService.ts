@@ -71,6 +71,29 @@ export interface WorkApprovalNotDeliverable {
   readonly message: string;
 }
 
+/** The runtime took the person's decline reason with its denial. */
+export interface WorkApprovalReasonDelivered {
+  readonly status: "reason-delivered";
+}
+
+/** The runtime keeps the allow for the provider session. */
+export interface WorkApprovalKeptForSession {
+  readonly status: "kept-for-session";
+}
+
+/**
+ * Journals a decline reason the runtime took as the answerer's message on the
+ * Work thread's running turn, the way a steered message is. Never marked as
+ * typed by the person.
+ */
+export interface WorkRequestDeclineReasonPort {
+  record(input: {
+    readonly threadId: WorkThreadId;
+    readonly body: string;
+    readonly actor: typeof EventActor.Type;
+  }): void;
+}
+
 export interface WorkRequestProviderSessionPort {
   /** Rejects when the session could not be reached; resolves with a refusal it can explain. */
   answerApproval(input: {
@@ -79,7 +102,13 @@ export interface WorkRequestProviderSessionPort {
     readonly requestId: string;
     readonly approved: boolean;
     readonly ownerCurrent?: () => boolean;
-  }): Promise<void | WorkApprovalNotDeliverable>;
+    /** With an allow on an ask that offered it: the answerer chose Allow for this session. */
+    readonly keepForSession?: true;
+    /** With a denial: why. */
+    readonly reason?: string;
+  }): Promise<
+    void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered | WorkApprovalKeptForSession
+  >;
   answerUserInput(input: {
     readonly providerInstanceId: ProviderInstanceId;
     readonly sessionId: ProviderSessionId;
@@ -127,12 +156,19 @@ export interface WorkRequestServiceOptions {
   readonly providerSessions?: Partial<WorkRequestProviderSessionPort>;
   /** Absent, an approved level change is refused rather than left unapplied. */
   readonly levelChanges?: WorkRequestLevelChangePort;
+  /** Absent, a delivered reason reaches the agent and the transcript does not show it. */
+  readonly declineReasons?: WorkRequestDeclineReasonPort;
   readonly actor: typeof EventActor.Type;
   readonly clock: () => string;
 }
 
 export type WorkRequestServiceResult =
-  | { readonly status: "ok"; readonly request: WorkRequest }
+  | {
+      readonly status: "ok";
+      readonly request: WorkRequest;
+      /** On a denial that carried a reason: whether the runtime took it. */
+      readonly declineReason?: "delivered" | "not-delivered";
+    }
   | { readonly status: "failure"; readonly failure: WorkRequestFailure };
 
 export class WorkRequestServiceError extends Error {
@@ -175,6 +211,7 @@ export class WorkRequestService {
   readonly #eventStore: WorkRequestEventStorePort;
   readonly #providerSessions: WorkRequestProviderSessionPort;
   readonly #levelChanges: WorkRequestLevelChangePort | undefined;
+  readonly #declineReasons: WorkRequestDeclineReasonPort | undefined;
   readonly #userActor: typeof EventActor.Type;
   readonly #systemActor: typeof EventActor.Type;
   readonly #clock: () => string;
@@ -209,6 +246,7 @@ export class WorkRequestService {
       ...options.providerSessions,
     };
     this.#levelChanges = options.levelChanges;
+    this.#declineReasons = options.declineReasons;
     this.#clock = options.clock;
     try {
       this.#userActor = Schema.decodeUnknownSync(EventActor)(options.actor);
@@ -438,6 +476,25 @@ export class WorkRequestService {
         );
       }
     }
+    // Anyone the route let answer may say why they declined the runtime's
+    // own ask. It rides beside the resolution, never in the request, its
+    // resolution or its delivery intent, so a delivery repeated from the
+    // intent is the plain denial. A level change takes none.
+    const declineReason =
+      command.declineReason !== undefined &&
+      entry.request.detail.kind === "approval" &&
+      entry.request.detail.levelChange === undefined &&
+      ownerCurrent === undefined
+        ? command.declineReason
+        : undefined;
+    // Anyone the route let answer may keep an allow for the session, on an
+    // ask that offered it; the runtime reads whether the host still keeps
+    // answers for the session. An owner's unlock answer holds for one call.
+    const keepForSession =
+      command.keepForSession === true &&
+      entry.request.detail.kind === "approval" &&
+      entry.request.detail.answers?.session !== undefined &&
+      ownerCurrent === undefined;
     // An approved level change moves the thread before the provider hears
     // the answer, so an agent told "approved" never finds the old level; a
     // change the host cannot make leaves the request pending for the person.
@@ -495,6 +552,8 @@ export class WorkRequestService {
     };
     try {
       let notDeliverable: WorkApprovalNotDeliverable | undefined;
+      let reasonDelivered = false;
+      let kept = false;
       try {
         if (levelChange !== undefined) {
           const inPlace =
@@ -512,14 +571,18 @@ export class WorkRequestService {
             this.#levelChanges?.enteredPlanInPlace?.(entry.request.threadId);
         }
         if (command.resolution.kind === "approval") {
-          notDeliverable =
-            (await this.#providerSessions.answerApproval({
-              providerInstanceId: prepared.request.providerInstanceId,
-              sessionId: prepared.request.providerSessionId,
-              requestId: providerCallbackId(entry),
-              approved: command.resolution.approved,
-              ...(ownerCurrent === undefined ? {} : { ownerCurrent }),
-            })) ?? undefined;
+          const answered = await this.#providerSessions.answerApproval({
+            providerInstanceId: prepared.request.providerInstanceId,
+            sessionId: prepared.request.providerSessionId,
+            requestId: providerCallbackId(entry),
+            approved: command.resolution.approved,
+            ...(ownerCurrent === undefined ? {} : { ownerCurrent }),
+            ...(declineReason === undefined ? {} : { reason: declineReason }),
+            ...(keepForSession ? { keepForSession: true as const } : {}),
+          });
+          if (answered?.status === "not-deliverable") notDeliverable = answered;
+          reasonDelivered = answered?.status === "reason-delivered";
+          kept = answered?.status === "kept-for-session";
         } else {
           await this.#providerSessions.answerUserInput({
             providerInstanceId: prepared.request.providerInstanceId,
@@ -555,12 +618,25 @@ export class WorkRequestService {
         {
           resolution: command.resolution,
           ...(levelChangeApplied === undefined ? {} : { levelChangeApplied }),
+          ...(kept ? { kept: "session" as const } : {}),
         },
         answeredBy,
       );
       if (levelChange !== undefined && levelChangeApplied !== "in-place")
         this.#levelChanges?.endTurn(entry.request.threadId);
-      return settled;
+      if (declineReason === undefined || settled.status !== "ok") return settled;
+      if (reasonDelivered) {
+        try {
+          this.#declineReasons?.record({
+            threadId: entry.request.threadId,
+            body: declineReason,
+            actor: answeredBy,
+          });
+        } catch {
+          // The agent already has the reason; the transcript misses one line.
+        }
+      }
+      return { ...settled, declineReason: reasonDelivered ? "delivered" : "not-delivered" };
     } finally {
       this.#releaseActiveDelivery(prepared.request);
     }
@@ -822,6 +898,7 @@ export class WorkRequestService {
     extra: {
       resolution?: WorkRequest["resolution"];
       levelChangeApplied?: WorkRequest["levelChangeApplied"];
+      kept?: WorkRequest["kept"];
     },
     actor: typeof EventActor.Type,
   ): WorkRequestServiceResult {
@@ -837,6 +914,7 @@ export class WorkRequestService {
       ...(extra.levelChangeApplied === undefined
         ? {}
         : { levelChangeApplied: extra.levelChangeApplied }),
+      ...(extra.kept === undefined ? {} : { kept: extra.kept }),
     });
     const frame: WorkRequestFrame = { kind: status, request: nextRequest } as WorkRequestFrame;
     try {

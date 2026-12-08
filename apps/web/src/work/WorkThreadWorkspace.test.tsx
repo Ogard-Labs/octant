@@ -2587,6 +2587,292 @@ describe("WorkThreadWorkspace", () => {
     );
   });
 
+  it.each([
+    ["sends an undelivered reason as the next message", "not-delivered", 1],
+    ["sends nothing more when the agent took the reason with the denial", "delivered", 0],
+  ] as const)("%s", async (_title, declineReason, messages) => {
+    const user = userEvent.setup();
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = { transcript: vi.fn(async () => ({ threadId, turns: [] })) };
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            status: "pending",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save notes.md in the Project root.",
+              answers: { reason: true },
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(async () => ({ kind: "work-request-resolved", declineReason })),
+    };
+    const host = queueTestHost();
+    render(
+      <WorkThreadWorkspace
+        messageQueueClient={host}
+        requestClient={requestClient as never}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Use brief.md.");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() =>
+      expect(requestClient.execute).toHaveBeenCalledWith({
+        kind: "resolve-work-request",
+        requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        expectedVersion: 1,
+        resolution: { kind: "approval", approved: false },
+        declineReason: "Use brief.md.",
+      }),
+    );
+    const enqueued = () =>
+      host.execute.mock.calls.filter(([command]) => command.kind === "enqueue");
+    if (messages === 0) {
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument(),
+      );
+      expect(enqueued()).toHaveLength(0);
+      return;
+    }
+    await waitFor(() => expect(enqueued()).toHaveLength(1));
+    expect(enqueued()[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "work", prompt: "Use brief.md." },
+    });
+    expect(enqueued()[0]?.[0]).not.toHaveProperty("timing");
+    expect(enqueued()[0]?.[0]).not.toHaveProperty("payload.typedByPerson");
+  });
+
+  it("keeps what the person typed while a decline was on its way when the queue refuses the reason", async () => {
+    const user = userEvent.setup();
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = { transcript: vi.fn(async () => ({ threadId, turns: [] })) };
+    let answer: (value: unknown) => void = () => undefined;
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            status: "pending",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save notes.md in the Project root.",
+              answers: { reason: true },
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    };
+    const host = queueTestHost();
+    host.execute.mockImplementation(async (command) =>
+      command.kind === "enqueue"
+        ? { status: "refused", requestId: command.requestId, reason: "storage-unavailable" }
+        : host.apply(command),
+    );
+    render(
+      <WorkThreadWorkspace
+        messageQueueClient={host}
+        requestClient={requestClient as never}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Use brief.md.");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(requestClient.execute).toHaveBeenCalledOnce());
+    // The person goes on typing while the denial is on its way.
+    const composer = screen.getByLabelText("Work prompt");
+    await user.clear(composer);
+    await user.type(composer, "Also check README.");
+    answer({ kind: "work-request-resolved", declineReason: "not-delivered" });
+    await waitFor(() => expect(composer).toHaveValue("Also check README.\n\nUse brief.md."));
+  });
+
+  describe("a message sent now while approvals wait", () => {
+    const projectId = "20000000-0000-4000-8000-000000000101";
+    const approval = (requestId: string, description: string, reason: boolean) => ({
+      requestId,
+      projectId,
+      threadId,
+      providerInstanceId: providerId,
+      providerSessionId: "55555555-5555-4555-8555-555555555555",
+      providerRequestId: `provider-${requestId.slice(0, 4)}`,
+      status: "pending",
+      requestedAt: "2026-12-07T10:00:00.000Z",
+      detail: {
+        kind: "approval",
+        action: "write-file",
+        description,
+        ...(reason ? { answers: { reason: true } } : {}),
+      },
+      version: 1,
+    });
+    const plain = approval("a1111111-1111-4111-8111-111111111111", "Save notes.md.", false);
+    const withReason = approval("a2222222-2222-4222-8222-222222222222", "Save brief.md.", true);
+    function mount(
+      requests: () => ReadonlyArray<unknown>,
+      execute: (command: { readonly requestId: string }) => Promise<unknown>,
+    ) {
+      const host = queueTestHost();
+      const requestClient = {
+        list: vi.fn(async () => ({ requests: requests() })),
+        execute: vi.fn(execute),
+      };
+      const view = render(
+        <WorkThreadWorkspace
+          initialThread={workThread()}
+          messageQueueClient={host}
+          requestClient={requestClient as never}
+          {...queuedWorkClients()}
+          threadId={threadId}
+          title="Draft brief"
+        />,
+      );
+      const enqueued = () =>
+        host.execute.mock.calls.filter(([command]) => command.kind === "enqueue");
+      return { host, requestClient, enqueued, unmount: view.unmount };
+    }
+    async function send(user: ReturnType<typeof userEvent.setup>, text: string, button: string) {
+      const composer = await screen.findByLabelText("Work prompt");
+      await screen.findByText(/Save brief\.md\./);
+      // The thread's draft outlives a mount, so each send starts from empty.
+      await user.clear(composer);
+      await user.type(composer, text);
+      await user.click(await screen.findByRole("button", { name: button }));
+      return composer;
+    }
+
+    it("declines every waiting approval when a message is sent now, with the message as the first one's reason", async () => {
+      const user = userEvent.setup();
+      const { requestClient, enqueued } = mount(
+        () => [plain, withReason],
+        async () => ({ kind: "work-request-resolved", declineReason: "delivered" }),
+      );
+      const composer = await send(user, "Use the draft folder.", "Send into the running turn");
+      await waitFor(() => expect(composer).toHaveValue(""));
+      expect(requestClient.execute.mock.calls.map(([command]) => command)).toEqual([
+        {
+          kind: "resolve-work-request",
+          requestId: plain.requestId,
+          expectedVersion: 1,
+          resolution: { kind: "approval", approved: false },
+        },
+        {
+          kind: "resolve-work-request",
+          requestId: withReason.requestId,
+          expectedVersion: 1,
+          resolution: { kind: "approval", approved: false },
+          declineReason: "Use the draft folder.",
+        },
+      ]);
+      expect(enqueued()).toHaveLength(0);
+    });
+
+    it("sends the message after the declines when its reason was not delivered, and not again when it was", async () => {
+      const user = userEvent.setup();
+      for (const declineReason of ["not-delivered", "delivered"] as const) {
+        const { requestClient, enqueued, unmount } = mount(
+          () => [withReason],
+          async () => ({ kind: "work-request-resolved", declineReason }),
+        );
+        const composer = await send(user, "Not that file.", "Send into the running turn");
+        await waitFor(() => expect(composer).toHaveValue(""));
+        expect(requestClient.execute).toHaveBeenCalledOnce();
+        if (declineReason === "delivered") {
+          expect(enqueued()).toHaveLength(0);
+        } else {
+          expect(enqueued()).toHaveLength(1);
+          expect(enqueued()[0]?.[0]).toMatchObject({
+            payload: { mode: "work", prompt: "Not that file." },
+          });
+        }
+        unmount();
+      }
+    });
+
+    it("declines nothing for a message kept for the next turn", async () => {
+      writeTurnSendPreference("queue");
+      try {
+        const user = userEvent.setup();
+        const { requestClient, enqueued } = mount(
+          () => [withReason],
+          async () => ({ kind: "work-request-resolved" }),
+        );
+        await send(user, "Later.", "Queue for the next turn");
+        await waitFor(() => expect(enqueued()).toHaveLength(1));
+        expect(enqueued()[0]?.[0]).toMatchObject({ timing: "next-turn" });
+        expect(requestClient.execute).not.toHaveBeenCalled();
+      } finally {
+        writeTurnSendPreference("steer");
+      }
+    });
+
+    it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {
+      const user = userEvent.setup();
+      // A denial the host refuses.
+      const refused = mount(
+        () => [withReason],
+        async () => {
+          throw new Error("The request changed.");
+        },
+      );
+      let composer = await send(user, "Stop that.", "Send into the running turn");
+      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
+      expect(composer).toHaveValue("Stop that.");
+      expect(refused.enqueued()).toHaveLength(0);
+      refused.unmount();
+
+      // Another approval arrives while the message declines the first.
+      const arrived = approval("a3333333-3333-4333-8333-333333333333", "Delete build/.", false);
+      let waiting: ReadonlyArray<unknown> = [withReason];
+      const changed = mount(
+        () => waiting,
+        async () => {
+          waiting = [arrived];
+          await screen.findByText(/Delete build\//, undefined, { timeout: 3_000 });
+          return { kind: "work-request-resolved", declineReason: "not-delivered" };
+        },
+      );
+      composer = await send(user, "Stop that.", "Send into the running turn");
+      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
+      expect(composer).toHaveValue("Stop that.");
+      expect(changed.enqueued()).toHaveLength(0);
+    });
+  });
+
   it("shows the agent's plan whole on a level-change card and approves it as the return to the level it left", async () => {
     const user = userEvent.setup();
     const threadClient = {

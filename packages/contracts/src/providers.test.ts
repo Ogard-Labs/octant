@@ -3385,6 +3385,22 @@ describe("provider runtime contracts", () => {
     ).toThrow();
   });
 
+  it("says it can keep a call for the session only where it keeps one", () => {
+    const ask = {
+      ...common,
+      kind: "approval-request",
+      requestId: "approval-1",
+      action: "write-file",
+      description: "Update src/index.ts",
+    } as const;
+    for (const sessionAnswer of ["offered", "only"] as const)
+      expect(decodeProviderRuntimeEvent({ ...ask, sessionAnswer })).toMatchObject({
+        sessionAnswer,
+      });
+    expect(decodeProviderRuntimeEvent(ask)).not.toHaveProperty("sessionAnswer");
+    expect(() => decodeProviderRuntimeEvent({ ...ask, sessionAnswer: "always" })).toThrow();
+  });
+
   it("carries a published page only as a plain https address, never a script or credentialed link", () => {
     const success = {
       ...common,

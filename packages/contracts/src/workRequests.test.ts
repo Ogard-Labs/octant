@@ -10,6 +10,7 @@ import {
   decodeWorkRequestRecordInput,
   decodeWorkRequestResolution,
 } from "./workRequests";
+import { MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS } from "./threadMessageQueue";
 
 const ids = {
   request: "11111111-1111-4111-8111-111111111111",
@@ -334,6 +335,43 @@ describe("WorkRequestCommand", () => {
       resolution: { kind: "approval", approved: true },
     });
     expect(command.kind).toBe("resolve-work-request");
+  });
+
+  it("refuses a reason on an approval, or one longer than a message may be", () => {
+    const resolve = (approved: boolean, declineReason: string) => ({
+      kind: "resolve-work-request",
+      requestId: ids.request,
+      expectedVersion: 1,
+      resolution: { kind: "approval", approved },
+      declineReason,
+    });
+    expect(decodeWorkRequestCommand(resolve(false, "Use the staging bucket."))).toMatchObject({
+      declineReason: "Use the staging bucket.",
+    });
+    expect(() => decodeWorkRequestCommand(resolve(true, "Go ahead."))).toThrow();
+    expect(() => decodeWorkRequestCommand(resolve(false, " padded "))).toThrow();
+    expect(
+      decodeWorkRequestCommand(
+        resolve(false, "a".repeat(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS)),
+      ),
+    ).toMatchObject({ kind: "resolve-work-request" });
+    expect(() =>
+      decodeWorkRequestCommand(
+        resolve(false, "a".repeat(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS + 1)),
+      ),
+    ).toThrow();
+  });
+
+  it("keeps an answer for the session only on an allow", () => {
+    const resolve = (approved: boolean) => ({
+      kind: "resolve-work-request",
+      requestId: ids.request,
+      expectedVersion: 1,
+      resolution: { kind: "approval", approved },
+      keepForSession: true,
+    });
+    expect(decodeWorkRequestCommand(resolve(true))).toMatchObject({ keepForSession: true });
+    expect(() => decodeWorkRequestCommand(resolve(false))).toThrow();
   });
 
   it("decodes a cancel command", () => {

@@ -441,7 +441,13 @@
   person's own window at this host. A paired device's message keeps the
   limits of a turn the device sends itself, which a turn a window admitted
   does not carry, and the host's own scope speaks for no one, so neither is
-  steered; Chat is never steered. A message the runtime takes settles in the
+  steered; Chat is never steered. A decline reason is not a queue message: it
+  travels with the denial of a provider runtime's tool-call ask, so the host
+  hands it to the agent from anyone who may answer that ask, a paired device
+  included. Where the runtime takes it with the denial, the host journals it
+  the same way, as the answerer's message on the asking turn, never marked as
+  typed. Where the runtime takes no reason, the answering client sends it as
+  its next queue message, which keeps the queue's rules above. A message the runtime takes settles in the
   queue as `steered` and is journaled as `thread.message-steered@1` on its
   own aggregate (the mode, the thread, the running turn's key: a Work request
   id or a Code operation id, the queue message id and the text), which the

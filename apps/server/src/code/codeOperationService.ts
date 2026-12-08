@@ -3,7 +3,7 @@ import {
   type CleanedUpWorktreeStanding,
 } from "@octant/domain/code-worktree-cleanup-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
-import type { EventActor, ProviderDriverKind } from "@octant/contracts";
+import type { ApprovalAnswerOffers, EventActor, ProviderDriverKind } from "@octant/contracts";
 import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
 import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
@@ -1270,16 +1270,21 @@ export interface CodeOperationTurnPort {
      */
     readonly rememberedForProjectBy?: CodeProjectAnswerApprover;
     /**
-     * The host's own person answered. Only their allow is kept for the
-     * thread's session; an allow from anyone else, a device held below Full or
-     * one the hub introduced, covers the one call.
+     * With `approved`: the answerer chose Allow for this session. Anyone the
+     * route let answer may choose it; the runtime keeps it only on an ask
+     * that offered it while the thread still keeps answers for its session.
      */
-    readonly answeredByPerson?: true;
+    readonly keepForSession?: true;
     /**
      * Who the answer's receipt on the asking turn names: the request's own
      * actor, which may differ from whoever started the turn.
      */
     readonly answeredAs?: CodeOperationEventAuthor;
+    /**
+     * With `denied`: why, from anyone the route let answer the ask. Handed to
+     * the runtime with the denial of its own ask; an app-managed ask drops it.
+     */
+    readonly reason?: string;
   }) => Promise<CodeOperationTurnResult>;
   readonly forceStop?: (input: {
     readonly thread: CodeThread;
@@ -1343,6 +1348,8 @@ export type CodeTurnPendingRequest = {
       readonly browserOrigin?: string;
       /** Set when the ask may also be answered with `rememberForProject: true`. */
       readonly canRememberForProject?: true;
+      /** What else the ask can be answered with, as its `approval-requested` says. */
+      readonly answers?: ApprovalAnswerOffers;
     }
   | {
       readonly kind: "question";
@@ -1361,6 +1368,8 @@ type CodeOperationTurnResult = {
   readonly evidence?: string;
   readonly failure?: CodeOperationFailure;
   readonly admission?: "refused";
+  /** On a denial that carried a reason: whether the runtime took it. */
+  readonly declineReason?: "delivered" | "not-delivered";
 };
 
 /**
@@ -3419,6 +3428,7 @@ export class CodeOperationService {
                 ? {}
                 : { browserOrigin: request.browserOrigin }),
               ...(request.canRememberForProject === true ? { canRememberForProject: true } : {}),
+              ...(request.answers === undefined ? {} : { answers: request.answers }),
               answer: {
                 threadId: scope.thread.id,
                 checkoutId: scope.checkout.id,
@@ -5488,8 +5498,9 @@ export class CodeOperationService {
       case "answer-provider-input":
         return this.#providerInput(command, thread, root.checkoutRoot, initiator);
       case "answer-provider-approval": {
-        // Only the person's answer is kept, and only while the request still
-        // speaks for them: a device lowered after it asked answers once.
+        // A standing Project answer is the person's alone, and only while the
+        // request still speaks for them: a device lowered after it asked
+        // answers once.
         const byPerson = initiator === "user" && admissionCurrent?.() !== false;
         return this.#providerResult(
           command.operationId,
@@ -5509,8 +5520,11 @@ export class CodeOperationService {
                       : { kind: "window" as const, windowId },
                 }
               : {}),
-            ...(byPerson ? { answeredByPerson: true as const } : {}),
+            // Anyone the route let answer may keep an allow for the session.
+            ...(command.keepForSession === true ? { keepForSession: true as const } : {}),
             answeredAs: requestedAs,
+            // Anyone the route let answer may say why they declined.
+            ...(command.reason === undefined ? {} : { reason: command.reason }),
           }),
         );
       }
@@ -8245,6 +8259,7 @@ export class CodeOperationService {
         : { evidence: this.#options.evidence.put(turn.evidence) }),
       ...(turn.failure === undefined ? {} : { failure: turn.failure }),
       ...(turn.admission === undefined ? {} : { admission: turn.admission }),
+      ...(turn.declineReason === undefined ? {} : { declineReason: turn.declineReason }),
     });
   }
 
