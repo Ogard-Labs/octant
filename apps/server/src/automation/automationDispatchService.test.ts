@@ -2308,6 +2308,21 @@ describe("recurring routines in their own thread", () => {
       setLaunchWaits: (next: boolean) => {
         launchWaits = next;
       },
+      editPrompt: (taskPrompt: string) => {
+        const current = session.projection.getDefinition(definition.id);
+        if (current === undefined) throw new Error("expected the routine");
+        session.store.appendDefinitionUpdated({
+          automation: decodeAutomationDefinition({
+            ...current,
+            taskPrompt,
+            definitionRevision: Number(current.definitionRevision) + 1,
+            version: Number(current.version) + 1,
+            updatedAt: now,
+          }),
+          previousDefinitionRevision: current.definitionRevision,
+          expectedVersion: current.version,
+        });
+      },
       moveTo: (projectId: string, threadId: string) => {
         const current = session.projection.getDefinition(definition.id);
         if (current === undefined) throw new Error("expected the routine");
@@ -2624,6 +2639,27 @@ describe("recurring routines in their own thread", () => {
     h.session.connection.close();
   });
 
+  it("keeps a waiting run going after an ordinary edit to its routine, and spares a run whose launch began from a move", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    h.editPrompt("Summarise what changed since the last run.");
+    h.setThread(idleThread);
+    // Its launch begins and has not been accepted yet.
+    h.setLaunchWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.runtimeLaunchClaim).toBeDefined();
+    h.setLaunchWaits(false);
+    h.moveTo(AUTOMATION_TEST_IDS.otherProject, "aa000000-0000-4000-8000-0000000000f7");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(2);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
   it("judges an in-thread run by the provider its thread runs on now, refusing a personal sign-in the person switched the thread to", async () => {
     const h = harness();
     const personal = "aa000000-0000-4000-8000-0000000000f9";
@@ -2631,6 +2667,26 @@ describe("recurring routines in their own thread", () => {
     h.setThread({ ...idleThread, providerInstanceId: personal });
     const run = h.pass().claimedRunIds[0];
     if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "provider-capability-mismatch" },
+    });
+    h.session.connection.close();
+  });
+
+  it("refuses a run that recorded its thread once the person switches that thread to a personal sign-in that refuses unattended runs", async () => {
+    const h = harness();
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    h.setCapacityWaits(false);
+    const personal = "aa000000-0000-4000-8000-0000000000f9";
+    h.personalSignIns.add(personal);
+    h.setThread({ ...idleThread, providerInstanceId: personal });
     await h.dispatcher.dispatchNow(h.definition.id, run);
     expect(h.launch).not.toHaveBeenCalled();
     expect(h.session.projection.getRun(run)).toMatchObject({

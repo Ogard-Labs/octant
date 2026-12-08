@@ -1578,6 +1578,32 @@ describe("routines a person runs in a thread", () => {
     });
   });
 
+  it("refuses a device's move of an automation into a Project it cannot open, writing nothing", async () => {
+    const h = harness();
+    const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
+    const routine = h.projection.getDefinition(created.body.automation.id);
+    if (routine === undefined) throw new Error("routine not projected");
+    const elsewhereProject = "bb000000-0000-4000-8000-0000000000ff";
+    const { definition } = updateOf(routine);
+    const moved = {
+      ...updateOf(routine),
+      definition: {
+        ...definition,
+        projectId: elsewhereProject,
+        binding: { ...definition.binding, projectId: elsewhereProject },
+        executionProfile: { ...definition.executionProfile, projectId: elsewhereProject },
+      },
+    };
+    for (const kind of ["approve-and-steer", "person-full"] as const) {
+      expect(await (await h.handler(fromDevice("commands", moved, kind)))?.json()).toMatchObject({
+        kind: "automation-command-failed",
+        reason: "unauthorized",
+        message: "Automation mutations require access to the owning Project.",
+      });
+    }
+    expect(String(h.projection.getDefinition(routine.id)?.projectId)).toBe(PROJECT);
+  });
+
   it("refuses to move an automation into a thread whose folder is gone from this computer", async () => {
     const h = harness();
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });

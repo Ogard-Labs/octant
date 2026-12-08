@@ -2095,6 +2095,23 @@ function authorizeCommandProject(
       definition.id,
     );
   }
+  // An update may move the routine to another Project, which must be one this
+  // principal can open too, or a device could write a routine into a Project
+  // it cannot open and read that Project's level from the answer.
+  // A body with no draft is refused by the command decoder.
+  const draft = body["kind"] === "update-automation" ? body["definition"] : undefined;
+  if (isRecord(draft)) {
+    if (
+      typeof draft["projectId"] !== "string" ||
+      typeof draft["mode"] !== "string" ||
+      accessible.get(draft["projectId"]) !== draft["mode"]
+    )
+      return commandFailure(
+        "unauthorized",
+        "Automation mutations require access to the owning Project.",
+        definition.id,
+      );
+  }
   return undefined;
 }
 

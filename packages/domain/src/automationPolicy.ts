@@ -1060,6 +1060,14 @@ export type AutomationFollowUpDecision =
     };
 
 /**
+ * Why a Code thread whose checkout was last seen unavailable takes no
+ * routine: the pause of one that runs there and the refusal to move one
+ * there both say it.
+ */
+export const AUTOMATION_THREAD_FOLDER_UNREACHABLE =
+  "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder";
+
+/**
  * Whether a follow-up may send its turn into its thread now. Each check
  * refuses rather than adapts: the follow-up was confirmed for that thread as
  * it was, so a thread that has moved on is told nothing. A thread already
@@ -1075,13 +1083,6 @@ export type AutomationFollowUpDecision =
  * whose folder is gone from this computer, stops it. Its `scheduledAt` is when the run was claimed, so the limit bounds how
  * long a run waits for a busy thread, not how late the host claimed it.
  */
-/**
- * Why a Code thread whose checkout was last seen gone takes no routine: the
- * pause of one that runs there and the refusal to move one there both say it.
- */
-export const AUTOMATION_THREAD_FOLDER_UNREACHABLE =
-  "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder";
-
 export function decideAutomationFollowUp(input: {
   readonly projectId: string;
   readonly providerInstanceId: string;

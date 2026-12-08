@@ -657,8 +657,11 @@ Chat still take no app-managed tools.
   loads the Project's threads, and a cleaned-up worktree once it is restored; a
   rebound Project leaves the thread's checkout unavailable for good. Moving a
   routine into such a thread is refused at save with the same reason. A run
-  claimed before the person moved its routine to another Project or thread
-  fails on its own (`project-mismatch`) and the routine stays on. A
+  claimed before the person moved its routine to another Project or mode, or
+  out to new threads, fails on its own (`project-mismatch`) and the routine
+  stays on, as does one moved off the thread it had already recorded; one
+  moved to another thread of the same Project before it recorded one goes to
+  the new thread, where the routine runs now. A
   run due while the thread is busy waits until its turn is
   sent, the routine is archived (run `cancelled`), or the lateness limit
   counted from the run's claim, past which only that run fails as
