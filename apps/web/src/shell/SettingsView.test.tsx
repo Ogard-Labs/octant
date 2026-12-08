@@ -3095,7 +3095,9 @@ describe("every Settings row at rest", () => {
     // It read the rows it says it read: a changed row structure would leave
     // nothing to check and pass on its own.
     expect(read).toBeGreaterThan(60);
-  });
+    // It draws every page in turn: measured at 2.7 to 5.8 s on one machine,
+    // so the default 5 s limit failed it whenever the machine was busy.
+  }, 20_000);
 
   // The pages above draw without the clients that Chat, Work, Code, the agent
   // and remote sections need, so their rows are read here from the source: a
