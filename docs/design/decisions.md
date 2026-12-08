@@ -1271,7 +1271,7 @@ Status: Partly built. Since: 2026-11-10. Detail: [Coordinator threads](coordinat
 Threads form one real hierarchy. Work and Code have server-derived boards; Chat has none. An agent never marks any thread Done.
 
 - A Code thread is Done when its confirmed delivery target is met, or when a person marks it Done anyway (a journaled override Reopen clears). A Work thread is Done when a person marks it, which locks it on the host until Reopen. (maintainer request, 2026-11-12)
-- A Work or Code lead outside Plan, never in Chat or a child run, may report itself finished with checks; the host runs them once at the thread's level and records a receipt only when they pass. Only a check that exited 0 passes; one whose exit status the host could not read fails, and truncated output never changes a result. Octant starts no turn and, outside Strict, sets no retry limit. (maintainer decision, 2026-11-19)
+- A Work or Code lead outside Plan, never in Chat or a child run, may report itself finished with checks; the host runs them once at the thread's level and records a receipt only when they pass. Only a check that exited 0 passes; one whose exit status the host could not read fails, with Strict off too (hard line: report honestly and fail closed), and truncated output never changes a result. Octant starts no turn and, outside Strict, sets no retry limit. (maintainer decision, 2026-11-19)
 - A receipt marks the board card "Finished" without moving it; only a person's Done closes the thread.
 - The boards are the bundled Board plugin; turning it off hides the views, while the status policy and projections stay.
 

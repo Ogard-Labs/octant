@@ -912,6 +912,76 @@ describe("RepositoryTestProcessPort", () => {
     expect(signals).toEqual([]);
   });
 
+  it.each([
+    { leader: "exited 1", exitCode: 1, expected: { termination: "exited", exitCode: 1 } },
+    {
+      leader: "status unknown",
+      exitCode: null,
+      expected: { termination: "unavailable", exitCode: null, launched: true },
+    },
+  ] as const)(
+    "stops what a command left running when it ends before its receipt, and reports the leader's own status ($leader)",
+    async ({ exitCode, expected }) => {
+      const child = fakeChild(4321);
+      child.exitCode = exitCode;
+      let groupAlive = true;
+      const signals: Array<[number, NodeJS.Signals]> = [];
+      const port = new RepositoryTestProcessPort(
+        confinedOptions({
+          spawn: () => child,
+          receiptDirectory: temporaryDirectory(),
+          processIdentity: async () => undefined,
+          processGroupExists: () => groupAlive,
+          killProcessGroup: (pid, signal) => {
+            signals.push([pid, signal]);
+            groupAlive = false;
+            child.close(exitCode, null);
+          },
+          gracefulTimeoutMs: 1,
+        }),
+      );
+      const result = await port.execute({
+        // The leader exited; a background process it started still holds the group.
+        argv: ["/usr/bin/test"],
+        cwd: "/repo",
+        environment: {},
+        timeoutMs: 2_000,
+      });
+      expect(result).toMatchObject({ ...expected, cleanupUncertain: false });
+      expect(signals).toEqual([[-4321, "SIGTERM"]]);
+    },
+  );
+
+  it.each([
+    { receipts: "with a receipt directory", receiptDirectory: true },
+    { receipts: "without one", receiptDirectory: false },
+  ])(
+    "reports a spawn that failed after it returned as never started ($receipts)",
+    async ({ receiptDirectory }) => {
+      const child = fakeFailedSpawn();
+      const port = new RepositoryTestProcessPort(
+        confinedOptions({
+          spawn: () => {
+            setTimeout(() => child.emit("error", new Error("spawn ENOENT")), 0);
+            return child;
+          },
+          ...(receiptDirectory ? { receiptDirectory: temporaryDirectory() } : {}),
+          processGroupExists: () => false,
+          killProcessGroup: vi.fn(),
+          gracefulTimeoutMs: 1,
+        }),
+      );
+      const result = await port.execute({
+        argv: ["/usr/bin/true"],
+        cwd: "/repo",
+        environment: {},
+        timeoutMs: 5_000,
+      });
+      expect(result).toMatchObject({ termination: "unavailable", cleanupUncertain: false });
+      expect(result.launched).toBeUndefined();
+    },
+  );
+
   it("reports uncertain cleanup when receipt persistence fails and the group survives", async () => {
     const child = fakeChild(4321);
     const port = new RepositoryTestProcessPort(
@@ -1562,6 +1632,9 @@ function fakeChild(pid: number) {
   const events = new EventEmitter();
   const child = Object.assign(events, {
     pid,
+    /** What Node's own exit event leaves on the child once it reaps the leader. */
+    exitCode: null as number | null,
+    signalCode: null as NodeJS.Signals | null,
     stdout: new PassThrough(),
     stderr: new PassThrough(),
     close(code: number | null, signal: NodeJS.Signals | null) {
@@ -1571,4 +1644,15 @@ function fakeChild(pid: number) {
     },
   });
   return child;
+}
+
+/** A child whose spawn failed after `spawn` returned: no pid, then an `error` event. */
+function fakeFailedSpawn() {
+  const events = new EventEmitter();
+  return Object.assign(events, {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    exitCode: null,
+    signalCode: null,
+  });
 }

@@ -1,4 +1,8 @@
-import type { NativeHarnessShellPort, NativeHarnessShellRun } from "../harness/nativeHarnessTools";
+import {
+  withheldShellRun,
+  type NativeHarnessShellPort,
+  type NativeHarnessShellRun,
+} from "../harness/nativeHarnessTools";
 import type { ServerAddress, ServerConnection } from "./serverConnection";
 
 /**
@@ -42,6 +46,7 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
           status: "unavailable",
           output: "The server is no longer registered, so the command did not run anywhere.",
           truncated: false,
+          launched: false,
         };
       }
       const call = await options.connection.run(server, {
@@ -65,6 +70,7 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
                 status: "unavailable",
                 output: `The server could not be reached (${call.message}). The command did not run here or there.`,
                 truncated: false,
+                launched: false,
               }
             : {
                 status: call.status,
@@ -83,9 +89,7 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
       } catch {
         recorded = "unavailable";
       }
-      return recorded === "unavailable"
-        ? { status: "unavailable", output: "", truncated: false }
-        : run;
+      return recorded === "unavailable" ? withheldShellRun(run) : run;
     },
   };
 }

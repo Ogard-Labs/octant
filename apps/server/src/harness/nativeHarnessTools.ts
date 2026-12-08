@@ -83,6 +83,22 @@ export interface NativeHarnessShellRun {
   readonly launched?: false;
 }
 
+/**
+ * Whether an `unavailable` run's command certainly never started: Octant
+ * refused it on purpose, or the shell knows it did not launch. Anything else
+ * may have run, and changed things, without an exit status anyone read.
+ */
+export function shellRunNeverStarted(run: NativeHarnessShellRun): boolean {
+  return run.status === "unavailable" && (run.launched === false || run.refusal !== undefined);
+}
+
+/** The answer for a run whose result a wrapper holds back, keeping that it never started. */
+export function withheldShellRun(run: NativeHarnessShellRun): NativeHarnessShellRun {
+  return shellRunNeverStarted(run)
+    ? { status: "unavailable", output: "", truncated: false, launched: false }
+    : { status: "unavailable", output: "", truncated: false };
+}
+
 export interface NativeHarnessShellPort {
   run(input: {
     /** Final host admission immediately before process spawn. */

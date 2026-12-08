@@ -458,7 +458,11 @@ file and line counts (or `unavailable` when no folder exists). A check passes
 only when it ran and exited 0. A check that exited non-zero, was ended by a
 signal, timed out, had its approval denied or cancelled, or may have run
 without an exit status the host could read fails, and how much of its output
-the host kept never changes that. A check is `unavailable`, which does not stop
+the host kept never changes that. Failing a check whose exit status the host
+could not read applies with Strict off; it holds the
+[hard line](../architecture.md#hard-lines) that capabilities are reported
+honestly and fail closed, since the receipt is the host's proof and a result
+it never saw is not proof. A check is `unavailable`, which does not stop
 the report and is never counted as proven, only when it never started: the
 thread has no folder, the host has no way to run it, or Octant refused it on
 purpose. If any check

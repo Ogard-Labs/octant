@@ -411,7 +411,7 @@ describe("octant_report_finished tool and receipt store", () => {
     try {
       const { shell } = makeShell((command) =>
         command === "bun run test"
-          ? { status: "unavailable", output: "", truncated: false }
+          ? { status: "unavailable", output: "FINAL_ASSERTION_FAILURE_999\n", truncated: true }
           : { status: "ran", exitCode: 0, output: "all green", truncated: false },
       );
       const tool = createReportFinishedTool({
@@ -441,6 +441,7 @@ describe("octant_report_finished tool and receipt store", () => {
           readonly command?: string;
           readonly exitCode?: number;
           readonly reason?: string;
+          readonly outputTail?: string;
         }>;
       };
       expect(body.status).toBe("failed");
@@ -452,6 +453,7 @@ describe("octant_report_finished tool and receipt store", () => {
         }),
       ]);
       expect(body.failedChecks[0]?.exitCode).toBeUndefined();
+      expect(body.failedChecks[0]?.outputTail).toContain("FINAL_ASSERTION_FAILURE_999");
       expect(store.read(THREAD_ID)).toEqual([]);
       expect(store.boardMark(THREAD_ID)).toBeUndefined();
 

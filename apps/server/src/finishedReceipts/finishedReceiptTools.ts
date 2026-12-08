@@ -23,7 +23,11 @@ import {
   evaluateFinishedReport,
   type FinishedCheckExecutionOutcome,
 } from "@octant/domain/finished-receipt-policy";
-import type { NativeHarnessShellPort, NativeHarnessShellRun } from "../harness/nativeHarnessTools";
+import {
+  shellRunNeverStarted,
+  type NativeHarnessShellPort,
+  type NativeHarnessShellRun,
+} from "../harness/nativeHarnessTools";
 import type { GitObservationPort } from "../code/gitObservationPort";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ThreadFinishedReceiptStore } from "./finishedReceiptStore";
@@ -115,7 +119,7 @@ function shellRunToOutcome(run: NativeHarnessShellRun): FinishedCheckExecutionOu
       // run without an exit status Octant read fails: recording it as
       // `unavailable` let a report through on a check that had exited 1 (the
       // process port had lost the race to read its status).
-      return run.refusal !== undefined || run.launched === false
+      return shellRunNeverStarted(run)
         ? {
             status: "unavailable",
             reason: run.refusal?.message ?? "Octant has no way to run this check here.",
@@ -123,6 +127,7 @@ function shellRunToOutcome(run: NativeHarnessShellRun): FinishedCheckExecutionOu
         : {
             status: "unconfirmed",
             reason: "Octant could not read this check's exit status.",
+            output: run.output,
           };
   }
 }

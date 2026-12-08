@@ -34,11 +34,15 @@ export type FinishedCheckExecutionOutcome =
     }
   | {
       /**
-       * The host tried to run the check and has no exit status for it: the
-       * launch was refused, or the process ended without one being read.
+       * The check may have run, and the host has no exit status for it: the
+       * process ended without one being read, or a record of the run failed
+       * and its result was held back. A check that never started is
+       * `unavailable` instead.
        */
       readonly status: "unconfirmed";
       readonly reason: string;
+      /** What the command printed, when the host kept it; empty when held back. */
+      readonly output: string;
     }
   | {
       readonly status: "unavailable";
@@ -145,12 +149,15 @@ export function deriveFinishedReceiptCheckItem(input: {
         status: "failed",
         reason: input.outcome.reason ?? "Approval was cancelled.",
       };
-    case "unconfirmed":
+    case "unconfirmed": {
+      const tail = boundFinishedCheckOutputTail(input.outcome.output);
       return {
         ...base,
         status: "failed",
         reason: input.outcome.reason,
+        ...(tail.length === 0 ? {} : { outputTail: tail }),
       };
+    }
     case "unavailable":
       return {
         ...base,

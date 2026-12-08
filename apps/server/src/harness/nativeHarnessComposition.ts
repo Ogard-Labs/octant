@@ -70,6 +70,8 @@ import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
 import { createNativeHarnessTodoPort } from "./nativeHarnessTodo";
 import {
   createNativeHarnessTools,
+  shellRunNeverStarted,
+  withheldShellRun,
   type NativeHarnessShellPort,
   type NativeHarnessShellRun,
   type NativeHarnessSkillPort,
@@ -919,9 +921,7 @@ export function createNativeHarnessComposition(
         } catch {
           tagged = "unavailable";
         }
-        return tagged === "unavailable"
-          ? { status: "unavailable", output: "", truncated: false }
-          : run;
+        return tagged === "unavailable" ? withheldShellRun(run) : run;
       },
     };
   };
@@ -946,9 +946,7 @@ export function createNativeHarnessComposition(
         } catch {
           recorded = "unavailable";
         }
-        return recorded === "unavailable"
-          ? { status: "unavailable", output: "", truncated: false }
-          : run;
+        return recorded === "unavailable" ? withheldShellRun(run) : run;
       },
     };
   };
@@ -983,7 +981,11 @@ export function createNativeHarnessComposition(
           throw error;
         }
         // A shell that never started the command made no change to record.
-        if (run.status === "unavailable") return run;
+        if (shellRunNeverStarted(run)) return run;
+        // One with no exit status read may have pushed, so it is journaled
+        // as the thrown case is, with no exit code.
+        if (run.status === "unavailable")
+          return recordRan(undefined) === "unavailable" ? withheld : run;
         return recordRan(run.exitCode) === "unavailable" ? withheld : run;
       },
     };

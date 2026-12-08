@@ -55,6 +55,9 @@ interface ProcessStream {
 
 interface SpawnedProcess {
   readonly pid?: number;
+  /** Set by Node once it reaps the process, before the output finishes draining. */
+  readonly exitCode?: number | null;
+  readonly signalCode?: NodeJS.Signals | null;
   readonly stdout: ProcessStream;
   readonly stderr: ProcessStream;
   once(event: "error", listener: (error: Error) => void): unknown;
@@ -939,6 +942,7 @@ export class RepositoryTestProcessPort {
         // removes the receipt after it can prove the group has exited.
         void this.#removeReceiptAfterProcessExit(receipt, child, closed).catch(() => undefined);
       }
+      if (settledProcess.kind === "error" && child.pid === undefined) return neverStarted(output);
       return settledProcess.kind === "closed"
         ? exited(settledProcess.code, output, !groupReleased)
         : unreadExit(!groupReleased, output);
@@ -981,9 +985,19 @@ export class RepositoryTestProcessPort {
       // close waits for the output to drain. Reporting that as unavailable
       // turned a check that exited 1 into one a finished report accepted
       // (seen on hosted Linux CI with 12 KiB of output), so the command's own
-      // exit decides the result, as it does when the close comes first. A
-      // descendant holding the output open keeps this wait going, with no
-      // receipt, until the command's own timeout or cancellation stops it.
+      // exit decides the result, as it does when the close comes first.
+      if (this.#groupMayRemain(child.pid ?? -1)) {
+        // Something the command started still runs, and with no receipt a
+        // restart could never find it, so it stops now as on any other receipt
+        // failure. The leader's own status, from Node's exit event, still
+        // decides the result.
+        const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
+        if (typeof child.exitCode === "number")
+          return exited(child.exitCode, output, cleanup.uncertain);
+        if (child.signalCode !== undefined && child.signalCode !== null)
+          return exited(null, output, cleanup.uncertain);
+        return unreadExit(cleanup.uncertain, output);
+      }
       const first = await settlement;
       if (first.kind === "closed" || first.kind === "error") {
         const groupReleased = await this.#waitForProcessGroupExit(child.pid ?? -1);
@@ -1002,6 +1016,8 @@ export class RepositoryTestProcessPort {
       };
     }
     if (receiptOutcome.kind === "receipt-error") {
+      // A child without a pid never started; its spawn error follows.
+      if (child.pid === undefined) return neverStarted(output);
       const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
       return unreadExit(cleanup.uncertain, output);
     }
@@ -1010,6 +1026,7 @@ export class RepositoryTestProcessPort {
 
     const first = await settlement;
     if (first.kind === "error") {
+      if (child.pid === undefined) return neverStarted(output);
       const groupReleased = await this.#removeReceiptWhenReleased(receipt, child.pid);
       return unreadExit(!groupReleased, output);
     }
@@ -1152,6 +1169,15 @@ export class RepositoryTestProcessPort {
     return (await this.#waitForProcessGroupExit(pid))
       ? { code: forced.code, uncertain: false }
       : { code: null, uncertain: true };
+  }
+
+  /** Whether the process group may still hold something; an unreadable answer counts as yes. */
+  #groupMayRemain(pid: number): boolean {
+    try {
+      return this.#processGroupExists(pid);
+    } catch {
+      return true;
+    }
   }
 
   async #waitForProcessGroupExit(pid: number): Promise<boolean> {
@@ -1535,6 +1561,11 @@ function exited(
     ...output.result(),
     cleanupUncertain,
   };
+}
+
+/** A spawn that failed after it returned: no process ran, so there is nothing to clean up. */
+function neverStarted(output: CombinedOutputCapture): RepositoryTestProcessResult {
+  return unavailable(false, output);
 }
 
 /** A process that started and whose exit status was not read. */
