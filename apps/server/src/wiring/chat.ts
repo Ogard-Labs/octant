@@ -151,6 +151,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
+    | "helperQuestions"
     | "threadUnfinishedWork"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
@@ -272,6 +273,7 @@ export function wireChat(deps: ChatDependencies) {
     shellService,
     sideTasks,
     sideTaskReportAdmission,
+    helperQuestions,
     threadUnfinishedWork,
     skillDiscoveryService,
     spendCeiling,
@@ -554,6 +556,7 @@ export function wireChat(deps: ChatDependencies) {
       },
       agentRuns: agentRunPersistence,
       sideTaskReports: sideTaskReportAdmission,
+      helperQuestions,
       // A routine's or a follow-up's turn runs as the host with no window, so
       // it takes the Canvas, bound to the thread's own Chat Project, the
       // scope a window showing that Project would give, and the video tool a

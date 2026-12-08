@@ -1,0 +1,275 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  decodeAgentRun,
+  type AgentRun,
+  type AgentRunId,
+  type CommittedAppend,
+  type EventEnvelope,
+  type HelperQuestionDeliveryMark,
+} from "@octant/contracts";
+import {
+  HelperQuestionDeliveryService,
+  turnTakesHelperQuestion,
+  type HelperQuestionDeliveryModePort,
+  type HelperQuestionDispatch,
+  type HelperQuestionEntry,
+} from "./helperQuestionDeliveryService";
+
+const now = "2026-12-08T10:00:00.000Z";
+const PARENT = "d8a1b000-0000-4000-8000-0000000000aa";
+const QUESTION = "d8a1b000-0000-4000-8000-0000000000c1";
+const SECOND = "d8a1b000-0000-4000-8000-0000000000c2";
+
+const runningRun = (overrides: Record<string, unknown> = {}): AgentRun =>
+  decodeAgentRun({
+    id: "d8a1b000-0000-4000-8000-000000000001",
+    requestId: "d8a1b000-0000-4000-8000-000000000002",
+    parentThreadId: PARENT,
+    depth: 0,
+    role: "research",
+    task: "Summarize the design.",
+    creationPosture: "automatic",
+    executionKind: "octant-managed",
+    lifecycleStatus: "running",
+    authority: {
+      filesystem: false,
+      shell: false,
+      git: false,
+      network: true,
+      tools: true,
+      subagents: false,
+      executionPolicy: "plan",
+      permissionPersistence: "current-session",
+    },
+    routingReceipt: {
+      executionResolution: {
+        providerInstanceId: "d8a1b000-0000-4000-8000-000000000003",
+        modelId: "gpt-4o",
+        hostId: "local",
+        executionPolicy: "plan",
+        permissionPersistence: "current-session",
+        effectivePermissions: {
+          filesystem: false,
+          shell: false,
+          git: false,
+          network: true,
+          tools: true,
+          subagents: false,
+        },
+        source: "project-default",
+        fallbackChain: ["project-default"],
+        downgradeReasons: [],
+      },
+      selectedExecutionKind: "octant-managed",
+      attemptedExecutionKind: "provider-native",
+      selectedProviderInstanceId: "d8a1b000-0000-4000-8000-000000000003",
+      selectedModelId: "gpt-4o",
+      fallbackCandidates: [],
+      capabilityDegradations: [],
+      contextSnapshotId: "d8a1b000-0000-4000-8000-000000000004",
+      effectiveAuthorityDigest: "digest-1",
+      usageQuality: "provider-reported",
+      hostId: "local",
+      mode: "chat",
+    },
+    workspaceReceipt: { kind: "chat-virtual", mode: "chat" },
+    resultAcknowledgement: { required: false, acknowledged: false },
+    version: 4,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  });
+
+/** A commit on the parent's thread, as the end of its turn journals one. */
+const parentCommit: CommittedAppend = {
+  events: [
+    {
+      eventName: "chat.turn-updated@1",
+      aggregateType: "chat-thread",
+      aggregateId: PARENT,
+      payload: {},
+    } as unknown as EventEnvelope,
+  ],
+} as unknown as CommittedAppend;
+
+/**
+ * A parent with one helper. `turn` is the parent's running turn that takes
+ * notes, or undefined while the parent is idle; `pending` holds the question
+ * ids still waiting on the parent's session.
+ */
+function fixture(
+  options: {
+    readonly dispatch?: () => Promise<HelperQuestionDispatch>;
+    readonly reported?: (entry: HelperQuestionEntry, turnKey: string) => boolean;
+  } = {},
+) {
+  const run = runningRun();
+  const state = {
+    turn: undefined as string | undefined,
+    pending: new Set<string>(),
+  };
+  const steered: Array<{ readonly requestId: string; readonly turnKey: string }> = [];
+  const dispatches: Array<{ readonly mark: HelperQuestionDeliveryMark; readonly prompt: string }> =
+    [];
+  const timers: Array<() => void> = [];
+  const port: HelperQuestionDeliveryModePort = {
+    dispatch: vi.fn(async (_threadId: string, mark: HelperQuestionDeliveryMark, prompt: string) => {
+      dispatches.push({ mark, prompt });
+      return options.dispatch === undefined ? { kind: "dispatched" as const } : options.dispatch();
+    }),
+  };
+  const service = new HelperQuestionDeliveryService({
+    getRun: (runId: AgentRunId) => (String(runId) === String(run.id) ? run : undefined),
+    pending: (threadId, requestId) => threadId === PARENT && state.pending.has(requestId),
+    note: () => ({ kind: "question", prompt: "Which branch?", options: ["main", "release"] }),
+    markParent: () => true,
+    steerableTurn: () => state.turn,
+    reportedInTurn: options.reported ?? (() => false),
+    steer: async (entry, turnKey) => {
+      steered.push({ requestId: entry.requestId, turnKey });
+      return "steered";
+    },
+    ports: { chat: port, work: port, code: port },
+    clock: () => new Date(now),
+    schedule: (_at, fire) => {
+      timers.push(fire);
+      return fire;
+    },
+    unschedule: () => undefined,
+  });
+  const flush = async () => {
+    for (let i = 0; i < 50; i += 1) await Promise.resolve();
+  };
+  const ask = async (requestId: string) => {
+    state.pending.add(requestId);
+    service.asked({ threadId: PARENT, runId: run.id, requestId });
+    await flush();
+  };
+  const endTurn = async () => {
+    state.turn = undefined;
+    service.onCommittedAppend(parentCommit);
+    await flush();
+  };
+  return { run, state, steered, dispatches, timers, service, flush, ask, endTurn };
+}
+
+describe("a helper's question reaching its parent agent", () => {
+  it("steers a helper's question into the parent's running turn once", async () => {
+    const parent = fixture();
+    parent.state.turn = "turn-1";
+
+    await parent.ask(QUESTION);
+    parent.service.onCommittedAppend(parentCommit);
+    await parent.flush();
+
+    expect(parent.steered).toEqual([{ requestId: QUESTION, turnKey: "turn-1" }]);
+    expect(parent.dispatches).toEqual([]);
+  });
+
+  it("wakes an idle parent with one delivery turn for its helpers' questions", async () => {
+    const parent = fixture();
+    parent.state.pending.add(QUESTION);
+    parent.state.pending.add(SECOND);
+    parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId: QUESTION });
+    parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId: SECOND });
+    await parent.flush();
+
+    expect(parent.dispatches).toHaveLength(1);
+    expect(parent.dispatches[0]?.mark.requests.map((request) => request.requestId)).toEqual([
+      QUESTION,
+      SECOND,
+    ]);
+    expect(parent.dispatches[0]?.prompt).toContain("<helper-question>\nWhich branch?");
+
+    // The wake landed; a later commit on the parent starts nothing more.
+    parent.service.onCommittedAppend(parentCommit);
+    await parent.flush();
+    expect(parent.dispatches).toHaveLength(1);
+  });
+
+  it("starts no turn for an approval, or for a question answered before dispatch", async () => {
+    const parent = fixture();
+    // An approval is never a pending question on the parent's session.
+    parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId: QUESTION });
+    await parent.flush();
+    expect(parent.dispatches).toEqual([]);
+
+    parent.state.pending.add(SECOND);
+    parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId: SECOND });
+    parent.state.pending.delete(SECOND);
+    parent.service.settled({ threadId: PARENT, questionId: SECOND });
+    await parent.flush();
+    expect(parent.dispatches).toEqual([]);
+  });
+
+  it("starts no wake while the turn whose wait reported the question still runs", async () => {
+    const parent = fixture({ reported: (_entry, turnKey) => turnKey === "turn-1" });
+    parent.state.turn = "turn-1";
+
+    await parent.ask(QUESTION);
+    parent.service.onCommittedAppend(parentCommit);
+    await parent.flush();
+
+    expect(parent.steered).toEqual([]);
+    expect(parent.dispatches).toEqual([]);
+  });
+
+  it("wakes the parent once when that turn ends with the question unanswered", async () => {
+    const parent = fixture();
+    parent.state.turn = "turn-1";
+    await parent.ask(QUESTION);
+    expect(parent.steered).toHaveLength(1);
+
+    await parent.endTurn();
+    expect(parent.dispatches).toHaveLength(1);
+
+    // The wake turn ended with the question still pending: no second wake.
+    await parent.endTurn();
+    for (const fire of parent.timers.splice(0)) fire();
+    await parent.flush();
+    expect(parent.dispatches).toHaveLength(1);
+  });
+
+  it("retries a deferred wake and still wakes the parent only once", async () => {
+    let calls = 0;
+    const parent = fixture({
+      dispatch: async () =>
+        (calls += 1) === 1
+          ? { kind: "deferred", detail: "The parent's turn is still running." }
+          : { kind: "dispatched" },
+    });
+    await parent.ask(QUESTION);
+    expect(parent.dispatches).toHaveLength(1);
+
+    for (const fire of parent.timers.splice(0)) fire();
+    await parent.flush();
+    expect(parent.dispatches).toHaveLength(2);
+
+    await parent.endTurn();
+    expect(parent.dispatches).toHaveLength(2);
+  });
+
+  it("starts no turn after a restart", async () => {
+    // A restart builds a new service: it holds nothing asked before boot,
+    // even while the question still shows on the parent's session.
+    const parent = fixture();
+    parent.state.pending.add(QUESTION);
+    parent.service.onCommittedAppend(parentCommit);
+    await parent.flush();
+
+    expect(parent.dispatches).toEqual([]);
+    expect(parent.steered).toEqual([]);
+  });
+
+  it("never steers a Code turn under the provider's own reviewer", () => {
+    const steer = () => undefined;
+    expect(turnTakesHelperQuestion({ connection: { steer }, takesSteeredResults: false })).toBe(
+      false,
+    );
+    expect(turnTakesHelperQuestion({ connection: {}, takesSteeredResults: true })).toBe(false);
+    expect(turnTakesHelperQuestion(undefined)).toBe(false);
+    expect(turnTakesHelperQuestion({ connection: { steer }, takesSteeredResults: true })).toBe(
+      true,
+    );
+  });
+});

@@ -519,6 +519,39 @@ export const decodeAgentResultSteered = Schema.decodeUnknownSync(
 );
 
 /**
+ * A helper's pending question the host steered into its parent's running
+ * turn, as that turn carries it: the helper's run and the question's id. The
+ * question's text is already on the parent's session, so none is copied here.
+ */
+export const HelperQuestionSteeredIntoTurn = Schema.Struct({
+  runId: AgentRunId,
+  requestId: GuidString,
+  steeredAt: UtcTimestamp,
+});
+export type HelperQuestionSteeredIntoTurn = typeof HelperQuestionSteeredIntoTurn.Type;
+
+export const HelperQuestionsSteeredIntoTurn = Schema.Array(HelperQuestionSteeredIntoTurn).check(
+  Schema.isMaxLength(MAX_AGENT_RESULTS_STEERED_PER_TURN),
+);
+
+/**
+ * The journaled record of a helper's question steered into its parent's
+ * running turn (a Chat turn id, a Work request id, or a Code operation id).
+ * Host-authored; each mode's transcript read attaches it to the named turn.
+ */
+export const HelperQuestionSteered = Schema.Struct({
+  kind: Schema.Literal("helper-question-steered"),
+  threadId: AgentRunParentThreadId,
+  turnKey: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  ...HelperQuestionSteeredIntoTurn.fields,
+});
+export type HelperQuestionSteered = typeof HelperQuestionSteered.Type;
+export const decodeHelperQuestionSteered = Schema.decodeUnknownSync(
+  HelperQuestionSteered,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
  * How the host settled one finished run's result delivery. `delivered` means
  * a journaled turn now carries the result into the parent thread; `consumed`
  * means the parent's own managed tool already returned it; `invalidated`

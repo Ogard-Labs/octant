@@ -301,6 +301,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "sideTasks"
     | "sideTaskReportAdmission"
     | "delegationResultAdmission"
+    | "helperQuestions"
     | "threadUnfinishedWork"
     | "threadUnfinishedWorkHost"
     | "finishedReceipts"
@@ -508,6 +509,7 @@ export function wireWork(deps: WorkDependencies) {
     sideTasks,
     sideTaskReportAdmission,
     delegationResultAdmission,
+    helperQuestions,
     threadUnfinishedWork,
     threadUnfinishedWorkHost,
     finishedReceipts,
@@ -1296,6 +1298,7 @@ export function wireWork(deps: WorkDependencies) {
       agentRuns: agentRunPersistence,
       sideTaskReports: sideTaskReportAdmission,
       delegationResults: delegationResultAdmission,
+      helperQuestions,
       contextHarness,
       resolveSelectedExtensions,
       pinnedExtensionIds,

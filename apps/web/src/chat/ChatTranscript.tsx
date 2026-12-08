@@ -68,6 +68,7 @@ import { followSelectionWithin } from "../transcript/selectionOwner";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
+import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   LoadEarlierMessages,
@@ -700,7 +701,9 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                       ? "Report from side task"
                       : turn.delivery?.kind === "delegation-result"
                         ? "Results from agents on other members"
-                        : "Agent results"
+                        : turn.delivery?.kind === "helper-question"
+                          ? "Questions from agents"
+                          : "Agent results"
                     : sentBy === undefined
                       ? "Your message"
                       : `Message from ${sentBy}`
@@ -712,6 +715,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                     <SideTaskReportCards text={delivery.body} />
                   ) : turn.delivery?.kind === "delegation-result" ? (
                     <RemoteHelperResultCards text={delivery.body} />
+                  ) : turn.delivery?.kind === "helper-question" ? (
+                    <HelperQuestionCards text={delivery.body} />
                   ) : (
                     <ChildResultCards
                       providerGroups={props.providerGroups}
@@ -812,6 +817,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
               providerGroups={props.providerGroups}
               steered={turn.steeredResults}
             />
+            <SteeredHelperQuestions steered={turn.steeredQuestions} />
             <SideTaskInline
               last={detached === undefined && String(turn.id) === String(turns.at(-1)?.id)}
               loadedTurnIds={loadedTurnIds}

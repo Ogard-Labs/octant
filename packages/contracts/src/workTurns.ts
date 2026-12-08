@@ -14,7 +14,7 @@ import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { HarnessRetryEventFields } from "./harnessRetry";
 import { ProviderChildObservationState } from "./providers";
 import { Effect, Schema } from "effect";
-import { AgentResultsSteeredIntoTurn } from "./agentRun";
+import { AgentResultsSteeredIntoTurn, HelperQuestionsSteeredIntoTurn } from "./agentRun";
 import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
@@ -358,6 +358,8 @@ export const WorkTurnState = Schema.Struct({
   delivery: Schema.optional(ThreadDeliveryMark),
   /** Finished children's results steered into this turn while it ran, in arrival order. */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
+  /** Helpers' questions steered into this turn while it ran, in arrival order. */
+  steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
   /** The person's messages steered into this turn while it ran, in arrival order. */
   steeredMessages: Schema.optional(ThreadMessagesSteeredIntoTurn),
   capabilities: WorkTurnCapabilityFacts,

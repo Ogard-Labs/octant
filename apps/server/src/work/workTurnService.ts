@@ -37,6 +37,11 @@ import {
   type DelegationResultAdmission,
 } from "../hub/delegationResultAdmission";
 import {
+  hostOnlyDelivery,
+  markCarries,
+  type HelperQuestionAdmission,
+} from "../agentRun/hostOnlyDelivery";
+import {
   contextSourceKey,
   reusableContextSummaryIds,
   type ContextHarnessService,
@@ -832,6 +837,12 @@ export interface WorkTurnServiceDependencies {
    */
   readonly delegationResults?: DelegationResultAdmission;
   /**
+   * Helpers' waiting questions. A turn that wakes the thread for them is
+   * admitted only for the host and only while each still waits; absent means
+   * such claims are refused.
+   */
+  readonly helperQuestions?: HelperQuestionAdmission;
+  /**
    * Where the service records the access each running turn holds. The host
    * passes one it built before the native harness, which reads it; absent,
    * the service keeps its own.
@@ -940,6 +951,7 @@ export class WorkTurnService {
   readonly #agentRuns: WorkTurnServiceDependencies["agentRuns"];
   readonly #sideTaskReports: WorkTurnServiceDependencies["sideTaskReports"];
   readonly #delegationResults: WorkTurnServiceDependencies["delegationResults"];
+  readonly #helperQuestions: WorkTurnServiceDependencies["helperQuestions"];
   readonly #controllers = new Map<string, AbortController>();
   readonly #inflight = new Map<string, Promise<void>>();
   readonly #liveResponses = new Map<string, string>();
@@ -1036,6 +1048,7 @@ export class WorkTurnService {
     this.#agentRuns = dependencies.agentRuns;
     this.#sideTaskReports = dependencies.sideTaskReports;
     this.#delegationResults = dependencies.delegationResults;
+    this.#helperQuestions = dependencies.helperQuestions;
   }
 
   /**
@@ -1318,41 +1331,32 @@ export class WorkTurnService {
   }
 
   /**
-   * A turn that claims to carry the results of helpers on other members is
-   * admitted only for the host's own delivery, and only while this thread sent
-   * each named request and its result is still owed. A turn already carrying
-   * the mark answers a retried command.
+   * A turn that claims to carry the results of helpers on other members, or
+   * to wake the thread for its helpers' questions, is admitted only for the
+   * host's own delivery, and only while each named item is still owed to this
+   * thread. A turn already carrying the mark answers a retried command.
    */
-  #delegationResultDelivery(
+  #hostOnlyDelivery(
     command: StartWorkThreadTurnCommand,
     authenticatedWindowId: WindowId,
   ): WorkTurnLookupResult | undefined {
-    const requested = command.delivery;
-    if (requested?.kind !== "delegation-result") return undefined;
-    // A window naming a request would mint a turn the host never scheduled.
+    const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
+      delegationResults: this.#delegationResults,
+      helperQuestions: this.#helperQuestions,
+    });
+    if (delivery === undefined) return undefined;
     if (!isRoutineHostScope(authenticatedWindowId)) {
       throw this.#failure(
         "unauthorized",
-        "Only the host may deliver a remote helper's result into a Work thread.",
+        `Only the host may deliver a ${delivery.noun} into a Work thread.`,
       );
     }
     const turns = this.#projection.listForThread(command.threadId);
-    const delivered = turns.find(
-      (turn) =>
-        turn.delivery?.kind === "delegation-result" &&
-        requested.requestIds.every(
-          (requestId) =>
-            turn.delivery?.kind === "delegation-result" &&
-            turn.delivery.requestIds.some((id) => String(id) === String(requestId)),
-        ),
-    );
+    const delivered = turns.find((turn) => markCarries(turn.delivery, delivery));
     if (delivered !== undefined)
       return decodeWorkTurnLookupResult({ kind: "accepted", turn: delivered });
-    if (
-      this.#delegationResults?.owed(String(command.threadId), requested.requestIds.map(String)) !==
-      true
-    ) {
-      throw this.#failure("invalid", "A named remote helper's result is not owed to this thread.");
+    if (!delivery.owed()) {
+      throw this.#failure("invalid", `A named ${delivery.noun} is not owed to this thread.`);
     }
     const existing = this.#projection.lookup(command.requestId);
     if (existing !== undefined) return this.#lookupMatching(command, existing);
@@ -2027,7 +2031,7 @@ export class WorkTurnService {
     if (delivered !== undefined) return delivered;
     const reportDelivered = this.#sideTaskReportDelivery(command, authenticatedWindowId);
     if (reportDelivered !== undefined) return reportDelivered;
-    const remoteDelivered = this.#delegationResultDelivery(command, authenticatedWindowId);
+    const remoteDelivered = this.#hostOnlyDelivery(command, authenticatedWindowId);
     if (remoteDelivered !== undefined) return remoteDelivered;
 
     let projectRoot: string;
@@ -2805,7 +2809,7 @@ export class WorkTurnService {
       if (afterPreparation !== undefined) return afterPreparation;
       const afterPreparationReport = this.#sideTaskReportDelivery(command, authenticatedWindowId);
       if (afterPreparationReport !== undefined) return afterPreparationReport;
-      const afterPreparationRemote = this.#delegationResultDelivery(command, authenticatedWindowId);
+      const afterPreparationRemote = this.#hostOnlyDelivery(command, authenticatedWindowId);
       if (afterPreparationRemote !== undefined) return afterPreparationRemote;
 
       // A move may have frozen the thread while its context was prepared; the

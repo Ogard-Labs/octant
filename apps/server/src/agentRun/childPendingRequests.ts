@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import {
+  decodeEventActor,
   decodePendingRequest,
   MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
@@ -324,6 +325,93 @@ export function childWaitsOnPerson(
     options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
     ...(questionnaire === undefined ? {} : { questionnaire }),
   };
+}
+
+/** One helper's pending question, as its parent agent may read it. A secret one carries no text. */
+export type HelperQuestionNote =
+  | {
+      readonly kind: "question";
+      readonly prompt: string;
+      readonly options: ReadonlyArray<string>;
+    }
+  | { readonly kind: "secret" };
+
+/**
+ * The question `requestId` when it still waits, with a live waiter under the
+ * run's parent thread, and `run` asked it; undefined otherwise, an approval's
+ * id included.
+ */
+export function childQuestion(
+  sources: Pick<ChildPendingRequestSources, "questions" | "readSession">,
+  run: AgentRun,
+  requestId: string,
+): HelperQuestionNote | undefined {
+  const parentThreadId = String(run.parentThreadId);
+  const waits = sources.questions
+    .waiting()
+    .some(({ threadId, questionId }) => threadId === parentThreadId && questionId === requestId);
+  const view = waits ? sources.readSession(parentThreadId) : undefined;
+  const item =
+    view === undefined ? undefined : pendingItem(view, { kind: "question", id: requestId });
+  if (item === undefined || String(item.source.runId) !== String(run.id)) return undefined;
+  if (item.secret) return { kind: "secret" };
+  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  return {
+    kind: "question",
+    prompt: modeText(mode, "question", item.text) ?? "Input requested",
+    options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+  };
+}
+
+/**
+ * The parent's agent answers its own helper's pending question that is not a
+ * secret, recorded as that agent. There is no ask outside Strict: an answer
+ * changes nothing in the workspace or outside it. Under Strict the person is
+ * asked first, and with nobody to ask the answer is declined. An approval's
+ * id is not a question here, so the agent never sees or answers one.
+ */
+export async function answerChildQuestionAsAgent(
+  sources: Pick<ChildPendingRequestSources, "readSession"> & {
+    readonly questions: Pick<NativeHarnessQuestionStore, "waiting" | "answer">;
+    readonly strict: () => boolean;
+    readonly ask?: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+    /** The provider the parent thread runs on, which the answer names. */
+    readonly providerInstanceId: (run: AgentRun) => string | undefined;
+    readonly uuid: () => string;
+  },
+  input: { readonly run: AgentRun; readonly requestId: string; readonly answer: string },
+  signal?: AbortSignal,
+): Promise<
+  "answered" | "request-not-found" | "secret-question-forbidden" | "invalid-answer" | "declined"
+> {
+  const question = childQuestion(sources, input.run, input.requestId);
+  if (question === undefined) return "request-not-found";
+  if (question.kind === "secret") return "secret-question-forbidden";
+  if (sources.strict()) {
+    const allowed = await sources.ask?.(
+      "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",
+      signal,
+    );
+    if (allowed !== "approved") return "declined";
+  }
+  const providerInstanceId = sources.providerInstanceId(input.run);
+  if (providerInstanceId === undefined) return "request-not-found";
+  const parentThreadId = String(input.run.parentThreadId);
+  const outcome = sources.questions.answer(
+    parentThreadId,
+    input.requestId,
+    input.answer,
+    decodeEventActor({
+      kind: "agent",
+      actorId: sources.uuid(),
+      providerInstanceId,
+      threadId: parentThreadId,
+    }),
+  );
+  return outcome === "answered" || outcome === "invalid-answer" ? outcome : "request-not-found";
 }
 
 /**

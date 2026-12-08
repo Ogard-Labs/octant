@@ -154,6 +154,7 @@ import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
+import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { ScheduledFollowUpMark } from "../automation/ScheduledFollowUpMark";
@@ -2763,7 +2764,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.role === "user" && message.delivery?.kind === "side-task-report";
                   const remoteDelivery =
                     message.role === "user" && message.delivery?.kind === "delegation-result";
-                  const hostDelivered = delivered || reportDelivery || remoteDelivery;
+                  const questionDelivery =
+                    message.role === "user" && message.delivery?.kind === "helper-question";
+                  const hostDelivered =
+                    delivered || reportDelivery || remoteDelivery || questionDelivery;
                   const sentBy =
                     message.role !== "user" || hostDelivered || message.operationId === undefined
                       ? undefined
@@ -2843,13 +2847,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               ? "Report from side task"
                               : remoteDelivery
                                 ? "Results from agents on other members"
-                                : followUpPrompt !== undefined
-                                  ? "Scheduled follow-up"
-                                  : message.role === "user"
-                                    ? sentBy === undefined
-                                      ? "Your message"
-                                      : `Message from ${sentBy}`
-                                    : "Assistant message"
+                                : questionDelivery
+                                  ? "Questions from agents"
+                                  : followUpPrompt !== undefined
+                                    ? "Scheduled follow-up"
+                                    : message.role === "user"
+                                      ? sentBy === undefined
+                                        ? "Your message"
+                                        : `Message from ${sentBy}`
+                                      : "Assistant message"
                         }
                         className={`code-thread-workspace__message ${hostDelivered ? "turn-child-result" : message.role === "user" ? "turn-user" : "turn-agent"}`}
                       >
@@ -2946,6 +2952,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             <SideTaskReportCards text={message.text} />
                           ) : remoteDelivery ? (
                             <RemoteHelperResultCards text={message.text} />
+                          ) : questionDelivery ? (
+                            <HelperQuestionCards text={message.text} />
                           ) : message.role === "user" ? (
                             <>
                               {/* What the user typed stays exactly as they typed it,
@@ -3288,6 +3296,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         providerGroups={providerGroups}
                         steered={message.steeredResults}
                       />
+                      <SteeredHelperQuestions steered={message.steeredQuestions} />
                       <SteeredMessages
                         className="code-thread-workspace__message"
                         steered={message.steeredMessages}

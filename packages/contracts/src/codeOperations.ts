@@ -36,7 +36,11 @@ import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
 import { ThreadBoardFinishedMark } from "./finishedReceipt";
 import { DescribedImageName, DescribedTurnImages, ImageDescribedBy } from "./imageDescription";
 import { Effect, Schema } from "effect";
-import { AgentResultsSteeredIntoTurn, MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS } from "./agentRun";
+import {
+  AgentResultsSteeredIntoTurn,
+  HelperQuestionsSteeredIntoTurn,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
+} from "./agentRun";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { ExtensionSelection } from "./extensions";
@@ -3082,6 +3086,8 @@ export const CodeConversationTurn = Schema.Struct({
    * ran, in arrival order. Absent on a turn that took none.
    */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
+  /** Helpers' questions the host steered into this turn while it ran, in arrival order. */
+  steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
   /**
    * The person's messages the runtime took into this turn while it ran, in
    * arrival order. Absent on a turn that took none.
