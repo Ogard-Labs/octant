@@ -1431,7 +1431,11 @@ A status group's heading ("Idle 6", "Working 7") is 13px in the secondary ink wi
 its count in the muted ink, and keeps its fold. A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
-thread's title at medium weight in the strong ink. The active thread's header
+thread's title at medium weight in the strong ink. A pane that shows a
+Project's own page or its conversation keeps the mark and the name in that
+place and puts no slash or title after them; on a Code Project the
+Conversation and Overview switch (two 20px buttons on the 4% fill, the current
+one in the secondary paint) stands where the title would. The active thread's header
 goes on with the Project's actions, after the breadcrumb and the thread's
 own controls; a pane at rest in a split has none.
 
@@ -2731,7 +2735,10 @@ paint does not carry it. A 32px head in the Meta role names the columns once, an
 each row is a hairline rail on the head's own columns. The page sets
 `--surface-table-columns`: the name column takes the room and the trailing
 columns have fixed widths, so a status changing or a figure ticking changes a
-cell's words and never moves a column. A row's name is the Row label over a
+cell's words and never moves a column. Projects, whose rows hold two short
+facts, stops its name column at 32rem so they stay beside the name: taking
+all the room, the name and its count stood a window's width apart
+(maintainer, 2026-12-07). A row's name is the Row label over a
 Meta line, each cut to one line, and a row is as tall as those two lines with
 8px above and below. The button that opens a row
 (`surface-table__open`) has no padding or border of its own, so its words

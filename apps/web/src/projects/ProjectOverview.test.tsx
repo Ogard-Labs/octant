@@ -3,12 +3,14 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
+import { useContext, type ComponentProps } from "react";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectIconContext, createProjectIconSource } from "./ProjectIcon";
 import { decodeProjectAction } from "@octant/contracts/projects";
 import { ProjectActionButtons } from "./ProjectActionButtons";
 import { ProjectOverview } from "./ProjectOverview";
+import { ProjectSettingRowSlotContext } from "./ProjectOverviewInspector";
 import { ProjectsDirectory } from "./ProjectsDirectory";
 import { ProjectThreadsProvider, type ProjectThreadsAccess } from "./ProjectThreadsSection";
 
@@ -659,6 +661,41 @@ describe("ProjectOverview", () => {
       "Authoritative sessions",
     );
     expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
+  });
+
+  it("offers the Code overview a place for a row of its own in Access and limits", async () => {
+    function RowOfItsOwn() {
+      const place = useContext(ProjectSettingRowSlotContext);
+      return place === undefined || place === null
+        ? null
+        : createPortal(<p>Planner and workers</p>, place);
+    }
+    render(
+      <ProjectOverview
+        codeOverview={<RowOfItsOwn />}
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000001",
+            name: "Octant",
+            lifecycle: "active",
+            pinned: true,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "code",
+            binding: { canonicalRoot: "/opaque/repository" },
+            codeAccessPersistence: "current-session",
+          } as never
+        }
+      />,
+    );
+
+    const group = await screen.findByRole("region", { name: "Access and limits" });
+    expect(within(group).getByText("Planner and workers")).toBeVisible();
   });
 
   it("shows a Code Project's threads once: the sessions list owns the page", () => {

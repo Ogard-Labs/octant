@@ -118,6 +118,13 @@ export interface SplitWorkspaceProps {
    * coordinator. Answers nothing for a surface with no such controls.
    */
   readonly threadHeader?: (surface: WorkspaceTab) => React.ReactNode;
+  /**
+   * The switch between a Code Project's Conversation and Overview, for a
+   * surface that is one of the two. It stands where a thread's title does, so
+   * the header keeps one shape from a thread to its Project and back; with
+   * content tabs open it follows them. Answers nothing for any other surface.
+   */
+  readonly projectViews?: (surface: WorkspaceTab) => React.ReactNode;
   /** Provider identity for thread-owned surfaces, used by the pane's content tabs. */
   readonly providerByThreadId?: ReadonlyMap<string, ThreadProviderIdentity>;
   /**
@@ -612,12 +619,17 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
       : pane.context.projectId === null
         ? undefined
         : props.projectNamesById?.get(String(pane.context.projectId));
+  // A Project's own page names that Project, read from the window's Projects
+  // so a rename reaches the header: the surface keeps the name it opened with.
+  const pageProjectId = surface.kind === "project" ? String(surface.projectId) : undefined;
   const projectName =
-    "threadId" in surface && surface.threadId !== undefined
-      ? (facts?.projectName ?? paneProjectName)
-      : mixedProjects && surface.kind !== "welcome"
-        ? paneProjectName
-        : undefined;
+    pageProjectId !== undefined
+      ? (props.projectNamesById?.get(pageProjectId) ?? surface.title)
+      : "threadId" in surface && surface.threadId !== undefined
+        ? (facts?.projectName ?? paneProjectName)
+        : mixedProjects && surface.kind !== "welcome"
+          ? paneProjectName
+          : undefined;
   const paneProjectId =
     pane.context === undefined
       ? props.contextProjectId
@@ -627,9 +639,13 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const projectId =
     projectName === undefined
       ? undefined
-      : "threadId" in surface && surface.threadId !== undefined && facts?.projectName !== undefined
-        ? facts.projectId
-        : paneProjectId;
+      : pageProjectId !== undefined
+        ? pageProjectId
+        : "threadId" in surface &&
+            surface.threadId !== undefined &&
+            facts?.projectName !== undefined
+          ? facts.projectId
+          : paneProjectId;
   const running =
     environment !== undefined &&
     "threadId" in surface &&
@@ -660,6 +676,19 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
   const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
+  // A Project's own views (its page, its conversation) are named by the
+  // Project alone: the name stands where it does in a thread's header, and the
+  // switch between the views takes the title's place. A row of their own under
+  // the header, in another size and inset, moved the whole top of the pane each
+  // time a person went from a thread to its Project and back (December 2026).
+  const projectViews = props.projectViews?.(surface) ?? null;
+  // Without a Project to name, the title stays and the switch follows it.
+  const namedByProject =
+    projectName !== undefined &&
+    (pageProjectId !== undefined || projectViews !== null || title.trim() === projectName.trim());
+  // The Project's name heads its conversation, which has no heading of its
+  // own. Its page has one, and a second there would name the page twice.
+  const headsConversation = namedByProject && projectViews !== null && pageProjectId === undefined;
   const lead = useRef<HTMLDivElement>(null);
   const nameFolded = usePaneNameFold(
     lead,
@@ -743,6 +772,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
               className="workspace-pane__header"
               data-header-kind={showTabs ? "tabs" : showHeader ? "title" : "tools"}
               data-mixed-projects={mixedProjects ? "true" : undefined}
+              data-named-by-project={namedByProject ? "true" : undefined}
               data-name-folded={nameFolded ? "true" : undefined}
               render={<div />}
             >
@@ -789,26 +819,34 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                           name={projectName}
                           {...(projectId === undefined ? {} : { projectId })}
                         />
-                        <span className="workspace-pane__context-name">{projectName}</span>
+                        <span
+                          className="workspace-pane__context-name"
+                          {...(headsConversation ? { role: "heading", "aria-level": 2 } : {})}
+                        >
+                          {projectName}
+                        </span>
                       </span>
                     )}
                     {showTabs ? null : (
                       <>
-                        {projectName === undefined ||
-                        String(title).trim() === String(projectName).trim() ? null : (
-                          <span aria-hidden="true" className="workspace-pane__crumb">
-                            /
-                          </span>
+                        {namedByProject ? null : (
+                          <>
+                            {projectName === undefined ? null : (
+                              <span aria-hidden="true" className="workspace-pane__crumb">
+                                /
+                              </span>
+                            )}
+                            <span
+                              className="oct-nav-name workspace-pane__title"
+                              title={
+                                projectName === undefined ? title : `${projectName} / ${title}`
+                              }
+                            >
+                              {title}
+                            </span>
+                          </>
                         )}
-                        {projectName !== undefined &&
-                        String(title).trim() === String(projectName).trim() ? null : (
-                          <span
-                            className="oct-nav-name workspace-pane__title"
-                            title={projectName === undefined ? title : `${projectName} / ${title}`}
-                          >
-                            {title}
-                          </span>
-                        )}
+                        {projectViews}
                         {startedBy === undefined ? null : (
                           <span
                             className="workspace-pane__started-by"
@@ -961,6 +999,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                     </OctantTabsList>
                   </OctantTabs>
                 ) : null}
+                {showTabs ? projectViews : null}
                 {props.threadHeader?.(surface)}
                 {active &&
                 (showHeader || showTabs) &&

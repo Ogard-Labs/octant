@@ -4468,7 +4468,7 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 }
 
 /* Proposal titles sit below the section's own heading, so they never outrank it. */
-.code-project-planner__proposals h3,
+.code-project-planner__proposals :is(h3, h5),
 .code-project-planner__review h3 {
   margin: 0;
   color: var(--oct-fg);

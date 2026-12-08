@@ -32,6 +32,7 @@ import { ShellSidebar } from "../shell/ShellSidebar";
 import { SidebarRail } from "../shell/SidebarRail";
 import { WindowControls } from "../shell/WindowControls";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
@@ -68,6 +69,7 @@ import {
   usageLimitsClient,
   VISUAL_NOW,
 } from "./fixtures";
+import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
@@ -837,6 +839,24 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           displayTimeZone="UTC"
           localHostId="local"
           now={() => VISUAL_NOW}
+        />
+      </Pane>
+    ),
+  },
+  {
+    id: "projects-table",
+    render: () => (
+      <Pane>
+        <ProjectsDirectory
+          onAddProject={noop}
+          onBack={noop}
+          onCloneRepositories={noop}
+          onOpenProject={noop}
+          projects={DIRECTORY_PROJECTS}
+          selectedProjectId={CODE_PROJECT.id}
+          threadCountByProject={
+            new Map(DIRECTORY_PROJECTS.map((project, index) => [String(project.id), 3 - index]))
+          }
         />
       </Pane>
     ),

@@ -6737,9 +6737,16 @@ describe("App", () => {
           "page",
         ),
       );
-      // The Project's name heads its conversation, in a group that says where it is.
-      const location = screen.getByRole("group", { name: "Project location" });
-      expect(within(location).getByRole("heading", { level: 2, name: "Octant" })).toBeVisible();
+      // The switch stands in the pane's header, where a thread's title is, so
+      // the row keeps one shape from a thread to its Project and back.
+      expect(views.closest(".workspace-pane__header")).not.toBeNull();
+      // The Project's name heads its conversation there.
+      expect(
+        within(views.closest<HTMLElement>(".workspace-pane__header") ?? document.body).getByRole(
+          "heading",
+          { level: 2, name: "Octant" },
+        ),
+      ).toBeVisible();
       expect(
         await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
@@ -6747,6 +6754,11 @@ describe("App", () => {
       expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
       await user.click(within(views).getByRole("button", { name: "Overview" }));
       expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(
+        screen
+          .getByRole("navigation", { name: "Project views" })
+          .closest(".workspace-pane__header"),
+      ).not.toBeNull();
       await user.click(pin);
       expect(
         await screen.findByText("Retry coverage now includes interrupted downloads."),
@@ -6757,6 +6769,31 @@ describe("App", () => {
     } finally {
       localStorage.removeItem(key);
     }
+  });
+
+  it("counts a Project's threads on the Projects page without its conversation", async () => {
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={await projectConversationCodes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Projects" }));
+    const directory = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(".projects-directory");
+      if (element === null) throw new Error("Expected the Projects directory.");
+      return element;
+    });
+    // The Project holds one worker thread and its conversation, which is not
+    // one of its threads: the Project's own page lists one.
+    const row = within(directory).getByRole("button", { name: /Octant, Code Project/ });
+    await waitFor(() => expect(row).toHaveAccessibleDescription(/\b1 thread\b/));
   });
 
   it("recovers from an unavailable default Project conversation only when explicitly retried", async () => {

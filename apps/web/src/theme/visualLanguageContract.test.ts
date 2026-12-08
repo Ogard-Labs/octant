@@ -539,14 +539,15 @@ describe("the public-block visual language", () => {
     expect(dock).not.toContain("dock-env-strip");
     // A page has no header in that row: its own header stands a gap under it,
     // over the page's scroller, so rows are cut where the header ends. A
-    // Project's page has no such header, so its rows are cut at the row's foot.
+    // Project's page is in a pane under that pane's header, as a thread is,
+    // so it scrolls under the row and needs no cut of its own.
     expect(shell).toMatch(
       /\.shell-frame \.primary-workspace-layer \{ --oct-surface-head-pad: calc\(var\(--oct-pane-header-h\) \+ var\(--oct-space-4\)\); \}/,
     );
     expect(shell).not.toContain("clip-path: inset(var(--oct-pane-header-h)");
-    expect(rule(read("styles/project-threads.css"), ".projects-workspace--detail-only")).toContain(
-      "clip-path: inset(var(--oct-pane-header-h) 0 0 0);",
-    );
+    expect(
+      rule(read("styles/project-threads.css"), ".projects-workspace--detail-only"),
+    ).not.toContain("clip-path");
     // Navigator's panel is a second sheet beside the first, on its edges.
     expect(rule(shell, ".shell-frame > .navigator-side-panel")).toMatch(
       /margin: var\(--octant-panel-gap-top, 0px\) var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) 0;/,

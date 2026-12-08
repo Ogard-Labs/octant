@@ -296,8 +296,8 @@
 }
 
 /* One thread per row, divided by a hairline inset from the card's edges:
-   the title line, then its state, posture, and facts as one quiet line,
-   then the Details disclosure. */
+   the title line with its tags, status and age, then the Details
+   disclosure. */
 .code-project-overview__threads > li {
   position: relative;
   min-width: 0;
@@ -354,14 +354,6 @@
 .code-project-thread:focus-within .code-project-thread__pin,
 .code-project-thread__pin[aria-pressed="true"] {
   opacity: 1;
-}
-
-.code-project-thread__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-width: 0;
-  gap: var(--oct-space-1) var(--oct-space-3);
 }
 
 .code-project-thread__chips {

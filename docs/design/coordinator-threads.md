@@ -859,9 +859,10 @@ limit or an outage continues on its role's next model under the role's
 designate one of its own Code threads as its planner, whose agent surveys the
 Project's board and proposes new Code threads for a person to accept. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
-client-runtime transport implement it. The Code Project overview's **Project
-planner** section lets a person designate an existing same-Project thread,
-inspect proposals, remove the designation and approve or decline. A paired
+client-runtime transport implement it. On the Code Project overview, the
+**Planner** part of the **Planner and workers** row lets a person designate an
+existing same-Project thread, inspect proposals, remove the designation and
+approve or decline. A paired
 browser and phone approve or decline a coordinator's proposed worker as it was
 asked for (a new managed worktree from the coordinator's base branch, on the
 named provider and model, at the requested level), journaled as the device;
