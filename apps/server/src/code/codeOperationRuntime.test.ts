@@ -1964,6 +1964,42 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("leaves the parent's Done mark and snooze alone when the host delivers a remote helper's result", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const onProviderTurnRequested = vi.fn();
+    const claimed: string[] = [];
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      onProviderTurnRequested,
+      delegationResults: {
+        owed: () => true,
+        claim: (_threadId, requestIds) => {
+          claimed.push(...requestIds);
+          return true;
+        },
+        delivered: () => undefined,
+      },
+    });
+    const requestId = "77777777-7777-4777-8777-777777777771";
+
+    await fixture.runtime.execute(ROUTINE_HOST_SCOPE_ID, {
+      kind: "start-provider-turn",
+      operationId: operationId(14),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+      delivery: { kind: "delegation-result", requestIds: [requestId] },
+    } as never);
+
+    // The turn was admitted, and the host's delivery is not the person asking.
+    expect(claimed).toEqual([requestId]);
+    expect(onProviderTurnRequested).not.toHaveBeenCalled();
+    fixture.close();
+  });
+
   it("does not announce a host-dispatched limit recovery as a person's turn request", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -15222,6 +15258,7 @@ function runtimeFixture(options: {
   throwRuntimeWorkReporter?: boolean;
   onProviderTurnRequested?: (threadId: CodeThreadId) => void;
   onPersonTurnRequested?: (threadId: CodeThreadId) => void;
+  delegationResults?: Parameters<typeof createCodeOperationRuntime>[0]["delegationResults"];
   probeProvider?: Parameters<typeof createCodeOperationRuntime>[0]["probeProvider"];
   isRuntimeStartedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["isRuntimeStartedTurn"];
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
@@ -15761,6 +15798,9 @@ function runtimeFixture(options: {
     ...(options.onProviderTurnRequested === undefined
       ? {}
       : { onProviderTurnRequested: options.onProviderTurnRequested }),
+    ...(options.delegationResults === undefined
+      ? {}
+      : { delegationResults: options.delegationResults }),
     ...(options.readProjectExtraFolders === undefined
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),

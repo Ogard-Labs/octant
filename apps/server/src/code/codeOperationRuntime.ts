@@ -131,6 +131,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
+import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
@@ -672,6 +673,8 @@ export interface CodeOperationRuntimeOptions {
    * a `start-provider-turn` claims. Absent means report claims are refused.
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
+  /** Checks a turn that claims to carry the results of helpers on other members. */
+  readonly delegationResults?: DelegationResultAdmission;
   readonly probeProvider?: (
     instanceId: CodeThread["providerInstanceId"],
   ) => Promise<Pick<ProviderProbeResult, "readiness" | "models">>;
@@ -1871,6 +1874,9 @@ export function createCodeOperationRuntime(
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
+    ...(options.delegationResults === undefined
+      ? {}
+      : { delegationResults: options.delegationResults }),
     ...(options.onSideTaskReportAdmitted === undefined
       ? {}
       : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),
@@ -1885,12 +1891,14 @@ export function createCodeOperationRuntime(
       // The host's own limit-recovery dispatch is not the person re-engaging,
       // so it must not wake a snooze or reopen a completion the way their
       // turn would; the spent limit-owned snooze goes in the settle instead.
-      // A side task's report is not the person either, and one the thread
-      // cannot take yet is retried, so it changes the rest only once admitted.
+      // A side task's report or a remote helper's result is not the person
+      // either, and one the thread cannot take yet is retried, so it changes
+      // the rest only once admitted.
       if (
         command.kind === "start-provider-turn" &&
         executeOptions?.limitRecovery !== true &&
-        command.delivery?.kind !== "side-task-report"
+        command.delivery?.kind !== "side-task-report" &&
+        command.delivery?.kind !== "delegation-result"
       ) {
         options.onProviderTurnRequested?.(command.threadId);
         if (!isRoutineHostScope(windowId)) options.onPersonTurnRequested?.(command.threadId);

@@ -9,6 +9,10 @@ const report = {
   kind: "side-task-report",
   reportIds: ["00000000-0000-4000-8000-0000000000cc"],
 } as unknown as ThreadDeliveryMark;
+const remoteResult = {
+  kind: "delegation-result",
+  requestIds: ["00000000-0000-4000-8000-0000000000ff"],
+} as unknown as ThreadDeliveryMark;
 const managed = {
   kind: "agent-result",
   runId: "00000000-0000-4000-8000-0000000000dd",
@@ -115,6 +119,16 @@ describe("a report's turn that fails", () => {
   ])("ends the %s parent's snooze", async (mode, event) => {
     await expect(woken(event, report)).resolves.toEqual([mode]);
   });
+
+  it.each([
+    ["work", work("failed")],
+    ["code", code(failedResult)],
+  ])(
+    "ends the %s parent's snooze when a remote helper's result turn fails",
+    async (mode, event) => {
+      await expect(woken(event, remoteResult)).resolves.toEqual([mode]);
+    },
+  );
 
   it.each([
     ["a completed Chat turn", chat("completed")],

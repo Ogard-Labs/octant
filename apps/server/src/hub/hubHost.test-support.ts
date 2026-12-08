@@ -381,6 +381,8 @@ export async function startHubTestHost(input: {
   };
   /** This host's own rules for a parent thread; absent, it has no parent thread to delegate for. */
   readonly parent?: DelegatingParentPort;
+  /** Told when a remote helper's result is recorded, or the helper failed. */
+  readonly onDelegationResultOwed?: (parentThreadId: string) => void;
   /** Wraps the transport this host's delegating side sends through, so a test can lose an answer. */
   readonly delegatingTransport?: (transport: HubTransport) => HubTransport;
   /** Wraps the transport this host's hub side sends through, so a test can hold a roster publication in flight. */
@@ -1140,6 +1142,9 @@ export async function startHubTestHost(input: {
     transport: input.delegatingTransport?.(transport) ?? transport,
     parent: input.parent ?? NO_PARENT,
     record: (change) => delegationRecords.push(change),
+    ...(input.onDelegationResultOwed === undefined
+      ? {}
+      : { onResultOwed: input.onDelegationResultOwed }),
     now: Date.now,
   });
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });

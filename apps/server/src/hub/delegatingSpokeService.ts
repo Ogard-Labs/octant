@@ -106,9 +106,30 @@ export interface DelegatingSpokeOptions {
   readonly transport: HubTransport;
   readonly parent: DelegatingParentPort;
   readonly record: (change: HubDelegationRecordedPayload) => void;
+  /**
+   * Told when a helper's result is recorded, or the helper failed, so the
+   * parent thread can be given a delivery turn for it.
+   */
+  readonly onResultOwed?: (parentThreadId: string) => void;
   readonly uuid?: () => string;
   readonly now: () => number;
 }
+
+/** A result, or a failed helper's notice, still owed its parent thread a delivery turn. */
+export type OwedDelegationResult =
+  | {
+      readonly requestId: DelegationRequestId;
+      readonly memberId: string;
+      readonly parent: SentDelegation["parent"];
+      readonly outcome: "completed";
+      readonly result: DelegationResult;
+    }
+  | {
+      readonly requestId: DelegationRequestId;
+      readonly memberId: string;
+      readonly parent: SentDelegation["parent"];
+      readonly outcome: "failed";
+    };
 
 export type DelegateOutcome =
   | {
@@ -193,6 +214,84 @@ export class DelegatingSpokeService {
   /** The parent thread a sent delegation belongs to, so a caller can be authorized against it. */
   parentThreadOf(requestId: string): string | undefined {
     return this.#find(requestId)?.parent.threadId;
+  }
+
+  /**
+   * Results and failed helpers no delivery turn, `wait` or refusal settled yet,
+   * oldest first; for one parent thread, or every one when none is named. A
+   * cancelled helper owes nothing: only a person stopping the parent's turn
+   * cancels one.
+   */
+  owedResults(parentThreadId?: string): ReadonlyArray<OwedDelegationResult> {
+    return this.#options.state.load().sent.flatMap((entry): ReadonlyArray<OwedDelegationResult> => {
+      if (parentThreadId !== undefined && entry.parent.threadId !== parentThreadId) return [];
+      if (entry.resultDelivery !== undefined) return [];
+      const owed = {
+        requestId: entry.requestId,
+        memberId: String(entry.targetMemberId),
+        parent: entry.parent,
+      };
+      if (entry.resultRecorded === true && entry.result !== undefined) {
+        return [{ ...owed, outcome: "completed", result: entry.result }];
+      }
+      return entry.state === "failed" ? [{ ...owed, outcome: "failed" }] : [];
+    });
+  }
+
+  /**
+   * Settles how a result reached its parent. It is written only when nothing
+   * settled it yet, so a `wait` and a delivery turn racing for one result never
+   * both claim it; the answer says whether this call settled it.
+   */
+  settleResultDelivery(
+    requestId: string,
+    outcome: NonNullable<SentDelegation["resultDelivery"]>,
+  ): boolean {
+    const sent = this.#find(requestId);
+    if (sent === undefined || sent.resultDelivery !== undefined) return false;
+    this.#update(sent.requestId, { resultDelivery: outcome });
+    if (outcome !== "failed") {
+      this.#options.record({
+        change: outcome === "delivered" ? "result-delivered" : "result-collected",
+        actingPrincipal: { kind: "local-window" },
+        requestId: sent.requestId,
+        memberId: sent.targetMemberId,
+        projectId: sent.projectId,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Whether every named request is one this parent thread sent that still owes
+   * its result a delivery. A delivery turn naming anything else is refused.
+   */
+  resultsOwed(parentThreadId: string, requestIds: ReadonlyArray<string>): boolean {
+    const owed = new Set(this.owedResults(parentThreadId).map((entry) => String(entry.requestId)));
+    return requestIds.length > 0 && requestIds.every((requestId) => owed.has(requestId));
+  }
+
+  /**
+   * Claims the named results for the delivery turn about to be journaled: the
+   * parent is marked as having read each result. All or none: a result `wait`
+   * took meanwhile, or a mark that cannot be written, claims nothing and the
+   * turn is refused. Nothing is settled here; the caller settles each result as
+   * delivered once the turn is journaled, so a turn that never lands leaves
+   * every result owed.
+   */
+  claimResultDelivery(parentThreadId: string, requestIds: ReadonlyArray<string>): boolean {
+    if (!this.resultsOwed(parentThreadId, requestIds)) return false;
+    const named = new Set(requestIds);
+    const claimed = this.owedResults(parentThreadId).filter((entry) =>
+      named.has(String(entry.requestId)),
+    );
+    for (const entry of claimed) {
+      // A failed helper's notice carries none of the member's words.
+      if (entry.outcome !== "completed") continue;
+      const sent = this.#find(String(entry.requestId));
+      if (sent === undefined || this.#markParent(sent) === "refused") return false;
+    }
+    return true;
   }
 
   async delegate(
@@ -406,6 +505,7 @@ export class DelegatingSpokeService {
     }
     if (status.state !== "completed" || status.result === undefined) {
       this.#update(sent.requestId, { state: status.state });
+      if (status.state === "failed") this.#options.onResultOwed?.(sent.parent.threadId);
       return status.state === "failed" || status.state === "cancelled"
         ? { status: "ended", requestId: sent.requestId, state: status.state }
         : { status: "in-progress", requestId: sent.requestId, state: status.state };
@@ -574,6 +674,7 @@ export class DelegatingSpokeService {
       memberId: sent.targetMemberId,
       projectId: sent.projectId,
     });
+    this.#options.onResultOwed?.(sent.parent.threadId);
     return {
       status: "completed",
       requestId: sent.requestId,
@@ -718,13 +819,93 @@ function peerSourceLabel(memberId: string): string {
 }
 
 /** A result as the parent thread receives it: data from another computer, inside a frame. */
-function frameResult(result: DelegationResult, memberId: string) {
+function frameResult(result: DelegationResult, memberId: string, bodyCharacters?: number) {
+  const body = delegationResultBody(result);
   return frameExternalContentForModel({
     origin: "tool-result",
     sourceLabel: peerSourceLabel(memberId),
     section: "subagent-results",
-    body: delegationResultBody(result),
+    body: bodyCharacters === undefined ? body : cutResultBody(body, bodyCharacters),
   });
+}
+
+/** Room the cut notice takes with the longest offset a kept result can have. */
+const CUT_RESULT_SUFFIX_ROOM = cutResultSuffix(9_999_999).length;
+
+function cutResultSuffix(offset: number): string {
+  return `\n(the result was cut here to fit the delivery; wait on this request with offset ${offset} to read the rest)`;
+}
+
+/**
+ * A result body within `characters`, the cut naming where its rest starts so
+ * `wait` can read it: nothing a member returned is out of reach.
+ */
+function cutResultBody(body: string, characters: number): string {
+  if (body.length <= characters) return body;
+  let kept = Math.max(0, characters - CUT_RESULT_SUFFIX_ROOM);
+  if (kept > 0 && isHighSurrogate(body.charCodeAt(kept - 1))) kept -= 1;
+  return `${body.slice(0, kept)}${cutResultSuffix(kept)}`;
+}
+
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+
+/**
+ * One piece of a kept result for a `wait` that reads a result too large for
+ * one tool answer: its text from `offset`, as far as fits `maxBytes` once
+ * framed and written as JSON, and where the next piece starts; undefined from
+ * an offset at or past its end. Each piece is framed on its own, so every one
+ * the parent reads is marked outside content.
+ */
+export function framedDelegationResultPiece(
+  result: DelegationResult,
+  memberId: string,
+  offset: number,
+  maxBytes: number,
+): { readonly framedText: string; readonly nextOffset?: number } | undefined {
+  const body = delegationResultBody(result);
+  // Past the end there is nothing to read, and an empty piece would count the
+  // result as read in full.
+  if (offset >= body.length) return undefined;
+  const start = Math.max(0, Math.floor(offset));
+  const framedTo = (end: number): string =>
+    frameExternalContentForModel({
+      origin: "tool-result",
+      sourceLabel: peerSourceLabel(memberId),
+      section: "subagent-results",
+      body: body.slice(start, end),
+    }).text;
+  const fits = (end: number): boolean =>
+    Buffer.byteLength(JSON.stringify(framedTo(end)), "utf8") <= maxBytes;
+  if (fits(body.length)) return { framedText: framedTo(body.length) };
+  // The largest end that fits; the framed size grows with the piece.
+  let low = start;
+  let high = body.length;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  const end = low > start && isHighSurrogate(body.charCodeAt(low - 1)) ? low - 1 : low;
+  return { framedText: framedTo(end), nextOffset: end };
+}
+
+/**
+ * A kept result framed to fit `characters`, frame included. It is cut inside
+ * the frame, so the frame always closes.
+ */
+export function framedDelegationResult(
+  result: DelegationResult,
+  memberId: string,
+  characters: number,
+): string {
+  let bodyCharacters = characters;
+  let framed = frameResult(result, memberId, bodyCharacters).text;
+  // Framing adds its delimiters and may escape the body, so shrink until it fits.
+  for (let attempt = 0; framed.length > characters && attempt < 4; attempt += 1) {
+    bodyCharacters = Math.max(0, bodyCharacters - (framed.length - characters));
+    framed = frameResult(result, memberId, bodyCharacters).text;
+  }
+  return framed;
 }
 
 /** The text of a result as the parent thread sees it, headed by where it came from. */

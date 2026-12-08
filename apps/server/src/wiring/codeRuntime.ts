@@ -517,6 +517,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
+    | "delegationResultAdmission"
     | "finishedReceipts"
     | "structuredOutputs"
     | "threadFollowUpSuggestions"
@@ -775,6 +776,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     shieldServerStore,
     sideTasks,
     sideTaskReportAdmission,
+    delegationResultAdmission,
     finishedReceipts,
     threadFollowUpSuggestions,
     gitObservationPort,
@@ -1873,6 +1875,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         gitMutationPort,
         agentRuns: agentRunPersistence,
         sideTaskReports: sideTaskReportAdmission,
+        delegationResults: delegationResultAdmission,
         resolveSelectedExtensions,
         pinnedExtensionIds,
         threadDesktopDestination,

@@ -899,8 +899,10 @@ when that turn fails; one that completes, or that the person stops, wakes
 nothing, and a usage-limit snooze keeps its own rules. A snooze that had
 already ended with the turn it was set during is dropped when the report's turn
 starts, so that turn does not hide the thread again. A report the thread cannot
-take yet changes neither rest, however often it is retried. Managed child
-results are not changed by this.
+take yet changes neither rest, however often it is retried. A remote helper's
+result keeps the snooze the same way, in Work and Code, and waits while the
+parent is marked Done ([Agent runs](agent-runs.md#delegation-and-managed-child-runs)).
+Managed child results are not changed by this.
 
 One host sweep archives
 completed threads of every mode once their completion is older than the
