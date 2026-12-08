@@ -78,6 +78,15 @@ const unconfigured = navigatorSnapshot({
   threadId: null,
 });
 
+/**
+ * The composer is a lazily loaded chunk that renders after the import settles.
+ * On a loaded CI runner it arrived just past the default one-second wait
+ * (failed at 1,047 ms), so the wait is longer than the default.
+ */
+function findComposer(): Promise<HTMLElement> {
+  return screen.findByRole("textbox", { name: "Message" }, { timeout: 5_000 });
+}
+
 describe("NavigatorPanel", () => {
   it("opens the host's conversation and shows it as a thread the person can message", async () => {
     const requested: string[] = [];
@@ -91,7 +100,7 @@ describe("NavigatorPanel", () => {
 
     await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(await findComposer()).toBeInTheDocument();
     expect(navigator.commands).toEqual([{ kind: "open-conversation" }]);
   });
 
@@ -118,7 +127,7 @@ describe("NavigatorPanel", () => {
 
     await act(async () => finishOpening());
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(await findComposer()).toBeInTheDocument();
   });
 
   it("opens nothing and offers no composer until a model is chosen", async () => {

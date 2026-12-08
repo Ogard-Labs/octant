@@ -35,6 +35,9 @@ import type {
   BrowserThreadId,
 } from "@octant/contracts/browser-automation";
 import type { WindowId } from "@octant/contracts/shell";
+import type { BrowserPickRead } from "@octant/host-runtime";
+
+export type { BrowserPickRead };
 import type {
   BrowserPageAuditReading,
   BrowserPageSnapshotRef,
@@ -470,6 +473,8 @@ export interface BrowserRuntimePort {
     selectionId?: string,
     /** The element picker's read: it alone carries the element's markup. */
     withMarkup?: boolean,
+    /** What only the picker's read adds, never without markup. */
+    pick?: BrowserPickRead,
   ) => Promise<BrowserPointObservation>;
   /**
    * Look at the page as it stands without acting on it: address, title, and

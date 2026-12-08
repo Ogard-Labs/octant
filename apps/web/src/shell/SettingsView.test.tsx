@@ -146,6 +146,15 @@ function defaultProps(): SettingsViewProps {
   };
 }
 
+/** A browser's Notification: a constructor whose permission is not yet granted. */
+function browserNotification(requestPermission: () => Promise<NotificationPermission>) {
+  return class {
+    static permission: NotificationPermission = "default";
+    static requestPermission = requestPermission;
+    close(): void {}
+  };
+}
+
 describe("SettingsView", () => {
   it.each([false, true])(
     "keeps exactly one Nightly identity in standalone Settings (narrow: %s)",
@@ -564,6 +573,7 @@ describe("SettingsView", () => {
       "Coordinators",
       "Pull requests",
       "Waiting",
+      "Pick element",
       "Automations",
     ]);
   });
@@ -2883,6 +2893,87 @@ describe("SettingsView", () => {
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
   });
 
+  it("offers the Desktop notifications choice in the desktop app and in a browser that can notify, and says why where it cannot", async () => {
+    const user = userEvent.setup();
+    const desktop = renderSettings({
+      hostBridge: { notifyAttention: vi.fn(async () => undefined) } as never,
+    });
+    const mode = screen.getByRole("combobox", { name: "Desktop notifications" });
+    expect(mode).toHaveTextContent("Banner");
+    await user.click(mode);
+    await user.click(await screen.findByRole("option", { name: "Banner and sound" }));
+    expect(mode).toHaveTextContent("Banner and sound");
+    expect(screen.getByRole("switch", { name: "Show notices in the app" })).not.toBeChecked();
+    desktop.unmount();
+    localStorage.removeItem("octant.notifications.desktop-mode.v1");
+
+    vi.stubGlobal("Notification", browserNotification(vi.fn()));
+    try {
+      const browser = renderSettings();
+      expect(screen.getByRole("combobox", { name: "Desktop notifications" })).toHaveTextContent(
+        "Off",
+      );
+      expect(screen.queryByText(/cannot show Octant's banners/)).toBeNull();
+      browser.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // A browser whose Notification constructor refuses (as on a phone) still
+    // offers the choice for Sound, and says banners show nothing there.
+    vi.stubGlobal(
+      "Notification",
+      class extends browserNotification(vi.fn()) {
+        constructor() {
+          super();
+          throw new TypeError("Illegal constructor.");
+        }
+      },
+    );
+    try {
+      const phone = renderSettings();
+      expect(screen.getByRole("combobox", { name: "Desktop notifications" })).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "This browser cannot show Octant's banners, so Banner shows nothing here. Sound still works.",
+        ),
+      ).toBeInTheDocument();
+      phone.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("octant.notifications.browser-banners-refused.v1");
+    }
+
+    renderSettings();
+    expect(screen.queryByRole("combobox", { name: "Desktop notifications" })).toBeNull();
+    expect(screen.getByText("This browser cannot show banners or sound.")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Show notices in the app" })).toBeInTheDocument();
+  });
+
+  it("asks the browser's permission when the person chooses a mode with banners, and says so when the browser blocks it", async () => {
+    const user = userEvent.setup();
+    const requestPermission = vi.fn(async () => "denied" as const);
+    vi.stubGlobal("Notification", browserNotification(requestPermission));
+    try {
+      renderSettings();
+      const mode = screen.getByRole("combobox", { name: "Desktop notifications" });
+      await user.click(mode);
+      await user.click(await screen.findByRole("option", { name: "Sound" }));
+      expect(requestPermission).not.toHaveBeenCalled();
+      await user.click(mode);
+      await user.click(await screen.findByRole("option", { name: "Banner" }));
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByText(
+          "This browser blocks notifications for this page, so it shows no banners. Sound still works.",
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("octant.notifications.desktop-mode.v1");
+    }
+  });
+
   it("links to each section from an On this page row on a page with four or more", async () => {
     const user = userEvent.setup();
     renderSettings();
@@ -2897,6 +2988,7 @@ describe("SettingsView", () => {
       "Files",
       "Threads",
       "Compaction",
+      "Desktop notifications",
       "Phone notifications",
       "Automation notifications",
     ]);
@@ -3039,7 +3131,9 @@ describe("every Settings row at rest", () => {
     // It read the rows it says it read: a changed row structure would leave
     // nothing to check and pass on its own.
     expect(read).toBeGreaterThan(60);
-  });
+    // It draws every page in turn: measured at 2.7 to 5.8 s on one machine,
+    // so the default 5 s limit failed it whenever the machine was busy.
+  }, 20_000);
 
   // The pages above draw without the clients that Chat, Work, Code, the agent
   // and remote sections need, so their rows are read here from the source: a

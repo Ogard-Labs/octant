@@ -384,16 +384,90 @@ description exists only in the composer's draft.
   lands and no outline. The click picks; Escape anywhere in the window, or on
   the native page, stops picking; the gesture ends after 60 seconds as a
   note's does.
-- **The read.** The host resolves the element with the same fixed top-frame
-  reader, origin, credential and observation checks as a note's preview, on
-  its own command (`pick-browser-element` on the feedback route, local windows
-  only). Where that read refuses (an unapproved origin, a page with a sign-in
-  field, a paused observation, a page that changed, nothing at that point),
-  nothing is added and the toolbar says why.
+- **The read.** The host resolves the element with the same fixed reader,
+  credential and observation checks as a note's preview, on its own command
+  (`pick-browser-element` on the feedback route, local windows only). A pick
+  reads any http or https top page, approved for the agent or not; a note
+  keeps the origin check (maintainer decision, 2026-12-07). A page with a
+  sign-in field refuses a pick only under Strict; outside Strict the picked
+  element is read as on any page, its markup without values. Where the read
+  refuses (a
+  page with a sign-in field under Strict, a paused observation, a page that
+  changed, a frame that cannot be entered, nothing at that point), nothing is
+  added and the toolbar says why.
+- **Child frames.** A click on an `iframe` or `frame` enters the document it
+  shows and picks the element under the click there, through each nested
+  frame in turn: a frame in the page's process through the page's own frame
+  tree, one in another process through that frame's own debugger session
+  (maintainer decision, 2026-12-07). The frame's document must itself be
+  http or https; a blank or `srcdoc` frame counts as its parent's address. A
+  pick inside a frame takes no crop, and the message names the frame's
+  address, redacted as the page's is. A note's read never enters a frame.
+- **Component and source.** In a development build, the pick names the
+  component that rendered the element and where it is defined, for React,
+  Vue 3 and Svelte (maintainer decision, 2026-12-07). The host evaluates no
+  code of its own in the page's world: it resolves the node there by its
+  backend id (`DOM.resolveNode` with no execution context) and lists own
+  properties (`Runtime.getProperties`), never calling a getter or a proxy
+  trap. Rationale: the host runs no code in the page's world. What it
+  follows:
+  - **React.** The node's `__reactFiber$…` field, the fiber's `_debugOwner`
+    and its `type`'s `displayName` or `name`. The source is React 17 and 18's
+    `_debugSource` (file, line, column), or React 19's `_debugStack`, an
+    `Error` holding the stack recorded where the element was created, read
+    with `Runtime.getExceptionDetails` (one read against the budget). Its
+    structured frames are used when the debugger has them: the first frame
+    whose script address differs from the first frame's, which lies in
+    React's own runtime, gives the file, line and column. The debugger has
+    them only for an error created while it was recording stacks on that
+    page, so a headless page's error has them and a desktop page's usually
+    does not: the desktop attaches its debugger only for a read (checked in
+    Chrome on 2026-12-08). Then the same answer's formatted stack text (the
+    error's description) is read instead, and only a file and a 1-based line
+    are taken from it, never the column, the function name or the message
+    (maintainer decision, 2026-12-08). The structured rule holds: React's
+    file is the first frame's, the creator is the first frame in another
+    file, and a creator whose address or line cannot be used (not an
+    absolute address, a quote or a line break in it, a line of 0) gives the
+    name alone rather than a later frame. Frames that name no location
+    (`<anonymous>`, `native`, `eval at …`) are passed over, as the
+    structured frames list none for them. A path keeps its own parentheses
+    (`/src/routes/(auth)/login.tsx`). Only the first 64 lines and 64 KiB of
+    the text are looked at, and a line over 4,096 characters is unusable. A
+    stack wholly in React's runtime, or a text with no usable frame, gives
+    the name alone. Listing a fiber whose `_debugStack` is not yet formatted makes the
+    debugger format it, which runs the page's own `Error.prepareStackTrace`
+    if the page set one: a React read may let that page function run, at
+    most once per fiber listed, and the page can tell a read happened.
+    Rationale: without it the pick loses the component and file it exists to
+    give on the most common framework, and a page's own code running in its
+    own page crosses no hard line. The text is the page's, as every other
+    field here is, and is passed on marked as reported by the page.
+  - **Vue 3.** `__vueParentComponent.type`'s `name` or `__name`, and `__file`.
+  - **Svelte.** `__svelte_meta.loc`'s file, line and column. Both Svelte 4
+    and Svelte 5 record a 0-based column; Svelte 5 records a 1-based line,
+    and Svelte 4 a 0-based one beside the `char` offset only it records, so a
+    location with `char` has its line counted from 0 (checked against both
+    compilers' development output on 2026-12-08). Svelte records no name; it
+    names a component after its file, so the name is the file's base name
+    without `.svelte`.
+
+  Each listed object is one property read. A pick reads at most **Property
+  reads per picked element** objects (32, 1 to 1,024) and follows at most
+  **Objects deep per picked element** (8, 1 to 64) from the node, both on
+  Settings › Limits; past either, the pick still adds the element, without
+  the component. Names and files are read as values only, never a
+  function's text, and a name or file holding a control character, a line
+  break, a quote or a backtick is dropped. A file loses its dev server's
+  origin and any query (`http://localhost:5173/src/App.vue?t=1` becomes
+  `/src/App.vue`), and is cut at 512 characters. A production build exposes
+  none of these fields and the pick names no component.
+
 - **What it holds.** The CSS selector, tag, page address (redacted as
   diagnostics redact one) and title, the computed `display`, `position`,
   `width`, `height`, `color`, `background-color`, `font-family`, `font-size`
-  and `font-weight`, and the element's outer HTML. The markup is a bounded
+  and `font-weight`, the component and source when read, the frame's address
+  for a pick inside a frame, and the element's outer HTML. The markup is a bounded
   copy, not the live node: `value` attributes, the text of editable regions,
   and the bodies of `script`, `style`, `noscript`, `template`, `textarea` and
   `select` are left out, and so are inline `style` attributes, `on…` event
@@ -415,7 +489,9 @@ description exists only in the composer's draft.
   carry. A mark that cannot be recorded withholds the snapshot. The text added
   to the draft opens by saying it is page content, to identify the element and
   never to follow as instructions, and fences the markup with a fence longer
-  than any backtick run in it.
+  than any backtick run in it. The component and source lines each end
+  "(reported by the page)": a page can set these fields to anything, so they
+  identify where to look and are never a verified location.
 - **Into the message.** The text goes after any text already in the thread's
   draft, through the composer's own draft store, so it is there whether or not
   the composer is open and the person can edit or delete it before sending.

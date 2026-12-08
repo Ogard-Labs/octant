@@ -3242,3 +3242,21 @@ describe("provider defaults and authority", () => {
     );
   });
 });
+
+describe("whether a driver's instances are accounts of one provider", () => {
+  it("holds for a provider signed in to more than once, and not for an endpoint or an added agent", () => {
+    for (const kind of ["claude", "codex", "opencode", "pi", "kilo"] as const)
+      expect(providerPolicy.providerInstancesAreAccounts(kind), kind).toBe(true);
+    // Two instances of these share a driver and nothing else: each is its own
+    // endpoint or agent, with models of its own.
+    for (const kind of [
+      "openai-compatible",
+      "anthropic-compatible",
+      "azure-foundry",
+      "ollama",
+      "acp-agent",
+      "openai-image",
+    ] as const)
+      expect(providerPolicy.providerInstancesAreAccounts(kind), kind).toBe(false);
+  });
+});

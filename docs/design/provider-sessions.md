@@ -1034,7 +1034,17 @@ is on (the provider of its last finished reply, or of a later switching turn
 whose handoff was journaled, which happens only once the new session is
 ready), or names another model of the same provider whose driver cannot carry
 the session on to it, the composer says the next message starts a new session with a
-handoff.
+handoff, as the transcript's own boundary drawn above the box
+([Thread view: Context handoffs](thread-view.md#context-handoffs)). A move to
+another account of a provider whose session can be copied between accounts
+(Claude Code) is the exception: the session may be copied into the new account
+on that turn, so the boundary says the conversation continues there and goes
+as text only when the copy cannot be made. Between two accounts of any other
+provider the host never tries a copy, and the boundary says a new session
+starts from text: the account session carrier keeps the text handoff for
+every provider `providerCopiesSessionBetweenAccounts` does not name, so what
+the window said beforehand and what the host does cannot drift apart when a
+driver learns to carry a session.
 
 **Fork handoff (Code).** A fork's first session (no session recorded on the
 fork yet) carries the source's conversation through the fork point, never

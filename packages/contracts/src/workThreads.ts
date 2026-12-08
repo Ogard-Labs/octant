@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { ThreadRestFields, ThreadLimitedFields } from "./threadRest";
+import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
@@ -660,6 +660,16 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** The latest turn failed and nothing has replaced it; absent otherwise. */
+  ...ThreadTurnFailedFields,
+  /**
+   * The turn the row's failure or usage-limit stop belongs to, so a client
+   * tells a later turn that stopped again from the stop it already announced,
+   * and announces each stop once rather than on every load. Absent with
+   * neither. Branded inline: importing WorkTurnId
+   * would cycle with workTurns.ts.
+   */
+  stoppedTurnId: Schema.optional(brandedUuid("WorkTurnId")),
   /**
    * Earliest time the thread began waiting between turns (a live task, a
    * wake-up, or a working child). Absent while a turn runs or waits on the

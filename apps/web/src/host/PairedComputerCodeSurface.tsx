@@ -13,6 +13,7 @@ import type { HostId, HostIdentity } from "@octant/contracts/host";
 import { buildModelPickerGroups, type CreateHostViewScope } from "@octant/domain";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AddRepositoryToComputerContext } from "../projects/addRepositoryToComputerContext";
+import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { useProviderController } from "../providers/useProviderController";
 import { createRemoteExtensionClient, remoteProductPort } from "../remote/remoteProductClients";
 import { RemoteCodeSurface } from "../remote/RemoteWorkspace";
@@ -196,70 +197,72 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
         }
       >
         <ComposerStashScopeContext.Provider value={stashScope}>
-          <RemoteCodeSurface
-            clients={clients}
-            actsAsHostPerson={standing.actsAsHostPerson}
-            extensionClient={extensionClient}
-            hostName={hostName}
-            {...(canOpenConnect ? { onConnectToReply: () => setConnectOpen(true) } : {})}
-            {...(worktreePort === undefined ? {} : { worktreePort })}
-            connected={connected}
-            providerGroups={providerGroups}
-            followsContinuationLink={false}
-            {...(props.initialThreadId === undefined
-              ? {}
-              : { initialThreadId: props.initialThreadId })}
-            {...(props.initialThreadRequest === undefined
-              ? {}
-              : { initialThreadRequest: props.initialThreadRequest })}
-            {...(standing.actsAsHostPerson && openBootstrap !== undefined
-              ? {
-                  onCloneFromThisComputer: () =>
-                    openBootstrap({ destinationHostId: props.selectedHostId }),
-                }
-              : {})}
-            {...(props.selectProjectRequest === undefined
-              ? {}
-              : { selectProjectRequest: props.selectProjectRequest })}
-            {...(openServer === undefined
-              ? {}
-              : {
-                  renderThreadExtras: (
-                    thread: CodeThread,
-                    checkout: CodeCheckoutIdentity | undefined,
-                  ) => (
-                    <PairedComputerThreadServers
-                      key={String(thread.id)}
-                      client={localServers}
-                      inOwnWorktree={checkout?.kind === "managed-worktree"}
-                      hostName={hostName}
-                      open={openServer}
-                      projectId={thread.projectId}
-                      threadId={thread.id}
-                    />
-                  ),
-                })}
-            onNavigate={() => undefined}
-            onOpenCanvas={() => undefined}
-          />
-          <OctantDialogPresence>
-            {connectOpen &&
-            props.pairedComputers !== undefined &&
-            federation !== undefined &&
-            connectOrigin !== undefined ? (
-              <PairedComputerConnectDialog
-                bridge={props.pairedComputers}
-                expectedPin={connectPin}
-                federation={federation}
-                hostName={hostName}
-                onClose={() => setConnectOpen(false)}
-                onConnected={() => setConnectOpen(false)}
-                open={connectOpen}
-                origin={connectOrigin}
-                pairingClient={props.pairingClient}
-              />
-            ) : null}
-          </OctantDialogPresence>
+          <HostProviderAccountsContext value={providerController.instances}>
+            <RemoteCodeSurface
+              clients={clients}
+              actsAsHostPerson={standing.actsAsHostPerson}
+              extensionClient={extensionClient}
+              hostName={hostName}
+              {...(canOpenConnect ? { onConnectToReply: () => setConnectOpen(true) } : {})}
+              {...(worktreePort === undefined ? {} : { worktreePort })}
+              connected={connected}
+              providerGroups={providerGroups}
+              followsContinuationLink={false}
+              {...(props.initialThreadId === undefined
+                ? {}
+                : { initialThreadId: props.initialThreadId })}
+              {...(props.initialThreadRequest === undefined
+                ? {}
+                : { initialThreadRequest: props.initialThreadRequest })}
+              {...(standing.actsAsHostPerson && openBootstrap !== undefined
+                ? {
+                    onCloneFromThisComputer: () =>
+                      openBootstrap({ destinationHostId: props.selectedHostId }),
+                  }
+                : {})}
+              {...(props.selectProjectRequest === undefined
+                ? {}
+                : { selectProjectRequest: props.selectProjectRequest })}
+              {...(openServer === undefined
+                ? {}
+                : {
+                    renderThreadExtras: (
+                      thread: CodeThread,
+                      checkout: CodeCheckoutIdentity | undefined,
+                    ) => (
+                      <PairedComputerThreadServers
+                        key={String(thread.id)}
+                        client={localServers}
+                        inOwnWorktree={checkout?.kind === "managed-worktree"}
+                        hostName={hostName}
+                        open={openServer}
+                        projectId={thread.projectId}
+                        threadId={thread.id}
+                      />
+                    ),
+                  })}
+              onNavigate={() => undefined}
+              onOpenCanvas={() => undefined}
+            />
+            <OctantDialogPresence>
+              {connectOpen &&
+              props.pairedComputers !== undefined &&
+              federation !== undefined &&
+              connectOrigin !== undefined ? (
+                <PairedComputerConnectDialog
+                  bridge={props.pairedComputers}
+                  expectedPin={connectPin}
+                  federation={federation}
+                  hostName={hostName}
+                  onClose={() => setConnectOpen(false)}
+                  onConnected={() => setConnectOpen(false)}
+                  open={connectOpen}
+                  origin={connectOrigin}
+                  pairingClient={props.pairingClient}
+                />
+              ) : null}
+            </OctantDialogPresence>
+          </HostProviderAccountsContext>
         </ComposerStashScopeContext.Provider>
       </VideoClientContext.Provider>
     </div>

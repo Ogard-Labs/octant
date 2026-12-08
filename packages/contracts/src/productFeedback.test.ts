@@ -3,6 +3,7 @@ import {
   MAX_PRODUCT_FEEDBACK_COMMENT_LENGTH,
   decodeProductFeedbackCommand,
   decodeProductFeedbackNote,
+  decodeProductFeedbackPointObservation,
 } from "./productFeedback";
 
 const ids = {
@@ -149,5 +150,44 @@ describe("a note pointed at the running product", () => {
         included: false,
       }),
     ).toMatchObject({ included: false });
+  });
+});
+
+describe("a picked element's component", () => {
+  const observation = (component: unknown) => ({
+    status: "described",
+    element: { selector: "main > button", bounds: { x: 0, y: 0, width: 0.1, height: 0.1 } },
+    component,
+  });
+
+  it("accepts a picked element's component and refuses an empty one or a line below 1", () => {
+    expect(
+      decodeProductFeedbackPointObservation(
+        observation({
+          framework: "vue",
+          name: "SaveButton",
+          source: { file: "src/components/SaveButton.vue", line: 12, column: 3 },
+        }),
+      ),
+    ).toMatchObject({ component: { framework: "vue", name: "SaveButton" } });
+    expect(
+      decodeProductFeedbackPointObservation(
+        observation({ framework: "svelte", source: { file: "src/App.svelte" } }),
+      ),
+    ).toMatchObject({ component: { source: { file: "src/App.svelte" } } });
+    expect(() =>
+      decodeProductFeedbackPointObservation(observation({ framework: "react" })),
+    ).toThrow();
+    expect(() =>
+      decodeProductFeedbackPointObservation(observation({ framework: "react", name: " " })),
+    ).toThrow();
+    expect(() =>
+      decodeProductFeedbackPointObservation(
+        observation({ framework: "svelte", source: { file: "src/App.svelte", line: 0 } }),
+      ),
+    ).toThrow();
+    expect(() =>
+      decodeProductFeedbackPointObservation(observation({ framework: "angular", name: "App" })),
+    ).toThrow();
   });
 });

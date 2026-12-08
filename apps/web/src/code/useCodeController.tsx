@@ -112,6 +112,7 @@ import {
   readOperationText,
   refreshActiveThreadView,
   replaceById,
+  sessionStartedAfter,
   totalTurnUsage,
   worthAskingAgain,
 } from "./codeControllerState";
@@ -230,6 +231,10 @@ export interface CodeThreadNavigationItem {
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
   readonly limited?: ThreadUsageLimited;
+  /** The host says the latest turn failed; absent otherwise. */
+  readonly latestTurnFailed?: true;
+  /** The provider turn the row's failure or usage-limit stop belongs to. */
+  readonly stopId?: string;
   /** Between turns the thread waits on a pull request, since this time. */
   readonly waitingSince?: string;
   /** Running terminals owned by this thread; absent when zero. */
@@ -857,6 +862,29 @@ export function useCodeController(options: CodeControllerOptions) {
     [],
   );
   const setRestoreUndo = noteRestoreUndo;
+  // The host's word that the conversation was rewound after its latest
+  // session was recorded, with the message that was newest when it said so. A
+  // turn sent since starts a session of its own, so the mark stops counting
+  // once a reply that ran in one follows that message, without waiting for
+  // the next read.
+  const [rewoundMark, setRewoundMark] = useState<{
+    readonly threadId: string;
+    readonly newestMessageId: string;
+  }>();
+  const noteRewoundAfterSession = useCallback(
+    (
+      threadId: CodeThreadId,
+      rewound: true | undefined,
+      messages: ReadonlyArray<CodeConversationMessage>,
+    ) => {
+      setRewoundMark(
+        rewound === true
+          ? { threadId: String(threadId), newestMessageId: messages.at(-1)?.id ?? "" }
+          : undefined,
+      );
+    },
+    [],
+  );
   const [keptUsage] = useState(() => new Map<string, CodeTurnUsage>(kept?.usageByOperation));
   const usageByOperation = useRef(keptUsage);
   // The host's fold of every own turn older than the oldest loaded one.
@@ -1409,6 +1437,10 @@ export function useCodeController(options: CodeControllerOptions) {
             retainThreadUsage(current, { ...totalTurnUsage(usage), limits: pageLimits }),
           );
           setRestoreUndo(page.restoreUndo);
+          noteRewoundAfterSession(threadId, page.rewoundAfterSession, [
+            ...inheritedConversation.current,
+            ...messages,
+          ]);
           showConversation(threadId, [...inheritedConversation.current, ...messages]);
         }
         if (projected.activity.size > 0) {
@@ -1511,6 +1543,7 @@ export function useCodeController(options: CodeControllerOptions) {
         }),
       );
       setRestoreUndo(window.restoreUndo);
+      noteRewoundAfterSession(threadId, window.rewoundAfterSession, joined.messages);
       showConversation(threadId, joined.messages);
       // A turn the journal no longer holds (another window rewound it away)
       // takes its tool activity with it, so nothing keeps watching its tools.
@@ -2669,6 +2702,8 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly turnStartedAt?: string;
         readonly liveStep?: ThreadLiveStep;
         readonly limited?: ThreadUsageLimited;
+        readonly latestTurnFailed?: true;
+        readonly stopId?: string;
         readonly waitingSince?: string;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
@@ -2683,6 +2718,8 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(entry.turnStartedAt === undefined ? {} : { turnStartedAt: entry.turnStartedAt }),
         ...(entry.liveStep === undefined ? {} : { liveStep: entry.liveStep }),
         ...(entry.limited === undefined ? {} : { limited: entry.limited }),
+        ...(entry.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+        ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
@@ -2763,6 +2800,8 @@ export function useCodeController(options: CodeControllerOptions) {
               : { turnStartedAt: runtime.turnStartedAt }),
             ...(runtime?.liveStep === undefined ? {} : { liveStep: runtime.liveStep }),
             ...(runtime?.limited === undefined ? {} : { limited: runtime.limited }),
+            ...(runtime?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+            ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             ...(runtime?.pullRequestSummaries === undefined
@@ -4468,6 +4507,16 @@ export function useCodeController(options: CodeControllerOptions) {
     bootstrap,
     client,
     conversation: shownConversation,
+    /**
+     * The conversation was rewound and no session has started since: the
+     * session of its last kept turn still holds the removed turns, so the
+     * host neither resumes it nor copies it to another account.
+     */
+    rewoundAfterSession:
+      rewoundMark !== undefined &&
+      activeView !== undefined &&
+      rewoundMark.threadId === String(activeView.thread.id) &&
+      !sessionStartedAfter(conversation, rewoundMark.newestMessageId),
     /** The Load earlier row's state, or undefined for a thread with nothing earlier. */
     earlierConversation: earlierRow,
     loadEarlierConversation,
