@@ -501,19 +501,22 @@ export class PeerDelegationService {
     } catch {
       return refusal("invalid");
     }
-    const delegation = this.#received(String(followUp.requestId), principal);
-    if (delegation === undefined) return refusal("unknown-request");
-    // A repeat of a follow-up that already started its turn gets the same answer.
+    // A repeat of a follow-up that already started its turn gets the same
+    // answer, read before the delegation it continued: making room may have
+    // forgotten that one since, and refusing the repeat would leave its turn
+    // running with nothing on the sender tracking it.
     const state = this.#options.state.load();
     const existing = state.received.find(
       (entry) => String(entry.requestId) === String(followUp.followUpRequestId),
     );
+    const delegation = this.#received(String(followUp.requestId), principal);
     if (existing !== undefined) {
       return String(existing.senderMemberId) === String(principal.memberId) &&
-        existing.threadId === delegation.threadId
+        (delegation === undefined || existing.threadId === delegation.threadId)
         ? { status: "started", requestId: existing.requestId }
         : refusal("request-id-in-use");
     }
+    if (delegation === undefined) return refusal("unknown-request");
     const followUpKey = `${String(principal.memberId)}:${String(followUp.followUpRequestId)}`;
     const steeredInto = this.#steered.get(followUpKey);
     if (steeredInto !== undefined) {

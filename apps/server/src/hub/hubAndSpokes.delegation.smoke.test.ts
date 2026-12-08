@@ -3208,6 +3208,54 @@ describe("an agent's helper request that names another member", () => {
     ]);
   });
 
+  it("answers a resent follow-up as started though the member forgot the delegation it continued, so its turn stays tracked", async () => {
+    let loseFollowUpAnswer = true;
+    const { a, b, child } = await threeHosts({
+      aTransport: (inner) => (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          const response = await send(url, init);
+          if (loseFollowUpAnswer && url.endsWith(PEER_DELEGATION_ROUTES.followUp))
+            throw new Error("timed out");
+          return response;
+        };
+      },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.finish("First pass.");
+    await port.read?.(PARENT_THREAD, started.requestId);
+    const lost = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Now the April notes.",
+      "window-a",
+    );
+    expect(lost).toEqual({ status: "unreachable", memberId: b.hostId });
+    // Making room for another start forgets the ended delegation the
+    // follow-up continued; the follow-up's own entry stays.
+    const held = b.delegationState.load();
+    b.delegationState.save({
+      ...held,
+      received: held.received.filter(
+        (entry) => String(entry.requestId) !== String(started.requestId),
+      ),
+    });
+    loseFollowUpAnswer = false;
+
+    const resent = await port.followUp?.(
+      PARENT_THREAD,
+      started.requestId,
+      "Now the April notes.",
+      "window-a",
+    );
+
+    if (resent?.status !== "started") throw new Error(JSON.stringify(resent));
+    expect(child.continued).toEqual(["Now the April notes."]);
+    expect(port.list?.(PARENT_THREAD).map((entry) => entry.requestId)).toContain(resent.requestId);
+  });
+
   it("never reuses a pending follow-up's id for a start with the same words after the sender restarts", async () => {
     const { a, b } = await threeHosts({
       aTransport: (inner) => (target) => {

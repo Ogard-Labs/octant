@@ -1893,7 +1893,7 @@ try again (408, 429 or a 5xx), leaves the turn found by A's poll, and the same
 follow-up sent again to the same helper reuses it (the same words to another
 helper get a new id). Which helper a pending follow-up follows is kept with
 the request in A's delegation state, so after A restarts a resent follow-up or
-start reuses its pending id and B applies it once, and a pending follow-up with
+start reuses its pending id and B applies it once (a follow-up B started is answered as started even after B forgot the delegation it continued), and a pending follow-up with
 the same words is never taken for a start. B remembers
 the follow-up ids it steered (the last 256, in memory), and a resend that
 arrives while the first is still in flight awaits its answer, so a resend after
