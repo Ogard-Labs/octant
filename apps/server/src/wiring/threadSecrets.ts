@@ -9,6 +9,7 @@ import {
   type WorkThread,
 } from "@octant/contracts";
 import type { CredentialRequestReference } from "@octant/contracts/credential-request";
+import type { ThreadSecretPurpose } from "@octant/contracts/thread-secrets";
 import type { CredentialRequestResolution } from "@octant/contracts/credential-request";
 import {
   OCTANT_CREDENTIAL_TOOL,
@@ -263,6 +264,28 @@ function commandsConfined(
  * card. Plan is refused at each call instead, so moving a thread into Plan and
  * back leaves the tool as the provider's session first saw it.
  */
+/**
+ * What a Code thread's turn could hand a handle to, by the handle's purpose.
+ * One for no purpose goes to Octant Browser or, off a disposable desktop,
+ * Computer use; a webhook signing secret goes to a routine proposal, which a
+ * routine's own turn never makes. Read at each request, so an allowlist
+ * changed since the turn started counts.
+ */
+export function codeThreadUsesHandle(input: {
+  readonly service: { readonly hasConsumer: (purpose?: ThreadSecretPurpose) => boolean };
+  readonly toolConstraints: () => ReadonlyArray<string>;
+  readonly desktopBound: boolean;
+  readonly routineRun: boolean;
+}): (purpose: ThreadSecretPurpose | undefined) => boolean {
+  return (purpose) => {
+    if (!input.service.hasConsumer(purpose)) return false;
+    const allows = (tool: string) => isToolAllowedByAllowlist(input.toolConstraints(), tool);
+    if (purpose === "webhook-signing-secret")
+      return !input.routineRun && allows("octant_propose_routine");
+    return allows("octant_browser") || (!input.desktopBound && allows("octant_computer"));
+  };
+}
+
 export function codeThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
@@ -273,7 +296,9 @@ export function codeThreadSecrets(
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
     readonly routineRun: boolean;
-    readonly hasHandleConsumer?: (() => boolean) | undefined;
+    readonly hasHandleConsumer?:
+      | ((purpose: ThreadSecretPurpose | undefined) => boolean)
+      | undefined;
   },
 ): ThreadSecretOperations | undefined {
   const { thread, windowId, folders } = input;
@@ -364,7 +389,9 @@ export function workThreadSecrets(
     readonly routineRun: boolean;
     /** The running turn's level. */
     readonly posture: () => ProviderExecutionPolicy;
-    readonly hasHandleConsumer?: (() => boolean) | undefined;
+    readonly hasHandleConsumer?:
+      | ((purpose: ThreadSecretPurpose | undefined) => boolean)
+      | undefined;
   },
 ): ThreadSecretOperations | undefined {
   const { thread, windowId } = input;

@@ -287,7 +287,9 @@
     default, or `handle`) and an optional purpose. A request with a purpose is
     a handle request: it defaults to `handle`, a purpose with `file` is
     refused, and a command is never lent a purpose-bound value, so the card
-    that names the purpose is true. A handle given for a purpose goes only to the consumer for that
+    that names the purpose is true. A handle is asked for only where the turn
+    could spend it: one for no purpose where Octant Browser or Computer use is
+    allowed, a signing secret where the thread may propose a routine. A handle given for a purpose goes only to the consumer for that
     purpose, and that consumer takes no other, so the Browser and Computer use
     cannot type a signing secret; either way the use is refused as
     `other-purpose` before the handle is spent, and asking again for the same

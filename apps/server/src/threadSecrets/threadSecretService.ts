@@ -580,9 +580,12 @@ export class ThreadSecretService {
     return { status: "accepted" };
   }
 
-  /** Whether anything on this host can use a handle. */
-  hasConsumer(): boolean {
-    return this.#consumers.size > 0;
+  /**
+   * Whether anything on this host can use a handle given for this purpose, or
+   * for none. Each consumer takes only handles of its own purpose.
+   */
+  hasConsumer(purpose?: ThreadSecretPurpose): boolean {
+    return [...this.#consumers.values()].some((consumer) => consumer.purpose === purpose);
   }
 
   /**

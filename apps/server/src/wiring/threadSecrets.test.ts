@@ -17,6 +17,7 @@ import {
   closeSecretCardsOnMessage,
   recordDeclineReasonAsMessageSent,
   codeThreadSecrets,
+  codeThreadUsesHandle,
   threadSecretReach,
   workThreadSecrets,
   type ThreadSecretTurnFacts,
@@ -214,6 +215,31 @@ describe("thread secrets in a Code or Work turn", () => {
       expect(await confined({})).toBe(true);
     },
   );
+});
+
+describe("what a Code thread may ask a handle for", () => {
+  const consumers = new Set<string | undefined>(["webhook-signing-secret"]);
+  const service = {
+    hasConsumer: (purpose?: string) => consumers.has(purpose),
+  };
+  const uses = (toolConstraints: ReadonlyArray<string>, routineRun = false) =>
+    codeThreadUsesHandle({
+      service,
+      toolConstraints: () => toolConstraints,
+      desktopBound: false,
+      routineRun,
+    });
+
+  it("asks for a signing secret where the thread can propose a routine, without Browser or Computer use", () => {
+    const only = uses(["octant_request_secret", "octant_propose_routine"]);
+    expect(only("webhook-signing-secret")).toBe(true);
+    // A handle for no purpose has nothing to go to there.
+    expect(only(undefined)).toBe(false);
+    expect(uses(["octant_request_secret"])("webhook-signing-secret")).toBe(false);
+    expect(
+      uses(["octant_request_secret", "octant_propose_routine"], true)("webhook-signing-secret"),
+    ).toBe(false);
+  });
 });
 
 describe("where a secret's card may be answered", () => {

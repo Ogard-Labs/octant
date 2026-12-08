@@ -169,6 +169,7 @@ import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
 import {
   codeThreadSecrets,
+  codeThreadUsesHandle,
   wireThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./wiring/threadSecrets";
@@ -2910,17 +2911,12 @@ export function startOctantServer(
           folders,
           operationId,
           routineRun: routineRun !== undefined,
-          hasHandleConsumer: () =>
-            threadSecretFacts.service.hasConsumer() &&
-            (isToolAllowedByAllowlist(
-              readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-              "octant_browser",
-            ) ||
-              (threadDesktopDestination(thread) === undefined &&
-                isToolAllowedByAllowlist(
-                  readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-                  "octant_computer",
-                ))),
+          hasHandleConsumer: codeThreadUsesHandle({
+            service: threadSecretFacts.service,
+            toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
+            desktopBound: threadDesktopDestination(thread) !== undefined,
+            routineRun: routineRun !== undefined,
+          }),
         }),
         registered: registeredCredentialOperations({
           service: credentialRequests,
