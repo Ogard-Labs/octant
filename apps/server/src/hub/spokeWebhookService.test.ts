@@ -822,6 +822,17 @@ describe("webhook deliveries on the spoke", () => {
     const created = await service.create({ scheme: "github", label: "Pushes" });
     if (created.status !== "created") throw new Error(created.status);
     const before = await readEvents(service, created.endpointId);
+    expect(
+      service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid: "before-rotation",
+          body: "{}",
+          receivedAt: NOW,
+        }),
+      ),
+    ).toEqual({ status: "accepted" });
     const rotated = await service.rotate(created.endpointId);
     if (rotated.status !== "created") throw new Error(rotated.status);
     expect(
@@ -839,11 +850,13 @@ describe("webhook deliveries on the spoke", () => {
     expect(after.source.identity).toBe(before.source.identity);
     expect(after.source.current()).toBe(true);
     expect(after.events.map((event) => event.id)).toEqual([`${rotated.endpointId}:after-rotation`]);
-    // Its detail lists and opens the deliveries the new endpoint took.
-    expect(service.deliveryLog(created.endpointId)[0]).toMatchObject({
-      endpointId: rotated.endpointId,
-      deliveryId: "after-rotation",
-    });
+    // Its detail lists and opens the deliveries the new endpoint took. The
+    // rotate deleted the old endpoint's kept copies, so its entry stays listed
+    // without a delivery a person could try to open.
+    const log = service.deliveryLog(created.endpointId);
+    expect(log[0]).toMatchObject({ endpointId: rotated.endpointId, deliveryId: "after-rotation" });
+    expect(log[1]).toEqual({ at: NOW, endpointId: created.endpointId, outcome: "accepted" });
+    expect(service.deliveryDetail(created.endpointId, "before-rotation")).toBeUndefined();
     expect(service.deliveryDetail(created.endpointId, "after-rotation")).toMatchObject({
       eventId: `${rotated.endpointId}:after-rotation`,
       request: { body: "{}" },

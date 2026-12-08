@@ -649,13 +649,21 @@ export class SpokeWebhookService {
    */
   deliveryLog(endpointId: string): ReadonlyArray<SpokeWebhookLogEntry> {
     const live = this.#liveEndpoint(endpointId);
+    const liveId = live === undefined ? undefined : String(live.endpointId);
     const ids = new Set(
       live === undefined
         ? [endpointId]
         : [String(live.endpointId), ...(live.formerIds ?? []).map(String)],
     );
+    // Only the live endpoint's kept copies can still be opened: a rotate or a
+    // remove deleted the rest, so those entries list without a delivery id.
     return this.#load()
       .log.filter((entry) => ids.has(entry.endpointId))
+      .map((entry) =>
+        entry.deliveryId === undefined || entry.endpointId === liveId
+          ? entry
+          : { at: entry.at, endpointId: entry.endpointId, outcome: entry.outcome },
+      )
       .toReversed();
   }
 

@@ -19,6 +19,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
+import type { SpokeWebhookLogEntry } from "../hub/hubStateStore";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { AutomationCommandService } from "./automationCommandService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
@@ -396,6 +397,11 @@ describe("automation routes", () => {
         },
       },
     };
+    const storedLog: ReadonlyArray<SpokeWebhookLogEntry> = [
+      { at: 2, endpointId, outcome: "accepted", deliveryId: "delivery-2" },
+      { at: 1, endpointId, outcome: "accepted", deliveryId: "delivery-1" },
+      { at: 0, endpointId, outcome: "bad-signature" },
+    ];
     const authority = new WindowAuthorityStore();
     authority.register({ windowId, capability: windowCapability, now: 0 });
     const handler = createAutomationRouteHandler({
@@ -417,11 +423,8 @@ describe("automation routes", () => {
       hostId: "local",
       personPairedDeviceCurrent: () => true,
       webhookDeliveries: {
-        log: () => [
-          { at: 2, outcome: "accepted", deliveryId: "delivery-2" },
-          { at: 1, outcome: "accepted", deliveryId: "delivery-1" },
-          { at: 0, outcome: "bad-signature" },
-        ],
+        // Rows of the shape the spoke stores, so the answer must name only the contract's fields.
+        log: () => storedLog,
         detail: (endpoint, deliveryId) =>
           endpoint === endpointId && deliveryId.startsWith("delivery-")
             ? {
@@ -441,12 +444,14 @@ describe("automation routes", () => {
     const path = (query: string) =>
       `/api/automations/webhook-deliveries?automationId=${String(definition.id)}${query}`;
     const listed = await handler(getRequest(path("")));
-    expect(await json(listed)).toMatchObject({
+    expect(listed?.status).toBe(200);
+    expect(await json(listed)).toEqual({
       kind: "automation-webhook-deliveries",
+      automationId: String(definition.id),
       deliveries: [
-        { deliveryId: "delivery-2" },
-        { deliveryId: "delivery-1" },
-        { outcome: "bad-signature" },
+        { at: 2, outcome: "accepted", deliveryId: "delivery-2" },
+        { at: 1, outcome: "accepted", deliveryId: "delivery-1" },
+        { at: 0, outcome: "bad-signature" },
       ],
     });
     const opened = (await json(await handler(getRequest(path("&deliveryId=delivery-1"))))) as {

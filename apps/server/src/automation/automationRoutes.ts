@@ -628,7 +628,16 @@ async function handleWebhookDeliveries(
       decodeAutomationWebhookDeliveryQueryResponse({
         kind: "automation-webhook-deliveries",
         automationId,
-        deliveries: dependencies.webhookDeliveries.log(endpointId).slice(0, 50),
+        // The spoke's rows carry more than the contract names (the endpoint
+        // id among them), and the strict decode refuses an extra key.
+        deliveries: dependencies.webhookDeliveries
+          .log(endpointId)
+          .slice(0, 50)
+          .map((entry) => ({
+            at: entry.at,
+            outcome: entry.outcome,
+            ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
+          })),
       }),
       200,
       origin,
