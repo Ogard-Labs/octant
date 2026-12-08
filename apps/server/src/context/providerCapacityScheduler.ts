@@ -451,6 +451,7 @@ export class ProviderCapacityScheduler {
   }
 
   submit(request: CapacityWorkRequest): SubmissionResult {
+    this.#forgetEnded();
     if (this.#reservations.has(request.reservationId)) {
       reject("duplicate-reservation", `Reservation ${request.reservationId} already exists.`);
     }
@@ -1057,6 +1058,27 @@ export class ProviderCapacityScheduler {
 
   #notifyCapacityFreed(providerInstanceId: ProviderInstanceId): void {
     for (const listener of Array.from(this.#capacityFreedListeners)) listener(providerInstanceId);
+  }
+
+  /**
+   * Forgets ended work that holds no slot and counts toward no allowance: a
+   * withdrawn request, work returned before it started, and ended work that
+   * newer provider facts stopped counting. Such a record changes no admission,
+   * and nothing else removed it, so a routine run that withdrew and offered a
+   * fresh request on every pass left thousands behind a day. It runs when the
+   * next request arrives rather than at the end itself, so a repeated end
+   * signal for the same work still gets the same answer until then; after it,
+   * a repeated `recordTerminal` or `releaseUnstarted`, or a late `reconcile`,
+   * is refused as `unknown-reservation`.
+   */
+  #forgetEnded(): void {
+    for (const [reservationId, record] of this.#reservations) {
+      if (record.concurrent || record.countsCapacity) continue;
+      const state = record.reservation.state;
+      if (state === "released" || state === "reconciled" || state === "ambiguous") {
+        this.#reservations.delete(reservationId);
+      }
+    }
   }
 
   #removeQueued(record: ReservationRecord): void {
