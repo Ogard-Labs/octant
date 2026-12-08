@@ -813,9 +813,11 @@ async function handlePurgeThreads(
     // name a file on this computer, so, as with the files a purge leaves, a
     // paired device is told where to look and not the path.
     return failure(
-      caller.principalKind === "local-window" && error instanceof Error
-        ? error.message
-        : "The purge stopped before it finished. Run it again on that computer to see why.",
+      caller.principalKind !== "local-window"
+        ? "The purge stopped before it finished. Run it again on that computer to see why."
+        : error instanceof Error
+          ? error.message
+          : "The purge stopped before it finished.",
       500,
       origin,
     );

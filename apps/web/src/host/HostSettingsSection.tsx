@@ -901,31 +901,35 @@ function ThreadRetentionPanel({
               setPurgeFailure(undefined);
               void client
                 .purgeThreads({ scope: next, confirm: true })
-                .then(async (result) => {
-                  setOutcome(result);
-                  if (!("kind" in result)) {
-                    const purged = [...result.purged, ...result.alreadyPurged];
-                    purgeComposerThreadDrafts(purged.map((thread) => String(thread.threadId)));
-                    await import("../composer/composerStashStore")
-                      .then(({ removePurgedComposerDrafts }) =>
-                        removePurgedComposerDrafts(LOCAL_HOST_ID, purged),
-                      )
-                      .catch(() => undefined);
-                    const failedIds = purged
-                      .filter((thread) => thread.mode === "code")
-                      .map((thread) => String(thread.threadId))
-                      .filter((id) => !breakpointStore.purgeThread(id));
-                    setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
-                  }
-                  await load();
-                })
-                .catch((error: unknown) => {
-                  // The host's own words: what stopped the purge and what to do.
-                  setOutcome(undefined);
-                  setPurgeFailure(
-                    error instanceof Error ? error.message : "The purge could not be completed.",
-                  );
-                })
+                .then(
+                  async (result) => {
+                    setOutcome(result);
+                    if (!("kind" in result)) {
+                      const purged = [...result.purged, ...result.alreadyPurged];
+                      purgeComposerThreadDrafts(purged.map((thread) => String(thread.threadId)));
+                      await import("../composer/composerStashStore")
+                        .then(({ removePurgedComposerDrafts }) =>
+                          removePurgedComposerDrafts(LOCAL_HOST_ID, purged),
+                        )
+                        .catch(() => undefined);
+                      const failedIds = purged
+                        .filter((thread) => thread.mode === "code")
+                        .map((thread) => String(thread.threadId))
+                        .filter((id) => !breakpointStore.purgeThread(id));
+                      setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
+                    }
+                    // A reload that fails leaves the purge's own report standing.
+                    await load().catch(() => undefined);
+                  },
+                  (error: unknown) => {
+                    // Only the purge's own failure: the host's words, what
+                    // stopped it and what to do.
+                    setOutcome(undefined);
+                    setPurgeFailure(
+                      error instanceof Error ? error.message : "The purge could not be completed.",
+                    );
+                  },
+                )
                 .finally(() => {
                   setBusy(false);
                   setConfirmPurge(false);

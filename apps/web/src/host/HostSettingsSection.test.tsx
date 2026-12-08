@@ -623,6 +623,29 @@ describe("HostSettingsSection", () => {
     expect(screen.queryByText(/Purged \d+ thread/)).toBeNull();
   });
 
+  it("keeps a finished purge's report when the reload after it fails", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    render(
+      <HostDataSettingsSection
+        client={{
+          ...makeClient(),
+          readThreadRetention: async () => {
+            reads += 1;
+            if (reads > 1) throw new Error("The host control service is unreachable.");
+            return { windows: [], tombstones: [] };
+          },
+        }}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText(/Purged 0 threads/)).toBeVisible();
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.queryByText("The host control service is unreachable.")).toBeNull();
+  });
+
   it.each([
     ["chat", false],
     ["code", false],
