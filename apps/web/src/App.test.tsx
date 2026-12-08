@@ -10778,13 +10778,12 @@ describe("prompt links", () => {
     const list = await screen.findByRole("dialog", { name: "Start a thread in" });
     const other = within(list)
       .getAllByRole("option")
-      .find((option) => !option.getAttribute("aria-selected")?.includes("true"));
+      .find((option) => !option.textContent?.includes("Octant fork"));
     if (other === undefined) throw new Error("Missing the other Project");
-    const otherName = other.textContent?.includes("Octant fork") ? "Octant fork" : "Octant";
     await user.click(other);
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: `Project: ${otherName}` })).toBeVisible(),
+      expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible(),
     );
   });
 
