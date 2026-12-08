@@ -1,6 +1,7 @@
 import { MAX_CODE_TERMINAL_LIVE_FRAME_BYTES, type CodeTerminalId } from "@octant/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { liveFramesOf, splitByUtf8Bytes } from "./terminalLiveFrames";
+import { TerminalService } from "./terminalService";
 
 const terminalId = "55555555-5555-4555-8555-555555555555" as CodeTerminalId;
 const bytes = (value: string) => Buffer.byteLength(value, "utf8");
@@ -90,5 +91,69 @@ describe("live terminal frames", () => {
     expect(
       liveFramesOf({ terminalId, text: "", replace: false, characters: 9, state: "interrupted" }),
     ).toEqual([{ terminalId, text: "", replace: false, characters: 9, state: "interrupted" }]);
+  });
+
+  it("a live frame names the running program and not the shell", async () => {
+    vi.useFakeTimers();
+    try {
+      let foreground = "zsh";
+      const service = new TerminalService({
+        port: {
+          start: () => ({
+            write: vi.fn(),
+            resize: vi.fn(),
+            close: vi.fn(async () => undefined),
+            onData: () => () => undefined,
+            onExit: () => () => undefined,
+            pause: vi.fn(),
+            resume: vi.fn(),
+            receiptReady: Promise.resolve(),
+            runningProgram: () => foreground,
+          }),
+        },
+        inheritedEnvironment: {},
+        credentials: { resolve: async () => "" },
+      });
+      await service.launch({
+        terminalId: "terminal-1",
+        shell: "/bin/zsh",
+        cwd: "/repo",
+        stateScope: "repo_test",
+        columns: 80,
+        rows: 24,
+        credentialReferences: [],
+      });
+      const frames = () =>
+        liveFramesOf({
+          terminalId,
+          text: "x".repeat(MAX_CODE_TERMINAL_LIVE_FRAME_BYTES + 1),
+          replace: false,
+          characters: MAX_CODE_TERMINAL_LIVE_FRAME_BYTES + 1,
+          state: "running",
+          runningProgram: service.runningProgram("terminal-1"),
+        });
+
+      // At the prompt the shell is in the foreground, so nothing is named.
+      expect(frames().map((frame) => frame.runningProgram)).toEqual([undefined, undefined]);
+
+      foreground = "/opt/homebrew/bin/vim";
+      vi.advanceTimersByTime(1_000);
+      expect(frames().map((frame) => frame.runningProgram)).toEqual(["vim", "vim"]);
+
+      // A frame that says the shell ended names nothing.
+      expect(
+        liveFramesOf({
+          terminalId,
+          text: "",
+          replace: false,
+          characters: 0,
+          state: "exited",
+          exitCode: 0,
+          runningProgram: "vim",
+        })[0]?.runningProgram,
+      ).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

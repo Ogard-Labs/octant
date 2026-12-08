@@ -121,6 +121,50 @@ describe("native harness shell environment", () => {
       release();
     }
   });
+
+  it("keeps what a started command printed when its exit status was not read, and marks one that never started", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-harness-unread-"));
+    directories.push(directory);
+    const unread = createNativeHarnessShell({
+      process: {
+        executeShellScript: async () => ({
+          termination: "unavailable",
+          exitCode: null,
+          stdout: Buffer.from("FINAL_ASSERTION_FAILURE_999\n"),
+          stderr: new Uint8Array(),
+          parserFailed: false,
+          cleanupUncertain: false,
+          outputTruncated: true,
+          launched: true,
+        }),
+      },
+      scriptDirectory: directory,
+    });
+    expect(await unread.run({ command: "bun run test", cwd: directory, timeoutMs: 1_000 })).toEqual(
+      {
+        status: "unavailable",
+        output: "FINAL_ASSERTION_FAILURE_999\n",
+        truncated: true,
+      },
+    );
+
+    const refused = createNativeHarnessShell({
+      process: {
+        executeShellScript: async () => ({
+          termination: "unavailable",
+          exitCode: null,
+          stdout: new Uint8Array(),
+          stderr: new Uint8Array(),
+          parserFailed: false,
+          cleanupUncertain: false,
+        }),
+      },
+      scriptDirectory: directory,
+    });
+    expect(
+      await refused.run({ command: "bun run test", cwd: directory, timeoutMs: 1_000 }),
+    ).toEqual({ status: "unavailable", output: "", truncated: false, launched: false });
+  });
 });
 
 // These run the real `sandbox-exec`: the shell entry point only matters if a

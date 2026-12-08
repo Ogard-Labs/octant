@@ -2,7 +2,9 @@ import type {
   ProjectTerminalCommand,
   ProjectTerminalResult,
 } from "@octant/contracts/project-terminals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ProjectFileViewContext } from "../code/projectFileView";
+import { TerminalEditorContext } from "../code/terminalEditor";
 import { describe, expect, it, vi } from "vitest";
 import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
 import { ZenProjectTerminalCard } from "./ZenProjectTerminalCard";
@@ -63,8 +65,11 @@ function answeringRuntime() {
   let interactive = false;
   let drawn = "";
   let mounts = 0;
-  const draw = (text: string) => {
+  // As the terminal does: output written again is a replay, and only live
+  // output, or the opening of a shell the view started, is answered.
+  const draw = (text: string, live: boolean) => {
     drawn += text;
+    if (!live) return;
     for (const [question, answer] of [
       [CURSOR_QUESTION, CURSOR_ANSWER],
       [ATTRIBUTES_QUESTION, ATTRIBUTES_ANSWER],
@@ -80,8 +85,13 @@ function answeringRuntime() {
       interactive = value.interactive;
       mounts += 1;
       drawn = "";
-      draw(value.output);
+      draw(value.output, value.outputIsOpening === true);
       return {
+        appendOutput: (chunk) => draw(chunk, true),
+        replaceOutput: (next, opening) => {
+          drawn = "";
+          draw(next, opening === true);
+        },
         dispose: () => undefined,
         focus: () => undefined,
         readSelection: () => "",
@@ -89,10 +99,10 @@ function answeringRuntime() {
           interactive = next;
         },
         setOutput: (next) => {
-          if (next.startsWith(drawn)) draw(next.slice(drawn.length));
+          if (next.startsWith(drawn)) draw(next.slice(drawn.length), true);
           else {
             drawn = "";
-            draw(next);
+            draw(next, false);
           }
         },
       };
@@ -323,7 +333,7 @@ describe("ZenProjectTerminalCard", () => {
 
     await waitFor(() => expect(runtime.options).toBeDefined());
     expect(shell.execute).toHaveBeenCalledWith(
-      { kind: "attach", projectId, terminalId },
+      { kind: "attach", projectId, terminalId, replayLines: 10_000 },
       expect.anything(),
     );
     // A pinned card is a window onto a shell, never a way to open one.
@@ -339,6 +349,48 @@ describe("ZenProjectTerminalCard", () => {
         undefined,
       ),
     );
+  });
+
+  it("where no editor can be launched, a path in a Work Project terminal opens in Octant's file view", async () => {
+    const shell = client((command) => running(command.kind === "attach" ? "% " : ""));
+    const fileView = vi.fn(async () => undefined);
+    const editor = vi.fn(async () => undefined);
+    const card = (withEditor: boolean) => {
+      const runtime = xtermRuntime();
+      const view = render(
+        <TerminalEditorContext value={withEditor ? editor : undefined}>
+          <ProjectFileViewContext value={fileView}>
+            <ZenProjectTerminalCard
+              client={shell}
+              live
+              loadRuntime={runtime.loadRuntime}
+              projectId={projectId}
+              terminalId={terminalId}
+            />
+          </ProjectFileViewContext>
+        </TerminalEditorContext>,
+      );
+      return { runtime, view };
+    };
+    const file = { path: "notes/plan.md", line: 3 };
+
+    const browserTab = card(false);
+    await waitFor(() => expect(browserTab.runtime.options?.onLink).toBeDefined());
+    await act(async () => browserTab.runtime.options?.onLink?.({ kind: "path", file }, false));
+    // The card names itself, so the host reads a relative path from the
+    // folder this shell started in.
+    expect(fileView).toHaveBeenCalledExactlyOnceWith(projectId, file, String(terminalId));
+    browserTab.view.unmount();
+
+    // The desktop app with an editor opens it there, on a plain click.
+    const desktop = card(true);
+    await waitFor(() => expect(desktop.runtime.options?.onLink).toBeDefined());
+    await act(async () => desktop.runtime.options?.onLink?.({ kind: "path", file }, false));
+    expect(editor).toHaveBeenCalledExactlyOnceWith(
+      { kind: "project", projectId, terminalId: String(terminalId) },
+      file,
+    );
+    expect(fileView).toHaveBeenCalledOnce();
   });
 
   it("says what the host said when the Project's shell was ended", async () => {

@@ -48,7 +48,7 @@ vi.mock("../code/xtermRuntime", () => {
       },
     };
   };
-  return { mount };
+  return { mount, loadPromptIconFont: async () => undefined };
 });
 
 const projectId = decodeProjectId("30000000-0000-4000-8000-000000000001");

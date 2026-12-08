@@ -938,6 +938,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "codeEvidence"
     | "isProjectPolicyTargetAllowed"
     | "resolveHostStrict"
+    | "resolveThreadStrict"
     | "selectCodeConversation"
   > &
   Pick<
@@ -1008,6 +1009,7 @@ export function wireCode(deps: CodeDependencies) {
     providerFolderDiscoveryPorts,
     refreshStandaloneSkills,
     resolveHostStrict,
+    resolveThreadStrict,
     selectCodeConversation,
     serverConnection,
     serverProjectStore,
@@ -1476,6 +1478,7 @@ export function wireCode(deps: CodeDependencies) {
         options.codeService ??
         new CodeService({
           ...projectReportsReader(persistence.connection),
+          threadStrict: (threadId) => resolveThreadStrict(String(threadId)),
           checkWorktreeLocation: async (location) => {
             const expanded = expandWorktreeLocation(location, homedir());
             if (expanded === undefined) return { status: "invalid" };

@@ -682,6 +682,9 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       if (validated.operationId !== undefined) {
         url.searchParams.set("operationId", String(validated.operationId));
       }
+      if (validated.replayLines !== undefined) {
+        url.searchParams.set("replayLines", String(validated.replayLines));
+      }
       return parseTerminalLiveFrames(
         requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
         validated.terminalId,

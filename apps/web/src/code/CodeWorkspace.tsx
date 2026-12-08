@@ -39,9 +39,19 @@ import {
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
+import { DockTerminalProgramKeyContext, publishRunningProgram } from "./terminalRunningPrograms";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
-import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CodeGitPane } from "./CodeGitPane";
@@ -519,7 +529,12 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
             : { terminal: props.projections.terminal })}
           checkoutAvailability={view.checkout.availability}
           threadPolicy={view.thread.executionPolicy}
-          {...(serverThread ? {} : providerTerminalOffer(props.providerGroups, view.thread))}
+          {...(view.thread.workingDirectory === undefined
+            ? {}
+            : { startsIn: String(view.thread.workingDirectory) })}
+          {...(serverThread
+            ? { onServer: true }
+            : providerTerminalOffer(props.providerGroups, view.thread))}
         />
       );
     case "code-test": {
@@ -1547,8 +1562,12 @@ function TerminalWorkspaceSurface(
     readonly terminal?: TerminalResult;
     readonly terminalId: CodeTerminalId;
     readonly threadPolicy: ProviderExecutionPolicy;
+    /** The thread's working directory inside its checkout, where its shell starts. */
+    readonly startsIn?: string;
     /** The thread's provider's program, when it has one a terminal tab can open. */
     readonly providerProgramName?: string;
+    /** Set for a thread whose Project is on a server. */
+    readonly onServer?: boolean;
   },
 ) {
   const TERMINAL_REATTACH_INITIAL_MS = 500;
@@ -1563,9 +1582,13 @@ function TerminalWorkspaceSurface(
   );
   const [starting, setStarting] = useState(false);
   const startInFlight = useRef(false);
+  // The shell this view's own start asked for, whose opening it answers.
+  const [startedTerminalId, setStartedTerminalId] = useState<CodeTerminalId>();
   // Restoring a tab may attach a surviving process, but does not authorize a
   // new shell. Only this session's explicit tab activation may start one.
   const activatedThisSession = useTabActivatedThisSession(props.tab.id);
+  const dockProgramKey = useContext(DockTerminalProgramKeyContext);
+  const programKey = dockProgramKey?.(String(props.tab.id)) ?? String(props.tab.id);
   const autoStarted = useRef(false);
   const startRef = useRef<(terminalId?: CodeTerminalId) => Promise<void>>(async () => {});
   useEffect(() => {
@@ -1723,6 +1746,7 @@ function TerminalWorkspaceSurface(
       ...props.scope,
     } as const;
     setFailure(undefined);
+    setStartedTerminalId(requestedTerminalId);
     let attachingAcceptedStart = false;
     try {
       // Opening a terminal is the user's own act; the host authorizes it as
@@ -1812,6 +1836,14 @@ function TerminalWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={props.threadPolicy}
         offerBrowserGrant={!providerTab}
+        {...(props.onServer === true ? { onServer: true } : {})}
+        startedHere={
+          startedTerminalId !== undefined &&
+          String(startedTerminalId) === String(terminal.terminalId)
+        }
+        onOpeningDrawn={() => setStartedTerminalId(undefined)}
+        onRunningProgram={(program) => publishRunningProgram(programKey, program)}
+        {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }
           : {})}

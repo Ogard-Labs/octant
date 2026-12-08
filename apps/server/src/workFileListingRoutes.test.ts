@@ -193,6 +193,110 @@ describe("Work file listing route", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it("resolves a printed path only in a Project the window can reach, and never without its capability", async () => {
+    const resolvePrinted = vi.fn().mockResolvedValue({ status: "refused", reason: "missing" });
+    const { handler } = createRoute({ resolvePrinted });
+    const printedUrl = `http://127.0.0.1/api/work/files/printed-path?projectId=${projectId}&path=notes%2Fplan.md`;
+
+    const response = await handler(authorized(printedUrl));
+    expect(response?.status).toBe(200);
+    await expect(response?.json()).resolves.toEqual({ status: "refused", reason: "missing" });
+    expect(resolvePrinted).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId, rootPath: "/work", path: "notes/plan.md" }),
+    );
+
+    expect((await handler(new Request(printedUrl)))?.status).toBe(401);
+    // A root the caller names is not a parameter the route reads.
+    expect((await handler(authorized(`${printedUrl}&rootPath=%2F`)))?.status).toBe(400);
+    expect(resolvePrinted).toHaveBeenCalledOnce();
+
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const unreachable = createWorkFileListingRouteHandler({
+      service: { list: vi.fn(), resolvePrinted } as never,
+      persistence: { readProject: () => workProject() } as never,
+      projects: { bootstrap: async () => ({ active: [] }) } as never,
+      windowAuthorityStore: store,
+      now: () => 0,
+    });
+    expect((await unreachable(authorized(printedUrl)))?.status).toBe(404);
+    expect(resolvePrinted).toHaveBeenCalledOnce();
+  });
+
+  it("reads a relative printed path from the folder its terminal started in, only for a terminal the window reaches", async () => {
+    const resolvePrinted = vi.fn().mockResolvedValue({ status: "refused", reason: "missing" });
+    const terminalId = "00000000-0000-4000-8000-000000000904";
+    const startedIn = vi.fn((_window: string, _project: string, terminal: string) =>
+      terminal === terminalId ? "/work/notes" : undefined,
+    );
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const handler = createWorkFileListingRouteHandler({
+      service: { list: vi.fn(), resolvePrinted } as never,
+      persistence: { readProject: () => workProject() } as never,
+      projects: { bootstrap: async () => ({ active: [workProject()] }) } as never,
+      projectTerminals: { startedIn } as never,
+      windowAuthorityStore: store,
+      now: () => 0,
+    });
+    const printedUrl = `http://127.0.0.1/api/work/files/printed-path?projectId=${projectId}&path=plan.md`;
+
+    expect((await handler(authorized(`${printedUrl}&terminalId=${terminalId}`)))?.status).toBe(200);
+    expect(startedIn).toHaveBeenCalledWith(windowId, projectId, terminalId);
+    expect(resolvePrinted).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rootPath: "/work", startedIn: "/work/notes", path: "plan.md" }),
+    );
+
+    // A terminal this window does not reach answers nothing; the path is read
+    // from the Project's folder as if no terminal were named.
+    const other = "00000000-0000-4000-8000-000000000905";
+    expect((await handler(authorized(`${printedUrl}&terminalId=${other}`)))?.status).toBe(200);
+    expect(resolvePrinted.mock.lastCall?.[0]).not.toHaveProperty("startedIn");
+
+    expect((await handler(authorized(`${printedUrl}&terminalId=not-an-id`)))?.status).toBe(400);
+    expect(resolvePrinted).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells only the host's own person that a server Project's printed path has no preview", async () => {
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const resolvePrinted = vi.fn();
+    const handler = createWorkFileListingRouteHandler({
+      service: { list: vi.fn(), resolvePrinted } as never,
+      persistence: { readProject: vi.fn() } as never,
+      projects: { bootstrap: vi.fn() } as never,
+      server: { holds: () => true, list: vi.fn() },
+      windowAuthorityStore: store,
+      now: () => 0,
+    });
+    const printedUrl = `http://127.0.0.1/api/work/files/printed-path?projectId=${projectId}&path=plan.md`;
+
+    const atWindow = await handler(authorized(printedUrl));
+    expect(atWindow?.status).toBe(200);
+    await expect(atWindow?.json()).resolves.toEqual({ status: "refused", reason: "no-preview" });
+
+    const fromDevice = new Request(printedUrl);
+    bindPrincipalRouteContext(fromDevice, {
+      principal: {
+        admittedBy: "hub-roster",
+        kind: "remote-device",
+        deviceId: Schema.decodeUnknownSync(DeviceId)("00000000-0000-4000-8000-00000000c001"),
+        hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-00000000c002"),
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: Schema.decodeUnknownSync(RemoteSessionId)(
+          "00000000-0000-4000-8000-00000000c003",
+        ),
+      },
+      scopeId: windowId,
+    });
+    expect((await handler(fromDevice))?.status).toBe(403);
+    expect((await handler(new Request(printedUrl)))?.status).toBe(401);
+    expect(resolvePrinted).not.toHaveBeenCalled();
+  });
+
   it("refuses a Code Project asked for through the Work listing", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });

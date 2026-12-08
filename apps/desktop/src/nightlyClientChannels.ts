@@ -95,6 +95,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   openCodeExternalEditor: "local",
   listOpenInApplications: "local",
   openCodeCheckoutInApplication: "local",
+  openTerminalPathInApplication: "local",
   openInNewWindow: "brokered",
   openSettings: "local",
   quitShortcutHint: "local",

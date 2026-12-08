@@ -236,8 +236,10 @@ describe("octantSettingsRegistry", () => {
       "transcript-text-size",
       "transcript-width",
       "reply-detail",
+      "terminal-scrollback",
+      "terminal-confirm-stop",
     ]);
-    expect(ids("text")).toHaveLength(14);
+    expect(ids("text")).toHaveLength(16);
   });
 
   it("registers Integrations as a host-scoped page of web search and the rows each plugin contributes", () => {

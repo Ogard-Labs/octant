@@ -65,6 +65,11 @@ export const HostIdentity = Schema.Struct({
   health: HostHealth,
   capabilities: Schema.Array(NonEmptyTrimmedString),
   platform: Schema.optional(HostPlatform),
+  /**
+   * The computer's network name, which a `file:` link to a file on it carries
+   * (`file://name/path`); absent where the host does not report it.
+   */
+  networkName: Schema.optional(NonEmptyTrimmedString),
 });
 export type HostIdentity = typeof HostIdentity.Type;
 

@@ -6841,6 +6841,52 @@ describe("CodeService.openCitedFile", () => {
       rmSync(parent, { recursive: true, force: true });
     }
   });
+
+  it("under Strict opens a file only inside the thread's checkout or extra folders, links followed", async () => {
+    const parent = realpathSync(mkdtempSync(join(tmpdir(), "octant-code-cited-")));
+    try {
+      const root = join(parent, "checkout");
+      const extra = join(parent, "extra");
+      mkdirSync(root, { recursive: true });
+      mkdirSync(extra);
+      writeFileSync(join(extra, "notes.md"), "notes\n");
+      writeFileSync(join(parent, "trace.js"), "trace\n");
+      symlinkSync(join(parent, "trace.js"), join(extra, "link.js"));
+      let strict = true;
+      const fixture = serviceFixture({
+        content: { newContentId: () => randomUUID() },
+        threadStrict: () => strict,
+        resolveThreadExtraFolders: () => [extra],
+      });
+      fixture.roots.resolve.mockResolvedValue({
+        fileId: ids.file,
+        rootPath: root,
+        rootIdentity: { device: "7", inode: "8" },
+      });
+      const open = (path: string) =>
+        fixture.service.openCitedFile(ids.window, {
+          threadId: ids.thread,
+          checkoutId: checkout.id,
+          path,
+          actsAsHostPerson: true,
+        });
+
+      expect((await open(join(extra, "notes.md"))).result).toMatchObject({
+        status: "host-file",
+        path: join(extra, "notes.md"),
+      });
+      for (const path of [join(parent, "trace.js"), join(extra, "link.js"), "../trace.js"]) {
+        expect((await open(path)).result).toMatchObject({ status: "refused", reason: "strict" });
+      }
+      strict = false;
+      expect((await open("../trace.js")).result).toMatchObject({
+        status: "host-file",
+        path: join(parent, "trace.js"),
+      });
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("CodeService.readFile", () => {
@@ -7773,6 +7819,8 @@ function serviceFixture(
     readonly isProviderModelAllowed?: CodeServiceOptions["isProviderModelAllowed"];
     readonly serverCheckout?: CodeServiceOptions["serverCheckout"];
     readonly readCodeFileReferencesByContentId?: CodePersistencePort["readCodeFileReferencesByContentId"];
+    readonly threadStrict?: CodeServiceOptions["threadStrict"];
+    readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
   } = {},
 ) {
   const threads = options.threads ?? [thread()];
@@ -7867,6 +7915,10 @@ function serviceFixture(
   });
   const service = new CodeService({
     ...(options.moveHold === undefined ? {} : { moveHold: options.moveHold }),
+    ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.resolveThreadExtraFolders === undefined
+      ? {}
+      : { resolveThreadExtraFolders: options.resolveThreadExtraFolders }),
     ...(options.readLatestFinishedReceipt === undefined
       ? {}
       : { readLatestFinishedReceipt: options.readLatestFinishedReceipt }),

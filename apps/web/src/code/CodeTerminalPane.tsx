@@ -10,7 +10,14 @@ import type {
   TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts/terminal-browser-grants";
 import { MoreHorizontal } from "../ui/icons";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import { useTerminalEditor } from "./terminalEditor";
+import {
+  NO_FILE_VIEW_NOTICE,
+  TerminalLinkActionsContext,
+  type TerminalLinkActions,
+} from "./terminalLinkActions";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import {
@@ -23,6 +30,9 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { waitForReconnect } from "../lib/waitForReconnect";
+import { useTerminalPreferences } from "./terminalPreferences";
+import { BusyTerminalDialog } from "./BusyTerminalDialog";
+import { useHostNetworkName } from "../platform";
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
@@ -60,6 +70,12 @@ export interface CodeTerminalPaneProps {
   readonly onOpenProviderTerminal?: { readonly name: string; readonly open: () => void };
   /** Set when this pane runs the thread's provider's own program rather than a shell. */
   readonly providerProgramName?: string;
+  /**
+   * Told the program running in place of the shell whenever that changes, and
+   * nothing once the shell is back at its prompt or ended, so the tab that
+   * shows this pane can name it.
+   */
+  readonly onRunningProgram?: (program: string | undefined) => void;
   /** Opens the thread composer's mode menu when shown in Plan mode. */
   readonly onOpenModeMenu?: () => void;
   /**
@@ -82,10 +98,38 @@ export interface CodeTerminalPaneProps {
     readonly rows: number;
   };
   readonly result: TerminalResult;
+  /**
+   * Set for a thread whose Project is on a server: its files are there, out
+   * of the desktop's editor's reach, so every click opens its Files tab.
+   */
+  readonly onServer?: boolean;
+  /**
+   * Set when this view started `result`'s shell, so its first frame is the
+   * shell's opening and is answered. Unset, the first frame is a replay of a
+   * shell started elsewhere, and a query in it is not this view's to answer.
+   */
+  readonly startedHere?: boolean;
+  /**
+   * Told once the opening of a shell `startedHere` names is drawn, so the view
+   * that started it stops saying so: a pane it mounts again for that shell,
+   * after Plan or a checkout that went away, draws the history as a replay
+   * and answers none of the queries in it.
+   */
+  readonly onOpeningDrawn?: () => void;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  /**
+   * The thread's working directory inside its checkout, where the shell starts
+   * unless a restart picked an extra folder. A relative path the shell prints
+   * is relative to it, not to the checkout.
+   */
+  readonly startsIn?: string;
 }
 
 export function CodeTerminalPane(props: CodeTerminalPaneProps) {
+  const [preferences] = useTerminalPreferences();
+  // Read when the stream (re)opens; a changed setting applies to the next one.
+  const scrollbackLines = useRef(preferences.scrollbackLines);
+  scrollbackLines.current = preferences.scrollbackLines;
   const [result, setResult] = useState(props.result);
   const [initialOutput, setInitialOutput] = useState("");
   const replayKey = terminalReplayKey(result);
@@ -96,7 +140,46 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [confirmingFolder, setConfirmingFolder] = useState<string>();
+  // The extra folder a restart started the shell in, as the host reports it,
+  // so a window that attaches after a reload knows it too; a relative path the
+  // shell prints is relative to that folder rather than the checkout.
+  const startedIn = result.startedIn;
+  const fileActions = useContext(MarkdownFileActionsContext);
+  const editor = useTerminalEditor();
+  const networkName = useHostNetworkName();
+  const threadId = String(props.scope.threadId);
+  const startsIn = props.startsIn === "." ? undefined : props.startsIn;
+  const onServer = props.onServer === true;
+  const linkActions = useMemo<TerminalLinkActions>(
+    () => ({
+      openPath: async (printed, modified) => {
+        const rooted = printed.path.startsWith("/") || printed.path.startsWith("~/");
+        const base = startedIn ?? startsIn;
+        const file =
+          rooted || base === undefined ? printed : { ...printed, path: `${base}/${printed.path}` };
+        // Mod+click opens the person's editor where the window can launch one;
+        // a plain click, one with no editor, or one on a server thread, whose
+        // files the editor here cannot open, opens the thread's Files tab.
+        if (modified && editor !== undefined && !onServer)
+          return editor({ kind: "code-thread", threadId }, file);
+        if (fileActions === undefined) return NO_FILE_VIEW_NOTICE;
+        fileActions.openCitedFile(file);
+        return undefined;
+      },
+      // A thread on a server is refused by the host for any path outside its
+      // folder, so a `file:` link there opens nothing either.
+      fileLinkHost: networkName ?? "",
+    }),
+    [editor, fileActions, networkName, onServer, startedIn, startsIn, threadId],
+  );
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
+  const [confirmingBusy, setConfirmingBusy] = useState<
+    { readonly action: "stop" | "restart"; readonly program: string } | undefined
+  >(undefined);
+  /** What the host last said runs in place of the shell; unknown means the prompt. */
+  const [runningProgram, setRunningProgram] = useState<string>();
+  const onRunningProgram = useRef(props.onRunningProgram);
+  onRunningProgram.current = props.onRunningProgram;
   const [browserPending, setBrowserPending] = useState(false);
   const [browserRefusal, setBrowserRefusal] = useState<string>();
   const readSelection = useRef<(() => string) | undefined>(undefined);
@@ -136,6 +219,27 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     !browserOn;
 
   useEffect(() => setResult(props.result), [props.result]);
+
+  /** The shell whose first frame is its opening, until that frame is drawn. */
+  const openingOf = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (props.startedHere === true) openingOf.current = String(props.result.terminalId);
+  }, [props.startedHere, props.result.terminalId]);
+  const startedHere = (next: TerminalResult) => {
+    openingOf.current = String(next.terminalId);
+    setResult(next);
+  };
+
+  useEffect(() => {
+    if (result.state !== "running") setRunningProgram(undefined);
+  }, [result.state, result.terminalId]);
+
+  // Not cleared when the pane unmounts: a terminal in a tab behind another
+  // keeps running, and its tab, and a close that would stop it, still need
+  // its program. The close that ends the shell clears it.
+  useEffect(() => {
+    onRunningProgram.current?.(runningProgram);
+  }, [runningProgram]);
 
   useEffect(() => {
     return () => {
@@ -211,12 +315,20 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               terminalId: result.terminalId,
               operationId: result.operationId,
               ...(offset === undefined ? {} : { afterCharacters: offset }),
+              replayLines: scrollbackLines.current,
             },
             controller.signal,
           )) {
             received += 1;
             offset = frame.characters;
-            if (frame.replace) outputSink.current?.replace(frame.text);
+            // A running frame without a name means the shell is at its prompt.
+            setRunningProgram(frame.state === "running" ? frame.runningProgram : undefined);
+            const opens = openingOf.current === String(result.terminalId);
+            if (opens) {
+              openingOf.current = undefined;
+              props.onOpeningDrawn?.();
+            }
+            if (frame.replace) outputSink.current?.replace(frame.text, opens);
             else outputSink.current?.append(frame.text);
             if (reconnecting) {
               reconnecting = false;
@@ -257,6 +369,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       if (watchTerminal !== undefined) {
         if ((await followLive(watchTerminal)) === "settled") return;
         if (controller.signal.aborted) return;
+        // The journal carries no program name, so a name the stream gave
+        // last would stand, and ask before every stop, long after it ended.
+        setRunningProgram(undefined);
         // Whatever the stream delivered is rebuilt from the journal's own
         // record, so the two paths never both contribute the same bytes.
         outputSink.current?.replace(replayText.current);
@@ -495,11 +610,26 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       setFailure(undefined);
       setBrowserRefusal(undefined);
       const next = await props.client.executeOperation(command);
-      if (next.kind === "terminal-state") setResult(next);
+      if (next.kind === "terminal-state" && command.kind === "start-terminal") startedHere(next);
+      else if (next.kind === "terminal-state") setResult(next);
       if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure(`Terminal ${action} failed. Reconnect and retry.`);
     }
+  };
+
+  // A program at work in the shell is what a stop would cut off, so the
+  // person is asked first; a shell at its prompt has nothing to lose.
+  const askThenControl = (action: "stop" | "restart") => {
+    if (
+      runningProgram !== undefined &&
+      result.state === "running" &&
+      preferences.confirmStopWhileBusy
+    ) {
+      setConfirmingBusy({ action, program: runningProgram });
+      return;
+    }
+    void control(action);
   };
 
   const restartInFolder = async (folder: string) => {
@@ -532,7 +662,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         folder,
         ...props.scope,
       });
-      if (next.kind === "terminal-state") setResult(next);
+      if (next.kind === "terminal-state") startedHere(next);
       else if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure("Octant could not restart the terminal in that folder. Reconnect and retry.");
@@ -572,7 +702,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         ...props.scope,
       });
       if (next.kind === "terminal-state") {
-        setResult(next);
+        startedHere(next);
         const refusal = browserGrantRefusal(next.browserGrant);
         if (refusal !== undefined) setBrowserRefusal(refusal);
       } else if (next.kind === "operation-failed") {
@@ -699,7 +829,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     else if (value === "provider") props.onOpenProviderTerminal?.open();
     else if (value === "browser-on") setConfirmingBrowser(true);
     else if (value === "browser-off") void switchBrowserOff();
-    else if (value === "stop" || value === "restart") void control(value);
+    else if (value === "stop" || value === "restart") askThenControl(value);
     else if (value.startsWith("folder:")) setConfirmingFolder(value.slice("folder:".length));
   };
 
@@ -737,7 +867,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       )}
       {result.state === "running" ? (
         <span className="sr-only" role="status">
-          {terminalState(result)}
+          {runningProgram === undefined
+            ? terminalState(result)
+            : `${terminalState(result)}: ${runningProgram}`}
         </span>
       ) : (
         <div className="code-delivery-pane__notice code-terminal-pane__ended">
@@ -823,20 +955,23 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         </OctantAlert>
       ) : null}
       {replayReady ? (
-        <XtermTerminalAdapter
-          ariaLabel="Repository terminal"
-          interactive={interactive}
-          {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
-          onData={(data) => enqueueWrite(data)}
-          onOutputSink={(sink) => {
-            outputSink.current = sink;
-          }}
-          onResize={(columns, rows) => enqueueResize(columns, rows)}
-          onSelectionReader={(read) => {
-            readSelection.current = read;
-          }}
-          output={initialOutput}
-        />
+        <TerminalLinkActionsContext value={linkActions}>
+          <XtermTerminalAdapter
+            ariaLabel="Repository terminal"
+            interactive={interactive}
+            {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+            onData={(data) => enqueueWrite(data)}
+            onOutputSink={(sink) => {
+              outputSink.current = sink;
+            }}
+            onResize={(columns, rows) => enqueueResize(columns, rows)}
+            onSelectionReader={(read) => {
+              readSelection.current = read;
+            }}
+            output={initialOutput}
+            shellKey={String(result.terminalId)}
+          />
+        </TerminalLinkActionsContext>
       ) : (
         <OctantEmpty state="loading" title="Loading terminal" />
       )}
@@ -881,9 +1016,26 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               </>
             }
           >
-            Restarting stops this shell and any command running in it. Its current process state
-            does not transfer. The thread's working folder does not change.
+            {runningProgram === undefined
+              ? "Restarting stops this shell and any command running in it."
+              : `Restarting stops this shell and ${runningProgram}, which is running in it.`}{" "}
+            Its current process state does not transfer. The thread's working folder does not
+            change.
           </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {confirmingBusy === undefined ? null : (
+          <BusyTerminalDialog
+            action={confirmingBusy.action}
+            onCancel={() => setConfirmingBusy(undefined)}
+            onConfirm={() => {
+              const { action } = confirmingBusy;
+              setConfirmingBusy(undefined);
+              void control(action);
+            }}
+            program={confirmingBusy.program}
+          />
         )}
       </OctantDialogPresence>
       <OctantDialogPresence>

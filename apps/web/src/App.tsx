@@ -20,13 +20,16 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
-import { stopTabShells } from "./code/terminalTabShells";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
   type TabActivationRegistry,
 } from "./shell/TabActivation";
-import { addedTerminalId, workspaceDockTabId } from "./dockModules/workspaceDockTab";
+import {
+  addedTerminalId,
+  dockTerminalTabKey,
+  workspaceDockTabId,
+} from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
 import {
   MODEL_CHOICE_CHANGED,
@@ -218,6 +221,7 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import {
+  DEFAULT_OPEN_IN_APPLICATIONS,
   decodeWorkspaceTabId,
   type PaneId,
   type ReplyDetailLevel,
@@ -308,6 +312,10 @@ import {
   releaseBrowserContext,
 } from "./browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
+import {
+  TerminalOpenerInputsContext,
+  type TerminalOpenerInputs,
+} from "./code/terminalOpenerInputs";
 import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
@@ -501,6 +509,26 @@ const NewThreadProjectList = lazy(() =>
     default: module.NewThreadProjectList,
   })),
 );
+const BusyTerminalClosePrompt = lazy(() =>
+  import("./code/BusyTerminalDialog").then((module) => ({
+    default: module.BusyTerminalClosePrompt,
+  })),
+);
+
+/**
+ * The question a tab strip's close waits on while a program runs. Its dialog
+ * loads the first time a close asks, and stays so it can animate away.
+ */
+function BusyTerminalCloseHost() {
+  if (!useBusyTerminalQuestionAsked()) return null;
+  return (
+    <LazyPartBoundary what="terminal stop question">
+      <Suspense fallback={null}>
+        <BusyTerminalClosePrompt />
+      </Suspense>
+    </LazyPartBoundary>
+  );
+}
 const SidebarDrafts = lazy(() =>
   import("./shell/SidebarDrafts").then((module) => ({ default: module.SidebarDrafts })),
 );
@@ -648,6 +676,12 @@ import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
+import {
+  confirmBusyTerminalClose,
+  forgetRunningPrograms,
+  runningProgramOf,
+  useBusyTerminalQuestionAsked,
+} from "./code/terminalRunningPrograms";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -732,7 +766,7 @@ import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequest
 import { usePendingRequests } from "./palette/usePendingRequests";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import { useCommandExtensions } from "./palette/useCommandSkills";
-import { HostPlatformContext } from "./platform";
+import { HostNetworkNameContext, HostPlatformContext } from "./platform";
 import { CodeDebugWindowProvider } from "./debug/CodeDebugWindowProvider";
 
 export type { ShellLaunch } from "./shell/shellLaunch";
@@ -2912,9 +2946,11 @@ function LaunchedShell(
   // Copy that names the host's computer reads the platform the window's own
   // host reports. The federation registry's entries are the client's records of
   // hosts and carry no platform, so this reads the host's answer directly.
-  const hostPlatform = observedHosts.find(
+  const localHostIdentity = observedHosts.find(
     (host) => String(host.hostId) === String(LOCAL_HOST_ID),
-  )?.platform;
+  );
+  const hostPlatform = localHostIdentity?.platform;
+  const hostNetworkName = localHostIdentity?.networkName;
   const environmentNames = useMemo(
     () => new Map(hosts.map((host) => [String(host.hostId), host.displayName] as const)),
     [hosts],
@@ -6042,7 +6078,34 @@ function LaunchedShell(
    * move the tool (to the bottom panel, back beside the thread, or to the
    * shelf) close directly: the tool keeps running and nothing is asked.
    */
-  function closeToolTab(surface: RightUtilityDockSurfaceId | undefined, close: () => void) {
+  function closeToolTab(
+    surface: RightUtilityDockSurfaceId | undefined,
+    close: () => void,
+    tabIds: ReadonlyArray<string> = [],
+  ) {
+    if (surface === "terminal") {
+      // The tool's button and menu close every Terminal tab at once, and each
+      // one the + added stops its shell, so each busy one is asked about first,
+      // as its own tab's close asks.
+      const busy = tabIds.filter(
+        (tabId) =>
+          addedTerminalId(tabId) !== undefined &&
+          runningProgramOf(dockTerminalTabKey(tabId, dockThread?.threadId)) !== undefined,
+      );
+      if (busy.length === 0) {
+        close();
+        return;
+      }
+      const asked = dockThreadKey;
+      void (async () => {
+        for (const tabId of busy) {
+          if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId, dockThread?.threadId))))
+            return;
+        }
+        if (dockThreadKeyRef.current === asked) close();
+      })();
+      return;
+    }
     if (surface !== "files" || dockThread === undefined || dockThreadKey === undefined) {
       close();
       return;
@@ -6087,6 +6150,10 @@ function LaunchedShell(
   function closeDockTab(tabId: string) {
     const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
     removeDockTab(tabId);
+    // The tab that named its program is gone; a Terminal opened again names
+    // it afresh from the host.
+    if (closedTab?.surface === "terminal")
+      forgetRunningPrograms(dockTerminalTabKey(tabId, dockThread?.threadId));
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
@@ -6108,12 +6175,16 @@ function LaunchedShell(
       const terminalId = addedTerminalId(closedTab.id);
       const closedIn = dockThreadKey;
       if (terminalId !== undefined) {
-        void stopTabShells({
+        const stopping = {
           client: codeController.client,
           tabTerminalId: terminalId,
           threadId: decodeCodeThreadId(dockThread.threadId),
           checkoutId: dockThread.checkoutId,
-        }).then((stop) => {
+        };
+        // The record of each tab's shells loads with the terminal, not with
+        // the window.
+        void import("./code/terminalTabShells").then(async ({ stopTabShells }) => {
+          const stop = await stopTabShells(stopping);
           if (stop.status === "stopped") return;
           const reason = stop.reason.replace(/\.$/, "");
           // A tab that came back on a refusal no close can get past could
@@ -6406,9 +6477,13 @@ function LaunchedShell(
         selectDockTab(press.tabId);
         return;
       case "close":
-        closeToolTab(surface, () => {
-          for (const tabId of press.tabIds) closeDockTab(tabId);
-        });
+        closeToolTab(
+          surface,
+          () => {
+            for (const tabId of press.tabIds) closeDockTab(tabId);
+          },
+          press.tabIds,
+        );
         return;
       case "close-bottom":
         // The panel's own close sends focus to its toggle; this press came
@@ -6478,7 +6553,7 @@ function LaunchedShell(
     if (value === "close") {
       closeToolTab(surface, () => {
         closeDockTab(tabId);
-      });
+      }, [tabId]);
       return;
     }
     if (value === "to-bottom") openBottomTool(surface);
@@ -7175,6 +7250,24 @@ function LaunchedShell(
   const rootLinkActions = useMemo(
     () => ({ openExternal: (url: string) => openExternalUrl(props.hostBridge, url) }),
     [props.hostBridge],
+  );
+  const openProjectFilePreview = controller.openPreview;
+  const terminalApplications = controller.settings?.openInApplications;
+  const terminalOpeners = useMemo<TerminalOpenerInputs>(
+    () => ({
+      hostBridge: props.hostBridge,
+      applications: terminalApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
+      serverUrl: props.launch.serverUrl,
+      windowCapability: props.projectWindowCapability,
+      openPreview: openProjectFilePreview,
+    }),
+    [
+      openProjectFilePreview,
+      props.hostBridge,
+      props.launch.serverUrl,
+      props.projectWindowCapability,
+      terminalApplications,
+    ],
   );
 
   // Choosing a thread or destination from the phone drawer is the reason it
@@ -11702,6 +11795,7 @@ function LaunchedShell(
         </Suspense>
       </LazyPartBoundary>
       <FilesClosePrompt />
+      <BusyTerminalCloseHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
         <LazyPartBoundary what="repository bootstrap">
@@ -12249,54 +12343,65 @@ function LaunchedShell(
                                                                   <HostPlatformContext.Provider
                                                                     value={hostPlatform}
                                                                   >
-                                                                    <ServerCodeProjectsContext.Provider
-                                                                      value={serverCodeProjects}
+                                                                    <HostNetworkNameContext.Provider
+                                                                      value={hostNetworkName}
                                                                     >
-                                                                      <CodeDebugWindowProvider
-                                                                        origin={
-                                                                          new URL(
-                                                                            props.launch.serverUrl,
-                                                                          ).origin
-                                                                        }
-                                                                        windowId={String(
-                                                                          props.launch.windowId,
-                                                                        )}
+                                                                      <ServerCodeProjectsContext.Provider
+                                                                        value={serverCodeProjects}
                                                                       >
-                                                                        <QuestionnaireDraftsProvider
-                                                                          serverUrl={
-                                                                            props.launch.serverUrl
+                                                                        <CodeDebugWindowProvider
+                                                                          origin={
+                                                                            new URL(
+                                                                              props.launch
+                                                                                .serverUrl,
+                                                                            ).origin
                                                                           }
-                                                                          windowId={
-                                                                            props.launch.windowId
-                                                                          }
+                                                                          windowId={String(
+                                                                            props.launch.windowId,
+                                                                          )}
                                                                         >
-                                                                          <PaneDockToolsContext.Provider
-                                                                            value={paneDockTools}
+                                                                          <QuestionnaireDraftsProvider
+                                                                            serverUrl={
+                                                                              props.launch.serverUrl
+                                                                            }
+                                                                            windowId={
+                                                                              props.launch.windowId
+                                                                            }
                                                                           >
-                                                                            <BenchmarkAdviceContext.Provider
-                                                                              value={
-                                                                                benchmarkAdviceValue
-                                                                              }
+                                                                            <PaneDockToolsContext.Provider
+                                                                              value={paneDockTools}
                                                                             >
-                                                                              <TerminalShellContext.Provider
+                                                                              <BenchmarkAdviceContext.Provider
                                                                                 value={
-                                                                                  terminalShell
+                                                                                  benchmarkAdviceValue
                                                                                 }
                                                                               >
-                                                                                <CodeTurnAttributionRevealContext.Provider
+                                                                                <TerminalShellContext.Provider
                                                                                   value={
-                                                                                    codeTurnAttributionReveal
+                                                                                    terminalShell
                                                                                   }
                                                                                 >
-                                                                                  {shell}
-                                                                                </CodeTurnAttributionRevealContext.Provider>
-                                                                                {rootNotices}
-                                                                              </TerminalShellContext.Provider>
-                                                                            </BenchmarkAdviceContext.Provider>
-                                                                          </PaneDockToolsContext.Provider>
-                                                                        </QuestionnaireDraftsProvider>
-                                                                      </CodeDebugWindowProvider>
-                                                                    </ServerCodeProjectsContext.Provider>
+                                                                                  <CodeTurnAttributionRevealContext.Provider
+                                                                                    value={
+                                                                                      codeTurnAttributionReveal
+                                                                                    }
+                                                                                  >
+                                                                                    <TerminalOpenerInputsContext
+                                                                                      value={
+                                                                                        terminalOpeners
+                                                                                      }
+                                                                                    >
+                                                                                      {shell}
+                                                                                    </TerminalOpenerInputsContext>
+                                                                                  </CodeTurnAttributionRevealContext.Provider>
+                                                                                  {rootNotices}
+                                                                                </TerminalShellContext.Provider>
+                                                                              </BenchmarkAdviceContext.Provider>
+                                                                            </PaneDockToolsContext.Provider>
+                                                                          </QuestionnaireDraftsProvider>
+                                                                        </CodeDebugWindowProvider>
+                                                                      </ServerCodeProjectsContext.Provider>
+                                                                    </HostNetworkNameContext.Provider>
                                                                   </HostPlatformContext.Provider>
                                                                 </PlanUsageProvider>
                                                               </HostFederationStackContext.Provider>

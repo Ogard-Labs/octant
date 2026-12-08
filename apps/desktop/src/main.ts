@@ -163,6 +163,7 @@ import {
   decodeBrowserSurfaceFindRequest,
   decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
 } from "./ipcChannels";
 import type {
@@ -232,7 +233,10 @@ import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
   detectOpenInApplications,
+  launchFileInApplication,
+  printedPathKind,
   launchOpenInApplication,
+  openTerminalPathInApplicationFromServer,
   openCodeCheckoutInApplicationFromServer,
 } from "./openInApplications";
 import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from "./previewHandoff";
@@ -4241,6 +4245,37 @@ function installIpcHandlers(): void {
           applicationId,
           checkoutRoot,
           exists: existsSync,
+          homeDirectory: homedir(),
+          platform: process.platform,
+          ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
+          shell,
+          spawn: (executable, arguments_, options) => spawn(executable, [...arguments_], options),
+        }),
+    });
+  });
+  ipcMain.handle(IPC_CHANNELS.openTerminalPathInApplication, async (event, request: unknown) => {
+    const context = ownedWindowContext(event);
+    if (activeServerUrl === undefined) {
+      throw new Error("Octant Open in is unavailable.");
+    }
+    let openRequest: ReturnType<typeof decodeTerminalPathOpenRequest>;
+    try {
+      openRequest = decodeTerminalPathOpenRequest(request);
+    } catch {
+      throw new Error("Octant rejected an invalid Open in request.");
+    }
+    return await openTerminalPathInApplicationFromServer({
+      serverUrl: activeServerUrl,
+      brokerHeaders: desktopBrokerHeaders,
+      windowId: context.windowId,
+      request: openRequest,
+      fetch: globalThis.fetch,
+      launch: ({ applicationId, file }) =>
+        launchFileInApplication({
+          applicationId,
+          file,
+          exists: existsSync,
+          kindOf: printedPathKind,
           homeDirectory: homedir(),
           platform: process.platform,
           ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),

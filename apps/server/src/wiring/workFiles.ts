@@ -1,4 +1,5 @@
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import type { ProjectTerminalService } from "../code/projectTerminalService";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
   decodeCodeThreadId,
@@ -92,6 +93,8 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
     workThreadProjection: WorkThreadProjection;
+    /** Absent where the host runs no terminals. */
+    projectTerminals: Pick<ProjectTerminalService, "startedIn"> | undefined;
   }> &
   Pick<ContextWiring, "windowCanOpenThread"> &
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
@@ -196,6 +199,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     persistence,
     projects: projectService,
     windowAuthorityStore,
+    ...(deps.projectTerminals === undefined ? {} : { projectTerminals: deps.projectTerminals }),
     server: createServerWorkFileListing({
       store: serverProjectStore,
       connection: serverConnection,

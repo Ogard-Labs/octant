@@ -54,7 +54,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
-| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 11        | 8       | 3            | 0                   |
+| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 8       | 4            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **332**   | **233** | **96**       | **3**               |
+| **All areas**                                                                         | **333**   | **233** | **97**       | **3**               |
 
 ## Principles and hard lines
 
@@ -1271,7 +1271,7 @@ Status: Partly built. Since: 2026-11-10. Detail: [Coordinator threads](coordinat
 Threads form one real hierarchy. Work and Code have server-derived boards; Chat has none. An agent never marks any thread Done.
 
 - A Code thread is Done when its confirmed delivery target is met, or when a person marks it Done anyway (a journaled override Reopen clears). A Work thread is Done when a person marks it, which locks it on the host until Reopen. (maintainer request, 2026-11-12)
-- A Work or Code lead outside Plan, never in Chat or a child run, may report itself finished with checks; the host runs them once at the thread's level and records a receipt only when they pass. Octant starts no turn and, outside Strict, sets no retry limit. (maintainer decision, 2026-11-19)
+- A Work or Code lead outside Plan, never in Chat or a child run, may report itself finished with checks; the host runs them once at the thread's level and records a receipt only when they pass. Only a check that exited 0 passes; one whose exit status the host could not read fails, with Strict off too (hard line: report honestly and fail closed), and truncated output never changes a result. Octant starts no turn and, outside Strict, sets no retry limit. (maintainer decision, 2026-11-19)
 - A receipt marks the board card "Finished" without moving it; only a person's Done closes the thread.
 - The boards are the bundled Board plugin; turning it off hides the views, while the status policy and projections stay.
 
@@ -2448,8 +2448,26 @@ A Code thread terminal's output reaches a window by two paths, so latency and du
 
 - The record path is journaled and stays authoritative for reload and export. The live path is never journaled, redacts as the record does, and ends when the window's capability is revoked.
 - A minimised Terminal card only reads; it never attaches, starts, writes or resizes.
+- A window that reattaches (reload, another window, a shell picked up again) is replayed up to its scrollback setting in lines, not a 64 KiB tail; an older window still gets the tail, and the host's 8 MiB transcript bound is unchanged (maintainer decision, 2026-12-07). A Project terminal's attach and read do the same.
 
 Status: Built. Detail: [Architecture: Security and authority, Terminal output paths](workspace.md#terminal-output-and-shell-configuration).
+
+### A terminal a person can live in
+
+The terminal in Code and Work does what a person's own terminal app does, and adds no ask, refusal or cap that one does not have unless it protects a named hard line (maintainer decisions, 2026-12-07).
+
+- Each terminal keeps 10,000 lines of output by default, a setting this client keeps from 1,000 to 100,000.
+- Find (`Mod+F`, `Mod+Shift+F` on Windows and Linux) searches the output and scrollback; it is Octant's own.
+- An action may have its own default on Windows and Linux, where Control with a letter is a shell key. In a focused terminal a terminal command takes its chord over a global action, which runs everywhere else.
+- A terminal's tab names the program running in place of its shell (on Windows, the shell's newest child), and Stop, Close and Restart ask first while one runs, naming it; a per-client setting, on by default, turns the question off. The name goes only where the terminal's output goes and is never journaled.
+- A program that asks gets modified keys such as Shift+Enter as `CSI … u` (the protocol's first level, through the engine's parser hooks), and a plain shell the legacy bytes. Queries in output written again on attach or reload go unanswered, and of a window's views of one shell only the last focused answers. Emoji take their two cells, ligatures draw under the GPU renderer from a fixed set without asking for local font access, and `Symbols Nerd Font Mono` ships with its licences.
+- A URL or file path in the output opens on a plain click (Shift+click selects; `Mod`+click while a program reads the mouse): a URL as a reply's link does, a path at its line in a Code thread's Files tab, else in the person's editor where the window can launch one, else in Work's file preview of the Project's folder. Outside Strict a path opens wherever it lies on the host, for the host's own person; under Strict the host keeps it inside the terminal's bound folders, links followed, counting the folder the host itself started the shell in (a Work task's worktree included). A file link opens in an editor, never a terminal app, since one would run an executable. An OSC 8 link opens only an http, https or `file:` target on this host, with no confirmation (maintainer decisions, 2026-12-07 and 2026-12-08).
+
+Not built yet:
+
+- Splitting and showing or hiding the terminal from the keyboard, and the terminal in a Work window.
+
+Status: Partly built. Since: 2026-12-07. Detail: [Workspace: Terminal actions](workspace.md#terminal-actions), [Keybinding conflicts](workspace.md#keybinding-conflicts) and [Terminal output](workspace.md#terminal-output-and-shell-configuration).
 
 ### Project browsing contexts and profiles
 
@@ -3203,7 +3221,7 @@ The dock is contextual: it follows the active pane's thread and Project, and nev
 - A saved layout never starts a new shell, and Git History stays read-only at every level, Plan included.
 - Code Review stages, unstages and reverses only exact selected hunks; reversal confirms under the root writer guard, and a stale view never becomes a whole-file change. Review findings become an unsent draft, and only the person resolves a finding.
 - Hand off is authorized exactly as export is. The Files tool opens files by host-minted reference, never a path.
-- A file a Code thread's reply cites (a Markdown link to a path, or a path in inline code) opens in that thread's Files. The host places the path: inside the checkout it opens in the editor at the cited line; elsewhere on the host it opens read-only for a local window or a device the host's person paired at Full, any other caller is refused, and the person's protected-files list refuses it for everyone (maintainer request, 2026-11-30).
+- A file a Code thread's reply cites (a Markdown link to a path, or a path in inline code) opens in that thread's Files. The host places the path: inside the checkout it opens in the editor at the cited line; elsewhere on the host it opens read-only for a local window or a device the host's person paired at Full, any other caller is refused, the person's protected-files list refuses it for everyone (maintainer request, 2026-11-30), and under Strict a file outside the thread's checkout and extra folders is refused (maintainer decision, 2026-12-08).
 - Vitals reads only what the host reports, never zero; a server Project's server is read for a local window or a device [Paired devices act as the person](#paired-devices-act-as-the-person) admits (maintainer decision, 2026-11-12).
 - Artifacts lists the thread's Project's artifacts, scoped by the host (maintainer request, 2026-11-13).
 

@@ -827,6 +827,16 @@ describe("Project terminals", () => {
       expect(terminals.launches).toEqual([
         expect.objectContaining({ cwd: extra, extraFolders: [root] }),
       ]);
+      // A relative path the shell prints is read from where it started.
+      expect(service.startedIn(windowId, projectId, decodeCodeTerminalId(ids.terminal))).toBe(
+        extra,
+      );
+      expect(
+        service.startedIn(windowId, projectId, decodeCodeTerminalId(ids.secondTerminal)),
+      ).toBeUndefined();
+      expect(
+        service.startedIn(otherWindowId, projectId, decodeCodeTerminalId(ids.terminal)),
+      ).toBeUndefined();
     });
 
     it("starts in the main folder by default and binds the extra folder beside it", async () => {

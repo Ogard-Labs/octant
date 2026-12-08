@@ -8,7 +8,11 @@ import {
 } from "@octant/contracts/thread-secrets";
 import { Result } from "effect";
 import type { PreparedThreadCommand } from "../harness/nativeHarnessComposition";
-import type { NativeHarnessShellPort, NativeHarnessShellRun } from "../harness/nativeHarnessTools";
+import {
+  unreadRunMessage,
+  type NativeHarnessShellPort,
+  type NativeHarnessShellRun,
+} from "../harness/nativeHarnessTools";
 import { STDERR_MARK } from "../harness/nativeHarnessShell";
 import { redactHostSecrets, secretForms } from "../process/secretRedaction";
 import type { ThreadSecretCaller, ThreadSecretService } from "./threadSecretService";
@@ -177,7 +181,7 @@ function ranReply(run: NativeHarnessShellRun, values: ReadonlyArray<string>): To
   if (run.status === "unavailable")
     return replyRefused(
       "no-shell",
-      run.refusal?.message ?? "Octant could not run the command here.",
+      unreadRunMessage(run, run.refusal?.message ?? "Octant could not run the command here."),
     );
   // Redacted before anything is cut, since a cut value is no longer found.
   const redacted = redactHostSecrets(

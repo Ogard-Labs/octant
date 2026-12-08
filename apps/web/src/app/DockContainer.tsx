@@ -1,6 +1,12 @@
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import {
+  confirmBusyTerminalClose,
+  DockTerminalProgramKeyContext,
+} from "../code/terminalRunningPrograms";
+import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
@@ -27,7 +33,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
@@ -99,6 +105,7 @@ export interface DockContainerProps {
     | "resizeDockSplit"
     | "showDockTabAlone"
     | "showDockTabBeside"
+    | "openCitedFileForThread"
     | "openCodeSurface"
     | "openDockTab"
     | "openLinkedProjectPullRequestThread"
@@ -257,6 +264,25 @@ function pullRequestLinkedToThread(
   );
 }
 
+/**
+ * What everything the panels hold reads from them: their link actions, and
+ * the key a panel Terminal's program goes under, which names the panel's
+ * thread (`dockTerminalTabKey`).
+ */
+function DockProviders(props: {
+  readonly fileActions: Parameters<typeof MarkdownFileActionsContext.Provider>[0]["value"];
+  readonly terminalProgramKey: (tabId: string) => string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <DockTerminalProgramKeyContext value={props.terminalProgramKey}>
+      <MarkdownFileActionsContext.Provider value={props.fileActions}>
+        {props.children}
+      </MarkdownFileActionsContext.Provider>
+    </DockTerminalProgramKeyContext>
+  );
+}
+
 const DockContainerBody = memo(function DockContainerBody(props: DockContainerProps) {
   const {
     actions,
@@ -352,6 +378,18 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   // the Agents tool lists them and asks the host only for their runs.
   const codeProjectThreads = navigation.codeProjectThreads;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
+  const openCitedFileForThread = actions.openCitedFileForThread;
+  // A Code thread's terminal in the dock opens a printed path in the
+  // thread's Files tab, as a reply's cited file does.
+  const dockFileActions = useMemo(
+    () =>
+      coordinatorThreadId === undefined
+        ? undefined
+        : {
+            openCitedFile: (file: CitedFile) => openCitedFileForThread(coordinatorThreadId, file),
+          },
+    [coordinatorThreadId, openCitedFileForThread],
+  );
   const coordinatorWorkers = useMemo(
     () =>
       coordinatorWorkersOf(codeProjectThreads, coordinatorThreadId, (worker) =>
@@ -701,8 +739,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       pageObservation(tabId),
     );
 
+  const terminalProgramKey = useCallback(
+    (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),
+    [pageThreadId],
+  );
   return (
-    <>
+    <DockProviders fileActions={dockFileActions} terminalProgramKey={terminalProgramKey}>
       <RightUtilityDock
         {...(displayedDockState.active === undefined
           ? {}
@@ -773,6 +815,15 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 if (proceed && dockThreadKeyRef.current === asked) actions.closeDockTab(tabId);
               },
             );
+            return;
+          }
+          if (closed?.surface === "terminal" && closed.id !== "terminal") {
+            // A Terminal the + added stops its own shell as it closes, so a
+            // program at work there is asked about first. The thread's own
+            // Terminal keeps its shell running and closes without asking.
+            void confirmBusyTerminalClose(closed.id).then((proceed) => {
+              if (proceed) actions.closeDockTab(tabId);
+            });
             return;
           }
           actions.closeDockTab(tabId);
@@ -920,7 +971,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           tabs={bottomPanelTabs}
         />
       ) : null}
-    </>
+    </DockProviders>
   );
 });
 
