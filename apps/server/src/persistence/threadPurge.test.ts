@@ -1743,7 +1743,10 @@ function seedCanvasFamily(harness: Harness, thread: SeededThread): void {
   insertEvent(harness.connection, "artifact-mirror", canvasId, {
     receipt: {
       canvasId,
-      destination: { kind: "global-folder", canonicalRoot: mirrorRoot },
+      // The mirror stores a folder by its real path, and purge deletes only
+      // under a folder still at that path. macOS's temp folder sits behind
+      // the `/var` link, so the path as built here is not one a receipt holds.
+      destination: { kind: "global-folder", canonicalRoot: realpathSync(mirrorRoot) },
       paths: [relativePath],
       detail: thread.marker,
     },
