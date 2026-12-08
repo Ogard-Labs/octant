@@ -1389,8 +1389,12 @@ describe.skipIf(chrome === undefined)(
 
         await page.locator("#count").focus();
         const count = await editor();
+        if (count.status !== "editor") throw new Error("No number editor.");
         expect(count).toMatchObject({ status: "editor", editor: { caret: { width: 0 } } });
-        expect(JSON.stringify(count)).not.toContain("4242");
+        // The editor's id is random hex and spelled the field's digits once
+        // ("21154242-86ed-…"), failing this check with no value shown. The
+        // value must be absent from everything but the id.
+        expect(JSON.stringify({ ...count.editor, id: "" })).not.toContain("4242");
 
         await page.locator("#secret").focus();
         const secret = await editor();
