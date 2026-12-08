@@ -20,7 +20,7 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
-import { stopWorkDockShell } from "./dockModules/WorkProjectTerminal";
+import { stopWorkDockShell } from "./dockModules/workDockShells";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
@@ -6183,8 +6183,7 @@ function LaunchedShell(
           threadId: decodeCodeThreadId(dockThread.threadId),
           checkoutId: dockThread.checkoutId,
         };
-        // The record of each tab's shells loads with the terminal, not with
-        // the window.
+        // The split layouts load with the terminal, not with the window.
         void import("./code/terminalTabShells").then(async ({ stopTabShells }) => {
           const stop = await stopTabShells(stopping);
           if (stop.status === "stopped") return;

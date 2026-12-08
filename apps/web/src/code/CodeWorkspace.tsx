@@ -39,7 +39,7 @@ import {
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
-import { TerminalTabCloseContext } from "./terminalSplits";
+import { TerminalTabCloseContext } from "./terminalTabClose";
 import { TerminalSplitView } from "./TerminalSplitView";
 import { DockTerminalProgramKeyContext, publishRunningProgram } from "./terminalRunningPrograms";
 import { FolderGit2, TriangleAlert } from "../ui/icons";

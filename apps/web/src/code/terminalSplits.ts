@@ -140,10 +140,3 @@ export interface TerminalSplitPlace {
 }
 
 export const TerminalSplitContext = createContext<TerminalSplitPlace | undefined>(undefined);
-
-/**
- * Closes the tab a terminal is shown in, the way its tab strip's close does,
- * which asks about a busy program and stops the tab's shells itself. Absent
- * where the terminal has no tab of its own to close.
- */
-export const TerminalTabCloseContext = createContext<(() => void) | undefined>(undefined);

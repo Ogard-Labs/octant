@@ -22,8 +22,7 @@ import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
 import { confirmBusyTerminalClose, forgetRunningPrograms } from "../code/terminalRunningPrograms";
-import { readTerminalSplits, shellsOf, TerminalTabCloseContext } from "../code/terminalSplits";
-import { stopTabShells } from "../code/terminalTabShells";
+import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -985,8 +984,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       // is left running.
       if (surface?.kind !== "code-terminal") return true;
       const tabTerminalId = surface.terminalId ?? decodeCodeTerminalId(String(surface.threadId));
-      const splitShells =
-        shellsOf(readTerminalSplits(String(surface.id), String(tabTerminalId))).length - 1;
+      // The split layouts load with the terminal, not with the window.
+      const tabShells = await import("../code/terminalTabShells");
+      const splitShells = tabShells.splitShellCount(String(surface.id), String(tabTerminalId));
       // The close stops the tab's own shell, or its splits' shells, so a
       // program at work in one is asked about first.
       if (
@@ -1020,7 +1020,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       // reached; a shell no close can stop now may run on, as a refused one
       // keeps the tab for the next close.
       if (checkoutId !== undefined) {
-        const splits = await stopTabShells({
+        const splits = await tabShells.stopTabShells({
           client: props.codeController.client,
           tabTerminalId,
           tabId: String(surface.id),

@@ -3,40 +3,10 @@ import type { WorkThreadId } from "@octant/contracts";
 import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useContext, useEffect, useState } from "react";
-import { TerminalTabCloseContext } from "../code/terminalSplits";
+import { TerminalTabCloseContext } from "../code/terminalTabClose";
+import { workDockShellKey, workDockShells } from "./workDockShells";
 import { ZenProjectTerminalCard } from "../shell/deferredSurfaces";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-
-/** The Work thread and dock tab a Work Terminal belongs to, in its Project. */
-export interface WorkDockShellPlace {
-  readonly projectId: ProjectId;
-  /** The shell starts in this thread's folder at its level, so it is the thread's own. */
-  readonly workThreadId: string;
-  readonly tabId: string;
-}
-
-/**
- * The shell each Work dock Terminal tab opened, by Project, thread and tab.
- * Moving to another tool and back reattaches to it rather than starting
- * another; closing the tab stops it (`stopWorkDockShell`), since a Project
- * terminal has no thread to reach it from once its tab has gone.
- */
-const shells = new Map<string, CodeTerminalId>();
-
-function shellKey(place: WorkDockShellPlace): string {
-  return [String(place.projectId), place.workThreadId, place.tabId].join("\u0000");
-}
-
-/** Ends the shell a Work dock Terminal tab opened, as the tab closes. */
-export function stopWorkDockShell(client: ProjectTerminalClient, place: WorkDockShellPlace): void {
-  const key = shellKey(place);
-  const terminalId = shells.get(key);
-  if (terminalId === undefined) return;
-  shells.delete(key);
-  void client
-    .execute({ kind: "stop", projectId: place.projectId, terminalId })
-    .catch(() => undefined);
-}
 
 type Shell =
   | { readonly kind: "starting" }
@@ -59,7 +29,7 @@ export function WorkProjectTerminal(props: {
   const closeTab = useContext(TerminalTabCloseContext);
   const [shell, setShell] = useState<Shell>({ kind: "starting" });
   useEffect(() => {
-    const key = shellKey({ projectId, workThreadId: String(workThreadId), tabId });
+    const key = workDockShellKey({ projectId, workThreadId: String(workThreadId), tabId });
     let current = true;
     const start = async () => {
       const terminalId = decodeCodeTerminalId(crypto.randomUUID());
@@ -88,7 +58,7 @@ export function WorkProjectTerminal(props: {
           stop();
           return;
         }
-        shells.set(key, terminalId);
+        workDockShells.set(key, terminalId);
         setShell({ kind: "open", terminalId, startedHere: true });
       } catch {
         // The reply was lost, not necessarily the start: stop whatever began.
@@ -98,7 +68,7 @@ export function WorkProjectTerminal(props: {
         }
       }
     };
-    const known = shells.get(key);
+    const known = workDockShells.get(key);
     void (async () => {
       if (known !== undefined) {
         // A shell the person stopped or exited is gone: the tool starts a new
@@ -116,7 +86,7 @@ export function WorkProjectTerminal(props: {
           setShell({ kind: "open", terminalId: known, startedHere: false });
           return;
         }
-        shells.delete(key);
+        workDockShells.delete(key);
         // Whatever the list could not name is stopped, so none runs unseen.
         void client.execute({ kind: "stop", projectId, terminalId: known }).catch(() => undefined);
       }

@@ -7,7 +7,7 @@ import {
   DockTerminalProgramKeyContext,
 } from "../code/terminalRunningPrograms";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
-import { TerminalTabCloseContext } from "../code/terminalSplits";
+import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
