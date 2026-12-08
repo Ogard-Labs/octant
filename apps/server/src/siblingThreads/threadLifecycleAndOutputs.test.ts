@@ -3436,6 +3436,30 @@ describe("thread actions for every running turn", () => {
     }
   });
 
+  it("a Work turn's organize actions run Work's own commands, and status reads the thread", async () => {
+    const { port, commands, askApproval } = workPort();
+    const reference = `${workSiblingId}@${String(projectId)}`;
+    const base = { windowId, callerThreadId: workCallerId, strict: false, reference } as const;
+    await port.organize({ ...base, action: "snooze", snoozedUntil: "2026-12-09T08:00:00.000Z" });
+    for (const action of ["unsnooze", "settle", "unsettle", "archive", "unarchive"] as const) {
+      expect((await port.organize({ ...base, action })).isError).toBe(false);
+    }
+    expect(commands.map((command) => command.kind)).toEqual([
+      "snooze-work-thread",
+      "wake-work-thread",
+      "complete-work-thread",
+      "reopen-work-thread",
+      "change-work-thread-lifecycle",
+      "change-work-thread-lifecycle",
+    ]);
+    expect(commands.slice(-2).map((command) => command.lifecycle)).toEqual(["archived", "active"]);
+    expect(await port.transfer({ ...base, action: "status" })).toMatchObject({
+      isError: false,
+      result: { status: "read", reference },
+    });
+    expect(askApproval).not.toHaveBeenCalled();
+  });
+
   it("a message to a sibling marks that thread before its turn starts", async () => {
     const { port, events } = workPort();
     await port.sendDirect({
