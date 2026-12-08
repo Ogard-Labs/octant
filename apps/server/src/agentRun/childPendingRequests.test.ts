@@ -354,6 +354,31 @@ describe("subagent pending requests", () => {
     expect(questions.waiting()).toEqual([]);
   });
 
+  it("releases every helper waiting on an archived thread even when the journal refuses the cancellations", async () => {
+    const { questions, sessions } = fixture();
+    const ask = (prompt: string) =>
+      questions.ask({
+        threadId: parentThread,
+        mode: "work",
+        lead,
+        source,
+        prompt,
+        options: [],
+        signal: new AbortController().signal,
+      });
+    const first = ask("Which fixture should I use?");
+    const second = ask("Which branch should I use?");
+    vi.spyOn(sessions, "settleQuestion").mockImplementation(() => {
+      throw new Error("The journal refused the append.");
+    });
+
+    questions.withdrawThread(parentThread);
+
+    await expect(first).resolves.toMatchObject({ status: "cancelled" });
+    await expect(second).resolves.toMatchObject({ status: "cancelled" });
+    expect(questions.waiting()).toEqual([]);
+  });
+
   it("does not list the lead's own approval", async () => {
     const { askApproval, list } = fixture();
     void askApproval({ child: false });

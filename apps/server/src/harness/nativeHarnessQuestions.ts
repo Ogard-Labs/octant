@@ -15,9 +15,9 @@ import {
   type NativeHarnessInteractionSource,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
+import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
 
 const isAnswerText = Schema.is(QuestionnaireAnswerText);
-import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
 
 /**
  * Under Strict, at most this many harness questions wait for a person at once
@@ -45,6 +45,12 @@ interface Waiter {
   /** The question asks for a secret; only a secret answer settles it. */
   readonly secret?: true;
   readonly resolve: (outcome: SettledQuestionOutcome, actor?: EventActor) => void;
+  /**
+   * Settles the question as cancelled whatever the journal does: for an asker
+   * nothing else will release, because its call was aborted or its thread
+   * withdrawn.
+   */
+  readonly release: () => void;
   readonly onAbort: () => void;
   readonly signal: AbortSignal | undefined;
 }
@@ -198,6 +204,7 @@ export class NativeHarnessQuestionStore {
         ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
         ...(input.secret === true ? { secret: true } : {}),
         resolve: settle,
+        release: () => settle({ status: "cancelled" }, undefined, true),
         onAbort: () => settle({ status: "cancelled" }, undefined, true),
         signal: input.signal,
       };
@@ -286,8 +293,10 @@ export class NativeHarnessQuestionStore {
    * nothing else would ever release the slot.
    */
   withdrawThread(threadId: string): void {
+    // Released as an abort is: a journal that refuses one cancellation neither
+    // leaves that asker waiting nor skips the thread's other waiters.
     for (const waiter of Array.from(this.#waiters.values())) {
-      if (waiter.threadId === threadId) waiter.resolve({ status: "cancelled" });
+      if (waiter.threadId === threadId) waiter.release();
     }
   }
 }
