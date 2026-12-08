@@ -731,6 +731,7 @@ export class DelegatingSpokeService {
       (entry) =>
         entry.state === "awaiting-acceptance" &&
         entry.task === message &&
+        String(entry.followUpOf) === String(sent.requestId) &&
         entry.parent.threadId === sent.parent.threadId &&
         String(entry.targetMemberId) === String(sent.targetMemberId),
     );
@@ -753,6 +754,7 @@ export class DelegatingSpokeService {
             authority: sent.authority,
             state: "awaiting-acceptance",
             task: message,
+            followUpOf: sent.requestId,
             sentAt,
           },
         ],
@@ -990,10 +992,14 @@ export class DelegatingSpokeService {
   }
 }
 
-/** A pending record the same start would recreate: same parent, target, Project, authority and task. */
+/**
+ * A pending record the same start would recreate: same parent, target, Project,
+ * authority and task. A pending follow-up is never one, even with the same words.
+ */
 function isSameStart(entry: SentDelegation, command: DelegationStartCommand): boolean {
   return (
     entry.state === "awaiting-acceptance" &&
+    entry.followUpOf === undefined &&
     entry.task === command.task &&
     entry.parent.mode === command.parent.mode &&
     entry.parent.threadId === command.parent.threadId &&
@@ -1005,13 +1011,19 @@ function isSameStart(entry: SentDelegation, command: DelegationStartCommand): bo
   );
 }
 
-/** The task text is needed only while the target has not answered; any later state drops it. */
+/**
+ * The task text, and the request a follow-up follows up, are needed only while
+ * the target has not answered; any later state drops them.
+ */
 function updated(entry: SentDelegation, change: Partial<SentDelegation>): SentDelegation {
-  const { task: _task, ...rest } = entry;
+  const { task: _task, followUpOf: _followUpOf, ...rest } = entry;
   const next = { ...rest, ...change };
-  return next.state === "awaiting-acceptance" && entry.task !== undefined
-    ? { ...next, task: entry.task }
-    : next;
+  if (next.state !== "awaiting-acceptance") return next;
+  return {
+    ...next,
+    ...(entry.task === undefined ? {} : { task: entry.task }),
+    ...(entry.followUpOf === undefined ? {} : { followUpOf: entry.followUpOf }),
+  };
 }
 
 /** The thread reference a request carries so the target knows which thread asked. */

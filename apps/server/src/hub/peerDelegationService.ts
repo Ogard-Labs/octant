@@ -21,6 +21,7 @@ import {
   type DelegationArtifactReference,
   type DelegationCancelAnswer,
   type DelegationChildState,
+  type DelegationFollowUp,
   type DelegationFollowUpAnswer,
   type DelegationPendingRequest,
   type DelegationQuestionAnswered,
@@ -284,6 +285,15 @@ export class PeerDelegationService {
    * delegation of its own to find; after a restart a resend may steer again.
    */
   readonly #steered = new Map<string, string>();
+  /**
+   * Follow-ups in flight, by sender and follow-up id. A resend that arrives
+   * while the first is still being steered or started (the sender's timeout
+   * was shorter) awaits that outcome, so the turn never reads the note twice.
+   */
+  readonly #followingUp = new Map<
+    string,
+    { readonly requestId: string; readonly outcome: Promise<DelegationFollowUpReceipt> }
+  >();
 
   constructor(options: PeerDelegationServiceOptions) {
     this.#options = options;
@@ -455,13 +465,35 @@ export class PeerDelegationService {
         ? { status: "started", requestId: existing.requestId }
         : refusal("request-id-in-use");
     }
-    const steeredKey = `${String(principal.memberId)}:${String(followUp.followUpRequestId)}`;
-    const steeredInto = this.#steered.get(steeredKey);
+    const followUpKey = `${String(principal.memberId)}:${String(followUp.followUpRequestId)}`;
+    const steeredInto = this.#steered.get(followUpKey);
     if (steeredInto !== undefined) {
       return steeredInto === String(delegation.requestId)
         ? { status: "steered", requestId: delegation.requestId }
         : refusal("request-id-in-use");
     }
+    const inFlight = this.#followingUp.get(followUpKey);
+    if (inFlight !== undefined) {
+      return inFlight.requestId === String(delegation.requestId)
+        ? inFlight.outcome
+        : refusal("request-id-in-use");
+    }
+    const outcome = this.#continueDelegation(delegation, followUp, principal, followUpKey);
+    this.#followingUp.set(followUpKey, { requestId: String(delegation.requestId), outcome });
+    try {
+      return await outcome;
+    } finally {
+      this.#followingUp.delete(followUpKey);
+    }
+  }
+
+  /** Steers a follow-up into the delegated turn, or starts a new turn on a finished thread. */
+  async #continueDelegation(
+    delegation: ReceivedDelegation,
+    followUp: DelegationFollowUp,
+    principal: PeerPrincipal,
+    followUpKey: string,
+  ): Promise<DelegationFollowUpReceipt> {
     const continueThread = this.#options.host.continueThread;
     if (continueThread === undefined) return refusal("thread-unavailable");
     if (!this.accepting()) return refusal("not-accepting");
@@ -494,7 +526,7 @@ export class PeerDelegationService {
         const oldest = this.#steered.keys().next();
         if (oldest.done !== true) this.#steered.delete(oldest.value);
       }
-      this.#steered.set(steeredKey, String(delegation.requestId));
+      this.#steered.set(followUpKey, String(delegation.requestId));
       return { status: "steered", requestId: delegation.requestId };
     }
     const current = this.#options.state.load();

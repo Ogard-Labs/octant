@@ -78,6 +78,12 @@ export const SentDelegation = Schema.Struct({
   task: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty()).pipe(Schema.check(Schema.isMaxLength(32_768))),
   ),
+  /**
+   * For a follow-up still `awaiting-acceptance`, the request it follows up, so
+   * the same follow-up resent to that helper reuses its id and the same words
+   * sent to another helper do not. Dropped with the task once the target answers.
+   */
+  followUpOf: Schema.optional(DelegationRequestId),
   /** Set once the result was recorded on the parent thread; a result is recorded once. */
   resultRecorded: Schema.optional(Schema.Literal(true)),
   /**
