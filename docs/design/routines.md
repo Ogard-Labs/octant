@@ -315,7 +315,9 @@ Chat still take no app-managed tools.
   `{{headers}}`, `{{query}}` and `{{request}}` with the whole of each. Each
   filled value is framed as untrusted data, a sentence after the task says
   so, a missing value fills empty and is named after the task, and text in
-  braces that is no placeholder stays as written. Only the filled values reach
+  braces that is no placeholder stays as written. A run started by hand with
+  no delivery fills every placeholder empty and says it was started by hand,
+  so no placeholder reaches the agent as raw text. Only the filled values reach
   the run when the task names a placeholder; otherwise the whole framed
   delivery follows the task. A delivery larger than the event's bound is
   shrunk, its longest strings cut first (only where cutting makes it

@@ -116,7 +116,8 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
 /**
  * A webhook routine's task with its placeholders filled from the run's
  * delivery, each value framed as untrusted data; nothing for another run, or
- * a task that names no placeholder.
+ * a task that names no placeholder. A run started by hand with no delivery
+ * fills none, and says so, so no placeholder reaches the agent raw.
  */
 export function automationWebhookTask(run: AutomationRun): string | undefined {
   const trigger = run.definitionSnapshot.trigger;
@@ -126,10 +127,9 @@ export function automationWebhookTask(run: AutomationRun): string | undefined {
   )
     return undefined;
   const source = automationRunEventSource(run);
-  if (source === undefined) return undefined;
   return fillWebhookPlaceholders(
     run.definitionSnapshot.taskPrompt,
-    source.event.data,
+    source?.event.data,
     (value) =>
       frameExternalContentForModel({
         origin: "external-content",

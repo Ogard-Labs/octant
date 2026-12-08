@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AutomationDefinition,
   AutomationRun,
+  AutomationRunNowRequestId,
   WorkThreadId,
   UtcTimestamp,
   WindowId,
@@ -215,6 +216,22 @@ describe("a webhook routine's first turn", () => {
     expect(prompt).toBe(prompt.trim());
     expect(prompt).toContain("These placeholders had no value in this delivery: {{body.action}}.");
     expect(turns.startFirstTurn).toHaveBeenCalledOnce();
+  });
+
+  it("names a run started by hand with no delivery, and leaves no placeholder raw", async () => {
+    const valid = webhookRun("Review PR {{body.number}}.", JSON.stringify({ number: 7 }));
+    const run: AutomationRun = {
+      ...valid,
+      occurrence: {
+        kind: "manual",
+        automationId: valid.automationId,
+        definitionRevision: valid.definitionSnapshot.definitionRevision,
+        runNowRequestId: "00000000-0000-4000-8000-0000000000aa" as AutomationRunNowRequestId,
+      },
+    };
+    expect(automationDispatchPromptText(run)).toBe(
+      "Review PR .\n\nThis run was started by hand, with no webhook delivery, so these placeholders have no value: {{body.number}}.",
+    );
   });
 
   it("fails a run whose prompt the turn would refuse, and sends nothing", async () => {
