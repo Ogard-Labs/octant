@@ -3927,6 +3927,40 @@ describe("thread actions for every running turn", () => {
     }
   });
 
+  it("a turn from a restricted paired device reaches no other Project's thread and launches nothing there", async () => {
+    const otherModeLifecycle = vi.fn(() => undefined);
+    const launchAcross = vi.fn(async () => ({ result: { status: "launched" }, isError: false }));
+    const tools = createThreadsTools({
+      mode: "work",
+      windowId,
+      service: {} as never,
+      source: { thread: () => undefined, projectThreads: () => [], readTranscript: async () => [] },
+      callerThreadId: workCallerId,
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "full-access",
+      strict: () => false,
+      deviceRestricted: true,
+      otherModeLifecycle,
+      launchAcross,
+    });
+    const run = (input: Record<string, unknown>) =>
+      tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
+    const codeReference = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
+    expect(
+      (
+        await run({
+          operation: "launch",
+          projectId: String(foreignProjectId),
+          threads: [{ title: "Elsewhere" }],
+        })
+      ).isError,
+    ).toBe(true);
+    expect((await run({ operation: "interrupt", reference: codeReference })).isError).toBe(true);
+    expect(launchAcross).not.toHaveBeenCalled();
+    expect(otherModeLifecycle).not.toHaveBeenCalled();
+  });
+
   it("only a turn offered the worktree reads is told it can inspect worktrees", () => {
     const definitionOf = (mode: "work" | "code") =>
       JSON.stringify(toolWithActions(mode, "auto-accept-edits").tools.definitions);
