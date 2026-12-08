@@ -543,6 +543,8 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     const chatTurn = randomUUID();
     const events = await pollAll(host, { name: "thread.turn_stopped" }, () => {
       host.recordChat({ id: randomUUID(), turnId: chatTurn, outcome: "interrupted" });
+      // A retry runs the same turn again, and it can stop again.
+      host.recordChat({ id: randomUUID(), turnId: chatTurn, outcome: "interrupted" });
       workTurn(host, "cancelled");
       workTurn(host, "cancelled", true);
       workTurn(host, "completed");
@@ -551,9 +553,11 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     });
     expect(events.map((event) => event.data)).toEqual([
       { threadId, turnId: chatTurn, reason: "interrupted" },
+      { threadId, turnId: chatTurn, reason: "interrupted" },
       { threadId, turnId: "work-turn-cancelled", reason: "cancelled" },
-      { threadId, turnId: "turn-5", reason: "interrupted" },
+      { threadId, turnId: "turn-6", reason: "interrupted" },
     ]);
+    expect(new Set(events.map((event) => event.eventId)).size).toBe(4);
   });
 
   it("publishes an answered Work request, a settled Code approval and a settled harness ask as resolved input", async () => {

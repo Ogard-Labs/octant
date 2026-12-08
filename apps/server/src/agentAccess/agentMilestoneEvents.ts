@@ -434,8 +434,14 @@ function read<A, I>(schema: Schema.Codec<A, I>, value: unknown): A | undefined {
   return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value));
 }
 
-function stopped(threadId: string, turnId: string, reason: "interrupted" | "cancelled"): Fact {
-  return { name: "thread.turn_stopped", threadId, key: turnId, data: { turnId, reason } };
+/** `key` is the attempt for Chat, whose retry runs the same turn again and may stop again. */
+function stopped(
+  threadId: string,
+  turnId: string,
+  reason: "interrupted" | "cancelled",
+  key: string = turnId,
+): Fact {
+  return { name: "thread.turn_stopped", threadId, key, data: { turnId, reason } };
 }
 
 function resolved(threadId: string, requestId: string, kind: "question" | "approval"): Fact {
@@ -456,7 +462,9 @@ function stoppedAndResolvedOf(row: EventEnvelope): ReadonlyArray<Fact> {
         facts.push(resolved(attempt.threadId, attempt.pendingQuestion.requestId, "question"));
       }
       if (attempt.outcome === "interrupted" || attempt.outcome === "cancelled") {
-        facts.push(stopped(attempt.threadId, attempt.turnId ?? attempt.id, attempt.outcome));
+        facts.push(
+          stopped(attempt.threadId, attempt.turnId ?? attempt.id, attempt.outcome, attempt.id),
+        );
       }
       return facts;
     }

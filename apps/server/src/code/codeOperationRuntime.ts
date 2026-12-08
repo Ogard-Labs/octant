@@ -6999,23 +6999,57 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
   }
 
+  /** The provider questions a turn's journal asked and never settled. */
+  #openProviderQuestions(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+  ): ReadonlyArray<string> {
+    const history = this.#events.historyForThread(threadId);
+    if (history.status !== "ok") return [];
+    const open = new Set<string>();
+    for (const frame of history.frames) {
+      if (String(frame.operationId) !== String(operationId)) continue;
+      const event = frame.event;
+      // A harness question is settled by the harness's own row.
+      if (event.kind === "input-requested" && event.harness !== true) open.add(event.requestId);
+      else if (event.kind === "input-settled") open.delete(event.requestId);
+    }
+    return [...open];
+  }
+
   /** Journals the turn interrupted with the reason and closes its runtime work record. */
   #interruptOwner(
     threadId: CodeThreadId,
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
   ): boolean {
+    const open = this.#openProviderQuestions(threadId, owner.operationId);
+    let cursor: number;
     try {
-      this.#events.append({
+      cursor = this.#events.append({
         threadId,
         operationId: owner.operationId,
         expectedCursor: owner.cursor,
         event: { kind: "operation-state", state: "interrupted", failure },
         // The restart, not the turn's starter, ended it.
         journaledAs: "host",
-      });
+      }).cursor;
     } catch {
       return false;
+    }
+    // A question the ended turn still asked can no longer be answered.
+    for (const requestId of open) {
+      try {
+        cursor = this.#events.append({
+          threadId,
+          operationId: owner.operationId,
+          expectedCursor: cursor,
+          event: { kind: "input-settled", requestId, resolution: "interrupted" },
+          journaledAs: "host",
+        }).cursor;
+      } catch {
+        break;
+      }
     }
     this.#observeRuntimeWorkOutcome(
       this.#runtimeWork.settleOrphaned({

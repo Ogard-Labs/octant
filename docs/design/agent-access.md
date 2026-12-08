@@ -231,6 +231,7 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   when its turn ended (the `input-settled` operation event, which carries no
   answer text and which phone push ignores); a settled harness approval or
   question; and a Chat question answered, or left when its attempt ended. A
+  Code question whose turn a host restart ended settles as interrupted. A
   Chat attempt repeats its answered questions on later rows, so each request
   keeps one event ID and a stream or webhook delivers it once.
 - `thread.pull_request_wake` carries the repository (`owner/name`), number,
@@ -240,8 +241,10 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   wake-up that waited for a merge (signal `merged`). The journal keeps no
   forge text, so no text a pull request's author wrote reaches a client.
   Watch changes other than a wake, and delay and cron wake-ups, emit nothing.
-- Every type takes an optional `threadIds` list (or today's single
-  `threadId`); no thread means every thread the grant may read.
+- Every type takes an optional `threadIds` list of at most 64 threads (or
+  today's single `threadId`); no thread means every thread the grant may
+  read. The cap bounds what one request asks the host to check; a client
+  that follows more threads names none and gets every thread it may read.
   `thread.milestones` also takes optional `types` and delivers each event
   with a `type` field, so one subscription follows several types and uses one
   slot. A subscription that names a thread the grant cannot read is refused.

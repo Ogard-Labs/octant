@@ -16759,10 +16759,14 @@ it("settles an answer to a provider question a host exit left waiting as interru
     });
     expect(replay.status).toBe("ok");
     if (replay.status !== "ok") return;
-    expect(replay.frames.at(-1)?.event).toMatchObject({
-      kind: "operation-state",
-      state: "interrupted",
-    });
+    // The question the ended turn asked is settled too, so it never reads as waiting.
+    expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      { kind: "input-settled", requestId: "provider-question-1", resolution: "interrupted" },
+    ]);
+    expect(
+      fixture.conversation().turns.find((turn) => turn.operationId === operationId(96)),
+    ).toMatchObject({ status: "interrupted" });
   } finally {
     fixture.close();
   }
