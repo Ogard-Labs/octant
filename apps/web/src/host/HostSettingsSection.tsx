@@ -13,6 +13,7 @@ import type {
   RetentionScope,
   RetentionWindow,
   SetThreadRetentionOutcome,
+  ThreadPurgeReport,
   ThreadRetentionState,
 } from "@octant/contracts/thread-retention";
 import { ProviderDriverKind } from "@octant/contracts/providers";
@@ -953,7 +954,7 @@ function ThreadRetentionPanel({
               ? ""
               : `, ${outcome.alreadyPurged.length} already purged`}
             . Deleted {outcome.deleted.join(", ") || "nothing"}. Retained{" "}
-            {outcome.retained.join(", ")}.
+            {outcome.retained.join(", ")}.{keptFilesSentence(outcome)}
           </SettingsState>
         ) : (
           <SettingsState kind="success">Retention window saved.</SettingsState>
@@ -961,6 +962,31 @@ function ThreadRetentionPanel({
       </div>
     </SettingsPanel>
   );
+}
+
+/**
+ * Names the files a purge did not delete because their folder now opens
+ * through a link. Such a folder may lead into a folder of the person's that
+ * holds the same names, so a file found there may be theirs and not the
+ * mirror's: the sentence says it may still be there and asks them to check
+ * before deleting anything, rather than telling them to delete it. A paired
+ * device is sent the count without the paths.
+ */
+function keptFilesSentence(report: ThreadPurgeReport): string {
+  const listed = report.keptFiles ?? [];
+  const total = Math.max(report.keptFileCount ?? 0, listed.length);
+  if (total === 0) return "";
+  const one = total === 1;
+  const names = listed.map((file) => `${file.folder}/${file.path}`);
+  const more = total - listed.length;
+  if (listed.length > 0 && more > 0) names.push(`and ${more} more`);
+  const where = one
+    ? `A file mirrored from a purged thread may still be ${names.length === 0 ? "on disk" : `at ${names.join(", ")}`}.`
+    : `${total} files mirrored from purged threads may still be on disk${names.length === 0 ? "" : `: ${names.join(", ")}`}.`;
+  const why = one
+    ? "The folder it was mirrored to now opens through a link, so the purge did not delete through it. Check it before deleting anything: it may be a file of yours with the same name."
+    : "The folder they were mirrored to now opens through a link, so the purge did not delete through it. Check them before deleting anything: they may be files of yours with the same names.";
+  return ` ${where} ${why}`;
 }
 
 /** An id or version: the mono identifier role at the row's control edge. */

@@ -1603,6 +1603,7 @@ Status: Partly built. Detail: [Architecture: Persistence](thread-data.md#untrust
 Reset, remove, delete-host, retention and purge are explicit, reported per scope, and never implicit. A retention window never deletes by itself.
 
 - Only a confirmed purge erases a thread's content; a tombstone stops a rebuild from restoring it.
+- Purge never deletes through a mirror folder that now opens through a link; once its removals have run, its report names each file still on disk behind such a link, including one whose removal a link refused (`keptFiles`, at most 50, with `keptFileCount` counting all of them), with paths sent to a local window only. A folder that no longer exists is not reported.
 - A host-person-paired device sets retention and purges as a local window does; a hub, peer host or agent grant cannot. (maintainer decision, 2026-11-12)
 - Startup journal compaction and the completed-thread archive sweep are the only self-applying exceptions.
 - Exports carry no secrets, filesystem paths or raw provider payloads, and name what they omit.
