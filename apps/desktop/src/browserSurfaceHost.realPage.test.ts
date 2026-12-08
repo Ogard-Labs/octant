@@ -2671,8 +2671,9 @@ describe.skipIf(chrome === undefined)(
             let output = "";
             started.stderr.on("data", (chunk: Buffer) => {
               output += chunk.toString();
-              const found = /ws:\/\/\S+/.exec(output);
-              if (found !== null) resolve(found[0]);
+              // Only Chrome's own whole line: a chunk can end partway through it.
+              const found = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(output);
+              if (found?.[1] !== undefined) resolve(found[1]);
             });
             void ended.then(() => reject(new Error("Chrome exited before listening.")));
           }),
@@ -2730,7 +2731,18 @@ describe.skipIf(chrome === undefined)(
             (await raw("Runtime.evaluate", { expression, returnByValue: true }, sessionId))
               .result as { value?: unknown }
           ).value;
-        while ((await page("document.readyState")) !== "complete") await pause();
+        // The target names the address it is loading before that document
+        // commits, and the blank document before it is already "complete".
+        // Wait for the fixture's own document to finish loading; a call the
+        // commit cuts off answers an error, and is asked again.
+        const ready = () =>
+          page(
+            'location.pathname === "/feedback-react" && document.readyState === "complete"',
+          ).catch((error: unknown) => {
+            if (deadline.aborted) throw error;
+            return false;
+          });
+        while ((await ready()) !== true) await pause();
         const viewport = (await page("[innerWidth, innerHeight]")) as [number, number];
         const port: BrowserFeedbackCapturePort = {
           send: (method, parameters, session) =>
