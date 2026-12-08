@@ -740,11 +740,13 @@ describe("follow-up fire-time decision", () => {
   it("pauses an in-thread routine, sending nothing, when its thread's folder is gone from this computer", () => {
     expect(decideInThread({ checkoutUnavailable: true })).toMatchObject({
       reason: "thread-unavailable",
-      message: "The thread's folder is not on this computer now, so the run did not start.",
+      message:
+        "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder, so the run did not start.",
     });
     expect(decide({ checkoutUnavailable: true })).toMatchObject({
       reason: "thread-unavailable",
-      message: "The thread's folder is not on this computer now, so the follow-up did not run.",
+      message:
+        "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder, so the follow-up did not run.",
     });
   });
 

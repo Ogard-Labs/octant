@@ -52,6 +52,7 @@ import { Schema } from "effect";
 import type { WindowId } from "@octant/contracts";
 import type { AutomationEventSourcePreparation } from "./automationEventSources";
 import {
+  AUTOMATION_THREAD_FOLDER_UNREACHABLE,
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
   routineRunLevels,
@@ -695,34 +696,28 @@ async function handleCommand(
       origin,
     );
   }
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, body, accessible);
-  if (denial !== undefined) {
-    return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
-  }
   // A device the host's person did not pair at Full may lower a thread but
   // never raise one to Full access, which is chosen at a window on this host
   // or on a device they paired there. A routine's runs are held to the same
   // line: such a device neither sets up or moves a routine where its runs
   // would take Full access nor changes, resumes, runs or confirms a held run
-  // of one whose runs take it. Pausing and archiving stay open to it. Checked
-  // after the Project check, so its answer tells a device nothing about a
-  // routine or thread in a Project it cannot open.
-  const aboveGrant =
-    body.kind === "create-automation" ||
-    body.kind === "update-automation" ||
-    body.kind === "resume-automation" ||
-    body.kind === "run-now-automation" ||
-    body.kind === "confirm-automation-run"
-      ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body, accessible)
-      : undefined;
-  if (aboveGrant !== undefined) {
-    return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("unauthorized", aboveDeviceGrant(aboveGrant))),
-      200,
-      origin,
-    );
+  // of one whose runs take it. Pausing and archiving stay open to it.
+  const gate = await gateRoutineChange(dependencies, context, body, (accessible) => ({
+    kind: "prepared",
+    value: accessible,
+    aboveGrant:
+      body.kind === "create-automation" ||
+      body.kind === "update-automation" ||
+      body.kind === "resume-automation" ||
+      body.kind === "run-now-automation" ||
+      body.kind === "confirm-automation-run"
+        ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body, accessible)
+        : undefined,
+  }));
+  if (gate.kind === "refused") {
+    return jsonResponse(decodeAutomationCommandResult(gate.failure), 200, origin);
   }
+  const accessible = gate.value;
 
   let command = {
     ...body,
@@ -1292,24 +1287,39 @@ async function createThreadRoutine(
   if (dependencies.proposals === undefined) {
     return commandFailure("unsupported", "Routines from a thread are unavailable on this host.");
   }
-  const built = dependencies.proposals.draft(proposal);
-  if (built.status === "refused") return commandFailure("invalid", built.message);
-  const aboveGrant = routineRunsAboveDeviceGrant(
+  const proposals = dependencies.proposals;
+  // The draft reads the thread, so it is built only once the Project the
+  // request names has passed the Project check; the draft keeps that Project.
+  const gate = await gateRoutineChange(
     dependencies,
-    context.principal,
-    built.draft,
-    built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
+    context,
+    {
+      kind: "create-automation",
+      definition: { projectId: String(proposal.projectId), mode: proposal.mode },
+    },
+    () => {
+      const built = proposals.draft(proposal);
+      if (built.status === "refused")
+        return { kind: "refused", failure: commandFailure("invalid", built.message) };
+      return {
+        kind: "prepared",
+        value: built.draft,
+        aboveGrant: routineRunsAboveDeviceGrant(
+          dependencies,
+          context.principal,
+          built.draft,
+          built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
+        ),
+      };
+    },
   );
-  if (aboveGrant !== undefined) return commandFailure("unauthorized", aboveDeviceGrant(aboveGrant));
+  if (gate.kind === "refused") return gate.failure;
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
     expectedVersion: 0,
-    definition: built.draft,
+    definition: gate.value,
   };
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, create, accessible);
-  if (denial !== undefined) return denial;
   return dependencies.commands.execute(
     {
       ...create,
@@ -1482,6 +1492,15 @@ function checkRoutineThreadTarget(
         "Pick an open thread of this automation's mode in its own Project.",
       ),
     };
+  // Saved there, its first run would pause it for the same reason.
+  if (thread.checkoutUnavailable === true)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so an automation cannot run in it.`,
+      ),
+    };
   return { kind: "verified", target: { threadId: checked.targetThreadId } };
 }
 
@@ -1570,33 +1589,39 @@ async function handleFollowUp(
       origin,
     );
   }
-  const current = dependencies.projection.getDefinition(request.automationId);
-  // Only a one-time follow-up has a time to change; an in-thread routine
-  // keeps its schedule, which Automation Center edits.
-  if (
-    current === undefined ||
-    current.targetPolicy !== "same-thread" ||
-    current.trigger.kind !== "once"
-  ) {
-    return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("not-found", "That follow-up is gone.")),
-      200,
-      origin,
-    );
-  }
-  // A new time is a change to the run, held to the same line as any other.
-  const aboveGrant = routineRunsAboveDeviceGrant(
+  // What the routine is, and its thread's level, are read only once the
+  // Project check has passed, so the answer says nothing of a routine in a
+  // Project the device cannot open.
+  const gate = await gateRoutineChange(
     dependencies,
-    context.principal,
-    current,
-    current.originThreadId?.toString(),
+    context,
+    { kind: "update-automation", automationId: request.automationId },
+    () => {
+      const current = dependencies.projection.getDefinition(request.automationId);
+      // Only a one-time follow-up has a time to change; an in-thread routine
+      // keeps its schedule, which Automation Center edits.
+      if (
+        current === undefined ||
+        current.targetPolicy !== "same-thread" ||
+        current.trigger.kind !== "once"
+      )
+        return { kind: "refused", failure: commandFailure("not-found", "That follow-up is gone.") };
+      return {
+        kind: "prepared",
+        value: current,
+        // A new time is a change to the run, held to the same line as any other.
+        aboveGrant: routineRunsAboveDeviceGrant(
+          dependencies,
+          context.principal,
+          current,
+          current.originThreadId?.toString(),
+        ),
+      };
+    },
   );
-  if (aboveGrant !== undefined)
-    return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("unauthorized", aboveDeviceGrant(aboveGrant))),
-      200,
-      origin,
-    );
+  if (gate.kind === "refused")
+    return jsonResponse(decodeAutomationCommandResult(gate.failure), 200, origin);
+  const current = gate.value;
   const update = {
     kind: "update-automation",
     automationId: current.id,
@@ -1621,11 +1646,6 @@ async function handleFollowUp(
       ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
     },
   };
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, update, accessible);
-  if (denial !== undefined) {
-    return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
-  }
   const result = dependencies.commands.execute({
     ...update,
     principal: context.principal,
@@ -1997,6 +2017,42 @@ function readsThreadFinished(url: URL): boolean {
     .includes(AUTOMATION_THREAD_FINISHED_READS_FLAG);
 }
 
+type DeviceGrantExcess = "full-access" | "unknown" | undefined;
+
+/**
+ * The one order every routine change a request makes goes through: the
+ * Project check first, then `prepare`, which may read the routine and its
+ * thread, then a device's level check on what `prepare` found. A device's
+ * answer therefore says nothing about a routine or thread in a Project it
+ * cannot open: whatever that thread's level, it gets the Project refusal.
+ * `project` is the command, or the part of it, the Project check reads.
+ */
+async function gateRoutineChange<T>(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+  project: Record<string, unknown>,
+  prepare: (
+    accessible: AccessibleProjects,
+  ) =>
+    | { readonly kind: "prepared"; readonly value: T; readonly aboveGrant: DeviceGrantExcess }
+    | { readonly kind: "refused"; readonly failure: AutomationCommandResult },
+): Promise<
+  | { readonly kind: "passed"; readonly value: T }
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult }
+> {
+  const accessible = await accessibleProjects(dependencies, context);
+  const denial = authorizeCommandProject(dependencies, project, accessible);
+  if (denial !== undefined) return { kind: "refused", failure: denial };
+  const prepared = prepare(accessible);
+  if (prepared.kind === "refused") return prepared;
+  if (prepared.aboveGrant !== undefined)
+    return {
+      kind: "refused",
+      failure: commandFailure("unauthorized", aboveDeviceGrant(prepared.aboveGrant)),
+    };
+  return { kind: "passed", value: prepared.value };
+}
+
 /**
  * Exact-Project authorization for mutations: create must target an accessible
  * Project of the matching mode, and every other command must address an
@@ -2146,7 +2202,7 @@ function routineRunsAboveDeviceGrant(
     "mode" | "projectId" | "targetPolicy" | "runLevel" | "projectLevel" | "authorityProfile"
   >,
   threadId: string | undefined,
-): "full-access" | "unknown" | undefined {
+): DeviceGrantExcess {
   if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
   const levels = routineRunLevels({
     routine: {
@@ -2182,14 +2238,12 @@ function routineCommandRunsAboveDeviceGrant(
   principal: ClientPrincipal,
   body: Readonly<Record<string, unknown>>,
   accessible: AccessibleProjects,
-): "full-access" | "unknown" | undefined {
+): DeviceGrantExcess {
   if (principalActsAsHostPerson(principal)) return undefined;
   const runsIn = (routine: Pick<AutomationDefinition, "targetPolicy">, threadId: unknown) =>
     routine.targetPolicy === "same-thread" && typeof threadId === "string" ? threadId : undefined;
-  const higher = (
-    a: "full-access" | "unknown" | undefined,
-    b: "full-access" | "unknown" | undefined,
-  ) => (a === "full-access" || b === "full-access" ? "full-access" : (a ?? b));
+  const higher = (a: DeviceGrantExcess, b: DeviceGrantExcess) =>
+    a === "full-access" || b === "full-access" ? "full-access" : (a ?? b);
   let placed: { readonly draft: AutomationDefinitionDraft; readonly threadId: unknown } | undefined;
   if (body.kind === "create-automation" || body.kind === "update-automation") {
     let command: AutomationCommand;

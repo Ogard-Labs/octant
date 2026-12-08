@@ -40,7 +40,7 @@ import { createAutomationRouteHandler } from "./automationRoutes";
 import { RoutineProposalService, type RoutineProposalOutcome } from "./routineProposalService";
 import { createRoutineProposalTools } from "./routineProposalTools";
 import { createRoutineManagementOperations, createRoutineTools } from "./routineTools";
-import { automationRunForDefinition } from "./automationTestFixtures";
+import { automationDefinitionFixture, automationRunForDefinition } from "./automationTestFixtures";
 import {
   buildThreadRoutineDraft,
   type RoutineSourceThread,
@@ -120,13 +120,18 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
   /** The threads a routine may be moved into, as the host reads them. */
   const routineThreads = new Map<
     string,
-    { readonly projectId: string; readonly archived?: boolean }
+    {
+      readonly projectId: string;
+      readonly archived?: boolean;
+      readonly checkoutUnavailable?: boolean;
+    }
   >([
     [THREAD, { projectId: PROJECT }],
     ["bb000000-0000-4000-8000-000000000009", { projectId: PROJECT }],
     ["bb000000-0000-4000-8000-00000000000a", { projectId: "bb000000-0000-4000-8000-0000000000ff" }],
     ["bb000000-0000-4000-8000-00000000000b", { projectId: PROJECT, archived: true }],
     ["bb000000-0000-4000-8000-00000000000c", { projectId: PROJECT }],
+    ["bb000000-0000-4000-8000-00000000000d", { projectId: PROJECT, checkoutUnavailable: true }],
   ]);
   const thread: { current: RoutineSourceThread | undefined } = {
     current: {
@@ -230,6 +235,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
             busy: false,
             providerInstanceId: "cc000000-0000-4000-8000-0000000000aa",
             modelId: "model-small",
+            ...(known.checkoutUnavailable === true ? { checkoutUnavailable: true } : {}),
           };
     },
   });
@@ -1570,6 +1576,104 @@ describe("routines a person runs in a thread", () => {
       message:
         "An automation whose mode this computer cannot read now is changed in the Octant window on this computer.",
     });
+  });
+
+  it("refuses to move an automation into a thread whose folder is gone from this computer", async () => {
+    const h = harness();
+    const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
+    const routine = h.projection.getDefinition(created.body.automation.id);
+    if (routine === undefined) throw new Error("routine not projected");
+    const moved = await commandRoutine(
+      h.handler,
+      updateOf(routine, {
+        targetPolicy: "same-thread",
+        targetThreadId: "bb000000-0000-4000-8000-00000000000d",
+      }),
+    );
+    expect(moved.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "invalid",
+      message:
+        "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder, so an automation cannot run in it.",
+    });
+    expect(h.projection.getDefinition(routine.id)?.targetPolicy).toBe("new-thread");
+  });
+
+  it("answers a device about a thread or routine in a Project it cannot open only with the Project refusal, on every path", async () => {
+    const h = harness();
+    const elsewhereProject = "bb000000-0000-4000-8000-0000000000ff";
+    const elsewhere = "bb000000-0000-4000-8000-00000000000a";
+    // The thread really is in that Project, so a draft for it would build.
+    h.thread.current =
+      h.thread.current === undefined
+        ? undefined
+        : { ...h.thread.current, projectId: elsewhereProject };
+    const device = async (path: string, body: unknown) =>
+      (await h.handler(fromDevice(path, body, "approve-and-steer")))?.json();
+    const createRefusal = {
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+      message: "Automations can only be created in an accessible Project of the matching mode.",
+    };
+    const schedule = {
+      kind: "schedule-follow-up",
+      threadId: elsewhere,
+      mode: "work",
+      projectId: elsewhereProject,
+      scheduledAt: "2026-11-01T08:00:00.000Z",
+      taskPrompt: "See what changed and summarise it.",
+    };
+    const setUp = {
+      ...manualRoutine,
+      mode: "work",
+      projectId: elsewhereProject,
+      threadId: elsewhere,
+      targetPolicy: "same-thread",
+      trigger: { kind: "interval", anchorAt: "2026-11-01T08:00:00.000Z", intervalMinutes: 30 },
+    };
+    for (const level of ["ask-first", "full-access"] as const) {
+      h.threadLevels.set(elsewhere, level);
+      expect(await device("follow-ups", schedule)).toMatchObject(createRefusal);
+      expect(await device("thread-routines", setUp)).toMatchObject(createRefusal);
+    }
+
+    // A follow-up, and a routine that is not one, in that Project: moving its
+    // time is refused the same way, whatever its thread's level.
+    const changeRefusal = {
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+      message: "Automation mutations require access to the owning Project.",
+    };
+    const followUp = automationDefinitionFixture({
+      id: "bb000000-0000-4000-8000-0000000000d1" as never,
+      targetPolicy: "same-thread",
+      originThreadId: elsewhere as never,
+      missedRunPolicy: "run-once",
+    });
+    const notFollowUp = automationDefinitionFixture({
+      id: "bb000000-0000-4000-8000-0000000000d2" as never,
+      trigger: {
+        kind: "interval",
+        anchorAt: "2026-11-01T08:00:00.000Z",
+        intervalMinutes: 30,
+      } as never,
+      nextDueAt: "2026-11-01T08:00:00.000Z" as never,
+    });
+    h.store.appendDefinitionCreated({ automation: followUp });
+    h.store.appendDefinitionCreated({ automation: notFollowUp });
+    for (const routine of [followUp, notFollowUp]) {
+      for (const level of ["ask-first", "full-access"] as const) {
+        h.threadLevels.set(elsewhere, level);
+        expect(
+          await device("follow-ups", {
+            kind: "reschedule-follow-up",
+            automationId: routine.id,
+            expectedVersion: routine.version,
+            scheduledAt: "2026-11-02T08:00:00.000Z",
+          }),
+        ).toMatchObject(changeRefusal);
+      }
+    }
   });
 
   it("refuses a device below Full to confirm a run held at Full access after the routine's pick was lowered", async () => {

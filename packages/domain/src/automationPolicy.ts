@@ -1041,9 +1041,10 @@ export type AutomationFollowUpThreadFacts =
       /** Code only: the thread's own posture. */
       readonly executionPolicy?: string;
       /**
-       * Code only: the thread's checkout was last seen gone from this computer
-       * (its folder removed, or a worktree cleaned up). A checkout not yet
-       * looked at again after a restart is not gone.
+       * Code only: the thread's checkout was last seen unavailable: its folder
+       * removed, its worktree cleaned up, or its Project rebound to another
+       * folder, which leaves the thread's checkout unavailable for good. A
+       * checkout not yet looked at again after a restart is not unavailable.
        */
       readonly checkoutUnavailable?: boolean;
     };
@@ -1074,6 +1075,13 @@ export type AutomationFollowUpDecision =
  * whose folder is gone from this computer, stops it. Its `scheduledAt` is when the run was claimed, so the limit bounds how
  * long a run waits for a busy thread, not how late the host claimed it.
  */
+/**
+ * Why a Code thread whose checkout was last seen gone takes no routine: the
+ * pause of one that runs there and the refusal to move one there both say it.
+ */
+export const AUTOMATION_THREAD_FOLDER_UNREACHABLE =
+  "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder";
+
 export function decideAutomationFollowUp(input: {
   readonly projectId: string;
   readonly providerInstanceId: string;
@@ -1121,10 +1129,7 @@ export function decideAutomationFollowUp(input: {
   // Without it, every run would fail at launch while the routine stayed on;
   // paused, the person sees why and resumes it once the folder is back.
   if (thread.checkoutUnavailable === true) {
-    return blocked(
-      "thread-unavailable",
-      `The thread's folder is not on this computer now, so ${subject}.`,
-    );
+    return blocked("thread-unavailable", `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so ${subject}.`);
   }
   if (inThread) return thread.busy ? { kind: "waiting" } : { kind: "ready" };
   if (thread.providerInstanceId !== input.providerInstanceId || thread.modelId !== input.modelId) {
