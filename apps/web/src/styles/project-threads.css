@@ -958,14 +958,12 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The Project's page scrolls under its pane's header, which names the Project
+   in the sheet's top row as a thread's header does. */
 .projects-workspace--detail-only {
   width: 100%;
   height: 100%;
   overflow: auto;
-  /* The page scrolls under the sheet's top row, where the window's clusters
-     stand. Clear text vanished there unseen, but the overview's cards are
-     filled and slid up over the controls. */
-  clip-path: inset(var(--oct-pane-header-h) 0 0 0);
 }
 
 .projects-directory__dismiss {
@@ -1009,9 +1007,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 944px;
   min-height: 0;
   margin-inline: auto;
-  /* The page scrolls under the sheet's top row, so it starts below the row as
-     a reader page does: at a flat 32px the Project's tile ran into it. */
-  padding: calc(var(--oct-pane-header-h) + var(--oct-space-6)) 32px 64px;
+  padding: var(--oct-space-6) 32px 64px;
   overflow: auto;
 }
 
@@ -1353,10 +1349,17 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   }
 }
 
+/* The page pads itself, so its pane's panel adds nothing: at 680px and under
+   the panel's own padding stood the page 40px under the header and 36px from
+   each side. */
+.workspace-pane__panel:has(> .projects-workspace--detail-only) {
+  padding: 0;
+}
+
 @media (max-width: 680px) {
   .projects-workspace--detail-only > .project-overview {
     gap: var(--oct-space-6);
-    padding: calc(var(--oct-toolbar-h) + var(--oct-space-4)) var(--oct-space-4) 40px;
+    padding: var(--oct-space-4) var(--oct-space-4) 40px;
   }
 
   .project-overview__context {

@@ -3088,6 +3088,7 @@ The window is mode-first: a persistent sidebar, a central workspace and an optio
 
 - Each active thread appears once in the Project tree. No Project creates no Project and grants no filesystem authority.
 - Sidebar reads are projection-only, and the sidebar timer never walks the checkout tree.
+- A Project's page and a Code Project's conversation stand under the ordinary pane header, named by the Project where a thread's header names it, with the Conversation and Overview switch in the title's place, so the row keeps one shape from a thread to its Project and back. The Project conversation is not a row in the page's Threads (maintainer request, 2026-12-07).
 
 Status: Built. Detail: [Workspace: Navigation and Projects](workspace.md#navigation-and-projects).
 

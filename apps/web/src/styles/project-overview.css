@@ -94,9 +94,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- header ---------------------------------------------------------- */
 
+/* The mark and the actions stand on the name's own line. Centred on the name
+   and the line under it together, the mark and New thread sat 10px below the
+   name's middle (measured 2026-12-07). The line is the title's leading and the
+   name field's border. */
+.project-overview[data-project-type] {
+  --project-overview-title-line: calc(var(--oct-text-title) * 1.15 + 2px);
+}
+
+.project-overview[data-project-type] > .project-overview__toolbar {
+  align-items: start;
+}
+
 .project-overview[data-project-type] .project-overview__identity {
-  align-items: center;
+  align-items: start;
   gap: var(--oct-space-3);
+}
+
+.project-overview[data-project-type]
+  .project-overview__identity
+  > :not(.project-overview__heading) {
+  margin-block-start: calc((var(--project-overview-title-line) - 24px) / 2);
 }
 
 .project-overview[data-project-type] .project-overview__identity .project-tile {
@@ -130,6 +148,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .project-overview__actions {
   position: relative;
+  min-height: var(--project-overview-title-line);
   gap: var(--oct-space-2);
 }
 
@@ -371,6 +390,23 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg-2);
 }
 
+/* Details opens under its row, as a Context row's panel does, so its chevron
+   is theirs: down when shut, up when open. Pointing right at the row's end it
+   read as the way into the thread, which the title is. */
+.project-overview[data-project-type]
+  .code-project-thread__more
+  > summary
+  > [data-slot="collapsible-chevron"] {
+  rotate: 90deg;
+}
+
+.project-overview[data-project-type]
+  .code-project-thread__more[open]
+  > summary
+  > [data-slot="collapsible-chevron"] {
+  rotate: -90deg;
+}
+
 .project-overview[data-project-type] .code-project-thread__more-label {
   position: absolute;
   width: 1px;
@@ -381,7 +417,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* The status is a small dot and a word in a column of its own, so a list of
-   threads reads down its right edge. */
+   threads reads down its right edge. The marks are the board's: a ring for
+   Ready, a dot in the page's ink for In progress and a quieter dot for
+   Waiting. Waiting is a status, not a warning; until 2026-12-07 it took the
+   amber warning ink here while the board and the sidebar drew it plain. */
 .code-project-thread__status {
   display: inline-flex;
   min-width: 6.5rem;
@@ -416,10 +455,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 
-.code-project-thread__status[data-state="attention"] {
-  color: var(--oct-warn-fg);
-}
-
 .code-project-thread__status[data-state="danger"] {
   color: var(--octant-danger-text);
 }
@@ -427,6 +462,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .code-project-thread__meta > span:not(.tag):not(.badge) {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-leading-snug);
+}
+
+/* A tag on the quiet line is as tall as the line: at the tag's own height a
+   row with New activity stood 9px taller than the rows around it (measured
+   2026-12-07). Its hairline hangs outside the line box. */
+.project-overview[data-project-type] .code-project-thread__meta > .tag {
+  min-height: 0;
+  margin-block: -1px;
+  padding-block: 0;
   line-height: var(--oct-leading-snug);
 }
 
@@ -472,8 +517,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   font: inherit;
 }
 
+/* The button recipe's fixed height held the row at 44px, so its two lines
+   stood 3px from the hairlines above and below instead of the 8px a row
+   with a switch keeps (measured 2026-12-07). */
 .project-overview[data-project-type] .project-overview-inspector__toggle {
   width: calc(100% + 2 * var(--oct-space-4));
+  height: auto;
   margin-inline: calc(-1 * var(--oct-space-4));
   padding-inline: var(--oct-space-4);
   border-width: 0;

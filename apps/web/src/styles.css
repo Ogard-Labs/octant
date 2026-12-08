@@ -1564,7 +1564,9 @@ html[data-octant-native-host="true"]
   -webkit-user-select: none;
 }
 
-.workspace-pane__grip:hover {
+/* Over the switch between a Project's views the handle is not what a press
+   picks up, so it keeps its resting look. */
+.workspace-pane__grip:hover:not(:has(.project-destinations:hover)) {
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
 }
@@ -1693,6 +1695,15 @@ html[data-octant-native-host="true"]
   .workspace-pane__context,
   .workspace-pane__crumb {
     display: none;
+  }
+}
+
+/* A Project's own page or conversation has no title, so the Project's name is
+   what names the pane and stays at every width: hidden with the rest, the
+   narrow header of a Project's page named nothing. */
+@media (max-width: 680px) {
+  .workspace-pane__header[data-named-by-project="true"] .workspace-pane__context {
+    display: inline-flex;
   }
 }
 

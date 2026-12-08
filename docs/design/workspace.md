@@ -302,11 +302,24 @@ The icon source belongs to the window's current host and credential. Replacing
 either or unmounting its provider cancels pending icon requests and revokes its
 object URLs; a late answer cannot retain a blob after that lifetime ends.
 
-The Project overview starts 24px below the sheet's top row, and its page is
-clipped at that row so a card never scrolls up over the window's controls. The
-header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
+A Project's page stands in a pane under that pane's header, as a thread does.
+The header names the Project where a thread's header names it (the mark, then
+the name, at the same inset, size and ink) with no slash or title after it, and
+on a Code Project the **Conversation** and **Overview** switch stands after the
+name, where a thread's title is; with content tabs open it follows the tabs. So
+the row keeps one shape from a thread to its Project and back. Until 2026-12-07
+a lone Project page had no pane header and drew a 40px bar of its own instead
+(Projects, the name and the view at 12px over a hairline, the switch at its far
+end), and the Project conversation drew that bar under its pane's header, so
+the top of the pane jumped on every switch (maintainer request). At 680px and
+under, where a thread's header drops the Project and keeps the title, this
+header keeps the Project's name, since nothing else names the pane. The page
+starts 24px under the header (16px at 680px and under) and scrolls under it;
+it pads itself, and its pane's panel adds nothing. The
+page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
 title, and one quiet line under it, the kind ("Code Project") then the folder
-read from home as `~/…`. The one primary action is **New thread** in the
+read from home as `~/…`. The mark and the actions stand on the name's line, not
+midway down the name and the line under it. The one primary action is **New thread** in the
 neutral solid paint. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
 [Shell grid and thread header](#shell-grid-and-thread-header)), so where they run ("Run in") stays
@@ -354,12 +367,18 @@ full path beside the size (in Code, each extra folder is a tree of its own benea
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
 in [Architecture: Projects with several folders](#projects-with-several-folders). Threads are rows
 in one card. A row holds the title, the status as a small dot and a word in
-a column of its own (the dot is filled for in progress, hollow for ready, warm
-for waiting, cool-grey for done, red for interrupted; the word always says it),
+a column of its own (the board's marks: the dot is hollow for ready, filled in
+the page's ink for in progress, filled in the secondary ink for waiting and
+done, red for interrupted; the word always says it. Waiting is a status, not a
+warning: it took the amber warning ink here until 2026-12-07, while the board
+drew it plain),
 and under the title one quiet line of branch, change size (`+6 −0`) and age,
-with the New activity, Follow-up and Pinned tags. **Details**, a chevron in a
+with the New activity, Follow-up and Pinned tags, each as tall as that line so
+every row is one height. The Project conversation is not a row here (see
+[Project conversations](#project-conversations)). **Details**, a chevron in a
 slot kept at the end of the title line (so every row's status stands in one
-column), opens the rest under the row: approval posture, the full change count
+column), pointing down and turning up when open as a settings row's does,
+opens the rest under the row: approval posture, the full change count
 with staged and committed-ahead, checks,
 review, pull request, agents, recovery, why the thread is blocked, the
 worktree, delivery and last activity. It was a third line under every row
@@ -369,7 +388,8 @@ rows keep a 13px label, a one-line 12px description (a longer explanation is the
 description's tooltip and its accessible description, never a paragraph) and the
 control at the right, with switches in neutral ink. A row that opens a panel is
 one button across the card (a heading around it, named "Manage" and the row's
-label), with a chevron at its end and the hover wash edge to edge; a ghost
+label), with a chevron at its end and the hover wash edge to edge, and it keeps
+8px above and below its two lines as a row with a switch does; a ghost
 **Manage** button on each of them repeated one word down the page until
 December 2026. Settings
 rows split into **Context** (Memory, Instructions ([Octant instructions](octant-instructions.md#settings)), Design system on a Work or Code Project ([Project design systems](design-systems.md#the-design-system-panel)), Brand kit, Canvases) and **Access and
@@ -544,8 +564,11 @@ list-side counterpart, so no second priority group is added to the Projects tree
 
 ### Project conversations
 
-The Project header names the Code Project and offers Conversation and Overview.
-The conversation stays outside thread lists, status buckets, and the Board.
+The pane's header names the Code Project and offers Conversation and Overview
+after the name, where a thread's title stands
+([Navigation and Projects](#navigation-and-projects)).
+The conversation stays outside thread lists (the Project page's Threads among
+them), status buckets, and the Board.
 It shows worker activity, pending decisions and reports linked to their workers.
 Project-wide listings name each worker’s coordinator. Opening a worker lets the
 person inspect and steer it. **Open beside** focuses a visible worker or opens a
@@ -1092,7 +1115,10 @@ it runs on another host) and the pull-request chip. With content tabs open the
 mark leads the tabs as before. The Project keeps its width (capped at a fixed character count,
 not a share of the header) and the title truncates first (it shrinks much
 faster, with no fixed floor so a narrow pane keeps its status chip); without a
-Project the breadcrumb is the title alone. In a narrow header the Project's name
+Project the breadcrumb is the title alone. A pane that shows a Project's own
+page, or a Code Project's conversation, is named by the Project alone: the
+mark and the name in the same place, then on a Code Project the Conversation
+and Overview switch where the title would be. In a narrow header the Project's name
 drops to its mark (the mark and the slash stay) only once no Project action is
 inline; in a window showing several Projects the name folds the same way, and
 its 10ch cap applies only at 680px and under. The title then truncates and keeps
@@ -3454,10 +3480,13 @@ The directory provides search and All, Chat, Work, and Code filters, and is the
 icon, else its letter tile), its name over its folder read from home in mono
 (with Relink required, Unverified or Archived after it, and a healthy Project
 saying nothing more), its mode, and how many threads it holds. With no
-Projects the page is its empty state alone. Until December 2026 it was a list
+Projects the page is its empty state alone. The name column stops at 32rem, so
+the mode and the count stay beside the name and the room after them is empty.
+Until December 2026 it was a list
 of full-width rows whose name and thread count stood the window's width apart,
 the mode repeated under every name and the folder shown nowhere (maintainer
-request). Project
+request); as a table whose name column took all the room, they still did in a
+wide window. Project
 detail is thread-first, with memory, provider access, and canvases in compact
 expandable rows below the primary work; its layout is in
 [Workspace](#navigation-and-projects). A Work Project other than the default

@@ -360,14 +360,29 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
     reload,
   ]);
 
+  // The Project conversation is opened from the pane's header and stays out of
+  // thread lists. Listed here it was a first row named for the Project itself,
+  // with no branch or age, counted among the Project's threads.
+  const conversationIds = new Set([
+    ...(props.controller.bootstrap?.projectConversationIds ?? []).map(String),
+    ...props.controller.navigation
+      .filter((thread) => thread.projectConversation === true)
+      .map((thread) => String(thread.threadId)),
+  ]);
   const cards =
     boardState.kind === "ready"
       ? boardState.view.cards
-          .filter((card) => String(card.projectId) === String(props.projectId))
+          .filter(
+            (card) =>
+              String(card.projectId) === String(props.projectId) &&
+              !conversationIds.has(String(card.threadId)),
+          )
           .slice(0, MAX_PROJECT_OVERVIEW_CARDS)
       : [];
   const navigationThreads = props.controller.navigation.filter(
-    (thread) => String(thread.projectId) === String(props.projectId),
+    (thread) =>
+      String(thread.projectId) === String(props.projectId) &&
+      !conversationIds.has(String(thread.threadId)),
   );
 
   const sessions = (

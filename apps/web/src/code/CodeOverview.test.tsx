@@ -661,6 +661,35 @@ describe("CodeOverview", () => {
     expect(await screen.findByText("24 threads · 24 waiting")).toBeVisible();
   });
 
+  it("leaves the Project conversation out of the Project page's threads", async () => {
+    const conversation = "10000000-0000-4000-8000-000000000009";
+    const value = controller();
+    value.navigation = [
+      {
+        ...navigationThread({ threadId: conversation, title: "Octant" }),
+        projectConversation: true,
+      },
+      navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
+    ];
+    value.client = {
+      queryBoard: vi.fn(async () =>
+        boardView([
+          boardCard({ threadId: conversation as never, title: "Octant" }),
+          boardCard({ threadId: ids.thread as never, title: "Controller foundation" }),
+        ]),
+      ),
+    } as never;
+    render(
+      <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
+    );
+
+    // The conversation is reached from the pane's header; listed here it was a
+    // row named for the Project itself, counted among its threads.
+    expect(await screen.findByText("1 thread")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Controller foundation" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Octant" })).not.toBeInTheDocument();
+  });
+
   it("renames a thread from the keyboard without leaving the overview", async () => {
     const value = controller();
     value.navigation = [navigationThread({ threadId: ids.thread, title: "Controller foundation" })];
