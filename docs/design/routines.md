@@ -274,7 +274,11 @@ Chat still take no app-managed tools.
   refused with a reason naming the level that applies: "An automation that
   runs at Full access is changed in the Octant window on this computer.", or
   "An automation whose mode this computer cannot read now is changed in the
-  Octant window on this computer." Nor may it allow an
+  Octant window on this computer." Every route that changes a routine
+  (commands, a routine set up from a thread, a follow-up scheduled or moved)
+  checks the Project first and only then reads the routine, builds a draft,
+  or reads a thread for its level, so a device's answer says nothing about a
+  routine or thread in a Project it cannot open. Nor may it allow an
   agent's change to one: that card takes only the person's allow, from a
   local window or a device they paired at Full. Pausing and archiving stay
   open to it. This keeps the hard line that a phone or web
@@ -626,7 +630,10 @@ Chat still take no app-managed tools.
   no file or event routines yet (not built). Each run goes under the same host
   heading as a follow-up, on the thread's current provider and model: the
   person changed the thread's model themselves, so a changed model does not
-  pause the routine. In a thread in Plan a run is a Plan turn, exactly as a
+  pause the routine. Every check before the launch judges that provider: the
+  authority revalidation and the personal sign-in check, so a thread switched
+  to a sign-in that refuses unattended runs is refused, and a provider removed
+  since the routine was saved does not pause one whose thread runs on another. In a thread in Plan a run is a Plan turn, exactly as a
   message the person queued there would be, in Code and Work: the routine's
   stored level never overrides Plan, and the run takes its level again once
   the person moves the thread out of Plan (maintainer decision, 2026-12-08).
@@ -642,10 +649,16 @@ Chat still take no app-managed tools.
   `thread-unavailable`, `thread-done`, and every reason the routine
   revalidation above returns (a change to the routine's own profile, provider
   instance, Project, binding or authority) fail the run and pause the routine
-  with its reason, as does a Code thread whose checkout was last seen gone
-  from this computer (its folder removed or its worktree cleaned up): "The
-  thread's folder is not on this computer now, so the run did not start."
-  Without that, every run would fail at launch while the routine stayed on. A
+  with its reason, as does a Code thread whose checkout was last seen
+  unavailable: "The thread cannot reach its folder now: it was removed or
+  cleaned up, or its Project now uses another folder, so the run did not
+  start." Without that, every run would fail at launch while the routine
+  stayed on. A removed folder that returns reads available again once a window
+  loads the Project's threads, and a cleaned-up worktree once it is restored; a
+  rebound Project leaves the thread's checkout unavailable for good. Moving a
+  routine into such a thread is refused at save with the same reason. A run
+  claimed before the person moved its routine to another Project or thread
+  fails on its own (`project-mismatch`) and the routine stays on. A
   run due while the thread is busy waits until its turn is
   sent, the routine is archived (run `cancelled`), or the lateness limit
   counted from the run's claim, past which only that run fails as
