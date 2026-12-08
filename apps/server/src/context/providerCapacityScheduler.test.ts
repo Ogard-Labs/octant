@@ -767,7 +767,7 @@ describe("ProviderCapacityScheduler", () => {
       });
     const enforcement = { kind: "observable-api", maxObservableConcurrency: 1 } as const;
 
-    it("keeps only work that can still change an admission while a waiting request is withdrawn and offered again for days", () => {
+    it("keeps no record of a request withdrawn and offered again 2,000 times, about eight hours of waiting", () => {
       const state = fixture();
       state.scheduler.updateProviderFacts({ limits: oneSlot(baseMs), enforcement });
       expect(state.scheduler.submit(work(1)).status).toBe("dispatched");
@@ -798,7 +798,14 @@ describe("ProviderCapacityScheduler", () => {
         outcome: "completed",
         actualTokens: 400,
       });
+      expect(state.scheduler.submit(work(4_999)).status).toBe("dispatched");
+      state.scheduler.releaseUnstarted(id(4_999));
       expect(state.scheduler.getReservation(id(1))?.state).toBe("reconciled");
+      expect(state.scheduler.snapshot(providerA).allocated).toEqual({
+        requests: 1,
+        tokens: 400,
+        concurrency: 0,
+      });
       state.advance(1_000);
       state.scheduler.updateProviderFacts({ limits: oneSlot(baseMs + 1), enforcement });
       expect(state.scheduler.submit(work(5_000)).status).toBe("dispatched");
@@ -813,6 +820,27 @@ describe("ProviderCapacityScheduler", () => {
         tokens: 500,
         concurrency: 1,
       });
+    });
+
+    it("refuses an end signal for work it has forgotten as unknown", () => {
+      const state = fixture();
+      state.scheduler.updateProviderFacts({ limits: oneSlot(baseMs), enforcement });
+      expect(state.scheduler.submit(work(1)).status).toBe("dispatched");
+      expect(state.scheduler.submit(work(2)).status).toBe("queued");
+      const withdrawn = { reservationId: id(2), outcome: "cancelled" as const };
+      state.scheduler.recordTerminal(withdrawn);
+      // Until the next request arrives, the same signal gets the same answer.
+      expect(state.scheduler.recordTerminal(withdrawn).reservation.state).toBe("released");
+      state.scheduler.releaseUnstarted(id(1));
+      expect(state.scheduler.submit(work(3)).status).toBe("dispatched");
+
+      for (const repeat of [
+        () => state.scheduler.recordTerminal(withdrawn),
+        () => state.scheduler.releaseUnstarted(id(1)),
+        () => state.scheduler.reconcile(id(1), 0),
+      ]) {
+        expect(repeat).toThrow(/^Unknown capacity reservation/);
+      }
     });
 
     it("treats a forgotten request offered again under its old id exactly as a new request", () => {

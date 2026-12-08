@@ -1067,7 +1067,9 @@ export class ProviderCapacityScheduler {
    * and nothing else removed it, so a routine run that withdrew and offered a
    * fresh request on every pass left thousands behind a day. It runs when the
    * next request arrives rather than at the end itself, so a repeated end
-   * signal for the same work still gets the same answer until then.
+   * signal for the same work still gets the same answer until then; after it,
+   * a repeated `recordTerminal` or `releaseUnstarted`, or a late `reconcile`,
+   * is refused as `unknown-reservation`.
    */
   #forgetEnded(): void {
     for (const [reservationId, record] of this.#reservations) {
