@@ -25,13 +25,17 @@ export interface ThreadAttentionNotificationsInput {
   readonly stops?: ReadonlyArray<ThreadStopSignal>;
   readonly watchedThreadId?: string;
   /**
-   * Whether every mode's thread list has loaded once. Until it has, and in
-   * the first evaluation after, what the window finds was already waiting:
-   * it gets the banner an unfocused window always got on load, but no sound
-   * and no in-app notice. Absent reads as loaded.
+   * The modes whose thread list has loaded. What a mode's first loaded list
+   * holds was already waiting: it gets the banner an unfocused window always
+   * got on load, but no sound and no in-app notice. Each mode sets its own
+   * baseline, so a mode whose first read failed and whose retry loads later
+   * does not chime, and a mode that never loads silences nothing else.
+   * Absent reads as every mode loaded.
    */
-  readonly settled?: boolean;
+  readonly loadedSources?: ReadonlyArray<ThreadAnnouncement["source"]>;
 }
+
+const EVERY_SOURCE: ReadonlyArray<ThreadAnnouncement["source"]> = ["chat", "work", "code"];
 
 /** An event shown inside the window, with Open thread, while it is in front. */
 export interface AttentionNotice {
@@ -80,10 +84,10 @@ export function useThreadAttentionNotifications(
   const raised = useRef(EMPTY_THREAD_ATTENTION);
   const lastBadgeCount = useRef<number | undefined>(undefined);
   const noticeSerial = useRef(0);
-  const loading = useRef(true);
+  const baselined = useRef(new Set<ThreadAnnouncement["source"]>());
   const [notices, setNotices] = useState<ReadonlyArray<AttentionNotice>>([]);
   const { hostBridge, signals, watchedThreadId } = input;
-  const settled = input.settled !== false;
+  const loadedKey = [...(input.loadedSources ?? EVERY_SOURCE)].sort().join(",");
   const stops = input.stops ?? EMPTY_STOPS;
   const desktopApp = hostBridge?.notifyAttention !== undefined;
   const mode = useDesktopNotificationMode(desktopApp);
@@ -105,16 +109,22 @@ export function useThreadAttentionNotifications(
     });
     // Before this, a reload in front showed nothing for what was already
     // waiting (the main process drops a focused window's banners); sound and
-    // notices must not turn that standing list into a chime and a stack.
-    const standing = loading.current;
-    if (settled) loading.current = false;
-    const delivery = standing
-      ? {
-          ...desktopNotificationDelivery(mode, announce, { windowFocused }),
-          sounds: [],
-          notices: [],
-        }
-      : desktopNotificationDelivery(mode, announce, { windowFocused, inAppNotices });
+    // notices must not turn that standing list into a chime and a stack. An
+    // item is standing until its mode's first loaded list has been seen.
+    const fresh = announce.filter((item) => baselined.current.has(item.source));
+    const standing = announce.filter((item) => !baselined.current.has(item.source));
+    for (const source of loadedKey.split(",")) {
+      if (source === "chat" || source === "work" || source === "code") {
+        baselined.current.add(source);
+      }
+    }
+    const quiet = desktopNotificationDelivery(mode, standing, { windowFocused });
+    const live = desktopNotificationDelivery(mode, fresh, { windowFocused, inAppNotices });
+    const delivery = {
+      banners: [...quiet.banners, ...live.banners],
+      notices: live.notices,
+      sounds: live.sounds,
+    };
     for (const { item, silent } of delivery.banners) {
       if (hostBridge?.notifyAttention !== undefined) {
         void hostBridge
@@ -149,7 +159,7 @@ export function useThreadAttentionNotifications(
       // A browser draws the count on its tab only while the mode is not Off.
       setBrowserTabBadge(mode === "off" ? 0 : outcome.badgeCount);
     }
-  }, [hostBridge, inAppNotices, mode, settled, signals, stops, watchedThreadId, windowFocused]);
+  }, [hostBridge, inAppNotices, loadedKey, mode, signals, stops, watchedThreadId, windowFocused]);
 
   // Opening a thread any way at all answers its notices.
   useEffect(() => {

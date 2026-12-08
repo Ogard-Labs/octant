@@ -63,14 +63,18 @@ function constructorRefuses(): boolean {
   }
 }
 
-/** Whether this browser refuses to construct a banner, as Chrome on Android does. */
-export function browserRefusesBanners(): boolean {
+/**
+ * Whether this browser refuses to construct a banner, as Chrome on Android
+ * does. With `probe`, a browser not yet remembered is tried once, which shows
+ * nothing while permission is not granted.
+ */
+export function browserRefusesBanners(options: { readonly probe?: boolean } = {}): boolean {
   try {
     if (globalThis.localStorage?.getItem(REFUSED_KEY) === "yes") return true;
   } catch {
     // A browser that blocks site data still answers from the probe.
   }
-  if (!constructorRefuses()) return false;
+  if (options.probe !== true || !constructorRefuses()) return false;
   rememberRefused();
   return true;
 }
@@ -99,13 +103,19 @@ export function showBrowserAttentionNotification(item: ThreadAnnouncement, silen
       silent: silent || !AUDIBLE_BY_DEFAULT.has(item.reason),
       renotify: true,
     };
-    const notification = new Notification(ATTENTION_BANNER_TITLES[item.reason], options);
+    let notification: Notification;
+    try {
+      notification = new Notification(ATTENTION_BANNER_TITLES[item.reason], options);
+    } catch (error) {
+      // Only the constructor's own refusal says this browser cannot show banners.
+      if (error instanceof TypeError) rememberRefused();
+      return;
+    }
     notification.onclick = () => {
       globalThis.focus?.();
       notification.close();
     };
-  } catch (error) {
+  } catch {
     // A browser that refuses the banner breaks nothing in the workspace.
-    if (error instanceof TypeError) rememberRefused();
   }
 }

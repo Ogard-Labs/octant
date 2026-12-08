@@ -5551,10 +5551,11 @@ notice leaves by itself; the others stay until dismissed, and opening the
 thread any way closes its notices. The watched thread in a focused window is
 never announced at all.
 
-What a window finds waiting when it loads (until every mode's thread list has
-loaded once, and in the first evaluation after) was already waiting: it gets
-the banner an unfocused window always got, but no sound and no notice, so a
-reload never chimes or stacks notices for a standing list.
+What each mode's first loaded thread list holds was already waiting when the
+window loaded: it gets the banner an unfocused window always got, but no sound
+and no notice, so a reload never chimes or stacks notices for a standing list.
+Each mode sets its own baseline, so a mode whose first read failed and whose
+retry loads later does not chime either.
 
 No mode changes the Inbox, the dock badge, the jump, the sidebar's words or the
 menu bar: they are not notifications, and a stop is not in them.

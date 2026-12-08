@@ -2160,6 +2160,28 @@ describe("ChatProjection", () => {
         );
       expect(latestTurnFailed(editedAway)).toBeUndefined();
       editedAway.close();
+
+      // A rewound edit after two failed turns leaves neither passed; the
+      // newest failure is the current stop.
+      const twoFailed = seedThread(4, {
+        outcomeAt: new Map([
+          [1, "failed"],
+          [2, "failed"],
+        ]),
+        supersedes: new Map([[3, 0]]),
+      });
+      twoFailed
+        .prepare(
+          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+        )
+        .run(
+          JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000003", rewoundAt: now }),
+          turnId(3),
+        );
+      expect(readChatNavigation(twoFailed)[0]?.stoppedAttemptId).toBe(
+        "85000000-0000-4000-8000-000000000002",
+      );
+      twoFailed.close();
     });
 
     it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", () => {

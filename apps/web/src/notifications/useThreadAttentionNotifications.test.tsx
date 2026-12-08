@@ -61,21 +61,38 @@ afterEach(() => {
 describe("useThreadAttentionNotifications", () => {
   it("plays no sound and shows no notice for what was already waiting when the window loaded", () => {
     const hostBridge = desktopBridge();
-    const loading: ThreadAttentionNotificationsInput = { hostBridge, signals: [], settled: false };
+    const loading: ThreadAttentionNotificationsInput = {
+      hostBridge,
+      signals: [],
+      loadedSources: [],
+    };
     const { result, rerender } = renderHook(
       (input: ThreadAttentionNotificationsInput) => useThreadAttentionNotifications(input),
       { initialProps: loading },
     );
-    // Navigation arrives, then every mode reports it has loaded.
-    rerender({ hostBridge, signals: [finished, approval], settled: false });
-    rerender({ hostBridge, signals: [finished, approval], settled: true });
+    // Chat's and Work's first lists arrive.
+    rerender({ hostBridge, signals: [finished, approval], loadedSources: ["chat", "work"] });
+    expect(played).toEqual([]);
+    expect(result.current.notices).toEqual([]);
+
+    // Code's first read failed and its retry brings what was already waiting.
+    rerender({
+      hostBridge,
+      signals: [finished, approval, question],
+      loadedSources: ["chat", "work", "code"],
+    });
     expect(played).toEqual([]);
     expect(result.current.notices).toEqual([]);
 
     // Something that happens after the load is announced as before.
-    rerender({ hostBridge, signals: [finished, approval, question], settled: true });
+    const later: ThreadAttentionSignal = { ...question, threadId: "thread-d" };
+    rerender({
+      hostBridge,
+      signals: [finished, approval, question, later],
+      loadedSources: ["chat", "work", "code"],
+    });
     expect(played).toEqual(["needs-you"]);
-    expect(result.current.notices.map((notice) => notice.item)).toEqual([question]);
+    expect(result.current.notices.map((notice) => notice.item)).toEqual([later]);
   });
 
   it("keeps the load's banner for a window that is not in front, without a sound", () => {
@@ -83,7 +100,7 @@ describe("useThreadAttentionNotifications", () => {
     const hostBridge = desktopBridge();
     renderHook(
       (input: ThreadAttentionNotificationsInput) => useThreadAttentionNotifications(input),
-      { initialProps: { hostBridge, signals: [approval], settled: true } },
+      { initialProps: { hostBridge, signals: [approval] } },
     );
     expect(played).toEqual([]);
     expect(hostBridge.notifyAttention).toHaveBeenCalledWith({

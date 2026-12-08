@@ -977,6 +977,9 @@ export function readChatNavigation(
                          AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
                      )
                  )
+               -- A rewound edit can leave two failed turns unpassed; the
+               -- newest one is the current stop.
+               ORDER BY stopped.sequence DESC
                LIMIT 1
              ) AS latest_failed_attempt
       FROM chat_thread_projection AS thread

@@ -49,7 +49,11 @@ export function DesktopNotificationSettings(props: {
   const mode = useDesktopNotificationMode(props.desktopApp);
   const inAppNotices = useInAppNotices();
   const [permission, setPermission] = useState(browserPermission);
-  const [refused, setRefused] = useState(() => !props.desktopApp && browserRefusesBanners());
+  // Probed once, when the row is drawn; a later look reads only what a banner
+  // attempt has since recorded.
+  const [refused, setRefused] = useState(
+    () => !props.desktopApp && browserRefusesBanners({ probe: true }),
+  );
   // The person may allow or block notifications in the browser's own site
   // settings; the row says what the browser says when they come back.
   useEffect(() => {

@@ -3608,12 +3608,13 @@ function LaunchedShell(
     signals: attentionSignals,
     stops: threadStops,
     ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
-    // What every mode's first list holds was already waiting when the window
-    // loaded: it gets no sound and no in-app notice.
-    settled:
-      chatController.status !== "loading" &&
-      workNavigation.status !== "loading" &&
-      codeController.status !== "loading",
+    // What each mode's first loaded list holds was already waiting when the
+    // window loaded: it gets no sound and no in-app notice.
+    loadedSources: [
+      ...(chatController.status === "ready" ? (["chat"] as const) : []),
+      ...(workNavigation.status === "ready" ? (["work"] as const) : []),
+      ...(codeController.status === "ready" ? (["code"] as const) : []),
+    ],
   });
   // The row count mirrors the dock badge: distinct threads waiting, minus the
   // one the user is looking at, whose signal the open thread already answers.
