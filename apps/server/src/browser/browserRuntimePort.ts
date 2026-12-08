@@ -35,7 +35,9 @@ import type {
   BrowserThreadId,
 } from "@octant/contracts/browser-automation";
 import type { WindowId } from "@octant/contracts/shell";
-import type { BrowserComponentReadBudget } from "@octant/host-runtime";
+import type { BrowserPickRead } from "@octant/host-runtime";
+
+export type { BrowserPickRead };
 import type {
   BrowserPageAuditReading,
   BrowserPageSnapshotRef,
@@ -213,11 +215,6 @@ export type BrowserPointDescription = Extract<
   import("@octant/contracts/product-feedback").ProductFeedbackPointObservation,
   { readonly status: "described" }
 >["element"];
-
-/** What only the element picker's read adds; a note's read carries none of it. */
-export interface BrowserPickRead {
-  readonly componentRead?: BrowserComponentReadBudget;
-}
 
 export type BrowserPointObservation =
   import("@octant/contracts/product-feedback").ProductFeedbackPointObservation;

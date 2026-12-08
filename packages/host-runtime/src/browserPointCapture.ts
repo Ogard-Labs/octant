@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts/product-feedback";
 import {
   beginComponentWalk,
+  browserFrameContentOffset,
   redactedBrowserUrl,
   readBrowserFeedbackElement,
   walkComponentProperties,
@@ -28,6 +29,8 @@ export type BrowserFeedbackPointObservation =
       readonly markup?: BrowserElementMarkup;
       /** Read for the picker only; a note never carries it. */
       readonly component?: BrowserElementComponent;
+      /** The child frame a pick was made in, its address redacted. */
+      readonly frameUrl?: string;
     }
   | { readonly status: "no-element" }
   | {
@@ -36,6 +39,7 @@ export type BrowserFeedbackPointObservation =
         | "page-changed"
         | "observation-paused"
         | "frame-unavailable"
+        | "child-frame-unavailable"
         | "capture-unavailable";
     };
 
@@ -48,8 +52,32 @@ export interface BrowserComponentReadBudget {
   readonly depth: number;
 }
 
+/** What only the element picker's read adds; a note's read carries none of it. */
+export interface BrowserPickRead {
+  readonly componentRead?: BrowserComponentReadBudget;
+  /**
+   * Outside Strict a sign-in field in any frame does not refuse a pick: the
+   * pick keeps nothing and its markup leaves out every field value.
+   */
+  readonly readsSignInPages?: boolean;
+}
+
 export interface BrowserFeedbackCapturePort {
-  readonly send: (method: string, parameters?: Record<string, unknown>) => Promise<unknown>;
+  /** A protocol call on the page's own session, or on a child frame's when named. */
+  readonly send: (
+    method: string,
+    parameters?: Record<string, unknown>,
+    session?: string,
+  ) => Promise<unknown>;
+  /**
+   * The debugger session of a child frame that runs in another process, as a
+   * page snapshot reaches one; nothing for a frame in its parent's process or
+   * one the host cannot reach. Only the element picker asks.
+   */
+  readonly frameSession?: (
+    frameId: string,
+    parentSession: string | undefined,
+  ) => Promise<string | undefined>;
   /** Host-owned context/tab/document/person-input/current-authority proof. */
   readonly current: () => boolean;
   readonly admits: (url: string) => boolean;
@@ -61,7 +89,8 @@ export interface BrowserFeedbackCapturePort {
 /**
  * One bounded read sequence on an already-authorized page. The caller owns the
  * finite read deadline and context lifetime; every protocol wait settles on its
- * signal even when a port ignores cancellation. No child-frame traversal.
+ * signal even when a port ignores cancellation. A note's read stays in the top
+ * frame; the element picker follows the click into child frames.
  */
 export async function captureBrowserFeedbackPoint(
   port: BrowserFeedbackCapturePort,
@@ -86,9 +115,12 @@ export async function captureBrowserFeedbackPoint(
     check();
     return result;
   };
-  const send = (method: string, parameters?: Record<string, unknown>) => {
+  // A call on the page's own session names none, as a port without frames expects.
+  const direct = (method: string, parameters?: Record<string, unknown>, session?: string) =>
+    session === undefined ? port.send(method, parameters) : port.send(method, parameters, session);
+  const send = (method: string, parameters?: Record<string, unknown>, session?: string) => {
     check();
-    return wait(port.send(method, parameters));
+    return wait(direct(method, parameters, session));
   };
   const pause = async () => {
     check();
@@ -104,27 +136,39 @@ export async function captureBrowserFeedbackPoint(
    * execution context answers the object page scripts set fields on. Past a
    * bound, on an error, or on a malformed answer, the pick goes without it.
    */
-  const readComponent = async (contextId: number, budget: BrowserComponentReadBudget) => {
+  const readComponent = async (
+    contextId: number,
+    budget: BrowserComponentReadBudget,
+    session: string | undefined,
+  ) => {
     const objectGroup = "octant-element-component";
     try {
       const kept = record(
-        await send("Runtime.evaluate", {
-          contextId,
-          objectGroup,
-          returnByValue: false,
-          awaitPromise: false,
-          expression: "globalThis.octantPickedElement",
-        }),
+        await send(
+          "Runtime.evaluate",
+          {
+            contextId,
+            objectGroup,
+            returnByValue: false,
+            awaitPromise: false,
+            expression: "globalThis.octantPickedElement",
+          },
+          session,
+        ),
       );
       const isolated = record(kept?.result)?.objectId;
       if (typeof isolated !== "string") return undefined;
       const described = record(
-        record(await send("DOM.describeNode", { objectId: isolated }))?.node,
+        record(await send("DOM.describeNode", { objectId: isolated }, session))?.node,
       );
       if (typeof described?.backendNodeId !== "number") return undefined;
       const resolved = record(
         record(
-          await send("DOM.resolveNode", { backendNodeId: described.backendNodeId, objectGroup }),
+          await send(
+            "DOM.resolveNode",
+            { backendNodeId: described.backendNodeId, objectGroup },
+            session,
+          ),
         )?.object,
       )?.objectId;
       if (typeof resolved !== "string") return undefined;
@@ -134,12 +178,16 @@ export async function captureBrowserFeedbackPoint(
         if (reads >= budget.propertyReads || step.depth > budget.depth) return undefined;
         reads += 1;
         const listed = record(
-          await send("Runtime.getProperties", {
-            objectId: step.handle,
-            ownProperties: true,
-            accessorPropertiesOnly: false,
-            generatePreview: false,
-          }),
+          await send(
+            "Runtime.getProperties",
+            {
+              objectId: step.handle,
+              ownProperties: true,
+              accessorPropertiesOnly: false,
+              generatePreview: false,
+            },
+            session,
+          ),
         );
         if (!Array.isArray(listed?.result)) return undefined;
         step = walkComponentProperties(step, listed.result.flatMap(pageProperty));
@@ -149,10 +197,55 @@ export async function captureBrowserFeedbackPoint(
       return undefined;
     } finally {
       // Released even when the page has moved on: the handles are this read's own.
-      await abortable(port.send("Runtime.releaseObjectGroup", { objectGroup }), signal).catch(
+      await abortable(direct("Runtime.releaseObjectGroup", { objectGroup }, session), signal).catch(
         () => undefined,
       );
     }
+  };
+  /** A frame the picker followed the click into, and the session that reaches it. */
+  interface EnteredFrame {
+    readonly session: string | undefined;
+    readonly id: string;
+    readonly loaderId: string;
+    readonly url: string;
+    /** A blank or `srcdoc` frame in its parent's process reads as its parent's address. */
+    readonly address: string;
+  }
+  const childFrameUnavailable = (): never => {
+    refusal = "child-frame-unavailable";
+    throw new Error("Feedback child frame is unavailable.");
+  };
+  /**
+   * The child frame a picked frame element shows, in the parent's own process
+   * or through that frame's own debugger session. Any http or https frame is
+   * entered, approved or not: the person points at the element themselves.
+   */
+  const enterFrame = async (
+    frameId: string,
+    parent: Pick<EnteredFrame, "session" | "address">,
+  ): Promise<EnteredFrame> => {
+    const local = findFrame(
+      record(record(await send("Page.getFrameTree", undefined, parent.session))?.frameTree),
+      frameId,
+    );
+    if (local !== undefined) {
+      if (pickReadsAddress(local.url))
+        return { session: parent.session, ...local, address: local.url };
+      if (local.url === "about:blank" || local.url === "about:srcdoc")
+        return { session: parent.session, ...local, address: parent.address };
+      return childFrameUnavailable();
+    }
+    const remote =
+      port.frameSession === undefined
+        ? undefined
+        : await wait(port.frameSession(frameId, parent.session));
+    if (remote === undefined) return childFrameUnavailable();
+    const root = findFrame(
+      record(record(await send("Page.getFrameTree", undefined, remote))?.frameTree),
+      frameId,
+    );
+    if (root === undefined || !pickReadsAddress(root.url)) return childFrameUnavailable();
+    return { session: remote, ...root, address: root.url };
   };
   const read = async (component?: BrowserComponentReadBudget) => {
     const tree = record(await send("Page.getFrameTree"));
@@ -183,15 +276,16 @@ export async function captureBrowserFeedbackPoint(
     ) {
       throw new Error("Feedback viewport is unavailable.");
     }
-    const argument = {
+    let argument = {
       x: point.x * viewport.clientWidth,
       y: point.y * viewport.clientHeight,
       viewportWidth: viewport.clientWidth,
       viewportHeight: viewport.clientHeight,
       pageX: viewport.pageX,
       pageY: viewport.pageY,
-      ...(withMarkup ? { markup: true } : {}),
-      ...(component === undefined ? {} : { keep: true }),
+      // Only the picker asks for markup, follows the click into a child frame,
+      // and keeps the element it read for the next protocol step.
+      ...(withMarkup ? { markup: true, frames: true, keep: true } : {}),
     };
     const hit = record(
       await send("DOM.getNodeForLocation", {
@@ -202,126 +296,230 @@ export async function captureBrowserFeedbackPoint(
       }),
     );
     if (
-      hit?.frameId !== frame.id ||
-      typeof hit.backendNodeId !== "number" ||
+      // A note's read never enters a child frame.
+      (!withMarkup && hit?.frameId !== frame.id) ||
+      typeof hit?.backendNodeId !== "number" ||
       !Number.isInteger(hit.backendNodeId) ||
       hit.backendNodeId <= 0
     ) {
       refusal = "frame-unavailable";
       throw new Error("Feedback frame is unavailable.");
     }
-    const world = record(
-      await send("Page.createIsolatedWorld", {
-        frameId: frame.id,
-        worldName: "octant-element-feedback",
-        grantUniveralAccess: false,
-      }),
-    );
-    if (typeof world?.executionContextId !== "number")
-      throw new Error("Feedback world is unavailable.");
-    const response = record(
-      await send("Runtime.evaluate", {
-        contextId: world.executionContextId,
-        returnByValue: true,
-        awaitPromise: false,
-        expression: `({ read: (${readBrowserFeedbackElement.toString()})(${JSON.stringify(argument)}), title: document.title.slice(0, 1024) })`,
-      }),
-    );
-    if (response?.exceptionDetails !== undefined)
-      throw new Error("Feedback element is unavailable.");
-    const result = record(record(response?.result)?.value);
-    const description = record(result?.read);
-    if (result === undefined || description === undefined) return undefined;
-    const element = record(description.element);
-    const context = record(description.context);
-    if (
-      element === undefined ||
-      context === undefined ||
-      typeof description.cropBlocked !== "boolean"
-    ) {
-      throw new Error("Feedback description is invalid.");
-    }
-    const markupRead = record(description.markup);
-    const markup =
-      typeof markupRead?.html === "string" &&
-      typeof markupRead.truncated === "boolean" &&
-      markupRead.html.length <= MAX_BROWSER_ELEMENT_MARKUP_CHARACTERS
-        ? { html: markupRead.html, truncated: markupRead.truncated }
-        : undefined;
-    const crop = record(description.cropBounds);
-    if (
-      crop === undefined ||
-      typeof crop.x !== "number" ||
-      typeof crop.y !== "number" ||
-      typeof crop.width !== "number" ||
-      typeof crop.height !== "number" ||
-      !Number.isFinite(crop.x) ||
-      !Number.isFinite(crop.y) ||
-      !Number.isFinite(crop.width) ||
-      !Number.isFinite(crop.height) ||
-      crop.x < viewport.pageX ||
-      crop.y < viewport.pageY ||
-      crop.width < 0 ||
-      crop.height < 0 ||
-      // A zoomed page's viewport ends inside a pixel; a crop rounded outward
-      // may reach the next whole one.
-      crop.x + crop.width > Math.ceil(viewport.pageX + viewport.clientWidth) ||
-      crop.y + crop.height > Math.ceil(viewport.pageY + viewport.clientHeight)
-    )
-      throw new Error("Feedback crop is invalid.");
-    // Closed descendants can overflow an ordinary host's box. A native presence
-    // check therefore withholds the whole optional crop, not only the host bounds.
-    const opaqueShadow = !(await hasCompleteShadowCoverage(send));
-    const componentFound =
-      component === undefined
-        ? undefined
-        : await readComponent(world.executionContextId, component);
-    // The record names the viewport in whole pixels, as the host measured it.
-    const decoded = decodeProductFeedbackElement({
-      kind: "browser-element",
-      ...element,
-      context: {
-        ...context,
-        viewport: {
-          width: Math.max(1, Math.round(viewport.clientWidth)),
-          height: Math.max(1, Math.round(viewport.clientHeight)),
-        },
-        captureId: "0".repeat(64),
-      },
-    });
-    if (decoded.kind !== "browser-element" || decoded.context === undefined) {
-      throw new Error("Feedback description is invalid.");
-    }
-    const { kind: _kind, ...original } = decoded;
-    const selected =
-      opaqueShadow && !decoded.context.omissions.includes("crop-withheld-for-uninspected-region")
-        ? {
-            ...original,
-            context: {
-              ...decoded.context,
-              omissions: [
-                ...decoded.context.omissions,
-                "crop-withheld-for-uninspected-region" as const,
-              ],
-            },
-          }
-        : original;
-    return {
-      frame: { id: frame.id, loaderId: frame.loaderId, url: frame.url },
-      hit: hit.backendNodeId,
-      viewport: {
-        width: viewport.clientWidth,
-        height: viewport.clientHeight,
-        pageX: viewport.pageX,
-        pageY: viewport.pageY,
-      },
-      element: selected,
-      cropBlocked: description.cropBlocked || opaqueShadow,
-      cropBounds: { x: crop.x, y: crop.y, width: crop.width, height: crop.height },
-      ...(markup === undefined ? {} : { markup }),
-      ...(typeof result.title === "string" ? { title: result.title.trim().slice(0, 1_024) } : {}),
-      ...(componentFound === undefined ? {} : { component: componentFound }),
+    let current: EnteredFrame = {
+      session: undefined,
+      id: frame.id,
+      loaderId: frame.loaderId,
+      url: frame.url,
+      address: frame.url,
     };
+    const entered: Array<Omit<EnteredFrame, "session" | "address">> = [];
+    let title: string | undefined;
+    for (;;) {
+      const world = record(
+        await send(
+          "Page.createIsolatedWorld",
+          { frameId: current.id, worldName: "octant-element-feedback", grantUniveralAccess: false },
+          current.session,
+        ),
+      );
+      if (typeof world?.executionContextId !== "number") {
+        if (entered.length > 0) childFrameUnavailable();
+        throw new Error("Feedback world is unavailable.");
+      }
+      const response = record(
+        await send(
+          "Runtime.evaluate",
+          {
+            contextId: world.executionContextId,
+            returnByValue: true,
+            awaitPromise: false,
+            expression: `({ read: (${readBrowserFeedbackElement.toString()})(${JSON.stringify(argument)}), title: document.title.slice(0, 1024) })`,
+          },
+          current.session,
+        ),
+      );
+      if (response?.exceptionDetails !== undefined)
+        throw new Error("Feedback element is unavailable.");
+      const result = record(record(response?.result)?.value);
+      const description = record(result?.read);
+      if (result === undefined || description === undefined) return undefined;
+      if (entered.length === 0 && typeof result.title === "string")
+        title = result.title.trim().slice(0, 1_024);
+      if (description.frame !== true) {
+        const element = record(description.element);
+        const context = record(description.context);
+        if (
+          element === undefined ||
+          context === undefined ||
+          typeof description.cropBlocked !== "boolean"
+        ) {
+          throw new Error("Feedback description is invalid.");
+        }
+        const markupRead = record(description.markup);
+        const markup =
+          typeof markupRead?.html === "string" &&
+          typeof markupRead.truncated === "boolean" &&
+          markupRead.html.length <= MAX_BROWSER_ELEMENT_MARKUP_CHARACTERS
+            ? { html: markupRead.html, truncated: markupRead.truncated }
+            : undefined;
+        const inFrame = entered.length > 0;
+        const crop = record(description.cropBounds);
+        if (
+          !inFrame &&
+          (crop === undefined ||
+            typeof crop.x !== "number" ||
+            typeof crop.y !== "number" ||
+            typeof crop.width !== "number" ||
+            typeof crop.height !== "number" ||
+            !Number.isFinite(crop.x) ||
+            !Number.isFinite(crop.y) ||
+            !Number.isFinite(crop.width) ||
+            !Number.isFinite(crop.height) ||
+            crop.x < viewport.pageX ||
+            crop.y < viewport.pageY ||
+            crop.width < 0 ||
+            crop.height < 0 ||
+            // A zoomed page's viewport ends inside a pixel; a crop rounded outward
+            // may reach the next whole one.
+            crop.x + crop.width > Math.ceil(viewport.pageX + viewport.clientWidth) ||
+            crop.y + crop.height > Math.ceil(viewport.pageY + viewport.clientHeight))
+        )
+          throw new Error("Feedback crop is invalid.");
+        // Closed descendants can overflow an ordinary host's box. A native presence
+        // check therefore withholds the whole optional crop, not only the host bounds.
+        // A frame pick takes no crop at all.
+        const opaqueShadow = inFrame || !(await hasCompleteShadowCoverage(send));
+        const componentFound =
+          component === undefined
+            ? undefined
+            : await readComponent(world.executionContextId, component, current.session);
+        // The record names the viewport in whole pixels, as the host measured it.
+        const decoded = decodeProductFeedbackElement({
+          kind: "browser-element",
+          ...element,
+          context: {
+            ...context,
+            viewport: {
+              width: Math.max(1, Math.round(viewport.clientWidth)),
+              height: Math.max(1, Math.round(viewport.clientHeight)),
+            },
+            captureId: "0".repeat(64),
+          },
+        });
+        if (decoded.kind !== "browser-element" || decoded.context === undefined) {
+          throw new Error("Feedback description is invalid.");
+        }
+        const { kind: _kind, ...original } = decoded;
+        const selected =
+          opaqueShadow &&
+          !decoded.context.omissions.includes("crop-withheld-for-uninspected-region")
+            ? {
+                ...original,
+                context: {
+                  ...decoded.context,
+                  omissions: [
+                    ...decoded.context.omissions,
+                    "crop-withheld-for-uninspected-region" as const,
+                  ],
+                },
+              }
+            : original;
+        return {
+          frame: { id: frame.id, loaderId: frame.loaderId, url: frame.url },
+          // Each frame on the path, rechecked by the second read.
+          ...(inFrame ? { frames: entered } : {}),
+          hit: hit.backendNodeId,
+          viewport: {
+            width: viewport.clientWidth,
+            height: viewport.clientHeight,
+            pageX: viewport.pageX,
+            pageY: viewport.pageY,
+          },
+          element: selected,
+          cropBlocked: description.cropBlocked || opaqueShadow,
+          cropBounds:
+            inFrame || crop === undefined
+              ? { x: 0, y: 0, width: 0, height: 0 }
+              : {
+                  x: Number(crop.x),
+                  y: Number(crop.y),
+                  width: Number(crop.width),
+                  height: Number(crop.height),
+                },
+          ...(markup === undefined ? {} : { markup }),
+          ...(title === undefined ? {} : { title }),
+          ...(inFrame ? { frameUrl: current.address } : {}),
+          ...(componentFound === undefined ? {} : { component: componentFound }),
+        };
+      }
+      // The click landed on a frame element: follow it into the frame it shows.
+      const box = record(
+        record(
+          await send(
+            "Runtime.evaluate",
+            {
+              contextId: world.executionContextId,
+              returnByValue: true,
+              awaitPromise: false,
+              expression: `(() => { const frame = globalThis.octantPickedElement; const offset = (${browserFrameContentOffset.toString()})(frame, false); return offset === null ? null : { ...offset, width: frame.clientWidth, height: frame.clientHeight }; })()`,
+            },
+            current.session,
+          ),
+        )?.result,
+      )?.value;
+      const offset = record(box);
+      const objectGroup = "octant-element-frame";
+      const kept = record(
+        await send(
+          "Runtime.evaluate",
+          {
+            contextId: world.executionContextId,
+            objectGroup,
+            returnByValue: false,
+            awaitPromise: false,
+            expression: "globalThis.octantPickedElement",
+          },
+          current.session,
+        ),
+      );
+      const owner = record(kept?.result)?.objectId;
+      const described =
+        typeof owner === "string"
+          ? record(
+              record(await send("DOM.describeNode", { objectId: owner }, current.session))?.node,
+            )
+          : undefined;
+      await abortable(
+        direct("Runtime.releaseObjectGroup", { objectGroup }, current.session),
+        signal,
+      ).catch(() => undefined);
+      if (
+        offset === undefined ||
+        typeof offset.x !== "number" ||
+        typeof offset.y !== "number" ||
+        typeof offset.scaleX !== "number" ||
+        typeof offset.scaleY !== "number" ||
+        !Number.isFinite(offset.x) ||
+        !Number.isFinite(offset.y) ||
+        !(offset.scaleX > 0) ||
+        !(offset.scaleY > 0) ||
+        !dimension(offset.width) ||
+        !dimension(offset.height) ||
+        typeof described?.frameId !== "string"
+      )
+        return childFrameUnavailable();
+      current = await enterFrame(described.frameId, current);
+      entered.push({ id: current.id, loaderId: current.loaderId, url: current.url });
+      argument = {
+        ...argument,
+        x: (argument.x - offset.x) / offset.scaleX,
+        y: (argument.y - offset.y) / offset.scaleY,
+        viewportWidth: offset.width,
+        viewportHeight: offset.height,
+        pageX: 0,
+        pageY: 0,
+      };
+    }
   };
   try {
     check();
@@ -385,6 +583,9 @@ export async function captureBrowserFeedbackPoint(
       ...(cropDataUrl === undefined ? {} : { cropDataUrl }),
       ...(before.markup === undefined ? {} : { markup: before.markup }),
       ...(component === undefined ? {} : { component }),
+      ...(before.frameUrl === undefined
+        ? {}
+        : { frameUrl: redactedBrowserUrl(before.frameUrl).slice(0, 4_096) }),
       url: redactedBrowserUrl(before.frame.url).slice(0, 4_096),
       ...(before.title === undefined || before.title.length === 0 ? {} : { title: before.title }),
     };
@@ -411,6 +612,37 @@ function pageProperty(entry: unknown): ReadonlyArray<PageObjectProperty> {
   )
     return [{ name: listed.name, handle: value.objectId }];
   return [];
+}
+
+/** A frame of a protocol frame tree by id, at any depth. */
+function findFrame(
+  node: Record<string, unknown> | undefined,
+  frameId: string,
+): { readonly id: string; readonly loaderId: string; readonly url: string } | undefined {
+  const frame = record(node?.frame);
+  if (frame?.id === frameId && typeof frame.loaderId === "string" && typeof frame.url === "string")
+    return { id: frameId, loaderId: frame.loaderId, url: frame.url };
+  const children = node?.childFrames;
+  if (!Array.isArray(children)) return undefined;
+  for (const child of children) {
+    const found = findFrame(record(child), frameId);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Whether the element picker reads a page or frame at this address: any http
+ * or https one, approved for the context or not, because the person points at
+ * the element themselves. A note keeps the context's origin check.
+ */
+export function pickReadsAddress(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

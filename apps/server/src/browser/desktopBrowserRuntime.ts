@@ -406,6 +406,9 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
           ...(withMarkup === true && pick?.componentRead !== undefined
             ? { componentRead: pick.componentRead }
             : {}),
+          ...(withMarkup === true && pick?.readsSignInPages === true
+            ? { readsSignInPages: true }
+            : {}),
         },
         signal,
       ),

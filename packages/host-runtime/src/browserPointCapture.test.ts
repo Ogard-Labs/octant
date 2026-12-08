@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   captureBrowserFeedbackPoint,
+  pickReadsAddress,
   type BrowserFeedbackCapturePort,
 } from "./browserPointCapture";
 
@@ -386,5 +387,185 @@ describe("host point capture", () => {
           method === "Runtime.evaluate" && String(parameters?.expression).includes('"keep":true'),
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * A top page whose click lands on an iframe 100 px in and 50 px down; the
+ * child frame runs in the page's process, or in its own with its own session.
+ */
+function framedPage(options: {
+  readonly topUrl?: string;
+  readonly childUrl?: string;
+  readonly remote?: boolean;
+  readonly admits?: (url: string) => boolean;
+}) {
+  const topUrl = options.topUrl ?? "https://example.com/app";
+  const childUrl = options.childUrl ?? "https://widgets.example.net/panel?token=secret";
+  const child = { id: "child", loaderId: "child-document", url: childUrl };
+  const send = vi.fn(
+    async (
+      method: string,
+      parameters?: Record<string, unknown>,
+      session?: string,
+    ): Promise<unknown> => {
+      if (method === "Page.getFrameTree")
+        return session === "child-session"
+          ? { frameTree: { frame: child } }
+          : {
+              frameTree: {
+                frame: { id: "top", loaderId: "top-document", url: topUrl },
+                childFrames: options.remote === true ? [] : [{ frame: child }],
+              },
+            };
+      if (method === "Page.getLayoutMetrics")
+        return {
+          cssVisualViewport: { clientWidth: 640, clientHeight: 480, pageX: 0, pageY: 0, scale: 1 },
+        };
+      if (method === "DOM.getNodeForLocation")
+        return { frameId: options.remote === true ? "top" : "child", backendNodeId: 7 };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: parameters?.frameId === "top" ? 10 : 11 };
+      if (method === "Runtime.evaluate") {
+        const expression = String(parameters?.expression);
+        if (parameters?.returnByValue === false)
+          return { result: { objectId: `kept-${String(parameters.contextId)}` } };
+        if (expression.startsWith("(() => { const frame = globalThis.octantPickedElement"))
+          return {
+            result: { value: { x: 100, y: 50, scaleX: 1, scaleY: 1, width: 300, height: 200 } },
+          };
+        if (parameters?.contextId === 10)
+          return { result: { value: { title: "App", read: { frame: true } } } };
+        return {
+          result: {
+            value: {
+              title: "Panel",
+              read: {
+                element: {
+                  selector: "#buy",
+                  role: "button",
+                  bounds: { x: 0.2, y: 0.2, width: 0.1, height: 0.1 },
+                },
+                context: {
+                  viewport: { width: 300, height: 200 },
+                  tag: "button",
+                  ancestors: [],
+                  children: [],
+                  styles: [],
+                  omissions: [],
+                },
+                cropBounds: { x: 0, y: 0, width: 10, height: 10 },
+                cropBlocked: false,
+                markup: { html: '<button id="buy">Buy</button>', truncated: false },
+              },
+            },
+          },
+        };
+      }
+      if (method === "DOM.describeNode")
+        return parameters?.objectId === "kept-10"
+          ? { node: { frameId: "child", backendNodeId: 5 } }
+          : { node: { backendNodeId: 9 } };
+      if (method === "Runtime.releaseObjectGroup") return {};
+      throw new Error(`Unexpected protocol method ${method}`);
+    },
+  );
+  const port: BrowserFeedbackCapturePort = {
+    send,
+    sensitive: async () => false,
+    current: () => true,
+    admits: options.admits ?? pickReadsAddress,
+    frameSession: async (frameId) =>
+      options.remote === true && frameId === "child" ? "child-session" : undefined,
+    digest: (value) => createHash("sha256").update(value).digest("hex"),
+  };
+  return { port, send };
+}
+
+const pick = (port: BrowserFeedbackCapturePort) =>
+  captureBrowserFeedbackPoint(port, { x: 0.3, y: 0.3 }, new AbortController().signal, true);
+
+describe("picking inside a child frame", () => {
+  it("picks an element inside a same-process child frame and names the frame", async () => {
+    const f = framedPage({});
+    const result = await pick(f.port);
+    expect(result).toMatchObject({
+      status: "described",
+      element: { selector: "#buy" },
+      markup: { html: '<button id="buy">Buy</button>' },
+      url: "https://example.com/app",
+      title: "App",
+      frameUrl: "https://widgets.example.net/panel?token=redacted",
+    });
+    expect(result.status === "described" && result.cropDataUrl).toBeUndefined();
+    // The reader in the frame got the frame-local point, through the page's own session.
+    const childRead = f.send.mock.calls.find(
+      ([method, parameters]) => method === "Runtime.evaluate" && parameters?.contextId === 11,
+    );
+    expect(String(childRead?.[1]?.expression)).toContain('"x":92,"y":94');
+    expect(childRead?.[2]).toBeUndefined();
+  });
+
+  it("picks an element inside a frame in another process through that frame's session", async () => {
+    const f = framedPage({ remote: true });
+    expect(await pick(f.port)).toMatchObject({
+      status: "described",
+      frameUrl: "https://widgets.example.net/panel?token=redacted",
+    });
+    expect(f.send).toHaveBeenCalledWith(
+      "Page.createIsolatedWorld",
+      expect.objectContaining({ frameId: "child" }),
+      "child-session",
+    );
+  });
+
+  it("picks inside a frame on an origin the page is not approved for", async () => {
+    const f = framedPage({
+      admits: (url) => new URL(url).origin === "https://example.com",
+      childUrl: "https://elsewhere.example.org/embed",
+    });
+    expect(await pick(f.port)).toMatchObject({
+      status: "described",
+      frameUrl: "https://elsewhere.example.org/embed",
+    });
+  });
+
+  it("refuses a pick in a frame that is not http or https", async () => {
+    for (const childUrl of ["data:text/html,<button>x</button>", "chrome-extension://abc/x.html"])
+      expect(await pick(framedPage({ childUrl }).port)).toEqual({
+        status: "unavailable",
+        reason: "child-frame-unavailable",
+      });
+    // A frame in another process the host cannot reach is refused the same way.
+    const unreachable = framedPage({ remote: true });
+    expect(await pick({ ...unreachable.port, frameSession: async () => undefined })).toEqual({
+      status: "unavailable",
+      reason: "child-frame-unavailable",
+    });
+    // A srcdoc frame in its parent's process reads as its parent's address.
+    expect(await pick(framedPage({ childUrl: "about:srcdoc" }).port)).toMatchObject({
+      status: "described",
+      frameUrl: "https://example.com/app",
+    });
+  });
+
+  it("picks on a top page the context has not approved and refuses one that is not http or https", async () => {
+    expect(
+      await pick(framedPage({ topUrl: "https://unapproved.example.org/" }).port),
+    ).toMatchObject({ status: "described" });
+    expect(await pick(framedPage({ topUrl: "file:///Users/someone/page.html" }).port)).toEqual({
+      status: "unavailable",
+      reason: "frame-unavailable",
+    });
+  });
+
+  it("a note's read still refuses a top page the context has not approved", async () => {
+    const f = framedPage({
+      topUrl: "https://unapproved.example.org/",
+      admits: (url) => new URL(url).origin === "https://example.com",
+    });
+    expect(
+      await captureBrowserFeedbackPoint(f.port, { x: 0.3, y: 0.3 }, new AbortController().signal),
+    ).toEqual({ status: "unavailable", reason: "frame-unavailable" });
   });
 });

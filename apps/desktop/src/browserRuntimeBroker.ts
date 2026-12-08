@@ -545,13 +545,14 @@ async function handleBrokerRequest(
     }
     if (url.pathname === "/v1/contexts/describe-point") {
       // Only the element picker's read asks for markup, and only it may carry a
-      // component read budget.
-      const pickKeys = ["markup", "componentRead"].filter((key) => key in body);
+      // component read budget or skip the sign-in check outside Strict.
+      const pickKeys = ["markup", "componentRead", "readsSignInPages"].filter((key) => key in body);
       if (
         Object.keys(body).length !== 3 + pickKeys.length ||
         ("markup" in body && body.markup !== true) ||
         ("componentRead" in body &&
           (body.markup !== true || !isComponentRead(body.componentRead))) ||
+        ("readsSignInPages" in body && (body.markup !== true || body.readsSignInPages !== true)) ||
         !isUuid(body.contextId) ||
         !isUuid(body.selectionId) ||
         !isViewportPoint(body.point) ||
@@ -566,7 +567,14 @@ async function handleBrokerRequest(
           signal ?? request.signal,
           body.selectionId,
           body.markup === true,
-          isComponentRead(body.componentRead) ? body.componentRead : undefined,
+          body.markup === true
+            ? {
+                ...(isComponentRead(body.componentRead)
+                  ? { componentRead: body.componentRead }
+                  : {}),
+                ...(body.readsSignInPages === true ? { readsSignInPages: true } : {}),
+              }
+            : undefined,
         ),
       );
     }

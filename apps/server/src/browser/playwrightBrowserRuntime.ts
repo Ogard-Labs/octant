@@ -1,5 +1,6 @@
 import {
   captureBrowserFeedbackPoint,
+  pickReadsAddress,
   normalizeNavigationUrl,
   onThisComputerOrNetwork,
   refusesPageNavigation,
@@ -206,7 +207,10 @@ export interface PlaywrightPagePort {
    */
   emulateMedia?(options: { readonly colorScheme: "light" | "dark" | null }): Promise<void>;
   context?(): {
-    newCDPSession(page: PlaywrightPagePort): Promise<PlaywrightProtocolSessionPort>;
+    /** A frame in another process has a session of its own; one in the page's refuses. */
+    newCDPSession(
+      target: PlaywrightPagePort | PlaywrightFramePort,
+    ): Promise<PlaywrightProtocolSessionPort>;
   };
   title(): Promise<string>;
   url(): string;
@@ -992,12 +996,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   ): Promise<BrowserPointObservation> {
     const page = await this.#page(contextId, signal);
     const owned = this.#contexts.get(contextId);
+    // The element picker reads any http or https page; a note keeps the origin check.
+    const admits = (url: string) =>
+      withMarkup === true
+        ? pickReadsAddress(url)
+        : owned !== undefined && originAllowed(url, owned.allowedOrigins);
     const current = () =>
       !signal.aborted &&
       owned !== undefined &&
       this.#contexts.get(contextId) === owned &&
       owned.page === page &&
-      originAllowed(page.url(), owned.allowedOrigins);
+      admits(page.url());
     if (!current()) return { status: "unavailable", reason: "page-changed" };
     const opening = page.context?.().newCDPSession(page);
     if (opening === undefined) return { status: "unavailable", reason: "capture-unavailable" };
@@ -1013,17 +1022,48 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       else session = value;
       return value;
     });
+    // Sessions of child frames in another process, opened for this pick only.
+    const frameSessions = new Map<string, PlaywrightProtocolSessionPort>();
+    const frameSession = async (frameId: string): Promise<string | undefined> => {
+      const context = page.context?.();
+      if (context === undefined) return undefined;
+      // The first frame is the page's own, already reached through its session.
+      for (const frame of page.frames().slice(1)) {
+        let candidate: PlaywrightProtocolSessionPort;
+        try {
+          candidate = await context.newCDPSession(frame);
+        } catch {
+          continue;
+        }
+        if (finished || !current()) {
+          release(candidate);
+          return undefined;
+        }
+        const tree = await candidate.send("Page.getFrameTree").catch(() => undefined);
+        if (frameTreeRootId(tree) === frameId) {
+          const key = `frame-${String(frameSessions.size + 1)}`;
+          frameSessions.set(key, candidate);
+          return key;
+        }
+        release(candidate);
+      }
+      return undefined;
+    };
     try {
       return await captureBrowserFeedbackPoint(
         {
-          send: async (method, parameters) => {
-            const value = await opened;
-            if (!current()) throw new Error("Feedback page changed.");
+          send: async (method, parameters, frame) => {
+            const value = frame === undefined ? await opened : frameSessions.get(frame);
+            if (value === undefined || !current()) throw new Error("Feedback page changed.");
             return value.send(method, parameters);
           },
           current,
-          admits: (url) => owned !== undefined && originAllowed(url, owned.allowedOrigins),
-          sensitive: () => sensitiveDocument(page),
+          admits,
+          sensitive:
+            withMarkup === true && pick?.readsSignInPages === true
+              ? async () => false
+              : () => sensitiveDocument(page),
+          ...(withMarkup === true ? { frameSession } : {}),
           digest: (value) => createHash("sha256").update(value).digest("hex"),
         },
         point,
@@ -1034,6 +1074,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     } finally {
       finished = true;
       if (session !== undefined) release(session);
+      for (const frame of frameSessions.values()) release(frame);
       // Attach a rejection handler even if credential protection refused
       // before the capture needed its protocol session.
       void opened.catch(() => undefined);
@@ -3253,6 +3294,19 @@ function cdpDocumentIsClearForScript(value: unknown): boolean {
     if (node.contentDocument !== undefined) return false;
   }
   return true;
+}
+
+function frameTreeRootId(tree: unknown): string | undefined {
+  if (typeof tree !== "object" || tree === null || !("frameTree" in tree)) return undefined;
+  const root = tree.frameTree;
+  if (typeof root !== "object" || root === null || !("frame" in root)) return undefined;
+  const frame = root.frame;
+  return typeof frame === "object" &&
+    frame !== null &&
+    "id" in frame &&
+    typeof frame.id === "string"
+    ? frame.id
+    : undefined;
 }
 
 async function sensitiveDocument(page: PlaywrightPagePort): Promise<boolean> {

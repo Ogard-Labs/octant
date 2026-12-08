@@ -154,6 +154,8 @@ export const ProductFeedbackPointObservation = Schema.Union([
     markup: Schema.optional(BrowserElementMarkup),
     /** Read for the picker only; a note never keeps it. */
     component: Schema.optional(BrowserElementComponent),
+    /** The child frame a pick was made in, its address redacted like the page's. */
+    frameUrl: Schema.optional(boundedLabel(4_096)),
     cropDataUrl: Schema.optional(
       Schema.String.check(
         Schema.isMaxLength(MAX_PRODUCT_FEEDBACK_CROP_CHARACTERS),
@@ -171,6 +173,7 @@ export const ProductFeedbackPointObservation = Schema.Union([
         "page-changed",
         "observation-paused",
         "frame-unavailable",
+        "child-frame-unavailable",
         "capture-unavailable",
       ]),
     ),
@@ -395,6 +398,8 @@ export const BrowserElementSnapshot = Schema.Struct({
   markup: Schema.optional(BrowserElementMarkup),
   /** Absent when the page's build exposed no component for the element. */
   component: Schema.optional(BrowserElementComponent),
+  /** The child frame the element was picked in; the selector is relative to it. */
+  frameUrl: Schema.optional(boundedLabel(4_096)),
   styles: Schema.Array(
     Schema.Struct({
       property: Schema.Literals(BROWSER_ELEMENT_SNAPSHOT_STYLES),
@@ -421,6 +426,7 @@ export type ProductFeedbackCommand = typeof ProductFeedbackCommand.Type;
 export const ProductFeedbackRefusalReason = Schema.Literals([
   "thread-unavailable",
   "surface-unavailable",
+  "frame-unavailable",
   "element-unavailable",
   "capture-unavailable",
   "note-limit-reached",

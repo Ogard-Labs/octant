@@ -61,7 +61,8 @@ const pickRefusalText: Partial<Record<ProductFeedbackRefusalReason, string>> = {
   "thread-unavailable":
     "This thread or its local authority is no longer available. Reconnect and pick the element again.",
   "surface-unavailable":
-    "This computer cannot read this page right now, so nothing was added. A page with a sign-in field is never read.",
+    "This computer cannot read this page right now, so nothing was added. Under Strict, a page with a sign-in field is not read.",
+  "frame-unavailable": "That frame cannot be read from this page, so nothing was added.",
   "element-unavailable": "There is no supported element at that spot. Pick another element.",
   "capture-unavailable":
     "The element could not be read and marked as page content, so nothing was added.",
@@ -75,6 +76,7 @@ const refusalText: Record<ProductFeedbackRefusalReason, string> = {
     "This thread or its original local authority is no longer available. Reconnect and refresh notes.",
   "surface-unavailable":
     "This computer cannot read this page right now. Finish sign-in or choose the element again.",
+  "frame-unavailable": "That frame cannot be read from this page, so nothing was added.",
   "element-unavailable": "There is no supported element at that spot. Choose another element.",
   "capture-unavailable":
     "This computer could not keep this capture. Your comment stays here; choose the element again.",

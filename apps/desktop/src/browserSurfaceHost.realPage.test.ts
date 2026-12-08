@@ -42,6 +42,11 @@ const chrome = [
 ].find((candidate) => candidate !== undefined && existsSync(candidate));
 
 const pages: Record<string, string> = {
+  "/pick-frame-same": `<!doctype html><title>Same-site frame</title><iframe title="Shop" src="/pick-frame-child" style="position:absolute;left:50px;top:50px;width:300px;height:200px;border:0"></iframe>`,
+  "/pick-frame-other": `<!doctype html><title>Other-site frame</title><iframe title="Shop" src="{{other}}/pick-frame-child?token=fixture-private-token" style="position:absolute;left:50px;top:50px;width:300px;height:200px;border:0"></iframe>`,
+  "/pick-frame-child": `<!doctype html><title>Shop</title><button id="frame-buy" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Buy</button>`,
+  "/pick-frame-signin": `<!doctype html><title>Sign-in frame</title><button id="top-help" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Help</button><iframe title="Sign in" src="{{other}}/pick-frame-login" style="position:absolute;left:200px;top:20px;width:300px;height:200px;border:0"></iframe>`,
+  "/pick-frame-login": `<!doctype html><title>Sign in</title><form><input name="user" value="fixture-private-user"><input type="password" name="password" value="fixture-private-password"><button>Sign in</button></form>`,
   // Development fields set by hand, as Vue 3 and Svelte leave them on a node. A
   // getter counts any call: the picker lists properties and calls none.
   "/feedback-component": `<!doctype html><title>Component page</title><button id="vue-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Save</button><span id="svelte-label" style="position:absolute;left:300px;top:100px;width:120px;height:50px;display:block">Label</span><script>window.getterCalls = 0;const type = { __name: "SaveButton", __file: "http://127.0.0.1:5173/src/components/SaveButton.vue?t=1" };Object.defineProperty(type, "name", { get() { window.getterCalls += 1; return "Trap"; } });Object.defineProperty(document.getElementById("vue-save"), "__vueParentComponent", { value: { uid: 1, type } });document.getElementById("svelte-label").__svelte_meta = { loc: { file: "src/routes/+page.svelte", line: 14, column: 2, char: 300 } };</script>`,
@@ -2411,6 +2416,74 @@ describe.skipIf(chrome === undefined)(
       });
     });
 
+    describe("picking inside frames", () => {
+      const pickAt = async (path: string, x: number, y: number, readsSignInPages = false) => {
+        const f = await surface(path);
+        f.host.attach(
+          f.contextId,
+          f.owner,
+          {
+            contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+            isDestroyed: () => false,
+            webContents: { send: () => undefined },
+          },
+          { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+        );
+        try {
+          f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID(), true);
+          f.personPoint(x, y);
+          const selected = f.host.state(f.contextId).pointSelection;
+          if (selected?.status !== "selected") throw Error("Host point receipt missing");
+          return await f.host.describePoint(
+            f.contextId,
+            selected.point,
+            new AbortController().signal,
+            selected.selectionId,
+            true,
+            readsSignInPages ? { readsSignInPages: true } : undefined,
+          );
+        } finally {
+          await f.host.closeAll();
+          await f.page.close();
+        }
+      };
+
+      it("picks a button inside a same-site frame", async () => {
+        const result = await pickAt("/pick-frame-same", 120, 90);
+        expect(result).toMatchObject({
+          status: "described",
+          element: { selector: "#frame-buy" },
+          markup: { html: '<button id="frame-buy">Buy</button>' },
+          frameUrl: `${origin}/pick-frame-child`,
+        });
+      });
+
+      it("picks a button inside a frame on another site", async () => {
+        const result = await pickAt("/pick-frame-other", 120, 90);
+        expect(result).toMatchObject({
+          status: "described",
+          element: { selector: "#frame-buy" },
+          frameUrl: expect.stringMatching(
+            /^http:\/\/localhost:\d+\/pick-frame-child\?token=redacted$/,
+          ),
+        });
+      });
+
+      it("picks a button on a page whose frame holds a sign-in field and adds no field value", async () => {
+        // Under Strict (no skip asked for), the sign-in field still refuses the read.
+        expect(await pickAt("/pick-frame-signin", 70, 40)).toEqual({
+          status: "unavailable",
+          reason: "observation-paused",
+        });
+        const top = await pickAt("/pick-frame-signin", 70, 40, true);
+        expect(top).toMatchObject({ status: "described", element: { selector: "#top-help" } });
+        const inFrame = await pickAt("/pick-frame-signin", 260, 60, true);
+        expect(inFrame).toMatchObject({ status: "described" });
+        for (const result of [top, inFrame])
+          expect(JSON.stringify(result)).not.toMatch(/fixture-private-(?:user|password)/);
+      });
+    });
+
     it("names the component and source of a picked element and never calls a page getter", async () => {
       const f = await surface("/feedback-component");
       try {
@@ -2435,7 +2508,7 @@ describe.skipIf(chrome === undefined)(
             new AbortController().signal,
             selected.selectionId,
             true,
-            { propertyReads: 32, depth: 8 },
+            { componentRead: { propertyReads: 32, depth: 8 } },
           );
         };
         expect(await pick(160, 125)).toMatchObject({

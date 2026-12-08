@@ -714,7 +714,7 @@ describe("BrowserRuntimeBroker", () => {
         expect.any(AbortSignal),
         point.selectionId,
         true,
-        componentRead,
+        { componentRead },
       );
       expect((await describe(point)).status).toBe(200);
       expect(surface.describePoint).toHaveBeenLastCalledWith(
@@ -724,6 +724,36 @@ describe("BrowserRuntimeBroker", () => {
         point.selectionId,
         false,
         undefined,
+      );
+    } finally {
+      await broker.close();
+    }
+  });
+
+  it("refuses a request to skip the sign-in check without markup", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    const point = {
+      contextId,
+      selectionId: "20000000-0000-4000-8000-000000000002",
+      point: { x: 0.5, y: 0.5 },
+    };
+    const describe = (body: unknown) =>
+      broker.fetchForTest(request(broker.url, broker.token, body, "v1/contexts/describe-point"));
+    try {
+      expect((await describe({ ...point, readsSignInPages: true })).status).toBe(400);
+      expect((await describe({ ...point, markup: true, readsSignInPages: false })).status).toBe(
+        400,
+      );
+      expect(surface.describePoint).not.toHaveBeenCalled();
+      expect((await describe({ ...point, markup: true, readsSignInPages: true })).status).toBe(200);
+      expect(surface.describePoint).toHaveBeenLastCalledWith(
+        contextId,
+        point.point,
+        expect.any(AbortSignal),
+        point.selectionId,
+        true,
+        { readsSignInPages: true },
       );
     } finally {
       await broker.close();
