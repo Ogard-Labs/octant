@@ -267,21 +267,23 @@ function commandsConfined(
 /**
  * What a Code thread's turn could hand a handle to, by the handle's purpose.
  * One for no purpose goes to Octant Browser or, off a disposable desktop,
- * Computer use; a webhook signing secret goes to a routine proposal, which a
- * routine's own turn never makes. Read at each request, so an allowlist
- * changed since the turn started counts.
+ * Computer use; a webhook signing secret goes to a routine proposal, only in
+ * a turn whose routine tool may spend a card's handle (the same test the
+ * routine tool applies). Read at each request, so an allowlist changed since
+ * the turn started counts.
  */
 export function codeThreadUsesHandle(input: {
   readonly service: { readonly hasConsumer: (purpose?: ThreadSecretPurpose) => boolean };
   readonly toolConstraints: () => ReadonlyArray<string>;
   readonly desktopBound: boolean;
-  readonly routineRun: boolean;
+  /** A person's turn on this host, outside a routine's run and its host scope. */
+  readonly spendsWebhookHandle: boolean;
 }): (purpose: ThreadSecretPurpose | undefined) => boolean {
   return (purpose) => {
     if (!input.service.hasConsumer(purpose)) return false;
     const allows = (tool: string) => isToolAllowedByAllowlist(input.toolConstraints(), tool);
     if (purpose === "webhook-signing-secret")
-      return !input.routineRun && allows("octant_propose_routine");
+      return input.spendsWebhookHandle && allows("octant_propose_routine");
     return allows("octant_browser") || (!input.desktopBound && allows("octant_computer"));
   };
 }

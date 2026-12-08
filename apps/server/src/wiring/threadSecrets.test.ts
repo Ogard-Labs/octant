@@ -222,12 +222,12 @@ describe("what a Code thread may ask a handle for", () => {
   const service = {
     hasConsumer: (purpose?: string) => consumers.has(purpose),
   };
-  const uses = (toolConstraints: ReadonlyArray<string>, routineRun = false) =>
+  const uses = (toolConstraints: ReadonlyArray<string>, spendsWebhookHandle = true) =>
     codeThreadUsesHandle({
       service,
       toolConstraints: () => toolConstraints,
       desktopBound: false,
-      routineRun,
+      spendsWebhookHandle,
     });
 
   it("asks for a signing secret where the thread can propose a routine, without Browser or Computer use", () => {
@@ -237,7 +237,7 @@ describe("what a Code thread may ask a handle for", () => {
     expect(only(undefined)).toBe(false);
     expect(uses(["octant_request_secret"])("webhook-signing-secret")).toBe(false);
     expect(
-      uses(["octant_request_secret", "octant_propose_routine"], true)("webhook-signing-secret"),
+      uses(["octant_request_secret", "octant_propose_routine"], false)("webhook-signing-secret"),
     ).toBe(false);
   });
 });

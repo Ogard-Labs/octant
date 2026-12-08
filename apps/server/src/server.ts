@@ -2915,7 +2915,11 @@ export function startOctantServer(
             service: threadSecretFacts.service,
             toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
             desktopBound: threadDesktopDestination(thread) !== undefined,
-            routineRun: routineRun !== undefined,
+            // As the Code routine tool decides whether it may spend a card's handle.
+            spendsWebhookHandle:
+              routineRun === undefined &&
+              !isRoutineHostScope(windowId) &&
+              operationId !== undefined,
           }),
         }),
         registered: registeredCredentialOperations({
