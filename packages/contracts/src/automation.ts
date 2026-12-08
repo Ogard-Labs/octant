@@ -869,10 +869,8 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     // missed window; the window, not the missed-run policy, bounds it. An
     // in-thread routine recurs, so it keeps either missed-run policy.
     (automationIsFollowUp(definition) && definition.missedRunPolicy !== "run-once") ||
-    // A fresh session per run belongs to a routine that runs in its thread;
-    // Work and Chat turns cannot start a clean session yet.
-    (definition.sessionPolicy !== undefined &&
-      !(automationRunsInThread(definition) && definition.mode === "code")) ||
+    // A fresh session per run belongs to a routine that runs in its thread.
+    (definition.sessionPolicy !== undefined && !automationRunsInThread(definition)) ||
     // One level choice at most: follow the Project's, or name one.
     (definition.projectLevel !== undefined && definition.runLevel !== undefined) ||
     // Chat has no level to pick, and its routine, a follow-up included,

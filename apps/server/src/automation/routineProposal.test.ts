@@ -1955,10 +1955,12 @@ describe("routines an agent repeats in its own thread", () => {
       expect((await call).result).toMatchObject({ status: "confirmed" });
       expect(created(carded)).toMatchObject([{ mode: "chat", targetPolicy: "same-thread" }]);
     }
-    // A Chat routine cannot ask for a fresh session yet.
-    expect(
-      (await propose(harness({ mode: "chat" }), { ...hourly, freshSession: true })).result,
-    ).toMatchObject({ status: "refused", reason: "invalid-routine-input" });
+    // A Chat routine may start each run on a clean session.
+    const fresh = harness({ mode: "chat" });
+    expect((await propose(fresh, { ...hourly, freshSession: true })).result).toMatchObject({
+      status: "created",
+    });
+    expect(firstRoutine(fresh)?.sessionPolicy).toBe("fresh-each-run");
   });
 
   it("accepts and runs a recurring routine in a Chat thread", async () => {

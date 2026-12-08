@@ -2184,15 +2184,19 @@ export class WorkTurnService {
       );
       if (connectorHistoryCurrent?.() !== true)
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
+      // A fresh turn starts a clean provider session with nothing handed
+      // over: it reads no earlier turn, so it resumes, hands over and
+      // rebuilds nothing, and a changed tool catalogue does not stop it.
+      const fresh = command.freshContext === true;
       const accountMove = await this.#carryMovedAccountSession(
         command,
         latest,
         projectRoot,
-        nativeConversation && server === undefined && command.toolCatalogHandoff !== true,
+        nativeConversation && server === undefined && command.toolCatalogHandoff !== true && !fresh,
       );
       // The turn the session decision reads: the moved session under the new
       // account when it came along, otherwise the latest turn as it stands.
-      const previous = accountMove.session ?? latest;
+      const previous = fresh ? undefined : (accountMove.session ?? latest);
       const catalogChanged =
         previous?.resumeCursor !== undefined &&
         String(previous.authority.providerInstanceId) ===
@@ -2302,7 +2306,7 @@ export class WorkTurnService {
       // starts again in a fresh session, as a Code thread rewound to its
       // first message does.
       const adopted =
-        previous === undefined && !this.#projection.rewoundSinceLatest(command.threadId)
+        previous === undefined && !fresh && !this.#projection.rewoundSinceLatest(command.threadId)
           ? thread?.adoptedSession
           : undefined;
       if (adopted !== undefined) {
@@ -2460,9 +2464,8 @@ export class WorkTurnService {
               supportsImages: this.#modelReadsImages(command.authority),
               current: options?.admissionCurrent ?? (() => true),
             });
-      const priorTranscript = nativeConversation
-        ? []
-        : this.#priorTranscriptContributions(command.threadId);
+      const priorTranscript =
+        nativeConversation || fresh ? [] : this.#priorTranscriptContributions(command.threadId);
       // A sibling Work thread's messages reach this thread's next turn, as a
       // Code thread's do. Carrying marks the thread as having read outside
       // content before the text is returned. A failed read costs the turn its
@@ -2772,6 +2775,7 @@ export class WorkTurnService {
             ...(command.toolCatalogHandoff === undefined
               ? {}
               : { toolCatalogHandoff: command.toolCatalogHandoff }),
+            ...(fresh ? { freshContext: true } : {}),
             requestId: command.requestId,
             threadId: command.threadId,
             turnId: command.turnId,
@@ -4719,6 +4723,7 @@ export class WorkTurnService {
       String(existing.turnId) !== String(command.turnId) ||
       existing.prompt !== command.prompt ||
       (existing.toolCatalogHandoff === true) !== (command.toolCatalogHandoff === true) ||
+      (existing.freshContext === true) !== (command.freshContext === true) ||
       (existing.inputReceipt !== undefined &&
         existing.inputReceipt.policy !== (command.contextInputPolicy ?? "preserve")) ||
       JSON.stringify(existing.delivery ?? null) !== JSON.stringify(command.delivery ?? null) ||

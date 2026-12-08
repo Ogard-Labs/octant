@@ -229,6 +229,9 @@ async function startOrRecover(
         : followUp
           ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
           : snapshot.taskPrompt,
+    // A routine that starts each run fresh asks for a clean session in its
+    // thread, with none of the thread's earlier conversation.
+    ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
     authority: {
       hostId: LOCAL_HOST_ID,
       projectId: snapshot.projectId,

@@ -526,9 +526,15 @@ describe("EnvironmentRoutines", () => {
       "true",
     );
     await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(form).getByLabelText("Start a fresh session each run"));
+    expect(within(form).getByText(/on a fresh session\. Your next message/)).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
     expect(fake.createThreadRoutine).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "chat", targetPolicy: "same-thread" }),
+      expect.objectContaining({
+        mode: "chat",
+        targetPolicy: "same-thread",
+        sessionPolicy: "fresh-each-run",
+      }),
     );
   });
 

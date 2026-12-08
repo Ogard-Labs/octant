@@ -599,7 +599,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </div>
       ) : null}
 
-      {mode === "code" && inThread && trigger.kind !== "once" ? (
+      {inThread && trigger.kind !== "once" ? (
         <>
           <div className="automation-editor__field automation-editor__confirmation">
             <OctantCheckbox

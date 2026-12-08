@@ -735,6 +735,15 @@ describe("a recurring routine's run in its own Work thread", () => {
     expect(options.accessCeiling).toBe("full-access");
   });
 
+  it("starts a fresh-session Work run on a clean provider session with no handoff", async () => {
+    const { command } = await startInThread(inThreadFixture({ sessionPolicy: "fresh-each-run" }));
+    expect(command.freshContext).toBe(true);
+    expect(command.toolCatalogHandoff).toBeUndefined();
+    // A routine whose runs continue the thread asks for no clean session.
+    const continuing = await startInThread(inThreadFixture());
+    expect(continuing.command.freshContext).toBeUndefined();
+  });
+
   it("runs on the thread's current provider and model", async () => {
     const { command } = await startInThread(inThreadFixture(), undefined, {
       providerInstanceId: "aa000000-0000-4000-8000-0000000000f9",

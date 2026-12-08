@@ -179,6 +179,7 @@ export class WorkTurnProjection {
         ...(accepted.toolCatalogHandoff === undefined
           ? {}
           : { toolCatalogHandoff: accepted.toolCatalogHandoff }),
+        ...(accepted.freshContext === true ? { freshContext: true } : {}),
         requestId: accepted.requestId,
         threadId: accepted.threadId,
         turnId: accepted.turnId,

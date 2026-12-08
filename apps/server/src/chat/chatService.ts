@@ -3319,6 +3319,7 @@ export class ChatService {
             content === undefined ||
             content.body !== command.prompt ||
             (existing.toolCatalogHandoff === true) !== (command.toolCatalogHandoff === true) ||
+            (existing.freshContext === true) !== (command.freshContext === true) ||
             (existing.attempts[0]?.inputReceipt !== undefined &&
               existing.attempts[0].inputReceipt.policy !==
                 (command.contextInputPolicy ?? "preserve")) ||
@@ -3389,12 +3390,15 @@ export class ChatService {
         command.sideChatReturns,
         command.toolCatalogHandoff === true,
         command.contextInputPolicy,
+        undefined,
+        command.freshContext === true,
       );
       const attachmentIds = command.attachmentIds;
       const turn = beginChatTurn(prepared.executionThread, {
         ...(command.toolCatalogHandoff === undefined
           ? {}
           : { toolCatalogHandoff: command.toolCatalogHandoff }),
+        ...(command.freshContext === true ? { freshContext: true } : {}),
         turnId,
         ...(command.submissionId === undefined ? {} : { submissionId: command.submissionId }),
         attemptId: this.#uuid() as ChatAttempt["id"],
@@ -4668,6 +4672,8 @@ export class ChatService {
         false,
         command.contextInputPolicy,
         attempt.inputReceipt,
+        // A retry of a fresh turn starts clean again, as the turn did.
+        turn.freshContext === true,
       );
       const nextAttempt = retryChatTurn(thread, attempt, {
         turnId: command.turnId,
@@ -5486,6 +5492,12 @@ export class ChatService {
     toolCatalogHandoff = false,
     contextInputPolicy?: ConversationInputPolicy,
     admittedInputReceipt?: ConversationInputReceipt,
+    /**
+     * A clean provider session with nothing handed over: the turn reads no
+     * earlier attempt, so it resumes, hands over and rebuilds nothing, and a
+     * changed tool catalogue does not stop it.
+     */
+    freshContext = false,
   ): Promise<PreparedChatTurn> {
     const settings = this.#requireChatSettings();
     // Every send, retry, resume and delivery is prepared here, before its
@@ -5707,11 +5719,12 @@ export class ChatService {
           extensionPhase !== "resume" &&
           !rewoundTail &&
           !toolCatalogHandoff &&
-          !branchWithoutSession,
+          !branchWithoutSession &&
+          !freshContext,
       });
       // The session the turn takes up: the moved one under the new account
       // when it came along, otherwise the previous attempt's as it stands.
-      const sessionPrevious = accountMove.session ?? previous;
+      const sessionPrevious = freshContext ? undefined : (accountMove.session ?? previous);
       const needsHandoff = (candidate: AppManagedToolSet | undefined): boolean =>
         sessionPrevious?.resumeCursor !== undefined &&
         String(sessionPrevious.providerInstanceId) === String(thread.providerInstanceId) &&
@@ -5787,7 +5800,7 @@ export class ChatService {
             }),
         // A branch copies message text, never the source's session, so until it
         // has run a turn of its own there is no session to resume.
-        branchWithoutSession,
+        branchWithoutSession: branchWithoutSession && !freshContext,
         // A resume continues a conversation that already has a session. A new
         // message may start a handed-over one, and so may a retry whose own
         // earlier session may never have received its handoff.
@@ -5832,6 +5845,7 @@ export class ChatService {
         previousTurn.sequence <= thread.branchedFrom.carriedTurnCount;
       const hostInputReason =
         sessionDecision.kind !== "host-rebuild" ||
+        freshContext ||
         !keptTurns.some(
           (turn) => turn.attachmentIds.length > 0 || (turn.originalInputs?.length ?? 0) > 0,
         )
@@ -6005,7 +6019,7 @@ export class ChatService {
       let personMemoryText = personMemoryFor(sessionDecision.kind !== "continue-session");
       const instructionBlocks = this.#octantInstructionBlocks?.({ thread }) ?? [];
       const priorTurnAttachedTexts =
-        nativeConversation || excludePriorAttachmentTexts
+        nativeConversation || excludePriorAttachmentTexts || freshContext
           ? undefined
           : await this.#priorTurnAttachedTexts(thread, threadView, {
               currentContentId: currentRef.contentId,
@@ -6029,7 +6043,7 @@ export class ChatService {
           providerFacts.modelLimitObservations,
           providerFacts.serviceLimits,
           researchRoute,
-          nativeConversation ? [] : undefined,
+          nativeConversation || freshContext ? [] : undefined,
           [sideChatContext, returnedProvenance]
             .filter((text) => text !== undefined && text.length > 0)
             .join("\n\n") || undefined,

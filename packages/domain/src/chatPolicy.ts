@@ -236,6 +236,7 @@ export function changeChatResearch(thread: ChatThread, input: ChangeChatResearch
 
 export interface BeginChatTurnInput {
   readonly toolCatalogHandoff?: boolean;
+  readonly freshContext?: boolean;
   readonly turnId: ChatTurnId;
   readonly submissionId?: ChatTurn["submissionId"];
   readonly attemptId: ChatAttempt["id"];
@@ -302,6 +303,7 @@ export function beginChatTurn(thread: ChatThread, input: BeginChatTurnInput): Ch
     ...(input.toolCatalogHandoff === undefined
       ? {}
       : { toolCatalogHandoff: input.toolCatalogHandoff }),
+    ...(input.freshContext === true ? { freshContext: true } : {}),
     sequence: input.sequence,
     userMessageRef: input.userMessageRef,
     attachmentIds: input.attachmentIds ?? [],

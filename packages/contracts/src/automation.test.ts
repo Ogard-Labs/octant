@@ -339,6 +339,15 @@ describe("automation contracts", () => {
     expect(
       persists({ ...code, targetPolicy: "same-thread", originThreadId: ids.run }),
     ).toBeDefined();
+    // Work and Chat turns start a clean session too.
+    expect(
+      persists({
+        ...definition,
+        sessionPolicy: "fresh-each-run",
+        targetPolicy: "same-thread",
+        originThreadId: ids.run,
+      }),
+    ).toBeDefined();
     expect(() => persists(code)).toThrow();
     expect(() =>
       persists({

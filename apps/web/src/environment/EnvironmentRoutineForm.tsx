@@ -53,8 +53,8 @@ export function EnvironmentRoutineForm(props: {
     props.mode === "chat" ? "same-thread" : "new-thread",
   );
   const [freshEachRun, setFreshEachRun] = useState(false);
-  // A clean session per run is a Code thread's choice for a routine that runs in it.
-  const offersFreshSession = props.mode === "code" && targetPolicy === "same-thread";
+  // A clean session per run is a choice for a routine that runs in this thread.
+  const offersFreshSession = targetPolicy === "same-thread";
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [trigger, setTrigger] = useState<RoutineScheduleFormState>(() =>
@@ -185,8 +185,10 @@ export function EnvironmentRoutineForm(props: {
       )}
       <p className="environment-follow-up-picker__note">
         {targetPolicy === "same-thread"
-          ? offersFreshSession && freshEachRun
-            ? "Each run is a new turn in this thread on a fresh session, at this thread's level when it runs. Your next message continues from the latest run."
+          ? freshEachRun
+            ? props.mode === "chat"
+              ? "Each run is a new turn in this thread on a fresh session. Your next message continues from the latest run."
+              : "Each run is a new turn in this thread on a fresh session, at this thread's level when it runs. Your next message continues from the latest run."
             : props.mode === "chat"
               ? "Each run is a new turn in this thread with this task."
               : "Each run is a new turn in this thread with this task, at this thread's level when it runs."

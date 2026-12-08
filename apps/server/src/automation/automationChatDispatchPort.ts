@@ -171,6 +171,9 @@ async function startOrRecover(
               ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
               : snapshot.taskPrompt,
         submissionId: automationChatSubmissionId(input.run),
+        // A routine that starts each run fresh asks for a clean session in
+        // its thread, with none of the thread's earlier conversation.
+        ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
       },
       // A run a person explicitly confirmed carries their window alongside
       // `hostRun` so turn admission sees the person while Chat still restricts
