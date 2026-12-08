@@ -328,6 +328,8 @@ export class HelperQuestionDeliveryService {
         // The commit that ends this turn offers what still waits again.
         return;
       }
+      // One wake at a time: the rest wait for the turn the wake in flight starts.
+      if ([...parent.questions.values()].some((question) => question.dispatching)) return;
       const batch = waiting.slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
       const lead = batch[0];
       if (lead === undefined) return;
@@ -381,7 +383,10 @@ export class HelperQuestionDeliveryService {
     }
     if (this.#parents.get(parent.parentThreadId) !== parent) return;
     if (result.kind === "deferred") this.#armTimer(parent);
-    else this.#rest(parent);
+    // A Chat wake settles only after its turn ended, so the commit that ended
+    // it found the wake still in flight: look again now rather than later.
+    else if (parent.questions.size > 0) this.#offer(parent);
+    else this.#forget(parent);
   }
 
   /**
