@@ -338,7 +338,7 @@ and limits; the section label) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. Until 2026-12-08 every section was a
-card, so a Code Project's page was six boxes in two columns (maintainer
+card, so a Code Project's page was five boxes in two columns (maintainer
 request). The Repository card is the page's one card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
 Project's planner, Starting workers and Show workers are settings, set once and
