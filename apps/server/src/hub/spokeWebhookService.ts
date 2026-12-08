@@ -18,6 +18,7 @@ import {
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
+  AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
   AUTOMATION_WEBHOOK_SOURCE_ID,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   HubMemberId,
@@ -44,6 +45,7 @@ import {
   foldWebhookDeliveries,
   webhookDeliveryMatches,
   webhookDeliveryTooOld,
+  webhookReplayKey,
   webhookFoldKey,
   type WebhookFold,
   type WebhookRequest,
@@ -652,6 +654,12 @@ export class SpokeWebhookService {
                 required: false,
                 placeholder: "60",
               },
+              {
+                id: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+                label: "Skip a delivery whose key was seen in the last seven days",
+                required: false,
+                placeholder: "{{body.id}}",
+              },
             ],
           },
         ];
@@ -754,12 +762,16 @@ export class SpokeWebhookService {
       )
       .slice(-EVENTS_PER_READ);
     const now = this.#options.now();
-    const matching = unread.flatMap((delivery) => {
-      // Age first: a delivery past the routine's maximum age is let go unread.
-      if (webhookDeliveryTooOld(rules, delivery.receivedAt, now)) return [];
-      const request = this.#requestOf(delivery);
-      return webhookDeliveryMatches(rules, request) ? [{ delivery, request }] : [];
-    });
+    // Age first: a delivery past the routine's maximum age is let go unread.
+    const fresh = unread.flatMap((delivery) =>
+      webhookDeliveryTooOld(rules, delivery.receivedAt, now)
+        ? []
+        : [{ delivery, request: this.#requestOf(delivery) }],
+    );
+    // Then the replay key, then the conditions.
+    const firstSeen =
+      rules.replayKey === undefined ? fresh : this.#firstSeen(endpointId, rules.replayKey, fresh);
+    const matching = firstSeen.filter(({ request }) => webhookDeliveryMatches(rules, request));
     const fold = rules.fold;
     if (fold === undefined) {
       return {
@@ -776,6 +788,44 @@ export class SpokeWebhookService {
         atLimit: false,
       },
     };
+  }
+
+  /**
+   * Keeps the deliveries that are not replays. The first delivery, in the
+   * order received, to fill a replay key records it among the endpoint's
+   * claims, by digest and for seven days as dedupe keys are; a later one with
+   * the same key is a replay. Routines with the same template share the
+   * record, so they give the same answer. A delivery with no value for a
+   * placeholder is never a replay.
+   */
+  #firstSeen<
+    T extends { readonly delivery: SpokeWebhookDelivery; readonly request: WebhookRequest },
+  >(endpointId: string, template: string, deliveries: ReadonlyArray<T>): ReadonlyArray<T> {
+    const prefix = `${endpointId}|replay|`;
+    const held = this.#load();
+    const firstOf = new Map(
+      held.claimed.flatMap((entry) =>
+        entry.key.startsWith(prefix) && entry.deliveryId !== undefined
+          ? [[entry.key, entry.deliveryId] as const]
+          : [],
+      ),
+    );
+    const added: { readonly key: string; readonly at: number; readonly deliveryId: string }[] = [];
+    const kept = deliveries.filter(({ delivery, request }) => {
+      const filled = webhookReplayKey(template, request);
+      if (filled === undefined) return true;
+      const key = `${prefix}${createHash("sha256").update(filled).digest("hex")}`;
+      const first = firstOf.get(key);
+      if (first !== undefined) return first === delivery.deliveryId;
+      firstOf.set(key, delivery.deliveryId);
+      added.push({ key, at: delivery.receivedAt, deliveryId: delivery.deliveryId });
+      return true;
+    });
+    // A spoke whose claims are full keeps the answer for this look only.
+    if (added.length > 0 && held.claimed.length + added.length <= CLAIMED_MAX) {
+      this.#save({ ...held, claimed: [...held.claimed, ...added] });
+    }
+    return kept;
   }
 
   /**
@@ -841,9 +891,11 @@ export class SpokeWebhookService {
       return !openKeys.has(key);
     };
     if (added.length > 0 || held.claimed.some((entry) => finished(entry.key))) {
+      const claimed = held.claimed.filter((entry) => !finished(entry.key));
+      // A spoke whose claims are full folds this look from what it read.
       this.#save({
         ...held,
-        claimed: [...held.claimed.filter((entry) => !finished(entry.key)), ...added],
+        claimed: claimed.length + added.length <= CLAIMED_MAX ? [...claimed, ...added] : claimed,
       });
     }
     return {

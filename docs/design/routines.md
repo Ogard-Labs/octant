@@ -185,7 +185,13 @@ Chat still take no app-managed tools.
   spoke records each group's members among its seven-day claims, so the
   count survives the earlier ones being read. Runs are fewer and later by up
   to the window plus one look. `max-age-minutes` (1 to 1,440) leaves out a
-  delivery the hub received longer ago. The order is age, then replay key,
+  delivery the hub received longer ago. `replay-key` is a template with at
+  least one placeholder in the same grammar, other text allowed
+  (`pr-{{body.number}}`); a delivery whose filled key the endpoint saw in the
+  last seven days starts nothing. The first delivery, in the order received,
+  to fill a key records its digest among the spoke's seven-day claims, and
+  routines with the same template share the record. A delivery with no value
+  for a placeholder is never a replay. The order is age, then replay key,
   then conditions, then folding. The routine's detail counts the deliveries
   its source left out while it watched since it was last armed (a creation
   or a re-arm starts the count again); the count is rebuilt from the

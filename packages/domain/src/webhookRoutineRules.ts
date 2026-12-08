@@ -12,6 +12,7 @@ import {
   AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
+  AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
 } from "@octant/contracts";
 
 /** One delivery as the spoke keeps it: no signature, timestamp or id header. */
@@ -59,6 +60,37 @@ export interface WebhookRoutineRules {
   readonly fold?: WebhookFold;
   /** A delivery the hub received longer ago than this starts nothing. */
   readonly maxAgeMinutes?: number;
+  /**
+   * A template of placeholders; a delivery whose filled key matches one seen
+   * in the last seven days starts nothing.
+   */
+  readonly replayKey?: string;
+}
+
+export type WebhookTemplatePart =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "value"; readonly expression: WebhookExpression };
+
+const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
+
+/**
+ * Reads text with `{{<expression>}}` placeholders, or nothing when a
+ * placeholder is not in the grammar or a brace is left open.
+ */
+export function readWebhookTemplate(text: string): ReadonlyArray<WebhookTemplatePart> | undefined {
+  const parts: WebhookTemplatePart[] = [];
+  let at = 0;
+  for (const match of text.matchAll(PLACEHOLDER)) {
+    const expression = readWebhookExpression(match[1] ?? "");
+    if (expression === undefined) return undefined;
+    if (match.index > at) parts.push({ kind: "text", text: text.slice(at, match.index) });
+    parts.push({ kind: "value", expression });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push({ kind: "text", text: text.slice(at) });
+  // A brace left open is a placeholder the person meant and mistyped.
+  if (parts.some((part) => part.kind === "text" && /\{\{|\}\}/.test(part.text))) return undefined;
+  return parts;
 }
 
 /** `fold-by` without `fold-seconds` folds over two minutes. */
@@ -140,6 +172,7 @@ export function readWebhookRoutineRules(
   let foldSeconds: number | undefined;
   let foldBy: WebhookExpression | undefined;
   let maxAgeMinutes: number | undefined;
+  let replayKey: string | undefined;
   for (const key of Object.keys(filters).sort(compareKeys)) {
     const value = filters[key]?.trim() ?? "";
     if (key === AUTOMATION_WEBHOOK_ENDPOINT_FILTER) continue;
@@ -147,6 +180,14 @@ export function readWebhookRoutineRules(
       if (value === "") continue;
       foldSeconds = wholeNumber(value, 10, 3_600);
       if (foldSeconds === undefined) return { status: "refused", kind: "unreadable-value", key };
+      continue;
+    }
+    if (key === AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER) {
+      if (value === "") continue;
+      const parts = readWebhookTemplate(value);
+      if (parts === undefined || !parts.some((part) => part.kind === "value"))
+        return { status: "refused", kind: "unreadable-value", key };
+      replayKey = value;
       continue;
     }
     if (key === AUTOMATION_WEBHOOK_MAX_AGE_FILTER) {
@@ -182,6 +223,7 @@ export function readWebhookRoutineRules(
       conditions,
       ...(fold === undefined ? {} : { fold }),
       ...(maxAgeMinutes === undefined ? {} : { maxAgeMinutes }),
+      ...(replayKey === undefined ? {} : { replayKey }),
     },
   };
 }
@@ -395,4 +437,26 @@ export function webhookDeliveryTooOld(
   nowMs: number,
 ): boolean {
   return rules.maxAgeMinutes !== undefined && nowMs - receivedAt > rules.maxAgeMinutes * 60_000;
+}
+
+/**
+ * A delivery's replay key: the template filled without framing (a scalar as
+ * itself, anything else as JSON), or nothing when a placeholder has no value
+ * or the key is empty, so such a delivery is never a replay.
+ */
+export function webhookReplayKey(template: string, request: WebhookRequest): string | undefined {
+  const parts = readWebhookTemplate(template);
+  if (parts === undefined) return undefined;
+  const body = webhookBodyData(request);
+  let filled = "";
+  for (const part of parts) {
+    if (part.kind === "text") {
+      filled += part.text;
+      continue;
+    }
+    const value = webhookValueText(webhookExpressionValues(part.expression, request, body));
+    if (value === undefined) return undefined;
+    filled += value;
+  }
+  return filled.trim() === "" ? undefined : filled;
 }

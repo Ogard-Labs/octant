@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   foldWebhookDeliveries,
+  webhookReplayKey,
   readWebhookExpression,
   readWebhookRoutineRules,
   webhookDeliveryMatches,
@@ -159,5 +160,36 @@ describe("folding a burst of webhook deliveries", () => {
         nowMs: 61_000,
       }),
     ).toEqual({ shown: [{ id: "a-2", count: 2 }], left: [] });
+  });
+});
+
+describe("a webhook routine's replay key", () => {
+  it("fills a replay key from the delivery and gives no key when a placeholder is missing", () => {
+    expect(
+      readWebhookRoutineRules({
+        "replay-key": "{{body.pull_request.number}}-{{headers.x-github-event}}",
+      }),
+    ).toMatchObject({
+      status: "read",
+      rules: { replayKey: "{{body.pull_request.number}}-{{headers.x-github-event}}" },
+    });
+    expect(
+      webhookReplayKey("{{body.pull_request.number}}-{{headers.x-github-event}}", pullRequest),
+    ).toBe("7-pull_request");
+    expect(webhookReplayKey("pr {{ body.labels[].name }}", pullRequest)).toBe('pr ["bug","ui"]');
+    expect(webhookReplayKey("{{body.pull_request}}", pullRequest)).toBe(
+      JSON.stringify({ title: "Add a theme", draft: false, number: 7 }),
+    );
+    // A missing value, or an empty key, is never a replay.
+    expect(webhookReplayKey("{{body.merged}}", pullRequest)).toBeUndefined();
+    expect(
+      webhookReplayKey("{{query.ref}}", { ...pullRequest, query: { ref: "" } }),
+    ).toBeUndefined();
+    for (const unreadable of ["no placeholder", "{{payload.id}}", "{{body.id", "{{}}"])
+      expect(readWebhookRoutineRules({ "replay-key": unreadable })).toEqual({
+        status: "refused",
+        kind: "unreadable-value",
+        key: "replay-key",
+      });
   });
 });

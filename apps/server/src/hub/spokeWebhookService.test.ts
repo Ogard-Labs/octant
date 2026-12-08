@@ -1,5 +1,7 @@
 import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { Schema } from "effect";
 import {
+  AutomationEventSourceChoices,
   decodeHubWebhookEndpointsUpdate,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   type HubMemberId,
@@ -320,6 +322,49 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     await expect(
       readEvents(service, created.endpointId, { "max-age-minutes": "1441" }),
     ).rejects.toThrow("did not bind");
+  });
+
+  it("leaves a delivery whose replay key was seen in the last seven days out of the events, and runs it after", async () => {
+    const { service, created, send, clock, state } = await pullRequests();
+    const replay = { "replay-key": "pr-{{body.number}}" };
+    send("first", { action: "opened", number: 7 });
+    const first = await readEvents(service, created.endpointId, replay);
+    expect(first.events.map((event) => event.id)).toEqual([`${created.endpointId}:first`]);
+    // A second routine with the same key reads the same record and gives the same answer.
+    const again = await readEvents(service, created.endpointId, replay);
+    expect(again.events.map((event) => event.id)).toEqual([`${created.endpointId}:first`]);
+    await first.source.acknowledge?.([`${created.endpointId}:first`]);
+    clock.now += 60 * 60_000;
+    send("resent", { action: "opened", number: 7, resent: true });
+    send("other", { action: "opened", number: 8 });
+    // A delivery with no value for the key is never a replay.
+    send("no-number", { action: "opened" });
+    const later = await readEvents(service, created.endpointId, replay);
+    expect(later.events.map((event) => event.id)).toEqual([
+      `${created.endpointId}:other`,
+      `${created.endpointId}:no-number`,
+    ]);
+    expect(later.window).toContain(`${created.endpointId}:resent`);
+    // The record names the key's digest, never the key itself.
+    const records = (state.load().webhooks?.claimed ?? []).filter((entry) =>
+      entry.key.includes("|replay|"),
+    );
+    expect(records.map((entry) => entry.deliveryId).sort()).toEqual(["first", "other"]);
+    expect(JSON.stringify(records)).not.toContain("pr-7");
+    await later.source.acknowledge?.(later.window);
+    // Seven days on, the record is gone and the same key starts a run again.
+    clock.now += 7 * 24 * 60 * 60_000;
+    send("week-later", { action: "opened", number: 7, week: true });
+    const after = await readEvents(service, created.endpointId, replay);
+    expect(after.events.map((event) => event.id)).toEqual([`${created.endpointId}:week-later`]);
+    await expect(
+      readEvents(service, created.endpointId, { "replay-key": "no placeholder" }),
+    ).rejects.toThrow("did not bind");
+    // Every key the source offers fits the bound on a choice's fields.
+    const choices = Schema.decodeUnknownSync(AutomationEventSourceChoices)(
+      await service.eventSources().choices(),
+    );
+    expect(choices[0]?.fields).toHaveLength(21);
   });
 
   it("removes leftover body files at start and when the endpoint is removed", async () => {
