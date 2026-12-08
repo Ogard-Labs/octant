@@ -390,7 +390,13 @@ the page, the workspace, or the person is reached.
   `navigate` or `tab-open` under the context's allowlist, and a person's
   typed address within the exact scheme, host, and port they typed. An
   admitted page-started main navigation supersedes that named load, and a
-  main document commit ends it. A renderer start, a subframe, an
+  main document commit ends it. On desktop a named load first stops the
+  tab's page and waits, at most two seconds, for it to report stopping, so
+  that page's own abort is not taken for the new load's failure. While it
+  waits, the page's own top-level moves and redirects are refused and grant
+  no site: the named load replaces that page, and a page must not gain a site
+  from a person's typed address (the
+  [host-authority hard line](../architecture.md#hard-lines)). A renderer start, a subframe, an
   extension's load, a script, and a held or reopened page never borrow the
   named-load exception. On the headless Browser the tab's document guard
   does not pause a committed out-of-process frame's own moves or a
