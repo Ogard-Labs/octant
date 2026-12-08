@@ -7,17 +7,9 @@ import type {
   ProjectTerminalView,
 } from "@octant/contracts/project-terminals";
 import { MoreHorizontal } from "../ui/icons";
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { ProjectFileViewContext } from "../code/projectFileView";
-import { TerminalEditorContext } from "../code/terminalEditor";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useProjectFileView } from "../code/projectFileView";
+import { useTerminalEditor } from "../code/terminalEditor";
 import {
   NO_FILE_VIEW_NOTICE,
   TerminalLinkActionsContext,
@@ -103,8 +95,8 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   // something it chose; the person pressed Stop, so the card says so.
   const [stopped, setStopped] = useState(false);
   const [confirmingStop, setConfirmingStop] = useState<string>();
-  const editor = useContext(TerminalEditorContext);
-  const fileView = useContext(ProjectFileViewContext);
+  const editor = useTerminalEditor();
+  const fileView = useProjectFileView();
   const onServer = props.serverConnection === true;
   // A Project terminal has no checkout: a printed path opens in the person's
   // editor where the window can launch one, else in Work's own file view.

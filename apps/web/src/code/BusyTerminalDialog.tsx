@@ -5,7 +5,7 @@ import {
   busyTerminalPromptSnapshot,
   subscribeBusyTerminalPrompt,
   type BusyTerminalAction,
-} from "./terminalRunningPrograms";
+} from "./busyTerminalPrompt";
 
 const CONFIRM_LABELS: Readonly<Record<BusyTerminalAction, string>> = {
   stop: "Stop terminal",

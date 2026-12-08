@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { terminalPreferenceSnapshot } from "./terminalPreferences";
 
 /**
  * The program running in place of each open terminal's shell, by the
@@ -47,55 +46,39 @@ export function runningProgramMarkLabel(program: string): string {
   return `${program} is running`;
 }
 
-export type BusyTerminalAction = "stop" | "close" | "restart";
+/**
+ * Whether a tab strip's close has asked about a busy terminal yet in this
+ * window. The question and its state load only then, so a window that never
+ * closes a busy terminal from a tab strip does not carry them.
+ */
+let questionAsked = false;
+const askedListeners = new Set<() => void>();
 
-export interface BusyTerminalPrompt {
-  readonly program: string;
-  readonly action: BusyTerminalAction;
-  readonly answer: (proceed: boolean) => void;
+function subscribeAsked(listener: () => void): () => void {
+  askedListeners.add(listener);
+  return () => askedListeners.delete(listener);
 }
 
-let pending: BusyTerminalPrompt | undefined;
-const promptListeners = new Set<() => void>();
-
-export function busyTerminalPromptSnapshot(): BusyTerminalPrompt | undefined {
-  return pending;
-}
-
-export function subscribeBusyTerminalPrompt(listener: () => void): () => void {
-  promptListeners.add(listener);
-  return () => promptListeners.delete(listener);
-}
-
-function emitPrompt(): void {
-  for (const listener of [...promptListeners]) listener();
+export function useBusyTerminalQuestionAsked(): boolean {
+  return useSyncExternalStore(
+    subscribeAsked,
+    () => questionAsked,
+    () => questionAsked,
+  );
 }
 
 /**
  * Whether a close from a tab strip may stop the terminal its tab shows. It
  * asks only while a program runs there and the person kept the question on;
- * a terminal at its prompt closes as before. A second close while one asks
- * waits for no answer of its own and is refused, so one answer never stands
- * for two closes.
+ * a terminal at its prompt closes as before.
  */
-export function confirmBusyTerminalClose(tabId: string): Promise<boolean> {
+export async function confirmBusyTerminalClose(tabId: string): Promise<boolean> {
   const program = programs.get(tabId);
-  if (program === undefined || !terminalPreferenceSnapshot().confirmStopWhileBusy) {
-    return Promise.resolve(true);
+  if (program === undefined) return true;
+  if (!questionAsked) {
+    questionAsked = true;
+    for (const listener of [...askedListeners]) listener();
   }
-  if (pending !== undefined) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const prompt: BusyTerminalPrompt = {
-      program,
-      action: "close",
-      answer: (proceed) => {
-        if (pending !== prompt) return;
-        pending = undefined;
-        emitPrompt();
-        resolve(proceed);
-      },
-    };
-    pending = prompt;
-    emitPrompt();
-  });
+  const { askBeforeClosing } = await import("./busyTerminalPrompt");
+  return askBeforeClosing(program);
 }

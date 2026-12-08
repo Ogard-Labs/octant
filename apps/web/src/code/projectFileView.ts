@@ -1,9 +1,9 @@
-import { createContext, useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { createWorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
-import type { PreviewHostId, PreviewOpaqueRef, PreviewTargetId } from "@octant/contracts/previews";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CitedFile } from "../markdown/citedFile";
 import { NO_FILE_VIEW_NOTICE } from "./terminalLinkActions";
+import { TerminalOpenerInputsContext } from "./terminalOpenerInputs";
 
 /**
  * Opens a path a Project terminal printed in Work's own file preview, where
@@ -15,28 +15,23 @@ export type ProjectFileView = (
   file: CitedFile,
 ) => Promise<string | undefined>;
 
+/** Stands in for the window's own file view where a test or a scene names one. */
 export const ProjectFileViewContext = createContext<ProjectFileView | undefined>(undefined);
-
-export interface ProjectFilePreview {
-  readonly targetId: PreviewTargetId;
-  readonly opaqueRef: PreviewOpaqueRef;
-  readonly hostId: PreviewHostId;
-  readonly projectId: ProjectId;
-  readonly displayName: string;
-}
 
 /**
  * Asks the host to resolve the path inside the Project's folder and opens the
  * preview it answers with. The host refuses a path outside the folder, and a
  * Project it has no preview for; the window never names a root.
  */
-export function useProjectFileView(
-  serverUrl: string | undefined,
-  windowCapability: string | undefined,
-  openPreview: (preview: ProjectFilePreview) => void,
-): ProjectFileView | undefined {
-  return useMemo(() => {
-    if (serverUrl === undefined || windowCapability === undefined) return undefined;
+export function useProjectFileView(): ProjectFileView | undefined {
+  const named = useContext(ProjectFileViewContext);
+  const inputs = useContext(TerminalOpenerInputsContext);
+  const serverUrl = named === undefined ? inputs?.serverUrl : undefined;
+  const windowCapability = inputs?.windowCapability;
+  const openPreview = inputs?.openPreview;
+  const derived = useMemo<ProjectFileView | undefined>(() => {
+    if (serverUrl === undefined || windowCapability === undefined || openPreview === undefined)
+      return undefined;
     let resolvePrinted: ReturnType<typeof createWorkFileListingClient>["resolvePrinted"];
     try {
       resolvePrinted = createWorkFileListingClient({
@@ -75,4 +70,5 @@ export function useProjectFileView(
       return NO_FILE_VIEW_NOTICE;
     };
   }, [openPreview, serverUrl, windowCapability]);
+  return named ?? derived;
 }

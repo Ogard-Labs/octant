@@ -161,16 +161,6 @@
   opacity: 1;
 }
 
-/* Says in one line why a clicked path opened nothing. */
-.terminal-link-notice {
-  flex: none;
-  margin: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-1);
-  background: var(--octant-workspace);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
 /* Under Glass the terminal is a grey plate, the page colour with 12% of the
    ink; the runtime paints the cells the same mix, so the frame and the cells
    stay one colour. The page colour alone made a black slab in the frosted
@@ -179,8 +169,7 @@ html:not([data-octant-reduced-transparency="true"])
   .shell--material-translucent
   :is(
     .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
-    .terminal-leave-hint,
-    .terminal-link-notice
+    .terminal-leave-hint
   ) {
   background: color-mix(in srgb, var(--octant-workspace), var(--octant-text-strong) 12%);
 }
@@ -205,18 +194,6 @@ html:not([data-octant-reduced-transparency="true"])
   clip-path: inset(
     0 calc(var(--oct-space-1) / 2) 0 calc(100% - var(--oct-space-2)) round var(--oct-radius-pill)
   );
-}
-
-/* The terminal's find bar floats over the output's top right corner, above
-   the cells and the floating actions menu, which it sits beside. */
-.transcript-find.terminal-find {
-  z-index: 4;
-  top: var(--oct-space-1);
-  right: var(--oct-space-2);
-}
-
-.code-terminal-pane:has(> .code-terminal-pane__actions-menu) .transcript-find.terminal-find {
-  right: calc(var(--oct-rail-button-h) + var(--oct-space-3));
 }
 
 /* Where the actions menu floats (nothing hosts it), the output keeps clear of

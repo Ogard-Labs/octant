@@ -1,3 +1,4 @@
+import "./terminal-output.css";
 import {
   describeChord,
   isShadowedKeybinding,

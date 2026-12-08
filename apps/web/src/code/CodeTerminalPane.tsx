@@ -12,7 +12,7 @@ import type {
 import { MoreHorizontal } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
-import { TerminalEditorContext } from "./terminalEditor";
+import { useTerminalEditor } from "./terminalEditor";
 import {
   NO_FILE_VIEW_NOTICE,
   TerminalLinkActionsContext,
@@ -119,7 +119,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   // is relative to that folder rather than the checkout.
   const [startedIn, setStartedIn] = useState<string>();
   const fileActions = useContext(MarkdownFileActionsContext);
-  const editor = useContext(TerminalEditorContext);
+  const editor = useTerminalEditor();
   const threadId = String(props.scope.threadId);
   const linkActions = useMemo<TerminalLinkActions>(
     () => ({

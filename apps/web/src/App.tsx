@@ -309,12 +309,11 @@ import {
   releaseBrowserContext,
 } from "./browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
-import { TerminalEditorContext, useTerminalEditor } from "./code/terminalEditor";
 import {
-  ProjectFileViewContext,
-  useProjectFileView,
+  TerminalOpenerInputsContext,
   type ProjectFilePreview,
-} from "./code/projectFileView";
+  type TerminalOpenerInputs,
+} from "./code/terminalOpenerInputs";
 import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
@@ -508,6 +507,26 @@ const NewThreadProjectList = lazy(() =>
     default: module.NewThreadProjectList,
   })),
 );
+const BusyTerminalClosePrompt = lazy(() =>
+  import("./code/BusyTerminalDialog").then((module) => ({
+    default: module.BusyTerminalClosePrompt,
+  })),
+);
+
+/**
+ * The question a tab strip's close waits on while a program runs. Its dialog
+ * loads the first time a close asks, and stays so it can animate away.
+ */
+function BusyTerminalCloseHost() {
+  if (!useBusyTerminalQuestionAsked()) return null;
+  return (
+    <LazyPartBoundary what="terminal stop question">
+      <Suspense fallback={null}>
+        <BusyTerminalClosePrompt />
+      </Suspense>
+    </LazyPartBoundary>
+  );
+}
 const SidebarDrafts = lazy(() =>
   import("./shell/SidebarDrafts").then((module) => ({ default: module.SidebarDrafts })),
 );
@@ -655,7 +674,7 @@ import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
-import { BusyTerminalClosePrompt } from "./code/BusyTerminalDialog";
+import { useBusyTerminalQuestionAsked } from "./code/terminalRunningPrograms";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -7184,16 +7203,15 @@ function LaunchedShell(
     () => ({ openExternal: (url: string) => openExternalUrl(props.hostBridge, url) }),
     [props.hostBridge],
   );
-  const terminalEditor = useTerminalEditor(
-    props.hostBridge,
-    controller.settings?.openInApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
-  );
   const openProjectFilePreview = controller.openPreview;
-  const projectFileView = useProjectFileView(
-    props.launch.serverUrl,
-    props.projectWindowCapability,
-    useCallback(
-      (preview: ProjectFilePreview) =>
+  const terminalApplications = controller.settings?.openInApplications;
+  const terminalOpeners = useMemo<TerminalOpenerInputs>(
+    () => ({
+      hostBridge: props.hostBridge,
+      applications: terminalApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
+      serverUrl: props.launch.serverUrl,
+      windowCapability: props.projectWindowCapability,
+      openPreview: (preview: ProjectFilePreview) =>
         void openProjectFilePreview({
           mode: "work",
           title: preview.displayName,
@@ -7204,8 +7222,14 @@ function LaunchedShell(
           opaqueRef: preview.opaqueRef,
           displayName: preview.displayName,
         }),
-      [openProjectFilePreview],
-    ),
+    }),
+    [
+      openProjectFilePreview,
+      props.hostBridge,
+      props.launch.serverUrl,
+      props.projectWindowCapability,
+      terminalApplications,
+    ],
   );
 
   // Choosing a thread or destination from the phone drawer is the reason it
@@ -11733,7 +11757,7 @@ function LaunchedShell(
         </Suspense>
       </LazyPartBoundary>
       <FilesClosePrompt />
-      <BusyTerminalClosePrompt />
+      <BusyTerminalCloseHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
         <LazyPartBoundary what="repository bootstrap">
@@ -12320,19 +12344,13 @@ function LaunchedShell(
                                                                                     codeTurnAttributionReveal
                                                                                   }
                                                                                 >
-                                                                                  <TerminalEditorContext
+                                                                                  <TerminalOpenerInputsContext
                                                                                     value={
-                                                                                      terminalEditor
+                                                                                      terminalOpeners
                                                                                     }
                                                                                   >
-                                                                                    <ProjectFileViewContext
-                                                                                      value={
-                                                                                        projectFileView
-                                                                                      }
-                                                                                    >
-                                                                                      {shell}
-                                                                                    </ProjectFileViewContext>
-                                                                                  </TerminalEditorContext>
+                                                                                    {shell}
+                                                                                  </TerminalOpenerInputsContext>
                                                                                 </CodeTurnAttributionRevealContext.Provider>
                                                                                 {rootNotices}
                                                                               </TerminalShellContext.Provider>

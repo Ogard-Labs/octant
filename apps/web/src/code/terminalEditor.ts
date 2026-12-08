@@ -1,7 +1,8 @@
-import { createContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type { CitedFile } from "../markdown/citedFile";
-import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
+import type { OpenInApplicationDescriptor } from "../shell/hostBridge";
+import { TerminalOpenerInputsContext } from "./terminalOpenerInputs";
 
 /** The terminal a printed path came from, which names the folder it is relative to. */
 export type TerminalPathPlace =
@@ -17,7 +18,7 @@ export type TerminalEditor = (
   file: CitedFile,
 ) => Promise<string | undefined>;
 
-/** Present only where the window can launch an editor: the desktop app with one installed. */
+/** Stands in for the window's own editor where a test or a scene names one. */
 export const TerminalEditorContext = createContext<TerminalEditor | undefined>(undefined);
 
 /** The "Open in" applications that are editors; Finder and the terminals are not. */
@@ -28,14 +29,12 @@ const EDITORS: ReadonlySet<OpenInApplicationId> = new Set(["vscode", "cursor", "
  * applications that is installed. Absent in a browser tab or where none is,
  * so a click falls back to Octant's own file view.
  */
-export function useTerminalEditor(
-  hostBridge:
-    | Pick<OctantHostBridge, "listOpenInApplications" | "openTerminalPathInApplication">
-    | undefined,
-  applications: ReadonlyArray<OpenInApplicationId>,
-): TerminalEditor | undefined {
-  const list = hostBridge?.listOpenInApplications;
-  const open = hostBridge?.openTerminalPathInApplication;
+export function useTerminalEditor(): TerminalEditor | undefined {
+  const named = useContext(TerminalEditorContext);
+  const inputs = useContext(TerminalOpenerInputsContext);
+  const applications = inputs?.applications ?? NO_APPLICATIONS;
+  const list = named === undefined ? inputs?.hostBridge?.listOpenInApplications : undefined;
+  const open = named === undefined ? inputs?.hostBridge?.openTerminalPathInApplication : undefined;
   const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>([]);
   useEffect(() => {
     if (list === undefined || open === undefined) return;
@@ -50,7 +49,7 @@ export function useTerminalEditor(
       current = false;
     };
   }, [list, open]);
-  return useMemo(() => {
+  const derived = useMemo<TerminalEditor | undefined>(() => {
     if (open === undefined) return undefined;
     const installed = new Set(
       catalogue.filter((entry) => entry.available).map((entry) => entry.id),
@@ -73,4 +72,7 @@ export function useTerminalEditor(
       }
     };
   }, [applications, catalogue, open]);
+  return named ?? derived;
 }
+
+const NO_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
