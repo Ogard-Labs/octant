@@ -669,23 +669,29 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   // tab's own shell's close takes its tab as the tab's close would. Where
   // there is no tab to close (a pinned card) the chord does nothing: the
   // thread's own shell keeps running when the place that shows it goes.
-  const runCommand = (command: TerminalPaneCommand) => {
+  /** Carries out a pane chord, and says whether there was anything to do. */
+  const runCommand = (command: TerminalPaneCommand): boolean => {
     switch (command) {
       case "terminal-new":
-        props.onOpenAnotherTerminal?.();
-        return;
+        if (props.onOpenAnotherTerminal === undefined) return false;
+        props.onOpenAnotherTerminal();
+        return true;
       case "terminal-split-right":
-        if (props.executionPolicy !== "plan") props.onSplit?.("right");
-        return;
       case "terminal-split-down":
-        if (props.executionPolicy !== "plan") props.onSplit?.("down");
-        return;
+        if (props.executionPolicy === "plan" || props.onSplit === undefined) return false;
+        props.onSplit(command === "terminal-split-right" ? "right" : "down");
+        return true;
       case "terminal-close":
-        if (props.onCloseSplit !== undefined) askThenControl("close");
-        else props.onCloseTab?.();
-        return;
+        if (props.onCloseSplit !== undefined) {
+          askThenControl("close");
+          return true;
+        }
+        if (props.onCloseTab === undefined) return false;
+        props.onCloseTab();
+        return true;
       default:
         command satisfies never;
+        return false;
     }
   };
 

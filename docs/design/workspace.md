@@ -5352,7 +5352,8 @@ the tab as its close button does, which stops every shell the tab started.
 **New terminal** (`terminal-new`) opens another Terminal tab. A window keeps
 each tab's splits for this sitting, as it keeps its panes, so a reload
 reattaches every split's shell; a split restored that way never starts a shell
-of its own. A split that the actions menu would place in the dock's bar keeps
+of its own, even as its tab comes forward, until the person presses its **Start
+terminal**. A split that the actions menu would place in the dock's bar keeps
 its menu in its own corner, so the bar lists one.
 
 The terminal's chords follow the terminal Octant otherwise follows on Apple
@@ -5363,7 +5364,8 @@ Window. On Windows and Linux, Control with D, N or W is a key the shell reads
 `Mod+Shift+D`, `Mod+Alt+Shift+D`, `Mod+Shift+N` and `Mod+Shift+W`
 (maintainer decision, 2026-12-07). All four are remappable. A terminal with
 no tab around it, such as a card on Home or in Zen, leaves these chords where
-they went before. In a Work window's Terminal tool the close chord closes the
+they went before, and so does a pane with nothing to do for one: a split in
+Plan, or New terminal where no other tab can open. In a Work window's Terminal tool the close chord closes the
 tool's tab and stops its shell, and the tool does not split; neither does a
 provider program's tab.
 
@@ -6206,8 +6208,18 @@ only, with no telemetry and no copy kept by the shell.
   **Developer tools** switch says, in the dock's Terminal tool and in Zen's
   This Project: a terminal is the person's own surface, and the switch grants
   no authority (maintainer decision, 2026-12-07). The Terminal tool starts the
-  shell when it opens, keeps it while the person looks at another tool, and
-  stops it when its tab closes. A server Work Project instead uses the explicit
+  shell when it opens, in the Work thread's folder, and keeps it while the
+  person looks at another tool and across a reload: the window remembers each
+  tab's shell for this sitting by Project, thread and tab, and reattaches it
+  while the host still lists it running. A tab that came back with the layout
+  starts no shell until the person brings it forward or presses **Start
+  terminal**, and a list that did not come back is neither read as an ended
+  shell nor replaced: the tab says so and offers **Try again**. Closing the
+  tab stops the shell, asking first while a program runs in it, as every
+  Work Terminal's close does, by its button, its menu, `Mod+W` or the tool's
+  close. The shell holds only while its thread stays active, unmarked Done
+  and at the folder, level and provider it started with; an archive, a Done
+  mark or a delete ends it, and a rename or a model switch does not. A server Work Project instead uses the explicit
   person-operated SSH terminal in its bound Settings row, offered whatever
   the Developer tools switch says outside Strict and only with it on under
   Strict, which then holds throughout the shell's lifetime (maintainer

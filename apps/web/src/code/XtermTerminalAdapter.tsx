@@ -147,10 +147,12 @@ export interface XtermTerminalAdapterProps {
   readonly onOutputSink?: (sink: TerminalOutputSink | undefined) => void;
   readonly onResize: (columns: number, rows: number) => void;
   /**
-   * Runs New terminal, Close and the splits from their chords. Without it the
-   * chords are still claimed, so the shell never reads them, and do nothing.
+   * Runs New terminal, Close and the splits from their chords, and says
+   * whether it did. A chord the pane could not act on (Close with nothing to
+   * close, a split in Plan) goes where it went before: to the shell, or to
+   * the window's own command on the same keys.
    */
-  readonly onCommand?: (command: TerminalPaneCommand) => void;
+  readonly onCommand?: (command: TerminalPaneCommand) => boolean;
   /**
    * Hands the caller a way to read the terminal's current selection, and
    * `undefined` once the session is gone. The selection lives in the terminal
@@ -200,6 +202,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const findInput = useRef<HTMLInputElement>(null);
   const latestKeybindings = useRef(keybindings);
   const latestProps = useRef(props);
+  const paneChordClaimed = useRef(false);
   const latestTypography = useRef(typography);
   const latestColors = useRef(colors);
   const session = useRef<XtermAdapterSession | undefined>(undefined);
@@ -339,10 +342,17 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
                 "terminal-toggle"
               );
             }
-            // A terminal with no pane around it to split, open or close
-            // leaves those chords where they went before: to the shell, or
-            // to the window's own command on the same keys.
-            if (isPaneCommand(action) && latestProps.current.onCommand === undefined) return false;
+            // A terminal with no pane around it to split, open or close, or
+            // a pane that cannot act on the chord now, leaves it where it
+            // went before: to the shell, or to the window's own command on
+            // the same keys. The press decides for its keyup and keypress.
+            if (isPaneCommand(action)) {
+              if (event.type === "keydown") {
+                paneChordClaimed.current = latestProps.current.onCommand?.(action) === true;
+                if (paneChordClaimed.current) event.preventDefault();
+              }
+              return paneChordClaimed.current;
+            }
             // Only the press moves focus; the matching keyup and keypress are
             // claimed too so the shell never sees half of the chord.
             if (event.type === "keydown" && element.current !== null) {
@@ -351,7 +361,6 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
                 terminal: element.current,
                 place: latestCycle.current,
                 split: latestSplit.current,
-                command: (command) => latestProps.current.onCommand?.(command),
                 openFind: () => {
                   setFindOpen(true);
                   // Already open: the chord takes the caret back to the field.
@@ -569,7 +578,6 @@ function runTerminalAction(
     readonly place: { readonly cycle: TerminalCycle; readonly slot: string } | undefined;
     readonly split: TerminalSplitPlace | undefined;
     readonly openFind: () => void;
-    readonly command: (command: TerminalPaneCommand) => void;
   },
 ): void {
   const { terminal, place } = context;
@@ -597,7 +605,7 @@ function runTerminalAction(
     case "terminal-close":
     case "terminal-split-right":
     case "terminal-split-down":
-      context.command(action);
+      // The pane carries these out, before this runs (see the key handler).
       return;
     default:
       action satisfies never;

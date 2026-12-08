@@ -1,6 +1,7 @@
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import { CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
+import { Schema } from "effect";
 
 /** The Work thread and dock tab a Work Terminal belongs to, in its Project. */
 export interface WorkDockShellPlace {
@@ -11,23 +12,64 @@ export interface WorkDockShellPlace {
 }
 
 /**
- * The shell each Work dock Terminal tab opened, by Project, thread and tab.
- * Moving to another tool and back reattaches to it rather than starting
- * another; closing the tab stops it (`stopWorkDockShell`), since a Project
- * terminal has no thread to reach it from once its tab has gone.
+ * The shell each Work dock Terminal tab opened, by Project, thread and tab, in
+ * this window's session storage. Moving to another tool and back, or a reload,
+ * reattaches to it rather than starting another, which would leave the first
+ * running with nothing able to reach it; closing the tab stops it
+ * (`stopWorkDockShell`), since a Project terminal has no thread to reach it
+ * from once its tab has gone. Another window starts from its own.
  */
-export const workDockShells = new Map<string, CodeTerminalId>();
+const STORAGE_PREFIX = "octant.work-dock-shell.v1:";
 
-export function workDockShellKey(place: WorkDockShellPlace): string {
-  return [String(place.projectId), place.workThreadId, place.tabId].join("\u0000");
+function storageKey(place: WorkDockShellPlace): string {
+  return `${STORAGE_PREFIX}${[String(place.projectId), place.workThreadId, place.tabId].join("\u0000")}`;
+}
+
+function sessionStore(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined {
+  try {
+    return globalThis.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export function knownWorkDockShell(
+  place: WorkDockShellPlace,
+  storage = sessionStore(),
+): CodeTerminalId | undefined {
+  try {
+    const saved = storage?.getItem(storageKey(place));
+    return Schema.is(CodeTerminalId)(saved) ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberWorkDockShell(
+  place: WorkDockShellPlace,
+  terminalId: CodeTerminalId,
+  storage = sessionStore(),
+): void {
+  try {
+    storage?.setItem(storageKey(place), String(terminalId));
+  } catch {
+    // Best effort: the tab still reaches its shell until the window reloads.
+  }
+}
+
+export function forgetWorkDockShell(place: WorkDockShellPlace, storage = sessionStore()): void {
+  try {
+    storage?.removeItem(storageKey(place));
+  } catch {
+    // Nothing to forget where nothing could be saved.
+  }
 }
 
 /** Ends the shell a Work dock Terminal tab opened, as the tab closes. */
 export function stopWorkDockShell(client: ProjectTerminalClient, place: WorkDockShellPlace): void {
-  const key = workDockShellKey(place);
-  const terminalId = workDockShells.get(key);
+  const terminalId = knownWorkDockShell(place);
   if (terminalId === undefined) return;
-  workDockShells.delete(key);
+  forgetWorkDockShell(place);
   void client
     .execute({ kind: "stop", projectId: place.projectId, terminalId })
     .catch(() => undefined);

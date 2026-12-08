@@ -1,11 +1,36 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTabActivationRegistry, TabActivationProvider } from "../shell/TabActivation";
 import TerminalModule from "./TerminalModule";
+import { knownWorkDockShell, rememberWorkDockShell } from "./workDockShells";
+import { dockTabIds } from "./workspaceDockTab";
 
 const WORK_PROJECT = "a0000000-0000-4000-8000-000000000001";
 const WORK_THREAD = "b0000000-0000-4000-8000-000000000001";
+const KNOWN_SHELL = "c0000000-0000-4000-8000-000000000001";
+const place = { projectId: WORK_PROJECT as never, workThreadId: WORK_THREAD, tabId: "terminal" };
+
+/** The person opened the Terminal tool in this sitting. */
+function opened(children: ReactNode) {
+  const registry = createTabActivationRegistry();
+  registry.noteActivated(dockTabIds.terminal);
+  return <TabActivationProvider registry={registry}>{children}</TabActivationProvider>;
+}
+
+function workTerminal(execute: ReturnType<typeof vi.fn>) {
+  return (
+    <TerminalModule
+      projectTerminalClient={{ execute } as never}
+      projects={[{ id: WORK_PROJECT, name: "Launch", type: "work", lifecycle: "active" } as never]}
+      subject={{ mode: "work", threadId: WORK_THREAD, projectId: WORK_PROJECT as never }}
+    />
+  );
+}
 
 describe("the dock's Terminal in a Work window", () => {
+  afterEach(() => sessionStorage.clear());
+
   it("starts the Work Project's own shell with its Developer tools off", async () => {
     const execute = vi.fn(async (command: { readonly kind: string }) =>
       command.kind === "start"
@@ -13,14 +38,16 @@ describe("the dock's Terminal in a Work window", () => {
         : { kind: "project-terminal-refused", message: "Not asked." },
     );
     render(
-      <TerminalModule
-        projectTerminalClient={{ execute } as never}
-        projects={[
-          // No `developerTools` at all: the switch was never turned on.
-          { id: WORK_PROJECT, name: "Launch", type: "work", lifecycle: "active" } as never,
-        ]}
-        subject={{ mode: "work", threadId: WORK_THREAD, projectId: WORK_PROJECT as never }}
-      />,
+      opened(
+        <TerminalModule
+          projectTerminalClient={{ execute } as never}
+          projects={[
+            // No `developerTools` at all: the switch was never turned on.
+            { id: WORK_PROJECT, name: "Launch", type: "work", lifecycle: "active" } as never,
+          ]}
+          subject={{ mode: "work", threadId: WORK_THREAD, projectId: WORK_PROJECT as never }}
+        />,
+      ),
     );
 
     await waitFor(() =>
@@ -49,5 +76,47 @@ describe("the dock's Terminal in a Work window", () => {
       screen.getByText("The Terminal opens for a Work Project on this computer."),
     ).toBeVisible();
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("starts no shell for a tab restored with the layout until the person asks", async () => {
+    const execute = vi.fn(async () => ({ kind: "project-terminal-refused", message: "Busy." }));
+    render(workTerminal(execute));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Start terminal" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start" })),
+    );
+  });
+
+  it("reattaches the shell it had before a reload while the host lists it running", async () => {
+    rememberWorkDockShell(place, KNOWN_SHELL as never);
+    const execute = vi.fn(async (command: { readonly kind: string }) =>
+      command.kind === "list-running"
+        ? { kind: "project-shells-running", shells: [{ terminalId: KNOWN_SHELL }] }
+        : { kind: "project-terminal-refused", message: "Not asked." },
+    );
+    render(workTerminal(execute));
+
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "list-running" })),
+    );
+    expect(screen.queryByRole("button", { name: "Start terminal" })).toBeNull();
+    const kinds = execute.mock.calls.map(([command]) => command.kind);
+    expect(kinds).not.toContain("start");
+    expect(kinds).not.toContain("stop");
+  });
+
+  it("neither stops nor replaces its shell when the host's list does not come back", async () => {
+    rememberWorkDockShell(place, KNOWN_SHELL as never);
+    const execute = vi.fn(async (command: { readonly kind: string }) => {
+      if (command.kind === "list-running") throw new Error("connection lost");
+      return { kind: "project-terminal-refused", message: "Not asked." };
+    });
+    render(opened(workTerminal(execute)));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be listed");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(execute.mock.calls.map(([command]) => command.kind)).toEqual(["list-running"]);
+    expect(knownWorkDockShell(place)).toBe(KNOWN_SHELL);
   });
 });

@@ -534,6 +534,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
               tabTerminalId={tabTerminalId}
               terminalId={decodeCodeTerminalId(shell.terminalId)}
               startsShell={shell.fresh}
+              {...(!shell.primary && !shell.fresh ? { restoredSplit: true } : {})}
               // A provider program's tab splits into nothing: each split would
               // start the program again rather than a shell.
               {...(props.tab.kind === "code-terminal" && props.tab.program === "provider"
@@ -1586,6 +1587,12 @@ function TerminalWorkspaceSurface(
     readonly tabTerminalId: CodeTerminalId;
     /** A split the person just made, whose shell starts without a second ask. */
     readonly startsShell?: boolean;
+    /**
+     * A split that came back with the layout. Bringing its tab forward asks
+     * for the tab's own shell, not this one's: it reattaches a shell still
+     * running and starts none until the person asks.
+     */
+    readonly restoredSplit?: boolean;
     readonly onSplit?: (direction: "right" | "down") => void;
     readonly onCloseSplit?: () => void;
     readonly threadPolicy: ProviderExecutionPolicy;
@@ -1613,8 +1620,9 @@ function TerminalWorkspaceSurface(
   const [startedTerminalId, setStartedTerminalId] = useState<CodeTerminalId>();
   // Restoring a tab may attach a surviving process, but does not authorize a
   // new shell. Only this session's explicit tab activation may start one.
+  const tabActivated = useTabActivatedThisSession(props.tab.id);
   const activatedThisSession =
-    useTabActivatedThisSession(props.tab.id) || props.startsShell === true;
+    props.startsShell === true || (tabActivated && props.restoredSplit !== true);
   const closeTab = useContext(TerminalTabCloseContext);
   const dockProgramKey = useContext(DockTerminalProgramKeyContext);
   const programKey = dockProgramKey?.(String(props.tab.id)) ?? String(props.tab.id);

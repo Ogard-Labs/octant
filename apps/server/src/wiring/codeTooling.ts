@@ -107,6 +107,7 @@ import {
 import { suggestProjectActions } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
 import { resolvePrintedPathTarget } from "../code/printedPathTarget";
+import { workThreadStillHoldsShell } from "../work/workThreadShellHold";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createLocalServerRouteHandler } from "../localServerRoutes";
 import { createRemoteServerGrantLocalRouteHandler } from "../remoteServerGrantLocalRoutes";
@@ -534,7 +535,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                   physicalCurrent() &&
                   latest?.type === "work" &&
                   approvedWorkingFolderRoot(latest, thread.workingFolderId) === selected &&
-                  JSON.stringify(workThreadProjection.read(threadId)) === JSON.stringify(thread) &&
+                  workThreadStillHoldsShell(thread, workThreadProjection.read(threadId)) &&
                   canAccessTerminalWorkProject(windowId, projectId)
                 );
               };
@@ -753,10 +754,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // the next command or the periodic check.
         if (event.aggregateType === "remote-device" || event.aggregateType === "remote-host")
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
+        // The Work thread service applies a thread's change to its projection
+        // after the append returns, and a shell started for the thread holds
+        // only while that projection agrees; read at once, the archive, Done
+        // or delete that should end the shell was not there yet.
+        if (event.aggregateType === "work-thread")
+          queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
         if (
           event.aggregateType === "code-thread" ||
           event.aggregateType === "code-checkout" ||
-          event.aggregateType === "work-thread" ||
           event.aggregateType === "shell-settings" ||
           event.aggregateType === "window-workspace"
         )

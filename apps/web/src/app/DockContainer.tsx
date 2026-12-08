@@ -772,11 +772,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       );
       return;
     }
-    if (closed?.surface === "terminal" && closed.id !== "terminal") {
-      // A Terminal the + added stops its own shell as it closes, so a
-      // program at work there is asked about first. The thread's own
-      // Terminal keeps its shell running and closes without asking.
-      void confirmBusyTerminalClose(closed.id).then((proceed) => {
+    if (closed?.surface === "terminal" && (closed.id !== "terminal" || activeMode === "work")) {
+      // A Terminal the + added, and every Terminal in Work, stops its own
+      // shell as it closes, so a program at work there is asked about first.
+      // A Code thread's own Terminal keeps its shell running and closes
+      // without asking.
+      void confirmBusyTerminalClose(terminalProgramKey(closed.id)).then((proceed) => {
         if (proceed) actions.closeDockTab(tabId);
       });
       return;

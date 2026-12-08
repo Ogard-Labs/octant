@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { findComposerQuotes } from "../composer/composerQuote";
 import { appendTerminalSelection, CodeWorkspace } from "./CodeWorkspace";
 import { providerTerminalOffer } from "./providerTerminalOffer";
+import { writeTerminalSplits } from "./terminalSplits";
 import { codeClient, gitObservation, ids, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 import { createTabActivationRegistry, TabActivationProvider } from "../shell/TabActivation";
@@ -265,6 +266,42 @@ describe("CodeWorkspace", () => {
     const shells = container.querySelectorAll(".code-terminal-splits__shell");
     expect(shells[0]).toHaveStyle({ left: "0%", width: "50%", height: "100%" });
     expect(shells[1]).toHaveStyle({ left: "50%", top: "0%", width: "50%", height: "100%" });
+    sessionStorage.clear();
+  });
+
+  it("starts the tab's own shell, and no restored split's, when a reloaded tab comes forward", async () => {
+    sessionStorage.clear();
+    const splitShell = "d0000000-0000-4000-8000-0000000000f2";
+    writeTerminalSplits(String(TAB_ID), String(ids.thread), {
+      kind: "split",
+      direction: "right",
+      first: { kind: "shell", terminalId: String(ids.thread) },
+      second: { kind: "shell", terminalId: splitShell },
+    });
+    const client = codeClient();
+    (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
+    (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) =>
+      command.kind === "start-terminal"
+        ? { ...terminalResult, terminalId: command.terminalId }
+        : terminalUnavailableResult(),
+    );
+    render(
+      activated(
+        <CodeWorkspace
+          client={client}
+          controller={controller("full-access")}
+          createUuid={uuidFactory()}
+          tab={tab("code-terminal", "Terminal")}
+        />,
+      ),
+    );
+
+    expect(await screen.findByRole("region", { name: "Repository terminal" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Start terminal" })).toBeVisible();
+    const starts = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls
+      .map(([command]) => command as { readonly kind: string; readonly terminalId?: unknown })
+      .filter((command) => command.kind === "start-terminal");
+    expect(starts.map((command) => String(command.terminalId))).toEqual([String(ids.thread)]);
     sessionStorage.clear();
   });
 

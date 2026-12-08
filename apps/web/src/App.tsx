@@ -20,7 +20,6 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
-import { stopWorkDockShell } from "./dockModules/workDockShells";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
@@ -6086,11 +6085,11 @@ function LaunchedShell(
   ) {
     if (surface === "terminal") {
       // The tool's button and menu close every Terminal tab at once, and each
-      // one the + added stops its shell, so each busy one is asked about first,
-      // as its own tab's close asks.
+      // one the + added, and every one in Work, stops its shell, so each busy
+      // one is asked about first, as its own tab's close asks.
       const busy = tabIds.filter(
         (tabId) =>
-          addedTerminalId(tabId) !== undefined &&
+          (addedTerminalId(tabId) !== undefined || activeMode === "work") &&
           runningProgramOf(dockTerminalTabKey(tabId, dockThread?.threadId)) !== undefined,
       );
       if (busy.length === 0) {
@@ -6214,11 +6213,15 @@ function LaunchedShell(
       activeProjectId !== undefined &&
       dockThread !== undefined
     ) {
-      stopWorkDockShell(projectTerminalClient, {
+      const place = {
         projectId: activeProjectId,
         workThreadId: dockThread.threadId,
         tabId: closedTab.id,
-      });
+      };
+      // Loads with the Work Terminal, not with the window.
+      void import("./dockModules/workDockShells").then(({ stopWorkDockShell }) =>
+        stopWorkDockShell(projectTerminalClient, place),
+      );
     }
     if (
       dockThreadKey !== undefined &&

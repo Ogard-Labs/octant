@@ -20,7 +20,8 @@ describe("XtermTerminalAdapter", () => {
     async function mountBetweenControls(slot?: string, around?: ReactNode, inPane = true) {
       const mount = vi.fn<XtermAdapterRuntime["mount"]>(() => session());
       const onData = vi.fn();
-      const onCommand = vi.fn();
+      // A pane closes a tab but has none to split: it acts on Close alone.
+      const onCommand = vi.fn((command: string) => command !== "terminal-split-down");
       const loadRuntime = vi.fn(async () => ({ mount }));
       const controls = (
         <>
@@ -183,6 +184,7 @@ describe("XtermTerminalAdapter", () => {
 
     it("on Windows, Control+Alt+Shift+D in a focused terminal splits it down", async () => {
       const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      onCommand.mockImplementation(() => true);
       const terminal = screen.getByRole("region", { name: "Repository terminal" });
       terminal.focus();
 
@@ -195,6 +197,25 @@ describe("XtermTerminalAdapter", () => {
       expect(interceptKey(press("D", { ctrlKey: true, shiftKey: true }))).toBe(true);
       expect(onCommand).toHaveBeenLastCalledWith("terminal-split-right");
       expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("leaves a chord its pane cannot act on to the shell, with its keyup", async () => {
+      const { interceptKey, onCommand } = await mountBetweenControls();
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      const down = press("D", { ctrlKey: true, altKey: true, shiftKey: true });
+      expect(interceptKey(down)).toBe(false);
+      expect(down.defaultPrevented).toBe(false);
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-down");
+      expect(
+        interceptKey(
+          new KeyboardEvent("keyup", { key: "D", ctrlKey: true, altKey: true, shiftKey: true }),
+        ),
+      ).toBe(false);
+      const close = press("W", { ctrlKey: true, shiftKey: true });
+      expect(interceptKey(close)).toBe(true);
+      expect(close.defaultPrevented).toBe(true);
     });
 
     it("on Windows, a terminal with no tab to close leaves Control+Shift+W unclaimed", async () => {
