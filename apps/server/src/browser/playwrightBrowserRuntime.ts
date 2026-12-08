@@ -1040,6 +1040,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           return undefined;
         }
         const tree = await candidate.send("Page.getFrameTree").catch(() => undefined);
+        // The pick may have ended while the frame answered; its cleanup has run.
+        if (finished || !current()) {
+          release(candidate);
+          return undefined;
+        }
         if (frameTreeRootId(tree) === frameId) {
           const key = `frame-${String(frameSessions.size + 1)}`;
           frameSessions.set(key, candidate);

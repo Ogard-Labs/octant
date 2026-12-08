@@ -487,30 +487,35 @@ export async function captureBrowserFeedbackPoint(
       )?.value;
       const offset = record(box);
       const objectGroup = "octant-element-frame";
-      const kept = record(
-        await send(
-          "Runtime.evaluate",
-          {
-            contextId: world.executionContextId,
-            objectGroup,
-            returnByValue: false,
-            awaitPromise: false,
-            expression: "globalThis.octantPickedElement",
-          },
-          current.session,
-        ),
-      );
-      const owner = record(kept?.result)?.objectId;
-      const described =
-        typeof owner === "string"
-          ? record(
-              record(await send("DOM.describeNode", { objectId: owner }, current.session))?.node,
-            )
-          : undefined;
-      await abortable(
-        direct("Runtime.releaseObjectGroup", { objectGroup }, current.session),
-        signal,
-      ).catch(() => undefined);
+      let described: Record<string, unknown> | undefined;
+      try {
+        const kept = record(
+          await send(
+            "Runtime.evaluate",
+            {
+              contextId: world.executionContextId,
+              objectGroup,
+              returnByValue: false,
+              awaitPromise: false,
+              expression: "globalThis.octantPickedElement",
+            },
+            current.session,
+          ),
+        );
+        const owner = record(kept?.result)?.objectId;
+        described =
+          typeof owner === "string"
+            ? record(
+                record(await send("DOM.describeNode", { objectId: owner }, current.session))?.node,
+              )
+            : undefined;
+      } finally {
+        // Released when the page changed mid-read too: the handle is this read's own.
+        await abortable(
+          direct("Runtime.releaseObjectGroup", { objectGroup }, current.session),
+          signal,
+        ).catch(() => undefined);
+      }
       if (
         offset === undefined ||
         typeof offset.x !== "number" ||

@@ -2548,6 +2548,7 @@ describe.skipIf(chrome === undefined)(
           status: "described",
           component: {
             framework: "svelte",
+            name: "+page",
             source: { file: "src/routes/+page.svelte", line: 14, column: 3 },
           },
         });

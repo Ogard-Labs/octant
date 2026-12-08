@@ -116,6 +116,13 @@ function reported(
   };
 }
 
+function svelteComponentName(file: string): string | undefined {
+  const base = file.slice(file.lastIndexOf("/") + 1);
+  return base.endsWith(".svelte")
+    ? cleanComponentName(base.slice(0, -".svelte".length))
+    : undefined;
+}
+
 /** The walk starts at the picked node's page-world object. */
 export function beginComponentWalk(node: string): ComponentWalkStep {
   return { kind: "list", handle: node, depth: 0, position: { at: "node" } };
@@ -158,12 +165,14 @@ export function walkComponentProperties(
     case "svelte-meta":
       return follow(handle("loc"), { at: "svelte-location" });
     case "svelte-location": {
-      // Svelte records a 1-based line and a 0-based column.
+      // Svelte records a 1-based line and a 0-based column, and no name: it
+      // names a component after its file, as `SaveButton.svelte` is SaveButton.
       const column = value("column");
+      const file = cleanSourceFile(value("file"));
       return reported(
         "svelte",
-        undefined,
-        cleanSourceFile(value("file")),
+        file === undefined ? undefined : svelteComponentName(file),
+        file,
         sourcePosition(value("line")),
         sourcePosition(typeof column === "number" ? column + 1 : undefined),
       );

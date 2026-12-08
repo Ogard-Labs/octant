@@ -54,7 +54,7 @@ describe("reading a picked element's component", () => {
     });
   });
 
-  it("reads a Svelte element's file, line and column", () => {
+  it("reads a Svelte element's file, line and column, and names it after its file", () => {
     expect(
       walk({
         node: [{ name: "__svelte_meta", handle: "meta" }],
@@ -70,6 +70,7 @@ describe("reading a picked element's component", () => {
       kind: "done",
       component: {
         framework: "svelte",
+        name: "+page",
         source: { file: "src/routes/+page.svelte", line: 14, column: 3 },
       },
     });

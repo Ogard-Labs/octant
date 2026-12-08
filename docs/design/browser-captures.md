@@ -418,7 +418,11 @@ description exists only in the composer's draft.
     (`Runtime.getExceptionDetails`, one read against the budget): the first
     frame whose script address differs from the first frame's, which lies in
     React's own runtime; no stack text is parsed. A stack wholly in React's
-    runtime gives the name alone. Listing a fiber whose `_debugStack` is not
+    runtime gives the name alone. The debugger gives structured frames only
+    for an error created while it was recording stacks on that page: a
+    headless page's is, but a desktop page's usually is not, because the
+    desktop attaches its debugger only for a read, so there a React 19 pick
+    usually names the component alone (checked in Chrome on 2026-12-08). Listing a fiber whose `_debugStack` is not
     yet formatted makes the debugger format it, which runs the page's own
     `Error.prepareStackTrace` if the page set one: a React read may let that
     page function run, at most once per fiber listed, and the page can tell
@@ -426,7 +430,9 @@ description exists only in the composer's draft.
     file it exists to give on the most common framework, and a page's own
     code running in its own page crosses no hard line.
   - **Vue 3.** `__vueParentComponent.type`'s `name` or `__name`, and `__file`.
-  - **Svelte.** `__svelte_meta.loc`'s file, line and column.
+  - **Svelte.** `__svelte_meta.loc`'s file, line and column. Svelte records
+    no name; it names a component after its file, so the name is the file's
+    base name without `.svelte`.
 
   Each listed object is one property read. A pick reads at most **Property
   reads per picked element** objects (32, 1 to 1,024) and follows at most

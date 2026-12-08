@@ -1333,6 +1333,149 @@ describe("bounded headless element feedback", () => {
   });
 });
 
+describe("a headless pick inside a frame in another process", () => {
+  async function framedFixture() {
+    const f = harness();
+    await f.runtime.createContext(firstId, policy, new AbortController().signal);
+    const page = f.pages[0]!;
+    await page.goto("https://example.com/page");
+    const childFrame = { evaluate: vi.fn(async () => false) };
+    vi.mocked(page.frames).mockReturnValue([page.frames()[0]!, childFrame] as never);
+    const child = { id: "child", loaderId: "child-document", url: "https://widgets.example.net/" };
+    let childTree: () => Promise<unknown> = async () => ({ frameTree: { frame: child } });
+    const protocol = (inChild: boolean) =>
+      vi.fn(async (method: string, parameters?: Record<string, unknown>): Promise<unknown> => {
+        switch (method) {
+          case "Page.getFrameTree":
+            return inChild
+              ? childTree()
+              : { frameTree: { frame: { id: "top", loaderId: "document-1", url: page.url() } } };
+          case "Page.getLayoutMetrics":
+            return {
+              cssVisualViewport: {
+                clientWidth: 640,
+                clientHeight: 480,
+                pageX: 0,
+                pageY: 0,
+                scale: 1,
+              },
+            };
+          case "DOM.getNodeForLocation":
+            return { frameId: "top", backendNodeId: 7 };
+          case "Page.createIsolatedWorld":
+            return { executionContextId: inChild ? 11 : 10 };
+          case "DOM.describeNode":
+            return { node: { frameId: "child", backendNodeId: 5 } };
+          case "Runtime.releaseObjectGroup":
+            return {};
+          case "Runtime.evaluate": {
+            if (parameters?.returnByValue === false) return { result: { objectId: "kept" } };
+            if (String(parameters?.expression).startsWith("(() => { const frame"))
+              return {
+                result: { value: { x: 100, y: 50, scaleX: 1, scaleY: 1, width: 300, height: 200 } },
+              };
+            if (!inChild) return { result: { value: { title: "App", read: { frame: true } } } };
+            return {
+              result: {
+                value: {
+                  title: "Panel",
+                  read: {
+                    element: {
+                      selector: "#buy",
+                      role: "button",
+                      bounds: { x: 0.2, y: 0.2, width: 0.1, height: 0.1 },
+                    },
+                    context: {
+                      viewport: { width: 300, height: 200 },
+                      tag: "button",
+                      ancestors: [],
+                      children: [],
+                      styles: [],
+                      omissions: [],
+                    },
+                    cropBounds: { x: 0, y: 0, width: 10, height: 10 },
+                    cropBlocked: false,
+                    markup: { html: '<button id="buy">Buy</button>', truncated: false },
+                  },
+                },
+              },
+            };
+          }
+          default:
+            throw Error(`Unexpected protocol method ${method}`);
+        }
+      });
+    const pageSession = { send: protocol(false), detach: vi.fn(async () => undefined) };
+    const childSession = { send: protocol(true), detach: vi.fn(async () => undefined) };
+    page.context = () => ({
+      newCDPSession: vi.fn(async (target: unknown) =>
+        target === childFrame ? childSession : pageSession,
+      ),
+    });
+    return {
+      ...f,
+      childSession,
+      pageSession,
+      holdChildTree: (next: () => Promise<unknown>) => {
+        childTree = next;
+      },
+    };
+  }
+
+  it("reads the element through the frame's own session and releases every session", async () => {
+    const f = await framedFixture();
+    expect(
+      await f.runtime.describePoint(
+        firstId,
+        { x: 0.3, y: 0.3 },
+        new AbortController().signal,
+        undefined,
+        true,
+      ),
+    ).toMatchObject({
+      status: "described",
+      element: { selector: "#buy" },
+      frameUrl: "https://widgets.example.net/",
+    });
+    expect(f.childSession.send).toHaveBeenCalledWith("Page.createIsolatedWorld", expect.anything());
+    expect(f.pageSession.detach).toHaveBeenCalledOnce();
+    expect(f.childSession.detach).toHaveBeenCalled();
+    await f.runtime.closeAll();
+  });
+
+  it("releases a frame's session that answers after the pick ended", async () => {
+    const f = await framedFixture();
+    const held = Promise.withResolvers<unknown>();
+    let asked = false;
+    f.holdChildTree(() => {
+      asked = true;
+      return held.promise;
+    });
+    const abort = new AbortController();
+    const pending = f.runtime.describePoint(
+      firstId,
+      { x: 0.3, y: 0.3 },
+      abort.signal,
+      undefined,
+      true,
+    );
+    await vi.waitFor(() => expect(asked).toBe(true));
+    abort.abort();
+    await expect(pending).resolves.toEqual({ status: "unavailable", reason: "page-changed" });
+    held.resolve({
+      frameTree: {
+        frame: { id: "child", loaderId: "child-document", url: "https://widgets.example.net/" },
+      },
+    });
+    await vi.waitFor(() => expect(f.childSession.detach).toHaveBeenCalledOnce());
+    expect(f.childSession.send).not.toHaveBeenCalledWith(
+      "Page.createIsolatedWorld",
+      expect.anything(),
+    );
+    await f.runtime.closeAll();
+  });
+});
+
 describe("the headless page-started navigation guard", () => {
   const local = "http://127.0.0.1:4101/";
   const otherLocal = "http://192.168.1.5:4101/";
