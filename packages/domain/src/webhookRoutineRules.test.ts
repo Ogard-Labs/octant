@@ -8,6 +8,7 @@ import {
   readWebhookRoutineRules,
   webhookDeliveryMatches,
   webhookFoldKey,
+  webhookNumbersKeepSenderText,
   WEBHOOK_BODY_MAX_NESTING,
   type WebhookRequest,
 } from "./webhookRoutineRules";
@@ -230,6 +231,27 @@ describe("a webhook routine's replay key", () => {
         kind: "unreadable-value",
         key: "replay-key",
       });
+  });
+});
+
+describe("ids past the range a JavaScript number holds exactly", () => {
+  // 2^53 + 1 and 2^53 parse to the same number; the sender's text tells them apart.
+  const withId = (id: string): WebhookRequest => ({ ...pullRequest, body: `{"id":${id}}` });
+  const above = withId("9007199254740993");
+  const at = withId("9007199254740992");
+
+  it("are kept exactly on this runtime, which the host checks once at start", () => {
+    expect(webhookNumbersKeepSenderText()).toBe(true);
+  });
+
+  it("give two replay keys and two fold groups, and a condition holds on the exact id", () => {
+    expect(webhookReplayKey("{{body.id}}", above)).toBe("9007199254740993");
+    expect(webhookReplayKey("{{body.id}}", at)).toBe("9007199254740992");
+    const fold = readWebhookRoutineRules({ "fold-seconds": "60", "fold-by": "body.id" });
+    if (fold.status !== "read" || fold.rules.fold === undefined) throw new Error("fold");
+    expect(webhookFoldKey(fold.rules.fold, above)).not.toBe(webhookFoldKey(fold.rules.fold, at));
+    expect(matches(["body.id is 9007199254740993"], above)).toBe(true);
+    expect(matches(["body.id is 9007199254740993"], at)).toBe(false);
   });
 });
 

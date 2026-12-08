@@ -322,6 +322,21 @@ function rawJson(text: string): unknown {
   return typeof make === "function" ? Reflect.apply(make, JSON, [text]) : undefined;
 }
 
+/**
+ * Whether this runtime keeps a delivery's numbers as the sender wrote them. A
+ * runtime without a reviver's source text or `JSON.rawJSON` falls back to
+ * plain numbers, so ids past 2^53 lose their last digits; the host says so
+ * once at start, since this module does no I/O.
+ */
+export function webhookNumbersKeepSenderText(): boolean {
+  let source: string | undefined;
+  JSON.parse("1", (_key: string, value: unknown, context?: { readonly source?: string }) => {
+    source = context?.source;
+    return value;
+  });
+  return source === "1" && rawJsonText(rawJson("1")) === "1";
+}
+
 /** A raw JSON value's text, or undefined for any other value. */
 function rawJsonText(value: unknown): string | undefined {
   const is: unknown = Reflect.get(JSON, "isRawJSON");
