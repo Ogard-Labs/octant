@@ -99,7 +99,10 @@ export function createServerGitService(options: ServerGitOptions): GitService {
       return {
         exitCode: 1,
         stdout: "",
-        stderr: `The server could not be reached (${call.message}), so nothing ran.`,
+        stderr:
+          call.notStarted === true
+            ? `The server could not be reached (${call.message}), so nothing ran.`
+            : `The connection to the server failed (${call.message}). The command may have run there; its result is unknown.`,
       };
     }
     // As a local Git command that is stopped, this is a failed command, not a

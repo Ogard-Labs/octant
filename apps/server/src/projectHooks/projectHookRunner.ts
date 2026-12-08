@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createBenchmarkCheckShell } from "../benchmarks/benchmarkCheckCommand";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { unreadRunMessage } from "../harness/nativeHarnessTools";
 import { withoutSandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import type { BenchmarkCommandOutcome } from "@octant/domain";
@@ -52,7 +53,7 @@ export function createProjectHookRunner(options: {
           message:
             run.status === "cancelled"
               ? "The Project hook was cancelled."
-              : "The offline sandbox could not start the Project hook.",
+              : unreadRunMessage(run, "The offline sandbox could not start the Project hook."),
         };
       } finally {
         await rm(directory, { recursive: true, force: true }).catch(() => undefined);

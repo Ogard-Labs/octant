@@ -96,6 +96,17 @@ describe("finished receipt policy", () => {
     expect(denied.status).toBe("failed");
     expect(denied.reason).toContain("denied");
 
+    const unconfirmed = deriveFinishedReceiptCheckItem({
+      kind: "check",
+      label: "bun run test",
+      command: "bun run test",
+      outcome: { status: "unconfirmed", reason: "No exit status was read.", output: "boom" },
+    });
+    expect(unconfirmed.status).toBe("failed");
+    expect(unconfirmed.outputTail).toBe("boom");
+    expect(unconfirmed.exitCode).toBeUndefined();
+    expect(evaluateFinishedReport([proven, unconfirmed]).accepted).toBe(false);
+
     const unavailable = deriveFinishedReceiptCheckItem({
       kind: "check",
       label: "bun run test",

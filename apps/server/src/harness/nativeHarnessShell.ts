@@ -12,7 +12,11 @@ import type {
   ToolEgressLaunchEnd,
   ToolEgressLaunchStart,
 } from "./nativeHarnessEgressRules";
-import type { NativeHarnessShellPort, NativeHarnessShellRun } from "./nativeHarnessTools";
+import {
+  withheldShellRun,
+  type NativeHarnessShellPort,
+  type NativeHarnessShellRun,
+} from "./nativeHarnessTools";
 
 export interface SandboxedProcessPort {
   executeShellScript(
@@ -133,7 +137,7 @@ export function createNativeHarnessShell(
         input.confirmedHosts,
       );
       if (started.status === "refused") {
-        return { status: "unavailable", output: "", truncated: false };
+        return { status: "unavailable", output: "", truncated: false, launched: false };
       }
       const proxy = started.launch.proxy;
       let run: NativeHarnessShellRun;
@@ -146,9 +150,7 @@ export function createNativeHarnessShell(
         ended = await started.launch.finish();
       }
       // The model never reads output the journal has not marked.
-      return ended.status === "summarized"
-        ? run
-        : { status: "unavailable", output: "", truncated: false };
+      return ended.status === "summarized" ? run : withheldShellRun(run);
     },
   };
 }
@@ -160,7 +162,8 @@ async function runScript(
 ): Promise<NativeHarnessShellRun> {
   const sandboxPolicy = options.sandboxPolicy?.() ?? sandboxToolPolicy();
   const fileName = options.scriptFileName === undefined ? "command.sh" : options.scriptFileName();
-  if (fileName === undefined) return { status: "unavailable", output: "", truncated: false };
+  if (fileName === undefined)
+    return { status: "unavailable", output: "", truncated: false, launched: false };
   const directory = await mkdtemp(join(options.scriptDirectory, "octant-harness-"));
   const script = join(directory, fileName);
   // Opened in the command's own script folder, which it reads and cannot write.
@@ -177,7 +180,7 @@ async function runScript(
         ? await options.googleCliCredentials?.(directory, input.signal)
         : undefined;
     if (google?.status === "refused")
-      return { status: "unavailable", output: google.message, truncated: false };
+      return { status: "unavailable", output: google.message, truncated: false, launched: false };
     const credentials = google;
     await writeFile(script, options.scriptText?.(input.command) ?? `${input.command}\n`, {
       mode: 0o600,
@@ -262,7 +265,11 @@ function shellRunOf(result: RepositoryTestProcessResult): NativeHarnessShellRun 
     case "cancelled":
       return { status: "cancelled", output, truncated };
     case "unavailable":
-      return { status: "unavailable", output: "", truncated: false };
+      // A command that started keeps what it printed, so a failed check can
+      // say why; one that never started has nothing to show.
+      return result.launched === true
+        ? { status: "unavailable", output, truncated }
+        : { status: "unavailable", output: "", truncated: false, launched: false };
   }
 }
 

@@ -327,7 +327,7 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
   "invalid-intent": "Managed Code worktree creation is invalid.",
   "invalid-grant": "Managed Code worktree creation is invalid.",
   "server-unreachable":
-    "The server could not be reached, so no worktree was made there. Nothing ran on this computer.",
+    "The connection to the server failed, so whether a worktree was made there is unknown. Nothing ran on this computer.",
   "server-not-registered":
     "This Project's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
   "not-repository-top":
