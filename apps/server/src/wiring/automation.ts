@@ -60,6 +60,9 @@ import {
   type UtcTimestamp,
   type WebhookSignatureScheme,
   type WorkThreadId,
+  type OctantMode,
+  type ProjectId,
+  type WorkAccess,
 } from "@octant/contracts";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
@@ -133,8 +136,11 @@ import { createHostPersonScopes } from "../hostPersonScope";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   clampTurnAccessPosture,
+  clampWorkAccess,
   coordinatorBoundsFor,
   defaultPermissionModeFor,
+  permissionModeOf,
+  workAccessOfPermissionMode,
   defaultShellSettings,
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
@@ -740,6 +746,18 @@ export function wireAutomation(deps: AutomationDependencies) {
   // launches the first turn behind a durable intent/claim. Work uses the
   // provider-backed first-turn runtime through the ordinary thread
   // and turn services.
+  /** The mode a Code Project's new threads start in now. */
+  const codeProjectNewThreadMode = (projectId: ProjectId) => {
+    const project = persistence.readProject(projectId);
+    const settings = persistence.readCodeSettings()?.settings;
+    return defaultPermissionModeFor({
+      project: project?.type === "code" ? project : undefined,
+      settings: {
+        defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
+        defaultAutoApprove: settings?.defaultAutoApprove,
+      },
+    });
+  };
   const automationCodeDispatch = createAutomationCodeDispatchPort({
     sourceBranchForRun: async (run): Promise<AutomationSourceBranch> => {
       const binding = run.definitionSnapshot.binding;
@@ -829,17 +847,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     uuid: randomUUID,
     // Read at each run, so a routine opted into its Project's level runs at
     // the level that Project's new threads start at then.
-    projectLevel: (projectId) => {
-      const project = persistence.readProject(projectId);
-      const settings = persistence.readCodeSettings()?.settings;
-      return defaultPermissionModeFor({
-        project: project?.type === "code" ? project : undefined,
-        settings: {
-          defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
-          defaultAutoApprove: settings?.defaultAutoApprove,
-        },
-      });
-    },
+    projectLevel: codeProjectNewThreadMode,
   });
   const automationWorkDispatch = createAutomationWorkDispatchPort({
     readTurn: (requestId) => workTurnProjection.lookup(requestId),
@@ -1115,6 +1123,51 @@ export function wireAutomation(deps: AutomationDependencies) {
     const current = () => admissionCurrent() && routineFileInputCurrent(run) && source.current();
     return current() ? current : undefined;
   }
+  /**
+   * The level a Code or Work thread runs at now, Auto included; none for a
+   * thread that is gone or cannot be read. An agent's change to a routine
+   * compares it with the agent's own.
+   */
+  const readRoutineThreadLevel = ({
+    mode,
+    threadId,
+  }: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }): WorkAccess | undefined => {
+    try {
+      if (mode === "work") {
+        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        return thread === undefined ||
+          thread.lifecycle === "deleting" ||
+          thread.lifecycle === "deleted"
+          ? undefined
+          : thread.access;
+      }
+      if (mode !== "code") return undefined;
+      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      return thread === undefined
+        ? undefined
+        : workAccessOfPermissionMode(permissionModeOf(thread));
+    } catch {
+      return undefined;
+    }
+  };
+  /** The level a Code Project's new threads start at now; Work's is not read here. */
+  const readRoutineProjectLevel = ({
+    mode,
+    projectId,
+  }: {
+    readonly mode: OctantMode;
+    readonly projectId: string;
+  }): WorkAccess | undefined => {
+    if (mode !== "code") return undefined;
+    try {
+      return workAccessOfPermissionMode(codeProjectNewThreadMode(decodeProjectId(projectId)));
+    } catch {
+      return undefined;
+    }
+  };
   /** What the host knows now of a thread a routine runs in, read in the routine's mode. */
   const readRoutineThread = ({
     mode,
@@ -1533,6 +1586,16 @@ export function wireAutomation(deps: AutomationDependencies) {
       isAutomationOrigin: routineRun !== undefined || isRoutineHostScope(windowId),
       now: Date.now,
     };
+    // The turn's level in full, Auto included, which a bare posture reads as
+    // Ask first. The running and the journaled level are both read and the
+    // stricter wins, as the posture below does.
+    const readTurnLevel = () =>
+      clampWorkAccess(
+        workAccessOfPermissionMode(permissionModeOf(readThread() ?? thread)),
+        workAccessOfPermissionMode(
+          permissionModeOf(persistence.readCodeThread(thread.id) ?? thread),
+        ),
+      );
     return combineAppManagedToolSets(
       createRoutineProposalTools({
         ...turn,
@@ -1552,6 +1615,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             thread:
               persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
           }),
+        readLevel: readTurnLevel,
         readStrict: () => resolveThreadStrict(String(thread.id)),
         readOutsideContent: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
@@ -1560,6 +1624,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       createRoutineTools({
         ...turn,
         readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+        readCallerLevel: readTurnLevel,
         readStrict: () => resolveThreadStrict(String(thread.id)),
         ...(routineRun === undefined ? {} : { routineRun }),
         routines: {
@@ -1571,6 +1636,8 @@ export function wireAutomation(deps: AutomationDependencies) {
             ...routineManagement,
             ...(askPerson === undefined ? {} : { askConfirm: askPerson }),
           },
+          readThreadLevel: readRoutineThreadLevel,
+          readProjectLevel: readRoutineProjectLevel,
         },
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
         uuid: randomUUID,
@@ -1769,6 +1836,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     hostId: String(LOCAL_HOST_ID),
     historyAvailable: () => automationHistoryAvailable,
     readRoutineThread,
+    readThreadLevel: readRoutineThreadLevel,
+    readProjectLevel: readRoutineProjectLevel,
     personPairedDeviceCurrent: (scopeId) =>
       createHostPersonScopes({
         localWindows: () => [],

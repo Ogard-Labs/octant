@@ -22,6 +22,7 @@ import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { AutomationCommandService } from "./automationCommandService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
+import { prepareAutomationEventDefinition } from "./automationEventSources";
 import { AutomationProjection } from "./automationProjection";
 import { createAutomationRouteHandler, type AutomationRouteDependencies } from "./automationRoutes";
 import { prepareAutomationFileDefinition } from "./automationFileSourceAuthority";
@@ -1090,6 +1091,81 @@ describe("automation routes", () => {
     });
     const deniedRead = await harness.handler(foreignRead);
     expect(deniedRead?.status).toBe(401);
+  });
+
+  it("withholds a Full access webhook routine's endpoint from a device below Full and shows it to the person", async () => {
+    const harness = createHarness();
+    const endpoint = "70000000-0000-4000-8000-000000000001";
+    // A webhook routine is saved only with its event source prepared on the host.
+    const preparation = await prepareAutomationEventDefinition({
+      definition: automationDefinitionDraftFixture({
+        trigger: {
+          kind: "integration-event",
+          integrationId: "octant.webhooks",
+          sourceId: "delivery",
+          filters: { endpoint },
+          pollMinutes: 1,
+          automaticStartLimit: 8,
+        } as never,
+        runLevel: "full-access",
+      }),
+      sources: {
+        choices: async () => [],
+        bind: async () => ({
+          identity: "a".repeat(64),
+          label: "Webhook deliveries",
+          semantics: "append",
+          current: () => true,
+          read: async () => ({ kind: "complete", events: [] }),
+        }),
+      },
+      rearm: false,
+      current: () => true,
+      signal: new AbortController().signal,
+      now: () => Schema.decodeUnknownSync(UtcTimestamp)(now),
+    });
+    if (preparation === undefined) throw new Error("Expected source preparation");
+    const seeded = harness.service.execute(
+      {
+        kind: "create-automation",
+        automationId: automationId("b301"),
+        expectedVersion: 0,
+        principal: localPrincipal,
+        origin: { kind: "interactive" },
+        definition: preparation.definition,
+      } as unknown as AutomationCommand,
+      undefined,
+      undefined,
+      preparation,
+    );
+    expect(seeded.kind).toBe("automation-created");
+    const read = async (path: string, device: boolean) => {
+      const request = getRequest(path);
+      if (device)
+        bindPrincipalRouteContext(request, {
+          principal: {
+            kind: "remote-device",
+            hostId: "local" as never,
+            deviceId: remoteDeviceId as never,
+            credentialGeneration: 1,
+            origin: "https://remote.example",
+            protocolVersion: 1,
+            capabilityDigest: "d".repeat(64),
+            sessionId: "00000000-0000-4000-8000-000000000403" as never,
+            admittedBy: "host-person",
+            accessLevel: "approve-and-steer",
+          },
+          scopeId: decodeWindowId(remoteDeviceId),
+        });
+      return JSON.stringify(await json(await harness.handler(request)));
+    };
+    for (const path of [
+      "/api/automations/list?mode=all",
+      `/api/automations/get?automationId=${automationId("b301")}`,
+    ]) {
+      expect(await read(path, false)).toContain(endpoint);
+      expect(await read(path, true)).not.toContain(endpoint);
+    }
   });
 
   it("rejects malformed query parameters and oversized command bodies", async () => {

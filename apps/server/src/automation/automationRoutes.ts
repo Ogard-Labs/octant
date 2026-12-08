@@ -31,9 +31,11 @@ import {
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationDefinition,
+  type WorkAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
   type AutomationId,
+  type AutomationTrigger,
   type AutomationMode,
   type AutomationRun,
   type AutomationThreadId,
@@ -50,6 +52,8 @@ import type { AutomationEventSourcePreparation } from "./automationEventSources"
 import {
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
+  routineRunLevels,
+  triggerWithoutWebhookEndpoint,
   type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
@@ -129,6 +133,19 @@ export interface AutomationRouteDependencies {
     readonly mode: AutomationMode;
     readonly threadId: AutomationThreadId;
   }) => AutomationFollowUpThreadFacts;
+  /**
+   * The level a thread runs at now, Auto included; absent where it cannot be
+   * read, which a device below Full is refused on.
+   */
+  readonly readThreadLevel?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: string;
+  }) => WorkAccess | undefined;
+  /** The level a Project's new threads start at now; absent where it is not read. */
+  readonly readProjectLevel?: (input: {
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+  }) => WorkAccess | undefined;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.
@@ -436,7 +453,10 @@ async function handleList(
     ...(cursor === undefined ? {} : { cursor }),
     includeThreadFinished,
   });
-  const items = page.items.filter((item) => accessible.get(String(item.projectId)) === item.mode);
+  const shown = shownToPrincipal(dependencies, context.principal);
+  const items = page.items
+    .filter((item) => accessible.get(String(item.projectId)) === item.mode)
+    .map((item) => ({ ...item, trigger: shown.summaryTrigger(item) }));
   const totals = dependencies.projection.totals({
     hostId: dependencies.hostId as HostId,
     mode,
@@ -498,14 +518,15 @@ async function handleGet(
   const finishWait = includeThreadFinished
     ? dependencies.projection.getFinishWait(automationId)
     : undefined;
+  const shown = shownToPrincipal(dependencies, context.principal);
   return jsonResponse(
     decodeAutomationQueryResponse({
       kind: "automation-detail",
       ...(fileSource === undefined ? {} : { fileSource }),
       ...(eventSource === undefined ? {} : { eventSource }),
       ...(finishWait === undefined ? {} : { finishWait }),
-      automation: definition,
-      runs: runs.runs,
+      automation: { ...definition, trigger: shown.trigger(definition, definition.trigger) },
+      runs: runs.runs.map((run) => shown.run(definition, run)),
     }),
     200,
     origin,
@@ -557,7 +578,9 @@ async function handleHistory(
     decodeAutomationQueryResponse({
       kind: "automation-history",
       automationId,
-      runs: page.runs,
+      runs: page.runs.map((run) =>
+        shownToPrincipal(dependencies, context.principal).run(definition, run),
+      ),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     }),
     200,
@@ -632,6 +655,24 @@ async function handleCommand(
         reason: "unauthorized",
         message: "A routine's level is chosen in the Octant window on this host.",
       }),
+      200,
+      origin,
+    );
+  }
+  // A device the host's person did not pair at Full may lower a thread but
+  // never raise one to Full access, which is chosen at a window on this host
+  // or on a device they paired there. A routine's runs are held to the same
+  // line: such a device neither moves a routine where its runs would take
+  // Full access nor changes, resumes or runs one whose runs take it. Pausing
+  // and archiving stay open to it.
+  if (
+    (body.kind === "update-automation" ||
+      body.kind === "resume-automation" ||
+      body.kind === "run-now-automation") &&
+    routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body)
+  ) {
+    return jsonResponse(
+      decodeAutomationCommandResult(commandFailure("unauthorized", ABOVE_DEVICE_GRANT)),
       200,
       origin,
     );
@@ -1240,6 +1281,15 @@ async function createThreadRoutine(
   }
   const built = dependencies.proposals.draft(proposal);
   if (built.status === "refused") return commandFailure("invalid", built.message);
+  if (
+    routineRunsAboveDeviceGrant(
+      dependencies,
+      context.principal,
+      built.draft,
+      built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
+    )
+  )
+    return commandFailure("unauthorized", ABOVE_DEVICE_GRANT);
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
@@ -1933,6 +1983,136 @@ function authorizeCommandProject(
     );
   }
   return undefined;
+}
+
+/**
+ * What of a routine this principal is shown. A webhook routine's endpoint
+ * names its public URL, which a device below Full is not shown for a routine
+ * whose runs take Full access (maintainer decision, 2026-12-08); the signing
+ * secret never leaves the host's own window at all.
+ */
+function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: ClientPrincipal) {
+  const trigger = (routine: AutomationDefinition, shown: AutomationTrigger): AutomationTrigger => {
+    const withheld = triggerWithoutWebhookEndpoint(shown);
+    if (withheld === shown) return shown;
+    return routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      routine,
+      routine.targetPolicy === "same-thread" ? routine.originThreadId?.toString() : undefined,
+    )
+      ? withheld
+      : shown;
+  };
+  return {
+    trigger,
+    summaryTrigger: (summary: {
+      readonly id: AutomationId;
+      readonly trigger: AutomationTrigger;
+    }) => {
+      if (triggerWithoutWebhookEndpoint(summary.trigger) === summary.trigger)
+        return summary.trigger;
+      const routine = dependencies.projection.getDefinition(summary.id);
+      return routine === undefined
+        ? triggerWithoutWebhookEndpoint(summary.trigger)
+        : trigger(routine, summary.trigger);
+    },
+    run: <Run extends { readonly definitionSnapshot: { readonly trigger: AutomationTrigger } }>(
+      routine: AutomationDefinition,
+      run: Run,
+    ): Run => ({
+      ...run,
+      definitionSnapshot: {
+        ...run.definitionSnapshot,
+        trigger: trigger(routine, run.definitionSnapshot.trigger),
+      },
+    }),
+  };
+}
+
+const ABOVE_DEVICE_GRANT =
+  "A routine that runs at Full access is changed in the Octant window on this host.";
+
+/**
+ * Whether a principal that is not the host's person would set a routine
+ * running at Full access, or at a level the host cannot read now. A Chat
+ * routine's runs take no level.
+ */
+function routineRunsAboveDeviceGrant(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  routine: Pick<
+    AutomationDefinition,
+    "mode" | "projectId" | "targetPolicy" | "runLevel" | "projectLevel" | "authorityProfile"
+  >,
+  threadId: string | undefined,
+): boolean {
+  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return false;
+  const levels = routineRunLevels({
+    routine: {
+      mode: routine.mode,
+      targetPolicy: routine.targetPolicy,
+      ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
+      ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
+      capturedExecutionPolicy: routine.authorityProfile.effective.executionPolicy,
+    },
+    threadLevel:
+      threadId === undefined
+        ? undefined
+        : dependencies.readThreadLevel?.({ mode: routine.mode, threadId }),
+    projectLevel: dependencies.readProjectLevel?.({
+      mode: routine.mode,
+      projectId: String(routine.projectId),
+    }),
+  });
+  return levels.some((level) => level === "full-access" || level === "unknown");
+}
+
+/**
+ * A command from such a principal on a routine whose runs take Full access
+ * now, or would once an update places it.
+ */
+function routineCommandRunsAboveDeviceGrant(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  body: Readonly<Record<string, unknown>>,
+): boolean {
+  if (principalActsAsHostPerson(principal)) return false;
+  let current: AutomationDefinition | undefined;
+  try {
+    current = dependencies.projection.getDefinition(decodeAutomationId(body.automationId));
+  } catch {
+    return false;
+  }
+  if (current === undefined) return false;
+  const runsIn = (routine: Pick<AutomationDefinition, "targetPolicy">, threadId: unknown) =>
+    routine.targetPolicy === "same-thread" && typeof threadId === "string" ? threadId : undefined;
+  if (
+    routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      current,
+      runsIn(current, current.originThreadId),
+    )
+  )
+    return true;
+  if (body.kind !== "update-automation" || !isRecord(body.definition)) return false;
+  // Where an update places it: the levels it names are refused above, so
+  // only its thread and Project can change what its runs take.
+  const { runLevel: _runLevel, projectLevel: _projectLevel, ...unleveled } = current;
+  const placed = {
+    ...unleveled,
+    targetPolicy:
+      body.definition.targetPolicy === "same-thread"
+        ? ("same-thread" as const)
+        : ("new-thread" as const),
+  };
+  return routineRunsAboveDeviceGrant(
+    dependencies,
+    principal,
+    placed,
+    runsIn(placed, body.targetThreadId ?? current.originThreadId),
+  );
 }
 
 function commandFailure(

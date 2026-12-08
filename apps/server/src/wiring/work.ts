@@ -1103,9 +1103,10 @@ export function wireWork(deps: WorkDependencies) {
         isAutomationOrigin: input.routineRun !== undefined || isRoutineHostScope(input.windowId),
         now: Date.now,
       };
-      // The running turn's level; with no turn running, none.
+      // The running turn's level, Auto included; with no turn running, none.
+      const readRoutineLevel = () => runningWorkTurns.get(String(input.thread.id))?.access;
       const readRoutinePosture = () => {
-        const access = runningWorkTurns.get(String(input.thread.id))?.access;
+        const access = readRoutineLevel();
         return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
       };
       const askWorkRoutineConfirm = routineTurn.isAutomationOrigin
@@ -1143,6 +1144,7 @@ export function wireWork(deps: WorkDependencies) {
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .agentInThreadRoutinesWaitForCard,
           readPosture: readRoutinePosture,
+          readLevel: readRoutineLevel,
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           readOutsideContent: () =>
             readThreadExternalContentTaint(persistence.connection, String(input.thread.id))
@@ -1152,6 +1154,7 @@ export function wireWork(deps: WorkDependencies) {
           ...routineTurn,
           scheduleMerge: scheduleMergeOnHost(threadWakeups),
           readPosture: readRoutinePosture,
+          readCallerLevel: readRoutineLevel,
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
           routines: {
@@ -1160,6 +1163,17 @@ export function wireWork(deps: WorkDependencies) {
             store: automationEventStore,
             changes: routineProposalService,
             ...(routineManagement === undefined ? {} : { management: routineManagement }),
+            // A Work routine runs in Work threads only. A Work Project's
+            // level is not read here, so a routine opted into it asks.
+            readThreadLevel: ({ mode, threadId }) => {
+              if (mode !== "work") return undefined;
+              const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+              return thread === undefined ||
+                thread.lifecycle === "deleting" ||
+                thread.lifecycle === "deleted"
+                ? undefined
+                : thread.access;
+            },
           },
           recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
           uuid: randomUUID,

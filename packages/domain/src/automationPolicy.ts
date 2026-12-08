@@ -23,6 +23,12 @@ import {
 } from "@octant/contracts/automation";
 import type { AutomationRunNowRequestId } from "@octant/contracts/automation";
 import type { UtcTimestamp } from "@octant/contracts/events";
+import {
+  AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type WorkAccess,
+} from "@octant/contracts";
+import { workAccessWithin } from "./guardrailPolicy";
 
 export const AUTOMATION_MAX_RECONCILIATION_CAP = 10_000;
 export const AUTOMATION_DEFAULT_RECONCILIATION_CAP = 128;
@@ -1257,8 +1263,9 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
  * card at every level (maintainer decision, 2026-12-07), whoever asked for it
  * and whatever the thread read: each run is a turn in that thread at the
  * level of the turn that set it up, so it can do nothing that turn could not.
- * Plan changes nothing, so it refuses; Strict, and the person's Settings
- * choice to confirm such routines, wait for the card. At Full access it
+ * Plan changes nothing, so it refuses; Strict, the person's Settings
+ * choice to confirm such routines, and a turn whose level cannot be read,
+ * wait for the card. At Full access it
  * starts paused when the person's Settings keep agent routines paused there.
  */
 export function decideRoutineFromAgent(input: {
@@ -1270,6 +1277,8 @@ export function decideRoutineFromAgent(input: {
   readonly inThreadWaitsForCard?: boolean;
   /** A wait-on-thread proposal always waits on the person's card at every level. */
   readonly finishWait?: boolean;
+  /** A Chat routine: its runs take no level, so none is there to read. */
+  readonly runsWithoutLevel?: boolean;
   /** The posture the turn runs at when the call is made, not the thread's stored level. */
   readonly posture: "full-access" | "auto-accept-edits" | "approval-gated" | "plan" | undefined;
   /**
@@ -1285,7 +1294,14 @@ export function decideRoutineFromAgent(input: {
 }): "create-active" | "create-paused" | "ask-on-card" | "refused-in-plan" {
   if (input.inThread === true && !input.followUp && input.finishWait !== true) {
     if (input.posture === "plan") return "refused-in-plan";
-    if (input.strict || input.inThreadWaitsForCard === true) return "ask-on-card";
+    // A level that cannot be read is not stored, so the routine would follow
+    // whatever level its thread is raised to: the person decides on the card.
+    if (
+      input.strict ||
+      input.inThreadWaitsForCard === true ||
+      (input.posture === undefined && input.runsWithoutLevel !== true)
+    )
+      return "ask-on-card";
     return input.posture === "full-access" && input.startActiveAtFullAccess !== true
       ? "create-paused"
       : "create-active";
@@ -1321,4 +1337,79 @@ export function automationFileSourceReviewedBy(
     String(principal.windowId) === review.reviewedWindowId &&
     principal.capabilityGeneration === review.reviewedCapabilityGeneration
   );
+}
+
+/** A level a routine's runs take, or `unknown` where it cannot be read now. */
+export type RoutineRunLevel = WorkAccess | "unknown";
+
+/**
+ * Every level a routine's runs execute at, read now: its stored level, and
+ * for a routine that runs in a thread the level of that thread too. With no
+ * stored level a routine in new threads asks first (a Work routine accepts
+ * edits when its captured authority does), one opted into its Project's
+ * level takes that, and one in a thread takes the thread's. A level the host
+ * cannot read is `unknown`, never assumed narrow.
+ */
+export function routineRunLevels(input: {
+  readonly routine: {
+    readonly mode: AutomationDefinition["mode"];
+    readonly targetPolicy: AutomationDefinition["targetPolicy"];
+    readonly runLevel?: AutomationDefinition["runLevel"];
+    readonly projectLevel?: AutomationDefinition["projectLevel"];
+    /** The routine's captured authority, `authorityProfile.effective.executionPolicy`. */
+    readonly capturedExecutionPolicy: AgentRunAuthority["executionPolicy"];
+  };
+  /** The level of the thread an in-thread routine runs in. */
+  readonly threadLevel?: WorkAccess | undefined;
+  /** The level the routine's Project's new threads start at. */
+  readonly projectLevel?: WorkAccess | undefined;
+}): ReadonlyArray<RoutineRunLevel> {
+  const { routine } = input;
+  if (routine.targetPolicy === "same-thread") {
+    return [
+      ...(routine.runLevel === undefined || routine.projectLevel === "opted-in"
+        ? []
+        : [routine.runLevel]),
+      input.threadLevel ?? "unknown",
+    ];
+  }
+  if (routine.projectLevel === "opted-in") return [input.projectLevel ?? "unknown"];
+  if (routine.runLevel !== undefined) return [routine.runLevel];
+  return [
+    routine.mode === "work" && routine.capturedExecutionPolicy === "auto-accept-edits"
+      ? "auto-accept-edits"
+      : "ask-first",
+  ];
+}
+
+/**
+ * Whether any level a routine's runs take is above the caller's own, so an
+ * agent at that level changing what a run does or where it runs would set
+ * work going above it: such a change asks the person (maintainer decision,
+ * 2026-12-08). A level that cannot be read counts as above. Auto and Accept
+ * edits are not within each other.
+ */
+export function routineRunsAboveCaller(input: {
+  readonly levels: ReadonlyArray<RoutineRunLevel>;
+  readonly caller: WorkAccess;
+}): boolean {
+  return input.levels.some(
+    (level) => level === "unknown" || !workAccessWithin(level, input.caller),
+  );
+}
+
+/**
+ * A trigger with a webhook routine's endpoint left out. The endpoint names
+ * the routine's public URL, which a caller below the level the routine's
+ * runs take is not shown (maintainer decision, 2026-12-08). Every other
+ * trigger comes back unchanged.
+ */
+export function triggerWithoutWebhookEndpoint(trigger: AutomationTrigger): AutomationTrigger {
+  if (
+    trigger.kind !== "integration-event" ||
+    trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
+  )
+    return trigger;
+  const { [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: _endpoint, ...filters } = trigger.filters;
+  return { ...trigger, filters };
 }

@@ -25,12 +25,18 @@ import {
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type WindowId,
+  type WorkAccess,
 } from "@octant/contracts";
 import {
   decideRoutineChangeRequest,
   decideRoutineRunResultReport,
   isRoutineVisibleToTurn,
+  routineRunLevels,
+  routineRunsAboveCaller,
+  triggerWithoutWebhookEndpoint,
+  workAccessOfPosture,
   type RoutineAgentTurn,
+  type RoutineRunLevel,
 } from "@octant/domain";
 import type {
   ExternalContentIngestionResult,
@@ -488,6 +494,16 @@ export interface RoutineToolPorts {
   readonly store: Pick<AutomationEventStore, "appendRunResultReported">;
   readonly changes: Pick<RoutineProposalService, "requestChange">;
   readonly management?: RoutineManagementPort;
+  /** The level a thread runs at now, in the routine's mode; absent where it cannot be read. */
+  readonly readThreadLevel?: (input: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }) => WorkAccess | undefined;
+  /** The level a Project's new threads start at now; absent where it cannot be read. */
+  readonly readProjectLevel?: (input: {
+    readonly mode: OctantMode;
+    readonly projectId: string;
+  }) => WorkAccess | undefined;
 }
 
 type ToolOutcome = Awaited<ReturnType<AppManagedToolSet["execute"]>>;
@@ -518,6 +534,11 @@ export function createRoutineTools(input: {
   };
   /** Work and Code: the turn's posture when a call runs. Plan asks for nothing. */
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+  /**
+   * The turn's level in full, Auto included, when a call runs. Absent, the
+   * posture stands for it, Ask first for an approval-gated one.
+   */
+  readonly readCallerLevel?: () => WorkAccess | undefined;
   /**
    * Whether this thread runs under Strict, read when a call runs. The tool
    * shows a card only there. Absent reads as Strict, so a host that cannot
@@ -579,6 +600,71 @@ export function createRoutineTools(input: {
     const id = automationId(routineId);
     const routine = id === undefined ? undefined : projection.getDefinition(id);
     return routine !== undefined && isRoutineVisibleToTurn(routine, turn()) ? routine : undefined;
+  };
+
+  /**
+   * Every level the routine's runs take now, or would take placed in or out
+   * of this thread.
+   */
+  const runLevels = (
+    routine: AutomationDefinition,
+    placement?: { readonly inThread: boolean },
+  ): ReadonlyArray<RoutineRunLevel> => {
+    const inThread =
+      placement === undefined ? routine.targetPolicy === "same-thread" : placement.inThread;
+    const threadId =
+      placement?.inThread === true ? input.thread.id : routine.originThreadId?.toString();
+    return routineRunLevels({
+      routine: {
+        mode: routine.mode,
+        targetPolicy: inThread ? "same-thread" : "new-thread",
+        ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
+        ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
+        // Read only where it counts: a Work routine in new threads with no level.
+        capturedExecutionPolicy:
+          routine.mode === "work" && routine.runLevel === undefined
+            ? routine.authorityProfile.effective.executionPolicy
+            : "approval-gated",
+      },
+      threadLevel:
+        inThread && threadId !== undefined
+          ? input.routines.readThreadLevel?.({ mode: routine.mode, threadId })
+          : undefined,
+      projectLevel: input.routines.readProjectLevel?.({
+        mode: routine.mode,
+        projectId: String(routine.projectId),
+      }),
+    });
+  };
+  const callerLevel = (): WorkAccess | undefined => {
+    const level = input.readCallerLevel?.();
+    if (level !== undefined) return level;
+    const posture = input.readPosture?.();
+    return posture === undefined ? undefined : workAccessOfPosture(posture);
+  };
+  /**
+   * A routine's trigger as this turn may see it: a webhook routine's endpoint,
+   * which names its public URL, only to a turn at or above every level its
+   * runs take.
+   */
+  const shownTrigger = (routine: AutomationDefinition) => {
+    const withheld = triggerWithoutWebhookEndpoint(routine.trigger);
+    if (withheld === routine.trigger) return routine.trigger;
+    const caller = callerLevel();
+    return caller !== undefined && !routineRunsAboveCaller({ levels: runLevels(routine), caller })
+      ? routine.trigger
+      : withheld;
+  };
+
+  const shownSummaryTrigger = (summary: {
+    readonly id: AutomationId;
+    readonly trigger: AutomationDefinition["trigger"];
+  }) => {
+    if (triggerWithoutWebhookEndpoint(summary.trigger) === summary.trigger) return summary.trigger;
+    const routine = projection.getDefinition(summary.id);
+    return routine === undefined
+      ? triggerWithoutWebhookEndpoint(summary.trigger)
+      : shownTrigger(routine);
   };
 
   const set: AppManagedToolSet = {
@@ -665,7 +751,7 @@ export function createRoutineTools(input: {
                   routineId: String(summary.id),
                   name: summary.displayName,
                   lifecycle: summary.lifecycle,
-                  schedule: summary.trigger,
+                  schedule: shownSummaryTrigger(summary),
                   nextDueAt: summary.nextDueAt,
                   followUp: automationIsFollowUp(summary),
                   ...(automationRunsInThread(summary) ? { inThread: true } : {}),
@@ -688,7 +774,7 @@ export function createRoutineTools(input: {
               name: routine.displayName,
               prompt: routine.taskPrompt,
               lifecycle: routine.lifecycle,
-              schedule: routine.trigger,
+              schedule: shownTrigger(routine),
               nextDueAt: routine.nextDueAt,
               missedRuns: routine.missedRunPolicy,
               followUp: automationIsFollowUp(routine),
@@ -871,8 +957,31 @@ export function createRoutineTools(input: {
               ...(typeof rawInThread === "boolean" ? { inThread: rawInThread } : {}),
             };
           }
+          // A change to what a run does, when or where it runs, sets work
+          // going at the routine's levels: above the agent's own that is a
+          // lowered guardrail, which the person allows and the journal
+          // records with who allowed it, so it asks at every level outside
+          // Strict too. Renaming, pausing and deleting stay as they were.
+          const changesTheRun =
+            op === "resume" ||
+            op === "run-now" ||
+            (updateFields !== undefined &&
+              (updateFields.prompt !== undefined ||
+                updateFields.everyMinutes !== undefined ||
+                updateFields.inThread !== undefined ||
+                updateFields.enabled === true));
+          const caller = callerLevel();
+          const aboveCaller =
+            changesTheRun &&
+            (caller === undefined ||
+              routineRunsAboveCaller({ levels: runLevels(routine), caller }) ||
+              (updateFields?.inThread !== undefined &&
+                routineRunsAboveCaller({
+                  levels: runLevels(routine, { inThread: updateFields.inThread }),
+                  caller,
+                })));
           const posture = input.readPosture?.();
-          if (waitsForThePerson(posture) && posture !== "full-access") {
+          if ((waitsForThePerson(posture) && posture !== "full-access") || aboveCaller) {
             if (management.askConfirm === undefined) {
               return refused(
                 "approval-unavailable",
@@ -903,6 +1012,7 @@ export function createRoutineTools(input: {
             } else {
               summary = `Run "${op}" on routine "${routine.displayName}"?`;
             }
+            if (aboveCaller) summary += "\nIts runs take a level above this turn's.";
             if (
               new TextEncoder().encode(summary.trim()).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
             ) {

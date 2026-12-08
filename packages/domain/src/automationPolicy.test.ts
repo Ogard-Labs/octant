@@ -27,6 +27,8 @@ import {
   resolveNextAutomationOccurrence,
   resolveWeeklyLocalOccurrence,
   validateAutomationDefinition,
+  routineRunLevels,
+  routineRunsAboveCaller,
 } from "./automationPolicy";
 
 const utc = (value: string) => value as never;
@@ -912,12 +914,7 @@ describe("a routine a thread's agent sets up", () => {
 
   it("creates an agent's in-thread routine with no card at every level outside Plan and Strict", () => {
     const inThread = { ...suggestion, inThread: true, startActiveAtFullAccess: true } as const;
-    for (const posture of [
-      "approval-gated",
-      "auto-accept-edits",
-      "full-access",
-      undefined,
-    ] as const) {
+    for (const posture of ["approval-gated", "auto-accept-edits", "full-access"] as const) {
       expect(decideRoutineFromAgent({ ...inThread, posture })).toBe("create-active");
       // Neither the agent's word nor outside content changes it.
       expect(
@@ -950,6 +947,27 @@ describe("a routine a thread's agent sets up", () => {
         "ask-on-card",
       );
     }
+  });
+
+  it("waits on the card for an in-thread routine when the turn's level cannot be read", () => {
+    // A Chat routine's runs take no level at all.
+    expect(
+      decideRoutineFromAgent({
+        ...suggestion,
+        inThread: true,
+        posture: undefined,
+        runsWithoutLevel: true,
+      }),
+    ).toBe("create-active");
+    // With no level to store, it would follow whatever level the thread is raised to.
+    expect(
+      decideRoutineFromAgent({
+        ...suggestion,
+        inThread: true,
+        posture: undefined,
+        startActiveAtFullAccess: true,
+      }),
+    ).toBe("ask-on-card");
   });
 
   it("refuses one in Plan", () => {
@@ -1107,5 +1125,96 @@ describe("who may run a reviewed file batch", () => {
       }),
     ).toBe(false);
     expect(automationFileSourceReviewedBy(review, windowPrincipal)).toBe(false);
+  });
+});
+
+describe("an agent's change to a routine that runs above its own level", () => {
+  const routine = (
+    fields: Partial<{
+      readonly mode: "work" | "code";
+      readonly targetPolicy: "new-thread" | "same-thread";
+      readonly runLevel: "ask-first" | "auto-accept-edits" | "auto" | "full-access";
+      readonly projectLevel: "opted-in";
+      readonly captured: "approval-gated" | "auto-accept-edits" | "full-access";
+    }>,
+  ) => ({
+    mode: fields.mode ?? "work",
+    targetPolicy: fields.targetPolicy ?? "new-thread",
+    ...(fields.runLevel === undefined ? {} : { runLevel: fields.runLevel }),
+    ...(fields.projectLevel === undefined ? {} : { projectLevel: fields.projectLevel }),
+    capturedExecutionPolicy: fields.captured ?? "approval-gated",
+  });
+
+  it("changes a routine with no card when every level its runs take is within the agent's own", () => {
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({}) }),
+        caller: "ask-first",
+      }),
+    ).toBe(false);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({
+          routine: routine({ targetPolicy: "same-thread", runLevel: "auto-accept-edits" }),
+          threadLevel: "auto-accept-edits",
+        }),
+        caller: "full-access",
+      }),
+    ).toBe(false);
+  });
+
+  it("asks for a routine whose stored level, or whose thread's level, is above the agent's", () => {
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ runLevel: "full-access" }) }),
+        caller: "ask-first",
+      }),
+    ).toBe(true);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({
+          routine: routine({ targetPolicy: "same-thread", runLevel: "ask-first" }),
+          threadLevel: "full-access",
+        }),
+        caller: "ask-first",
+      }),
+    ).toBe(true);
+    // A level that cannot be read is treated as above, so the person decides.
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ targetPolicy: "same-thread" }) }),
+        caller: "full-access",
+      }),
+    ).toBe(true);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ projectLevel: "opted-in" }) }),
+        caller: "auto-accept-edits",
+      }),
+    ).toBe(true);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({
+          routine: routine({ projectLevel: "opted-in" }),
+          projectLevel: "auto-accept-edits",
+        }),
+        caller: "auto-accept-edits",
+      }),
+    ).toBe(false);
+  });
+
+  it("reads a Work routine with no level at the edits its captured authority accepts, and Auto apart from Accept edits", () => {
+    expect(routineRunLevels({ routine: routine({ captured: "auto-accept-edits" }) })).toEqual([
+      "auto-accept-edits",
+    ]);
+    expect(
+      routineRunLevels({ routine: routine({ mode: "code", captured: "auto-accept-edits" }) }),
+    ).toEqual(["ask-first"]);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ runLevel: "auto" }) }),
+        caller: "auto-accept-edits",
+      }),
+    ).toBe(true);
   });
 });

@@ -542,6 +542,191 @@ describe("extended routine proposals and management", () => {
     expect(management.resume).toHaveBeenCalledTimes(1);
   });
 
+  it("asks before an agent changes what a routine above its own level runs or where, and changes one within its level with no card", async () => {
+    const routineAt = (fields: Record<string, unknown>) =>
+      ({
+        id: routineId,
+        hostId,
+        mode: "code",
+        projectId,
+        displayName: "Nightly check",
+        taskPrompt: "Run tests",
+        lifecycle: "active",
+        version: 1,
+        trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+        missedRunPolicy: "skip",
+        targetPolicy: "new-thread",
+        authorityProfile: { effective: { executionPolicy: "approval-gated" } },
+        ...fields,
+      }) as unknown as AutomationDefinition;
+    let routine = routineAt({ runLevel: "full-access" });
+    const askConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    let attended = true;
+    const management = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-9", threadId: "t-9" })),
+    };
+    const toolsFor = () =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "code",
+          projectId: String(projectId),
+        },
+        readPosture: () => "approval-gated",
+        readStrict: () => false,
+        isAutomationOrigin: false,
+        routines: {
+          hostId,
+          projection: {
+            listSummaries: () => ({ items: [] }),
+            getDefinition: () => routine,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+          management: attended ? { ...management, askConfirm } : management,
+          readThreadLevel: ({ threadId }) =>
+            threadId === "50000000-0000-4000-8000-000000000001" ? "full-access" : "ask-first",
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000001",
+        now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+      });
+    const call = (input: Record<string, unknown>) =>
+      toolsFor().execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ ...input, routineId }),
+      });
+
+    // A Full access routine, from an agent at Ask first: what or where it runs asks.
+    for (const change of [
+      { operation: "update", prompt: "Delete the build cache." },
+      { operation: "update", everyMinutes: 5 },
+      { operation: "update", inThread: true },
+      { operation: "update", enabled: true },
+      { operation: "resume" },
+      { operation: "run-now" },
+    ]) {
+      expect(await call(change)).toMatchObject({ isError: true, result: { status: "refused" } });
+    }
+    expect(askConfirm).toHaveBeenCalledTimes(6);
+    expect(String(askConfirm.mock.calls[0]?.[0])).toContain(
+      "Its runs take a level above this turn's",
+    );
+    expect(management.update).not.toHaveBeenCalled();
+    expect(management.resume).not.toHaveBeenCalled();
+    expect(management.runNow).not.toHaveBeenCalled();
+    // Renaming, pausing and archiving it stay free.
+    expect(await call({ operation: "update", name: "Renamed" })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "update", enabled: false })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "delete" })).toMatchObject({ result: { status: "deleted" } });
+    expect(askConfirm).toHaveBeenCalledTimes(6);
+
+    // Moving an Ask-first routine into this Full access thread would run it above too.
+    routine = routineAt({});
+    expect(await call({ operation: "update", prompt: "Run lint too." })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "update", inThread: true })).toMatchObject({ isError: true });
+    expect(askConfirm).toHaveBeenCalledTimes(7);
+
+    // Where nobody can answer, it is refused with a plain reason.
+    routine = routineAt({ runLevel: "full-access" });
+    attended = false;
+    expect(await call({ operation: "run-now" })).toMatchObject({
+      isError: true,
+      result: { reason: "approval-unavailable" },
+    });
+    expect(management.runNow).not.toHaveBeenCalled();
+  });
+
+  it("withholds a webhook routine's endpoint from an agent below the level its runs take", async () => {
+    const webhook = {
+      id: routineId,
+      hostId,
+      mode: "code",
+      projectId,
+      displayName: "Deploy hook",
+      taskPrompt: "Deploy what the hook names",
+      lifecycle: "active",
+      version: 1,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "delivery",
+        filters: { endpoint: "70000000-0000-4000-8000-000000000001" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      missedRunPolicy: "skip",
+      targetPolicy: "new-thread",
+      runLevel: "full-access",
+      authorityProfile: { effective: { executionPolicy: "approval-gated" } },
+    } as unknown as AutomationDefinition;
+    const toolsAt = (posture: "approval-gated" | "full-access") =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "code",
+          projectId: String(projectId),
+        },
+        readPosture: () => posture,
+        readStrict: () => false,
+        isAutomationOrigin: false,
+        routines: {
+          hostId,
+          projection: {
+            listSummaries: () => ({ items: [webhook] as never }),
+            getDefinition: () => webhook,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000001",
+        now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+      });
+    const read = async (posture: "approval-gated" | "full-access", operation: string) =>
+      JSON.stringify(
+        (
+          await toolsAt(posture).execute({
+            name: ROUTINES_TOOL_NAME,
+            inputJson: JSON.stringify({ operation, routineId }),
+          })
+        ).result,
+      );
+    for (const operation of ["list", "get"]) {
+      expect(await read("approval-gated", operation)).not.toContain(
+        "70000000-0000-4000-8000-000000000001",
+      );
+      expect(await read("full-access", operation)).toContain(
+        "70000000-0000-4000-8000-000000000001",
+      );
+    }
+  });
+
   it("wires bound routine management into Work turns through RoutineProposalService", async () => {
     const workRoutine = {
       id: routineId,
@@ -554,6 +739,8 @@ describe("extended routine proposals and management", () => {
       version: 1,
       trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
       missedRunPolicy: "skip",
+      targetPolicy: "new-thread",
+      authorityProfile: { effective: { executionPolicy: "approval-gated" } },
     } as unknown as AutomationDefinition;
 
     const proposals = new RoutineProposalService({

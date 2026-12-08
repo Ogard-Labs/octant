@@ -15,8 +15,10 @@ import {
   type ProviderExecutionPolicy,
   type RoutineProposal,
   type WindowId,
+  type WorkAccess,
 } from "@octant/contracts";
 import { AgentProfile } from "@octant/contracts/agent-profile";
+import { workAccessOfPosture } from "@octant/domain";
 import { EventActor } from "@octant/contracts/events";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -29,6 +31,7 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { registerToolEffectEvents, ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import { AutomationCommandService } from "./automationCommandService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
@@ -177,7 +180,10 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       ? { status: "created", automationId: created.automation.id }
       : { status: "not-created", message: "The routine was not created." };
   });
+  /** The level each thread runs at, as the host reads it; Ask first unless set. */
+  const threadLevels = new Map<string, WorkAccess>();
   const handler = createAutomationRouteHandler({
+    readThreadLevel: ({ threadId }) => threadLevels.get(threadId) ?? "ask-first",
     projection,
     commands,
     windowAuthorityStore: authority,
@@ -246,6 +252,8 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       readonly strict?: boolean;
       readonly readOutsideContent?: boolean;
       readonly inThreadWaitsForCard?: boolean;
+      /** The turn's level in full, where the posture cannot tell Auto from Ask first. */
+      readonly level?: WorkAccess;
     } = {
       strict: false,
       readOutsideContent: false,
@@ -263,6 +271,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
         ? {}
         : { readOutsideContent: () => facts.readOutsideContent === true }),
       inThreadWaitsForCard: () => facts.inThreadWaitsForCard === true,
+      ...(facts.level === undefined ? {} : { readLevel: () => facts.level }),
       now: () => NOW_MS,
     });
   const management = createRoutineManagementOperations({
@@ -299,12 +308,32 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       isAutomationOrigin: turn.hostStarted ?? false,
       ...(turn.scheduleMerge === undefined ? {} : { scheduleMerge: turn.scheduleMerge }),
       ...(turn.routineRun === undefined ? {} : { routineRun: turn.routineRun }),
-      routines: { hostId: LOCAL_HOST_ID, projection, store, changes: proposals, management },
+      routines: {
+        hostId: LOCAL_HOST_ID,
+        projection,
+        store,
+        changes: proposals,
+        management,
+        // Every thread here runs at the calling turn's level.
+        readThreadLevel: () =>
+          turn.posture === undefined ? undefined : workAccessOfPosture(turn.posture),
+      },
       recordExternalContentIngestion: ingestion.record,
       uuid,
       now: () => NOW_MS,
     });
-  return { handler, projection, proposals, thread, tools, routines, journal, store, ingestion };
+  return {
+    handler,
+    projection,
+    proposals,
+    thread,
+    tools,
+    routines,
+    journal,
+    store,
+    ingestion,
+    threadLevels,
+  };
 }
 
 // A routine that starts new threads; an agent's weekly routine runs in its own
@@ -1071,6 +1100,39 @@ const manualRoutine = {
   missedRunPolicy: "skip",
 };
 
+/**
+ * A request from a paired device: one the host's person paired at Full, one
+ * they paired at Approve and steer, or one the hub's roster introduced.
+ */
+function fromDevice(
+  path: string,
+  body: unknown,
+  device: "person-full" | "approve-and-steer" | "hub-roster",
+): Request {
+  const deviceId = "bb000000-0000-4000-8000-000000000201";
+  const request = new Request(`http://127.0.0.1/api/automations/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  bindPrincipalRouteContext(request, {
+    principal: {
+      kind: "remote-device",
+      hostId: "local" as never,
+      deviceId: deviceId as never,
+      credentialGeneration: 1,
+      origin: "https://remote.example",
+      protocolVersion: 1,
+      capabilityDigest: "d".repeat(64),
+      sessionId: "00000000-0000-4000-8000-000000000403" as never,
+      admittedBy: device === "hub-roster" ? "hub-roster" : "host-person",
+      ...(device === "approve-and-steer" ? { accessLevel: "approve-and-steer" as const } : {}),
+    },
+    scopeId: decodeWindowId(deviceId),
+  });
+  return request;
+}
+
 async function commandRoutine(
   handler: (request: Request) => Promise<Response | undefined>,
   body: unknown,
@@ -1236,6 +1298,95 @@ describe("routines a person runs in a thread", () => {
     );
     expect(unnamed.body).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
     expect(h.projection.getDefinition(routine.id)?.targetPolicy).toBe("new-thread");
+  });
+
+  it("refuses a device below Full to move a routine into a Full access thread or change one that runs at Full access", async () => {
+    const h = harness();
+    const fullThread = "bb000000-0000-4000-8000-000000000009";
+    h.threadLevels.set(fullThread, "full-access");
+    const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
+    const routine = h.projection.getDefinition(created.body.automation.id);
+    if (routine === undefined) throw new Error("routine not projected");
+    const device = async (
+      path: string,
+      body: unknown,
+      kind: "person-full" | "approve-and-steer" | "hub-roster",
+    ) => (await h.handler(fromDevice(path, body, kind)))?.json();
+    const aboveGrant = {
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+      message: "A routine that runs at Full access is changed in the Octant window on this host.",
+    };
+
+    for (const kind of ["approve-and-steer", "hub-roster"] as const) {
+      expect(
+        await device(
+          "commands",
+          updateOf(routine, { targetPolicy: "same-thread", targetThreadId: fullThread }),
+          kind,
+        ),
+      ).toMatchObject(aboveGrant);
+    }
+    expect(h.projection.getDefinition(routine.id)?.targetPolicy).toBe("new-thread");
+    // Into a thread below Full access it moves as before.
+    expect(
+      await device(
+        "commands",
+        updateOf(routine, { targetPolicy: "same-thread", targetThreadId: THREAD }),
+        "approve-and-steer",
+      ),
+    ).toMatchObject({ kind: "automation-updated" });
+    // A device the person paired at Full moves it into the Full access thread.
+    const inThisThread = h.projection.getDefinition(routine.id);
+    if (inThisThread === undefined) throw new Error("routine not projected");
+    expect(
+      await device(
+        "commands",
+        updateOf(inThisThread, { targetThreadId: fullThread }),
+        "person-full",
+      ),
+    ).toMatchObject({ kind: "automation-updated" });
+
+    // Now that its runs take Full access, a narrower device changes, resumes
+    // and runs it now only from the window.
+    const atFull = h.projection.getDefinition(routine.id);
+    if (atFull === undefined) throw new Error("routine not projected");
+    for (const body of [
+      updateOf(atFull, { taskPrompt: "Delete the old reports." }),
+      { kind: "resume-automation", automationId: atFull.id, expectedVersion: atFull.version },
+      {
+        kind: "run-now-automation",
+        automationId: atFull.id,
+        expectedVersion: atFull.version,
+        runNowRequestId: "bb000000-0000-4000-8000-000000000301",
+      },
+    ]) {
+      expect(await device("commands", body, "approve-and-steer")).toMatchObject(aboveGrant);
+    }
+    expect(h.projection.getDefinition(routine.id)?.taskPrompt).toBe(atFull.taskPrompt);
+    // Pausing it stays open to the device.
+    expect(
+      await device(
+        "commands",
+        { kind: "pause-automation", automationId: atFull.id, expectedVersion: atFull.version },
+        "approve-and-steer",
+      ),
+    ).not.toMatchObject(aboveGrant);
+
+    // Nor does it set up a new routine in that thread.
+    expect(
+      await device(
+        "thread-routines",
+        {
+          ...manualRoutine,
+          mode: "work",
+          threadId: fullThread,
+          targetPolicy: "same-thread",
+          trigger: { kind: "interval", anchorAt: "2026-11-01T08:00:00.000Z", intervalMinutes: 30 },
+        },
+        "approve-and-steer",
+      ),
+    ).toMatchObject(aboveGrant);
   });
 
   it("refuses to reschedule one", async () => {
@@ -1879,6 +2030,18 @@ describe("routines an agent repeats in its own thread", () => {
     const plain = harness();
     await propose(plain, hourly, "approval-gated");
     expect(firstRoutine(plain)?.runLevel).toBe("ask-first");
+  });
+
+  it("stores Auto for a routine set up by a turn at Auto, not the Ask first its posture shares", async () => {
+    for (const input of [hourly, { ...hourly, inThread: false, requestedByPerson: true }]) {
+      const h = harness();
+      await propose(h, input, "approval-gated", {
+        strict: false,
+        readOutsideContent: false,
+        level: "auto",
+      });
+      expect(firstRoutine(h)?.runLevel).toBe("auto");
+    }
   });
 
   it("stores the creating turn's level on an agent's follow-up and new-thread routine", async () => {
