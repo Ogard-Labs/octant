@@ -57,7 +57,11 @@ import {
   recognizedManagedWorktreeSetRoots,
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
-import { purgeThreadArtifacts, removeMirrorFiles } from "../persistence/threadArtifactPurge";
+import {
+  purgeThreadArtifacts,
+  removeMirrorFiles,
+  type MirrorFileCandidate,
+} from "../persistence/threadArtifactPurge";
 import { readHostIdentity, readRemoteAccessPaused } from "../persistence/remoteAccessProjection";
 import { AgentProfileService } from "../agentProfileService";
 import { createProvisionHostPorts } from "../hub/provisionHostPorts";
@@ -3550,7 +3554,11 @@ export function wireRemote(deps: RemoteDependencies) {
       // kept that no other Canvas names.
       void forgetPurgedCanvasImages(canvasIds);
     },
-    purgeCanvasFiles: (canvasIds) => removeMirrorFiles(persistence.connection, canvasIds),
+    purgeCanvasFiles: async (canvasIds) => {
+      const kept: MirrorFileCandidate[] = [];
+      await removeMirrorFiles(persistence.connection, canvasIds, (file) => kept.push(file));
+      return kept;
+    },
     forgetProjectData: (projectId) => {
       // The erase took the Project's instructions from the journal; turns
       // stop receiving them now.
@@ -3581,7 +3589,7 @@ export function wireRemote(deps: RemoteDependencies) {
       // Nothing is deleted or stopped until the thread's worktree receipts are
       // held (see `whileReceiptIdle`), so a wait that gives up leaves the thread
       // whole: its queue, its debug session and its remote children included.
-      await purgeThreadArtifacts({
+      const kept = await purgeThreadArtifacts({
         beforeRemoval: async () => {
           // A running debug session ends before the purge takes its records and
           // its checkout, so nothing it writes as it ends outlives the purge.
@@ -3668,6 +3676,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ) {
         await languageService.removeCheckoutCache(purgedCheckoutId).catch(() => undefined);
       }
+      return kept;
     },
   });
   const hostRuntimePlatform =
