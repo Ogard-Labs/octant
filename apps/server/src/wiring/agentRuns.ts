@@ -90,6 +90,7 @@ import { createAgentsManagedTools } from "../agentRun/agentRunManagedTools";
 import {
   answerChildQuestionAsAgent,
   childQuestion,
+  markHelperQuestionWords,
   childWaitsOnPerson,
 } from "../agentRun/childPendingRequests";
 import { helperQuestionNote } from "../agentRun/helperQuestionDeliveryService";
@@ -1833,12 +1834,25 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // read it. The parent is marked before it reads the helper's words, once
   // per question however often the question is told: just before a wake
   // journals, or before a note is steered into a running turn.
-  const markHelperQuestionRead = (run: AgentRun): boolean =>
-    recordAgentRunResultIngestion(
-      (record) => externalContentIngestionStore.record(record),
-      run,
-      randomUUID,
-    );
+  const markHelperQuestionRead = (run: AgentRun, requestId: string): boolean =>
+    markHelperQuestionWords(childWaitReads, run, requestId, {
+      strict: () => resolveThreadStrict(String(run.parentThreadId)),
+      // A child's own mark is kept under its run id, as Shield reads it.
+      childMarked: (child) => {
+        try {
+          return readThreadExternalContentTaint(persistence.connection, String(child.id))
+            .externalContentIngested;
+        } catch {
+          return true;
+        }
+      },
+      record: (child) =>
+        recordAgentRunResultIngestion(
+          (record) => externalContentIngestionStore.record(record),
+          child,
+          randomUUID,
+        ),
+    });
   /** Questions whose parent is already marked, by question id; dropped once settled. */
   const markedHelperQuestions = new Map<string, string>();
   const markHelperQuestion = (run: AgentRun, requestId: string): boolean => {
@@ -1846,7 +1860,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       if (!nativeHarnessQuestions.owns(threadId, questionId))
         markedHelperQuestions.delete(questionId);
     if (markedHelperQuestions.has(requestId)) return true;
-    if (!markHelperQuestionRead(run)) return false;
+    if (!markHelperQuestionRead(run, requestId)) return false;
     markedHelperQuestions.set(requestId, String(run.parentThreadId));
     return true;
   };

@@ -29,7 +29,7 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 
-/** Journal reads stop here; a thread steered into this often lists no more. */
+/** Journal reads stop here; a thread steered into more often keeps its newest. */
 const MAX_STEERED_RECORDS_PER_THREAD = 1_000;
 
 /**
@@ -104,28 +104,26 @@ export function helperQuestionSteeredFrom(envelope: {
   }
 }
 
-/** Every steered question journaled for one parent thread, in journal order. */
+/**
+ * The newest steered questions journaled for one parent thread, in journal
+ * order. A thread steered into more often than the cap keeps its newest, the
+ * ones its recent turns name.
+ */
 export function readHelperQuestionsSteered(
-  journal: Pick<Journal, "replayAggregateTypeForThread">,
+  journal: Pick<Journal, "latestAggregateTypeForThread">,
   threadId: string,
 ): ReadonlyArray<HelperQuestionSteered> {
-  const records: HelperQuestionSteered[] = [];
-  let afterSequence = 0;
-  while (records.length < MAX_STEERED_RECORDS_PER_THREAD) {
-    const batch = journal.replayAggregateTypeForThread({
+  return journal
+    .latestAggregateTypeForThread({
       aggregateType: HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
       threadId,
-      afterSequence,
-      limit: 200,
-    });
-    for (const envelope of batch) {
-      afterSequence = envelope.globalSequence;
+      limit: MAX_STEERED_RECORDS_PER_THREAD,
+    })
+    .flatMap((envelope) => {
       const record = helperQuestionSteeredFrom(envelope);
-      if (record !== undefined) records.push(record);
-    }
-    if (batch.length < 200) break;
-  }
-  return records;
+      return record === undefined ? [] : [record];
+    })
+    .reverse();
 }
 
 /**

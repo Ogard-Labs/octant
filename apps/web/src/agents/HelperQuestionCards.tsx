@@ -22,20 +22,24 @@ export function HelperQuestionCards(props: { readonly text: string }) {
 }
 
 /**
- * The note with each helper's framed words shown as the helper wrote them.
- * The host escapes `&`, `<` and `>` inside a `<helper-question>` frame so the
- * words cannot close it for the agent; that escape is undone here, inside the
- * frames only, so the person reads `Array<string>` rather than its escape.
+ * The note with each helper's framed words and task shown as written. The
+ * host escapes `&`, `<` and `>` inside a `<helper-question>` frame, and in
+ * the task on its `Its task:` line, so neither can close the frame for the
+ * agent; that escape is undone here, there only, so the person reads
+ * `Array<string>` rather than its escape.
  */
 function helperWordsAsWritten(text: string): string {
-  return text.replace(
-    /<helper-question>\n([\s\S]*?)\n<\/helper-question>/g,
-    (_frame, words: string) =>
-      `<helper-question>\n${words
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&amp;/g, "&")}\n</helper-question>`,
-  );
+  const asWritten = (words: string) =>
+    words.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return text
+    .replace(
+      /<helper-question>\n([\s\S]*?)\n<\/helper-question>/g,
+      (_frame, words: string) => `<helper-question>\n${asWritten(words)}\n</helper-question>`,
+    )
+    .replace(
+      /^(Helper runId [^\n]*?\. Its task: )(.*)$/gm,
+      (_line, named: string, task: string) => `${named}${asWritten(task)}`,
+    );
 }
 
 /**

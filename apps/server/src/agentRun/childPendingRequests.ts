@@ -17,6 +17,7 @@ import {
   type WindowWorkspace,
   WorkQuestionnaire,
 } from "@octant/contracts";
+import { recordHelperWordsIngestion } from "./agentRunDelegation";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
 import { sanitizeRequestText, sanitizedQuestionnaire } from "../work/workRequestRuntime";
@@ -374,6 +375,25 @@ export function childQuestion(
       ? { questionSetWithheld: true as const }
       : {}),
   };
+}
+
+/**
+ * Marks the parent before a helper's question reaches its agent, in a wake's
+ * note or steered into a running turn, and only when the question's words are
+ * shown there: a secret question, or one that no longer waits, shows nothing
+ * of the helper's, so it leaves the parent as it was. Shown words are marked
+ * as a waited reply is, under the same Strict exemption for a helper that
+ * read nothing from outside.
+ */
+export function markHelperQuestionWords(
+  sources: Pick<ChildPendingRequestSources, "questions" | "readSession">,
+  run: AgentRun,
+  requestId: string,
+  gate: Parameters<typeof recordHelperWordsIngestion>[0],
+): boolean {
+  const note = childQuestion(sources, run, requestId);
+  if (note === undefined || note.kind === "secret") return true;
+  return recordHelperWordsIngestion(gate, run);
 }
 
 /**

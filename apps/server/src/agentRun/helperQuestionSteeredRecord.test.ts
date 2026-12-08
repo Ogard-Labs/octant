@@ -137,6 +137,31 @@ describe("a helper's question steered into its parent's running turn", () => {
     );
     connection.close();
   });
+
+  it("keeps the newest steered questions of a thread steered into more often than it reads", () => {
+    const { connection, journal } = hostJournal();
+    let next = 0;
+    const uuid = () => `55555555-5555-4555-8555-${String(next++).padStart(12, "0")}`;
+    const question = (index: number) =>
+      `66666666-6666-4666-8666-${String(index).padStart(12, "0")}`;
+    for (let index = 0; index < 1_001; index += 1)
+      journalHelperQuestionSteered(journal, {
+        threadId: ids.thread as AgentRunParentThreadId,
+        turnKey: ids.request,
+        runId: ids.run as AgentRunId,
+        requestId: question(index),
+        steeredAt: now,
+        uuid,
+        actorId: ids.actor,
+      });
+
+    const read = readHelperQuestionsSteered(journal, ids.thread).map((record) => record.requestId);
+
+    expect(read).toHaveLength(1_000);
+    expect(read[0]).toBe(question(1));
+    expect(read.at(-1)).toBe(question(1_000));
+    connection.close();
+  });
 });
 
 describe("the turn a steered question is filed under", () => {
