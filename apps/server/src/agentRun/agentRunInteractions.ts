@@ -72,6 +72,8 @@ function harnessShieldCall(input: {
 
 /** Both provider prompts and Octant tools ask the same person on the parent thread. */
 export function createAgentRunInteractions(options: AgentRunInteractionOptions) {
+  const childRoot = (run: AgentRun): string | undefined =>
+    run.workspaceReceipt.kind === "code-worktree" ? run.workspaceReceipt.worktreeRoot : undefined;
   const authorized = (run: AgentRun, forSessionReview = false): boolean => {
     const parentAuthority = options.parentAuthority(run);
     if (parentAuthority === undefined) return false;
@@ -80,6 +82,14 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     } catch {
       return false;
     }
+    // A helper that recorded Shield runs only while Shield would still answer
+    // its prompts: the person never answers in its reviewer's place.
+    if (
+      run.authority.reviewer === "octant-shield" &&
+      (childRoot(run) === undefined ||
+        options.shield?.()?.reviewsAsAuto?.(String(run.parentThreadId)) !== true)
+    )
+      return false;
     const live = options.getById(run.id);
     return (
       live !== undefined &&
@@ -133,8 +143,6 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     readonly singleUse?: true;
     readonly signal?: AbortSignal;
   }) => (await approveListing(input)).outcome;
-  const childRoot = (run: AgentRun): string | undefined =>
-    run.workspaceReceipt.kind === "code-worktree" ? run.workspaceReceipt.worktreeRoot : undefined;
   /**
    * Asks on the parent thread. With `commandHosts`, the ask is single-use and
    * lists them, and an approval carries the hosts the person ticked; a child

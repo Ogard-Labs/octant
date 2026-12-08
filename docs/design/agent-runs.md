@@ -504,8 +504,14 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   its own) and can run. Where it cannot, both levels are refused with
   `reviewer-unavailable` before anything is made, rather than run with the
   person asked in the reviewer's place: a capability the host lacks, not a
-  policy limit. Under Strict a Work parent's helpers stay at Ask first, and a
-  Work helper keeps no reviewer, so neither level starts there.
+  policy limit. For the same reason a running helper that recorded Shield
+  stops, its prompts refused, once Shield would no longer answer for its
+  parent (the person chose the provider's own reviewer, or Shield cannot
+  run). Under Strict a Work parent's helpers stay at Ask first, and a Work
+  helper keeps no reviewer, so neither level starts there. A Full access
+  parent with the sandbox on ranks at Accept edits for its helpers, which
+  carry no sandbox, so Auto is above it and refused with
+  `level-above-parent`.
   `level` on a helper on another
   member is refused with `remote-delegation-options-unsupported`; a remote
   helper is approval-gated at most. Absent, the helper runs at the parent's

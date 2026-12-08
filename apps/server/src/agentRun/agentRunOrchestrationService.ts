@@ -911,6 +911,11 @@ export class AgentRunOrchestrationService {
     liveAuthority: AgentRunAuthority,
     input?: { readonly ownerWindowId?: string },
   ): AgentRunCommandResult {
+    // Checked before the retry is journaled, so a refused retry leaves the
+    // run failed rather than queued under a grant that no longer holds it.
+    const current = this.#persistence.getById(runId);
+    if (current !== undefined)
+      this.#assertAuthorityWithinLiveAuthority(current.authority, liveAuthority);
     const retried = this.#persistence.applyCommand({
       kind: "retry-agent-run",
       runId,
