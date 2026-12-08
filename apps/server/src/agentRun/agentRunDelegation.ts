@@ -245,7 +245,8 @@ type RemoteHelperControlRefusal =
 export type RemoteHelperFollowUp =
   | RemoteHelperControlRefusal
   | { readonly status: "not-started"; readonly memberId: string }
-  | { readonly status: "too-many-open-delegations" }
+  /** This host's count, or with `memberId` the member's, holds no room for a new turn. */
+  | { readonly status: "too-many-open-delegations"; readonly memberId?: string }
   /** Refused here, before anything is sent, by the rules a new delegation meets. */
   | { readonly status: "refused"; readonly reason: string; readonly message?: string }
   | { readonly status: "steered"; readonly memberId: string }
@@ -259,9 +260,10 @@ export type RemoteHelperAnswer =
         | "request-not-found"
         | "secret-question-forbidden"
         | "question-set-withheld"
-        | "invalid-answer"
         | "declined";
     }
+  /** Set when the question is known to be a question set, which takes only its JSON shape. */
+  | { readonly status: "invalid-answer"; readonly questionSet?: true }
   /** The member runs a build that takes shorter answers than this host does. */
   | {
       readonly status: "answer-too-long";

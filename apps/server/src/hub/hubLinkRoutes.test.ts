@@ -9,6 +9,7 @@ import {
   HUB_WAKE_MAX_SPOKES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HubMemberId,
+  MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   PairedDeviceAlert,
   decodeHubStandInHandback,
   decodeHubWakeCopy,
@@ -446,6 +447,35 @@ describe("the largest wake copy and hand-back the schemas allow", () => {
       expect(answer?.status, path).not.toBe(413);
     }
   }, 60_000);
+});
+
+describe("the answer a member takes for a delegated helper's question", () => {
+  it("fits the longest answer a sender takes, however its characters encode, under the route's limit", () => {
+    const policy = createRemoteRoutePolicy({ origin: "https://100.101.102.103:8443" });
+    const decision = policy.inspect(
+      new Request(`https://100.101.102.103:8443${PEER_DELEGATION_ROUTES.answer}`, {
+        method: "POST",
+        headers: {
+          host: LISTENER_HOST,
+          [HUB_LINK_HEADER]: "v1.x",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    if (decision.kind !== "allow") throw new Error(JSON.stringify(decision));
+    const limit = decision.route?.maxBodyBytes ?? 0;
+    // A control character is six bytes once escaped, the most any one
+    // character takes; a quote or backslash two, a CJK character three.
+    for (const character of ["\u0001", '"', "調"]) {
+      const body = JSON.stringify({
+        requestId: randomUUID(),
+        questionId: randomUUID(),
+        answer: character.repeat(MAX_QUESTIONNAIRE_ANSWER_LENGTH),
+      });
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(limit);
+    }
+  });
 });
 
 describe("the hub-link routes the private listener serves", () => {

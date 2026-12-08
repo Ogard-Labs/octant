@@ -9,6 +9,7 @@
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
   decodeDelegationStartCommand,
+  MAX_DELEGATION_ANSWER_BODY_BYTES,
   MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   type DelegationResult,
   type Project,
@@ -70,8 +71,9 @@ export function createAgentRemoteDelegation(
   /**
    * What the helper waits on its person for, as its member last reported it.
    * A helper that ended waits on nothing, whatever was last reported. A
-   * question's words are the member's, so they are handed on only with
-   * `reveal`, once the parent is marked as reading them.
+   * question's words are the member's: with `reveal` they come for the
+   * caller to size, unmarked, and the caller marks the parent with
+   * `markQuestionRead` only for words it in fact hands on.
    */
   const waitOf = (
     requestId: string,
@@ -102,9 +104,7 @@ export function createAgentRemoteDelegation(
         wordsWithheld: true,
         message: QUESTION_WORDS_WITHHELD_MESSAGE,
       };
-    return options.delegation.markParentForQuestion(requestId)
-      ? told
-      : { kind: "question", requestId: id };
+    return told;
   };
   /** The words of an open helper's question, for this host only (see the port). */
   const questionOf = (parentThreadId: string, requestId: string) => {
@@ -180,8 +180,11 @@ export function createAgentRemoteDelegation(
           return { status: "not-found" };
         case "target-unreachable":
           return { status: "unreachable", memberId };
-        case "remote-unsupported":
         case "refused-by-target":
+          return outcome.reason === "too-many-open-delegations"
+            ? { status: "too-many-open-delegations", memberId }
+            : { status: outcome.status, memberId };
+        case "remote-unsupported":
         case "not-started":
         case "steered":
           return { status: outcome.status, memberId };
@@ -200,6 +203,17 @@ export function createAgentRemoteDelegation(
       // One bound for an answer, local or remote, checked before anyone is asked.
       if (answer.trim().length === 0 || answer.trim().length > MAX_QUESTIONNAIRE_ANSWER_LENGTH)
         return { status: "invalid-answer" };
+      // The body as it goes on the wire, so an answer the member's route
+      // cannot read is refused here, before the person is asked under Strict.
+      if (
+        Buffer.byteLength(JSON.stringify({ requestId, questionId, answer }), "utf8") >
+        MAX_DELEGATION_ANSWER_BODY_BYTES
+      )
+        return {
+          status: "answer-too-long",
+          memberId,
+          maxCharacters: MAX_QUESTIONNAIRE_ANSWER_LENGTH,
+        };
       // Under Strict the person is asked only for an answer that can be sent,
       // so what the helper waits on is read from its member first when this
       // host does not hold it.
@@ -225,7 +239,7 @@ export function createAgentRemoteDelegation(
           pending.questionnaire !== undefined &&
           validateQuestionnaireAnswer(pending.questionnaire, answer).status === "invalid"
         )
-          return { status: "invalid-answer" };
+          return { status: "invalid-answer", questionSet: true };
       }
       if (confirm !== undefined && !(await confirm())) return { status: "declined" };
       const outcome = await options.delegation.answer(requestId, questionId, answer);
@@ -237,10 +251,11 @@ export function createAgentRemoteDelegation(
         case "remote-unsupported":
           return { status: outcome.status, memberId };
         case "refused-by-target":
-          // A member on an earlier build reads a longer answer as a malformed request.
+          // A member on an earlier build reads a longer answer as a malformed
+          // request, or caps the route's body below it.
           if (
-            outcome.httpStatus === 400 &&
-            outcome.reason === "invalid" &&
+            (outcome.httpStatus === 413 ||
+              (outcome.httpStatus === 400 && outcome.reason === "invalid")) &&
             answer.trim().length > EARLIER_MEMBER_ANSWER_CHARACTERS
           )
             return {
@@ -248,10 +263,18 @@ export function createAgentRemoteDelegation(
               memberId,
               maxCharacters: EARLIER_MEMBER_ANSWER_CHARACTERS,
             };
+          if (outcome.reason === "invalid-answer") {
+            const known = options.delegation.pendingFor(requestId);
+            return String(known?.requestId) === questionId &&
+              known !== undefined &&
+              "questionnaire" in known &&
+              known.questionnaire !== undefined
+              ? { status: "invalid-answer", questionSet: true }
+              : { status: "invalid-answer" };
+          }
           return outcome.reason === "request-not-found" ||
             outcome.reason === "secret-question-forbidden" ||
-            outcome.reason === "question-set-withheld" ||
-            outcome.reason === "invalid-answer"
+            outcome.reason === "question-set-withheld"
             ? { status: outcome.reason }
             : { status: "refused-by-target", memberId };
         case "answered":

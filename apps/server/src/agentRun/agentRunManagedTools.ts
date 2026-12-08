@@ -124,10 +124,10 @@ export interface AgentsManagedToolsOptions {
   ) => Promise<ChildQuestionAnswer>;
   /**
    * Asks this thread's person, as a local helper's answer under Strict does,
-   * before its agent answers a remote helper's question. Absent declines
-   * such an answer under Strict.
+   * before its agent answers a remote helper's question, in the answer's own
+   * approval class. Absent declines such an answer under Strict.
    */
-  readonly ask?: (
+  readonly askToAnswer?: (
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
@@ -186,7 +186,7 @@ const WAITING_ON_PERSON_MESSAGE =
 const REMOTE_WAITING_ON_PERSON_MESSAGE =
   "This helper waits on a person at the member running it. A question that is not a secret you may answer with answer when the task or the person's instructions settle it; an approval stays with that person. Do not wait for it inside this turn: finish your turn or continue other work; its result is delivered to this thread when the member reports it.";
 const REMOTE_CANCEL_PENDING_MESSAGE =
-  "The member running this helper could not be reached. The cancel stays owed and is sent when the member answers; the helper may run until then.";
+  "The member running this helper could not be reached. The helper will be cancelled: the cancel is sent when the member answers, and the helper may start and run briefly before then.";
 
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
@@ -584,6 +584,8 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(untilOutput === undefined ? {} : { untilOutput }),
     ...(offset === undefined ? {} : { offset }),
     ...(typeof requestId === "string" ? { requestId } : {}),
+    // Trimmed as the person's card trims it; the journal keeps no space at
+    // either end of an answer.
     ...(typeof answerText === "string" ? { answer: answerText.trim() } : {}),
   };
 }
@@ -909,11 +911,16 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (read.waitingOn === undefined && read.state !== "waiting-for-approval")
           return { kind: "pending" };
         const waiting = read.waitingOn ?? { kind: "person-at-member" };
-        // Words share the answer's budget as a local helper's do. The read
-        // marked the parent before handing them on; a mark for words this
-        // answer then leaves out is safe and unneeded.
+        // Words share the answer's budget as a local helper's do, and the
+        // parent is marked only for words this answer hands on: a mark for
+        // words left out would refuse its next delegation for nothing.
+        const words = waiting.kind === "question" && "prompt" in waiting;
         const wordBytes = Buffer.byteLength(JSON.stringify(waiting), "utf8");
         const fits = wordBytes + WAIT_ENTRY_OVERHEAD_BYTES <= roomBytes;
+        const shown =
+          words &&
+          fits &&
+          options.remote?.markQuestionRead?.(options.parentThreadId, requestId) === true;
         return {
           kind: "settled",
           result: {
@@ -921,17 +928,19 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             runId: requestId,
             memberId: read.memberId,
             waitingOn:
-              fits || waiting.kind !== "question" || !("prompt" in waiting)
+              !words || shown
                 ? waiting
-                : {
-                    kind: "question",
-                    requestId: waiting.requestId,
-                    wordsWithheld: true,
-                    message:
-                      wordBytes > QUESTION_WORDS_BYTES
-                        ? QUESTION_WORDS_WITHHELD_MESSAGE
-                        : QUESTION_WORDS_LEFT_OUT_MESSAGE,
-                  },
+                : fits
+                  ? { kind: "question", requestId: waiting.requestId }
+                  : {
+                      kind: "question",
+                      requestId: waiting.requestId,
+                      wordsWithheld: true,
+                      message:
+                        wordBytes > QUESTION_WORDS_BYTES
+                          ? QUESTION_WORDS_WITHHELD_MESSAGE
+                          : QUESTION_WORDS_LEFT_OUT_MESSAGE,
+                    },
             message: REMOTE_WAITING_ON_PERSON_MESSAGE,
           },
         };
@@ -1077,7 +1086,18 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           message: "This helper has not started on its member yet, so it takes no follow-up.",
         });
       case "too-many-open-delegations":
-        return answer({ status: "refused", reason: "too-many-open-delegations", runId: requestId });
+        return answer({
+          status: "refused",
+          reason: "too-many-open-delegations",
+          runId: requestId,
+          ...(outcome.memberId === undefined
+            ? {}
+            : {
+                memberId: outcome.memberId,
+                message:
+                  "The member running this helper holds too many open delegations to start a new turn. Nothing was sent; try again once one of them finishes.",
+              }),
+        });
     }
   };
   /**
@@ -1096,7 +1116,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     const confirm =
       options.strict?.() === true
         ? async () =>
-            (await options.ask?.(
+            (await options.askToAnswer?.(
               "Let this thread's agent answer its helper's question on another member? Under Strict you are asked before it does.",
               signal,
             )) === "approved"
@@ -1117,7 +1137,12 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       case "secret-question-forbidden":
         return failure(outcome.status);
       case "invalid-answer":
-        return failure(outcome.status, INVALID_QUESTION_SET_ANSWER);
+        return failure(
+          outcome.status,
+          outcome.questionSet === true
+            ? INVALID_QUESTION_SET_ANSWER
+            : "The member running this helper refused this answer for its question. A question set takes only its JSON answer; read the helper with status to see which kind of question it waits on.",
+        );
       case "question-set-withheld":
         return failure(outcome.status, QUESTION_SET_WITHHELD_MESSAGE);
       case "answered":

@@ -1859,7 +1859,10 @@ already handed back starts none. A's agent may also cancel its own thread's
 child with `octant_agents` `cancel` and the request id, over the same cancel
 route; another thread's id answers as not found and nothing is sent, and a B
 that cannot be reached, or does not yet know a request still awaiting its
-acceptance, leaves the cancel owed for the poll to send (`cancel-pending`). A's agent
+acceptance, leaves the cancel owed for the poll to send (`cancel-pending`): the
+helper will be cancelled, and may start and run briefly first. A start whose
+cancel was asked is never resent, so the same `delegate` again is a new
+request. A's agent
 may send its own thread's child a follow-up with `follow-up` and the request id
 (at most 4,096 characters), over a signed follow-up route. A first applies
 the rules a new delegation from that thread meets, judged now, and refuses a
@@ -1869,7 +1872,11 @@ grant and that the thread is one it started for A, steers the message into the
 delegated turn while it runs (as host-relayed words whose text names them the
 delegating agent's, not a person's on B: no steer source names that agent), and starts a new turn on a finished thread at
 the delegated level, under a new request id that reports back to A as a new
-result. That turn is one billed turn on B, under B's sign-ins and never one
+result. Only that new turn counts against B's cap on open delegations; a steer
+joins a turn that already runs and takes no room, and a B with no room answers
+`too-many-open-delegations`, which A takes as decided (nothing started) and
+tells its agent in those words. A B with Work turned off refuses a Work steer
+as it refuses a new turn. That turn is one billed turn on B, under B's sign-ins and never one
 that refuses helper runs. B starts no new turn on a thread its person marked
 Done, put away or archived (`thread-closed`): a peer's follow-up never reopens
 it. A keeps the new id before it sends, so a lost answer, or a B that says to
@@ -1893,12 +1900,19 @@ turn waiting on its person with no request named. Only the delegated turn
 counts, and only while it is the thread's newest: a question in a turn B's
 person started is theirs. A's agent may answer such a question with `answer`
 (at most 16,384 characters, as for a local helper; a set only in its own JSON
-shape, checked on A before anyone is asked), over a signed answer route. B admits the answer as it admits a follow-up
+shape, checked on A before anyone is asked), over a signed answer route. The
+route's body cap is derived from that bound (16,384 characters at six bytes each
+when JSON escapes them, plus room for the ids); A checks an answer's encoded size
+against it before the person is asked under Strict, and a 413 from B is a
+decided refusal, never a B that did not answer. B admits the answer as it admits a follow-up
 (delegated work on, A's grant still covering the Project at the delegated
 level) and takes it only for a question whose waiter is still live and whose
-set B's mode can show (a withheld set answers `question-set-withheld` and stays
-B's person's), then
-records it as A's agent (`peer-agent`, naming A and A's thread). An approval or a
+set B sent in full (a set B's mode cannot show, or the wire could not carry,
+answers `question-set-withheld` and stays B's person's), then
+records it as A's agent (`peer-agent`, naming A and A's thread). B remembers each
+answer it recorded for ten minutes (the last 256, in memory), and the same
+answer resent after a lost reply answers `answered` as the first did; other
+words to a settled question are not a resend. An approval or a
 secret question carries no text and is never answered this way: approvals
 stay with B's person (Authority is checked on the host before any side
 effect), and a secret question with whoever B lets answer, since the journal
@@ -1917,7 +1931,8 @@ is dropped once its signature could no longer be accepted; a request B has
 accepted and is still starting reads as starting, never as unknown, so A keeps
 it. On macOS and Linux a delegation state file this build cannot decode is
 set aside beside the new one and read as no state, so a save never overwrites
-it. Erasing the parent thread stops its remote children and erases what A kept
+it; the server log names the file it was set aside as, since no surface shows
+delegation records. Erasing the parent thread stops its remote children and erases what A kept
 of them, a result included; a read for them then answers as unknown. If B could
 not be reached for that stop, A keeps only the request id and target, no task,
 result or thread, and asks again until B answers or a day has passed.

@@ -121,7 +121,7 @@ function tool(
     answerChildQuestion?: Parameters<typeof createAgentsManagedTools>[0]["answerChildQuestion"];
     paused?: boolean;
     askMarkedDelegation?: () => Promise<boolean>;
-    ask?: Parameters<typeof createAgentsManagedTools>[0]["ask"];
+    ask?: Parameters<typeof createAgentsManagedTools>[0]["askToAnswer"];
   } = {},
 ) {
   const calls: string[] = [];
@@ -281,7 +281,7 @@ function tool(
         ? {}
         : { childQuestionReports: options.questionReports }),
       ...(options.parentTurnId === undefined ? {} : { parentTurnId: options.parentTurnId }),
-      ...(options.ask === undefined ? {} : { ask: options.ask }),
+      ...(options.ask === undefined ? {} : { askToAnswer: options.ask }),
       ...(options.answerChildQuestion === undefined
         ? {}
         : { answerChildQuestion: options.answerChildQuestion }),
@@ -2660,6 +2660,60 @@ describe("a helper waiting on its person", () => {
     }
   });
 
+  it("marks the parent for a remote helper's question only when wait hands its words on", async () => {
+    const marked: string[] = [];
+    let markable = true;
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        { requestId: "remote-1", memberId: "member-1", state: "running", resultAvailable: false },
+      ],
+      read: async () => ({
+        status: "in-progress",
+        memberId: "member-1",
+        state: "running",
+        waitingOn: {
+          kind: "question",
+          requestId: "question-1",
+          prompt: "Which quarter?",
+          options: ["Q1", "Q2".padEnd(6_000, "x")],
+        },
+      }),
+      markQuestionRead: (_parentThreadId, requestId) => {
+        marked.push(requestId);
+        return markable;
+      },
+    };
+    const finished = queuedRun({
+      lifecycleStatus: "completed",
+      result: { text: "done" } as never,
+    });
+    // A finished local helper whose reply leaves no room for the words.
+    const { set } = tool({
+      remote,
+      runs: [finished],
+      resultTexts: { [String(finished.id)]: "r".repeat(60_000) },
+    });
+
+    const crowded = await call(set, {
+      operation: "wait",
+      runIds: [String(finished.id), "remote-1"],
+      timeoutMs: 0,
+    });
+    expect(JSON.stringify(crowded.result)).not.toContain("Which quarter?");
+    expect(marked).toEqual([]);
+
+    const alone = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 0 });
+    expect(JSON.stringify(alone.result)).toContain("Which quarter?");
+    expect(marked).toEqual(["remote-1"]);
+
+    // A mark that cannot be recorded keeps the words out.
+    markable = false;
+    const unmarked = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 0 });
+    expect(JSON.stringify(unmarked.result)).not.toContain("Which quarter?");
+    expect(unmarked.result).toMatchObject({ waitingOn: { requestId: "question-1" } });
+  });
+
   it("answers wait at once while a helper on another member waits on a person there, named by runId or by its requestId", async () => {
     const remote: RemoteDelegationPort = {
       start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
@@ -3516,7 +3570,7 @@ describe("cancelling a helper on another member", () => {
     expect(result).toMatchObject({ isError: true, result: { error: "run-not-found" } });
   });
 
-  it("keeps the cancel owed when the member cannot be reached", async () => {
+  it("says the helper will be cancelled, and may start first, when its member cannot be reached", async () => {
     const { remote } = remoteCancelling({ status: "cancel-pending", memberId: ids.member });
     const { set } = tool({ remote });
 
@@ -3526,7 +3580,7 @@ describe("cancelling a helper on another member", () => {
       status: "cancel-pending",
       runId: REQUEST,
       memberId: ids.member,
-      message: expect.stringContaining("stays owed"),
+      message: expect.stringMatching(/will be cancelled.*may start/),
     });
   });
 
@@ -3587,6 +3641,30 @@ describe("following up and answering a helper on another member", () => {
       ["follow-up", String(ids.thread), REQUEST, "Also run the linter", String(ids.window)],
       ["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"],
     ]);
+  });
+
+  it("says what was wrong with a remote answer for the kind of question it was", async () => {
+    const refusedWith = async (
+      outcome: Awaited<ReturnType<NonNullable<RemoteDelegationPort["answer"]>>>,
+      text: string,
+    ) => {
+      const { remote } = remoteControls({ status: "steered", memberId: ids.member }, outcome);
+      const { set } = tool({ remote, mode: "work" });
+      const result = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: text,
+      });
+      return (result.result as { readonly message?: string }).message ?? "";
+    };
+
+    const set = await refusedWith({ status: "invalid-answer", questionSet: true }, "Q2");
+    const plain = await refusedWith({ status: "invalid-answer" }, "Q2");
+
+    expect(set).toContain('"selectedOptionIds"');
+    expect(plain).not.toContain("This question is a question set");
+    expect(plain).toContain("status");
   });
 
   it("asks the person nothing under Strict for an answer the helper cannot take", async () => {

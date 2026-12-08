@@ -1048,11 +1048,13 @@ export class DelegatingSpokeService {
 
 /**
  * A pending record the same start would recreate: same parent, target, Project,
- * authority and task.
+ * authority and task. One whose cancel was asked is never resent, so a
+ * repeated start after a cancel is a new request.
  */
 function isSameStart(entry: SentDelegation, command: DelegationStartCommand): boolean {
   return (
     entry.state === "awaiting-acceptance" &&
+    entry.cancelRequested !== true &&
     entry.task === command.task &&
     entry.parent.mode === command.parent.mode &&
     entry.parent.threadId === command.parent.threadId &&
@@ -1209,6 +1211,12 @@ function isDefiniteAnswer(refusal: {
   readonly httpStatus: number;
   readonly reason: string;
 }): boolean {
+  // Too large is decided, whatever its body: the same request would meet it
+  // again, so it is never a member that did not answer.
+  if (refusal.httpStatus === 413) return true;
+  // The member holds its full count of open delegations: it started nothing,
+  // so the follow-up is refused, not lost.
+  if (refusal.reason === "too-many-open-delegations") return true;
   if (refusal.reason === "unreadable") return false;
   return refusal.httpStatus !== 408 && refusal.httpStatus !== 429 && refusal.httpStatus < 500;
 }

@@ -152,6 +152,14 @@ export const DelegationQuestionAnswer = Schema.Struct({
 });
 export type DelegationQuestionAnswer = typeof DelegationQuestionAnswer.Type;
 
+/**
+ * The largest answer body a member reads: every answer a sender takes fits,
+ * however its characters encode. JSON escapes a control character to six
+ * bytes, the most any one UTF-16 unit takes, and the ids and field names fit
+ * in the rest.
+ */
+export const MAX_DELEGATION_ANSWER_BODY_BYTES = MAX_QUESTIONNAIRE_ANSWER_LENGTH * 6 + 4_096;
+
 export const DelegationQuestionAnswered = Schema.Struct({
   status: Schema.Literal("answered"),
   requestId: DelegationRequestId,
