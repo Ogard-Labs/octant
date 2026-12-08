@@ -29,7 +29,30 @@ const mocks = vi.hoisted(() => ({
   webglOnContextLoss: vi.fn(),
   webglConstruct: vi.fn(),
   write: vi.fn(),
+  linkProviders: [] as Array<{
+    provideLinks: (line: number, callback: (links: Array<FakeLink> | undefined) => void) => void;
+  }>,
+  bufferRows: [] as Array<{ readonly text: string; readonly isWrapped: boolean }>,
+  modes: { mouseTrackingMode: "none" },
 }));
+
+interface FakeLink {
+  readonly text: string;
+  readonly range: {
+    readonly start: { x: number; y: number };
+    readonly end: { x: number; y: number };
+  };
+  readonly activate: (event: MouseEvent, text: string) => void;
+}
+
+function bufferLine(row: { readonly text: string; readonly isWrapped: boolean }) {
+  return {
+    isWrapped: row.isWrapped,
+    length: row.text.length,
+    getCell: (column: number) => ({ getChars: () => row.text[column] ?? "", getWidth: () => 1 }),
+    translateToString: () => row.text,
+  };
+}
 
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: vi.fn(function FitAddonMock() {
@@ -65,7 +88,20 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: mocks.terminal.mockImplementation(function TerminalMock() {
     return {
       attachCustomKeyEventHandler: mocks.attachCustomKeyEventHandler,
-      buffer: { active: { type: "normal" } },
+      buffer: {
+        active: {
+          type: "normal",
+          getLine: (row: number) => {
+            const line = mocks.bufferRows[row];
+            return line === undefined ? undefined : bufferLine(line);
+          },
+        },
+      },
+      modes: mocks.modes,
+      registerLinkProvider: (provider: (typeof mocks.linkProviders)[number]) => {
+        mocks.linkProviders.push(provider);
+        return { dispose: vi.fn() };
+      },
       clear: mocks.clear,
       deregisterCharacterJoiner: mocks.deregisterCharacterJoiner,
       dispose: mocks.terminalDispose,
@@ -139,6 +175,89 @@ describe("Xterm runtime", () => {
     expect(mocks.terminal).toHaveBeenLastCalledWith(
       expect.objectContaining({ scrollback: 100_000 }),
     );
+  });
+
+  it("a plain click on a link opens it once and Shift+click selects instead", () => {
+    mocks.linkProviders.length = 0;
+    mocks.modes.mouseTrackingMode = "none";
+    mocks.bufferRows.splice(0, mocks.bufferRows.length, {
+      text: "see https://example.com/docs. and src/app.ts:4",
+      isWrapped: false,
+    });
+    const onLink = vi.fn();
+    const session = mount(document.createElement("div"), {
+      interactive: true,
+      onData: vi.fn(),
+      onLink,
+      onResize: vi.fn(),
+      output: "",
+    });
+    let links: Array<FakeLink> = [];
+    mocks.linkProviders[0]?.provideLinks(1, (found) => (links = found ?? []));
+
+    expect(links.map((link) => link.text)).toEqual(["https://example.com/docs", "src/app.ts:4"]);
+    expect(links[0]?.range).toEqual({ start: { x: 5, y: 1 }, end: { x: 28, y: 1 } });
+    links[0]?.activate(new MouseEvent("click"), links[0].text);
+    expect(onLink).toHaveBeenCalledExactlyOnceWith(
+      { kind: "url", url: "https://example.com/docs" },
+      false,
+    );
+    links[1]?.activate(new MouseEvent("click", { shiftKey: true }), links[1].text);
+    expect(onLink).toHaveBeenCalledOnce();
+
+    // A program reading the mouse keeps the plain click; Mod+click still opens.
+    mocks.modes.mouseTrackingMode = "any";
+    links[1]?.activate(new MouseEvent("click"), links[1].text);
+    expect(onLink).toHaveBeenCalledOnce();
+    links[1]?.activate(new MouseEvent("click", { metaKey: true, ctrlKey: true }), links[1].text);
+    expect(onLink).toHaveBeenLastCalledWith(
+      { kind: "path", file: { path: "src/app.ts", line: 4 } },
+      true,
+    );
+    mocks.modes.mouseTrackingMode = "none";
+    session.dispose();
+  });
+
+  it("an OSC 8 link to a javascript: target is not a link", () => {
+    mocks.bufferRows.splice(0, mocks.bufferRows.length, { text: "click me", isWrapped: false });
+    const onLink = vi.fn();
+    const confirm = vi.spyOn(globalThis, "confirm").mockReturnValue(true);
+    const element = document.createElement("div");
+    const session = mount(element, {
+      interactive: true,
+      onData: vi.fn(),
+      onLink,
+      onResize: vi.fn(),
+      output: "",
+    });
+    const handler = (
+      mocks.terminal.mock.lastCall?.[0] as
+        | {
+            linkHandler: {
+              activate: (event: MouseEvent, uri: string) => void;
+              hover: (event: MouseEvent, uri: string, range: FakeLink["range"]) => void;
+            };
+          }
+        | undefined
+    )?.linkHandler;
+    if (handler === undefined) throw new Error("the terminal was built without a link handler");
+    const range = { start: { x: 1, y: 1 }, end: { x: 8, y: 1 } };
+
+    handler.activate(new MouseEvent("click"), "javascript:alert(1)");
+    handler.hover(new MouseEvent("mouseover"), "javascript:alert(1)", range);
+    expect(onLink).not.toHaveBeenCalled();
+    expect(element.title).toBe("");
+    handler.hover(new MouseEvent("mouseover"), "https://example.com/real", range);
+    // The text hides where the link goes, so hovering says where.
+    expect(element.title).toBe("https://example.com/real");
+    handler.activate(new MouseEvent("click"), "https://example.com/real");
+    expect(onLink).toHaveBeenCalledExactlyOnceWith(
+      { kind: "url", url: "https://example.com/real" },
+      false,
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+    session.dispose();
   });
 
   it("finds text in the output and reports where the find stands", () => {

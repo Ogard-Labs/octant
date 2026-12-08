@@ -38,10 +38,14 @@ interface TargetRequest {
   readonly defaultApplication?: boolean;
 }
 
-interface CheckoutTargetRequest {
-  readonly windowId: string;
-  readonly threadId: string;
-}
+/**
+ * The folder an Open in starts from: a Code thread's checkout, or a local
+ * Project's main folder, which a path its Project terminal printed is
+ * relative to.
+ */
+type CheckoutTargetRequest =
+  | { readonly windowId: string; readonly threadId: string }
+  | { readonly windowId: string; readonly projectId: string };
 
 export function isCodeCheckoutOpenTargetCurrent(input: {
   readonly thread: Pick<CodeThread, "checkoutId" | "lifecycle">;
@@ -211,16 +215,24 @@ export function createCodeCheckoutOpenRouteHandler(options: {
     } catch {
       return failure("invalid", 400);
     }
-    if (!record(body) || !exact(body, ["windowId", "threadId"])) return failure("invalid", 400);
-    for (const key of ["windowId", "threadId"] as const) {
+    if (!record(body)) return failure("invalid", 400);
+    const subject = exact(body, ["windowId", "threadId"])
+      ? "threadId"
+      : exact(body, ["windowId", "projectId"])
+        ? "projectId"
+        : undefined;
+    if (subject === undefined) return failure("invalid", 400);
+    for (const key of ["windowId", subject] as const) {
       if (typeof body[key] !== "string" || !UUID.test(body[key])) return failure("invalid", 400);
     }
     if (!admitsWindow(admission, body.windowId)) return failure("unauthorized", 401);
     try {
-      const target = await options.resolve({
-        windowId: body.windowId as string,
-        threadId: body.threadId as string,
-      });
+      const windowId = body.windowId as string;
+      const target = await options.resolve(
+        subject === "threadId"
+          ? { windowId, threadId: body.threadId as string }
+          : { windowId, projectId: body.projectId as string },
+      );
       return target === undefined
         ? failure("unavailable", 404)
         : Response.json({ checkoutRoot: target.checkoutRoot });

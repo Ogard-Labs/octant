@@ -38,6 +38,7 @@ import {
   decodeBrowserSurfaceFindRequest,
   decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
   decodeFilesCloseRequest,
   type BrowserSurfaceFindIpcRequest,
@@ -64,6 +65,7 @@ import type {
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
+  TerminalPathOpenRequest,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
   ForgetPairedComputerOutcome,
@@ -412,6 +414,7 @@ export interface OctantHostBridge {
   readonly openCodeExternalEditor: (request: CodeExternalEditorRequest) => Promise<void>;
   readonly listOpenInApplications: () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
   readonly openCodeCheckoutInApplication: (request: CodeCheckoutOpenRequest) => Promise<void>;
+  readonly openTerminalPathInApplication: (request: TerminalPathOpenRequest) => Promise<void>;
   readonly openInNewWindow: (target: ProjectWindowTarget) => Promise<void>;
   readonly previewHandoff: (request: PreviewHandoffRequest) => Promise<void>;
   readonly requestCodeOperationApproval: (
@@ -1066,6 +1069,12 @@ export function createHostBridge(
       return invokeBrokered(
         IPC_CHANNELS.openCodeCheckoutInApplication,
         decodeCodeCheckoutOpenRequest(request),
+      ).then(() => undefined);
+    },
+    openTerminalPathInApplication: (request: TerminalPathOpenRequest) => {
+      return invokeBrokered(
+        IPC_CHANNELS.openTerminalPathInApplication,
+        decodeTerminalPathOpenRequest(request),
       ).then(() => undefined);
     },
     openInNewWindow: async (target: ProjectWindowTarget) => {

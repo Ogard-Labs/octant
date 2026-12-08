@@ -1,3 +1,4 @@
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
@@ -100,6 +101,7 @@ export interface DockContainerProps {
     | "resizeDockSplit"
     | "showDockTabAlone"
     | "showDockTabBeside"
+    | "openCitedFileForThread"
     | "openCodeSurface"
     | "openDockTab"
     | "openLinkedProjectPullRequestThread"
@@ -353,6 +355,18 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   // the Agents tool lists them and asks the host only for their runs.
   const codeProjectThreads = navigation.codeProjectThreads;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
+  const openCitedFileForThread = actions.openCitedFileForThread;
+  // A Code thread's terminal in the dock opens a printed path in the
+  // thread's Files tab, as a reply's cited file does.
+  const dockFileActions = useMemo(
+    () =>
+      coordinatorThreadId === undefined
+        ? undefined
+        : {
+            openCitedFile: (file: CitedFile) => openCitedFileForThread(coordinatorThreadId, file),
+          },
+    [coordinatorThreadId, openCitedFileForThread],
+  );
   const coordinatorWorkers = useMemo(
     () =>
       coordinatorWorkersOf(codeProjectThreads, coordinatorThreadId, (worker) =>
@@ -703,7 +717,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     );
 
   return (
-    <>
+    <MarkdownFileActionsContext.Provider value={dockFileActions}>
       <RightUtilityDock
         {...(displayedDockState.active === undefined
           ? {}
@@ -930,7 +944,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           tabs={bottomPanelTabs}
         />
       ) : null}
-    </>
+    </MarkdownFileActionsContext.Provider>
   );
 });
 

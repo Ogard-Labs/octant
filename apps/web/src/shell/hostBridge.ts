@@ -45,6 +45,7 @@ import type {
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
+  TerminalPathOpenRequest,
   CodeDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
@@ -751,6 +752,8 @@ export interface OctantHostBridge
   readonly openCodeExternalEditor?: (request: CodeExternalEditorRequest) => Promise<void>;
   readonly listOpenInApplications?: () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
   readonly openCodeCheckoutInApplication?: (request: CodeCheckoutOpenRequest) => Promise<void>;
+  /** Opens a path a terminal printed at its line in an editor; desktop only. */
+  readonly openTerminalPathInApplication?: (request: TerminalPathOpenRequest) => Promise<void>;
   readonly openInNewWindow?: (target: ProjectWindowTarget) => Promise<void> | void;
   readonly requestCodeOperationApproval?: (
     request: CodeOperationApprovalRequest,

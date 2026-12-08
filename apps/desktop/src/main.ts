@@ -88,7 +88,7 @@ import { grabWindowFrame } from "./windowFrameGrab";
 import { createManagedToolService, type ManagedToolService } from "./managedToolService";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { homedir, release as systemRelease } from "node:os";
@@ -163,6 +163,7 @@ import {
   decodeBrowserSurfaceFindRequest,
   decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
 } from "./ipcChannels";
 import type {
@@ -232,7 +233,9 @@ import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
   detectOpenInApplications,
+  launchFileInApplication,
   launchOpenInApplication,
+  openTerminalPathInApplicationFromServer,
   openCodeCheckoutInApplicationFromServer,
 } from "./openInApplications";
 import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from "./previewHandoff";
@@ -4241,6 +4244,44 @@ function installIpcHandlers(): void {
           applicationId,
           checkoutRoot,
           exists: existsSync,
+          homeDirectory: homedir(),
+          platform: process.platform,
+          ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
+          shell,
+          spawn: (executable, arguments_, options) => spawn(executable, [...arguments_], options),
+        }),
+    });
+  });
+  ipcMain.handle(IPC_CHANNELS.openTerminalPathInApplication, async (event, request: unknown) => {
+    const context = ownedWindowContext(event);
+    if (activeServerUrl === undefined) {
+      throw new Error("Octant Open in is unavailable.");
+    }
+    let openRequest: ReturnType<typeof decodeTerminalPathOpenRequest>;
+    try {
+      openRequest = decodeTerminalPathOpenRequest(request);
+    } catch {
+      throw new Error("Octant rejected an invalid Open in request.");
+    }
+    await openTerminalPathInApplicationFromServer({
+      serverUrl: activeServerUrl,
+      brokerHeaders: desktopBrokerHeaders,
+      windowId: context.windowId,
+      request: openRequest,
+      fetch: globalThis.fetch,
+      homeDirectory: homedir(),
+      launch: ({ applicationId, file }) =>
+        launchFileInApplication({
+          applicationId,
+          file,
+          exists: existsSync,
+          isFile: (path) => {
+            try {
+              return statSync(path).isFile();
+            } catch {
+              return false;
+            }
+          },
           homeDirectory: homedir(),
           platform: process.platform,
           ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),

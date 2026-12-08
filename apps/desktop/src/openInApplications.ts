@@ -1,6 +1,7 @@
 import type { SpawnOptions } from "node:child_process";
-import { basename, delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
+import type { TerminalPathOpenRequest } from "@octant/contracts/desktop-bridge";
 
 export interface OpenInApplicationDescriptor {
   readonly id: OpenInApplicationId;
@@ -148,6 +149,165 @@ export async function launchOpenInApplication(options: {
     applicationPath,
     options.checkoutRoot,
   ]);
+}
+
+/**
+ * The applications a printed path may be handed to. An editor shows the file
+ * and Finder reveals it; a terminal app given a path runs it as a command, so
+ * text a program printed never reaches one.
+ */
+const FILE_APPLICATIONS: ReadonlySet<OpenInApplicationId> = new Set([
+  "vscode",
+  "cursor",
+  "zed",
+  "xcode",
+  "finder",
+]);
+
+export function opensFiles(applicationId: OpenInApplicationId): boolean {
+  return FILE_APPLICATIONS.has(applicationId);
+}
+
+/** A file to open at a line, by its absolute path on this computer. */
+export interface ApplicationFileTarget {
+  readonly path: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+/** Opens one file at its line in an editor, or reveals it in Finder. */
+export async function launchFileInApplication(options: {
+  readonly applicationId: OpenInApplicationId;
+  readonly file: ApplicationFileTarget;
+  readonly exists: (path: string) => boolean;
+  readonly isFile: (path: string) => boolean;
+  readonly homeDirectory: string;
+  readonly platform?: NodeJS.Platform;
+  readonly pathEnv?: string;
+  readonly shell: { readonly showItemInFolder: (path: string) => void };
+  readonly spawn: SpawnApplication;
+}): Promise<void> {
+  const platform = options.platform ?? "darwin";
+  const { file } = options;
+  const entry = OPEN_IN_APPLICATIONS.find((candidate) => candidate.id === options.applicationId);
+  if (
+    entry === undefined ||
+    !opensFiles(entry.id) ||
+    !isAbsolute(file.path) ||
+    file.path.includes("\0") ||
+    !options.isFile(file.path)
+  ) {
+    throw new Error(OPEN_FAILURE);
+  }
+  if (entry.id === "finder") {
+    if (platform === "linux") {
+      const xdgOpen = resolveExecutableOnPath("xdg-open", options.exists, options.pathEnv);
+      if (xdgOpen === undefined) throw new Error(OPEN_FAILURE);
+      await spawnDetachedApplication(options.spawn, xdgOpen, [dirname(file.path)]);
+      return;
+    }
+    options.shell.showItemInFolder(file.path);
+    return;
+  }
+  const applicationPath = resolveApplicationPath(entry, options, platform);
+  if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
+  const at = file.line === undefined ? file.path : `${file.path}:${file.line}:${file.column ?? 1}`;
+  if (platform === "linux") {
+    const arguments_ = entry.id === "vscode" || entry.id === "cursor" ? ["--goto", at] : [at];
+    await spawnDetachedApplication(options.spawn, applicationPath, arguments_);
+    return;
+  }
+  if (file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")) {
+    // Both take a line only through their own address; `open -a` keeps the
+    // chosen copy of the app.
+    const encoded = file.path.split("/").map(encodeURIComponent).join("/");
+    const address = `${entry.id}://file${encoded}:${file.line}:${file.column ?? 1}`;
+    await spawnDetachedApplication(options.spawn, "/usr/bin/open", [
+      "-a",
+      applicationPath,
+      address,
+    ]);
+    return;
+  }
+  const zedCli = join(applicationPath, "Contents", "MacOS", "cli");
+  if (file.line !== undefined && entry.id === "zed" && options.exists(zedCli)) {
+    await spawnDetachedApplication(options.spawn, zedCli, [at]);
+    return;
+  }
+  if (file.line !== undefined && entry.id === "xcode" && options.exists("/usr/bin/xed")) {
+    await spawnDetachedApplication(options.spawn, "/usr/bin/xed", [
+      "--line",
+      String(file.line),
+      file.path,
+    ]);
+    return;
+  }
+  await spawnDetachedApplication(options.spawn, "/usr/bin/open", [
+    "-a",
+    applicationPath,
+    file.path,
+  ]);
+}
+
+/**
+ * Opens a path a terminal printed. The host names the folder a relative path
+ * starts in (the Code thread's checkout, or the Project's main folder) for a
+ * window it already lets use that thread or Project; the path itself is the
+ * person's own output, so an absolute one opens where it points.
+ */
+export async function openTerminalPathInApplicationFromServer(options: {
+  readonly serverUrl: string;
+  readonly brokerHeaders: () => Readonly<Record<string, string>>;
+  readonly windowId: string;
+  readonly request: TerminalPathOpenRequest;
+  readonly fetch: typeof globalThis.fetch;
+  readonly homeDirectory: string;
+  readonly launch: (input: {
+    readonly applicationId: OpenInApplicationId;
+    readonly file: ApplicationFileTarget;
+  }) => void | Promise<void>;
+}): Promise<void> {
+  const { request } = options;
+  if (!opensFiles(request.applicationId)) throw new Error(OPEN_FAILURE);
+  try {
+    const subject =
+      request.place.kind === "code-thread"
+        ? { threadId: request.place.threadId }
+        : { projectId: request.place.projectId };
+    const response = await options.fetch(
+      new URL("/api/desktop/code-checkout-open-target", options.serverUrl).toString(),
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", ...options.brokerHeaders() },
+        body: JSON.stringify({ windowId: options.windowId, ...subject }),
+      },
+    );
+    if (!response.ok) throw new Error("unavailable");
+    const value: unknown = await response.json();
+    if (
+      typeof value !== "object" ||
+      value === null ||
+      !("checkoutRoot" in value) ||
+      typeof value.checkoutRoot !== "string" ||
+      !isAbsolute(value.checkoutRoot) ||
+      value.checkoutRoot.includes("\0")
+    ) {
+      throw new Error("invalid");
+    }
+    const path = request.path.startsWith("~/")
+      ? join(options.homeDirectory, request.path.slice(2))
+      : resolve(value.checkoutRoot, request.path);
+    await options.launch({
+      applicationId: request.applicationId,
+      file: {
+        path,
+        ...(request.line === undefined ? {} : { line: request.line }),
+        ...(request.column === undefined ? {} : { column: request.column }),
+      },
+    });
+  } catch {
+    throw new Error(OPEN_FAILURE);
+  }
 }
 
 export async function openCodeCheckoutInApplicationFromServer(options: {

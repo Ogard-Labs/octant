@@ -1,6 +1,7 @@
 import {
   type ProjectId,
   WorkFileListingResult,
+  WorkFilePrintedPathResult,
   type WorkThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -21,6 +22,11 @@ export interface WorkFileListingQuery {
 
 export interface WorkFileListingClient {
   list(query: WorkFileListingQuery, signal?: AbortSignal): Promise<WorkFileListingResult>;
+  /**
+   * Resolves a path a Project terminal printed to the preview a click opens.
+   * The host confines it to the Project's folder; the client names no root.
+   */
+  resolvePrinted?(projectId: ProjectId, path: string): Promise<WorkFilePrintedPathResult>;
 }
 
 export class WorkFileListingClientFailure extends Error {
@@ -71,6 +77,28 @@ export function createWorkFileListingClient(
         );
       }
       return decodeHostAnswer(WorkFileListingResult)(body);
+    },
+    async resolvePrinted(projectId, path) {
+      const url = new URL("/api/work/files/printed-path", options.baseUrl);
+      url.searchParams.set("projectId", String(projectId));
+      url.searchParams.set("path", path);
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        });
+      } catch {
+        throw new WorkFileListingClientFailure("Work files are unavailable.", 0);
+      }
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkFileListingClientFailure(
+          messageFrom(body, "Work files are unavailable."),
+          response.status,
+        );
+      }
+      return decodeHostAnswer(WorkFilePrintedPathResult)(body);
     },
   };
 }

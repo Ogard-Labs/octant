@@ -7,7 +7,22 @@ import type {
   ProjectTerminalView,
 } from "@octant/contracts/project-terminals";
 import { MoreHorizontal } from "../ui/icons";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ProjectFileViewContext } from "../code/projectFileView";
+import { TerminalEditorContext } from "../code/terminalEditor";
+import {
+  NO_FILE_VIEW_NOTICE,
+  TerminalLinkActionsContext,
+  type TerminalLinkActions,
+} from "../code/terminalLinkActions";
 import { withoutTerminalQueries } from "../code/terminalQueries";
 import { useTerminalPreferences } from "../code/terminalPreferences";
 import {
@@ -88,6 +103,23 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   // something it chose; the person pressed Stop, so the card says so.
   const [stopped, setStopped] = useState(false);
   const [confirmingStop, setConfirmingStop] = useState<string>();
+  const editor = useContext(TerminalEditorContext);
+  const fileView = useContext(ProjectFileViewContext);
+  const onServer = props.serverConnection === true;
+  // A Project terminal has no checkout: a printed path opens in the person's
+  // editor where the window can launch one, else in Work's own file view.
+  const linkActions = useMemo<TerminalLinkActions>(
+    () => ({
+      openPath: async (file) => {
+        if (onServer) return "Octant has no file view for a server Project's files yet.";
+        if (editor !== undefined)
+          return editor({ kind: "project", projectId: String(projectId) }, file);
+        if (fileView !== undefined) return fileView(projectId, file);
+        return NO_FILE_VIEW_NOTICE;
+      },
+    }),
+    [editor, fileView, onServer, projectId],
+  );
   const cursor = useRef(0);
   const [preferences] = useTerminalPreferences();
   // Read on each request, so a changed setting applies from the next read.
@@ -366,17 +398,19 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
                 : "Stopped"}
         </p>
       )}
-      <XtermTerminalAdapter
-        ariaLabel="Project terminal"
-        interactive={running}
-        {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
-        onData={write}
-        onOutputSink={(sink) => {
-          outputSinkRef.current = sink;
-        }}
-        onResize={resize}
-        output={initialOutput}
-      />
+      <TerminalLinkActionsContext value={linkActions}>
+        <XtermTerminalAdapter
+          ariaLabel="Project terminal"
+          interactive={running}
+          {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+          onData={write}
+          onOutputSink={(sink) => {
+            outputSinkRef.current = sink;
+          }}
+          onResize={resize}
+          output={initialOutput}
+        />
+      </TerminalLinkActionsContext>
       {terminal.state === "running" ? (
         <span className="sr-only" role="status">
           {terminal.runningProgram === undefined

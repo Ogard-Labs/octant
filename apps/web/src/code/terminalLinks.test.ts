@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { findTerminalLinks, logicalLine, osc8LinkTarget } from "./terminalLinks";
+
+const targets = (line: string) => findTerminalLinks(line).map((link) => link.target);
+
+describe("terminal links", () => {
+  it("finds a URL and leaves its trailing full stop out", () => {
+    const line = "Docs are at https://example.com/guide/start. Read them.";
+    const [link] = findTerminalLinks(line);
+
+    expect(link?.target).toEqual({ kind: "url", url: "https://example.com/guide/start" });
+    expect(line.slice(link?.start, link?.end)).toBe("https://example.com/guide/start");
+    // A closing bracket the address did not open is not part of it.
+    expect(targets("(see https://example.com/a_(b))")).toEqual([
+      { kind: "url", url: "https://example.com/a_(b)" },
+    ]);
+  });
+
+  it("finds a relative path with a line and a column", () => {
+    expect(targets("src/app.ts:42:7 - error TS2322")).toEqual([
+      { kind: "path", file: { path: "src/app.ts", line: 42, column: 7 } },
+    ]);
+    expect(targets("at ./lib/run.js(12,3)")).toEqual([
+      { kind: "path", file: { path: "./lib/run.js", line: 12, column: 3 } },
+    ]);
+    expect(targets('  File "/home/me/tool.py", line 9, in main')).toEqual([
+      { kind: "path", file: { path: "/home/me/tool.py", line: 9 } },
+    ]);
+    expect(targets("Makefile:12: recipe failed")).toEqual([
+      { kind: "path", file: { path: "Makefile", line: 12 } },
+    ]);
+  });
+
+  it("leaves prose, versions and bare names unlinked", () => {
+    expect(targets("read and/or write index.ts at version 1.2.3, v2.0 or example.com.")).toEqual(
+      [],
+    );
+  });
+
+  it("finds a path that wraps across two rows", () => {
+    const first = [..."error in src/comp"];
+    const second = [..."onents/Card.tsx:8 here"];
+    const line = logicalLine([first, second]);
+    const [link] = findTerminalLinks(line.text);
+
+    expect(link?.target).toEqual({
+      kind: "path",
+      file: { path: "src/components/Card.tsx", line: 8 },
+    });
+    expect(line.cellOf(link?.start ?? -1)).toEqual({ row: 0, column: 9 });
+    expect(line.cellOf((link?.end ?? 0) - 1)).toEqual({ row: 1, column: 16 });
+  });
+
+  it("counts a wide character as the cells it was drawn in", () => {
+    // A wide character holds two cells; the second is empty.
+    const line = logicalLine([["界", "", " ", ..."a/b.ts"]]);
+    const [link] = findTerminalLinks(line.text);
+
+    expect(line.cellOf(link?.start ?? -1)).toEqual({ row: 0, column: 3 });
+  });
+
+  it("an OSC 8 target is a link only for the web or a file on this computer", () => {
+    expect(osc8LinkTarget("https://example.com/x", "mac")).toEqual({
+      kind: "url",
+      url: "https://example.com/x",
+    });
+    expect(osc8LinkTarget("file:///Users/me/notes.md", "mac")).toEqual({
+      kind: "path",
+      file: { path: "/Users/me/notes.md" },
+    });
+    expect(osc8LinkTarget("file://mac/Users/me/notes.md", "MAC")).toEqual({
+      kind: "path",
+      file: { path: "/Users/me/notes.md" },
+    });
+    for (const target of [
+      "javascript:alert(1)",
+      "data:text/html,hi",
+      "vscode://file/x",
+      "file://elsewhere/etc/passwd",
+      "not a url",
+    ]) {
+      expect(osc8LinkTarget(target, "mac")).toBeUndefined();
+    }
+  });
+});

@@ -218,6 +218,7 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import {
+  DEFAULT_OPEN_IN_APPLICATIONS,
   decodeWorkspaceTabId,
   type PaneId,
   type ReplyDetailLevel,
@@ -308,6 +309,12 @@ import {
   releaseBrowserContext,
 } from "./browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
+import { TerminalEditorContext, useTerminalEditor } from "./code/terminalEditor";
+import {
+  ProjectFileViewContext,
+  useProjectFileView,
+  type ProjectFilePreview,
+} from "./code/projectFileView";
 import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
@@ -7177,6 +7184,29 @@ function LaunchedShell(
     () => ({ openExternal: (url: string) => openExternalUrl(props.hostBridge, url) }),
     [props.hostBridge],
   );
+  const terminalEditor = useTerminalEditor(
+    props.hostBridge,
+    controller.settings?.openInApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
+  );
+  const openProjectFilePreview = controller.openPreview;
+  const projectFileView = useProjectFileView(
+    props.launch.serverUrl,
+    props.projectWindowCapability,
+    useCallback(
+      (preview: ProjectFilePreview) =>
+        void openProjectFilePreview({
+          mode: "work",
+          title: preview.displayName,
+          targetId: preview.targetId,
+          projectId: preview.projectId,
+          hostId: preview.hostId,
+          targetKind: "file",
+          opaqueRef: preview.opaqueRef,
+          displayName: preview.displayName,
+        }),
+      [openProjectFilePreview],
+    ),
+  );
 
   // Choosing a thread or destination from the phone drawer is the reason it
   // was opened; the page it chose should be what the person sees next. The
@@ -12290,7 +12320,19 @@ function LaunchedShell(
                                                                                     codeTurnAttributionReveal
                                                                                   }
                                                                                 >
-                                                                                  {shell}
+                                                                                  <TerminalEditorContext
+                                                                                    value={
+                                                                                      terminalEditor
+                                                                                    }
+                                                                                  >
+                                                                                    <ProjectFileViewContext
+                                                                                      value={
+                                                                                        projectFileView
+                                                                                      }
+                                                                                    >
+                                                                                      {shell}
+                                                                                    </ProjectFileViewContext>
+                                                                                  </TerminalEditorContext>
                                                                                 </CodeTurnAttributionRevealContext.Provider>
                                                                                 {rootNotices}
                                                                               </TerminalShellContext.Provider>

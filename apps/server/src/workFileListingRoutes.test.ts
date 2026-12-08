@@ -193,6 +193,36 @@ describe("Work file listing route", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it("resolves a printed path only in a Project the window can reach, and never without its capability", async () => {
+    const resolvePrinted = vi.fn().mockResolvedValue({ status: "refused", reason: "missing" });
+    const { handler } = createRoute({ resolvePrinted });
+    const printedUrl = `http://127.0.0.1/api/work/files/printed-path?projectId=${projectId}&path=notes%2Fplan.md`;
+
+    const response = await handler(authorized(printedUrl));
+    expect(response?.status).toBe(200);
+    await expect(response?.json()).resolves.toEqual({ status: "refused", reason: "missing" });
+    expect(resolvePrinted).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId, rootPath: "/work", path: "notes/plan.md" }),
+    );
+
+    expect((await handler(new Request(printedUrl)))?.status).toBe(401);
+    // A root the caller names is not a parameter the route reads.
+    expect((await handler(authorized(`${printedUrl}&rootPath=%2F`)))?.status).toBe(400);
+    expect(resolvePrinted).toHaveBeenCalledOnce();
+
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const unreachable = createWorkFileListingRouteHandler({
+      service: { list: vi.fn(), resolvePrinted } as never,
+      persistence: { readProject: () => workProject() } as never,
+      projects: { bootstrap: async () => ({ active: [] }) } as never,
+      windowAuthorityStore: store,
+      now: () => 0,
+    });
+    expect((await unreachable(authorized(printedUrl)))?.status).toBe(404);
+    expect(resolvePrinted).toHaveBeenCalledOnce();
+  });
+
   it("refuses a Code Project asked for through the Work listing", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });

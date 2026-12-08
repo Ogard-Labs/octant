@@ -225,7 +225,10 @@ import {
   openDedicatedBrowserContext,
   releaseBrowserContext,
 } from "../browser/dedicatedBrowserContext";
-import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import {
+  MarkdownFileActionsContext,
+  MarkdownLinkActionsContext,
+} from "../markdown/markdownLinkActions";
 import {
   PullRequestThreadScopeContext,
   pullRequestCatalogKey,
@@ -1199,6 +1202,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                 {...(props.onOpenLink === undefined
                                   ? {}
                                   : { onOpenLink: props.onOpenLink })}
+                                {...(props.onOpenCitedFile === undefined
+                                  ? {}
+                                  : { onOpenCitedFile: props.onOpenCitedFile })}
                                 paneId={paneId}
                                 surface={surface}
                               >
@@ -1290,6 +1296,8 @@ function SurfaceLinkActionsProvider(props: {
   readonly children: ReactNode;
   readonly hostBridge?: OctantHostBridge;
   readonly onOpenLink?: WorkspaceViewProps["onOpenLink"];
+  /** A Code thread's terminal opens a printed path in the thread's Files tab. */
+  readonly onOpenCitedFile?: WorkspaceViewProps["onOpenCitedFile"];
   readonly paneId: PaneId;
   readonly surface: WorkspaceTab;
 }) {
@@ -1315,9 +1323,21 @@ function SurfaceLinkActionsProvider(props: {
       openInApp: (url: string) => onOpenLink({ threadId: thread, mode: threadMode, paneId, url }),
     };
   }, [props.hostBridge, props.onOpenLink, props.paneId, threadId, mode]);
+  const onOpenCitedFile = props.onOpenCitedFile;
+  const terminalThreadId =
+    props.surface.kind === "code-terminal" ? props.surface.threadId : undefined;
+  const fileActions = useMemo(
+    () =>
+      onOpenCitedFile === undefined || terminalThreadId === undefined
+        ? undefined
+        : { openCitedFile: (file: CitedFile) => onOpenCitedFile(terminalThreadId, file) },
+    [onOpenCitedFile, terminalThreadId],
+  );
   return (
     <MarkdownLinkActionsContext.Provider value={value}>
-      {props.children}
+      <MarkdownFileActionsContext.Provider value={fileActions}>
+        {props.children}
+      </MarkdownFileActionsContext.Provider>
     </MarkdownLinkActionsContext.Provider>
   );
 }

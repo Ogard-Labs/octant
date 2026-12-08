@@ -23,6 +23,10 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { TranscriptFindBar } from "../transcript/TranscriptFindBar";
 import { useTerminalPreferences } from "./terminalPreferences";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import { openExternalUrl } from "../shell/openExternalUrl";
+import { NO_FILE_VIEW_NOTICE, TerminalLinkActionsContext } from "./terminalLinkActions";
+import type { TerminalLinkTarget } from "./terminalLinks";
 
 export interface TerminalOutputSink {
   readonly append: (chunk: string) => void;
@@ -80,6 +84,8 @@ export interface XtermAdapterRuntime {
       readonly onData: (data: string) => void;
       /** Told where a find stands each time its matches change. */
       readonly onFindResults?: (results: TerminalFindResults) => void;
+      /** A link in the output was clicked; `modified` is Mod+click. */
+      readonly onLink?: (target: TerminalLinkTarget, modified: boolean) => void;
       readonly onResize: (columns: number, rows: number) => void;
       readonly output: string;
       /** Lines kept above the screen; the default applies when absent. */
@@ -118,6 +124,11 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const [focused, setFocused] = useState(false);
   const shell = useContext(TerminalShellContext);
   const slot = useContext(TerminalSlotContext);
+  const pathActions = useContext(TerminalLinkActionsContext);
+  const urlActions = useContext(MarkdownLinkActionsContext);
+  const latestLinkActions = useRef({ pathActions, urlActions });
+  latestLinkActions.current = { pathActions, urlActions };
+  const [linkNotice, setLinkNotice] = useState<string>();
   const latestCycle = useRef<{ readonly cycle: TerminalCycle; readonly slot: string }>(undefined);
   // Counts sessions, so each new one says how to take the caret.
   const [sessionNumber, setSessionNumber] = useState(0);
@@ -276,6 +287,28 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
           },
           onData: (data) => latestProps.current.onData(data),
           onFindResults: (results) => setFindResults(results),
+          onLink: (target, modified) => {
+            const actions = latestLinkActions.current;
+            if (target.kind === "url") {
+              setLinkNotice(undefined);
+              // A link in output opens as a reply's link does: in the thread's
+              // Browser where the pane has one; Mod+click, the default browser.
+              const openInApp = modified ? undefined : actions.urlActions?.openInApp;
+              if (openInApp !== undefined) openInApp(target.url);
+              else if (actions.urlActions !== undefined)
+                actions.urlActions.openExternal(target.url);
+              else openExternalUrl(undefined, target.url);
+              return;
+            }
+            if (actions.pathActions === undefined) {
+              setLinkNotice(NO_FILE_VIEW_NOTICE);
+              return;
+            }
+            void actions.pathActions
+              .openPath(target.file, modified)
+              .then((notice) => setLinkNotice(notice))
+              .catch(() => setLinkNotice("The file could not be opened."));
+          },
           onResize: (columns, rows) => latestProps.current.onResize(columns, rows),
           output: latestProps.current.output,
           scrollback: latestScrollback.current,
@@ -390,6 +423,11 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
         {leaveHint(keybindings)}
       </p>
+      {linkNotice === undefined ? null : (
+        <p className="terminal-link-notice" role="status">
+          {linkNotice}
+        </p>
+      )}
       {runtimeUnavailable ? (
         <OctantAlert
           action={

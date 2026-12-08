@@ -924,6 +924,7 @@ describe("desktop preload bridge", () => {
       "openNightly",
       "openRemotePortForward",
       "openRemoteServerPage",
+      "openTerminalPathInApplication",
       "ownerUnlockForgetKey",
       "ownerUnlockMakeKey",
       "ownerUnlockSign",

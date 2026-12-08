@@ -2,7 +2,9 @@ import type {
   ProjectTerminalCommand,
   ProjectTerminalResult,
 } from "@octant/contracts/project-terminals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ProjectFileViewContext } from "../code/projectFileView";
+import { TerminalEditorContext } from "../code/terminalEditor";
 import { describe, expect, it, vi } from "vitest";
 import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
 import { ZenProjectTerminalCard } from "./ZenProjectTerminalCard";
@@ -339,6 +341,43 @@ describe("ZenProjectTerminalCard", () => {
         undefined,
       ),
     );
+  });
+
+  it("where no editor can be launched, a path in a Work Project terminal opens in Octant's file view", async () => {
+    const shell = client((command) => running(command.kind === "attach" ? "% " : ""));
+    const fileView = vi.fn(async () => undefined);
+    const editor = vi.fn(async () => undefined);
+    const card = (withEditor: boolean) => {
+      const runtime = xtermRuntime();
+      const view = render(
+        <TerminalEditorContext value={withEditor ? editor : undefined}>
+          <ProjectFileViewContext value={fileView}>
+            <ZenProjectTerminalCard
+              client={shell}
+              live
+              loadRuntime={runtime.loadRuntime}
+              projectId={projectId}
+              terminalId={terminalId}
+            />
+          </ProjectFileViewContext>
+        </TerminalEditorContext>,
+      );
+      return { runtime, view };
+    };
+    const file = { path: "notes/plan.md", line: 3 };
+
+    const browserTab = card(false);
+    await waitFor(() => expect(browserTab.runtime.options?.onLink).toBeDefined());
+    await act(async () => browserTab.runtime.options?.onLink?.({ kind: "path", file }, false));
+    expect(fileView).toHaveBeenCalledExactlyOnceWith(projectId, file);
+    browserTab.view.unmount();
+
+    // The desktop app with an editor opens it there, on a plain click.
+    const desktop = card(true);
+    await waitFor(() => expect(desktop.runtime.options?.onLink).toBeDefined());
+    await act(async () => desktop.runtime.options?.onLink?.({ kind: "path", file }, false));
+    expect(editor).toHaveBeenCalledExactlyOnceWith({ kind: "project", projectId }, file);
+    expect(fileView).toHaveBeenCalledOnce();
   });
 
   it("says what the host said when the Project's shell was ended", async () => {

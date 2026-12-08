@@ -2,7 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal, type ITheme } from "@xterm/xterm";
+import { Terminal, type IBufferRange, type ILink, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import {
   DEFAULT_TERMINAL_COLORS,
@@ -12,6 +12,12 @@ import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAd
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
 import { isApplePlatform } from "../platform";
+import {
+  findTerminalLinks,
+  logicalLine,
+  osc8LinkTarget,
+  type TerminalLinkTarget,
+} from "./terminalLinks";
 import promptIconFontUrl from "../assets/fonts/SymbolsNerdFontMono-Regular.woff2?url";
 import {
   DEFAULT_TERMINAL_TYPOGRAPHY,
@@ -23,7 +29,17 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   let output: string | null = options.output;
   const typography = options.typography ?? DEFAULT_TERMINAL_TYPOGRAPHY;
   let colors = options.colors ?? DEFAULT_TERMINAL_COLORS;
-  const terminal = new Terminal({
+  const apple = isApplePlatform();
+  // A plain click opens a link and Shift+click selects, as in the terminal
+  // Octant follows. A program that reads the mouse keeps the plain click, and
+  // Mod+click opens the link there.
+  const activateLink = (target: TerminalLinkTarget, event: MouseEvent) => {
+    if (event.shiftKey) return;
+    const modified = apple ? event.metaKey : event.ctrlKey;
+    if (!modified && terminal.modes.mouseTrackingMode !== "none") return;
+    options.onLink?.(target, modified);
+  };
+  const terminal: Terminal = new Terminal({
     // Grapheme widths and ligature joining are the engine's proposed API.
     allowProposedApi: true,
     convertEol: true,
@@ -36,6 +52,21 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     minimumContrastRatio: colors.minimumContrastRatio,
     scrollback: options.scrollback ?? DEFAULT_TERMINAL_SCROLLBACK_LINES,
     theme: terminalTheme(element, colors),
+    // Replaces the engine's own handler, which asked with `confirm()` and then
+    // opened any target in a popup the desktop app refuses anyway.
+    linkHandler: {
+      allowNonHttpProtocols: true,
+      activate: (event, uri) => {
+        const target = osc8LinkTarget(uri, "");
+        if (target !== undefined) activateLink(target, event);
+      },
+      hover: (_event, uri, range) => {
+        // A link whose text hides where it goes says where, on hover.
+        if (osc8LinkTarget(uri, "") === undefined) return;
+        if (rangeText(terminal, range).trim() !== uri) element.title = uri;
+      },
+      leave: () => element.removeAttribute("title"),
+    },
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
@@ -49,7 +80,10 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   // table counted many as one cell, and the cursor then drew a column early.
   terminal.loadAddon(new UnicodeGraphemesAddon());
   const keyboard = followKeyboardProtocol(terminal);
-  const apple = isApplePlatform();
+  const links = terminal.registerLinkProvider({
+    provideLinks: (bufferLine, callback) =>
+      callback(printedLinks(terminal, bufferLine, activateLink)),
+  });
   // The engine would otherwise turn a claimed key into bytes for the shell;
   // returning false from its handler is how it is told to send nothing. A
   // program that asked for disambiguated keys gets them in place of the
@@ -130,6 +164,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       data.dispose();
       resize.dispose();
       findResults.dispose();
+      links.dispose();
       keyboard.dispose();
       ligatures.dispose();
       gpu.dispose();
@@ -195,6 +230,64 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     },
   } satisfies XtermAdapterSession;
 };
+
+/**
+ * The links printed on the logical line that holds a buffer row (1-based),
+ * its wrapped rows joined so a long path underlines whole. Only links that
+ * touch the asked row are returned; the engine asks row by row.
+ */
+function printedLinks(
+  terminal: Terminal,
+  bufferLine: number,
+  activate: (target: TerminalLinkTarget, event: MouseEvent) => void,
+): Array<ILink> | undefined {
+  const buffer = terminal.buffer.active;
+  let first = bufferLine - 1;
+  while (first > 0 && buffer.getLine(first)?.isWrapped === true) first -= 1;
+  let last = bufferLine - 1;
+  while (buffer.getLine(last + 1)?.isWrapped === true) last += 1;
+  const rows: Array<Array<string>> = [];
+  for (let row = first; row <= last; row += 1) {
+    const line = buffer.getLine(row);
+    const cells: Array<string> = [];
+    for (let column = 0; column < (line?.length ?? 0); column += 1) {
+      const cell = line?.getCell(column);
+      cells.push(cell === undefined || cell.getWidth() === 0 ? "" : cell.getChars() || " ");
+    }
+    rows.push(cells);
+  }
+  const line = logicalLine(rows);
+  const found = findTerminalLinks(line.text).flatMap((link): Array<ILink> => {
+    const start = line.cellOf(link.start);
+    const end = line.cellOf(link.end - 1);
+    const range = {
+      start: { x: start.column + 1, y: first + start.row + 1 },
+      end: { x: end.column + 1, y: first + end.row + 1 },
+    };
+    if (range.end.y < bufferLine || range.start.y > bufferLine) return [];
+    return [
+      {
+        range,
+        text: line.text.slice(link.start, link.end),
+        decorations: { pointerCursor: true, underline: true },
+        activate: (event) => activate(link.target, event),
+      },
+    ];
+  });
+  return found.length === 0 ? undefined : found;
+}
+
+function rangeText(terminal: Terminal, range: IBufferRange): string {
+  const buffer = terminal.buffer.active;
+  let text = "";
+  for (let row = range.start.y; row <= range.end.y; row += 1) {
+    const line = buffer.getLine(row - 1)?.translateToString(true) ?? "";
+    const from = row === range.start.y ? range.start.x - 1 : 0;
+    const to = row === range.end.y ? range.end.x : line.length;
+    text += line.slice(from, to);
+  }
+  return text;
+}
 
 /**
  * Browsers cap live WebGL contexts per page (Chromium drops the oldest past

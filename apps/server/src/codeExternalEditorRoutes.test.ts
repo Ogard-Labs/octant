@@ -122,6 +122,26 @@ describe("Code checkout Open in desktop route", () => {
     expect(resolve).toHaveBeenCalledWith({ windowId: ids.windowId, threadId: ids.threadId });
   });
 
+  it("names a Project's folder for its terminal's printed paths, and never a folder the caller names", async () => {
+    const projectId = "50000000-0000-4000-8000-000000000001";
+    const resolve = vi.fn(async () => ({ checkoutRoot: "/private/work" }));
+    const handle = createCodeCheckoutOpenRouteHandler({ desktopBridgeSecret: secret, resolve });
+
+    const response = await handle(checkoutRequest({ windowId: ids.windowId, projectId }));
+    expect(response?.status).toBe(200);
+    expect(resolve).toHaveBeenCalledWith({ windowId: ids.windowId, projectId });
+
+    const both = { windowId: ids.windowId, threadId: ids.threadId, projectId };
+    expect((await handle(checkoutRequest(both)))?.status).toBe(400);
+    expect(
+      (await handle(checkoutRequest({ windowId: ids.windowId, projectId, folder: "/" })))?.status,
+    ).toBe(400);
+    expect(
+      (await handle(checkoutRequest({ windowId: ids.windowId, projectId }, "wrong")))?.status,
+    ).toBe(401);
+    expect(resolve).toHaveBeenCalledOnce();
+  });
+
   it("rejects renderer origins, excess target fields, and unavailable checkouts", async () => {
     const resolve = vi.fn();
     const handle = createCodeCheckoutOpenRouteHandler({ desktopBridgeSecret: secret, resolve });

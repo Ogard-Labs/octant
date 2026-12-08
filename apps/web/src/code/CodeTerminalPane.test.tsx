@@ -12,6 +12,8 @@ import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
 import { publishRunningProgram, useRunningPrograms } from "./terminalRunningPrograms";
 import { TerminalTextSettings } from "./TerminalTextSettings";
 import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import { TerminalEditorContext } from "./terminalEditor";
 
 const codeStyles = readFileSync(resolve(process.cwd(), "src/styles/code.css"), "utf8");
 
@@ -155,6 +157,62 @@ describe("CodeTerminalPane", () => {
     fireEvent.keyDown(field, { key: "Escape" });
     expect(screen.queryByRole("search")).toBeNull();
     expect(runtime.endFind).toHaveBeenCalledOnce();
+  });
+
+  it("Mod+click on a path in a Code thread's terminal opens the Open in editor, and a plain click opens the Files tab", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    const editor = vi.fn(async () => undefined);
+    render(
+      <TerminalEditorContext value={editor}>
+        <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+          <CodeTerminalPane
+            client={codeClient({ evidence: "ready" })}
+            createOperationId={() => ids.operation as never}
+            executionPolicy="full-access"
+            loadRuntime={runtime.loadRuntime}
+            result={terminalResult}
+            scope={scope}
+          />
+        </MarkdownFileActionsContext.Provider>
+      </TerminalEditorContext>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+    const file = { path: "src/app.ts", line: 4, column: 2 };
+
+    act(() => runtime.options?.onLink?.({ kind: "path", file }, false));
+    expect(openCitedFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(editor).not.toHaveBeenCalled();
+
+    await act(async () => runtime.options?.onLink?.({ kind: "path", file }, true));
+    expect(editor).toHaveBeenCalledExactlyOnceWith(
+      { kind: "code-thread", threadId: String(scope.threadId) },
+      file,
+    );
+    expect(openCitedFile).toHaveBeenCalledOnce();
+  });
+
+  it("says in one line why a path opened nothing where the terminal has no file view", async () => {
+    const runtime = xtermRuntime();
+    render(
+      <CodeTerminalPane
+        client={codeClient({ evidence: "ready" })}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={runtime.loadRuntime}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+
+    await act(async () =>
+      runtime.options?.onLink?.({ kind: "path", file: { path: "src/app.ts" } }, false),
+    );
+    expect(await screen.findByText("Octant has no file view for this terminal.")).toHaveAttribute(
+      "role",
+      "status",
+    );
   });
 
   it("loads authoritative replay and routes input and resize through codeClient", async () => {

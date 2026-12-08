@@ -3,6 +3,7 @@ import {
   type BrowserSurfaceFindRequest,
   type CodeCheckoutOpenRequest,
   type CodeExternalEditorRequest,
+  type TerminalPathOpenRequest,
 } from "@octant/contracts/desktop-bridge";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 
@@ -85,6 +86,7 @@ export const DESKTOP_IPC_CHANNELS = {
   openCodeExternalEditor: "octant:code:open-external-editor",
   listOpenInApplications: "octant:code:list-open-in-applications",
   openCodeCheckoutInApplication: "octant:code:open-checkout-in-application",
+  openTerminalPathInApplication: "octant:terminal:open-path-in-application",
   openInNewWindow: "octant:window:open-project",
   openSettings: "octant:menu:open-settings",
   viewMenuCommand: "octant:menu:view-command",
@@ -327,6 +329,46 @@ export function decodeCodeCheckoutOpenRequest(value: unknown): CodeCheckoutOpenR
     threadId: requireBridgeUuid(value.threadId),
     applicationId: value.applicationId as OpenInApplicationId,
   };
+}
+
+/** A printed path from a window's terminal, to open at its line in an editor. */
+export function decodeTerminalPathOpenRequest(value: unknown): TerminalPathOpenRequest {
+  if (
+    !isRecord(value) ||
+    !Object.keys(value).every((key) =>
+      ["applicationId", "place", "path", "line", "column"].includes(key),
+    ) ||
+    typeof value.applicationId !== "string" ||
+    !OPEN_IN_APPLICATION_IDS.has(value.applicationId) ||
+    typeof value.path !== "string" ||
+    value.path === "" ||
+    value.path.length > 4_096 ||
+    value.path.includes("\0") ||
+    !isRecord(value.place) ||
+    (value.line !== undefined && !isPositiveLine(value.line)) ||
+    (value.column !== undefined && !isPositiveLine(value.column))
+  ) {
+    throw new TypeError("Invalid terminal path Open in request.");
+  }
+  const place = value.place;
+  const decodedPlace =
+    place.kind === "code-thread" && hasExactKeys(place, ["kind", "threadId"])
+      ? ({ kind: "code-thread", threadId: requireBridgeUuid(place.threadId) } as const)
+      : place.kind === "project" && hasExactKeys(place, ["kind", "projectId"])
+        ? ({ kind: "project", projectId: requireBridgeUuid(place.projectId) } as const)
+        : undefined;
+  if (decodedPlace === undefined) throw new TypeError("Invalid terminal path Open in request.");
+  return {
+    applicationId: value.applicationId as OpenInApplicationId,
+    place: decodedPlace,
+    path: value.path,
+    ...(typeof value.line === "number" ? { line: value.line } : {}),
+    ...(typeof value.column === "number" ? { column: value.column } : {}),
+  };
+}
+
+function isPositiveLine(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 /** One find request from a window for its own Browser page. */

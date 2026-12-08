@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   detectOpenInApplications,
+  launchFileInApplication,
   launchOpenInApplication,
   openCodeCheckoutInApplicationFromServer,
+  openTerminalPathInApplicationFromServer,
 } from "./openInApplications";
 
 function mockSpawnedChild(outcome: "spawn" | "error" = "spawn") {
@@ -250,6 +252,96 @@ describe("Open in applications", () => {
         spawn,
       }),
     ).rejects.toThrow("Octant could not open the selected application.");
+  });
+
+  it("opens a file at its line in the chosen editor", async () => {
+    const spawn = vi.fn(() => mockSpawnedChild());
+    const launch = (applicationId: "vscode" | "zed" | "terminal", platform: NodeJS.Platform) =>
+      launchFileInApplication({
+        applicationId,
+        file: { path: "/Users/me/My App/src/app.ts", line: 42, column: 7 },
+        exists: (path) =>
+          path === "/Applications/Visual Studio Code.app" ||
+          path === "/Applications/Zed.app" ||
+          path === "/Applications/Zed.app/Contents/MacOS/cli" ||
+          path === "/System/Applications/Utilities/Terminal.app" ||
+          path === "/usr/bin/code",
+        isFile: (path) => path === "/Users/me/My App/src/app.ts",
+        homeDirectory: "/Users/me",
+        platform,
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+
+    await launch("vscode", "darwin");
+    expect(spawn).toHaveBeenLastCalledWith(
+      "/usr/bin/open",
+      [
+        "-a",
+        "/Applications/Visual Studio Code.app",
+        "vscode://file/Users/me/My%20App/src/app.ts:42:7",
+      ],
+      expect.objectContaining({ shell: false, detached: true }),
+    );
+    await launch("zed", "darwin");
+    expect(spawn).toHaveBeenLastCalledWith(
+      "/Applications/Zed.app/Contents/MacOS/cli",
+      ["/Users/me/My App/src/app.ts:42:7"],
+      expect.objectContaining({ shell: false }),
+    );
+    await launch("vscode", "linux");
+    expect(spawn).toHaveBeenLastCalledWith(
+      "/usr/bin/code",
+      ["--goto", "/Users/me/My App/src/app.ts:42:7"],
+      expect.objectContaining({ shell: false }),
+    );
+    // A terminal app would run the path as a command.
+    await expect(launch("terminal", "darwin")).rejects.toThrow();
+    expect(spawn).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a printed path that is not a file, and resolves a relative one from the host's folder", async () => {
+    const spawn = vi.fn(() => mockSpawnedChild());
+    await expect(
+      launchFileInApplication({
+        applicationId: "vscode",
+        file: { path: "/Users/me/folder" },
+        exists: () => true,
+        isFile: () => false,
+        homeDirectory: "/Users/me",
+        platform: "darwin",
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      }),
+    ).rejects.toThrow();
+    expect(spawn).not.toHaveBeenCalled();
+
+    const fetch = vi.fn(async () => Response.json({ checkoutRoot: "/Users/me/work" }));
+    const launch = vi.fn();
+    await openTerminalPathInApplicationFromServer({
+      serverUrl: "http://127.0.0.1:13773",
+      brokerHeaders: () => ({ "x-octant-desktop-secret": "secret" }),
+      windowId: "10000000-0000-4000-8000-000000000001",
+      request: {
+        applicationId: "zed",
+        place: { kind: "project", projectId: "50000000-0000-4000-8000-000000000001" },
+        path: "notes/../plan.md",
+        line: 3,
+      },
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      homeDirectory: "/Users/me",
+      launch,
+    });
+    expect(
+      JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)),
+    ).toEqual({
+      windowId: "10000000-0000-4000-8000-000000000001",
+      projectId: "50000000-0000-4000-8000-000000000001",
+    });
+    expect(launch).toHaveBeenCalledWith({
+      applicationId: "zed",
+      file: { path: "/Users/me/work/plan.md", line: 3 },
+    });
   });
 
   it("reveals the checkout in Finder and refuses unavailable applications", async () => {

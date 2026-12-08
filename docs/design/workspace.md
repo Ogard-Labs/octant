@@ -5316,6 +5316,13 @@ turns the question off for this client. The question protects the person's
 own work from a slip, the way the terminal Octant follows asks, and is theirs
 to turn off (maintainer decision, 2026-12-07).
 
+A web address or a file path in the output is a link: it underlines under the
+pointer and opens on a plain click, and Shift+click or a drag selects text
+instead. While a program reads the mouse, a plain click is the program's and
+`Mod`+click opens the link. Where a path opens, and what a click may never do,
+is under [Links in terminal output](#terminal-output-and-shell-configuration)
+(maintainer decisions, 2026-12-07 and 2026-12-08).
+
 ### Code editor and terminal scrollbars
 
 The code editor and the terminal draw their scrollbars as elements of their
@@ -6342,6 +6349,37 @@ only, with no telemetry and no copy kept by the shell.
   reaches it under the read authority of its window and sees only a terminal
   that window owns. Project terminals are unchanged: their output is never
   journaled and a window reads it from the host's transcript by offset.
+- **Links in terminal output.** A terminal finds `http` and `https`
+  addresses and file paths in each line of output, a line that wrapped across
+  rows read as one, with a `:line`, `:line:column`, `(line,column)` or
+  `", line N"` suffix. A path counts when it starts at `/` or `~/`, or names a
+  folder and an extension, or carries a line; prose, version numbers and bare
+  names stay text. Trailing punctuation and an unmatched closing bracket are
+  left out. An address opens as a reply's link does: in the thread's Browser
+  where the pane has one, otherwise the default browser, and `Mod`+click opens
+  the default browser. A path opens at its line. In a Code thread's terminal a
+  plain click opens it in the Files tab, through the same host resolution as a
+  reply's cited file, relative to the folder the terminal started in. In a
+  Project terminal a plain click opens it in the first editor among Settings ›
+  Open in applications that is installed, where the window can launch one (the
+  desktop app); otherwise a local Work Project's path opens in Work's own file
+  preview. `Mod`+click opens that editor from any terminal, a Code thread's
+  included. A path that opens nothing (outside the folder, missing, or in a
+  place with no file view, such as a server Work Project, whose previews are
+  not built) says why in one line under the output.
+  A click never runs what the output printed, since a program's output is not
+  the person's typing. The renderer never names a folder: the desktop asks the
+  host for the root of the thread's checkout, or of a Project the window can
+  open, and launches only an editor (or reveals the file), never a terminal,
+  and only for a regular file; Work's preview asks the host
+  (`GET /api/work/files/printed-path`) to resolve the path inside the Project's
+  bound folder, refusing one outside it, a symbolic link out of it included, and
+  answers with a preview token, not a path. An OSC 8 hyperlink opens by the same
+  rule: an `http` or `https` target as an address, a `file:` target on this
+  computer as a path, and any other target is not a link. It shows its target
+  under the pointer when that differs from its text, and opens with no
+  confirmation, as a person's own terminal does (maintainer decisions,
+  2026-12-07 and 2026-12-08).
 - **Terminal shell configuration.** On Windows a terminal opens the shell
   Settings › Code › Terminal shell names, only at Full access (the
   [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is

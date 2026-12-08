@@ -2460,10 +2460,11 @@ The terminal in Code and Work does what a person's own terminal app does, and ad
 - An action may have its own default on Windows and Linux, where Control with a letter is a shell key. In a focused terminal a terminal command takes its chord over a global action, which runs everywhere else.
 - A terminal's tab names the program running in place of its shell (on Windows, the shell's newest child), and Stop, Close and Restart ask first while one runs, naming it; a per-client setting, on by default, turns the question off. The name goes only where the terminal's output goes and is never journaled.
 - A program that asks gets modified keys such as Shift+Enter as `CSI … u` (the protocol's first level, through the engine's parser hooks), and a plain shell the legacy bytes. Emoji take their two cells, ligatures draw under the GPU renderer from a fixed set without asking for local font access, and `Symbols Nerd Font Mono` ships with its licences.
+- A URL or file path in the output opens on a plain click (Shift+click selects; `Mod`+click while a program reads the mouse): a URL as a reply's link does, a path at its line in a Code thread's Files tab, else in the person's "Open in" editor where the window can launch one, else in Work's file preview of a path the host resolves inside the Project's folder. The click never runs the text, the launch takes only an editor, and an OSC 8 link opens only an http, https or local `file:` target, with no confirmation (maintainer decisions, 2026-12-07 and 2026-12-08).
 
 Not built yet:
 
-- Opening a printed URL or path with a click, splitting and showing or hiding the terminal from the keyboard, and the terminal in a Work window.
+- Splitting and showing or hiding the terminal from the keyboard, and the terminal in a Work window.
 
 Status: Partly built. Since: 2026-12-07. Detail: [Workspace: Terminal actions](workspace.md#terminal-actions), [Keybinding conflicts](workspace.md#keybinding-conflicts) and [Terminal output](workspace.md#terminal-output-and-shell-configuration).
 

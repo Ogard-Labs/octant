@@ -1586,6 +1586,23 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       windowAuthorityStore,
       resolve: async (input) => {
         const windowId = decodeWindowId(input.windowId);
+        if ("projectId" in input) {
+          // A Project terminal's printed path opens from the Project's main
+          // folder, for a local Project this window can already reach.
+          const projectId = decodeProjectId(input.projectId);
+          const reachable = (await projectService.bootstrap(windowId)).active.some(
+            (project) => String(project.id) === String(projectId),
+          );
+          const project = reachable ? persistence.readProject(projectId) : undefined;
+          if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+            return undefined;
+          }
+          try {
+            return { checkoutRoot: await realpath(project.binding.canonicalRoot) };
+          } catch {
+            return undefined;
+          }
+        }
         const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
         if (thread === undefined) return undefined;
         const checkout = persistence.readCodeCheckout(thread.checkoutId);

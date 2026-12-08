@@ -10,7 +10,14 @@ import type {
   TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts/terminal-browser-grants";
 import { MoreHorizontal } from "../ui/icons";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import { TerminalEditorContext } from "./terminalEditor";
+import {
+  NO_FILE_VIEW_NOTICE,
+  TerminalLinkActionsContext,
+  type TerminalLinkActions,
+} from "./terminalLinkActions";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import {
@@ -108,6 +115,31 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [confirmingFolder, setConfirmingFolder] = useState<string>();
+  // The extra folder a restart started the shell in; a relative path it prints
+  // is relative to that folder rather than the checkout.
+  const [startedIn, setStartedIn] = useState<string>();
+  const fileActions = useContext(MarkdownFileActionsContext);
+  const editor = useContext(TerminalEditorContext);
+  const threadId = String(props.scope.threadId);
+  const linkActions = useMemo<TerminalLinkActions>(
+    () => ({
+      openPath: async (printed, modified) => {
+        const rooted = printed.path.startsWith("/") || printed.path.startsWith("~/");
+        const file =
+          rooted || startedIn === undefined
+            ? printed
+            : { ...printed, path: `${startedIn}/${printed.path}` };
+        // Mod+click opens the person's editor where the window can launch one;
+        // a plain click, or one with no editor, opens the thread's Files tab.
+        if (modified && editor !== undefined)
+          return editor({ kind: "code-thread", threadId }, file);
+        if (fileActions === undefined) return NO_FILE_VIEW_NOTICE;
+        fileActions.openCitedFile(file);
+        return undefined;
+      },
+    }),
+    [editor, fileActions, startedIn, threadId],
+  );
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
   const [confirmingBusy, setConfirmingBusy] = useState<
     { readonly action: "stop" | "restart"; readonly program: string } | undefined
@@ -529,7 +561,11 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       setFailure(undefined);
       setBrowserRefusal(undefined);
       const next = await props.client.executeOperation(command);
-      if (next.kind === "terminal-state") setResult(next);
+      if (next.kind === "terminal-state") {
+        setResult(next);
+        // A plain restart starts in the checkout again.
+        if (command.kind === "start-terminal") setStartedIn(undefined);
+      }
       if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure(`Terminal ${action} failed. Reconnect and retry.`);
@@ -580,8 +616,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         folder,
         ...props.scope,
       });
-      if (next.kind === "terminal-state") setResult(next);
-      else if (next.kind === "operation-failed") setFailure(next.failure.message);
+      if (next.kind === "terminal-state") {
+        setResult(next);
+        setStartedIn(folder);
+      } else if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure("Octant could not restart the terminal in that folder. Reconnect and retry.");
     }
@@ -873,20 +911,22 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         </OctantAlert>
       ) : null}
       {replayReady ? (
-        <XtermTerminalAdapter
-          ariaLabel="Repository terminal"
-          interactive={interactive}
-          {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
-          onData={(data) => enqueueWrite(data)}
-          onOutputSink={(sink) => {
-            outputSink.current = sink;
-          }}
-          onResize={(columns, rows) => enqueueResize(columns, rows)}
-          onSelectionReader={(read) => {
-            readSelection.current = read;
-          }}
-          output={initialOutput}
-        />
+        <TerminalLinkActionsContext value={linkActions}>
+          <XtermTerminalAdapter
+            ariaLabel="Repository terminal"
+            interactive={interactive}
+            {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+            onData={(data) => enqueueWrite(data)}
+            onOutputSink={(sink) => {
+              outputSink.current = sink;
+            }}
+            onResize={(columns, rows) => enqueueResize(columns, rows)}
+            onSelectionReader={(read) => {
+              readSelection.current = read;
+            }}
+            output={initialOutput}
+          />
+        </TerminalLinkActionsContext>
       ) : (
         <OctantEmpty state="loading" title="Loading terminal" />
       )}
