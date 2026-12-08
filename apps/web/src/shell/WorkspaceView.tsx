@@ -21,7 +21,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
-import { confirmBusyTerminalClose, forgetRunningPrograms } from "../code/terminalRunningPrograms";
+import { loadTerminalCloses } from "../code/terminalRunningPrograms";
 import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import {
   discardNewTaskDraftForOverview,
@@ -67,7 +67,7 @@ import type {
   WorkspaceSurfaceDescriptor,
   WorkspaceTab,
 } from "@octant/contracts/shell";
-import { decodeCodeTerminalId, decodeWorkMutationRequestId } from "@octant/contracts";
+import { decodeWorkMutationRequestId } from "@octant/contracts";
 import type {
   CodeOperationId,
   CodeProjectPullRequestRow,
@@ -972,68 +972,13 @@ export function WorkspaceView(props: WorkspaceViewProps) {
    */
   const stopsOwnShell = useCallback(
     async (surface: WorkspaceTab | undefined): Promise<boolean> => {
-      // A terminal surface that carries an identity of its own is the only
-      // thing that knows it: the identity was minted for that view and is
-      // recorded nowhere else, so closing the pane would leave the shell
-      // running with nothing able to reach, watch, or stop it for the rest of
-      // the session. The shutdown therefore has to be confirmed before the
-      // pane goes, not after — a transient failure, a refused operation, or a
-      // checkout that will not resolve all mean the pane is what has to stay.
-      // A surface with no identity of its own only views the thread's original
-      // terminal, which the thread's own Terminal surface still reaches, so it
-      // is left running.
       if (surface?.kind !== "code-terminal") return true;
-      const tabTerminalId = surface.terminalId ?? decodeCodeTerminalId(String(surface.threadId));
-      // The split layouts load with the terminal, not with the window.
-      const tabShells = await import("../code/terminalTabShells");
-      // The close stops the tab's own shell, or its splits' shells, so a
-      // program at work in one is asked about first; the thread's own shell,
-      // which a tab without an identity only views, runs on unasked.
-      const stopping = [
-        ...(surface.terminalId === undefined ? [] : [String(surface.terminalId)]),
-        ...tabShells.splitShellIds(String(surface.id), String(tabTerminalId)),
-      ];
-      if (stopping.length > 0 && !(await confirmBusyTerminalClose(String(surface.id), stopping))) {
-        return false;
-      }
-      const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
-      if (surface.terminalId !== undefined) {
-        if (checkoutId === undefined) return false;
-        const stopped = await props.codeController.client
-          .executeOperation({
-            kind: "stop-terminal",
-            operationId: globalThis.crypto.randomUUID() as never,
-            terminalId: surface.terminalId,
-            threadId: surface.threadId,
-            checkoutId,
-          })
-          .catch(() => undefined);
-        // A terminal the host no longer owns has already stopped — the user
-        // pressed Stop inside it, or its shell exited on its own — so there is
-        // nothing left to strand and the pane may go. Every other answer keeps
-        // the pane, because the pane is the only thing that can retry.
-        const cleaned =
-          stopped?.kind === "terminal-state" ||
-          (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
-        if (!cleaned) return false;
-      }
-      // The tab's splits each ran a shell of their own, which only this tab
-      // reached; a shell no close can stop now may run on, as a refused one
-      // keeps the tab for the next close.
-      if (checkoutId !== undefined) {
-        const splits = await tabShells.stopTabShells({
-          client: props.codeController.client,
-          tabTerminalId,
-          tabId: String(surface.id),
-          threadId: surface.threadId,
-          checkoutId,
-          onlySplits: true,
-        });
-        if (splits.status === "refused-for-now") return false;
-      }
-      // The tab that named its programs is going, with them.
-      forgetRunningPrograms(String(surface.id));
-      return true;
+      const { closeTerminalTab } = await loadTerminalCloses();
+      return closeTerminalTab({
+        client: props.codeController.client,
+        tab: surface,
+        checkoutId: () => resolveCodeTabCheckoutId(surface, props.codeController),
+      });
     },
     [props.codeController],
   );

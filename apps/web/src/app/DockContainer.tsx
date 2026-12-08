@@ -3,8 +3,9 @@ import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 import {
-  confirmBusyTerminalClose,
   DockTerminalProgramKeyContext,
+  loadTerminalCloses,
+  runningProgramOf,
 } from "../code/terminalRunningPrograms";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { TerminalTabCloseContext } from "../code/terminalTabClose";
@@ -777,10 +778,15 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       // shell as it closes, so a program at work there is asked about first.
       // A Code thread's own Terminal keeps its shell running and closes
       // without asking.
-      void confirmBusyTerminalClose(terminalProgramKey(closed.id)).then((proceed) => {
-        if (proceed) actions.closeDockTab(tabId);
-      });
-      return;
+      const key = terminalProgramKey(closed.id);
+      if (runningProgramOf(key) !== undefined) {
+        void loadTerminalCloses()
+          .then(({ confirmBusyTerminalClose }) => confirmBusyTerminalClose(key))
+          .then((proceed) => {
+            if (proceed) actions.closeDockTab(tabId);
+          });
+        return;
+      }
     }
     actions.closeDockTab(tabId);
   };

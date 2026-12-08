@@ -677,11 +677,11 @@ import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
 import {
-  confirmBusyTerminalClose,
-  forgetRunningPrograms,
+  loadTerminalCloses,
   runningProgramOf,
   useBusyTerminalQuestionAsked,
 } from "./code/terminalRunningPrograms";
+import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -6098,6 +6098,7 @@ function LaunchedShell(
       }
       const asked = dockThreadKey;
       void (async () => {
+        const { confirmBusyTerminalClose } = await loadTerminalCloses();
         for (const tabId of busy) {
           if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId, dockThread?.threadId))))
             return;
@@ -6147,82 +6148,62 @@ function LaunchedShell(
       setPanelAskedIn((asked) => (asked === closing ? undefined : asked));
     }
   }
+  /**
+   * Ends what a closed panel Terminal tab ran (`closeDockTerminal`): a shell
+   * the + added, or Work's Project shell. A stop a later close can get past
+   * (Plan refuses every shell operation) brings the tab back, or the shell
+   * would run on with no tab to reach it.
+   */
+  function closeDockTerminalTab(closedTabId: string) {
+    const programKey = dockTerminalTabKey(closedTabId, dockThread?.threadId);
+    const terminalId = addedTerminalId(closedTabId);
+    const closedIn = dockThreadKey;
+    const ends: DockTerminalEnds | undefined =
+      activeMode === "work" && activeProjectId !== undefined && dockThread !== undefined
+        ? {
+            kind: "work",
+            client: projectTerminalClient,
+            place: {
+              projectId: activeProjectId,
+              workThreadId: dockThread.threadId,
+              tabId: closedTabId,
+            },
+          }
+        : activeMode === "code" &&
+            terminalId !== undefined &&
+            dockThread?.checkoutId !== undefined &&
+            closedIn !== undefined
+          ? {
+              kind: "added",
+              client: codeController.client,
+              tabTerminalId: terminalId,
+              tabId: closedTabId,
+              threadId: decodeCodeThreadId(dockThread.threadId),
+              checkoutId: dockThread.checkoutId,
+            }
+          : undefined;
+    void loadTerminalCloses().then(async ({ closeDockTerminal }) => {
+      const closed = await closeDockTerminal({ programKey, ends });
+      if (closed.status === "stopped") return;
+      if (closed.status === "reopened" && closedIn !== undefined) {
+        setDockStatesByThread((current) =>
+          addThreadUtilityTab(current, closedIn, "terminal", closedTabId),
+        );
+      }
+      setThreadExportNotice(closed.notice);
+    });
+  }
+
   function closeDockTab(tabId: string) {
     const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
     removeDockTab(tabId);
     // The tab that named its program is gone; a Terminal opened again names
     // it afresh from the host.
-    if (closedTab?.surface === "terminal")
-      forgetRunningPrograms(dockTerminalTabKey(tabId, dockThread?.threadId));
+    if (closedTab?.surface === "terminal") closeDockTerminalTab(closedTab.id);
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
     // so closing it stops the thread's session too.
-    // A Terminal the + added runs a shell of its own that only its tab knows,
-    // so closing the tab ends the shell, or it runs on with nothing able to
-    // reach it. The thread's own Terminal is the thread's shell, which moves
-    // between the panels and keeps running when its tab closes. A stop a
-    // later close can get past (Plan refuses every shell operation) brings the
-    // tab back, or the shell would run on with no tab to reach it.
-    if (
-      closedTab?.surface === "terminal" &&
-      closedTab.id !== "terminal" &&
-      activeMode === "code" &&
-      dockThread !== undefined &&
-      dockThread.checkoutId !== undefined &&
-      dockThreadKey !== undefined
-    ) {
-      const terminalId = addedTerminalId(closedTab.id);
-      const closedIn = dockThreadKey;
-      if (terminalId !== undefined) {
-        const stopping = {
-          client: codeController.client,
-          tabTerminalId: terminalId,
-          tabId: closedTab.id,
-          threadId: decodeCodeThreadId(dockThread.threadId),
-          checkoutId: dockThread.checkoutId,
-        };
-        // The split layouts load with the terminal, not with the window.
-        void import("./code/terminalTabShells").then(async ({ stopTabShells }) => {
-          const stop = await stopTabShells(stopping);
-          if (stop.status === "stopped") return;
-          const reason = stop.reason.replace(/\.$/, "");
-          // A tab that came back on a refusal no close can get past could
-          // never be closed, so only Plan's, or this computer out of reach,
-          // brings it back.
-          if (stop.status === "out-of-reach") {
-            setThreadExportNotice(
-              `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
-            );
-            return;
-          }
-          setDockStatesByThread((current) =>
-            addThreadUtilityTab(current, closedIn, "terminal", closedTab.id),
-          );
-          setThreadExportNotice(
-            `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
-          );
-        });
-      }
-    }
-    // A Work window's Terminal is its Project's own shell, which only the
-    // tab reaches, so it ends with the tab.
-    if (
-      closedTab?.surface === "terminal" &&
-      activeMode === "work" &&
-      activeProjectId !== undefined &&
-      dockThread !== undefined
-    ) {
-      const place = {
-        projectId: activeProjectId,
-        workThreadId: dockThread.threadId,
-        tabId: closedTab.id,
-      };
-      // Loads with the Work Terminal, not with the window.
-      void import("./dockModules/workDockShells").then(({ stopWorkDockShell }) =>
-        stopWorkDockShell(projectTerminalClient, place),
-      );
-    }
     if (
       dockThreadKey !== undefined &&
       closedTab?.browserContextId !== undefined &&

@@ -3,7 +3,7 @@ import type { WorkThreadId } from "@octant/contracts";
 import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useContext, useEffect, useState } from "react";
-import { publishRunningProgram } from "../code/terminalRunningPrograms";
+import { publishRunningProgram } from "../code/terminalShellPrograms";
 import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { forgetWorkDockShell, knownWorkDockShell, rememberWorkDockShell } from "./workDockShells";

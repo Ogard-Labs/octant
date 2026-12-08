@@ -8,40 +8,18 @@ import { createContext, useSyncExternalStore } from "react";
  * Nothing here is saved: a reload learns it again from the host.
  */
 let programs: ReadonlyMap<string, string> = new Map();
-/**
- * A split tab runs several shells; each says what runs in it, and the tab
- * names the one that spoke last, so a close of the tab asks about it.
- */
-const programsByShell = new Map<string, Map<string, string>>();
 const programListeners = new Set<() => void>();
 
-export function publishRunningProgram(
-  tabId: string,
-  program: string | undefined,
-  shellId: string = tabId,
-): void {
-  const shells = programsByShell.get(tabId) ?? new Map<string, string>();
-  if (shells.get(shellId) === program) return;
-  // Deleted first, so the shell that spoke last is last in order.
-  shells.delete(shellId);
-  if (program !== undefined) shells.set(shellId, program);
-  if (shells.size === 0) programsByShell.delete(tabId);
-  else programsByShell.set(tabId, shells);
-  const named = [...shells.values()].at(-1);
-  if (programs.get(tabId) === named) return;
+/**
+ * Names the program a tab's shells last said runs, or none. Terminals report
+ * per shell through `terminalShellPrograms`, which loads with the terminal;
+ * the tab strips here only read.
+ */
+export function nameTabProgram(tabId: string, program: string | undefined): void {
+  if (programs.get(tabId) === program) return;
   const next = new Map(programs);
-  if (named === undefined) next.delete(tabId);
-  else next.set(tabId, named);
-  programs = next;
-  for (const listener of [...programListeners]) listener();
-}
-
-/** Forgets every program a closed tab's shells named. */
-export function forgetRunningPrograms(tabId: string): void {
-  programsByShell.delete(tabId);
-  if (!programs.has(tabId)) return;
-  const next = new Map(programs);
-  next.delete(tabId);
+  if (program === undefined) next.delete(tabId);
+  else next.set(tabId, program);
   programs = next;
   for (const listener of [...programListeners]) listener();
 }
@@ -105,29 +83,17 @@ export function useBusyTerminalQuestionAsked(): boolean {
   );
 }
 
+/** Notes that a close has asked, so the question's dialog mounts. */
+export function noteBusyTerminalQuestion(): void {
+  if (questionAsked) return;
+  questionAsked = true;
+  for (const listener of [...askedListeners]) listener();
+}
+
 /**
- * Whether a close from a tab strip may stop the terminal its tab shows. It
- * asks only while a program runs there and the person kept the question on;
- * a terminal at its prompt closes as before. `shellIds` names the shells the
- * close stops where it stops only some of the tab's: closing the thread's own
- * Terminal stops its splits and leaves the thread's shell running, so a
- * program there is not asked about.
+ * What closing a terminal runs: its question and its stops. It loads with the
+ * first close that may stop a shell, or with the terminal, not with the window.
  */
-export async function confirmBusyTerminalClose(
-  tabId: string,
-  shellIds?: ReadonlyArray<string>,
-): Promise<boolean> {
-  const program =
-    shellIds === undefined
-      ? programs.get(tabId)
-      : [...(programsByShell.get(tabId) ?? new Map<string, string>())]
-          .filter(([shellId]) => shellIds.includes(shellId))
-          .at(-1)?.[1];
-  if (program === undefined) return true;
-  if (!questionAsked) {
-    questionAsked = true;
-    for (const listener of [...askedListeners]) listener();
-  }
-  const { askBeforeClosing } = await import("./busyTerminalPrompt");
-  return askBeforeClosing(program);
+export function loadTerminalCloses() {
+  return import("./terminalTabShells");
 }

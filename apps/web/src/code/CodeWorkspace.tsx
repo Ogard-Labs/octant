@@ -41,7 +41,8 @@ import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
 import { TerminalTabCloseContext } from "./terminalTabClose";
 import { TerminalSplitView } from "./TerminalSplitView";
-import { DockTerminalProgramKeyContext, publishRunningProgram } from "./terminalRunningPrograms";
+import { DockTerminalProgramKeyContext } from "./terminalRunningPrograms";
+import { publishRunningProgram } from "./terminalShellPrograms";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
 import {

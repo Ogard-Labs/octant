@@ -23,7 +23,8 @@ import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
-import { publishRunningProgram, runningProgramOf } from "../code/terminalRunningPrograms";
+import { runningProgramOf } from "../code/terminalRunningPrograms";
+import { publishRunningProgram } from "../code/terminalShellPrograms";
 import { writeTerminalSplits } from "../code/terminalSplits";
 import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
 import {

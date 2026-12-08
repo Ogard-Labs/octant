@@ -1,4 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import {
   decodeCodeTerminalId,
   type CodeCheckoutId,
@@ -6,6 +7,10 @@ import {
   type CodeThreadId,
 } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import { stopWorkDockShell, type WorkDockShellPlace } from "../dockModules/workDockShells";
+import { confirmBusyTerminalClose, forgetRunningPrograms } from "./terminalShellPrograms";
+
+export { confirmBusyTerminalClose } from "./terminalShellPrograms";
 import { readTerminalSplits, shellsOf, writeTerminalSplits } from "./terminalSplits";
 
 /** A shell a Terminal tab started. */
@@ -187,4 +192,126 @@ export async function stopTabShells(input: {
   if (forNow !== undefined) return { status: "refused-for-now", reason: forNow };
   if (outOfReach !== undefined) return { status: "out-of-reach", reason: outOfReach };
   return { status: "stopped" };
+}
+
+/**
+ * Closes a workspace Terminal tab's shells and says whether the tab may go,
+ * asking first while a program runs in a shell the close stops.
+ *
+ * A tab that carries an identity of its own is the only thing that knows its
+ * shell: the identity was minted for that view and is recorded nowhere else,
+ * so closing the tab would leave the shell running with nothing able to
+ * reach, watch, or stop it for the rest of the session. The stop therefore
+ * has to be confirmed before the tab goes, not after: a transient failure, a
+ * refused operation, or a checkout that will not resolve all mean the tab is
+ * what has to stay. A tab with no identity of its own only views the thread's
+ * own shell, which the thread's own Terminal still reaches, so that shell
+ * runs on, unasked about.
+ */
+export async function closeTerminalTab(input: {
+  readonly client: Pick<CodeClient, "executeOperation">;
+  readonly tab: {
+    readonly id: string;
+    readonly threadId: CodeThreadId;
+    readonly terminalId?: CodeTerminalId | undefined;
+  };
+  /** The thread's checkout when the close goes ahead. */
+  readonly checkoutId: () => CodeCheckoutId | undefined;
+}): Promise<boolean> {
+  const { tab } = input;
+  const tabId = String(tab.id);
+  const tabTerminalId = tab.terminalId ?? decodeCodeTerminalId(String(tab.threadId));
+  const stopping = [
+    ...(tab.terminalId === undefined ? [] : [String(tab.terminalId)]),
+    ...splitShellIds(tabId, String(tabTerminalId)),
+  ];
+  if (stopping.length > 0 && !(await confirmBusyTerminalClose(tabId, stopping))) return false;
+  const checkoutId = input.checkoutId();
+  if (tab.terminalId !== undefined) {
+    if (checkoutId === undefined) return false;
+    const stopped = await input.client
+      .executeOperation({
+        kind: "stop-terminal",
+        operationId: decodeCodeOperationId(crypto.randomUUID()),
+        terminalId: tab.terminalId,
+        threadId: tab.threadId,
+        checkoutId,
+      })
+      .catch(() => undefined);
+    // A shell the host no longer owns has already stopped (the person pressed
+    // Stop inside it, or it exited), so nothing is left to strand. Every
+    // other answer keeps the tab, the only thing that can retry.
+    const cleaned =
+      stopped?.kind === "terminal-state" ||
+      (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
+    if (!cleaned) return false;
+  }
+  // Each split ran a shell of its own, which only this tab reached; a shell
+  // no close can stop now may run on, as a refused one keeps the tab for the
+  // next close.
+  if (checkoutId !== undefined) {
+    const splits = await stopTabShells({
+      client: input.client,
+      tabTerminalId,
+      tabId,
+      threadId: tab.threadId,
+      checkoutId,
+      onlySplits: true,
+    });
+    if (splits.status === "refused-for-now") return false;
+  }
+  // The tab that named its programs is going, with them.
+  forgetRunningPrograms(tabId);
+  return true;
+}
+
+/**
+ * What closing a panel Terminal tab ends besides the tab. A Terminal the +
+ * added runs a shell of its own that only its tab knows, so closing the tab
+ * ends the shell, or it runs on with nothing able to reach it. A Work
+ * window's Terminal is its Project's own shell, which only the tab reaches.
+ * The thread's own Terminal in Code is the thread's shell, which moves
+ * between the panels and keeps running when its tab closes: it ends nothing.
+ */
+export type DockTerminalEnds =
+  | ({ readonly kind: "added" } & Parameters<typeof stopTabShells>[0])
+  | {
+      readonly kind: "work";
+      readonly client: ProjectTerminalClient;
+      readonly place: WorkDockShellPlace;
+    };
+
+export type DockTerminalClosed =
+  | { readonly status: "stopped" }
+  /** Plan's refusal, or this computer out of reach: a later close gets past it. */
+  | { readonly status: "reopened"; readonly notice: string }
+  /** No close from this window can stop the shell, which may still run. */
+  | { readonly status: "may-run-on"; readonly notice: string };
+
+/** Ends what a closed panel Terminal tab ran, and forgets what it named. */
+export async function closeDockTerminal(input: {
+  readonly programKey: string;
+  readonly ends: DockTerminalEnds | undefined;
+}): Promise<DockTerminalClosed> {
+  forgetRunningPrograms(input.programKey);
+  const ends = input.ends;
+  if (ends === undefined) return { status: "stopped" };
+  if (ends.kind === "work") {
+    stopWorkDockShell(ends.client, ends.place);
+    return { status: "stopped" };
+  }
+  const stop = await stopTabShells(ends);
+  if (stop.status === "stopped") return stop;
+  const reason = stop.reason.replace(/\.$/, "");
+  // A tab that came back on a refusal no close can get past could never be
+  // closed, so only Plan's, or this computer out of reach, brings it back.
+  return stop.status === "out-of-reach"
+    ? {
+        status: "may-run-on",
+        notice: `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
+      }
+    : {
+        status: "reopened",
+        notice: `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
+      };
 }

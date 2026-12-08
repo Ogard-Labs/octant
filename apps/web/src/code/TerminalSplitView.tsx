@@ -1,3 +1,4 @@
+import "./terminal-splits.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DockBarContext } from "../shell/dockBarControls";
 import {
