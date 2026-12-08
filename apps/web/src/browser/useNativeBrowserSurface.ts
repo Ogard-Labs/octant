@@ -396,6 +396,16 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       attributeFilter: ["class", "style"],
       subtree: true,
     });
+    const shellFrame = element.closest(".shell-frame");
+    if (shellFrame !== null) {
+      // Shell column shifts (such as opening Navigator beside the workspace)
+      // toggle classes on .shell-frame and can translate the Browser viewport
+      // without changing its width or height.
+      layout.observe(shellFrame, {
+        attributes: true,
+        attributeFilter: ["class", "style"],
+      });
+    }
     window.addEventListener("resize", sync);
     // A signal costs a bridge call only when this surface's rectangle moved.
     const onLayoutChange = () => {

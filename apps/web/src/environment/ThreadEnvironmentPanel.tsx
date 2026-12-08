@@ -34,6 +34,11 @@ export interface ThreadEnvironmentPanelProps {
    */
   readonly computer?: ReactNode;
   /**
+   * Open in: the checkout in an application on this computer, under the
+   * computer it runs on. Absent outside the desktop app or with none detected.
+   */
+  readonly openIn?: ReactNode;
+  /**
    * The Project row's own action — the move dialog, when another Project
    * could take this thread. Absent, the row states the Project as a fact.
    */
@@ -109,6 +114,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           {props.computer === undefined ? null : (
             <div className="thread-environment-dock__computer">{props.computer}</div>
           )}
+          {props.openIn}
           <EnvironmentRow
             icon={Folder}
             label={props.summary.identity.label}

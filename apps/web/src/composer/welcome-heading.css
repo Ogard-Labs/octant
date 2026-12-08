@@ -1,15 +1,14 @@
-/* The start screen's question: one sentence in the primary ink at regular
-   weight. It is a prompt to answer, not a headline, so it wears neither the
-   page title's weight nor any accent in any style, and it is set at a window
-   title's size (20px on a 26px line) at every width. At 26px under a logo it
-   read as a web page's hero; before that the approved size was 24px, which
-   the type scale has no step for. The selector is longer than the hero role's
-   own so it wins whichever stylesheet loads last. */
+/* The start screen's question: one sentence in the strong ink at medium weight
+   with tight display tracking, set at a window title's size (20px on a 26px
+   line) at every width. It wears no accent in any style, and carries enough
+   presence to anchor the start column over the composer without reading as a
+   web hero (maintainer decision, 2026-12-06). The selector is longer than the
+   hero role's own so it wins whichever stylesheet loads last. */
 .oct-title.oct-title--hero.welcome__question {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-regular);
-  letter-spacing: -0.012em;
+  font-weight: var(--oct-weight-medium);
+  letter-spacing: var(--oct-tracking-tight);
   line-height: calc(26 * var(--oct-text-step));
 }
 

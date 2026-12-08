@@ -21,6 +21,7 @@ import {
   useOctantListbox,
 } from "../ui/base/OctantListbox";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
+import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -151,6 +152,27 @@ function Buttons() {
           adapters={["OctantButton"]}
         />
       ))}
+      <Specimen
+        adapters={["OctantSplitButton"]}
+        note="one height, one seam, only the outside corners rounded"
+        props={`groupLabel onClick menu={{ items, onValueChange, triggerLabel, value }}`}
+      >
+        <OctantSplitButton
+          groupLabel="Open checkout in an application"
+          menu={{
+            items: [
+              { label: "VS Code", value: "vscode" },
+              { label: "Finder", value: "finder" },
+            ],
+            onValueChange: () => undefined,
+            triggerLabel: "Choose the application to open in",
+            value: "vscode",
+          }}
+          onClick={() => undefined}
+        >
+          Open in VS Code
+        </OctantSplitButton>
+      </Specimen>
     </>
   );
 }

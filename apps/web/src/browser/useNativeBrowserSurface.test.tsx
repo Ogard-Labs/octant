@@ -103,6 +103,30 @@ describe("a native browser surface", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("re-syncs bounds when an ancestor shell frame toggles Navigator and translates the page without resizing it", async () => {
+    const { bridge, update, moveTo } = setup();
+    const { container } = render(
+      <div className="shell shell-frame">
+        <div className="workspace-layer">
+          <Surface bridge={bridge} />
+        </div>
+      </div>,
+    );
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalled());
+
+    const frameEl = container.querySelector<HTMLElement>(".shell-frame");
+    expect(frameEl).not.toBeNull();
+    moveTo(420);
+    act(() => {
+      frameEl?.classList.add("shell--navigator-open");
+    });
+
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bounds: { x: 420, y: 200, width: 300, height: 400 } }),
+    );
+  });
+
   it("keeps the page clear of a held divider and shows it at the final bounds when the divider is let go", async () => {
     const { bridge, update, moveTo } = setup();
     render(<Surface bridge={bridge} />);

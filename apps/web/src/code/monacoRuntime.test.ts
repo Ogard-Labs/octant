@@ -312,7 +312,7 @@ describe("Monaco runtime", () => {
         inherit: true,
         colors: expect.objectContaining({
           "editor.background": "#ffffff",
-          "editor.foreground": "#4a4a4e",
+          "editor.foreground": "#2b2b2f",
         }),
       }),
     );

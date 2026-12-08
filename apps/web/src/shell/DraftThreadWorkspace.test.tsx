@@ -210,18 +210,21 @@ describe("DraftThreadWorkspace", () => {
         .compareDocumentPosition(screen.getByRole("group", { name: "Suggested prompts" })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
-  it("puts the context chips and the model in one row under the composer card", () => {
+  it("puts the context chips and the model in one bottom row inside the composer card", () => {
     const { container } = render(<DraftThreadWorkspace {...baseProps} />);
-    const composer = container.querySelector(".composer");
+    const surface = container.querySelector(".thread-composer__surface");
+    const row = surface?.querySelector(".composer-row") ?? null;
     const contextBar = container.querySelector(".composer-tray");
     expect(
       screen.getByRole("button", { name: "Provider and model" }).closest(".composer-row"),
-    ).not.toBeNull();
+    ).toBe(row);
     expect(contextBar).not.toBeNull();
-    // The chips lead the row under the card the person types in; the model
-    // ends the same row.
-    expect(composer?.querySelector(".composer-under")).toContainElement(contextBar as HTMLElement);
-    expect(container.querySelector(".thread-composer__surface")?.contains(contextBar)).toBe(false);
+    // The chips lead the bottom row inside the composer card; the model ends
+    // the same row.
+    expect(surface).toContainElement(contextBar as HTMLElement);
+    expect(row?.querySelector(".composer-row__leading")).toContainElement(
+      contextBar as HTMLElement,
+    );
     expect(
       contextBar?.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })),
     ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
@@ -400,6 +403,7 @@ describe("DraftThreadWorkspace", () => {
       "welcome__heading",
       "composer-stack",
       "start-suggestions",
+      "composer-start",
       "new-thread-foot",
     ]);
     // The heading is the question alone: no quiet line under it.
@@ -428,9 +432,21 @@ describe("DraftThreadWorkspace", () => {
 
   it("puts the question and the composer first in one column, with nothing of Home under them, in every mode", () => {
     const columns = {
-      chat: ["welcome__heading", "composer-stack", "start-suggestions", "new-thread-foot"],
+      chat: [
+        "welcome__heading",
+        "composer-stack",
+        "start-suggestions",
+        "composer-start",
+        "new-thread-foot",
+      ],
       work: ["welcome__heading", "composer-stack", "new-thread-foot"],
-      code: ["welcome__heading", "composer-stack", "start-suggestions", "new-thread-foot"],
+      code: [
+        "welcome__heading",
+        "composer-stack",
+        "start-suggestions",
+        "composer-start",
+        "new-thread-foot",
+      ],
     } as const;
     for (const mode of ["chat", "work", "code"] as const) {
       const { container, unmount } = render(
@@ -454,7 +470,7 @@ describe("DraftThreadWorkspace", () => {
       Array.from(root.querySelector(".welcome")?.children ?? []).map((child) => child.classList[0]);
     // The scope row's parts, which a narrow composer wraps onto two lines.
     const scopeRow = (root: HTMLElement) =>
-      Array.from(root.querySelector('.composer-under[data-start="true"]')?.children ?? []).map(
+      Array.from(root.querySelector('.composer-row[data-start="true"]')?.children ?? []).map(
         (child) => child.classList[0],
       );
     for (const mode of ["chat", "work", "code"] as const) {

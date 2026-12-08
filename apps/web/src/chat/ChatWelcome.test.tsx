@@ -189,12 +189,13 @@ describe("ChatWelcome", () => {
       "welcome__heading",
       "composer-stack",
       "start-suggestions",
+      "composer-start",
       "new-thread-foot",
     ]);
     expect(children[0]).toHaveTextContent(/^What are we building today\?$/);
     expect(children[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(children[2]).toBe(screen.getByRole("group", { name: "Starter ideas" }));
-    expect(children[3]).toHaveTextContent(/^2 threads need you · Home$/);
+    expect(children[4]).toHaveTextContent(/^2 threads need you · Home$/);
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
   });

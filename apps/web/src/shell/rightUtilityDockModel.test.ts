@@ -217,6 +217,12 @@ describe("resolving what the right utility dock shows", () => {
         scope: "thread",
       },
       {
+        id: "navigator",
+        label: "Navigator",
+        modes: ["chat", "work", "code"],
+        scope: "thread",
+      },
+      {
         id: "browser",
         label: "Browser",
         modes: ["work", "code"],
@@ -376,7 +382,7 @@ describe("resolving what the right utility dock shows", () => {
     ).toEqual({ kind: "closed", reason: "mode-invalid" });
   });
 
-  it("offers Agents, Tasks, Artifacts, and a named Pull request tab for a Chat thread", () => {
+  it("offers Agents, Navigator, Tasks, Artifacts, and a named Pull request tab for a Chat thread", () => {
     for (const { id } of RIGHT_UTILITY_DOCK_SURFACES) {
       expect(
         resolveRightUtilityDockSurface({
@@ -387,7 +393,11 @@ describe("resolving what the right utility dock shows", () => {
           savedSurface: id,
         }),
       ).toEqual(
-        id === "agents" || id === "tasks" || id === "artifacts" || id === "pull-request"
+        id === "agents" ||
+          id === "navigator" ||
+          id === "tasks" ||
+          id === "artifacts" ||
+          id === "pull-request"
           ? { kind: "surface", surface: surface(id) }
           : { kind: "closed", reason: "mode-invalid" },
       );
@@ -446,7 +456,7 @@ describe("resolving what the right utility dock shows", () => {
     });
   });
 
-  it.each(["context", "project-memory", "navigator", "code-environment", "thread"] as const)(
+  it.each(["context", "project-memory", "code-environment", "thread"] as const)(
     "refuses a restored %s tab and opens nothing",
     (savedSurface) => {
       expect(

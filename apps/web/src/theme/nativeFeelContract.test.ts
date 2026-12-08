@@ -43,6 +43,7 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   // The title roles.
   ["styles/surface.css .oct-title", "the large title, 30px at the default"],
   ["styles/surface.css .oct-title--hero", "the hero title, 39px"],
+  ["styles/surface.css .oct-page-title", "the page title, 22px"],
   [
     "composer/welcome-heading.css .oct-title.oct-title--hero.welcome__question",
     "the welcome question, 22px",
@@ -97,7 +98,6 @@ describe("native feel", () => {
       ".oct-row-label",
       ".oct-meta",
       ".oct-section-label",
-      ".oct-page-title",
     ]) {
       expect(rule(surface, role), `${role} sets no tracking`).not.toContain("letter-spacing");
     }

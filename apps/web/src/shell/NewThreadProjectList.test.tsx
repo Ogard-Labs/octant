@@ -42,9 +42,9 @@ function optionNames(): ReadonlyArray<string> {
 }
 
 describe("NewThreadProjectList", () => {
-  it("lists the current Project first and marked, each with its computer and folder, then No project", async () => {
+  it("lists the current Project first, then No project, then the rest, each with its computer and folder", async () => {
     renderList();
-    expect(optionNames()).toEqual(["octant", "site", "notes", "No project"]);
+    expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
     const current = screen.getByRole("option", { name: /octant/ });
     expect(current).toHaveTextContent("Current");
     expect(current).toHaveTextContent("Local · ~/Code/octant");
@@ -72,11 +72,28 @@ describe("NewThreadProjectList", () => {
     expect(onPick).toHaveBeenCalledWith(decodeProjectId("00000000-0000-4000-8000-000000000003"));
   });
 
-  it("starts a thread with no folder from No project", async () => {
+  it("starts a thread with no folder from No project or Alt+Mod+N", async () => {
     const user = userEvent.setup();
     const { onPick } = renderList();
     await user.click(screen.getByRole("option", { name: /No project/ }));
     expect(onPick).toHaveBeenCalledWith(undefined);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Search Projects" }), {
+      key: "n",
+      altKey: true,
+      metaKey: true,
+      ctrlKey: true,
+    });
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect(onPick).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("offers Add project at the bottom when a handler is supplied", async () => {
+    const user = userEvent.setup();
+    const onAddProject = vi.fn();
+    renderList({ onAddProject });
+    expect(optionNames()).toEqual(["octant", "No project", "site", "notes", "Add project…"]);
+    await user.click(screen.getByRole("option", { name: /Add project/ }));
+    expect(onAddProject).toHaveBeenCalledTimes(1);
   });
 
   it("offers no No project row where the mode needs a Project", () => {

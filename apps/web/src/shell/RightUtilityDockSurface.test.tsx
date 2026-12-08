@@ -209,10 +209,18 @@ describe("the side panel", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1);
   });
 
-  it("shows the overview under the bar while no tool is open", () => {
-    render(<SidePanel initial={{ tabs: [] }} />);
+  it("presents the centred tool launcher under the bar while no tool is open, and opens a chosen tool", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    render(<SidePanel initial={{ tabs: [] }} onChoose={onChoose} />);
     expect(within(bar()).queryAllByRole("tab")).toEqual([]);
-    expect(screen.getByText("Thread overview")).toBeVisible();
+    const launcher = screen.getByRole("region", { name: "Open a tool" });
+    expect(within(launcher).getByRole("heading", { name: "Open a tool" })).toBeVisible();
+    // Environment stays floating and is not duplicated inside the empty side panel.
+    expect(screen.queryByText("Thread overview")).toBeNull();
+    expect(within(launcher).queryByRole("button", { name: /^Environment/ })).toBeNull();
+    await user.click(within(launcher).getByRole("button", { name: /^Terminal/ }));
+    expect(onChoose).toHaveBeenCalledWith("terminal");
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 
@@ -225,7 +233,19 @@ describe("the side panel", () => {
     const groups = within(menu)
       .getAllByRole("group")
       .map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Thread tools", "Workspace", "Devices"]);
+    expect(groups).toEqual(["Core tools", "Bots", "More tools", "Devices"]);
+    // Priority-first core tool order puts Browser, Terminal, Files, Review, Pull requests, Side Chat first.
+    const coreNames = within(within(menu).getByRole("group", { name: "Core tools" }))
+      .getAllByRole("menuitem")
+      .map((item) => item.getAttribute("aria-label") ?? item.textContent);
+    expect(coreNames.map((text) => text?.replace(/[BTFRPS]$/, "").trim())).toEqual([
+      "Browser",
+      "Terminal",
+      "Files",
+      "Review",
+      "Pull requests",
+      "Side Chat",
+    ]);
     // Environment has its own button in the thread's header, not a row here.
     expect(within(menu).queryByRole("menuitem", { name: /^Environment/ })).toBeNull();
     const letters = Object.fromEntries(

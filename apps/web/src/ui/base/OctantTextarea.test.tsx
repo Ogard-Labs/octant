@@ -8,7 +8,7 @@ describe("OctantTextarea", () => {
     render(<OctantTextarea aria-label="Notes" />);
     const field = screen.getByRole("textbox", { name: "Notes" });
     expect(field.className).toContain("rounded-lg");
-    expect(field.className).toContain("border-input");
+    expect(field.className).toContain("oct-field");
   });
 
   it("does not wear the field recipe when it is a composer prompt", () => {
@@ -16,7 +16,7 @@ describe("OctantTextarea", () => {
     const field = screen.getByRole("textbox", { name: "First message" });
     expect(field.className).toContain("composer-input");
     expect(field.className).not.toContain("rounded-lg");
-    expect(field.className).not.toContain("border-input");
+    expect(field.className).not.toContain("oct-field");
   });
 
   it("keeps focus classes free of drawn ring utilities", () => {
@@ -39,10 +39,10 @@ describe("OctantTextarea", () => {
       screen
         .getByRole("textbox", { name })
         .className.split(/\s+/)
-        .filter((token) => /^(hover:|focus-visible:|border|bg-|rounded)/.test(token))
+        .filter((token) => /^(oct-field$|hover:|focus-visible:|border|bg-|rounded)/.test(token))
         .sort();
     expect(paint("Notes")).toEqual(paint("Name"));
-    expect(paint("Notes")).toContain("hover:border-muted-foreground");
+    expect(paint("Notes")).toContain("oct-field");
     expect(paint("Notes")).toContain("focus-visible:bg-accent");
   });
 });

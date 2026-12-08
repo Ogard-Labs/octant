@@ -169,10 +169,10 @@
     maintainer's choice, 2026-11-14). In the thread's Environment panel, of
     every kind that has one, an "Outside content · read N times" row with a
     Review action; its globe takes the warning ink only while the mark has
-    effect, that is below Full access. In the composer's row, a 16px globe in
-    the warning ink with no words immediately before the mode control, only
-    below Full access, named "This thread read outside content, so risky
-    actions ask first. See Environment." Neither opens a popover: both
+    effect, that is below Full access. In the composer's bottom bar, an
+    **Outside** pill with a 14px globe in the warning ink among the trailing
+    controls, only below Full access, named "This thread read outside
+    content, so risky actions ask first. See Environment." Neither opens a popover: both
     open the one Review dialog. The mark is read when the thread opens and
     again when a turn starts or settles. Review ("Outside content in this
     thread") lists the sources in plain words with their counts and times (a
@@ -478,7 +478,14 @@
   list says the thread is settled, as for a turn that started and finished
   between two reads of the list, the view looks at the newest turn alone and
   reads the conversation only for a turn it does not show or one that runs; a
-  host without the window read gets no such look. This costs one light read
+  host without the window read gets no such look. A look that finds the
+  newest turn on screen in the state the host holds records the moved
+  activity as read: what moved it was not a turn (a terminal's output, a Git
+  or review read, all journaled on the thread), and left unread it would send
+  the open thread's row back to Ready for review for work the person did
+  themselves. A turn on screen in an older state keeps its mark. Asking for a
+  thread's shell before one was started moves no activity at all, because the
+  host journals nothing for that lookup. This costs one light read
   in each open view of the thread whenever its activity moves while settled,
   including once after each turn the view itself followed or sent. A queued
   turn that becomes the newest as the followed one ends is read once by the

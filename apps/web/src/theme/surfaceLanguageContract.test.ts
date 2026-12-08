@@ -96,15 +96,15 @@ describe("surface language", () => {
     expect(surface).not.toMatch(/font-size:\s*1[12]\.5px/);
   });
 
-  it("sets the start screen's question in the primary ink at regular weight and a window title's size, in every style", () => {
+  it("sets the start screen's question in the strong ink at medium weight and a window title's size, in every style", () => {
     const question = read("composer/welcome-heading.css");
     const rule = question.match(/\.welcome__question \{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("color: var(--oct-fg);");
-    expect(rule).toContain("font-weight: var(--oct-weight-regular);");
+    expect(rule).toContain("color: var(--oct-fg-strong);");
+    expect(rule).toContain("font-weight: var(--oct-weight-medium);");
     expect(rule).toContain("font-size: var(--oct-text-xl);");
     // One size at every width: no narrower step to swap to.
     expect(question).not.toMatch(/@media/);
-    expect(rule).toContain("letter-spacing: -0.012em;");
+    expect(rule).toContain("letter-spacing: var(--oct-tracking-tight);");
     // No style recolours the question with its accent.
     expect(read("styles/colour.css")).not.toMatch(/oct-title--hero/);
   });
@@ -176,12 +176,12 @@ describe("surface language", () => {
     }
   });
 
-  it("gives destinations and Settings one page title", () => {
+  it("gives destinations and Settings one native-scale page title", () => {
     const surface = read("styles/surface.css");
     const title = surface.match(/\.oct-page-title \{[^}]*\}/)?.[0] ?? "";
-    expect(title).toContain("font-size: var(--oct-text-2xl);");
+    expect(title).toContain("font-size: var(--oct-text-xl);");
     expect(title).toContain("font-weight: var(--oct-weight-strong);");
-    expect(title).not.toContain("letter-spacing");
+    expect(title).toContain("letter-spacing: var(--oct-tracking-snug);");
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
     expect(read("shell/SettingsView.tsx")).toContain('<h1 className="oct-page-title"');
   });

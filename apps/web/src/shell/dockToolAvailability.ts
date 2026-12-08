@@ -42,6 +42,8 @@ export interface DockToolCapabilities {
   readonly addAgentInvoked: boolean;
   /** An existing Chat, Work, or Code thread, including one with zero children. */
   readonly hasExistingThread: boolean;
+  /** Whether Navigator is available on this host and may be added as a thread dock tab. */
+  readonly hasNavigator?: boolean;
   /**
    * The thread is a Code thread in a Project on one of the person's servers.
    * Absent for every other thread.
@@ -63,6 +65,7 @@ export interface DockToolCapabilities {
  */
 const SERVER_CHECKOUT_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "side-chat",
+  "navigator",
   "document",
   "artifacts",
   "plan",
@@ -82,6 +85,7 @@ const SERVER_CHECKOUT_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
 const SERVER_WORK_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "files",
   "side-chat",
+  "navigator",
   "document",
   "artifacts",
   "plan",
@@ -105,6 +109,7 @@ export function isDockToolLaunchable(
   if (surface === "plan") return capabilities.hasPlanArtifact === true;
   if (surface === "delivery") return capabilities.hasDelivery === true;
   if (surface === "document") return capabilities.hasWrittenDocument;
+  if (surface === "navigator") return capabilities.hasNavigator === true;
   // Always listed: a tool that comes and goes with the Project moved the
   // menu under the pointer. `dockToolUnavailableReason` draws it disabled.
   if (surface === "ios-simulator") return true;
@@ -128,6 +133,7 @@ export function isDockToolStillOpenable(
   if (surface === "plan") return capabilities.hasPlanArtifact !== false;
   if (surface === "delivery") return capabilities.hasDelivery !== false;
   if (surface === "document") return capabilities.hasWrittenDocument;
+  if (surface === "navigator") return capabilities.hasNavigator === true;
   if (surface === "ios-simulator") return capabilities.hasAppleSimulator;
   if (surface === "agents") {
     return (

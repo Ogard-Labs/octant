@@ -619,7 +619,7 @@ function LibraryRow(props: LibraryRowProps) {
         className="library__open"
         onClick={(event) => props.onOpen(event.currentTarget)}
         type="button"
-        variant="ghost"
+        variant="bare"
       >
         {item.name}
       </OctantButton>

@@ -139,11 +139,11 @@ describe("outside content notice", () => {
     expect(row).toHaveTextContent("Outside content · read 4 times");
   });
 
-  it("shows a globe before the access control only below Full access, and opens the review from it", async () => {
+  it("shows a bordered Outside pill only below Full access, and opens the review from it", async () => {
     const { setFullAccess } = renderNotice(fakeClient().client);
     const mark = await screen.findByRole("button", { name: MARK_NAME });
     expect(within(screen.getByTestId("composer-row")).getByRole("button")).toBe(mark);
-    expect(mark).toHaveTextContent("");
+    expect(mark).toHaveTextContent("Outside");
     expect(mark.querySelector("svg")).not.toBeNull();
     await userEvent.setup().click(mark);
     expect(
@@ -169,16 +169,22 @@ describe("outside content notice", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("Web pages");
     expect(rows[0]).toHaveTextContent(
-      `Read 3 times, first ${absoluteTimeFormatter.format(new Date(first))}, last ${absoluteTimeFormatter.format(new Date(last))}`,
+      `First ${absoluteTimeFormatter.format(new Date(first))} · last ${absoluteTimeFormatter.format(new Date(last))}`,
     );
+    expect(rows[0]).toHaveTextContent("3 reads");
     expect(rows[1]).toHaveTextContent("A GitHub issue");
-    expect(rows[1]).toHaveTextContent(`Read once, ${absoluteTimeFormatter.format(new Date(last))}`);
+    expect(rows[1]).toHaveTextContent(`Last read ${absoluteTimeFormatter.format(new Date(last))}`);
+    expect(rows[1]).toHaveTextContent("1 read");
     // A row from before the host recorded times shows none rather than an invented one.
     expect(rows[2]).toHaveTextContent("Results from connected tools");
-    expect(rows[2]?.textContent).toMatch(/Read 2 times$/);
+    expect(rows[2]).toHaveTextContent("2 reads");
+    expect(rows[2]?.querySelector(".outside-content-sources__meta")).toBeNull();
 
     expect(dialog).toHaveAccessibleDescription(
-      "This thread read text from outside Octant: web pages, 3 times; a GitHub issue, once; results from connected tools, 2 times. While it's marked, risky actions ask you first. Clearing it says you've checked it; it doesn't undo what the model read, and new outside content marks it again.",
+      "Risky actions ask you first while this thread holds content read from outside Octant.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",
     );
     expect(within(dialog).getByRole("button", { name: "Clear mark" })).toBeEnabled();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();

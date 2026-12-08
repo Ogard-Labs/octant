@@ -7,7 +7,6 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectIconContext, createProjectIconSource } from "./ProjectIcon";
 import { decodeProjectAction } from "@octant/contracts/projects";
-import { OpenInMenu } from "../environment/OpenInMenu";
 import { ProjectActionButtons } from "./ProjectActionButtons";
 import { ProjectOverview } from "./ProjectOverview";
 import { ProjectsDirectory } from "./ProjectsDirectory";
@@ -490,26 +489,12 @@ describe("ProjectOverview", () => {
       directory: ".",
     });
     const actions = (
-      <>
-        <OpenInMenu
-          applications={["finder"]}
-          hostBridge={
-            {
-              listOpenInApplications: async () => [
-                { id: "finder", label: "Finder", available: true },
-              ],
-              openCodeCheckoutInApplication: async () => undefined,
-            } as never
-          }
-          threadId="20000000-0000-4000-8000-000000000002"
-        />
-        <ProjectActionButtons
-          actions={[dev]}
-          extraFolders={["/work/notes"]}
-          mainFolder="/work/app"
-          onRun={vi.fn()}
-        />
-      </>
+      <ProjectActionButtons
+        actions={[dev]}
+        extraFolders={["/work/notes"]}
+        mainFolder="/work/app"
+        onRun={vi.fn()}
+      />
     );
 
     it("keeps the Project actions reachable on the Project's page, with the Run in choice", async () => {
@@ -533,11 +518,6 @@ describe("ProjectOverview", () => {
         name: "Project actions",
       });
       expect(within(group).getByRole("button", { name: "Dev" })).toBeVisible();
-      expect(
-        await within(toolbar as HTMLElement).findByRole("button", {
-          name: "Open checkout in an application. Default Finder",
-        }),
-      ).toBeVisible();
       await user.click(within(group).getByRole("button", { name: "More Project actions" }));
       expect(await screen.findByRole("menuitemradio", { name: "notes" })).toBeVisible();
       await user.keyboard("{Escape}");

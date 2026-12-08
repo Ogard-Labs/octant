@@ -29,6 +29,7 @@ import {
   Box,
   Briefcase,
   Bug,
+  ChevronDown,
   ChevronRight,
   Clock3,
   Code,
@@ -930,7 +931,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         }
         summary={
           inFoot ? (
-            // Beside Working it is a group heading: label, chevron, count.
+            // Group heading: label on the left, count + chevron paired on the right.
             <>
               <span className="order-first">{shelf.label}</span>
               <span className="ml-auto text-xs">{shelf.threads.length}</span>
@@ -938,7 +939,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           ) : (
             <>
               <span className="project-archive__label">{shelf.label}</span>
-              <span>{shelf.threads.length}</span>
+              <span className="project-archive__count">{shelf.threads.length}</span>
             </>
           )
         }
@@ -1824,8 +1825,8 @@ function ActivityThreadList(props: {
                   variant="link"
                 >
                   <span>{group.label}</span>
-                  <ChevronRight aria-hidden="true" size={14} />
                   <span className="activity-nav__fold-count">{group.threads.length}</span>
+                  <ChevronRight aria-hidden="true" size={12} />
                 </OctantButton>
               </h2>
             ) : (
@@ -2241,7 +2242,12 @@ function CodeProjectViewSwitcher(props: {
               trigger={
                 <span className="code-project-views__trigger">
                   <CodeProjectViewGlyph color={active.color} icon={active.icon} />
-                  <span>{active.name}</span>
+                  <span className="code-project-views__name">{active.name}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="code-project-views__chevron"
+                    size={14}
+                  />
                 </span>
               }
               triggerLabel="Project view"

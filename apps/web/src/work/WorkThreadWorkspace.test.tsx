@@ -991,7 +991,7 @@ describe("WorkThreadWorkspace", () => {
     expect(
       screen
         .getByRole("button", { name: "Add attachment or thread action" })
-        .closest(".composer-field"),
+        .closest(".composer-row"),
     ).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Task actions" })).not.toBeInTheDocument();
   });

@@ -24,10 +24,10 @@
   --oct-bg: light-dark(#ffffff, #1a1a1a);
   --oct-surface: light-dark(#fdfdfc, #232323);
   --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
+  --oct-fg: light-dark(#2b2b2f, #dedee2);
   --oct-fg-2: color-mix(in oklab, var(--oct-fg) 90%, transparent);
-  --oct-muted: light-dark(#646468, #9c9c9f);
-  --oct-meta: light-dark(#6e6e72, #858587);
+  --oct-muted: light-dark(#59595f, #a1a1a6);
+  --oct-meta: light-dark(#6c6c72, #87878d);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
@@ -302,12 +302,12 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 44px, so its 32px faces have 6px either side. A face is
-     a step larger than the 28px control the window's own buttons and a
-     header's actions use, which keep that name. */
-  --oct-rail-w: 44px;
+  /* The icon rail is 52px, so its 36px squircle faces have 8px either side and
+     corner badges stay comfortably inside their face with breathing room
+     between neighbours (maintainer request, 2026-12-07). */
+  --oct-rail-w: 52px;
   --oct-rail-tab-h: 30px;
-  --oct-rail-face-h: 32px;
+  --oct-rail-face-h: 36px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */
@@ -346,11 +346,11 @@
   --oct-icon-xs: 12px;
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  /* The icon rail's alone: a glyph that stands by itself in a 32px face, with
-     no label beside it, is larger than the 16px one that has one. At 18px in a
-     28px face the rail read as small and thin beside the list (maintainer
-     request, 2026-12-03). */
-  --oct-icon-rail: 20px;
+  /* The icon rail's alone: an 18px glyph rendered 1:1 inside a 36px face gives
+     crisp geometry and 9px breathing room on every side, larger than a 16px
+     labelled row icon without looking crowded or soft (maintainer request,
+     2026-12-06). */
+  --oct-icon-rail: 18px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first
@@ -3328,11 +3328,15 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--oct-space-3);
-  align-items: start;
+  align-items: stretch;
   overflow: visible;
 }
 .board[data-grouping="project"] {
   grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.board:not([data-grouping="project"]) .board-col {
+  min-height: min(calc(100vh - 260px), 520px);
 }
 @media (max-width: 1100px) {
   .board {
@@ -4821,9 +4825,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   );
   display: block;
   width: 100%;
-  min-height: calc(var(--oct-composer-line) + 2 * var(--oct-composer-prompt-pad, 12px));
+  min-height: calc(var(--oct-composer-line) + var(--oct-space-2));
   max-height: 180px;
-  padding: var(--oct-composer-prompt-pad, 12px) var(--oct-composer-gutter);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
   border: 0;
   border-radius: 0;
   background: none;
@@ -4851,6 +4855,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    breaks and spaces as a field would, scrolls past its max height, and draws
    its own placeholder while empty. */
 octant-composer-input.composer-input {
+  position: relative;
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -4858,9 +4863,16 @@ octant-composer-input.composer-input {
 }
 octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
+  inset-inline: var(--oct-space-2);
+  overflow: hidden;
   color: var(--oct-fg-faint);
   content: attr(placeholder);
   pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+octant-composer-input.composer-input[data-suggested="true"][data-empty="true"]::before {
+  inset-inline-end: 56px;
 }
 octant-composer-input.composer-input[disabled] {
   cursor: default;
@@ -4880,6 +4892,7 @@ octant-composer-input.composer-input[disabled] {
   gap: var(--oct-composer-gap);
   min-width: 0;
   padding-inline: var(--oct-composer-inset);
+  padding-top: var(--oct-space-2);
 }
 .composer-field__prompt {
   flex: 1 1 auto;
@@ -4898,11 +4911,7 @@ octant-composer-input.composer-input[disabled] {
      does, whatever transcript size the person chose. */
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
-  /* Centres a 28px control on a one-line prompt (one line and 24px of inset). */
-  margin-bottom: calc(
-    (var(--oct-composer-line) + 2 * var(--oct-composer-prompt-pad, 12px) - var(--oct-composer-cell)) /
-      2
-  );
+  margin-bottom: 0;
 }
 /* The microphone's failure is said in the notice card above the box, where it
    wraps; beside the control it was cut to fit, and a cut failure is not read.
@@ -4925,25 +4934,22 @@ octant-composer-input.composer-input[disabled] {
   width: var(--oct-composer-cell);
   height: var(--oct-composer-cell);
 }
-.composer-field__attach + .composer-field__prompt .composer-input {
-  padding-inline-start: var(--oct-composer-gap);
-}
 .composer-field__prompt .composer-input {
   padding-inline-end: var(--oct-space-1);
 }
-/* The composer's attach, microphone, send and stop are round 28px buttons, 8px
-   in from the box's edge: the one place a control is a circle, because the box
-   they sit in is a pill. Attach is a quiet fill (ink 6%) with a hover step; the
-   microphone is a ghost with a round hover fill; send is the ink as its fill
-   and the page colour as its arrow, and a quiet ink-8% disc with a
-   secondary-ink arrow when there is nothing to send ("not yet", not broken);
-   it grows a hair on hover (not under reduced motion). */
+/* The composer's attach, microphone, send and stop are 28px controls with
+   concentric 8px corners (--oct-radius-sm) inset 8px inside the 16px composer
+   box. Attach is a quiet fill (ink 6%) with a hover step; the microphone is a
+   ghost with a hover fill; send is the ink as its fill and the page colour as
+   its arrow, and a quiet ink-8% tile with a secondary-ink arrow when there is
+   nothing to send ("not yet", not broken); it grows a hair on hover (not under
+   reduced motion). */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions :is(button, [role="button"]) {
   min-height: var(--oct-composer-cell);
   height: var(--oct-composer-cell);
-  border-color: transparent;
-  border-radius: var(--oct-radius-pill);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }
 .composer-field__attach :is(button, [role="button"])[data-variant="secondary"] {
@@ -4996,22 +5002,16 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   min-width: var(--oct-composer-cell);
   padding: 0;
 }
-/* The row under the box is one line on the box's own columns, with no fill
-   or edge of its own. The box's field is padded 8px, holds a 28px attach
-   button, a 4px gap and the prompt's 4px inset, so the prompt's text starts
-   44px in and the send button ends 8px short of the right edge. The row has
-   the same 8px (the frame's padding) and the same cells: the Project's icon in
-   a 28px cell stands under attach and its name starts at 44px; the model's
-   name, the approval control and the context ring end the row, the last two in
-   28px cells so the ring is centred under send. A fixed 28px high, so the
-   space under a composer is the same wherever it stands. */
+/* Checkout context and thread info live under the box only when present; on
+   an ordinary thread the bar lives inside the unified two-row box so this
+   strip collapses cleanly with no dead space. */
 .composer-under {
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  height: var(--oct-composer-cell);
+  min-height: 0;
   padding: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
@@ -5066,47 +5066,62 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     flex: 1 1 0;
     max-width: none;
   }
-  .composer-under
-    > .thread-composer__context:not(:empty, :has(> :only-child:empty))
-    ~ .composer-row {
-    flex: 1 0 100%;
-  }
 }
-/* The surface's own row: its extra controls leading, then the model's name,
-   the approval control and the context ring at the trailing edge. */
+/* Unified bottom control bar inside the composer box: leading controls
+   (attach, start context or model + approvals) on the left; trailing status
+   (outside-content pill, context %, voice, send/stop) on the right. Stays on
+   one row on desktop so long branch names truncate instead of adding a third
+   row; wraps cleanly inside narrow panes. */
 .composer-row {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: var(--oct-composer-cell);
+  gap: var(--oct-space-2);
+  border-top: 0;
+}
+.thread-composer__surface > .composer-row {
+  margin: var(--oct-space-1) var(--oct-composer-inset) var(--oct-composer-inset);
+}
+.composer-row__leading {
+  display: inline-flex;
   flex: 1 1 0;
   flex-wrap: nowrap;
   align-items: center;
-  min-width: 0;
-  height: var(--oct-composer-cell);
-  min-height: var(--oct-composer-cell);
   gap: var(--oct-space-1);
-  border-top: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+@container composer-under (max-width: 520px) {
+  .composer-row {
+    flex-wrap: wrap;
+    row-gap: var(--oct-space-1);
+  }
+  .composer-row__leading {
+    flex: 1 1 100%;
+  }
 }
 .composer-actions {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   align-items: center;
   min-width: 0;
   gap: var(--oct-space-1);
   margin-inline-start: auto;
 }
 .composer-row > .composer-actions {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
-  /* The row's gap (4px) and this make one --oct-space-2 between the left group
-     and the right, at every width; the labels that shorten give the room. */
-  padding-inline-start: calc(var(--oct-space-2) - var(--oct-space-1));
 }
 /* A narrow column shortens the model's name before anything else moves, and
-   when even that is not enough the row wraps rather than pushing the send
-   control past the frame's edge, where it went missing at 430px. */
+   when even that is not enough the row wraps cleanly inside the box. */
 .composer-row .composer-model-picker {
   display: flex;
   min-width: 0;
-  max-width: 200px;
+  max-width: 220px;
   flex: 0 1 auto;
 }
 .composer-row .composer-model-picker__trigger {
@@ -5175,22 +5190,39 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
    pane's header above them read as one system. The model picker is a button
    recipe and keeps the recipe's own hover; a product class may not repaint
    it (ui:check counts that as a repaint). */
-/* Full access keeps its words beside its icon, in the warning ink (danger
-   without the sandbox), so it cannot be read as asking first. */
-.composer-row .code-composer-choice__trigger[data-mode="full-access"] {
+/* Approval trigger always names its mode beside its icon so the control never
+   reads as a mystery glyph; Full access keeps warning/danger emphasis. */
+.composer-row .code-composer-choice__trigger {
   gap: var(--oct-space-1);
-  padding-inline: var(--oct-space-1) var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
+  color: var(--oct-meta);
+}
+.composer-row .code-composer-choice__trigger:hover:not(:disabled),
+.composer-row .code-composer-choice__trigger[aria-expanded="true"] {
+  color: var(--oct-fg);
 }
 .code-composer-choice__word {
-  color: var(--oct-danger-fg);
-  font-weight: var(--oct-weight-medium);
+  color: inherit;
+  font-weight: var(--oct-weight-regular);
   white-space: nowrap;
 }
-.code-composer-choice__word[data-sandboxed="true"] {
+.composer-row .code-composer-choice__trigger[data-mode="full-access"] .code-composer-choice__word {
+  color: var(--oct-danger-fg);
+  font-weight: var(--oct-weight-medium);
+}
+.composer-row
+  .code-composer-choice__trigger[data-mode="full-access"]
+  .code-composer-choice__word[data-sandboxed="true"] {
   color: var(--oct-warn-fg);
 }
 .composer-row .code-composer-choice__trigger[data-mode="full-access"] > svg {
   color: var(--oct-danger-fg);
+}
+.composer-row .code-composer-choice__chevron,
+.composer-row .composer-model-picker__chevron {
+  flex: none;
+  color: var(--oct-meta);
+  opacity: 0.72;
 }
 /* No control in the row carries a chevron: a label opens its menu without one. */
 .composer-row [role="combobox"] > svg,
@@ -5205,25 +5237,29 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   background: var(--oct-wash-pressed);
 }
 
-/* A bordered box inside the composer's own box read as a form field nested in
-   a form field. The trigger is a quiet chip that only gains a ground when
-   pointed at, so the typed message stays the loudest thing in the frame. */
+/* Inside an active thread's unified composer bar, the model pill wears a quiet
+   resting fill so it anchors the leading controls beside the prompt. */
 .composer-row .composer-model-picker__trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
   min-height: var(--oct-composer-cell);
   padding-block: 0;
-  padding-inline: 8px var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   text-align: left;
-}
-
-.composer-row .composer-model-picker__trigger {
   border-radius: var(--oct-radius-sm);
+}
+.composer-row:not([data-start="true"]) .composer-model-picker__trigger {
+  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
+  color: var(--oct-fg);
+}
+.composer-row:not([data-start="true"]) .composer-model-picker__trigger:hover:not(:disabled),
+.composer-row:not([data-start="true"]) .composer-model-picker__trigger[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
 /* A thread whose model cannot change (a completed one) is still a fact the
@@ -5360,40 +5396,19 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   -webkit-backdrop-filter: var(--octant-float-blur);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  /* Flat on the sheet, with the standard hairline and no shadow: a card that
-     asks floats over it with the floating shadow, and two lifted surfaces one
-     on the other read as one (maintainer decision, 2026-12-04). */
+  /* Flat on the sheet, with the standard hairline and no shadow. The cards
+     that ask above it are drawn the same way (maintainer decision,
+     2026-12-08); the recipe there in components.css follows this one. */
   box-shadow: none;
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
-/* Grown past one line, the prompt takes the box's full width on top and the
-   controls stand in one row along the bottom: attach at the leading edge, the
-   microphone and send at the trailing edge. */
+/* Unified two-row layout: the prompt always owns the top row while controls
+   live in the bottom `.composer-row`, so there is no single-row pill jump. */
 .thread-composer__surface[data-shape="box"] .composer-field {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "prompt prompt prompt"
-    "attach . actions";
-  align-items: center;
-  padding-block-end: var(--oct-space-2);
+  display: flex;
+  align-items: flex-end;
 }
-.thread-composer__surface[data-shape="box"] .composer-field__prompt {
-  grid-area: prompt;
-}
-.thread-composer__surface[data-shape="box"] .composer-field__attach {
-  grid-area: attach;
-  margin-bottom: 0;
-}
-.thread-composer__surface[data-shape="box"] .composer-field__actions {
-  grid-area: actions;
-  margin-bottom: 0;
-}
-.thread-composer__surface[data-shape="box"]
-  .composer-field__attach
-  + .composer-field__prompt
-  .composer-input,
 .thread-composer__surface[data-shape="box"] .composer-input {
   padding-inline: var(--oct-space-2);
 }
@@ -5523,30 +5538,26 @@ html[data-octant-reduced-motion="true"] .callout {
 .thread-composer__surface:has(.composer-input[data-suggested="true"]) {
   position: relative;
 }
-.composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"]) {
-  padding-inline-end: 52px;
+.thread-composer__surface
+  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"]) {
+  padding-inline-end: 56px;
 }
 .thread-composer__surface:has(
   .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"])
 )::after {
   position: absolute;
   top: 12px;
-  /* Clear of send at the box's trailing edge. */
-  right: calc(var(--oct-space-2) * 2 + var(--oct-composer-cell));
+  /* Clear of the prompt's trailing edge on the top row (controls sit below). */
+  right: var(--oct-space-3);
   padding: 1px var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  box-shadow: inset 0 0 0 1px var(--oct-border);
+  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
   color: var(--oct-meta);
   content: "Tab";
-  font-size: var(--oct-text-xs);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-2xs);
   line-height: 18px;
   pointer-events: none;
-}
-/* With the microphone beside send, the Tab cap keeps clear of both. */
-.thread-composer__surface:has(.composer-voice):has(
-  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"])
-)::after {
-  right: calc(var(--oct-space-2) * 2 + var(--oct-space-1) + 56px);
 }
 .thread-composer__context {
   display: flex;
@@ -7237,32 +7248,35 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
   @media (prefers-reduced-transparency: no-preference) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .shell--app-backdrop:not(.shell--material-translucent)
-      :is(.turn-user .bubble, .composer:not(.composer--carded)) {
+      .turn-user
+      .bubble {
       border-color: var(--oct-glass-stroke);
       background-color: var(--oct-glass-floor);
       background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
       backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
       -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
     }
+    /* Over a ground the composer stays softly translucent so the thread
+       background shines gently through the field (maintainer request, 2026-12-07). */
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .shell--app-backdrop:not(.shell--material-translucent)
+      :is(.thread-composer__surface, .composer:not(.composer--carded)) {
+      background-color: color-mix(in srgb, var(--octant-card) 68%, transparent);
+      background-image: none;
+      backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(140%);
+      -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(140%);
+    }
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .shell--app-backdrop:not(.shell--material-translucent)
       .composer:not(.composer--carded) {
+      border-color: var(--oct-hairline);
       box-shadow: none;
     }
-    /* Over a ground the box is the glass surface: floor, thick tint, blur. */
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .shell--app-backdrop:not(.shell--material-translucent)
-      .thread-composer__surface {
-      background-color: var(--oct-glass-floor);
-      background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
-      backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-      -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-    }
-    /* Under window glass: washes, no blur. */
+    /* Under window glass: translucent ink wash, no blur. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .shell--material-translucent
       :is(.thread-composer__surface, .composer:not(.composer--carded)) {
-      background: var(--octant-control);
+      background: color-mix(in srgb, var(--octant-card) 68%, transparent);
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
     }
@@ -7277,26 +7291,35 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
   }
 }
 
-/* In the desktop app a surface that sits over the application ground is near
-   opaque, with or without Glass. The packaged window is transparent and its
-   renderer does not draw a backdrop filter there, so the glass material's
-   floor and tint (66% and 56%) or an ink wash showed the field of characters
-   through a person's message and a glass card, and typed text sat on a fill
-   only a blur could have made readable. The fill is the float's own colour at
-   96%, no tint image and no blur. The composer takes it only while Glass is
-   off: under Glass it is the ink wash on the coat above, like every card, and
-   follows the glass level. A browser keeps the material above, which works over
-   its opaque page. Keyed on the desktop window, full screen included, where
-   the backdrop filter is not drawn either. */
-html[data-octant-desktop-window="true"]
-  :is(
-    .shell--app-backdrop .turn-user .bubble,
+/* In the desktop app the composer over an application ground stays gently
+   translucent (72%, no backdrop-filter) so the background shines cleanly
+   through the field while typed text keeps full readability (maintainer
+   request, 2026-12-07). User message bubbles stay slightly denser (84%) for
+   high-contrast readability over any ground. Reduced transparency and
+   increased contrast stay opaque. */
+@media (prefers-reduced-transparency: no-preference) {
+  html[data-octant-desktop-window="true"]:not(
+      [data-octant-reduced-transparency="true"],
+      [data-octant-increased-contrast="true"]
+    )
+    .shell--app-backdrop
+    .turn-user
+    .bubble {
+    background: color-mix(in srgb, var(--octant-card) 84%, transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  html[data-octant-desktop-window="true"]:not(
+      [data-octant-reduced-transparency="true"],
+      [data-octant-increased-contrast="true"]
+    )
     .shell--app-backdrop:not(.shell--material-translucent)
-      :is(.thread-composer__surface, .composer:not(.composer--carded))
-  ) {
-  background: color-mix(in srgb, var(--octant-float) 96%, transparent);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+    :is(.thread-composer__surface, .composer:not(.composer--carded)) {
+    background: color-mix(in srgb, var(--octant-card) 72%, transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /* Zen's panes and a glass card take the same dense fill, except on a Zen
@@ -10272,281 +10295,15 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
   display: none;
 }
 
-/* The questions a turn asks, one alone or a set, on the card that asks.
-   The card is compact (maintainer request, 2026-11-29): each option is one
-   quiet row (a mark, its words, its description beside them when it fits,
-   its number at the trailing edge), a written answer waits behind an
-   "Other…" row, and a set too tall to read at once steps one question at a
-   time. Until then every option was a tall box, the chosen one an accent
-   block with a double edge, and three questions filled most of a window. */
-.questionnaire {
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-}
-/* The card's title and what it needs, then the switch between one question
-   at a time and all of them at the trailing edge. */
-.questionnaire__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-.questionnaire__layout [data-slot="toggle-group-item"] {
-  inline-size: 28px;
-  padding: 0;
-}
-.questionnaire__question {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-.questionnaire__question legend {
-  display: grid;
-  gap: 2px;
-  padding: 0;
-  margin-bottom: var(--oct-space-1);
-  font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
-}
-/* A question's short header ("Layout") and a limit on its choices: the UI
-   face at the detail size in the secondary ink, never the code face. */
-.questionnaire__header,
-.questionnaire__hint {
+/* A question's short header ("Layout"): used both on active question cards
+   (whose full layout lives in ask-cards.css) and inside settled turn summaries. */
+.questionnaire__header {
   display: block;
   margin: 0;
   color: var(--oct-fg-2);
   font-family: inherit;
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
-}
-.questionnaire__hint {
-  margin-bottom: var(--oct-space-1);
-}
-.questionnaire__choices {
-  display: grid;
-  gap: 2px;
-}
-/* One option: the mark, its words and description, its number. The whole
-   row is the control, filled with the ink under the pointer and, chosen,
-   with the ink at 8%; the mark carries the accent, not the row. */
-.questionnaire__option {
-  display: grid;
-  grid-template-columns: var(--oct-icon-sm) minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: var(--oct-space-2);
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 28px;
-  margin: 0;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-fg);
-  font: inherit;
-  line-height: 1.45;
-  text-align: start;
-  white-space: normal;
-  cursor: default;
-}
-.questionnaire__option:not(.questionnaire__field):hover {
-  background: var(--oct-wash-hover);
-}
-.questionnaire__option:not(.questionnaire__field):active {
-  background: var(--oct-wash-pressed);
-}
-.questionnaire__option[data-checked] {
-  background: var(--oct-fill-2);
-}
-.questionnaire__option[data-disabled],
-.questionnaire__option[data-disabled]:hover {
-  background: transparent;
-}
-.questionnaire__option > .octant-checkbox,
-.questionnaire__mark {
-  margin-top: calc((1lh - var(--oct-icon-sm)) / 2);
-}
-/* The radio's mark, drawn as the checkbox's is: a 14px ring in the strong
-   divider, filled with the accent and a dot in its foreground when chosen. */
-.questionnaire__mark {
-  display: grid;
-  place-content: center;
-  box-sizing: border-box;
-  inline-size: var(--oct-icon-sm);
-  block-size: var(--oct-icon-sm);
-  border: 1px solid var(--octant-divider-strong);
-  border-radius: 50%;
-}
-.questionnaire__mark[data-shape="check"] {
-  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
-}
-[data-checked] > .questionnaire__mark,
-.questionnaire__mark[data-checked] {
-  border-color: var(--primary);
-  background: var(--primary);
-}
-[data-checked] > .questionnaire__mark::after,
-.questionnaire__mark[data-checked]:not([data-shape="check"])::after {
-  content: "";
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: var(--primary-foreground);
-}
-.questionnaire__mark[data-checked][data-shape="check"]::after {
-  content: "";
-  inline-size: 4px;
-  block-size: 8px;
-  border: solid var(--primary-foreground);
-  border-width: 0 2px 2px 0;
-  transform: translateY(-1px) rotate(45deg);
-}
-/* The words, then the description in the secondary ink on the same line
-   when it fits whole, else on the line below. */
-.questionnaire__option-text {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--oct-space-2);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.questionnaire__option-name {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--oct-space-1);
-  min-width: 0;
-}
-.questionnaire__option .provider-question-card__option-label {
-  font-weight: var(--oct-weight-regular);
-}
-.questionnaire__option-description {
-  min-width: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-}
-.questionnaire__recommended {
-  flex: 0 0 auto;
-  font-weight: var(--oct-weight-regular);
-}
-/* The number is a quiet key cap at the row's trailing edge. */
-.questionnaire__option > .octant-tooltip__key {
-  min-inline-size: 18px;
-  box-sizing: border-box;
-  margin: 0;
-  border-color: var(--oct-hairline-strong);
-  text-align: center;
-}
-/* "Other…" and "Anything to add?" read as a quieter row until opened. */
-.questionnaire__opener .questionnaire__option-text {
-  color: var(--oct-fg-2);
-}
-/* A lit row's quiet words take the row's own ink: on the dark float a card
-   that asks is drawn on, the secondary ink read 4.4:1 under the pointer's wash
-   and 3.9:1 on the chosen row's step of ink. At rest it reads 4.8:1. */
-.questionnaire__option:not(.questionnaire__field, [data-disabled]):hover
-  .questionnaire__option-description,
-.questionnaire__option[data-checked] .questionnaire__option-description,
-.questionnaire__opener:hover .questionnaire__option-text {
-  color: var(--oct-fg);
-}
-.questionnaire__option[data-plain] > :first-child {
-  grid-column: 2;
-}
-/* The opened field: one line that grows to about three, on the options'
-   text edge so the words line up with theirs. */
-.questionnaire__field {
-  padding-block: 2px;
-}
-.questionnaire__field textarea {
-  grid-column: 2 / -1;
-  min-height: 0;
-  max-height: calc(3lh + 10px);
-  padding: 4px var(--oct-space-2);
-  font: inherit;
-  line-height: 1.45;
-  field-sizing: content;
-}
-.questionnaire__field > .questionnaire__mark {
-  align-self: center;
-  margin-top: 0;
-}
-/* The answers stay in view while the questions scroll: questions taller than
-   the space above the composer scroll inside the card, and Send stays its
-   last row; the list fades at its foot rather than being cut off. A Canvas
-   form is a page and grows instead. */
-.questionnaire__body {
-  display: grid;
-  gap: var(--oct-space-4);
-  min-width: 0;
-}
-.questionnaire:not(.canvas-choice .questionnaire) .questionnaire__body {
-  max-height: min(45vh, 440px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.questionnaire__body[data-more="below"] {
-  mask-image: linear-gradient(to bottom, var(--oct-fg) calc(100% - 24px), transparent);
-}
-.questionnaire__body[data-more="above"] {
-  mask-image: linear-gradient(to top, var(--oct-fg) calc(100% - 24px), transparent);
-}
-.questionnaire__body[data-more="both"] {
-  mask-image: linear-gradient(
-    transparent,
-    var(--oct-fg) 24px,
-    var(--oct-fg) calc(100% - 24px),
-    transparent
-  );
-}
-/* Where each question stands: a dot per question, filled once answered, a
-   ring while it waits, the one shown drawn wider. */
-.questionnaire__steps {
-  display: flex;
-  align-items: center;
-  margin-inline-end: auto;
-}
-.questionnaire__step {
-  display: grid;
-  place-items: center;
-  min-inline-size: 20px;
-  block-size: 24px;
-  padding: 0 2px;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  cursor: default;
-}
-.questionnaire__step:hover {
-  background: var(--oct-wash-hover);
-}
-.questionnaire__step > span {
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: var(--oct-radius-pill);
-  box-shadow: inset 0 0 0 1px var(--octant-divider-strong);
-}
-.questionnaire__step[data-answered] > span {
-  background: var(--oct-fg-2);
-  box-shadow: none;
-}
-.questionnaire__step[aria-current="step"] > span {
-  inline-size: 14px;
-}
-html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
-  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
-}
-@media (forced-colors: active) {
-  .questionnaire__option[data-checked] {
-    outline: 1px solid Highlight;
-  }
-  .questionnaire__step[data-answered] > span {
-    background: CanvasText;
-  }
 }
 .questionnaire-summary {
   margin-block: var(--oct-space-2);

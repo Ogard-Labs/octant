@@ -234,7 +234,22 @@ export function HomeTile(props: HomeTileProps) {
         </h2>
         {/* While arranging, the head's end holds the sizes and Remove; a Small
             tile's name read "Workin…" beside them with the count still there. */}
-        <span className="home-tile__count" hidden={arrange !== undefined}>
+        <span
+          className="home-tile__count"
+          data-has-count={
+            reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
+              ? "true"
+              : undefined
+          }
+          data-tone={
+            props.glyph === "request"
+              ? "warning"
+              : props.glyph === "running"
+                ? "running"
+                : undefined
+          }
+          hidden={arrange !== undefined}
+        >
           {reading.status === "ready" && props.view?.piece === "list"
             ? String(reading.rows.length)
             : ""}
@@ -431,7 +446,17 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
       <span className="home-meter__track">
         {/* A provider can call a window exhausted with a few percent unused,
             and that sliver would read as plan still left. */}
-        <span style={{ width: meter.level === "spent" ? 0 : `${String(percent)}%` }} />
+        <span
+          className="home-meter__fill"
+          style={{ width: meter.level === "spent" ? 0 : `${String(percent)}%` }}
+        />
+        {meter.pace === undefined || meter.pace <= 0.02 || meter.pace >= 0.98 ? null : (
+          <span
+            aria-hidden="true"
+            className="home-meter__pace"
+            style={{ insetInlineStart: `${String(Math.round(meter.pace * 100))}%` }}
+          />
+        )}
       </span>
       <span className="oct-meta home-meter__note">{meter.note ?? ""}</span>
     </div>

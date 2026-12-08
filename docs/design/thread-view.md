@@ -321,7 +321,7 @@ by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
 all, and the answers in the foot at the trailing edge in a dialog's
-order: Deny with an edge, Remember for this Project quiet when the ask can be
+order: Deny with an edge, Remember for this Project as a secondary button when the ask can be
 remembered, and Allow once last in the ink (Approve when it cannot be
 remembered). The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
@@ -650,16 +650,18 @@ The thread itself says it is marked in two places, with no popover (a
 maintainer's choice, 2026-11-14). The Environment panel carries a calm row,
 "Outside content · read N times", with Review; its globe is in the warning ink
 only while the mark has effect, which is below Full access. In the composer's
-row a 16px warning globe with no words sits immediately before the mode
-control, only below Full access, named "This thread read outside content, so
-risky actions ask first. Review in Environment."; it appears and goes with the
-mode or a clear, never while the person types. Both open one dialog, "Outside
-content in this thread": the sources with their counts and times, one plain
-paragraph (the thread read text from outside Octant, risky actions ask first
-while it is marked, clearing says the person checked it and undoes nothing the
-model read, and new outside content marks it again), and the buttons Cancel
-and Clear mark. The mark stays server-owned: the renderer shows it and sends
-the existing clear.
+trailing control cluster a quiet warning-bordered **Outside** pill with a globe
+icon sits beside the context gauge, only below Full access, named "This thread
+read outside content, so risky actions ask first. See Environment."; it appears
+and goes with the mode or a clear, never while the person types. Both open one
+dialog, "Outside content in this thread": a warning globe badge beside the title
+and single-sentence lead ("Risky actions ask you first while this thread holds
+content read from outside Octant."), structured source cards naming each source
+with its recorded timestamps and a read-count pill (`1 read`, `2 reads`), a
+concise secondary caveat that clearing confirms review without undoing what the
+model read and that new outside content marks the thread again, and a footer
+band with ghost **Cancel** and solid **Clear mark**. The mark stays
+server-owned: the renderer shows it and sends the existing clear.
 
 ## Choosing a subagent model in a prompt
 
@@ -1033,20 +1035,19 @@ setting: the panel is closed until asked for, so the figures cost the page
 nothing.
 
 **Plan meters.** Remaining plan usage shows in the rail's usage rings (the
-account menu where no rail shows), on a start screen as the [plan usage line](start-screen.md#plan-usage-line)
-at the end of the context-chip row above the card, and in Settings › Usage. It
+account menu where no rail shows), on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
+centred under the composer, and in Settings › Usage. It
 does not stand beside a thread's composer, and the Environment panel's Usage row
 shows the thread's own tokens and cost, not the plan. Its form is the start
-screen's line: each window's share left and its reset, no bar (the bar meters
-went with the Inbox card and the Usage bars setting, maintainer request,
-2026-11-18). The line describes the provider the composer will send to (a start
+screen's strip: a quiet pill for each window, with its share left, its reset
+and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
 the rail's rings. A provider that reports
-no window shows none. The row under the box
-([The row under the box](../../DESIGN.md#composer-row)) keeps its controls: the
-approval mode is its shield icon alone, the model button names the model with a
-chosen effort in muted ink and no chevron, the microphone sits just before send,
-and send is the 28px icon button with an up arrow, with the control corner: the quiet secondary tile until there is something to send, then the accent primary (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
+no window shows none. The box's bottom bar
+([Composer row](../../DESIGN.md#composer-row)) keeps its controls: the
+approval mode is a labelled pill (its icon, the mode's name and a chevron), the
+model pill names the model with a chosen effort and a chevron, the microphone sits just before send,
+and send is the 28px icon button with an up arrow, with the control corner: the quiet tile until there is something to send, then the strong ink (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 
 ## Composer behavior
 
@@ -1281,57 +1282,55 @@ load, opening the thumbnail shows a message with how to try again.
 
 ## Model picker
 
-The compact model picker is one float with 12px corners. From the top: a row
-of icon tabs (Favorites, Recent, then one tab per provider showing its mark;
-the current tab has a quiet filled square behind its icon, and each tab's
-accessible name and tooltip are its name, a provider tab's being the
-provider's); the shared filled 32px search field, with no edge of its own; the model rows;
-a hairline and the Reasoning row; a hairline and the service-tier row. Sub-provider
-grouping stays as catalog chips under the search where a provider fronts several
-catalogs. The picker of a thread whose model can no longer
-change (a completed Work thread, which passes `locked`) keeps the name in the
-ordinary meta ink (the blanket disabled opacity left it at 2.11:1) and looks
-unpressable by its dimmed chevron, default cursor and absent hover; a picker
-disabled for any other reason, such as a running turn or no ready provider,
-keeps the ordinary disabled look.
+The compact model picker is one float with 12px corners. From the top: a
+borderless search header (`Search models…`) flush with the popup's top edge; a
+segmented provider tab bar (Favorites star, Recent clock, then one named tab per
+provider with its glyph and subtle active fill, keeping each tab's accessible
+name and status tooltip); the model rows; and a recessed settings footer holding
+a hairline-separated Reasoning row and service-tier row. Sub-provider grouping
+stays as catalog chips above the list where a provider fronts several catalogs.
+The picker of a thread whose model can no longer change (a completed Work
+thread, which passes `locked`) keeps the name in the ordinary meta ink (the
+blanket disabled opacity left it at 2.11:1) and looks unpressable by its dimmed
+chevron, default cursor and absent hover; a picker disabled for any other
+reason, such as a running turn or no ready provider, keeps the ordinary disabled
+look.
 
-A row is the menu's 28px row (44px with the account under the model): the
-provider's mark, the model name, and at the end the ⌘ digit as quiet meta text
-in a fixed right-aligned column, with the current model's check just before
-it. The current row carries a check, never a fill (maintainer request,
-2026-11-16); a row's star shows on hover, on focus,
-or once it is on. A mixed list (Favorites, Recent, a search) names the account
-under the model, since two accounts of one provider share a mark. The first
+A row is the menu's 28px row (44px with the account under the model): mixed
+lists (search, Favorites, Recent, Octant Harness) lead each row with its
+provider's mark and name the account under the model; single-provider tabs omit
+the repeated provider icon so model names scan cleanly. The chosen model carries
+a subtle selected row wash and a check mark just before its right-aligned ⌘
+digit hint; a row's star shows on hover, on focus, or once it is on. The first
 nine choosable rows show "⌘1" to "⌘9", and while the picker is open that chord
 chooses the row; nothing is bound while it is closed. Typing a letter anywhere
 in the picker goes to the search field, the arrows walk the rows (Up from the
 first returns to the search field), and Enter chooses. A provider with more
 than five models shows the first five and a quiet "Show more" line (a search
 shows every match, and the chosen model is never left behind the fold); the
-list scrolls inside the frame.
+list scrolls inside the fixed frame with a soft bottom fade while more rows
+remain below the fold.
 
-The popup is one fixed frame, 360px wide
-and 376px tall (shorter only when the window is; it holds the rail, the search,
-five rows with "Show more" and the two controls with no blank band, and a
-longer list scrolls), opening 4px above its
-trigger with its edge aligned to the trigger's end: switching Favorites,
-Recent or a provider, an empty or short list, Show more, a search, and
-choosing a model or a setting never resize or move it or its trigger. The
-Reasoning and service-tier rows are always there for a picker whose caller can
-set model options, so the frame does not depend on the model. Reasoning is a
-segmented control of the levels the model declares, least to most, whose
-segments size to their words so six levels (Low to Ultra) all read in full, with the
-chosen level in the primary ink on a raised segment, and the setting's name
-("Reasoning", or the provider's "Effort") on the left with the chosen level on
-the right, "Default" while none is chosen (maintainer request, 2026-11-29: the
-head named the model, which the trigger already says); pressing the chosen
-level again returns to the provider's default, and a chosen level shows at
-once, in the segment and the head, and never snaps back while it saves. A
-model with no levels keeps the row as one quiet meta line saying so, on the
-track's height. The tier row is a segmented "Standard | Fast" (the provider's
-own names, with a bolt on the fast one); a model with no faster tier keeps the
-row as one quiet meta line, "This model has no faster tier.", never a dimmed
-button that looks pressable. The mode menu and
+The popup is one fixed frame, 344px wide and 392px tall (shorter only when the
+window is), opening 4px above its trigger on follow-up composers (aligned to the
+trigger's start) and below on start screens (aligned to the trigger's end):
+switching Favorites, Recent or a provider, an empty or short list, Show more, a
+search, and choosing a model or a setting never resize or move it or its
+trigger. The Reasoning and service-tier rows are always there for a picker
+whose caller can set model options, so the frame does not depend on the model.
+Reasoning is a segmented control leading with **Auto** (provider default)
+followed by the levels the model declares, least to most, so one segment is
+always visibly highlighted; the setting's name ("Reasoning", or the provider's
+"Effort") sits on the left with the chosen level on the right ("Default" while
+Auto is active). Choosing Auto or pressing an active explicit level again
+returns to the provider's default, and a chosen level shows at once without
+snapping back while it saves. A model with no levels keeps the row as one quiet
+meta line saying so. When a model offers a faster tier alongside standard
+(`priority` or `fast`), the tier row renders as a compact inline toggle
+(**Priority speed** or **Fast mode** with a lightning icon, subtitle "Faster
+tokens when available", and an `OctantSwitch`); models with three or more tiers
+fall back to a segmented choice, and a model with no faster tier keeps the row
+as one quiet meta line, "This model has no faster tier." The mode menu and
 the other composer-row menus open above their button and never over it.
 Choosing a model keeps the menu open, since the
 reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
@@ -1348,27 +1347,32 @@ accepting another edit, so the next configuration choice uses the confirmed pair
 
 ## Mode menu
 
-The mode control in the row under the box is one icon per mode, and Full
-access alone adds its word, in the warning ink. Its name and tooltip say the
+The mode control in the composer bar always pairs its semantic icon with the
+current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
+`Plan`, `Full access`, plus `· Strict` when Strict is active); Full access takes
+the danger ink (or warning ink when sandboxed). Its name and tooltip say the
 mode and what it does, and that a wider mode applies from the next message
-while a running turn keeps a narrower one. Its menu opens above the button at
-the foot of a thread and below it on a start screen, its end on the button's
-end, so it opens over the composer it belongs to; it is as wide as its longest
-line and never wider than that composer. The menu reads, from the top
+while a running turn keeps a narrower one. Its menu is a compact 332px float
+opening above the button at the foot of a thread (aligned to the trigger's
+start) and below it on a start screen (aligned to the trigger's end), never
+wider than the composer. The menu reads, from the top
 ([DESIGN.md: Menus](../../DESIGN.md#menus)):
 
-- An **Approvals** caption, then one choice row per mode in picker order, its
-  name and then what it does on the same line, with a check on the chosen one:
-  **Auto · Recommended** ("The provider's reviewer approves each action." or
-  "Octant Shield approves, and asks when unsure."), **Ask first** ("Asks
-  before commands and edits"), **Accept edits** ("Edits freely, asks before
-  commands"), **Plan** ("Read-only: no commands or edits") and **Full access**
-  ("No sandbox or prompts, still recorded"). A mode the thread cannot use stays
-  listed and disabled, with its reason in place of its line (Auto where no
-  reviewer can run, a level the host's platform refuses). On Windows a level
-  below Full access adds the line that the provider's own approvals decide. The
-  modes offered, their order and which are enabled are the thread's, as before:
-  a coordinator proposal caps them at the level it requested.
+- An **Approvals** caption, then one two-line choice card per mode in picker
+  order, each with a leading semantic icon (warning amber bolt on **Full
+  access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
+  when supported), wrapped description beneath, subtle active fill, and a
+  trailing check on the chosen one: **Auto** ("The provider's reviewer approves
+  each action." or "Octant Shield approves, and asks when unsure."), **Ask
+  first** ("Asks before commands and edits"), **Accept edits** ("Edits freely,
+  asks before commands"), **Plan** ("Read-only: no commands or edits") and
+  **Full access** ("No sandbox or prompts, still recorded"). A mode the thread
+  cannot use stays listed and disabled, with its reason in place of its line
+  (Auto where no reviewer can run, a level the host's platform refuses). On
+  Windows a level below Full access adds the line that the provider's own
+  approvals decide. The modes offered, their order and which are enabled are the
+  thread's, as before: a coordinator proposal caps them at the level it
+  requested.
 - Under a rule, **Strict** as a switch row (**Legacy sandbox** for a retained
   legacy choice), with one line saying where the thread's value comes from, as
   the host reports it: "Set for this thread", "From this Project", "From
@@ -1379,12 +1383,13 @@ line and never wider than that composer. The menu reads, from the top
   case phase 1 does not admit) takes the line instead, and the switch cannot be
   turned on there; turning an inherited Strict off is always allowed. The
   switch writes on or off for the thread.
-- Then plain rows: **Use Project's Strict preference**, which returns the
-  thread to the inherited value, shown while the thread sets its own (and
-  while the host has not yet said where the value comes from); **Use Strict protections instead of the legacy
-  sandbox** with a legacy choice; **Configure protections…** where the window
-  offers the panel; and, for a thread started under a profile, the caption
-  "Started under" the profile.
+- Plain rows: **Use Project's Strict preference**, which returns the thread to
+  the inherited value, shown while the thread sets its own (and while the host
+  has not yet said where the value comes from); **Use Strict protections instead
+  of the legacy sandbox** with a legacy choice; under a rule, **Configure
+  protections…** with a leading sliders icon and trailing chevron where the
+  window offers the panel; and, for a thread started under a profile, the
+  caption "Started under" the profile.
 
 A pick is the thread's mode from then on; the first Full access pick shows the
 one-time warning, and the host journals the choice and decides what it may do.
@@ -1392,12 +1397,12 @@ First run describes each mode in the same words.
 
 ## Context meter
 
-The context meter is a circular composer control, not a dock tab: a 16px
-gauge with a full track and a 2px round-capped arc filled clockwise from
-twelve o'clock by the used share. It is the one composer mark that carries
-colour in every style: the arc is the palette's amber with its track a faint
-step of the same hue, and from 80% the ring turns red, so how full the window
-is reads at a glance. It
+The context meter is a compact composer control, not a dock tab: a 14px
+circular gauge with a full track and a 2px round-capped arc filled clockwise
+from twelve o'clock by the used share, paired with the rounded tabular
+percentage (`21%`) whenever a window share is known. While healthy (`< 80%`)
+the ring stays calm monochrome meta ink; warning alerts step it to warning ink,
+and from 80% used or exhausted it turns danger red. It
 opens an opaque 320px popover: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the

@@ -14,7 +14,6 @@ import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
 import { SplitWorkspace } from "./SplitWorkspace";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
-import { OpenInMenu } from "../environment/OpenInMenu";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { useWorkspaceSurfaceDrag, type WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import type {
@@ -37,7 +36,9 @@ function chatTab(index: number) {
 }
 
 /** The focused thread's controls: a Code thread's, with Environment, unless `environment` is false. */
-function paneTools(options: { readonly environment?: boolean } = {}) {
+function paneTools(
+  options: { readonly environment?: boolean; readonly sidePanelShown?: boolean } = {},
+) {
   const tool = (
     id: "environment" | "files" | "terminal" | "vitals",
     label: string,
@@ -59,7 +60,7 @@ function paneTools(options: { readonly environment?: boolean } = {}) {
         ? {}
         : { environment: tool("environment", "Environment", false) }),
     },
-    sidePanelShown: true,
+    sidePanelShown: options.sidePanelShown ?? true,
     bottomPanelShown: false,
     onMenuAction: vi.fn<PaneDockTools["onMenuAction"]>(),
     onPress: vi.fn<PaneDockTools["onPress"]>(),
@@ -833,7 +834,7 @@ describe("SplitWorkspace", () => {
 
   it("ends a thread pane's header with its own controls, after its title", async () => {
     const user = userEvent.setup();
-    const tools = paneTools();
+    const tools = paneTools({ sidePanelShown: false });
     render(
       <PaneDockToolsContext.Provider value={tools}>
         <SplitWorkspace
@@ -856,19 +857,19 @@ describe("SplitWorkspace", () => {
     const lead = header.querySelector(":scope > .workspace-pane__lead");
     const controls = header.querySelector(".workspace-pane__header-tools");
     expect(lead?.lastElementChild).toBe(controls);
-    expect(headerControls(pane)).toEqual(["Environment", "Hide side panel", "Show bottom panel"]);
+    expect(headerControls(pane)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
     // The tools open from the side panel's +, so the header names none of them.
     expect(within(header).queryByRole("button", { name: "Files" })).toBeNull();
     expect(within(header).queryByRole("toolbar")).toBeNull();
 
-    const side = within(header).getByRole("button", { name: "Hide side panel" });
+    const side = within(header).getByRole("button", { name: "Show side panel" });
     await user.click(side);
     expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
   });
 
   it("gives a resting thread of a split its own controls, which show its panels and never hide them", async () => {
     const user = userEvent.setup();
-    const tools = paneTools({ environment: false });
+    const tools = paneTools({ environment: false, sidePanelShown: false });
     render(
       <PaneDockToolsContext.Provider value={tools}>
         <SplitWorkspace
@@ -880,14 +881,14 @@ describe("SplitWorkspace", () => {
         />
       </PaneDockToolsContext.Provider>,
     );
-    // The focused Chat thread has no Environment and no bottom panel; the
-    // resting Code thread has both, from its own mode.
+    // The focused Chat thread has no Environment; the resting Code thread has
+    // Environment, bottom panel (left) and side panel (right) from its mode.
     expect(headerControls(screen.getByRole("region", { name: "Workspace pane: Chat 0" }))).toEqual([
-      "Hide side panel",
       "Show bottom panel",
+      "Show side panel",
     ]);
     const rest = screen.getByRole("region", { name: "Workspace pane: Code task" });
-    expect(headerControls(rest)).toEqual(["Environment", "Show side panel", "Show bottom panel"]);
+    expect(headerControls(rest)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
     const environment = within(rest).getByRole("button", { name: "Environment" });
     expect(environment).toHaveAttribute("aria-pressed", "false");
     await user.click(environment);
@@ -1322,10 +1323,6 @@ describe("SplitWorkspace", () => {
   });
 
   describe("the active thread's actions", () => {
-    const openInBridge = {
-      listOpenInApplications: async () => [{ id: "finder", label: "Finder", available: true }],
-      openCodeCheckoutInApplication: async () => undefined,
-    } as never;
     const dev = decodeProjectAction({
       id: crypto.randomUUID(),
       name: "Dev",
@@ -1347,33 +1344,17 @@ describe("SplitWorkspace", () => {
         </>,
       );
     }
-    const openIn = (
-      <OpenInMenu
-        applications={["finder"]}
-        hostBridge={openInBridge}
-        threadId="20000000-0000-4000-8000-000000000001"
-      />
-    );
     const projectActions = <ProjectActionButtons actions={[dev]} onRun={vi.fn()} />;
 
-    it("puts Open in and the Project actions in the active thread's header, and in no other pane's", async () => {
-      renderSplit(
-        <>
-          {openIn}
-          {projectActions}
-        </>,
-      );
+    it("puts the Project actions in the active thread's header, and in no other pane's", () => {
+      renderSplit(projectActions);
       const active = screen.getByRole("region", { name: "Workspace pane: Code task" });
       const resting = screen.getByRole("region", { name: "Workspace pane: Chat 0" });
       const header = active.querySelector(".workspace-pane__header")!;
 
-      const trigger = await screen.findByRole("button", {
-        name: "Open checkout in an application. Default Finder",
-      });
       const group = screen.getByRole("group", { name: "Project actions" });
       const actions = header.querySelector(".workspace-pane__actions");
       expect(actions).not.toBeNull();
-      expect(actions).toContainElement(trigger);
       expect(actions).toContainElement(group);
       // After the title and the thread's own controls, before the drag space.
       const title = within(header as HTMLElement).getByText("Code task");
@@ -1387,7 +1368,7 @@ describe("SplitWorkspace", () => {
       expect(resting.querySelector(".workspace-pane__actions")).toBeNull();
     });
 
-    it("draws Open in and the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
+    it("draws the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
       const surfaces = [
         {
           kind: "project" as const,
@@ -1420,30 +1401,6 @@ describe("SplitWorkspace", () => {
         expect(screen.queryByRole("group", { name: "Project actions" })).toBeNull();
         unmount();
       }
-    });
-
-    it("keeps Open in before the Project actions whichever mounts first", async () => {
-      const { rerender } = renderSplit(projectActions);
-      rerender(
-        <>
-          <SplitWorkspace
-            {...splitCallbacks()}
-            activePaneId={secondPaneId}
-            layout={restingSplit(codeThreadTab())}
-            mode="code"
-            renderSurface={(surface) => surface.title}
-          />
-          {projectActions}
-          {openIn}
-        </>,
-      );
-      const trigger = await screen.findByRole("button", {
-        name: "Open checkout in an application. Default Finder",
-      });
-      const group = screen.getByRole("group", { name: "Project actions" });
-      expect(
-        trigger.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
     });
 
     it("hands the places to the pane that becomes active, and takes them from the one that rests", () => {

@@ -204,7 +204,9 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
         );
         const warmPage = await warm.newPage();
-        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`);
+        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`, {
+          timeout: 60_000,
+        });
         await warmPage.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
         await verifyPairedDraftPurge(warmPage);
       } finally {
@@ -249,8 +251,11 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               );
               const page = await context.newPage();
               page.on("pageerror", (error) => shotFailures.push(`${shot.name}: ${error.message}`));
+              // Four workers share one Vite dev server on CI; a cold chunk transform can push
+              // load past Playwright's 30 s default (observed on home-empty in shard 4/4).
               await page.goto(
                 `${origin}/visual-check.html?scene=${shot.scene}&scheme=${shot.scheme}`,
+                { timeout: 60_000 },
               );
               // The bare timeout named neither the picture nor why its scene never
               // settled, and a scene step that throws while finishing shows only

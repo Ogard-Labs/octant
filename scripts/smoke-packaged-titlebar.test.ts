@@ -51,29 +51,6 @@ describe("packaged native titlebar smoke geometry", () => {
     ).not.toThrow();
   });
 
-  it("requires Open in to expose a native menu item", () => {
-    const before = {
-      window_bounds: bounds,
-      elements: [button("Open checkout in an application. Default Finder", 224)],
-    };
-    expect(() => assertNativeTitlebarActionResult(before, before, "open-in")).toThrow(
-      "did not change",
-    );
-    expect(() =>
-      assertNativeTitlebarActionResult(
-        before,
-        {
-          window_bounds: bounds,
-          elements: [
-            button("Open checkout in an application. Default Finder", 224),
-            { label: "Finder", role: "AXMenuItem" },
-          ],
-        },
-        "open-in",
-      ),
-    ).not.toThrow();
-  });
-
   it("requires Environment to expose its dialog", () => {
     const before = {
       window_bounds: bounds,
@@ -129,21 +106,6 @@ describe("packaged native titlebar smoke geometry", () => {
         },
         24,
         ["Open bottom panel"],
-      ),
-    ).not.toThrow();
-  });
-
-  it("matches the dynamic default application suffix on Open in", () => {
-    expect(() =>
-      assertNativeTitlebarTargetsInRail(
-        {
-          window_bounds: bounds,
-          elements: [
-            button("Open checkout in an application. Default Visual Studio Code", 200 + 24),
-          ],
-        },
-        40,
-        ["Open checkout in an application."],
       ),
     ).not.toThrow();
   });

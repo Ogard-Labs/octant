@@ -145,22 +145,21 @@ describe("ChatComposer", () => {
       const toolbar = screen.getAllByRole("toolbar", { name: "Composer controls" })[1]!;
       const composer = toolbar.closest<HTMLElement>(".composer");
       expect(composer).not.toBeNull();
-      // Attach and the microphone ride the box beside the prompt, with send;
-      // the row under it holds neither.
-      const box = (composer as HTMLElement).querySelector<HTMLElement>(".composer-field");
-      expect(box).not.toBeNull();
-      const attach = within(box as HTMLElement).getByRole("button", { name: "Add attachment" });
-      const mic = within(box as HTMLElement).getByRole("button", { name: "Dictate message" });
+      // Attach and the microphone live on the bottom control row inside the
+      // composer box, keeping the prompt row full-width above them.
+      const surface = (composer as HTMLElement).querySelector<HTMLElement>(
+        ".thread-composer__surface",
+      );
+      expect(surface).not.toBeNull();
+      expect(surface).toContainElement(toolbar);
+      const attach = within(toolbar).getByRole("button", { name: "Add attachment" });
+      const mic = within(toolbar).getByRole("button", { name: "Dictate message" });
       expect(attach).toBeVisible();
-      expect(toolbar).not.toContainElement(attach);
-      expect(toolbar).not.toContainElement(mic);
       expect(
         within(composer as HTMLElement).getAllByRole("button", { name: "Dictate message" }),
       ).toHaveLength(1);
       await user.click(mic);
-      await user.click(
-        await within(box as HTMLElement).findByRole("button", { name: "Stop dictating" }),
-      );
+      await user.click(await within(toolbar).findByRole("button", { name: "Stop dictating" }));
       await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith("Please fix the flaky test"));
       expect(props.onSend).not.toHaveBeenCalled();
     } finally {

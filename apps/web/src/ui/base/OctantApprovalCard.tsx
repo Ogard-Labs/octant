@@ -80,8 +80,7 @@ export interface OctantApprovalCardProps {
  * The one card every ask is drawn on: a head that names the kind of ask (and
  * "1 of N" when several wait), the question, what it is about, and a foot with
  * where it applies at its start and the answers at its end. Above the composer
- * it is a floating panel, apart from the composer under it; it never takes
- * focus when it appears.
+ * it is drawn as the composer's box is; it never takes focus when it appears.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
   const root = useRef<HTMLElement>(null);
@@ -130,8 +129,10 @@ export function AskCardHead(props: { readonly kind: AskKind; readonly place: Ask
   const place = props.place;
   return (
     <div className="ask-card__head">
-      <Icon aria-hidden="true" className="ask-card__glyph" size={14} />
-      <span className="ask-card__kind">{kind.label}</span>
+      <span className="ask-card__badge">
+        <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
+        <span className="ask-card__kind">{kind.label}</span>
+      </span>
       {place === undefined || place.total < 2 ? null : (
         // Read straight after the kind, the bare count said "Question 1 of 2",
         // the words a question set uses for its own progress; it is spoken as

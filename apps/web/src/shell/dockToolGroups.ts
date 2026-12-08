@@ -13,24 +13,30 @@ const TOOL_GROUPS: ReadonlyArray<{
   readonly ids: ReadonlyArray<RightUtilityDockSurfaceId>;
 }> = [
   {
-    label: "Thread tools",
+    label: "Core tools",
     columns: "two",
-    ids: [
-      "environment",
-      "side-chat",
-      "plan",
-      "tasks",
-      "delivery",
-      "agents",
-      "document",
-      "artifacts",
-      "review",
-    ],
+    ids: ["browser", "terminal", "files", "review", "pull-requests", "side-chat"],
   },
   {
-    label: "Workspace",
+    label: "Bots",
     columns: "fit",
-    ids: ["files", "terminal", "browser", "tests", "debug", "vitals", "pull-requests"],
+    ids: ["navigator"],
+  },
+  {
+    label: "More tools",
+    columns: "fit",
+    ids: [
+      "environment",
+      "tasks",
+      "agents",
+      "artifacts",
+      "tests",
+      "debug",
+      "vitals",
+      "plan",
+      "delivery",
+      "document",
+    ],
   },
   { label: "Devices", columns: "fit", ids: ["ios-simulator", "android-emulator", "desktop"] },
 ];
@@ -42,17 +48,18 @@ export function groupDockTools<T extends { readonly id: RightUtilityDockSurfaceI
   readonly columns: DockToolColumns;
   readonly surfaces: ReadonlyArray<T>;
 }> {
+  const byId = new Map<RightUtilityDockSurfaceId, ReadonlyArray<T>>();
+  for (const surface of surfaces) {
+    byId.set(surface.id, [...(byId.get(surface.id) ?? []), surface]);
+  }
   const grouped = new Set<RightUtilityDockSurfaceId>(TOOL_GROUPS.flatMap((group) => group.ids));
-  return [
-    ...TOOL_GROUPS.map((group) => ({
-      label: group.label,
-      columns: group.columns,
-      surfaces: surfaces.filter((surface) => group.ids.includes(surface.id)),
-    })),
-    {
-      label: "More tools",
-      columns: "fit" as const,
-      surfaces: surfaces.filter((surface) => !grouped.has(surface.id)),
-    },
-  ].filter((group) => group.surfaces.length > 0);
+  const extra = surfaces.filter((surface) => !grouped.has(surface.id));
+  return TOOL_GROUPS.map((group) => ({
+    label: group.label,
+    columns: group.columns,
+    surfaces: [
+      ...group.ids.flatMap((id) => byId.get(id) ?? []),
+      ...(group.label === "More tools" ? extra : []),
+    ],
+  })).filter((group) => group.surfaces.length > 0);
 }

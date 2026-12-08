@@ -1,5 +1,5 @@
+import { decodePaneId, type PaneId } from "@octant/contracts/shell";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { PaneId } from "@octant/contracts/shell";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -16,14 +16,23 @@ import {
 /** The two panels a thread's header shows and hides. */
 export type ThreadPanel = "side" | "bottom";
 
+/** Fallback pane id when a standalone test harness omits `activePaneId`. */
+const FALLBACK_ACTIVE_PANE_ID = decodePaneId("00000000-0000-4000-8000-000000000000");
+
 /**
- * What a thread pane's header needs to draw its own controls: Environment's
- * button, then the side panel's and the bottom panel's toggles. The panels
- * show the focused thread's tools, so the state describes that thread.
+ * What a thread pane's header and expanded side panel bar need to draw their
+ * window panel controls: Environment stays at the end of the thread pane's
+ * header, while the bottom-panel and side-panel toggles sit together with the
+ * bottom-panel toggle on the left — at the thread header's end while the side
+ * panel is hidden, and at the side panel bar's trailing edge while it is open.
  */
 export interface PaneDockTools {
   /** The focused thread's tools; the header draws Environment's button from it. */
   readonly model: DockToolButtonsModel;
+  /** The focused pane id, used when toggling panels from the side panel bar. */
+  readonly activePaneId?: PaneId;
+  /** Narrow windows open the side panel as a modal sheet with its own Close button. */
+  readonly narrow?: boolean;
   /** The side panel is on screen beside the focused thread. */
   readonly sidePanelShown: boolean;
   /** The bottom panel is on screen; absent where the thread can have none. */
@@ -105,14 +114,58 @@ export function restingDockToolButtons(mode: OctantMode): DockToolButtonsModel {
 /** How long after a press began its click may still arrive. */
 const REST_PRESS_WINDOW_MS = 1_000;
 
+function PanelToggleButtons(props: {
+  readonly bottomShown: boolean;
+  readonly bottomToggled: boolean;
+  readonly sideShown: boolean;
+  readonly sideShortcut: string | undefined;
+  readonly onToggle: (panel: ThreadPanel, opener: HTMLElement) => void;
+}) {
+  const bottomLabel = props.bottomShown ? "Hide bottom panel" : "Show bottom panel";
+  const sideLabel = props.sideShown ? "Hide side panel" : "Show side panel";
+  return (
+    <>
+      {!props.bottomToggled ? null : (
+        <OctantTooltip label={bottomLabel}>
+          <IconButton
+            aria-expanded={props.bottomShown}
+            className="window-chrome__button"
+            data-panel-toggle="bottom"
+            icon={props.bottomShown ? PanelBottomClose : PanelBottomOpen}
+            label={bottomLabel}
+            onClick={(event) => props.onToggle("bottom", event.currentTarget)}
+            title=""
+            type="button"
+          />
+        </OctantTooltip>
+      )}
+      <OctantTooltip label={sideLabel} shortcut={props.sideShortcut}>
+        <IconButton
+          aria-controls="right-utility-dock"
+          aria-expanded={props.sideShown}
+          className="window-chrome__button"
+          data-dock-opener="true"
+          data-panel-toggle="side"
+          icon={props.sideShown ? PanelRightClose : PanelRightOpen}
+          label={sideLabel}
+          onClick={(event) => props.onToggle("side", event.currentTarget)}
+          // The tooltip names the button; a native title would say it twice.
+          title=""
+          type="button"
+        />
+      </OctantTooltip>
+    </>
+  );
+}
+
 /**
  * The controls at the end of a thread pane's header, in every pane of a split:
- * Environment, whose card floats over this thread, then **Show side panel** and
- * the bottom panel's toggle. The tools themselves open from the side panel's
- * own +, so the header holds no row of them: a tray at the sheet's corner
- * named five tools and folded the rest into More tools, beside a side panel
- * that already listed every open one as a tab (maintainer decision,
- * 2026-12-05).
+ * Environment, whose card floats over this thread, followed by the bottom-panel
+ * toggle (left) and the side-panel toggle (right) while the side panel is
+ * hidden (maintainer decision, 2026-12-06). Once the side panel expands on a
+ * wide window, both panel toggles move to the far right of the side panel's own
+ * bar ({@link SidePanelWindowToggles}) and Environment stays anchored to the
+ * thread header.
  */
 export function PaneDockToolGroup(props: {
   readonly active: boolean;
@@ -164,8 +217,10 @@ export function PaneDockToolGroup(props: {
   // A Chat thread has no bottom panel, whichever thread has the focus.
   const bottomToggled =
     tools.bottomPanelShown !== undefined && (props.active || restMode !== "chat");
-  const sideLabel = sideShown ? "Hide side panel" : "Show side panel";
-  const bottomLabel = bottomShown ? "Hide bottom panel" : "Show bottom panel";
+  // While the side panel is expanded on a wide window, both panel toggles live
+  // on the side panel bar's trailing edge so they stay at the window's corner.
+  const togglesInSidePanel = sideShown && tools.narrow !== true;
+  if (model.environment === undefined && togglesInSidePanel) return null;
   return (
     <span
       className="workspace-pane__header-tools window-no-drag"
@@ -179,37 +234,38 @@ export function PaneDockToolGroup(props: {
           onPress={(surface, opener) => tools.onPress(paneId, surface, opener, fromRest())}
         />
       )}
-      <OctantTooltip label={sideLabel} shortcut={sideShortcut}>
-        <IconButton
-          aria-controls="right-utility-dock"
-          aria-expanded={sideShown}
-          className="window-chrome__button"
-          data-dock-opener="true"
-          data-panel-toggle="side"
-          icon={sideShown ? PanelRightClose : PanelRightOpen}
-          label={sideLabel}
-          onClick={(event) => tools.onTogglePanel(paneId, "side", event.currentTarget, fromRest())}
-          // The tooltip names the button; a native title would say it twice.
-          title=""
-          type="button"
+      {togglesInSidePanel ? null : (
+        <PanelToggleButtons
+          bottomShown={bottomShown}
+          bottomToggled={bottomToggled}
+          onToggle={(panel, opener) => tools.onTogglePanel(paneId, panel, opener, fromRest())}
+          sideShortcut={sideShortcut}
+          sideShown={sideShown}
         />
-      </OctantTooltip>
-      {!bottomToggled ? null : (
-        <OctantTooltip label={bottomLabel}>
-          <IconButton
-            aria-expanded={bottomShown}
-            className="window-chrome__button"
-            data-panel-toggle="bottom"
-            icon={bottomShown ? PanelBottomClose : PanelBottomOpen}
-            label={bottomLabel}
-            onClick={(event) =>
-              tools.onTogglePanel(paneId, "bottom", event.currentTarget, fromRest())
-            }
-            title=""
-            type="button"
-          />
-        </OctantTooltip>
       )}
+    </span>
+  );
+}
+
+/**
+ * The bottom-panel (left) and side-panel (right) toggles at the trailing edge
+ * of an expanded side panel's top bar. Hidden when the side panel is collapsed
+ * or shown as a narrow modal sheet.
+ */
+export function SidePanelWindowToggles() {
+  const tools = useContext(PaneDockToolsContext);
+  const sideShortcut = useActionShortcut("toggle-side-panel");
+  if (tools === undefined || !tools.sidePanelShown || tools.narrow === true) return null;
+  const paneId = tools.activePaneId ?? FALLBACK_ACTIVE_PANE_ID;
+  return (
+    <span className="side-panel-bar__toggles window-no-drag">
+      <PanelToggleButtons
+        bottomShown={tools.bottomPanelShown === true}
+        bottomToggled={tools.bottomPanelShown !== undefined}
+        onToggle={(panel, opener) => tools.onTogglePanel(paneId, panel, opener, false)}
+        sideShortcut={sideShortcut}
+        sideShown={tools.sidePanelShown}
+      />
     </span>
   );
 }

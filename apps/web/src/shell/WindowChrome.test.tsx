@@ -372,7 +372,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
-    ).toContain("color: var(--oct-fg-2);");
+    ).toContain("color: var(--oct-fg);");
     const selectedTitle = cssRule(
       '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );
@@ -538,8 +538,8 @@ describe("WindowChrome", () => {
     // The frame and the sheet are painted from three surfaces on the shell
     // root, so reduced transparency makes those opaque rather than
     // repainting each column.
-    expect(reducedTransparency).toContain(
-      ":is(.shell, .shell.shell--material-translucent[data-octant-sidebar-vibrancy])",
+    expect(reducedTransparency.replace(/\s+/g, " ")).toContain(
+      ":is( .shell, .shell.shell--sidebar-translucent, .shell.shell--material-translucent[data-octant-sidebar-vibrancy] )",
     );
     expect(reducedTransparency).toContain("--octant-window-surface: var(--octant-ground-opaque);");
     expect(reducedTransparency).toContain("--octant-sheet-surface: var(--octant-workspace);");
@@ -805,7 +805,7 @@ describe("WindowChrome", () => {
     // It takes the sheet's own colour, so the veil is not a darker slab on it.
     // Under Glass the sheet is clear, so the veil is the window's one coat.
     expect(flattened).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%), transparent );",
+      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 82%), transparent );",
     );
     // The thread's own container stays clear under the veil and under Glass,
     // or it paints a solid slab over both.
@@ -855,24 +855,32 @@ describe("WindowChrome", () => {
     );
   });
 
-  it("keeps glass on input surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
+  it("keeps translucent surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
     const systemStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
-    const ground =
+    const bubble =
       systemStyles.match(
-        /\.shell--app-backdrop:not\(\.shell--material-translucent\) :is\(\.turn-user \.bubble, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/,
+        /\.shell--app-backdrop:not\(\.shell--material-translucent\) \.turn-user \.bubble \{([^}]*)\}/,
       )?.[1] ?? "";
-    // The floor goes under the tint, as on Zen's cards: without it body text
+    // The floor goes under the tint on user bubbles: without it body text
     // over a white photo falls under 3:1.
-    expect(ground).toContain("background-color: var(--oct-glass-floor);");
-    expect(ground).toContain("background-image: linear-gradient(var(--oct-glass-thick)");
-    expect(ground).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
+    expect(bubble).toContain("background-color: var(--oct-glass-floor);");
+    expect(bubble).toContain("background-image: linear-gradient(var(--oct-glass-thick)");
+    expect(bubble).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
+    const composer =
+      systemStyles.match(
+        /\.shell--app-backdrop:not\(\.shell--material-translucent\) :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/,
+      )?.[1] ?? "";
+    expect(composer).toContain(
+      "background-color: color-mix(in srgb, var(--octant-card) 68%, transparent);",
+    );
+    expect(composer).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
     expect(systemStyles).not.toMatch(/\.composer-frame[^{]*\{[^}]*(background|box-shadow)/);
-    // Under window glass the box is the control wash and the message and notice
-    // are the card wash, none with a blur.
+    // Under window glass the composer stays translucent and the user bubble uses
+    // the card wash, neither with a blur.
     expect(systemStyles).toMatch(
-      /\.shell--material-translucent :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{ background: var\(--octant-control\); backdrop-filter: none;/,
+      /\.shell--material-translucent :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{ background: color-mix\(in srgb, var\(--octant-card\) 68%, transparent\); backdrop-filter: none;/,
     );
     expect(systemStyles).toMatch(
       /\.shell--material-translucent \.turn-user \.bubble \{ background: var\(--octant-card\); backdrop-filter: none;/,

@@ -2722,6 +2722,17 @@ export class CodeOperationService {
       );
     }
     if (journaledByStop !== undefined) return journaledByStop;
+    // A window asks for a thread's shell when the thread opens and again while
+    // it stays in front, before any shell exists. Nothing happened on the
+    // thread, so the answer is not journaled: each row moved the thread's
+    // activity sequence, which sent a thread the person had just read back to
+    // Ready for review, and one open thread wrote a row every few seconds.
+    if (
+      command.kind === "attach-terminal" &&
+      result.kind === "terminal-state" &&
+      result.state === "unavailable"
+    )
+      return result;
     result = deliveredResult(result);
     this.#options.events.append({
       threadId: command.threadId,
@@ -4835,8 +4846,8 @@ export class CodeOperationService {
             "Terminal belongs to another code thread.",
           );
         // Asking for a shell that was never started is a lookup, not a
-        // failure — the journal records the state it found instead of an
-        // operation-failed row every first open would otherwise write.
+        // failure: the surface gets the state it found, and `execute` writes
+        // no row for it.
         if (owner === "absent")
           return decodeCodeOperationResult({
             kind: "terminal-state",
