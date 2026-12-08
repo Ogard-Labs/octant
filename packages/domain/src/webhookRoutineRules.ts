@@ -336,8 +336,11 @@ function rawJsonText(value: unknown): string | undefined {
  * number written back as null and 1.0 into 1. Text nested deeper than the
  * bound is not read at all, so no walk over it can run out of stack.
  */
-function parseDeliveryJson(text: string): { readonly value: unknown } | undefined {
-  if (nestsDeeperThan(text, WEBHOOK_BODY_MAX_NESTING)) return undefined;
+function parseDeliveryJson(
+  text: string,
+  maxNesting: number = WEBHOOK_BODY_MAX_NESTING,
+): { readonly value: unknown } | undefined {
+  if (nestsDeeperThan(text, maxNesting)) return undefined;
   try {
     return {
       value: JSON.parse(
@@ -749,7 +752,9 @@ function stringRecord(value: unknown): Readonly<Record<string, string>> {
  * an event a build before this one recorded, is read as the body's text.
  */
 export function readWebhookEventData(data: string): WebhookRequest {
-  const parsed = parseDeliveryJson(data);
+  // A shrunk body is kept as JSON inside the request's own object, one level
+  // deeper than the body itself, so a body at the bound still reads whole.
+  const parsed = parseDeliveryJson(data, WEBHOOK_BODY_MAX_NESTING + 1);
   if (parsed === undefined) return { headers: {}, query: {}, body: data };
   const value = parsed.value;
   if (

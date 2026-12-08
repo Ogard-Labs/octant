@@ -284,10 +284,12 @@
   - **Request.** The agent calls `octant_request_secret` naming the secret, a
     label, an optional kind (`token` default, or `account-password`), a reason,
     an optional setup page, up to eight fields, an optional delivery (`file`
-    default, or `handle`) and an optional purpose. A consumer that names a
-    purpose redeems only a handle requested with it and refuses any other as
-    `other-purpose` before the handle is spent; the card shows that purpose in
-    the host's words. The webhook consumer's purpose is
+    default, or `handle`) and an optional purpose. A handle given for a purpose goes only to the consumer for that
+    purpose, and that consumer takes no other, so the Browser and Computer use
+    cannot type a signing secret; either way the use is refused as
+    `other-purpose` before the handle is spent, and asking again for the same
+    secret with another purpose opens a card rather than reissuing it. The card
+    shows the purpose in the host's words. The webhook consumer's purpose is
     `webhook-signing-secret` ([Hub and spokes](hub-and-spokes.md)). It can never pass a value: the person enters it in the
     card every time, and one pasted in chat is not picked up, stays in the chat
     and should be changed (maintainer decision, 2026-11-24). Labels, reasons and

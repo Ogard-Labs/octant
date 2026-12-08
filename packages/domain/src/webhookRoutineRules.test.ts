@@ -372,6 +372,31 @@ describe("a webhook routine's placeholders", () => {
     );
   });
 
+  it("keeps every field of a shrunk body nested exactly at the bound, and fills none from one past it", () => {
+    const nested = (depth: number) => `${"[".repeat(depth)}${"]".repeat(depth)}`;
+    const atBound: WebhookRequest = {
+      ...delivery,
+      body: `{"id":5,"pad":"${"x".repeat(30_000)}","deep":${nested(WEBHOOK_BODY_MAX_NESTING - 1)}}`,
+    };
+    const data = webhookEventData(atBound, undefined, 20_000);
+    expect(JSON.parse(data).cut).toEqual(["body.pad"]);
+    expect(fillWebhookPlaceholders("{{body.id}} {{headers.x-github-event}}", data, frame)).toBe(
+      fillWebhookPlaceholders(
+        "{{body.id}} {{headers.x-github-event}}",
+        webhookEventData(atBound, undefined),
+        frame,
+      ),
+    );
+    expect(fillWebhookPlaceholders("{{body.id}}", data, frame)).toContain("5");
+    const past: WebhookRequest = {
+      ...delivery,
+      body: `{"id":5,"deep":${nested(WEBHOOK_BODY_MAX_NESTING)}}`,
+    };
+    expect(
+      fillWebhookPlaceholders("{{body.id}}", webhookEventData(past, undefined), frame),
+    ).toContain("These placeholders had no value in this delivery: {{body.id}}.");
+  });
+
   it("fills the whole body, the kept headers, the kept query and the whole request, each framed", () => {
     const data = webhookEventData(delivery, "pull_request");
     expect(fillWebhookPlaceholders("{{body}}", data, frame)?.split("\n")[0]).toBe(

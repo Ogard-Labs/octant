@@ -611,8 +611,9 @@ export class ThreadSecretService {
     const secret = secretId === undefined ? undefined : this.#active.get(secretId);
     if (secret === undefined || secret.threadId !== input.caller.threadId)
       return { status: "refused", failure: "expired" };
-    if (consumer.purpose !== undefined && secret.purpose !== consumer.purpose)
-      return { status: "refused", failure: "other-purpose" };
+    // Both ways: a value given for a purpose goes only to its consumer, and a
+    // purpose-bound consumer takes only a value given for it.
+    if (secret.purpose !== consumer.purpose) return { status: "refused", failure: "other-purpose" };
     const refused = this.#refusesUse(input.caller, secret, input.signal);
     if (refused !== undefined) return { status: "refused", failure: refused };
     return { status: "available", label: secret.label };
@@ -633,8 +634,9 @@ export class ThreadSecretService {
     const secret = secretId === undefined ? undefined : this.#active.get(secretId);
     if (secret === undefined || secret.threadId !== caller.threadId)
       return { status: "refused", failure: "expired" };
-    if (consumer.purpose !== undefined && secret.purpose !== consumer.purpose)
-      return { status: "refused", failure: "other-purpose" };
+    // Both ways: a value given for a purpose goes only to its consumer, and a
+    // purpose-bound consumer takes only a value given for it.
+    if (secret.purpose !== consumer.purpose) return { status: "refused", failure: "other-purpose" };
     const before = this.#refusesUse(caller, secret, input.signal);
     if (before !== undefined) return { status: "refused", failure: before };
     // Spent before the value is read: two redeemers never both get it.
@@ -975,6 +977,8 @@ export class ThreadSecretService {
         secret.kind !== input.kind ||
         secret.field !== field ||
         secret.requestName !== input.name ||
+        // A value given for another purpose, or none, is asked for again on a card.
+        secret.purpose !== input.purpose ||
         // One command's secret is spent on that command, and one turn's on that turn.
         secret.lifetime === "this-command" ||
         (secret.lifetime === "this-turn" && secret.turnId !== caller.turnId) ||

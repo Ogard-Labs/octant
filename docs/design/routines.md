@@ -322,7 +322,8 @@ Chat still take no app-managed tools.
   shorter) and then the tails of its largest lists, each marked, with the cut
   paths listed in the data. A number keeps the exact text the sender wrote,
   in event data and a filled placeholder (`1234567890123456789`, `1e400` and
-  `1.0` stay as sent). When a delivery's kept copy is gone, its method is
+  `1.0` stay as sent), and conditions, fold keys and replay keys compare that
+  text, so `is 1` does not match a sender's `1.0`. When a delivery's kept copy is gone, its method is
   still known and its headers, query and body are marked lost rather than
   guessed. The framed event's cut marker counts everything left out of the
   delivery's data. A pending
@@ -334,7 +335,9 @@ Chat still take no app-managed tools.
   waits for Review rather than guess (accepted by the maintainer, 2026-12-08,
   because it fails closed to the person). Its reason is `events-lost`, set
   when the projection is rebuilt and never journaled: re-arm's baseline skips
-  what the source still holds, so such a delivery never runs. Home's summary
+  what the source still holds, so such a delivery never runs. An older paired
+  client cannot read that reason and fails the routine list or detail that
+  holds it, as it does a 17-key trigger. Home's summary
   of a routine keeps an event's data only when it is at most 2,048 characters
   and not a webhook delivery's, so Home can read the branch a CI event names. Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.

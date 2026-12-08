@@ -678,16 +678,27 @@ describe("a one-use handle", () => {
       }),
     ).toEqual({ status: "refused", failure: "other-purpose" });
     expect(await spend(other)).toEqual({ status: "refused", failure: "other-purpose" });
+    // Asking again with the purpose opens a card, rather than reissuing the
+    // secret that was given for something else.
     const asked = context.service.request(
       context.caller,
-      request({ name: "SIGNING", delivery: "handle", purpose: "webhook-signing-secret" }),
+      request({ delivery: "handle", purpose: "webhook-signing-secret" }),
     );
     expect(card(context.service).purpose).toBe("webhook-signing-secret");
     expect(await save(context.service)).toEqual({ status: "accepted" });
-    expect(await spend(handleOf(decodeResult(await asked)))).toMatchObject({
-      status: "redeemed",
-      value: VALUE,
-    });
+    const signingHandle = handleOf(decodeResult(await asked));
+    // A consumer with no purpose cannot spend it either: the person gave it as
+    // a signing secret, not for typing into a page.
+    context.service.registerConsumer(CONSUMER);
+    expect(
+      context.service.inspectHandle({
+        consumerId: CONSUMER.id,
+        caller: context.caller,
+        handle: signingHandle,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+    expect(await spend(signingHandle)).toMatchObject({ status: "redeemed", value: VALUE });
   });
 
   it("is handed to one of two redeemers that race", async () => {
