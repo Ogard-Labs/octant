@@ -5743,7 +5743,29 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         answer: input.response,
       }),
     );
+    this.#recordInputSettled(active, String(input.requestId), "answered");
     return answeredTurnState(active.state);
+  }
+
+  /**
+   * Journals that a provider's question stopped waiting. A harness question
+   * is settled by the harness's own row, so it is not recorded here. The
+   * answer already reached the provider or the turn already ended, so a
+   * journal that refuses the row leaves the result as it is.
+   */
+  #recordInputSettled(
+    active: ActiveTurn,
+    requestId: string,
+    resolution: "answered" | "cancelled" | "interrupted",
+  ): void {
+    try {
+      const frame = this.#appendTurnEvent(active, {
+        event: { kind: "input-settled", requestId, resolution },
+      });
+      active.cursor = frame.cursor;
+    } catch {
+      // The ask stays open in the journal; nothing else depends on this row.
+    }
   }
 
   /**
@@ -8225,6 +8247,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // A flush failure here has already marked the turn; the terminal state
         // is journaled, so only the open burst is lost.
         this.#flushBeforeStop(active);
+        // A question the turn still held when it ended can no longer be answered.
+        for (const requestId of active.questions) {
+          if (active.harnessQuestions.has(requestId)) continue;
+          this.#recordInputSettled(
+            active,
+            requestId,
+            active.state === "interrupted" ? "interrupted" : "cancelled",
+          );
+        }
         active.closed = true;
         this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
         if (this.#active.get(String(active.thread.id)) === active)

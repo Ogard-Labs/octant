@@ -2406,6 +2406,17 @@ const QuestionEvent = Schema.Struct({
   harness: Schema.optional(Schema.Literal(true)),
 }).annotate(personDecides);
 /**
+ * A provider's question stopped waiting: the person's answer reached the
+ * provider, or the turn that asked ended first. Without it nothing in the
+ * journal said a Code provider question was settled, so an outside client
+ * told of the ask never heard it end. It carries no answer text.
+ */
+const InputSettledEvent = Schema.Struct({
+  kind: Schema.Literal("input-settled"),
+  requestId: ProviderRequestId,
+  resolution: Schema.Literals(["answered", "cancelled", "interrupted"]),
+});
+/**
  * Journaled once, just before a turn's terminal state, on every settled
  * outcome: a turn that failed or was interrupted may still have changed files,
  * and leaving that out would tell a person the checkout is untouched.
@@ -2884,6 +2895,7 @@ export const CodeOperationEvent = Schema.Union([
   ApprovalAnsweredEvent,
   ApprovalReviewedEvent,
   QuestionEvent,
+  InputSettledEvent,
   FileChangeEvent,
   DiffEvent,
   TaskProgressEvent,

@@ -5089,6 +5089,73 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("records that a provider's question was answered, and that one its turn left was not", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const startOperation = operationId(40);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    for (const requestId of ["answered-question", "left-question"])
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "user-input-request",
+            requestId,
+            prompt: "Which host?",
+            options: [],
+          }),
+        ),
+      );
+    const settled = async () =>
+      (await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50)).flatMap(
+        (frame) => (frame.event.kind === "input-settled" ? [frame.event] : []),
+      );
+    await vi.waitFor(async () => {
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.filter((frame) => frame.event.kind === "input-requested")).toHaveLength(2);
+    });
+
+    await fixture.runtime.execute(
+      windowId,
+      {
+        kind: "answer-provider-input",
+        operationId: operationId(41),
+        threadId,
+        checkoutId,
+        requestId: "answered-question",
+        response: fixture.response,
+      } as never,
+      { initiator: "user" },
+    );
+    expect(await settled()).toEqual([
+      { kind: "input-settled", requestId: "answered-question", resolution: "answered" },
+    ]);
+
+    await fixture.runtime.execute(windowId, {
+      kind: "cancel-provider-turn",
+      operationId: operationId(42),
+      threadId,
+      checkoutId,
+    });
+    await vi.waitFor(async () =>
+      expect(await settled()).toEqual([
+        { kind: "input-settled", requestId: "answered-question", resolution: "answered" },
+        { kind: "input-settled", requestId: "left-question", resolution: "interrupted" },
+      ]),
+    );
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
   it("refuses an answer to a turn that was cancelled while it waited, naming why", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

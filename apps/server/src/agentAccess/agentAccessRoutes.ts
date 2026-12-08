@@ -142,6 +142,9 @@ export function createAgentAccessListenerRouteHandler(
       grantId: String(grant.grantId),
       grantSignal: authenticated.signal,
       allowed: grant.scope.tools.includes("read_thread"),
+      readsThreads: () =>
+        options.service.readActive(String(grant.grantId))?.scope.tools.includes("read_thread") ===
+        true,
       canRead: (threadId: string) => {
         const current = options.service.readActive(String(grant.grantId));
         if (current === undefined || !current.scope.tools.includes("read_thread")) return false;
