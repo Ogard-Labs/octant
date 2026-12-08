@@ -199,6 +199,7 @@ async function startOrRecover(
       kind: "failed",
       reason: "provider-launch-failed",
       message: "Work Automation binding is missing for the first turn.",
+      sentNothing: true,
     };
   }
   const fileContext = automationFileContext(input.run);
@@ -245,7 +246,7 @@ async function startOrRecover(
         options.readTurn === undefined ||
         input.promptDigest !== automationPromptDigest(automationDispatchPromptText(input.run))
       )
-        return unconfirmedFileInput();
+        return { ...unconfirmedFileInput(), sentNothing: true };
       const retained = options.readTurn(command.requestId);
       if (retained !== undefined) {
         if (!matchesFileAcceptance(retained, command, expectedInput)) return unconfirmedFileInput();
@@ -267,6 +268,7 @@ async function startOrRecover(
         kind: "failed",
         reason: "provider-launch-failed",
         message: "File input delivery is unavailable or its retained admission changed.",
+        sentNothing: true,
       };
     // A routine thread takes its access from the host's Work default, the
     // level a Work Project's new threads start at. Nobody is present for this
@@ -286,6 +288,7 @@ async function startOrRecover(
         kind: "failed",
         reason: "provider-launch-failed",
         message: "The observed file context could not be recorded. No task was sent.",
+        sentNothing: true,
       };
     const result = await options.turns.startFirstTurn(input.scopeId, command, {
       // The run this turn is for, handed over here and nowhere else, so only
@@ -385,7 +388,7 @@ function matchesFileAcceptance(
   );
 }
 
-function unconfirmedFileInput(): AutomationFirstTurnLaunchOutcome {
+function unconfirmedFileInput(): Extract<AutomationFirstTurnLaunchOutcome, { kind: "failed" }> {
   return {
     kind: "failed",
     reason: "recovery-failed",
