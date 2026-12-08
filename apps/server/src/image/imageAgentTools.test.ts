@@ -458,7 +458,7 @@ describe("createImageAgentTools", () => {
     );
   });
 
-  it("refuses with the list of ready profiles when several are ready and none is named or remembered outside Strict", async () => {
+  it("makes an image outside Strict on the first ready profile when several are ready, and on the agent's when it names one", async () => {
     const { ask, enqueue, set } = tools(
       [imageProfile(), compatibleInstance()],
       [],
@@ -466,18 +466,55 @@ describe("createImageAgentTools", () => {
       { fullAccess: false, strict: false },
     );
     const outcome = await call(set, { prompt: "a red cube" });
-    expect(outcome.isError).toBe(true);
-    expect(JSON.stringify(outcome.result)).toContain(String(compatibleId));
-    expect(JSON.stringify(outcome.result)).toContain(String(profileId));
-    expect(ask).not.toHaveBeenCalled();
-    expect(enqueue).not.toHaveBeenCalled();
+    expect(outcome.isError).toBeFalsy();
+    expect(enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ profileInstanceId: profileId, modelId: "gpt-image-2" }),
+    );
 
-    // Naming one runs on it with no card.
+    await call(set, { prompt: "a red cube", profileInstanceId: String(compatibleId) });
+    expect(enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ profileInstanceId: compatibleId, modelId: "recraftv3" }),
+    );
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps the person's kept choice over the profile the agent names outside Strict", async () => {
+    const { ask, enqueue, set } = tools(
+      [imageProfile(), compatibleInstance()],
+      [],
+      [{ providerInstanceId: compatibleId, modelId: "recraftv3" as never, label: "Recraft" }],
+      {
+        fullAccess: false,
+        strict: false,
+        remembered: { profileInstanceId: profileId, modelId: "gpt-image-2" as never },
+      },
+    );
     await call(set, { prompt: "a red cube", profileInstanceId: String(compatibleId) });
     expect(ask).not.toHaveBeenCalled();
     expect(enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ profileInstanceId: compatibleId, modelId: "recraftv3" }),
+      expect.objectContaining({ profileInstanceId: profileId, modelId: "gpt-image-2" }),
     );
+  });
+
+  it("asks before sharing reference images outside Strict too, even with a kept choice", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const { ask, enqueue, set } = tools([imageProfile()], [], [], {
+      fullAccess: false,
+      strict: false,
+      remembered: { profileInstanceId: profileId, modelId: "gpt-image-2" as never },
+      imageSources: {
+        latestAttachments: () => [
+          {
+            label: "your attached photo cat.png",
+            size: bytes.length,
+            read: async () => bytes,
+          },
+        ],
+      },
+    });
+    void call(set, { prompt: "Restyle the photo", references: [{ kind: "attachment" }] });
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("still asks below Full access when several image profiles are ready and nothing is kept", async () => {

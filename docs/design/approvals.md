@@ -1127,10 +1127,15 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     profile (the one the person names in Settings, else the first ready one)
     on its default model. "Ask again" in Project Overview still brings the
     card back. Strict keeps today's card. Outside Strict below Full access no
-    card shows either: the profile the agent names, the kept choice, the
-    Settings default, or the one ready profile is used, and with several ready
-    and none of those the call is refused with their list (maintainer decision, 2026-12-07). Built:
-    Settings › Voice & images › At Full access names the profile.
+    card shows either (maintainer decision, 2026-12-07). At every level outside
+    Strict, Full access included, one order picks the profile: the Project's
+    kept choice, the Settings default, a ready profile the agent names (its
+    model when that profile allows it, else the default), then the first
+    ready one; there is no refusal for several ready (maintainer decision,
+    2026-12-08). At Full access the agent's name replaces an arbitrary first
+    pick, the one change there. Reference images keep the card at every
+    level. Built: Settings › Voice & images › Used without asking names the
+    profile.
   - **Resource queue.** A launch waiting on the host's
     [local work resource limits](host-lifecycle.md#local-work-resource-limits) keeps waiting,
     cancellable and shown as waiting, instead of being refused after 30

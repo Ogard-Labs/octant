@@ -339,31 +339,22 @@ async function generateVideo(
   const withImages = offerImages(images).length > 0;
   if (signal?.aborted) return { status: "cancelled", reason: "aborted" };
 
-  // A kept model is not permission to share these particular images under
-  // Strict; outside Strict nothing asks, so it stands as it does without them.
-  const outsideStrict = port.strict?.() === false;
+  // A kept model is not permission to share these particular images, and
+  // neither is Full access or Strict being off: sharing them asks at every level.
   const unasked = imageGenerationWithoutAsking({
     profiles: asChoiceProfiles(ready),
-    kept: withImages && !outsideStrict ? undefined : port.remembered(),
+    kept: withImages ? undefined : port.remembered(),
     fullAccess: !withImages && port.fullAccess?.() === true,
     askAgain: port.asksAgain(),
     defaultProfileInstanceId: port.defaultProfileInstanceId?.(),
-    outsideStrict,
+    outsideStrict: !withImages && port.strict?.() === false,
     requested: {
       profileInstanceId:
         request.profileInstanceId === undefined ? undefined : String(request.profileInstanceId),
       modelId: request.modelId === undefined ? undefined : String(request.modelId),
     },
   });
-  if (unasked.kind === "choose") {
-    return {
-      status: "refused",
-      error: `Several video profiles are ready and none is chosen for this Project. Name one with profileInstanceId: ${ready
-        .map(({ instance }) => `${String(instance.id)} (${instance.displayName})`)
-        .join(", ")}.`,
-    };
-  }
-  if (unasked.keptUnavailable === true) await port.forget();
+  if (unasked.kind === "ask" && unasked.keptUnavailable) await port.forget();
 
   const suggestedProfile =
     request.profileInstanceId === undefined

@@ -255,54 +255,71 @@ describe("an agent's image generation before anyone is asked", () => {
     }
   });
 
-  it("chooses with no card below Full access outside Strict: the named profile, the kept choice, Settings' profile, else the one ready", () => {
-    const outside = { fullAccess: false, outsideStrict: true } as const;
-    expect(
-      imageGenerationWithoutAsking({
-        ...outside,
-        profiles: two,
-        kept,
-        requested: { profileInstanceId: String(geminiImage().id) },
-      }),
-    ).toEqual({
-      kind: "generate",
-      choice: { profileInstanceId: geminiImage().id, modelId: "gemini-3.1-flash-image" },
-    });
-    expect(imageGenerationWithoutAsking({ ...outside, profiles: two, kept })).toEqual({
-      kind: "generate",
-      choice: kept,
-    });
-    expect(
-      imageGenerationWithoutAsking({
-        ...outside,
-        profiles: two,
-        kept: undefined,
-        defaultProfileInstanceId: String(geminiImage().id),
-      }),
-    ).toEqual({
-      kind: "generate",
-      choice: { profileInstanceId: geminiImage().id, modelId: "gemini-3.1-flash-image" },
-    });
-    const gone = { profileInstanceId: geminiImage().id, modelId: "retired-model" } as never;
-    expect(imageGenerationWithoutAsking({ ...outside, profiles: one, kept: gone })).toEqual({
-      kind: "generate",
-      choice: { profileInstanceId: openAiImage().id, modelId: "gpt-image-2" },
-      keptUnavailable: true,
-    });
+  it("chooses in one order outside Strict at every level: the kept choice, Settings' profile, the agent's ready profile, then the first ready", () => {
+    for (const fullAccess of [false, true]) {
+      const outside = { fullAccess, outsideStrict: true } as const;
+      const agentNamesGemini = {
+        profileInstanceId: String(geminiImage().id),
+        modelId: "gemini-3.1-flash-image",
+      };
+      // The person's kept choice comes before the agent's name.
+      expect(
+        imageGenerationWithoutAsking({
+          ...outside,
+          profiles: two,
+          kept,
+          requested: agentNamesGemini,
+        }),
+      ).toEqual({ kind: "generate", choice: kept });
+      // So does the profile Settings names.
+      expect(
+        imageGenerationWithoutAsking({
+          ...outside,
+          profiles: two,
+          kept: undefined,
+          defaultProfileInstanceId: String(openAiImage().id),
+          requested: agentNamesGemini,
+        }),
+      ).toEqual({
+        kind: "generate",
+        choice: { profileInstanceId: openAiImage().id, modelId: "gpt-image-2" },
+      });
+      // With no choice of the person's, the agent's ready profile replaces the first pick.
+      expect(
+        imageGenerationWithoutAsking({
+          ...outside,
+          profiles: two,
+          kept: undefined,
+          requested: agentNamesGemini,
+        }),
+      ).toEqual({
+        kind: "generate",
+        choice: { profileInstanceId: geminiImage().id, modelId: "gemini-3.1-flash-image" },
+      });
+      // Several ready and nothing named or kept: the first ready, never a refusal.
+      expect(imageGenerationWithoutAsking({ ...outside, profiles: two, kept: undefined })).toEqual({
+        kind: "generate",
+        choice: { profileInstanceId: openAiImage().id, modelId: "gpt-image-2" },
+      });
+    }
   });
 
-  it("refuses with the list when several profiles are ready and none is named or kept outside Strict, and asks under Strict", () => {
+  it("uses the agent's profile on its default model when the named model is not on its list", () => {
     expect(
       imageGenerationWithoutAsking({
         profiles: two,
         kept: undefined,
         fullAccess: false,
         outsideStrict: true,
+        requested: { profileInstanceId: String(geminiImage().id), modelId: "not-offered" },
       }),
     ).toEqual({
-      kind: "choose",
-      profileInstanceIds: [String(openAiImage().id), String(geminiImage().id)],
+      kind: "generate",
+      choice: { profileInstanceId: geminiImage().id, modelId: "gemini-3.1-flash-image" },
     });
+  });
+
+  it("asks below Full access under Strict, and wherever the person chose Ask again", () => {
     expect(
       imageGenerationWithoutAsking({ profiles: one, kept: undefined, fullAccess: false }),
     ).toEqual({ kind: "ask", keptUnavailable: false });
@@ -317,6 +334,20 @@ describe("an agent's image generation before anyone is asked", () => {
     ).toEqual({ kind: "ask", keptUnavailable: false });
   });
 
+  it("weighs the agent's name only outside Strict, so Full access under Strict keeps its first ready pick", () => {
+    expect(
+      imageGenerationWithoutAsking({
+        profiles: two,
+        kept: undefined,
+        fullAccess: true,
+        requested: { profileInstanceId: String(geminiImage().id) },
+      }),
+    ).toEqual({
+      kind: "generate",
+      choice: { profileInstanceId: openAiImage().id, modelId: "gpt-image-2" },
+    });
+  });
+
   it("drops a kept choice the host can no longer run and asks, never swapping in another model", () => {
     const gone = { profileInstanceId: openAiImage().id, modelId: "retired-model" } as never;
     expect(imageGenerationWithoutAsking({ profiles: two, kept: gone, fullAccess: false })).toEqual({
@@ -327,6 +358,14 @@ describe("an agent's image generation before anyone is asked", () => {
       kind: "ask",
       keptUnavailable: true,
     });
+    expect(
+      imageGenerationWithoutAsking({
+        profiles: one,
+        kept: gone,
+        fullAccess: false,
+        outsideStrict: true,
+      }),
+    ).toEqual({ kind: "ask", keptUnavailable: true });
   });
 
   it("generates at Full access with the default model of the only ready profile", () => {

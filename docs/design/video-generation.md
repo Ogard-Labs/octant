@@ -248,10 +248,11 @@ way for every provider.
 Under Strict a generation asks on a card in the thread, exactly as an image
 generation does under
 [Image generation and voice](decisions.md#image-generation-and-voice). Outside
-Strict no card shows at any level but Plan: the host uses the profile the agent
-names, else the Project's kept choice, else the Settings default, else the one
-ready profile, and with several ready and none of those it refuses with their
-list, so the agent names one (maintainer decision, 2026-12-07); the spend ceiling holds.
+Strict no card shows at any level but Plan (maintainer decision, 2026-12-07):
+the host uses the Project's kept choice, else the Settings default, else a
+ready profile the agent names, else the first ready one, with no refusal for
+several ready (maintainer decision, 2026-12-08); the spend ceiling holds. A
+clip made from images keeps the card at every level.
 The card shows:
 
 - the prompt;

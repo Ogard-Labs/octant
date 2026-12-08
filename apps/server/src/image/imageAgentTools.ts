@@ -289,35 +289,25 @@ async function executeHostImageGeneration(
   );
   if ("error" in suggested) return { status: "refused", error: suggested.error };
 
-  // A remembered model is not permission to share these particular images
-  // under Strict; outside Strict nothing asks, so it stands as it does
-  // without them.
-  const outsideStrict = options.port.strict?.() === false;
-  const keptChoice = needsReferences && !outsideStrict ? undefined : options.port.remembered();
+  // A remembered model is not permission to share these particular images,
+  // and neither is Full access or Strict being off: sharing them asks at
+  // every level.
+  const keptChoice = needsReferences ? undefined : options.port.remembered();
   const unasked = imageGenerationWithoutAsking({
     profiles,
     kept: keptChoice,
     fullAccess: !needsReferences && options.port.fullAccess?.() === true,
     askAgain: options.port.asksAgain?.() === true,
     defaultProfileInstanceId: options.port.defaultProfileInstanceId?.(),
-    outsideStrict,
+    outsideStrict: !needsReferences && options.port.strict?.() === false,
     requested: {
       profileInstanceId:
         request.profileInstanceId === undefined ? undefined : String(request.profileInstanceId),
       modelId: request.modelId === undefined ? undefined : String(request.modelId),
     },
   });
-  if (unasked.kind === "choose") {
-    return {
-      status: "refused",
-      error: `Several image profiles are ready and none is chosen for this Project. Name one with profileInstanceId: ${profiles
-        .map((profile) => `${String(profile.instanceId)} (${profile.displayName})`)
-        .join(", ")}.`,
-    };
-  }
   let choice: ImageGenerationChoice | undefined;
   if (unasked.kind === "generate") {
-    if (unasked.keptUnavailable === true) await options.port.forget();
     choice = unasked.choice;
   } else {
     // A kept choice the host can no longer generate with (its profile was
