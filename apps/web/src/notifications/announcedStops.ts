@@ -5,14 +5,14 @@ const STORAGE_KEY = "octant.notifications.announced-stops.v1";
 const MAX_THREADS = 500;
 
 type AnnouncedStore = Pick<Storage, "getItem" | "setItem">;
-type NamedStop = ThreadStopSignal & { readonly turnId: string };
+type NamedStop = ThreadStopSignal & { readonly stopId: string };
 
 function stopKey(stop: NamedStop): string {
-  return `${stop.reason}:${stop.turnId}`;
+  return `${stop.reason}:${stop.stopId}`;
 }
 
-function namesTurn(item: ThreadAnnouncement): item is NamedStop {
-  return "turnId" in item && typeof item.turnId === "string";
+function namesStop(item: ThreadAnnouncement): item is NamedStop {
+  return "stopId" in item && typeof item.stopId === "string";
 }
 
 /** A record that does not parse reads as empty, so the next write replaces it. */
@@ -51,11 +51,12 @@ export interface AnnouncedStopsOptions {
 }
 
 /**
- * Drops a stop this client already announced, or saw watched, for the same
- * turn, and records the rest in this device's local storage. A Work thread
- * has no read state, so without this a standing failure would be announced
- * on every window load. Only the newest stop per thread is kept. A stop the
- * host names no turn for, and every signal, passes through unchanged.
+ * Drops a stop this client already announced, or showed on the thread the
+ * person was watching, and records the rest in this device's local storage.
+ * A Work thread has no read state, and a Chat or Code stop stays unread until
+ * the thread is opened, so without this a standing stop would be announced on
+ * every window load. Only the newest stop per thread is kept. A stop the
+ * host does not name, and every signal, passes through unchanged.
  * Best-effort: when storage refuses, every item passes and each window
  * announces once, as before.
  */
@@ -63,8 +64,8 @@ export function announceStopsOncePerClient(
   announce: ReadonlyArray<ThreadAnnouncement>,
   options: AnnouncedStopsOptions = {},
 ): ReadonlyArray<ThreadAnnouncement> {
-  const watched = (options.watched ?? []).filter(namesTurn);
-  if (watched.length === 0 && !announce.some(namesTurn)) return announce;
+  const watched = (options.watched ?? []).filter(namesStop);
+  if (watched.length === 0 && !announce.some(namesStop)) return announce;
   // A browser that blocks site data throws on reading `localStorage` itself,
   // so it is looked up inside the `try`, never as a default argument.
   let store: AnnouncedStore | undefined;
@@ -77,9 +78,9 @@ export function announceStopsOncePerClient(
     return announce;
   }
   const kept = announce.filter(
-    (item) => !namesTurn(item) || announced.get(item.threadId) !== stopKey(item),
+    (item) => !namesStop(item) || announced.get(item.threadId) !== stopKey(item),
   );
-  const fresh = [...watched, ...kept.filter(namesTurn)].filter(
+  const fresh = [...watched, ...kept.filter(namesStop)].filter(
     (stop) => announced.get(stop.threadId) !== stopKey(stop),
   );
   if (fresh.length === 0) return kept;

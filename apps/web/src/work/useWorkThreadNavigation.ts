@@ -53,7 +53,7 @@ export function buildWorkThreadNavigation(
         ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
         ...(live?.limited === undefined ? {} : { limited: live.limited }),
         ...(live?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
-        ...(live?.stoppedTurnId === undefined ? {} : { stoppedTurnId: String(live.stoppedTurnId) }),
+        ...(live?.stoppedTurnId === undefined ? {} : { stopId: String(live.stoppedTurnId) }),
         ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
         ...(live?.runningSubagentCount !== undefined && live.runningSubagentCount > 0
           ? { runningSubagentCount: live.runningSubagentCount }

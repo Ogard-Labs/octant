@@ -40,10 +40,12 @@ export interface ThreadStopSignal {
   readonly source: "chat" | "code" | "work";
   readonly projectId?: string;
   /**
-   * The stopped turn, when the host names it (Work rows). This client then
-   * announces that turn's stop once, not on every window load.
+   * Which stop this is (the Chat attempt, or the Work or Code turn), when the
+   * host names it. A newer stop on the same thread is a new event even when no
+   * read saw the thread running in between, and this client announces each
+   * one once, not on every window load.
    */
-  readonly turnId?: string;
+  readonly stopId?: string;
 }
 
 /** Anything an evaluation can announce. */
@@ -88,7 +90,8 @@ export function needsThePerson(signal: ThreadAttentionSignal): boolean {
 }
 
 export function signalKey(signal: ThreadAnnouncement): string {
-  return `${signal.threadId}:${signal.reason}`;
+  const key = `${signal.threadId}:${signal.reason}`;
+  return "stopId" in signal && signal.stopId !== undefined ? `${key}:${signal.stopId}` : key;
 }
 
 /**

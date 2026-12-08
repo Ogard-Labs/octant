@@ -2309,6 +2309,12 @@ export const CodeNavigationRuntime = Schema.Struct({
   ...ThreadLimitedFields,
   /** The latest turn failed and nothing has replaced it; absent otherwise. */
   ...ThreadTurnFailedFields,
+  /**
+   * The provider turn the row's failure or usage-limit stop belongs to, so a
+   * client tells a later turn that stopped again from the stop it already
+   * announced. Absent with neither.
+   */
+  stoppedTurnId: Schema.optional(CodeRuntimeWorkId),
   /** Running terminals owned by this thread; omitted when zero so idle rows carry nothing extra. */
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),

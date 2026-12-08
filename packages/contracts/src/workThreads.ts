@@ -664,8 +664,9 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   ...ThreadTurnFailedFields,
   /**
    * The turn the row's failure or usage-limit stop belongs to, so a client
-   * announces each stop once rather than on every load: Work rows carry no
-   * read state. Absent with neither. Branded inline: importing WorkTurnId
+   * tells a later turn that stopped again from the stop it already announced,
+   * and announces each stop once rather than on every load. Absent with
+   * neither. Branded inline: importing WorkTurnId
    * would cycle with workTurns.ts.
    */
   stoppedTurnId: Schema.optional(brandedUuid("WorkTurnId")),

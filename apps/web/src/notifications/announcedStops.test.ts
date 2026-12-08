@@ -17,7 +17,7 @@ const workFailure = (turnId: string): ThreadStopSignal => ({
   title: "Release notes",
   source: "work",
   reason: "turn-failed",
-  turnId,
+  stopId: turnId,
 });
 
 /** One window load: a fresh evaluation that has raised nothing yet. */
@@ -54,7 +54,7 @@ describe("announcing a stopped turn once per client", () => {
 
   it("announces a stop the host names no turn for, and every signal, as before", () => {
     const storage = memoryStorage();
-    const { turnId: _turnId, ...older } = workFailure("turn-1");
+    const { stopId: _stopId, ...older } = workFailure("turn-1");
     expect(load([older], storage)).toEqual([older]);
     expect(load([older], storage)).toEqual([older]);
   });

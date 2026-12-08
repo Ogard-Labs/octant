@@ -431,7 +431,13 @@ describe("collecting thread stops", () => {
       collectThreadStops(
         {
           chatThreads: [
-            { threadId: "chat-a", title: "Chat", latestTurnFailed: true, unread: true },
+            {
+              threadId: "chat-a",
+              title: "Chat",
+              latestTurnFailed: true,
+              stopId: "attempt-1",
+              unread: true,
+            },
             { threadId: "chat-b", title: "Quiet", unread: true },
             // Read already: the person saw the failure, so it is not raised again.
             { threadId: "chat-c", title: "Read", latestTurnFailed: true },
@@ -441,7 +447,7 @@ describe("collecting thread stops", () => {
               threadId: "work-a",
               title: "Work",
               latestTurnFailed: true,
-              stoppedTurnId: "turn-1",
+              stopId: "turn-1",
               projectId: "project-1",
             },
           ],
@@ -451,6 +457,7 @@ describe("collecting thread stops", () => {
               threadId: "code-a" as CodeThreadId,
               title: "Code",
               latestTurnFailed: true,
+              stopId: "work-1",
               unread: true,
             },
           ],
@@ -458,14 +465,20 @@ describe("collecting thread stops", () => {
         now,
       ),
     ).toEqual([
-      { threadId: "chat-a", title: "Chat", source: "chat", reason: "turn-failed" },
+      {
+        threadId: "chat-a",
+        title: "Chat",
+        source: "chat",
+        reason: "turn-failed",
+        stopId: "attempt-1",
+      },
       {
         threadId: "work-a",
         title: "Work",
         source: "work",
         projectId: "project-1",
         reason: "turn-failed",
-        turnId: "turn-1",
+        stopId: "turn-1",
       },
       {
         threadId: "code-a",
@@ -473,6 +486,7 @@ describe("collecting thread stops", () => {
         source: "code",
         projectId: "project-1",
         reason: "turn-failed",
+        stopId: "work-1",
       },
     ]);
   });

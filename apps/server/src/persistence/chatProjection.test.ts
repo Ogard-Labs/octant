@@ -2063,6 +2063,9 @@ describe("ChatProjection", () => {
       const connection = seedThread(3, { limitedAt: new Set([2]) });
 
       expect(limitedRead(connection).limited).toEqual({});
+      expect(readChatNavigation(connection)[0]?.stoppedAttemptId).toBe(
+        "85000000-0000-4000-8000-000000000002",
+      );
       connection.close();
     });
 
@@ -2096,28 +2099,45 @@ describe("ChatProjection", () => {
     const latestTurnFailed = (connection: SqliteConnection) =>
       readChatNavigation(connection)[0]?.latestTurnFailed;
 
-    it("says a thread's latest turn failed until a retry or a later turn replaces it", () => {
+    it("says a thread's latest turn failed, and which attempt, until a retry or a later turn replaces it", () => {
       const failedLast = seedThread(3, { outcomeAt: new Map([[2, "failed"]]) });
-      expect(latestTurnFailed(failedLast)).toBe(true);
+      expect(readChatNavigation(failedLast)[0]).toMatchObject({
+        latestTurnFailed: true,
+        stoppedAttemptId: "85000000-0000-4000-8000-000000000002",
+      });
       // A retry appends a newer attempt to the same turn.
-      const retried = JSON.parse(
-        (
-          failedLast
-            .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
-            .get(turnId(2)) as { readonly turn_json: string }
-        ).turn_json,
-      ) as { attempts: Array<Record<string, unknown>> };
-      const retry = {
-        ...retried.attempts[0],
-        id: "85000000-0000-4000-8000-000000000099",
-        outcome: "completed",
+      const retryWith = (id: string, outcome: string) => {
+        const turn = JSON.parse(
+          (
+            failedLast
+              .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
+              .get(turnId(2)) as { readonly turn_json: string }
+          ).turn_json,
+        ) as { attempts: Array<Record<string, unknown>> };
+        const retry = { ...turn.attempts[0], id, outcome };
+        failedLast
+          .prepare(
+            "UPDATE chat_turn_projection SET turn_json = json_insert(turn_json, '$.attempts[#]', json(?)) WHERE turn_id = ?",
+          )
+          .run(JSON.stringify(retry), turnId(2));
+        failedLast
+          .prepare(
+            `INSERT INTO chat_attempt_projection
+               (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
+             SELECT ?, turn_id, thread_id, schema_version, json(?), aggregate_version, last_sequence
+             FROM chat_attempt_projection WHERE attempt_id = ?`,
+          )
+          .run(id, JSON.stringify(retry), "85000000-0000-4000-8000-000000000002");
       };
-      failedLast
-        .prepare(
-          "UPDATE chat_turn_projection SET turn_json = json_insert(turn_json, '$.attempts[#]', json(?)) WHERE turn_id = ?",
-        )
-        .run(JSON.stringify(retry), turnId(2));
+      // A retry that fails again is a new stop, named by its own attempt.
+      retryWith("85000000-0000-4000-8000-000000000098", "failed");
+      expect(readChatNavigation(failedLast)[0]).toMatchObject({
+        latestTurnFailed: true,
+        stoppedAttemptId: "85000000-0000-4000-8000-000000000098",
+      });
+      retryWith("85000000-0000-4000-8000-000000000099", "completed");
       expect(latestTurnFailed(failedLast)).toBeUndefined();
+      expect(readChatNavigation(failedLast)[0]).not.toHaveProperty("stoppedAttemptId");
       failedLast.close();
 
       const passed = seedThread(3, { outcomeAt: new Map([[1, "failed"]]) });

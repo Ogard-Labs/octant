@@ -167,6 +167,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   type UsageResumeRecord,
   type WindowsTerminalShell,
+  type CodeRuntimeWorkId,
 } from "@octant/contracts";
 import type {
   AgentProfile,
@@ -2108,7 +2109,7 @@ export class CodeService {
   #limitedFact(
     thread: CodeThread,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
-  ): { readonly limited?: ThreadUsageLimited } {
+  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CodeRuntimeWorkId } {
     const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
@@ -2126,7 +2127,9 @@ export class CodeService {
       limit: read.limit,
       turnId: String(latest.id),
     });
-    return stop === undefined ? {} : { limited: limitedThreadFact(stop.limit) };
+    return stop === undefined
+      ? {}
+      : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
   }
 
   #linkedIssuesFor(thread: CodeThread): {
@@ -7676,7 +7679,8 @@ async function* multiplexFileChanges(
  */
 function latestTurnFailedFact(works: ReadonlyArray<ProjectedCodeRuntimeWork>): {
   readonly latestTurnFailed?: true;
+  readonly stoppedTurnId?: CodeRuntimeWorkId;
 } {
   const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
-  return latest?.state === "failed" ? { latestTurnFailed: true } : {};
+  return latest?.state === "failed" ? { latestTurnFailed: true, stoppedTurnId: latest.id } : {};
 }

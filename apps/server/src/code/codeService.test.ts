@@ -8605,7 +8605,11 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const parked = await fixture.service.navigation(ids.window);
-    expect(parked.runtime[0]).toMatchObject({ executing: false, limited: { resetsAt } });
+    expect(parked.runtime[0]).toMatchObject({
+      executing: false,
+      limited: { resetsAt },
+      stoppedTurnId: operationId,
+    });
     expect(parked.runtime[0]).not.toHaveProperty("awaitingInput");
 
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
@@ -8640,6 +8644,16 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue([providerTurn(0, "failed")]);
     expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
       latestTurnFailed: true,
+      stoppedTurnId: testUuid(3110),
+    });
+    // A later turn that fails again is a new stop, named by its own turn.
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+      providerTurn(0, "failed"),
+      providerTurn(1, "failed"),
+    ]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
+      latestTurnFailed: true,
+      stoppedTurnId: testUuid(3111),
     });
 
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
@@ -8648,6 +8662,9 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     ]);
     expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
       "latestTurnFailed",
+    );
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "stoppedTurnId",
     );
   });
 

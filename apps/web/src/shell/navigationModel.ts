@@ -109,6 +109,8 @@ export interface ChatThreadNavigationSource {
   readonly limited?: ThreadUsageLimited | undefined;
   /** The host says the latest turn failed; absent otherwise and from an older host. */
   readonly latestTurnFailed?: true | undefined;
+  /** The attempt the row's failure or usage-limit stop belongs to. */
+  readonly stopId?: string | undefined;
   readonly followUpOpen?: boolean;
   readonly lastSequence?: number;
   /**
@@ -187,11 +189,13 @@ export interface ChatThreadNavigationItem {
    */
   readonly latestTurnFailed?: true;
   /**
-   * The turn a Work row's failure or usage-limit stop belongs to, so this
-   * client announces it once across window loads; Work rows carry no read
-   * state. Absent on Chat rows and from an older host.
+   * Which stop the row's failure or usage-limit stop is: the Chat attempt or
+   * the Work turn. A retry or a later turn that stops again names a new one,
+   * so it is announced even when no read saw the thread running between them,
+   * and this client announces each one once across window loads. Absent from
+   * an older host.
    */
-  readonly stoppedTurnId?: string;
+  readonly stopId?: string;
   /**
    * Between turns the thread waits on something outside it (a Code thread's
    * pull request), since this time. Absent while it works or needs the person.
@@ -394,6 +398,7 @@ export function buildChatThreadNavigation(
       : { liveStep: thread.liveStep }),
     ...(thread.limited === undefined ? {} : { limited: thread.limited }),
     ...(thread.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+    ...(thread.stopId === undefined ? {} : { stopId: thread.stopId }),
     ...(thread.followUpOpen === undefined ? {} : { followUp: thread.followUpOpen }),
     ...(thread.lineageParentThreadId === undefined
       ? {}

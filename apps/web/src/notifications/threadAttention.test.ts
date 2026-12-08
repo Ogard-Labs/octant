@@ -143,6 +143,34 @@ describe("thread attention", () => {
     expect(watched.badgeCount).toBe(0);
   });
 
+  it("announces a newer stop on the same thread even when no read saw the first one clear", () => {
+    const failed = (stopId: string): ThreadStopSignal => ({
+      threadId: "thread-c",
+      reason: "turn-failed",
+      title: "Port the parser",
+      source: "chat",
+      stopId,
+    });
+    const first = evaluateThreadAttention({
+      signals: [],
+      stops: [failed("attempt-1")],
+      windowFocused: false,
+    });
+    expect(first.announce).toEqual([failed("attempt-1")]);
+    // The retry ran and failed between two reads, so no read showed it running.
+    const retried = evaluateThreadAttention(
+      { signals: [], stops: [failed("attempt-2")], windowFocused: false },
+      first.raised,
+    );
+    expect(retried.announce).toEqual([failed("attempt-2")]);
+    expect(
+      evaluateThreadAttention(
+        { signals: [], stops: [failed("attempt-2")], windowFocused: false },
+        retried.raised,
+      ).announce,
+    ).toEqual([]);
+  });
+
   it("announces the stop in place of the finished turn for the same thread", () => {
     const limited: ThreadStopSignal = {
       threadId: finished.threadId,

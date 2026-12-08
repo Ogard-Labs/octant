@@ -167,7 +167,7 @@ export function collectThreadStops(
       readonly projectId?: string | undefined;
       readonly limited?: ChatThreadNavigationItem["limited"] | undefined;
       readonly latestTurnFailed?: true | undefined;
-      readonly stoppedTurnId?: string | undefined;
+      readonly stopId?: string | undefined;
       readonly completedAt?: string | undefined;
       readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
       readonly executing?: boolean | undefined;
@@ -186,7 +186,7 @@ export function collectThreadStops(
       title: row.title,
       source,
       ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
-      ...(row.stoppedTurnId === undefined ? {} : { turnId: row.stoppedTurnId }),
+      ...(row.stopId === undefined ? {} : { stopId: row.stopId }),
     };
     if (threadLimitHolds({ limited: row.limited }, now)) {
       const resetsIn = limitResetsInWords(row.limited?.resetsAt, now);

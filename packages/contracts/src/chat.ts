@@ -1365,6 +1365,12 @@ export const ChatNavigationThread = Schema.Struct({
   ...ThreadLimitedFields,
   /** The latest turn failed and nothing has replaced it; absent otherwise. */
   ...ThreadTurnFailedFields,
+  /**
+   * The attempt the row's failure or usage-limit stop belongs to, so a client
+   * tells a retry that stopped again from the stop it already announced.
+   * Absent with neither.
+   */
+  stoppedAttemptId: Schema.optional(ChatAttemptId),
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
   /** Running child subagents owned by this thread; omitted when zero. */
