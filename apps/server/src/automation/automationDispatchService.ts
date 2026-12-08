@@ -370,12 +370,12 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
-      reachedProvider = true;
       const launch = await this.#launchFirstTurn(run, turnScopeId);
-      reachedProvider =
-        launch.kind !== "waiting-capacity" &&
-        !(launch.kind === "failed" && launch.reason === "cancelled");
       if (launch.kind === "waiting-capacity") return;
+      // A port answers every failure after it starts sending as a value (it
+      // throws only from local preparation), so a launch that threw, a run
+      // cancelled before its launch, and the full provider above sent nothing.
+      reachedProvider = !(launch.kind === "failed" && launch.reason === "cancelled");
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
         this.#failRun(run, launch.reason, launch.message);
