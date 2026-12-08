@@ -3640,8 +3640,8 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   ([Windows desktop and CLI](windows-platform.md)).
 - **A delivery can be opened after it was read.** Each accepted delivery
   also leaves a copy under `log/` in its endpoint's folder, written the same
-  owner-only way, with its method, content type, kept headers, kept query and
-  body cut at 64 KiB, and whether it was cut. A copy lives while the spoke's
+  owner-only way, with its method, content type, kept headers and body cut
+  at 64 KiB, and whether it was cut. A copy lives while the spoke's
   log of its latest 50 deliveries names it: it is deleted when its entry
   leaves the log, with its endpoint, and at start when no entry names it.
   The routine's detail lists the endpoint's log, a rotated endpoint's

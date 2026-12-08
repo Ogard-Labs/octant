@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   AutomationId,
   AutomationWebhookDeliveryLogEntry,
@@ -42,12 +42,20 @@ export function AutomationWebhookDeliveries(props: {
   const [opened, setOpened] = useState<AutomationWebhookDeliveryResponse>();
   const [openFailed, setOpenFailed] = useState<string>();
   const { automationId, load } = props;
+  // The routine shown now, so an answer about one shown before is dropped.
+  const shown = useRef(automationId);
 
   useEffect(() => {
+    shown.current = automationId;
+    setEntries(undefined);
+    setFailed(false);
+    setOpened(undefined);
+    setOpenFailed(undefined);
     const controller = new AbortController();
     load(automationId, undefined, controller.signal)
       .then((answer) => {
-        if (answer.kind === "automation-webhook-deliveries") setEntries(answer.deliveries);
+        if (!controller.signal.aborted && answer.kind === "automation-webhook-deliveries")
+          setEntries(answer.deliveries);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -59,9 +67,10 @@ export function AutomationWebhookDeliveries(props: {
     setOpenFailed(undefined);
     try {
       const answer = await load(automationId, deliveryId, new AbortController().signal);
+      if (shown.current !== automationId) return;
       if (answer.kind === "automation-webhook-delivery") setOpened(answer);
     } catch {
-      setOpenFailed("This delivery is no longer kept.");
+      if (shown.current === automationId) setOpenFailed("This delivery is no longer kept.");
     }
   }
 
