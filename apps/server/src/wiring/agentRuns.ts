@@ -1155,11 +1155,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     // The question the parent's own turn asks (Work: `workPersonTurn`; Code:
     // `personTurn || coordinatorOwnTurn`), asked of its parent thread.
     parentReadsHub: (run, windowId) => {
-      if (isRoutineHostScope(windowId) || isRestrictedDeviceScope(windowId)) return false;
+      if (isRestrictedDeviceScope(windowId)) return false;
       const parentId = String(run.parentThreadId);
+      // A coordinator's own turn reads hub members on the routine's scope too,
+      // so only the person branch leaves that scope out.
       const person =
-        isPairedDeviceScope(windowId) ||
-        windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId));
+        !isRoutineHostScope(windowId) &&
+        (isPairedDeviceScope(windowId) ||
+          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)));
       const underRoutine = persistence.automationProjection
         .listDefinitions()
         .some(

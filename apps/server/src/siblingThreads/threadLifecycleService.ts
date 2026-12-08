@@ -1015,7 +1015,7 @@ export function createCodeThreadLifecyclePort(
       }
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
-      const { caller, target } = resolved;
+      const { target } = resolved;
       const resolveCompletedOperationId = (
         threadId: CodeThreadId,
         requestedId: string | undefined,
@@ -1828,12 +1828,15 @@ async function launchOneCodeThread(input: {
         ? { branchIntent: prepared.checkout.head.name }
         : {}),
     };
-    // A detached checkout's base is the commit it stands at now, not the one
-    // recorded when the caller's thread was made; Code starts a commit base
-    // without asking the remote for it.
+    // A caller on a detached checkout bases the new worktree on the commit
+    // that checkout stands at now, not the one recorded when the caller was
+    // made; Code starts a commit base without asking the remote for it. The
+    // prepared checkout is the Project's own, so it says nothing about a
+    // caller on a worktree of its own.
     const baseBranch =
       ws?.baseRef ??
-      (prepared.checkout.head.kind === "detached"
+      (prepared.checkout.head.kind === "detached" &&
+      String(prepared.checkout.id) === String(caller.checkoutId)
         ? prepared.checkout.head.oid
         : caller.deliveryTarget.proposedBaseBranch);
     const branchPrefix = deps.readWorktreeBranchPrefix?.(caller.projectId);
