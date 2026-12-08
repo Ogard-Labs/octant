@@ -184,13 +184,31 @@ its work no longer waits in the queue or holds a slot, and the scheduler no
 longer counts it toward the provider's allowance. A withdrawn request and work
 returned before it started are counted by nothing once they end, so asking
 again while waiting leaves nothing behind. Ended work that reached the provider
-stays counted until newer provider facts stop counting it, one record per
-request that ran; until then it stays, even once its window has reset or the
-provider reports no buckets, when it could no longer change an admission. After
+stays counted, one record per request that ran, while a bucket the provider
+reports still counts it: until that bucket's window resets, or, with no reset
+time, until newer provider facts stop counting it. Work counted only in
+buckets the provider does not report changes no admission and is forgotten
+like the rest. After
 a record is forgotten, a repeated end signal for its id is refused as unknown. Nothing removed
 them before, and a routine run that withdrew and asked again on every pass
 left thousands a day. Every caller names each request with a fresh id; an id
 the scheduler has forgotten would be treated as a new request.
+
+Facts are evidence about the window they were read in. A bucket whose reset
+time has passed holds nothing until newer facts arrive, and work launched after
+the reset is not added up against it; an exhausted quota whose exhausted
+windows have all reset no longer refuses. If the provider then refuses a
+request, that refusal is its own answer. Facts with no reset time hold until a
+newer reading replaces them. A Chat turn reads the provider before it starts,
+and the usage reading the host already takes every five minutes hands each
+provider's own reading to the scheduler as well, for providers whose reading
+answers on that schedule, so a routine run, managed child or compaction is
+held at most until that reading, never until a person sends a Chat turn. A
+reading no newer than the facts held is ignored rather than refused, so a Chat
+turn that read the provider just before the scheduled reading still starts.
+Only a Chat turn refreshed facts before, so on a host that ran only routines an
+exhausted window held every run past its reset, with no retry time, until the
+person sent a Chat turn on that provider. This removes holds and adds none.
 
 Only a capacity answer backs a provider off. When a Chat turn fails on a rate
 limit, or on an overloaded endpoint that named a `Retry-After`, the scheduler

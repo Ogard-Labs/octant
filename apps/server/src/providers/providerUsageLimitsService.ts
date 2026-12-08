@@ -61,6 +61,14 @@ export interface ProviderUsageLimitsServiceOptions {
    * that hold limits, a failed refresh's last good reading included.
    */
   readonly persistEntries?: (entries: ReadonlyArray<ProviderUsageLimitsEntry>) => void;
+  /**
+   * Called with each provider's own reading as it arrives, without the runtime
+   * evidence merged in for display, so the capacity scheduler takes the same
+   * facts a Chat turn reads. Only a Chat turn refreshed them before, so on a
+   * host that ran only routines a fact that had gone stale held work until
+   * the person sent a Chat turn.
+   */
+  readonly observedProviderFacts?: (limits: ProviderServiceLimits) => void;
   readonly now: () => UtcTimestamp;
   readonly refreshIntervalMs?: number;
   readonly refreshTimeoutMs?: number;
@@ -265,6 +273,7 @@ export class ProviderUsageLimitsService {
           limits: runtimeLimits,
         };
       }
+      this.#options.observedProviderFacts?.(observation.limits);
       if (runtimeLimits?.rateLimitWindows === undefined) {
         this.#runtimeOrigins.delete(key);
       } else {

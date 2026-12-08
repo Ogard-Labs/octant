@@ -813,6 +813,7 @@ export type ProvidersDependencies = Pick<
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
     | "nativeHarnessRouter"
+    | "capacityScheduler"
   > &
   Pick<HarnessStateWiring, "nativeHarnessSessions" | "serverProjectStore" | "serverRegistry"> &
   Pick<IntegrationsWiring, "githubExtensionSnapshot" | "providerRuntimeNetwork"> &
@@ -836,6 +837,7 @@ export function wireProviders(deps: ProvidersDependencies) {
   const {
     hubActScopeSlot,
     agentRunChildWorktree,
+    capacityScheduler,
     agentRunProcessSupervisor,
     agentRunSessionStore,
     computerUseProcess,
@@ -2833,6 +2835,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     const providerUsageLimitsService = new ProviderUsageLimitsService({
       restoredEntries: restoredUsageReadings,
       persistEntries: (entries) => providerUsageReadingStore.save(entries),
+      // The same reading a Chat turn takes, so routines, managed children and
+      // compactions are never held on facts only a Chat turn would refresh.
+      observedProviderFacts: (limits) => {
+        capacityScheduler.observeProviderFacts({ limits });
+      },
       onStop: () => {
         stopAntigravityStatusLineWatch?.();
         stopAntigravityStatusLineWatch = undefined;

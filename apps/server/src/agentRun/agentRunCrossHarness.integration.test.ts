@@ -1070,7 +1070,14 @@ it.each(["stale-version", "journal-failure"] as const)(
         });
       expect(subject.persistence.getById(completed.id)).toEqual(consumed.run);
       expect(subject.journalRows()).toEqual(rows);
-      expect(subject.providerCapacity.snapshot(ids.provider)).toEqual(capacity);
+      // The follow-up holds no slot, queues nothing and adds to no allowance.
+      // Its request may forget the first reply's ended record, which no bucket
+      // this provider reports counts, so the totals can only fall.
+      const after = subject.providerCapacity.snapshot(ids.provider);
+      expect(after.queue).toEqual(capacity.queue);
+      expect(after.allocated.concurrency).toBe(capacity.allocated.concurrency);
+      expect(after.allocated.requests).toBeLessThanOrEqual(capacity.allocated.requests);
+      expect(after.allocated.tokens).toBeLessThanOrEqual(capacity.allocated.tokens);
       // The follow-up never started, so its spend reservation is dropped and no
       // turn is recorded for it.
       expect(abandon).toHaveBeenCalledTimes(beforeAbandoned + 1);
