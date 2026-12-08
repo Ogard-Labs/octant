@@ -2353,7 +2353,7 @@ Dock visibility and responsive presentation follow [Right dock and bottom panel]
 
 ### Routines
 
-Every Work and Code thread's Environment has a **Routines** row, because both
+Every Chat, Work and Code thread's Environment has a **Routines** row, because both
 ways to create one start there. Its body opens with two actions, **Follow up
 later** and **New routine**, and then lists every active and paused routine of
 the thread's Project, not only those this thread created, in this order: this
@@ -2361,8 +2361,8 @@ thread's pending follow-ups, then routines created from this thread, then the
 rest of the Project's routines (another thread's follow-up among them); within
 each group, soonest next run first. The header shows the count. Each entry is
 its name over one quiet line joining how it relates to the thread ("Follow-up
-here", "From this thread", "Follow-up in another thread", or nothing for the
-rest), the schedule in plain words with the next run (and the time zone of a
+here", "Runs in this thread", "Runs in another thread", "From this thread",
+"Follow-up in another thread", or nothing for the rest), the schedule in plain words with the next run (and the time zone of a
 weekly one), and Paused when it is paused. Its actions sit in a "…" menu in a
 fixed slot at the row's end: **Change time** and **Cancel follow-up** for a
 follow-up here, because a one-time turn is moved or cancelled rather than
@@ -2379,10 +2379,21 @@ Project cannot push this thread's older routine out of it.
 **New routine** opens a small form: a name, the task for each run, and the
 Automation Center editor's own schedule fields (once at a time, every N
 minutes, or weekly on chosen days at a time in a time zone, prefilled with
-weekdays at 9:00 in the person's zone) and missed-run choice. It names no
-Project, mode, or profile: the host takes them from the thread, and the form
-says each run starts a new thread in this Project with at most this thread's
-access, asking before it changes anything.
+weekdays at 9:00 in the person's zone), missed-run choice, and **Each run**:
+"Starts a new thread" or "Continues in this thread" (a Chat thread only
+continues in it). Continuing offers **Start a fresh session each run**. It
+names no Project, mode, or profile: the host takes them from the thread. The
+form says each run starts a new thread in this Project with at most this
+thread's access, asking before it changes anything, or that each run is a new
+turn in this thread at this thread's level when it runs.
+
+In Automation Center the editor offers **Each run** for every routine:
+"Starts a new thread" or "Continues in a thread", with a picker of the
+Project's open threads of the routine's mode, and for a routine in a thread
+**Start a fresh session each run**. Its **Mode for each run** offers **Follow
+the thread** (the default for a routine in a thread, storing no level) beside
+the levels, Full access included, since a routine runs at the level it was
+given.
 
 **Follow up later** opens a small picker with **In 1 hour**, **Tomorrow at
 9:00** (the person's local clock), and **Pick a time**, and a short prompt,
@@ -2392,7 +2403,10 @@ at 9:00".
 An agent's proposal, a routine or a follow-up, waits as a suggestion chip at
 the foot of the thread, in the same card as the reply's suggested tasks (a routine the agent suggests in a turn running at Full access is not a chip: it is created, active unless the person's Settings keep it paused, and shown as the **Created automation** card,
 [Architecture: modes](../architecture.md#modes-chat-work-and-code)). It is
-labelled "Routine · suggested" or "Follow-up here · suggested" and states the
+labelled "Routine · suggested" or "Follow-up here · suggested" (a repeating
+routine in the agent's own thread waits there only under Strict or when the
+person's setting asks for its card, and says each run is a new turn in this
+thread at the level the turn had when it asked) and states the
 name, the schedule and its time zone, the first run, the missed-run policy,
 what each run does, and the exact prompt. Its one action, **Create routine**
 or **Schedule follow-up**, creates it as the person; dismissing the chip

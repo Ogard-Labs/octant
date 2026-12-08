@@ -45,7 +45,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
-| [Routines and timed turns](#routines-and-timed-turns)                                 | 6         | 5       | 1            | 0                   |
+| [Routines and timed turns](#routines-and-timed-turns)                                 | 7         | 5       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **332**   | **233** | **96**       | **3**               |
+| **All areas**                                                                         | **333**   | **233** | **97**       | **3**               |
 
 ## Principles and hard lines
 
@@ -1381,22 +1381,23 @@ A routine is a host-owned, Project-bound definition that starts an ordinary thre
 - The dispatcher revalidates host, Project, binding, profile, provider, model and authority at every occurrence; a stale definition never adopts replacement authority.
 - A routine runs as the host on an in-process timer; nothing runs in a cloud. An automation-origin turn cannot create, edit, run, pause or archive a routine.
 - An agent only proposes a new routine; a person confirms it. When the person's own message asked for the routine, the host creates it at once outside Plan, active outside Strict and paused under it; on a thread that read outside content the agent's word is not believed. (maintainer decision, 2026-11-25)
-- An agent's own suggestion waits for the card below Full access; at Full access it is created at once, active unless the person turned that off. Follow-ups and Plan turns always wait. (maintainer decision, 2026-11-12)
+- An agent's own suggestion waits for the card below Full access; at Full access it is created at once, active unless the person turned that off. Follow-ups and Plan turns always wait. (maintainer decision, 2026-11-12) A repeating routine in the agent's own thread is the exception ([Routines in a thread](#routines-in-a-thread)).
 - An agent may read its Project's routines, pause or archive its thread's own, and resume, edit, delete (archive) or run now any routine of its Project and mode, with no card outside Strict, so an edit can pause and a delete archive any of them. Under Strict pause and archive wait for the person's card at every level and the others ask below Full access. Plan and host-started turns are refused. (maintainer decision, 2026-12-07)
 - A Work or Code routine may target a Project on a registered server at the same levels and approvals; only the host's own person sets that up. (maintainer decision, 2026-11-14)
 - A Chat routine keeps Chat's authority and finishes when its turn settles.
 - File and integration-event triggers deliver their input as framed external data, never as grants; held changes need the person's Review or Re-arm, and nothing re-arms by itself. Event triggers are set at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
-- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke both check each delivery on its raw bytes, the spoke dedupes by delivery id (and body digest for GitHub, and the signed body's event id for Stripe) for seven days, the payload is framed outside content, and a routine on that source cannot follow its Project's level or name one above Ask first, checked at save and before every occurrence. Endpoints are made from the CLI or Settings › Public entrance.
+- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke both check each delivery on its raw bytes, the spoke dedupes by delivery id (and body digest for GitHub, and the signed body's event id for Stripe) for seven days, the payload is framed outside content, and a routine on that source runs at the level it was given, as any routine does ([Routine authority level](#routine-authority-level)). Endpoints are made from the CLI or Settings › Public entrance.
 - Native watcher, filesystem and live provider acceptance evidence is owed; controlled fixtures prove the rest.
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#routines-and-the-automation-center).
 
 ### Routine authority level
 
-A Work or Code routine asks first unless the person opts it into its Project's level, Full access included, or picks a level on it, which is a ceiling: each run takes the lower of the pick and its Project's level.
+A Work or Code routine runs at the level it was given, Full access included, in a thread or in new threads; with none it asks first. The person may opt it into its Project's level or pick a level on it, and a pick is the run's level, not a ceiling (maintainer decision, 2026-12-07, replacing the ceiling of 2026-11-12).
 
-- The stored execution profile is never Full access; a run reaches Full access only through the opt-in or a pick, read at dispatch.
-- Only the host's own person sets the opt-in, pick and merge choice, at a local window or a device they paired; an agent-proposed routine never has them. A Chat routine has no level. (maintainer decision, 2026-11-12)
+- A Full access execution profile is eligible, no trigger caps the level, and a follow-up into a Full access thread is not refused. Under Strict a Full access run is not refused; its turn asks as Strict asks. No hard line names the former caps.
+- A Code turn in an existing thread starts at the pick and keeps it while it runs, through host-only start options no wire command carries; a Work turn runs at the pick.
+- Only the host's own person sets the opt-in, pick and merge choice, at a local window or a device they paired. An agent never names a level, but a Work or Code routine an agent creates stores the level of the turn that created it, read by the host. A Chat routine has no level. (maintainer decisions, 2026-11-12, 2026-12-07 and 2026-12-08)
 - A Code routine may merge the pull requests it opens when the person allowed it ([Pull-request merge](#pull-request-merge)).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#routines-and-the-automation-center).
@@ -1407,10 +1408,23 @@ A follow-up is a one-shot routine that sends one scheduled turn into the thread 
 
 - The host re-checks the thread at fire time and refuses with a typed reason rather than adapt; it never runs twice or after archive or cancel, and survives a restart. (maintainer request, 2026-11-12)
 - One missed or held runs once within the lateness limit (a setting), else fails without sending. (maintainer decision, 2026-11-21)
-- Its turn runs as the host under routine ceilings; widening the thread never widens it.
+- Its turn runs as the host at its stored level, or with none at its thread's current level.
 - A Chat thread may have one, created only on the person's confirmation, with Chat's authority. (maintainer decision, 2026-11-21)
 
-Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](native-harness.md#native-harness).
+Status: Built. Detail: [Routines: Follow-ups in the same thread](routines.md#routines-and-the-automation-center).
+
+### Routines in a thread
+
+A routine on any trigger may send each run as a new turn in one continuing thread, in Code, Work and Chat, and a person or an agent may move a routine into a thread or back out to new threads (maintainer decisions, 2026-12-07).
+
+- A person's routine in a thread with no stored level runs at its thread's current level, Full access included; an agent's stores its creating turn's level.
+- Each run follows the thread's current provider and model, which the person changed themselves. A missing, archived or Done thread, or a change to the routine's own authority, pauses the routine; a run held past the lateness limit by a busy thread fails alone.
+- An agent's interval and weekly routines run in its own thread unless it asks for new threads, and are created with no card, except that Plan refuses and Strict asks; a setting, off by default, adds the card.
+- Each run may start a fresh provider session instead of continuing the thread's (maintainer decision, 2026-12-08).
+
+Not built yet: file and event routines in Chat, since Chat has none.
+
+Status: Partly built. Since: 2026-12-08. Detail: [Routines: Routines in a thread](routines.md#routines-and-the-automation-center).
 
 ### Follow-ups when another thread finishes
 
@@ -1420,7 +1434,7 @@ A person may arm a one-shot `thread-finished` follow-up or routine wait that res
 - Only a person at a local window or a device they paired at Full access on the follow-up's host can arm a wait; agents may only propose one, and an agent proposal always waits on the person's confirmation card at every access level.
 - Self-waits and waits on a thread's own child runs or coordinator workers are refused; armed waits are bounded to 8 per thread and 32 per host, expire after 7 days by default, and hold finishes noticed past the lateness limit as missed for Run now or Cancel.
 - Cross-host waits reuse `PeerGrant.readThreads` and `POST /api/hub/peer/threads/state` with no new peer grant and no peer start route: the watched host decides state, the waiting host captures the baseline turn at arming (refusing older hosts with `"That computer does not answer this yet."`), polls on a 30-second schedule backing off to 15 minutes, stays armed while the watched computer is offline, transitions to `unavailable` ("cannot be checked") without starting work if the grant, member, or thread is gone, and limits a lying watched host to starting the person's own pre-authorized prompt once at the routine ceiling.
-- Every triggered run stays at the routine ceiling (ask first, no unattended Full access), revalidates thread, Project, and arming-device authority, fires at most once under a deterministic occurrence key across replay and crash recovery, and opens with a host sentence naming the watched thread only by reference (`<threadId>` locally or `<threadId>@<projectId>@<memberId>` across hosts, with no title or reply text and no taint).
+- Every triggered run runs at the level it was given, as any routine does, revalidates thread, Project, and arming-device authority, fires at most once under a deterministic occurrence key across replay and crash recovery, and opens with a host sentence naming the watched thread only by reference (`<threadId>` locally or `<threadId>@<projectId>@<memberId>` across hosts, with no title or reply text and no taint).
 - Older clients that do not pass `?reads=thread-finished` do not receive `thread-finished` rows or proposals, and the store migration version advances so older builds refuse downgrade.
 
 Status: Built. Since: 2026-11-28. Detail: [Architecture: Modes: Chat, Work, and Code](native-harness.md#native-harness).

@@ -18,11 +18,12 @@ active Chat Project (the receipt names the Project and its version, with no
 folder or binding revision), its authority snapshot grants no filesystem,
 shell, Git, or subagents, and the contract refuses a Chat definition that
 does. It has no level to pick, and no thread's agent proposes one that starts
-new threads. A follow-up (`same-thread`) may target a Chat thread (maintainer
-decision, 2026-11-21): the person sets it up from the Chat thread's
-Environment, or the thread's agent proposes it and the person confirms the
-chip, and its one turn goes into that thread on the thread's own model, as
-below. Every other run creates a Chat thread in the Project through
+new threads. A follow-up or a scheduled routine in a thread (`same-thread`,
+below) may target a Chat thread (maintainer decisions, 2026-11-21 and
+2026-12-07): the person sets it up from the Chat thread's
+Environment, or the thread's agent sets it up (a follow-up waits on the
+person's chip), and each run's turn goes into that thread on the thread's own
+model, as below. Every other run creates a Chat thread in the Project through
 `create-chat-thread`, puts it on the routine's provider and model, and sends
 the task as one `send-chat-turn` under a submission identity derived from the
 occurrence, so a retry after a crash finds the turn it already sent. The
@@ -32,9 +33,9 @@ stopped or interrupted, as a Work run does; a turn the person sends into the
 thread afterwards never finishes it. Each occurrence creates
 at most one new thread (target policy `new-thread`) and runs its first turn
 through the ordinary thread and turn services; a routine cannot do anything the
-thread it creates could not do. The one exception is a follow-up (target
-policy `same-thread`, below), which creates no thread and sends one turn into
-the thread it came from. A Chat run's turn, a follow-up's included, is sent as
+thread it creates could not do. The exceptions are a follow-up and a routine
+in a thread (target policy `same-thread`, below), which create no thread and
+send each run as a turn into one existing thread. A Chat run's turn, a follow-up's included, is sent as
 the host with no window and takes Chat's host-run tool set (maintainer
 decision, 2026-11-21): the Canvas only, bound to the thread's own Chat Project
 as the host records it (an active Chat Project, else refused) or to the thread
@@ -238,9 +239,12 @@ Chat still take no app-managed tools.
   Octant passes at launch, never the agent's own report: an Antigravity
   instance configured with a Gemini API key or Agent Platform carries none of
   these limits ([Provider runtimes: Google Antigravity](provider-runtimes.md#google-antigravity)).
-  A routine asks first by default: a Full access profile is not eligible,
-  whether or not it was remembered elsewhere (the contract refuses it on the
-  snapshot and dispatch blocks it as `full-access-ineligible`), Code runs are
+  A routine runs at the level it was given, Full access included, in a thread
+  or in new threads (maintainer decision, 2026-12-07): a Full access execution
+  profile is eligible, no trigger caps the level, and under Strict a run at
+  Full access is not refused, since its turn asks as Strict asks in any Full
+  access turn. `full-access-ineligible` stays in the contract only so older
+  runs decode. With no stored level a routine asks first by default: Code runs are
   created approval-gated, and a Work run's unattended first turn runs
   ask-first even when the host's Work default is auto-accept-edits, unless the
   routine's captured effective authority is itself auto-accept-edits; the hold
@@ -258,22 +262,30 @@ Chat still take no app-managed tools.
   **pick a level on the routine itself** (`runLevel` on the definition, one of
   Ask first, Accept edits, Auto, or Full access; at most one of this and the
   Project opt-in, journaled and copied into each run's snapshot the same way).
-  It is the highest level a run may use, never a grant: a Code run's thread is
-  created at the lower of the pick and the level the Project's new threads
-  start at, and a Work run's turn takes the pick as its ceiling, so it is
-  clamped to the thread's own level (`clampWorkAccess`). A pick can therefore
-  lower a run below its Project's level and never raise it above what the
-  person allowed there. Only a local window or a device the host's own person
-  paired sets it, every other device session is
-  refused at the route, a routine an agent proposes never has it, and a Chat
-  routine cannot carry it. The editor saves **Ask first** explicitly as
+  It is the level each run uses, not a ceiling: a Code run's thread is created
+  at the pick, a Code turn in an existing thread starts at the pick and keeps
+  it while it runs, and a Work run's turn runs at the pick, above or below its
+  Project's level and its thread's own. Only the dispatcher's start for that
+  run carries the pick, through host-only start options no wire command
+  carries, so a client cannot widen a turn this way. Only a local window or a
+  device the host's own person paired sets it, every other device session is
+  refused at the route, and a Chat routine cannot carry it. An agent never
+  names one, but a Work or Code routine an agent creates (in its thread, as a
+  follow-up, or in new threads) stores the level of the turn that created it,
+  which the host reads when the call is made, never from the agent's input,
+  so the agent cannot give a routine a broader level than its own; a person
+  may change it in the editor afterwards (maintainer decisions, 2026-12-07 and
+  2026-12-08). The editor saves **Ask first** explicitly as
   `runLevel: "ask-first"` for Work and Code, including when a person edits and
   saves an older definition that omitted the field. Existing omitted values
   retain their dispatch behavior until saved; Chat keeps omitting the field.
-  _Rationale:_ the maintainer asked for a level "never
-  above what the person allowed"; the narrower reading, the Project's level
-  as the ceiling, keeps Full access a choice made where the Project's level is
-  set.
+  _Rationale:_ the reference product runs a scheduled task at its stored
+  level and checks only managed policy when the task is saved. No hard line in
+  the [principles](../architecture.md#overview-and-principles) names the
+  former Full access refusal, the pick as a ceiling (maintainer decision,
+  2026-11-12, now replaced), the Ask first cap on finish waits and webhooks, or
+  the refusal of a follow-up into a Full access thread, and the person or the
+  creating turn gave the level.
   A Code
   routine may also be created with **Merge the pull requests it opens**
   (`agentMerge: "allowed"` on the definition, journaled with every revision and
@@ -319,18 +331,20 @@ Chat still take no app-managed tools.
   policy. It names nothing else: the thread's own Project and mode are implied,
   and the agent cannot choose another Project, a profile, a model, or any
   authority. A Chat thread in a Chat Project is offered it only for a
-  follow-up in itself (below); a Chat thread outside a Project and a Side Chat
+  routine in itself, a follow-up or a repeating one (below); a Chat thread outside a Project and a Side Chat
   are not offered it. A turn that runs as the host (a
   routine's run, or a usage-limit resume) is refused it as
   `automation-recursion`. A turn in Plan is offered and may call it, as it
   may offer a side task: a proposal records only a suggestion the person
-  confirms, and the routine takes none of the thread's posture, so it runs
-  asking first (or at the level the person later picks for it), never in
-  Plan; a follow-up's turn in its own thread is still narrowed by that
-  thread's posture, as any turn is. Below Full access the agent's own
-  suggestion creates nothing until the person confirms it; at Full access it
-  is created with no card (below). The routine is approval-gated at every
-  level.
+  confirms, and the routine takes none of the thread's posture except that a
+  Work or Code routine stores the level of the turn that created it (above),
+  so it runs at that level, asking first when none can be read, and never in
+  Plan. Below Full access the agent's own suggestion of a routine in new
+  threads creates nothing until the person confirms it; at Full access it is
+  created with no card (below), and a routine in the agent's own thread
+  follows **In its own thread** below. The routine's execution profile is
+  approval-gated at every level; its stored level, not the profile, sets
+  each run's level.
   **Asked for by the person.** When the person's own message asked for the
   routine (for example "create a daily summary automation"), the agent sets
   `requestedByPerson` and the host creates it at once, with no card, as the
@@ -349,7 +363,20 @@ Chat still take no app-managed tools.
   created **paused**, in its first journaled event, and runs only after the
   person enables it. A mark or a Strict value that cannot be read counts as
   marked and Strict. A follow-up and a turn in Plan (which changes nothing)
-  wait for the card at every level.
+  wait for the card at every level; a repeating routine in the thread is
+  refused in Plan instead (below).
+  **In its own thread.** An agent's `interval` or `weekly` routine runs in its
+  own thread unless it passes `inThread: false`, and a `webhook` routine runs
+  in new threads unless it passes `inThread: true` (maintainer decision,
+  2026-12-07). Such a routine is created at once, active and with no card, at
+  every level, in Chat too, with two exceptions: a turn in Plan is refused,
+  and under Strict it waits on the card as any suggestion does. The host
+  setting **Confirm routines an agent repeats in its own thread**
+  (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Limits)
+  makes it wait on the card at every level for a person who wants one. A turn
+  the host runs is still refused (`automation-recursion`). No hard line needs
+  naming for the card, since outside Strict only the person's own setting
+  asks.
   **At Full access.** A turn running at Full access creates a routine the
   agent suggested on its own at once, with no card
   (maintainer decision, 2026-11-12): it takes the same path a routine the
@@ -459,14 +486,17 @@ Chat still take no app-managed tools.
   reported summary is the run agent's own words, so a thread that reads it is
   marked as having read outside content.
 - **Created from a thread by a person.** The person may also create a routine
-  from a Work or Code thread's Environment with
+  from a Chat, Work or Code thread's Environment with
   `POST /api/automations/thread-routines` (`create-thread-routine`: thread,
-  name, prompt, trigger, missed-run policy). The host builds the definition
-  from that thread's live facts exactly as for a confirmed proposal, so its
-  Project, mode, binding, and approval-gated profile are the thread's and the
-  body cannot name wider ones; a thread outside the named Project, or Chat,
-  refuses. It is created as the requesting principal
-  through the same create command.
+  name, prompt, trigger, missed-run policy, and **Each run**: "Starts a new
+  thread" or "Continues in this thread", the optional target policy). The
+  host builds the definition from that thread's live facts exactly as for a
+  confirmed proposal, so its Project, mode, binding, and approval-gated
+  profile are the thread's and the body cannot name wider ones; a thread
+  outside the named Project refuses. A Chat thread's routine always continues
+  in that thread: a Chat routine that starts new threads is made in
+  Automation Center. It is created as the requesting principal through the
+  same create command.
 - **Origin thread.** A routine confirmed from a proposal, or created from a
   thread by a person, records that thread as `originThreadId` on its journaled
   definition. Only the host sets
@@ -474,9 +504,10 @@ Chat still take no app-managed tools.
   rebuilds the link on replay. It links the routine and the thread in the UI
   and grants nothing.
 - **Follow-ups in the same thread.** A follow-up is a routine with a `once`
-  trigger, missed-run policy `run-once`, and target policy `same-thread`; the
-  contract refuses `same-thread` with any other trigger or policy, and a
-  persisted one without `originThreadId`. Its one run sends its fixed prompt as
+  trigger, missed-run policy `run-once`, and target policy `same-thread`; a
+  repeating `same-thread` routine is a routine in a thread (below), and the
+  contract refuses a `once` or `thread-finished` one with any other missed-run
+  policy, and a persisted `same-thread` one without `originThreadId`. Its one run sends its fixed prompt as
   a new turn in its origin thread, under the host's heading
   (`Scheduled follow-up you set up earlier in this thread:`), so the agent has
   that conversation and the transcript marks the turn as scheduled rather than
@@ -494,28 +525,28 @@ Chat still take no app-managed tools.
   and the Chat dispatcher sends its one turn into that thread under the same
   heading, on the thread's own model. The Chat thread's agent may propose
   one with `octant_propose_routine` (maintainer decision, 2026-11-21): its
-  Chat definition offers only trigger `follow-up`, any other trigger is
-  refused as `chat-follow-up-only` and the draft refuses a Chat proposal that
-  is not a follow-up again at confirmation, and the proposal always waits on
-  the same chip in the Chat transcript, since Chat has no Full access and a
-  paused follow-up would never fire. The tool's answer is the host's own
+  Chat definition offers only routines in that thread, a follow-up or an
+  interval or weekly routine, and a routine in new threads is refused as
+  `chat-in-thread-only`, again at confirmation. A Chat follow-up always waits
+  on the same chip in the Chat transcript, since Chat has no Full access and a
+  paused follow-up would never fire; a repeating Chat routine follows **In its
+  own thread** above. The tool's answer is the host's own
   receipt, so it does not mark the Chat thread as having read outside
   content, and Chat is still offered no `octant_routines`. The proposal
   refusals above apply. Moving it (`reschedule-follow-up`) is an ordinary
-  update of its time; cancelling it is the ordinary archive. An edit cannot
-  change any routine's target policy, and Run now is refused for a follow-up,
-  because its one turn is its scheduled one. Its turn runs as the host under
-  the same ceilings as any routine run: a Work turn uses the thread's own
-  folder and runs ask-first, a Code turn asks for `approval-gated` and is
-  clamped by the thread's grant, so a person widening the thread never widens
-  the follow-up, and the turn's tools refuse new routines
+  update of its time; cancelling it is the ordinary archive. Run now is
+  refused for a follow-up, because its one turn is its scheduled one. Its turn
+  runs as the host: with a stored level at that level, and with none at its
+  thread's current level, which the person set themselves; a Work turn uses
+  the thread's own folder, and the turn's tools refuse new routines
   (`automation-recursion`).
 - **Follow-up revalidation.** At fire time, after the routine checks above, the
   host checks the thread itself and refuses with a typed reason rather than
   adapting: `thread-unavailable` when the thread is gone, archived, or in
   another Project; `thread-done` when a person marked it Done (Work) or
-  Complete; `full-access-ineligible` when the Code thread now has Full access;
-  `execution-profile-mismatch` when its provider or model changed. A
+  Complete; `execution-profile-mismatch` when its provider or model changed. A
+  follow-up into a Full access thread is not refused (maintainer decision,
+  2026-12-07). A
   follow-up due while a turn is running or being started in the thread runs
   after that turn instead of being skipped (maintainer request, 2026-11-12).
   Its claimed run waits journaled as `dispatching` with no dispatch intent,
@@ -538,6 +569,54 @@ Chat still take no app-managed tools.
   thread.
   Either way it runs at most once and then ends itself as `exhausted`, the
   state every spent one-time routine reaches, with its run history kept.
+- **Routines in a thread.** A routine with target policy `same-thread` and an
+  `interval`, `weekly-local`, `file-arrival` or `integration-event` trigger
+  (a webhook included) sends each run as a new turn in one continuing thread,
+  in Code and Work, with either missed-run policy (maintainer decisions,
+  2026-12-07). In Chat only scheduled triggers run in a thread, since Chat has
+  no file or event routines yet (not built). Each run goes under the same host
+  heading as a follow-up, on the thread's current provider and model: the
+  person changed the thread's model themselves, so a changed model does not
+  pause the routine. A person's routine in a thread with no stored level runs
+  at its thread's current level, read when the run is sent, Full access
+  included, and never meets `full-access-ineligible`; the editor's **Mode for
+  each run** offers **Follow the thread** (the default there, storing no
+  level) or a level, and a stored level wins. An agent's stores its creating
+  turn's level (above). At fire time the thread checks of
+  **Follow-up revalidation** apply except the provider and model comparison:
+  `thread-unavailable`, `thread-done`, and every reason the routine
+  revalidation above returns (a change to the routine's own profile, provider
+  instance, Project, binding or authority) fail the run and pause the routine
+  with its reason. A run due while the thread is busy waits until its turn is
+  sent, the routine is archived (run `cancelled`), or the lateness limit
+  counted from the run's claim, past which only that run fails as
+  `follow-up-missed` and the routine stays enabled. One run is active per
+  routine, the interval floor is 1 minute, and each run is a billed turn in a
+  growing thread under spend ceilings and capacity admission.
+  **Fresh session.** A routine in a thread may set `sessionPolicy:
+"fresh-each-run"` (**Start a fresh session each run**; absent, the session
+  continues), in Code, Work and Chat (maintainer decisions, 2026-12-07 and
+  2026-12-08). Each run's turn then carries `freshContext`: it starts a clean
+  provider session with no previous turn, no text handoff, and no prior
+  transcript, and the person's next message continues that run's session.
+  With a provider whose context the host rebuilds from the thread (no
+  provider session of its own), that next message rebuilds the thread's whole
+  history, as any message there does. Older turns without the field replay as
+  continuing ones.
+  **Moving a routine.** A person may move any routine into a thread of its
+  Project and mode, or out to new threads, with the editor's **Each run**
+  ("Starts a new thread" or "Continues in a thread", with a picker of the
+  Project's open threads of the routine's mode); an agent may with
+  `octant_routines` `update` (`inThread`), binding only to its own thread,
+  under the asks its other updates have. Before setting `originThreadId` the
+  host checks that the thread exists, is not archived, Done or deleted, is in
+  the routine's Project and of its mode, and that the principal passes the
+  thread-routine Project check. Moving a `once` routine in makes it a
+  follow-up with missed-run policy `run-once`, and moving one out makes it a
+  one-time routine in new threads; a `thread-finished` routine is moved only
+  by the host's own person. A stored level stays when a routine moves; with
+  none, a routine moved in follows its new thread's level. Moving out keeps
+  `originThreadId` as provenance.
 - **Follow-ups when another thread finishes.** A routine may carry a one-shot
   `thread-finished` trigger (or a scheduled routine may carry one attached
   finish wait) that starts a follow-up turn in the waiting thread
@@ -561,8 +640,8 @@ Chat still take no app-managed tools.
   waits on the person's confirmation card at every access level (never auto-arms
   at Full access). Self-waits and waits on a thread's own child runs or
   coordinator workers are refused, and waits are bounded to 8 armed per thread
-  and 32 armed per host. Every wait runs at the routine ceiling (`ask-first`, no
-  `projectLevel` opt-in, no unattended Full access) and revalidates host,
+  and 32 armed per host. Every wait runs at the level it was given, as any
+  routine does (Ask first when it has none), and revalidates host,
   Project, binding, profile, provider, model, thread, and arming-device
   authority before dispatch; revoking or narrowing the arming paired device
   blocks the run. A coordinator thread resumed via `same-thread` counts against

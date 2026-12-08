@@ -672,8 +672,14 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     separate switch, replays as Full access; nothing recorded is dropped.
   - **Subagents start at their parent's level** and go lower only when the
     person says so; a child run never exceeds its parent. A routine runs at
-    the level the person picked when creating it, Full access included, and
-    captured then ([Routines](routines.md#routines-and-the-automation-center)).
+    the level it was given, Full access included, in a thread or in new
+    threads: the level the person picked, or for a Work or Code routine an
+    agent created, the level of the turn that created it; a person's routine
+    in a thread with none follows the thread's level. An agent's repeating
+    routine in its own thread is created with no card outside Plan and
+    Strict; the host setting **Confirm routines an agent repeats in its own
+    thread**, off by default, adds the card
+    ([Routines](routines.md#routines-and-the-automation-center)).
   - **Work and Code are guarded identically.** A level means the same in
     both modes: who approves each command, write, Git operation, and native
     tool, and what confines it. Work's focus hides developer surfaces, never
