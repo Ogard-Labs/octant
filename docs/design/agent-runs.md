@@ -526,7 +526,8 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   run with the person asked in the reviewer's place: a capability the host
   lacks, not a policy limit. A Retry, Resume or follow-up of a helper that
   recorded Shield is refused the same way, with `reviewer-unavailable` before
-  anything is journaled, while Shield cannot review it. For the same reason a running helper that
+  anything is journaled, while Shield cannot review it, and so is a resume
+  the host makes on its own after a restart or a usage limit. For the same reason a running helper that
   recorded Shield stops, its prompts refused, once Shield can no longer run
   for it. Under Strict a Work parent's helpers stay at Ask first, so Auto does
   not start there.

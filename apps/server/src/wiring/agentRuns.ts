@@ -88,8 +88,10 @@ import { createAgentsManagedTools } from "../agentRun/agentRunManagedTools";
 import { childWaitsOnPerson } from "../agentRun/childPendingRequests";
 import { ChildQuestionReports } from "../agentRun/childQuestionReports";
 import {
+  agentRunReviewerUnavailable,
   agentRunTargetAvailability,
   helperRunRefusalOf,
+  REVIEWER_UNAVAILABLE_MESSAGE,
   recordAgentRunResultIngestion,
   type RemoteDelegationPort,
 } from "../agentRun/agentRunDelegation";
@@ -1405,6 +1407,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       helperRunRefusal: (providerInstanceId) =>
         helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),
+      reviewerRefusal: (run) =>
+        agentRunReviewerUnavailable(
+          run,
+          (target) =>
+            deps.shieldHolder.port?.reviewsAsAuto?.(String(run.parentThreadId), target) === true,
+        )
+          ? REVIEWER_UNAVAILABLE_MESSAGE
+          : undefined,
       // `configuredDriverOptions` is declared later in this scope; the closure
       // only runs when a child starts, long after boot, so the reference is safe.
       resolveDriver: (providerInstanceId, run) => {

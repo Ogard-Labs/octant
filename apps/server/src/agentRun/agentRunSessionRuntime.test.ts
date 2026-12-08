@@ -1836,6 +1836,34 @@ describe("createAgentRunSessionRuntime", () => {
     });
   });
 
+  it("refuses to resume a Shield-reviewed helper while Shield cannot review it, so an automatic resume journals nothing", async () => {
+    const provider = fakeProvider({ resumable: true });
+    const unreviewed = "Shield cannot review this helper now.";
+    const runtime = createAgentRunSessionRuntime(
+      runtimeOptions(provider, {
+        supportsResume: () => true,
+        sessionStore: {
+          read: () =>
+            ({
+              sessionId,
+              resumeCursor: { value: "private-provider-session" },
+            }) as never,
+          write: () => true,
+        },
+        reviewerRefusal: () => unreviewed,
+      }),
+    );
+
+    expect(await runtime.checkResume?.({ ...agentRun(), lifecycleStatus: "completed" })).toEqual({
+      status: "refused",
+      message: unreviewed,
+    });
+    expect(() => runtime.start(agentRun())).toThrowError(
+      expect.objectContaining({ reason: "provider-unavailable", message: unreviewed }),
+    );
+    expect(provider.acquired).toHaveLength(0);
+  });
+
   it("fails closed when the admitted context snapshot cannot be resolved", () => {
     const runtime = createAgentRunSessionRuntime(
       runtimeOptions(fakeProvider(), { context: { resolve: () => undefined } }),
