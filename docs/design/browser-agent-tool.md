@@ -614,8 +614,24 @@ window.
   before: the runtime cancels it, and the action's answer says nothing about
   it. For a thread at Full access a download is held whatever the switch says.
 - **Holding.** With the switch on, a download a page starts while an agent
-  action of the agent tool runs (the action and the settling after it) is held:
-  the runtime keeps the file in a private temporary folder of the host (never
+  action of the agent tool runs (the action and the settling after it) is held.
+  While a main-frame navigation the action started on the front page has
+  neither opened a page nor become a download, the headless runtime keeps
+  holding until one of them happens, for at most two seconds; a No Content
+  answer (how a refused hop is answered) or a navigation that fails for a
+  reason other than being aborted ends the wait at once. A link to a file ends
+  its navigation before the browser reports the download, so on a busy machine
+  the report could otherwise arrive after the action answered and the file
+  would be cancelled. A new tab the action opens is awaited the same way from
+  its first hop, until a download is reported on the page that opened it, the
+  tab shows a page at that address, or the two seconds pass; its closing does
+  not end the wait, because a tab that became a download closes before the
+  download may be reported. A new tab that ends on an error page or a No
+  Content answer waits the full two seconds. A page that closes ends its own
+  wait, and a cancelled action does not wait. A navigation aborted by the page
+  itself (a script stopping the load, or a removed frame) looks like one that
+  became a download, so it costs the full two seconds.
+  The runtime keeps a held file in a private temporary folder of the host (never
   the workspace) and cancels it as soon as more than 25 MB has arrived. At
   most 5 files are held per browsing context, the oldest discarded first. Both
   caps are Settings defaults the person can change (Settings › Permissions ›

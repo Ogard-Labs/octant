@@ -21,7 +21,11 @@ import { createBrowserAppManagedTools } from "./browserAppManagedTools";
 import { BrowserFlowRecorder, type BrowserFlowToolPort } from "./browserFlows";
 import { BrowserAutomationService, type BrowserFlowCustody } from "./browserAutomationService";
 import { BrowserFlowRuns } from "./browserFlowRuns";
-import { createPlaywrightBrowserRuntime, headlessBrowserLaunch } from "./playwrightBrowserRuntime";
+import {
+  createPlaywrightBrowserRuntime,
+  headlessBrowserLaunch,
+  type PlaywrightPagePort,
+} from "./playwrightBrowserRuntime";
 
 /**
  * The agent's Browser tool, end to end: the tool executor, the server's
@@ -174,7 +178,8 @@ const pages: Record<string, string> = {
     <a id="elf" href="/dl/notes.txt">Notes</a>
     <a id="pe" href="/dl/readme.txt">Readme</a>
     <a id="big" href="/dl/big.bin">Big</a>
-    <a id="again" href="/dl/report.pdf?again">Again</a>`,
+    <a id="again" href="/dl/report.pdf?again">Again</a>
+    <a id="tab" href="/dl/report.pdf?tab" target="_blank">Report in a new tab</a>`,
   "/inner": `<!doctype html><title>Inner</title>
     <label for="q">Query</label><input id="q">
     <button onclick="top.document.title = 'Found ' + document.getElementById('q').value">Find</button>`,
@@ -186,6 +191,8 @@ const pages: Record<string, string> = {
   "/pub-b": `<!doctype html><title>Public B</title><p>Public page B</p>`,
   "/pub-link-red": `<!doctype html><title>Public link</title><p>Public linked page</p>
     <a id="go" href="/red-local">Go local</a>`,
+  "/pub-link-tab": `<!doctype html><title>Public tab link</title><p>Public page with a new-tab link</p>
+    <a id="tab" href="/pub-b" target="_blank">Page B in a new tab</a>`,
   "/local-next": `<!doctype html><title>Local next</title><p>Local next page</p>
     <a id="deeper" href="/local-redir">Deeper</a>`,
   "/local-deep": `<!doctype html><title>Local deep</title><p>Local deep page</p>
@@ -239,6 +246,60 @@ const localRuntime = createPlaywrightBrowserRuntime({
   launch: headlessBrowserLaunch([
     "--host-resolver-rules=MAP *.octant.test 127.0.0.1,MAP *.elsewhere.test 127.0.0.1",
   ]),
+});
+/**
+ * The local runtime with an action's wait for its navigation far longer than
+ * a test may run: an action that finishes at all was released by its
+ * navigation's own outcome, not by the bound.
+ */
+const patientLocalRuntime = createPlaywrightBrowserRuntime({
+  launch: headlessBrowserLaunch([
+    "--host-resolver-rules=MAP *.octant.test 127.0.0.1,MAP *.elsewhere.test 127.0.0.1",
+  ]),
+  downloadNavigationWaitMs: 120_000,
+});
+/**
+ * A runtime whose browser reports each download late, as a busy machine does:
+ * the link's navigation has ended and the page has gone quiet before the
+ * download is reported. The delay is longer than the page's quiet window and
+ * shorter than an action's wait for its navigation. Each page's own `on` is
+ * wrapped in place, so the runtime still sees the same page and frame objects.
+ */
+const LATE_DOWNLOAD_MS = 400;
+const lateDownloadRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    // A new tab to this computer is refused, so the new-tab case opens its
+    // page under a public-looking name that resolves here.
+    const browser = await headlessBrowserLaunch([
+      "--host-resolver-rules=MAP *.octant.test 127.0.0.1",
+    ])(executablePath, onProcessStarted);
+    // The context reports a page before `newPage` resolves, so both paths
+    // see it; each page is wrapped once.
+    const wrapped = new WeakSet<PlaywrightPagePort>();
+    const reportLate = (page: PlaywrightPagePort): PlaywrightPagePort => {
+      const on = page.on?.bind(page);
+      if (on === undefined || wrapped.has(page)) return page;
+      wrapped.add(page);
+      page.on = ((event: string, listener: (...args: ReadonlyArray<unknown>) => void) =>
+        on(
+          event as "download",
+          event === "download"
+            ? (...args: ReadonlyArray<unknown>) =>
+                void setTimeout(() => listener(...args), LATE_DOWNLOAD_MS)
+            : (listener as never),
+        )) as NonNullable<PlaywrightPagePort["on"]>;
+      return page;
+    };
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      context.on("page", reportLate);
+      const newPage = context.newPage.bind(context);
+      context.newPage = async () => reportLate(await newPage());
+      return context;
+    };
+    return browser;
+  },
 });
 const available = await runtime.available();
 let server: Server;
@@ -507,7 +568,12 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await Promise.all([runtime.closeAll(), localRuntime.closeAll()]);
+  await Promise.all([
+    runtime.closeAll(),
+    localRuntime.closeAll(),
+    lateDownloadRuntime.closeAll(),
+    patientLocalRuntime.closeAll(),
+  ]);
   await new Promise((resolve) => server.close(resolve));
 });
 
@@ -2138,8 +2204,8 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const downloadsOf = (answer: Awaited<ReturnType<ReturnType<typeof agentTool>["call"]>>) =>
       answer.result.page?.downloads as ReadonlyArray<Download> | undefined;
 
-    async function openDownloadsPage(tool: ReturnType<typeof agentTool>) {
-      await tool.call({ operation: "navigate", url: `${origin}/downloads` });
+    async function openDownloadsPage(tool: ReturnType<typeof agentTool>, at = origin) {
+      await tool.call({ operation: "navigate", url: `${at}/downloads` });
       const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot;
       return (name: RegExp) => refFor(outline, name);
     }
@@ -2296,6 +2362,54 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
           rm(firstRoot, { recursive: true, force: true }),
           rm(secondRoot, { recursive: true, force: true }),
         ]);
+      }
+    });
+
+    it("holds and reports a clicked download the browser reports after the page went quiet", async () => {
+      const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+      const tool = agentTool({
+        uploadRoot: workspace,
+        downloads: true,
+        runtime: lateDownloadRuntime,
+      });
+      try {
+        const ref = await openDownloadsPage(tool);
+        const clicked = await tool.call({ operation: "click", ref: ref(/"Report"/) });
+        expect(downloadsOf(clicked)).toMatchObject([
+          { state: "held", downloadId: "d1", name: "report.pdf" },
+        ]);
+        const saved = await tool.call({ operation: "download-save", downloadId: "d1" });
+        expect(saved.result).toMatchObject({ saved: "downloads/report.pdf" });
+        expect(readFileSync(join(workspace, "downloads", "report.pdf"))).toEqual(PDF_BYTES);
+      } finally {
+        await tool.stop();
+        await lateDownloadRuntime.closeAll();
+        await rm(workspace, { recursive: true, force: true });
+      }
+    });
+
+    it("holds and reports a file a link opens in a new tab when the browser reports it late", async () => {
+      // The new tab closes itself and the download is reported on the page
+      // that opened it, after the page went quiet.
+      const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+      const tool = agentTool({
+        uploadRoot: workspace,
+        downloads: true,
+        runtime: lateDownloadRuntime,
+      });
+      try {
+        const port = (server.address() as AddressInfo).port;
+        const ref = await openDownloadsPage(tool, `http://a.octant.test:${String(port)}`);
+        const clicked = await tool.call({ operation: "click", ref: ref(/"Report in a new tab"/) });
+        expect(downloadsOf(clicked)).toMatchObject([
+          { state: "held", downloadId: "d1", name: "report.pdf" },
+        ]);
+        const saved = await tool.call({ operation: "download-save", downloadId: "d1" });
+        expect(saved.result).toMatchObject({ saved: "downloads/report.pdf" });
+      } finally {
+        await tool.stop();
+        await lateDownloadRuntime.closeAll();
+        await rm(workspace, { recursive: true, force: true });
       }
     });
 
@@ -2843,6 +2957,58 @@ describe.skipIf(!available)("the headless Browser's page-started local-navigatio
     const page = (await tool.call({ operation: "snapshot" })).result.page;
     expect(page?.snapshot ?? "").not.toContain("Local intranet panel");
     await tool.stop();
+  });
+
+  it("ends a click's wait for its download when its redirect is refused", async () => {
+    // A regression guard: it passes without the wait too. With the wait, the
+    // refused hop's No Content answer is what lets the click finish, since
+    // this runtime's bound outlasts the test.
+    const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+    const tool = agentTool({
+      runtime: patientLocalRuntime,
+      uploadRoot: workspace,
+      downloads: true,
+    });
+    try {
+      const before = hitCount("/local-red");
+      await tool.call({ operation: "navigate", url: named("a.octant.test", "/pub-link-red") });
+      const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot ?? "";
+      const clicked = await tool.call({
+        operation: "click",
+        ref: refFor(outline, /link "Go local"/),
+      });
+      expect(clicked.isError).toBe(false);
+      expect(hitCount("/local-red")).toBe(before);
+    } finally {
+      await tool.stop();
+      await patientLocalRuntime.closeAll();
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("ends a click's wait for its download when the new tab it opened shows a page", async () => {
+    // This runtime's bound outlasts the test, so only the new tab's page can
+    // let the click finish.
+    const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+    const tool = agentTool({
+      runtime: patientLocalRuntime,
+      uploadRoot: workspace,
+      downloads: true,
+    });
+    try {
+      await tool.call({ operation: "navigate", url: named("a.octant.test", "/pub-link-tab") });
+      const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot ?? "";
+      const clicked = await tool.call({
+        operation: "click",
+        ref: refFor(outline, /link "Page B in a new tab"/),
+      });
+      expect(clicked.isError).toBe(false);
+      expect(clicked.result.page?.url).toBe(named("a.octant.test", "/pub-b"));
+    } finally {
+      await tool.stop();
+      await patientLocalRuntime.closeAll();
+      await rm(workspace, { recursive: true, force: true });
+    }
   });
 
   it("refuses a public page's frame onto this computer", async () => {

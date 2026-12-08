@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
@@ -116,6 +116,27 @@ export const PurgedThreadRef = Schema.Struct({
 });
 export type PurgedThreadRef = typeof PurgedThreadRef.Type;
 
+/** The most kept files a purge report names; the rest are only counted. */
+export const THREAD_PURGE_KEPT_FILES_LISTED = 50;
+
+/**
+ * Why a purge did not delete a file. `mirror-folder-through-link`: a Canvas
+ * of the purged thread mirrored a file of that name into a folder that now
+ * opens through a link. Purge never deletes through such a folder, because it
+ * may now lead into a folder of the person's holding the same names, so the
+ * file there may be theirs rather than the mirror's.
+ */
+export const ThreadPurgeKeptFileReason = Schema.Literal("mirror-folder-through-link");
+export type ThreadPurgeKeptFileReason = typeof ThreadPurgeKeptFileReason.Type;
+
+/** A file that may still be on disk, named as its receipt holds it: the folder and the path inside it. */
+export const ThreadPurgeKeptFile = Schema.Struct({
+  folder: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(4_096)),
+  path: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(4_096)),
+  reason: ThreadPurgeKeptFileReason,
+});
+export type ThreadPurgeKeptFile = typeof ThreadPurgeKeptFile.Type;
+
 export const ThreadPurgeReport = Schema.Struct({
   operation: Schema.Literal("purge-threads"),
   scope: RetentionScope,
@@ -124,6 +145,20 @@ export const ThreadPurgeReport = Schema.Struct({
   retained: Schema.Array(ThreadRetentionRetainedScope),
   delinked: Schema.Array(ThreadRetentionDelinkedScope),
   deleted: Schema.Array(ThreadRetentionDeletedScope),
+  /**
+   * Files the purge did not delete that may still be on disk, present only
+   * when it names some. Paths are sent to a local window only; a paired
+   * device gets `keptFileCount` alone. Optional, so an older client drops
+   * both fields.
+   */
+  keptFiles: Schema.optional(
+    Schema.Array(ThreadPurgeKeptFile).check(Schema.isMaxLength(THREAD_PURGE_KEPT_FILES_LISTED)),
+  ),
+  /**
+   * How many such files there are in all, present whenever there are any,
+   * so a list cut at the limit is not mistaken for the whole.
+   */
+  keptFileCount: Schema.optional(NonNegativeInt),
   occurredAt: UtcTimestamp,
 });
 export type ThreadPurgeReport = typeof ThreadPurgeReport.Type;

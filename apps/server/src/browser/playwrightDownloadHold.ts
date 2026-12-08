@@ -32,11 +32,29 @@ interface PendingDownload extends WatchedDownload {
 
 /** How long an action waits for a download it started to finish. */
 const FINISH_WAIT_MS = 10_000;
+/**
+ * How long an action waits for a navigation it started to turn into a page
+ * or a download; the same bound as the page's own settling.
+ */
+const NAVIGATION_OUTCOME_WAIT_MS = 2_000;
 const WATCH_INTERVAL_MS = 50;
 const DEFAULT_LIMITS: BrowserTransferLimits = {
   maxFileBytes: MAX_BROWSER_DOWNLOAD_FILE_BYTES,
   maxHeldDownloads: MAX_BROWSER_HELD_DOWNLOADS,
 };
+
+/**
+ * A navigation the action started that has neither opened a page nor become
+ * a download yet. A page's own is keyed by the page; a new tab's, which
+ * Playwright reports only after its navigation is over, by its target id,
+ * and its download is reported on the page that opened it.
+ */
+interface AwaitedNavigation {
+  /** The address without its fragment; a commit there ends the wait. */
+  url: string;
+  /** The page whose download ends the wait: the page itself, or a new tab's opener. */
+  readonly downloadSource: unknown;
+}
 
 /**
  * The files one headless browsing context holds for the agent.
@@ -47,19 +65,44 @@ const DEFAULT_LIMITS: BrowserTransferLimits = {
  * file stays in the browser's private download folder, never the workspace.
  * It is cancelled the moment the folder shows a file past the cap, so a large
  * file never finishes.
+ *
+ * A link to a file stays a navigation until its answer arrives, and the
+ * browser ends that navigation before Playwright reports the download it
+ * became (observed on every click of an attachment link; for a link that
+ * opens a new tab, the download is reported on the opener before Playwright
+ * reports the tab at all). On a busy machine the report came after the page
+ * went quiet: the action answered with no download and the file was
+ * cancelled. So `finish` keeps holding while a navigation the action started
+ * is still awaited, for a bounded time.
  */
 export class PlaywrightDownloadHold {
   readonly #watch: DownloadFolderWatch;
+  readonly #navigationWaitMs: number;
   readonly #pending = new Map<PendingDownload, Promise<void>>();
   readonly #held: HeldDownload[] = [];
   #reports: BrowserDownloadReport[] = [];
   #holding = false;
+  readonly #awaited = new Map<unknown, AwaitedNavigation>();
+  #navigationSettled: (() => void) | undefined;
   #limits: BrowserTransferLimits = DEFAULT_LIMITS;
   #nextOrdinal = 1;
 
-  /** `watch` measures the browser's download folder; absent, only a finished file is measured. */
-  constructor(watch: DownloadFolderWatch = new DownloadFolderWatch()) {
+  /**
+   * `watch` measures the browser's download folder; absent, only a finished
+   * file is measured. `navigationWaitMs` bounds the wait for an awaited
+   * navigation.
+   */
+  constructor(
+    watch: DownloadFolderWatch = new DownloadFolderWatch(),
+    navigationWaitMs: number = NAVIGATION_OUTCOME_WAIT_MS,
+  ) {
     this.#watch = watch;
+    this.#navigationWaitMs = navigationWaitMs;
+  }
+
+  /** Whether an agent action is holding downloads now. */
+  get holding(): boolean {
+    return this.#holding;
   }
 
   /**
@@ -68,10 +111,57 @@ export class PlaywrightDownloadHold {
    */
   begin(limits: BrowserTransferLimits = DEFAULT_LIMITS): void {
     this.#holding = true;
+    this.#awaited.clear();
     this.#limits = limits;
   }
 
-  onDownload(download: PlaywrightDownloadPort): void {
+  /**
+   * A page's main frame started a navigation, or a redirect hop of one. Only
+   * the front page starts a wait; a page already awaited follows its hops.
+   */
+  navigationStarted(page: unknown, url: string, front: boolean): void {
+    if (!this.#holding) return;
+    const awaited = this.#awaited.get(page);
+    if (awaited !== undefined) awaited.url = withoutFragment(url);
+    else if (front) this.#awaited.set(page, { url: withoutFragment(url), downloadSource: page });
+  }
+
+  /**
+   * A new tab's first document hop, seen before the tab is reported. Its
+   * download is reported on `opener`; with no known opener, only a commit at
+   * its address or the bound ends the wait.
+   */
+  newTabNavigationStarted(targetId: string, url: string, opener: unknown): void {
+    if (this.#holding)
+      this.#awaited.set(targetId, { url: withoutFragment(url), downloadSource: opener });
+  }
+
+  /**
+   * A main frame committed a document. A page's own wait ends only at its
+   * awaited address, so a script's history entry does not end it; a new
+   * tab's ends when any page commits its address.
+   */
+  navigationCommitted(page: unknown, url: string): void {
+    const committed = withoutFragment(url);
+    for (const [key, awaited] of this.#awaited)
+      if (awaited.url === committed && (key === page || typeof key === "string")) this.#settle(key);
+  }
+
+  /** The page's navigation ended with neither a page nor a download: No Content, or a failure. */
+  navigationEnded(page: unknown): void {
+    this.#settle(page);
+  }
+
+  /**
+   * The page closed. A new tab that turned into a download closes itself
+   * before its download may be reported, so only a page's own wait ends here.
+   */
+  pageClosed(page: unknown): void {
+    this.#settle(page);
+  }
+
+  /** A download the page `source` reported. */
+  onDownload(download: PlaywrightDownloadPort, source?: unknown): void {
     if (!this.#holding) {
       void download.cancel().catch(() => undefined);
       return;
@@ -89,13 +179,35 @@ export class PlaywrightDownloadHold {
     });
     this.#pending.set(entry, task);
     this.#watch.add(entry);
+    // Only the awaited navigation's own download ends its wait: another
+    // tab's download meanwhile would leave the awaited one to be cancelled.
+    if (source !== undefined)
+      for (const [key, awaited] of this.#awaited)
+        if (awaited.downloadSource === source) this.#settle(key);
   }
 
   /**
-   * Wait (a bounded time) for the downloads this action started, stop holding,
-   * and say what became of each. A download still running is cancelled.
+   * Wait (a bounded time) for the navigations and downloads this action
+   * started, stop holding, and say what became of each. A download still
+   * running is cancelled. A cancelled action does not wait for its
+   * navigations; a download reported later is cancelled as any other.
    */
-  async finish(): Promise<void> {
+  async finish(signal?: AbortSignal): Promise<void> {
+    if (this.#awaited.size > 0 && signal?.aborted !== true) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let onAbort: (() => void) | undefined;
+      await new Promise<void>((resolve) => {
+        this.#navigationSettled = resolve;
+        timer = setTimeout(resolve, this.#navigationWaitMs);
+        timer.unref?.();
+        onAbort = resolve;
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+      clearTimeout(timer);
+      if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+      this.#navigationSettled = undefined;
+    }
+    this.#awaited.clear();
     // No new download is accepted from here on, so the snapshot below is every
     // download the wait has to cover.
     this.#holding = false;
@@ -133,6 +245,8 @@ export class PlaywrightDownloadHold {
   /** Delete everything held and cancel what is running; the context is closing. */
   async dispose(): Promise<void> {
     this.#holding = false;
+    this.#awaited.clear();
+    this.#navigationSettled?.();
     for (const entry of this.#pending.keys()) this.#cancel(entry, "unfinished");
     // A cancelled download that never reports back must not hold a close open.
     await Promise.race([
@@ -204,6 +318,11 @@ export class PlaywrightDownloadHold {
       sizeBytes,
       mediaType: sniffBrowserDownload(head).mediaType,
     });
+  }
+
+  #settle(key: unknown): void {
+    if (!this.#awaited.delete(key)) return;
+    if (this.#awaited.size === 0) this.#navigationSettled?.();
   }
 
   #cancel(entry: PendingDownload, reason: "too-large" | "unfinished"): void {
@@ -330,4 +449,9 @@ async function readHead(path: string): Promise<Uint8Array> {
   } finally {
     await handle.close();
   }
+}
+
+function withoutFragment(url: string): string {
+  const hash = url.indexOf("#");
+  return hash === -1 ? url : url.slice(0, hash);
 }
