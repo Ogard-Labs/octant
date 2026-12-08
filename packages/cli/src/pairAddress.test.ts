@@ -32,9 +32,9 @@ describe("choosePairAddress", () => {
   });
 
   it("picks the first private LAN address when the machine has several", () => {
-    expect(
-      choosePairAddress({ en0: [nic("192.168.1.20")], docker0: [nic("172.17.0.1")] }),
-    ).toEqual({ status: "chosen", address: "192.168.1.20" });
+    expect(choosePairAddress({ en0: [nic("192.168.1.20")], docker0: [nic("172.17.0.1")] })).toEqual(
+      { status: "chosen", address: "192.168.1.20" },
+    );
   });
 
   it("picks a Tailscale address as primary when the machine has several", () => {

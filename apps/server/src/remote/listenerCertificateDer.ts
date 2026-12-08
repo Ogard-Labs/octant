@@ -59,7 +59,10 @@ export function encodeListenerCertificate(fields: ListenerCertificateFields): Bu
         // sequence is "not a certificate authority".
         extension(OID_BASIC_CONSTRAINTS, true, sequence()),
         extension(OID_EXTENDED_KEY_USAGE, false, sequence(objectIdentifier(OID_SERVER_AUTH))),
-        extension(OID_SUBJECT_ALT_NAME, false, sequence(
+        extension(
+          OID_SUBJECT_ALT_NAME,
+          false,
+          sequence(
             subjectAltName(fields.hostname),
             ...(fields.alsoNames ?? []).map(subjectAltName),
           ),
