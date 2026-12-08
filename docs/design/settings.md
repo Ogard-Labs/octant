@@ -210,8 +210,9 @@ agent-created automations active at Full access**, on, whose description reads
 enabled, with no card. Off, it is created paused and waits for you to turn it
 on. An automation you asked for starts enabled; under Strict or once its
 thread has read outside content, it starts paused unless its thread runs at
-Full access with this switch on. Below Full access a suggested one starts
-paused, or waits for your card under Strict.", and the switch
+Full access with this switch on. Outside Strict, one asked for in a Chat that
+has read outside content waits for your card. Below Full access a suggested
+one starts paused, or waits for your card under Strict.", and the switch
 **Confirm automations an agent repeats in its own thread**, off, whose
 description reads "An agent that sets up a repeating automation in its own thread waits for you to confirm its card." and whose More reads "Off, such an automation is created at once at the level of the turn that set it up. Plan never creates
 one, and under Strict it always waits for your card." Each change is the

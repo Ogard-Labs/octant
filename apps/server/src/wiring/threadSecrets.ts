@@ -75,6 +75,8 @@ export type ThreadSecretsDependencies = Pick<ServerStart, "options" | "persisten
     readonly browse?:
       | ((step: SecretStoreBrowseStep, signal: AbortSignal) => Promise<SecretStoreBrowseResult>)
       | undefined;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 /** The secrets people give threads: one service for the host, and its private routes. */
@@ -130,6 +132,7 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     threadSecretRoutes: createThreadSecretRoutes(threadSecrets, deps.windowAuthorityStore),
     pairedThreadSecretRoutes: createPairedThreadSecretRoutes(threadSecrets, {
       sessionCurrent: deps.isPairedDeviceSessionCurrent,
+      answeredElsewhere: deps.answeredElsewhere,
     }),
     threadSecretScopeCurrent: reach.scopeCurrent,
   };

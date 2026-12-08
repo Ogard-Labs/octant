@@ -855,6 +855,7 @@ export function startOctantServer(
       pairedThreadSecretRoutes,
       threadSecretScopeCurrent,
     } = wireThreadSecrets({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       options,
       persistence,
       machineChangeFeed,
