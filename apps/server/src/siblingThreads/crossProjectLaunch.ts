@@ -12,6 +12,7 @@ import {
   effectiveProjectProviderPolicy,
   launchModelPair,
   workAccessOfPosture,
+  workProjectNewThreadAccess,
   workThreadAccessOfMode,
   type OfferedProviderModels,
 } from "@octant/domain";
@@ -374,9 +375,7 @@ export function createCrossProjectLaunchHost(
         return workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
       }
       if (project.type !== "work") return undefined;
-      return project.defaultPermissionMode === undefined
-        ? deps.workDefaultAccess()
-        : workThreadAccessOfMode(project.defaultPermissionMode);
+      return workProjectNewThreadAccess(project, deps.workDefaultAccess());
     },
     admitEntry: (_windowId, projectId, spec) => {
       const project = deps.readProject(projectId);

@@ -1454,8 +1454,15 @@ export interface CodeOperationExecuteOptions {
    * and only there: that turn may report the run's result. Host-only: the
    * wire command cannot carry it.
    */
-  readonly routineRun?: AutomationRunReference;
+  readonly routineRun?: CodeRoutineRun;
 }
+
+/**
+ * A routine run's turn as the dispatcher starts it. `autoApprove` says the
+ * routine was given Auto, which shares Ask first's posture; with a level on
+ * the command it replaces the thread's own Auto for that turn.
+ */
+export type CodeRoutineRun = AutomationRunReference & { readonly autoApprove?: true };
 
 export interface CodeOperationServiceOptions {
   readonly projectHooksBeforeCommit?: (input: {
@@ -2431,7 +2438,9 @@ export class CodeOperationService {
                       recordedStart?.event.executionPolicy,
                       this.#options.isCoordinatorThread?.(String(scope.thread.id)) === true,
                       () => this.#options.threadStrict?.(scope.thread) ?? true,
+                      options.routineRun,
                     ),
+                    routineTurnAutoApprove(scope.thread, command, options.routineRun),
                   )
                 : scope.thread;
             // A writing turn holds its checkout against an in-place restore
@@ -2830,7 +2839,7 @@ export class CodeOperationService {
     cached: CodeOperationResult,
     stopped: CodeOperationResult,
     admissionCurrent?: () => boolean,
-    routineRun?: AutomationRunReference,
+    routineRun?: CodeRoutineRun,
   ): Promise<CodeOperationResult> {
     // A stale turn can be resumed long after the Project's provider policy
     // changed, and this path starts a real provider session. The policy admits
@@ -2874,7 +2883,9 @@ export class CodeOperationService {
           recordedTurnAccessPosture(frames),
           this.#options.isCoordinatorThread?.(String(thread.id)) === true,
           () => this.#options.threadStrict?.(thread) ?? true,
+          routineRun,
         ),
+        routineTurnAutoApprove(thread, command, routineRun),
       );
       const held: StartingTurn = {
         thread: turnThread,
@@ -8902,6 +8913,12 @@ function recordedTurnAccessPosture(
  * cannot resume after the user has taken that grant away. Otherwise the
  * composer intent is clamped to the thread: the host never grants more than
  * the thread already allows.
+ *
+ * The one exception is a routine's turn the dispatcher starts at the level the
+ * routine was given (`routineRun`, which the wire command cannot carry): it
+ * runs at that level, above or below the thread's, since the routine's level
+ * is its own grant. Plan still wins: a run in a Plan thread is a Plan turn,
+ * as a message the person queued there would be.
  */
 function turnAccessPosture(
   thread: CodeThread,
@@ -8909,23 +8926,61 @@ function turnAccessPosture(
   recorded: CodeThread["executionPolicy"] | undefined,
   coordinator: boolean,
   strict: () => boolean,
+  routineRun: AutomationRunReference | undefined,
 ): CodeThread["executionPolicy"] {
   const requested = recorded ?? command.executionPolicy;
-  const posture = clampTurnAccessPosture({
-    thread: thread.executionPolicy,
-    ...(requested === undefined ? {} : { requested }),
-  });
+  const posture =
+    routineTurnAtItsLevel(thread, command, routineRun) && requested !== undefined
+      ? requested
+      : clampTurnAccessPosture({
+          thread: thread.executionPolicy,
+          ...(requested === undefined ? {} : { requested }),
+        });
   // Under Strict a coordinator reads and its workers write: its turns run
   // under Plan's read-only gate, whatever level the person gave the thread.
   // Outside Strict its turns run at that level, like any thread's.
   return coordinator ? coordinatorTurnPosture(posture, strict()) : posture;
 }
 
+/** Whether a routine run's turn runs at the level its routine was given (Plan aside). */
+function routineTurnAtItsLevel(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: AutomationRunReference | undefined,
+): boolean {
+  return (
+    routineRun !== undefined &&
+    command.executionPolicy !== undefined &&
+    thread.executionPolicy !== "plan"
+  );
+}
+
+/**
+ * The Auto a routine run's turn takes in place of its thread's: the routine's
+ * own when it runs at its level, since Auto and Ask first share a posture.
+ */
+function routineTurnAutoApprove(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: CodeRoutineRun | undefined,
+): boolean | undefined {
+  return routineTurnAtItsLevel(thread, command, routineRun)
+    ? routineRun?.autoApprove === true
+    : undefined;
+}
+
 function threadForTurn(
   thread: CodeThread,
   executionPolicy: CodeThread["executionPolicy"],
+  autoApprove?: boolean,
 ): CodeThread {
-  return thread.executionPolicy === executionPolicy ? thread : { ...thread, executionPolicy };
+  const sameAuto = autoApprove === undefined || (thread.autoApprove === true) === autoApprove;
+  if (thread.executionPolicy === executionPolicy && sameAuto) return thread;
+  return {
+    ...thread,
+    executionPolicy,
+    ...(sameAuto || autoApprove === undefined ? {} : { autoApprove }),
+  };
 }
 
 function sameConversationStart(

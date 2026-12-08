@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { AUTOMATION_FOLLOW_UP_TURN_HEADING } from "@octant/contracts";
 import type {
   AutomationDefinition,
   AutomationRun,
@@ -90,6 +91,54 @@ function port(projectLevel: PermissionMode = "full-access", sourceBranch = "deve
     sourceBranchForRun: () => ({ kind: "branch", name: sourceBranch }),
   });
   return { dispatch, execute };
+}
+
+/** Starts one run of an in-thread Code routine and returns the turn command it sent. */
+async function startInThread(overrides: Partial<AutomationDefinition>) {
+  const operations = {
+    execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+  };
+  const put = vi.fn((text: string) => ({ contentId: "c", digest: text, byteLength: 1 }));
+  const dispatch = createAutomationCodeDispatchPort({
+    codeService: {
+      execute: vi.fn() as never,
+      bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+    },
+    operations: operations as never,
+    evidence: { put: put as never },
+    clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+    uuid: () => "aa000000-0000-4000-8000-0000000000fa",
+    projectLevel: () => "ask-first",
+  });
+  const run = codeRun({
+    targetPolicy: "same-thread",
+    originThreadId: threadId as never,
+    trigger: {
+      kind: "interval",
+      anchorAt: "2026-08-10T12:00:00.000Z",
+      intervalMinutes: 60,
+    } as never,
+    nextDueAt: "2026-08-10T12:00:00.000Z" as never,
+    ...overrides,
+  });
+  await dispatch.startOrRecoverFirstTurn({
+    run,
+    threadId,
+    firstTurnRequestId: run.firstTurnRequestId,
+    promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+    scopeId,
+  });
+  const [, command, options] = operations.execute.mock.calls[0] as unknown as [
+    unknown,
+    { executionPolicy?: string; freshContext?: boolean },
+    { routineRun?: { autoApprove?: true } },
+  ];
+  return {
+    executionPolicy: command.executionPolicy,
+    autoApprove: options.routineRun?.autoApprove,
+    freshContext: command.freshContext,
+    prompt: put.mock.calls[0]?.[0],
+  };
 }
 
 describe("Code routine threads", () => {
@@ -198,6 +247,83 @@ describe("Code routine threads", () => {
     expect(await start("full-access")).toBe("full-access");
   });
 
+  it("sends a follow-up into a Full access Code thread at the thread's level", async () => {
+    const operations = {
+      execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+    };
+    const dispatch = createAutomationCodeDispatchPort({
+      codeService: {
+        execute: vi.fn() as never,
+        bootstrap: async () => ({
+          threads: [{ id: threadId, checkoutId: "checkout-1", executionPolicy: "full-access" }],
+        }),
+      },
+      operations: operations as never,
+      evidence: { put: () => ({ contentId: "c", digest: "d", byteLength: 1 }) as never },
+      clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+      uuid: () => "aa000000-0000-4000-8000-0000000000fb",
+      projectLevel: () => "full-access",
+    });
+    const base = codeRun();
+    const run: AutomationRun = {
+      ...base,
+      definitionSnapshot: { ...base.definitionSnapshot, targetPolicy: "same-thread" },
+    };
+    await expect(
+      dispatch.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+        scopeId,
+      }),
+    ).resolves.toMatchObject({ kind: "accepted" });
+    // No level named, so the turn takes the Full access the person gave the thread.
+    const command = (
+      operations.execute.mock.calls[0] as unknown as [unknown, { executionPolicy?: string }]
+    )[1];
+    expect(command.executionPolicy).toBeUndefined();
+  });
+
+  it("runs a person's in-thread routine at its thread's current level, and one at the level the person picked", async () => {
+    const start = startInThread;
+    const following = await start({});
+    expect(following.executionPolicy).toBeUndefined();
+    expect(following.prompt?.startsWith(AUTOMATION_FOLLOW_UP_TURN_HEADING)).toBe(true);
+    expect((await start({ runLevel: "full-access" })).executionPolicy).toBe("full-access");
+    // Auto and Ask first share a posture, so the run carries which one it was given.
+    expect(await start({ runLevel: "auto" })).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: true,
+    });
+    expect(await start({ runLevel: "ask-first" })).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: undefined,
+    });
+    expect(
+      (
+        await start({
+          trigger: {
+            kind: "integration-event",
+            integrationId: "octant.webhooks",
+            sourceId: "endpoint",
+            filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+            sourceIdentity: "a".repeat(64),
+            sourceLabel: "Webhook",
+            pollMinutes: 1,
+            automaticStartLimit: 8,
+          } as never,
+          nextDueAt: null,
+        })
+      ).executionPolicy,
+    ).toBeUndefined();
+  });
+
+  it("starts each fresh-session run on a clean provider session", async () => {
+    expect((await startInThread({ sessionPolicy: "fresh-each-run" })).freshContext).toBe(true);
+    expect((await startInThread({})).freshContext).toBeUndefined();
+  });
+
   it("hands the run's identity to the turn it starts beside the command, never inside it", async () => {
     const operations = {
       execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
@@ -238,7 +364,7 @@ describe("Code routine threads", () => {
     expect(operations.execute).toHaveBeenCalledOnce();
   });
 
-  it("creates a run at the level picked on the routine, never above the Project's", async () => {
+  it("runs a routine at the level it was given above its Project's and its thread's level", async () => {
     const created = async (
       projectLevel: PermissionMode,
       runLevel: "ask-first" | "auto-accept-edits" | "full-access",
@@ -264,10 +390,9 @@ describe("Code routine threads", () => {
       executionPolicy: "approval-gated",
       autoApprove: false,
     });
-    // A Project that starts at Ask first caps a pick of Full access.
+    // A Project that starts at Ask first does not lower a pick of Full access.
     expect(await created("ask-first", "full-access")).toMatchObject({
-      executionPolicy: "approval-gated",
-      autoApprove: false,
+      executionPolicy: "full-access",
     });
   });
 });

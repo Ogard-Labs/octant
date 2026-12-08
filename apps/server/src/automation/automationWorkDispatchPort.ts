@@ -51,7 +51,7 @@ export interface AutomationWorkTurnService {
     command: unknown,
     options?: Pick<
       WorkTurnStartOptions,
-      "accessCeiling" | "externalData" | "admissionCurrent" | "routineRun"
+      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun"
     >,
   ) => Promise<{
     readonly kind: string;
@@ -191,6 +191,7 @@ async function startOrRecover(
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
     readonly scopeId: WindowId;
+    readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
   },
 ): Promise<AutomationFirstTurnLaunchOutcome> {
   const snapshot = input.run.definitionSnapshot;
@@ -227,14 +228,18 @@ async function startOrRecover(
         : followUp
           ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
           : snapshot.taskPrompt,
+    // A routine that starts each run fresh asks for a clean session in its
+    // thread, with none of the thread's earlier conversation.
+    ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
     authority: {
       hostId: LOCAL_HOST_ID,
       projectId: snapshot.projectId,
       bindingRevisionId: snapshot.binding.bindingRevisionId,
       workingDirectory,
       confinementPosture: "project-root-confined" as const,
-      providerInstanceId: snapshot.executionProfile.providerInstanceId,
-      modelId: snapshot.executionProfile.modelId,
+      providerInstanceId:
+        input.threadProfile?.providerInstanceId ?? snapshot.executionProfile.providerInstanceId,
+      modelId: input.threadProfile?.modelId ?? snapshot.executionProfile.modelId,
     },
   });
 
@@ -270,12 +275,6 @@ async function startOrRecover(
         message: "File input delivery is unavailable or its retained admission changed.",
         sentNothing: true,
       };
-    // A routine thread takes its access from the host's Work default, the
-    // level a Work Project's new threads start at. Nobody is present for this
-    // turn, so it runs ask-first unless the routine's captured authority
-    // itself is auto-accept-edits, or the person opted this routine into the
-    // Project's level, Full access included, or picked a level on the routine,
-    // which is the ceiling; the ceiling only narrows.
     if (
       fileContext !== undefined &&
       options.markFileInput?.({
@@ -300,17 +299,22 @@ async function startOrRecover(
             externalData: fileContext,
             admissionCurrent: () => fileCurrent?.() === true,
           }),
-      ...(input.run.occurrence.kind === "thread-finished"
-        ? { accessCeiling: "ask-first" as const }
-        : snapshot.projectLevel === "opted-in"
-          ? {}
-          : {
-              accessCeiling:
-                snapshot.runLevel ??
-                (input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
-                  ? "auto-accept-edits"
-                  : "ask-first"),
-            }),
+      // A routine runs at the level it was given, above its thread's own
+      // included. With none, a run in an existing thread takes that thread's
+      // level, which the person set themselves, and a new thread asks first
+      // unless the routine's captured authority itself accepts edits.
+      ...(snapshot.projectLevel === "opted-in"
+        ? {}
+        : snapshot.runLevel !== undefined
+          ? { runLevel: snapshot.runLevel }
+          : snapshot.targetPolicy === "same-thread"
+            ? {}
+            : {
+                accessCeiling:
+                  input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
+                    ? ("auto-accept-edits" as const)
+                    : ("ask-first" as const),
+              }),
     });
     if (
       fileContext !== undefined &&

@@ -241,7 +241,7 @@ describe("automation command service", () => {
     expect(projection.getDefinition(automationId("3021"))).toBeUndefined();
   });
 
-  it("rejects a Full access execution profile draft as invalid", () => {
+  it("saves a routine with a Full access execution profile", () => {
     const { service } = createHarness();
     const draft = automationDefinitionDraftFixture();
     const result = service.execute(
@@ -252,7 +252,10 @@ describe("automation command service", () => {
         },
       }),
     );
-    expect(result).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+    expect(result).toMatchObject({
+      kind: "automation-created",
+      automation: { executionProfile: { executionPolicy: "full-access" } },
+    });
   });
 
   it("updates with expected version, bumps revision, and rejects stale versions", () => {
@@ -458,6 +461,98 @@ describe("automation command service", () => {
       automationId: definition.id,
       runId: accepted.run.id,
       lifecycle: "queued",
+    });
+  });
+
+  it("refuses to move an in-thread routine to another Project or mode unless the host checked a thread there", () => {
+    const harness = createHarness();
+    const origin = { originThreadId: "00000000-0000-4000-8000-000000000079" as never };
+    const id = automationId("3075");
+    const interval = {
+      kind: "interval",
+      anchorAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp,
+      intervalMinutes: 30 as never,
+    } as const;
+    const inThread = automationDefinitionDraftFixture({
+      targetPolicy: "same-thread",
+      trigger: interval,
+    });
+    expect(harness.service.execute(createCommand(id, { definition: inThread }), origin).kind).toBe(
+      "automation-created",
+    );
+    const elsewhere = "00000000-0000-4000-8000-0000000000fe" as never;
+    const moved = harness.service.execute({
+      kind: "update-automation",
+      automationId: id,
+      expectedVersion: 1,
+      principal,
+      origin: interactive,
+      definition: {
+        ...inThread,
+        projectId: elsewhere,
+        binding: { ...inThread.binding, projectId: elsewhere },
+        executionProfile: { ...inThread.executionProfile, projectId: elsewhere },
+      },
+    } as unknown as AutomationCommand);
+    expect(moved).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+    expect(harness.projection.getDefinition(id)?.projectId).toBe(inThread.projectId);
+    // A rename that keeps it in its thread is not a move.
+    const renamed = harness.service.execute({
+      kind: "update-automation",
+      automationId: id,
+      expectedVersion: 1,
+      principal,
+      origin: interactive,
+      definition: { ...inThread, displayName: "Renamed" },
+    } as unknown as AutomationCommand);
+    expect(renamed.kind).toBe("automation-updated");
+  });
+
+  it("runs an in-thread routine now and still refuses Run now for a follow-up", () => {
+    const harness = createHarness();
+    const origin = { originThreadId: "00000000-0000-4000-8000-000000000079" as never };
+    const runNow = (id: AutomationId) =>
+      harness.service.execute({
+        kind: "run-now-automation",
+        automationId: id,
+        expectedVersion: 1,
+        principal,
+        origin: interactive,
+        runNowRequestId: AUTOMATION_TEST_IDS.runNowRequest,
+      } as unknown as AutomationCommand);
+
+    const inThreadId = automationId("3071");
+    const inThread = harness.service.execute(
+      createCommand(inThreadId, {
+        definition: automationDefinitionDraftFixture({
+          targetPolicy: "same-thread",
+          trigger: {
+            kind: "interval",
+            anchorAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp,
+            intervalMinutes: 30 as never,
+          },
+        }),
+      }),
+      origin,
+    );
+    expect(inThread.kind).toBe("automation-created");
+    expect(runNow(inThreadId).kind).toBe("automation-run-accepted");
+
+    const followUpId = automationId("3072");
+    const followUp = harness.service.execute(
+      createCommand(followUpId, {
+        definition: automationDefinitionDraftFixture({
+          targetPolicy: "same-thread",
+          missedRunPolicy: "run-once",
+          trigger: { kind: "once", scheduledAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+      origin,
+    );
+    expect(followUp.kind).toBe("automation-created");
+    expect(runNow(followUpId)).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unsupported",
     });
   });
 

@@ -11,7 +11,6 @@ import {
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 export * from "./automationFileArrival";
 import {
-  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationIntegrationEventTrigger,
   AutomationIntegrationEventReceipt,
   AutomationEventSourceCheckpoint,
@@ -127,12 +126,36 @@ export type AutomationMissedRunPolicy = typeof AutomationMissedRunPolicy.Type;
 
 /**
  * Where a run's turn goes. `new-thread` starts a fresh thread for each run.
- * `same-thread` is a one-time follow-up: its single run sends the fixed
- * prompt as a new turn in the thread the routine came from, so the agent has
- * that conversation. Only a once trigger may use it.
+ * `same-thread` sends each run as a new turn in the routine's origin thread,
+ * so the agent has that conversation. With a once or thread-finished trigger
+ * it is a follow-up, which runs once; with any other trigger it is an
+ * in-thread routine, whose every run is another turn in that thread.
  */
 export const AutomationTargetPolicy = Schema.Literals(["new-thread", "same-thread"]);
 export type AutomationTargetPolicy = typeof AutomationTargetPolicy.Type;
+
+/**
+ * A one-shot routine in its origin thread: a `once` or `thread-finished`
+ * trigger. A summary from an older host may carry no target, which is a new
+ * thread's.
+ */
+export function automationIsFollowUp(definition: {
+  readonly targetPolicy?: AutomationTargetPolicy | undefined;
+  readonly trigger: { readonly kind: AutomationTriggerKind };
+}): boolean {
+  return (
+    definition.targetPolicy === "same-thread" &&
+    (definition.trigger.kind === "once" || definition.trigger.kind === "thread-finished")
+  );
+}
+
+/** A routine whose every run is a new turn in its origin thread: `same-thread` and not a follow-up. */
+export function automationRunsInThread(definition: {
+  readonly targetPolicy?: AutomationTargetPolicy | undefined;
+  readonly trigger: { readonly kind: AutomationTriggerKind };
+}): boolean {
+  return definition.targetPolicy === "same-thread" && !automationIsFollowUp(definition);
+}
 
 /**
  * How late a missed follow-up may still run once the host is back. A
@@ -650,11 +673,8 @@ export const AutomationAuthoritySnapshot = Schema.Struct({
 })
 
   .check(
-    Schema.makeFilter(
-      (snapshot) =>
-        snapshot.requested.executionPolicy !== "full-access" &&
-        snapshot.effective.executionPolicy !== "full-access" &&
-        automationAuthorityDoesNotWiden(snapshot.requested, snapshot.effective),
+    Schema.makeFilter((snapshot) =>
+      automationAuthorityDoesNotWiden(snapshot.requested, snapshot.effective),
     ),
   );
 export type AutomationAuthoritySnapshot = typeof AutomationAuthoritySnapshot.Type;
@@ -723,12 +743,12 @@ export const AutomationProjectLevel = Schema.Literal("opted-in");
 export type AutomationProjectLevel = typeof AutomationProjectLevel.Type;
 
 /**
- * A level a person picks on the routine itself, for a Work or Code routine.
- * It is the highest level a run may use, never a grant: each run takes the
- * lower of this and the level its Project's new threads start at, so it can
- * lower a run below the Project's level and never raise it above. Only a
- * person at a window on this host sets it, and a routine an agent proposed
- * never has it. A Chat routine has no level because Chat has none to widen.
+ * A level stored on the routine itself, for a Work or Code routine. It is the
+ * level each run uses, not a ceiling: above or below its Project's level and
+ * its thread's own, except that a run in a thread in Plan is a Plan turn. Only
+ * a person at a window on this host or a device they paired sets it; a Work or
+ * Code routine an agent creates stores the level of the turn that created it,
+ * read by the host. A Chat routine has no level because Chat has none to widen.
  */
 export const AutomationRunLevel = Schema.Literals([
   "ask-first",
@@ -749,6 +769,17 @@ export type AutomationRunLevel = typeof AutomationRunLevel.Type;
 export const AutomationAgentMerge = Schema.Literal("allowed");
 export type AutomationAgentMerge = typeof AutomationAgentMerge.Type;
 
+/**
+ * How a routine that runs in its thread meets the thread's provider session.
+ * `fresh-each-run` starts each run on a clean session with nothing carried
+ * in; the person's next message continues from that run. Absent, each run
+ * continues the thread's session. Only a routine that runs in its thread has
+ * one: a new-thread run always starts fresh, and a follow-up is meant to
+ * have the conversation.
+ */
+export const AutomationSessionPolicy = Schema.Literal("fresh-each-run");
+export type AutomationSessionPolicy = typeof AutomationSessionPolicy.Type;
+
 export const AutomationDefinitionDraft = Schema.Struct({
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
   taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
@@ -766,6 +797,7 @@ export const AutomationDefinitionDraft = Schema.Struct({
   projectLevel: Schema.optional(AutomationProjectLevel),
   runLevel: Schema.optional(AutomationRunLevel),
   agentMerge: Schema.optional(AutomationAgentMerge),
+  sessionPolicy: Schema.optional(AutomationSessionPolicy),
 });
 export type AutomationDefinitionDraft = typeof AutomationDefinitionDraft.Type;
 
@@ -773,39 +805,12 @@ function automationAuthorityIsChat(authority: AgentRunAuthority): boolean {
   return !authority.filesystem && !authority.shell && !authority.git && !authority.subagents;
 }
 
-/**
- * A run a webhook starts never reaches Full access (decision H34): it may not
- * follow its Project's level, and may name no level above Ask first, so Code is
- * approval-gated at most and Work runs at its default. Checked when a routine is
- * saved and again before every occurrence.
- */
-export function automationLevelFitsTrigger(
-  definition: Pick<AutomationDefinitionDraft, "trigger" | "projectLevel" | "runLevel">,
-): boolean {
-  const trigger = definition.trigger;
-  if (trigger.kind === "thread-finished") {
-    return (
-      definition.projectLevel === undefined &&
-      (definition.runLevel === undefined || definition.runLevel === "ask-first")
-    );
-  }
-  if (
-    trigger.kind !== "integration-event" ||
-    trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
-  )
-    return true;
-  return (
-    definition.projectLevel === undefined &&
-    (definition.runLevel === undefined || definition.runLevel === "ask-first")
-  );
-}
-
 function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinitionDraft): boolean {
   if (
-    !automationLevelFitsTrigger(definition) ||
+    // Chat has no file or event routines, in a thread or not.
     ((definition.trigger.kind === "file-arrival" ||
       definition.trigger.kind === "integration-event") &&
-      (definition.mode === "chat" || definition.targetPolicy !== "new-thread")) ||
+      definition.mode === "chat") ||
     (definition.trigger.kind === "thread-finished" &&
       definition.targetPolicy === "new-thread" &&
       definition.mode === "chat") ||
@@ -817,9 +822,6 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     definition.executionProfile.mode !== definition.mode ||
     definition.executionProfile.projectId !== definition.projectId ||
     definition.deliveryTarget.mode !== definition.mode ||
-    definition.executionProfile.executionPolicy === "full-access" ||
-    definition.authorityProfile.requested.executionPolicy === "full-access" ||
-    definition.authorityProfile.effective.executionPolicy === "full-access" ||
     !automationAuthorityDoesNotWiden(
       definition.authorityProfile.requested,
       definition.authorityProfile.effective,
@@ -829,10 +831,11 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
       definition.executionProfile,
     ) ||
     // A follow-up runs once, and late rather than never while inside its
-    // missed window; the window, not the missed-run policy, bounds it.
-    (definition.targetPolicy === "same-thread" &&
-      ((definition.trigger.kind !== "once" && definition.trigger.kind !== "thread-finished") ||
-        definition.missedRunPolicy !== "run-once")) ||
+    // missed window; the window, not the missed-run policy, bounds it. An
+    // in-thread routine recurs, so it keeps either missed-run policy.
+    (automationIsFollowUp(definition) && definition.missedRunPolicy !== "run-once") ||
+    // A fresh session per run belongs to a routine that runs in its thread.
+    (definition.sessionPolicy !== undefined && !automationRunsInThread(definition)) ||
     // One level choice at most: follow the Project's, or name one.
     (definition.projectLevel !== undefined && definition.runLevel !== undefined) ||
     // Chat has no level to pick, and its routine, a follow-up included,
@@ -866,9 +869,10 @@ export const AutomationDefinition = Schema.Struct({
   createdBy: AutomationAuthorPrincipal,
   updatedBy: AutomationAuthorPrincipal,
   /**
-   * The Work or Code thread whose agent proposed this routine, when a person
-   * confirmed it from that thread. Set by the host at creation, never by a
-   * command body, and kept unchanged by every later revision.
+   * The thread the routine came from or runs in. Set by the host from the
+   * thread a request came from, or from a thread it checked when a person or
+   * an agent moved the routine into it; never by a command body. A routine
+   * moved out to new threads keeps it as where it came from.
    */
   originThreadId: Schema.optional(AutomationThreadId),
   version: AggregateVersion,
@@ -1419,6 +1423,12 @@ export const AutomationCommand = Schema.Union([
     kind: Schema.Literal("create-automation"),
     ...AutomationCommandFields,
     definition: AutomationDefinitionDraft,
+    /**
+     * The thread a person picked for the routine to run in. The host checks
+     * it is a live thread of the routine's Project and mode before it sets
+     * the routine's origin thread; a body never sets that directly.
+     */
+    targetThreadId: Schema.optional(AutomationThreadId),
     // Omitted means enabled. A routine that must not run until a person resumes
     // it is journaled paused from its first event, never created then paused.
     initialLifecycle: Schema.optional(Schema.Literal("paused")),
@@ -1427,6 +1437,8 @@ export const AutomationCommand = Schema.Union([
     kind: Schema.Literal("update-automation"),
     ...AutomationCommandFields,
     definition: AutomationDefinitionDraft,
+    /** See `create-automation`: the thread a person moved the routine into. */
+    targetThreadId: Schema.optional(AutomationThreadId),
     rearmEvents: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
@@ -1579,7 +1591,7 @@ export const AutomationSummary = Schema.Struct({
   ),
   /** See {@link AutomationDefinition}'s `originThreadId`. */
   originThreadId: Schema.optional(AutomationThreadId),
-  /** Present when the routine is a follow-up in its origin thread. */
+  /** Present when the routine runs in its origin thread: a follow-up or an in-thread routine. */
   targetPolicy: Schema.optional(AutomationTargetPolicy),
   /** Present when the routine has a thread-finished wait (own trigger or one-shot wait). */
   finishWait: Schema.optional(AutomationFinishWaitRecord),
@@ -1612,8 +1624,18 @@ export const RoutineProposal = Schema.Struct({
   taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
   trigger: AutomationScheduledTrigger,
   missedRunPolicy: AutomationMissedRunPolicy,
-  /** `same-thread` is a one-time follow-up in this thread; absent means a new thread per run. */
+  /**
+   * `same-thread` runs in this thread: once, as a follow-up, or each time for
+   * a recurring trigger. Absent means a new thread per run.
+   */
   targetPolicy: Schema.optional(AutomationTargetPolicy),
+  /**
+   * The level of the agent's turn when it asked, which a Work or Code
+   * routine's runs use. The host reads it from the turn, never from the
+   * agent's input; absent, the routine stores no level.
+   */
+  runLevel: Schema.optional(AutomationRunLevel),
+  sessionPolicy: Schema.optional(AutomationSessionPolicy),
   /** The first time it would run, resolved by the host when it was proposed. */
   firstRunAt: UtcTimestamp,
   requestedAt: UtcTimestamp,
@@ -1768,20 +1790,30 @@ export const AutomationFollowUpRequest = Schema.Union([
 export type AutomationFollowUpRequest = typeof AutomationFollowUpRequest.Type;
 
 /**
- * A person creating a routine from a Work or Code thread's Environment. Like
- * a confirmed proposal, the host builds it from the thread's own facts; the
- * body names only the thread and what the person chose.
+ * A person creating a routine from a thread's Environment. Like a confirmed
+ * proposal, the host builds it from the thread's own facts; the body names
+ * only the thread and what the person chose. A Chat thread's routine runs in
+ * that thread: a Chat routine that starts a new thread per run is made in
+ * Automation Center.
  */
 export const AutomationThreadRoutineRequest = Schema.Struct({
   kind: Schema.Literal("create-thread-routine"),
   threadId: AutomationThreadId,
-  mode: AutomationThreadMode,
+  mode: AutomationMode,
   projectId: ProjectId,
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
   taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
   trigger: AutomationScheduledTrigger,
   missedRunPolicy: AutomationMissedRunPolicy,
-});
+  /** `same-thread` runs each occurrence as a turn in this thread; absent starts a new thread per run. */
+  targetPolicy: Schema.optional(AutomationTargetPolicy),
+  sessionPolicy: Schema.optional(AutomationSessionPolicy),
+}).check(
+  Schema.makeFilter(
+    (request) => request.mode !== "chat" || request.targetPolicy === "same-thread",
+    { message: "A Chat thread's routine runs in that thread." },
+  ),
+);
 export type AutomationThreadRoutineRequest = typeof AutomationThreadRoutineRequest.Type;
 
 export const AutomationQuery = Schema.Union([

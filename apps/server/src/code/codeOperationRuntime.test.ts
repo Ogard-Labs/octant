@@ -196,6 +196,7 @@ import {
   type CodeActiveTurns,
   codeSessionTerms,
   createCodeOperationRuntime,
+  activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
@@ -6015,6 +6016,58 @@ describe("CodeOperationRuntime", () => {
     });
     expect(connection.answerApproval).toHaveBeenCalledTimes(1);
     fixture.close();
+  });
+
+  it("keeps a routine's turn at the level it was given while the person lowers its thread, and narrows any other turn", () => {
+    const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
+    const askFirst = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "approval-gated")).toBe(
+      "full-access",
+    );
+    expect(activeTurnLevel({ thread: fullAccess }, "approval-gated")).toBe("approval-gated");
+    expect(
+      threadWithActiveTurnPosture(
+        askFirst,
+        new Map([[String(askFirst.id), { thread: fullAccess, routineLevel: true as const }]]),
+      ).executionPolicy,
+    ).toBe("full-access");
+  });
+
+  it("keeps a routine's turn at Auto or Ask first as it was given while the person changes its thread's level", () => {
+    const at = (autoApprove: boolean, executionPolicy = "approval-gated" as const) =>
+      decodeCodeThread({ ...thread(), executionPolicy, autoApprove });
+    const held = (routineAt: CodeThread, threadNow: CodeThread) =>
+      threadWithActiveTurnPosture(
+        threadNow,
+        new Map([[String(threadNow.id), { thread: routineAt, routineLevel: true as const }]]),
+      );
+    // An Ask first routine in an Auto thread asks; an Auto one in an Ask first thread does not.
+    expect(held(at(false), at(true))).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: false,
+    });
+    expect(held(at(true), at(false))).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: true,
+    });
+    // The person raising the thread to Full access mid-run leaves the run at Auto.
+    expect(
+      held(at(true), decodeCodeThread({ ...thread(), executionPolicy: "full-access" })),
+    ).toMatchObject({ executionPolicy: "approval-gated", autoApprove: true });
+    // Plan still wins.
+    expect(
+      held(at(true), decodeCodeThread({ ...thread(), executionPolicy: "plan" })).executionPolicy,
+    ).toBe("plan");
+    // Any other turn follows the thread's Auto as before.
+    expect(
+      threadWithActiveTurnPosture(at(true), new Map([[String(thread().id), { thread: at(false) }]]))
+        .autoApprove,
+    ).toBe(true);
+  });
+
+  it("narrows a routine's running turn to Plan when the person switches its thread to Plan", () => {
+    const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
+    expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "plan")).toBe("plan");
   });
 
   it("keeps a running turn where the host reads its posture, and lets it go when the turn is cancelled", async () => {
@@ -17004,6 +17057,143 @@ describe("the threads tool on Code turns", () => {
           threadId,
           turnCompleted: true,
         }),
+      );
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("hands the thread tools a routine turn's own Ask first, not its thread's Auto", async () => {
+    for (const routine of [true, false]) {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      let readAutoApprove: (() => boolean) | undefined;
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        supportsAppManagedTools: true,
+        threads: (input) => {
+          readAutoApprove = input.readAutoApprove;
+          return undefined;
+        },
+      });
+      fixture.setThread(
+        decodeCodeThread({ ...thread(), executionPolicy: "approval-gated", autoApprove: true }),
+      );
+      try {
+        await fixture.runtime.execute(
+          windowId,
+          {
+            kind: "start-provider-turn",
+            operationId: operationId(routine ? 1321 : 1322),
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+            executionPolicy: "approval-gated",
+          },
+          routine
+            ? {
+                routineRun: {
+                  automationId: "00000000-0000-4000-8000-000000000a01",
+                  runId: "00000000-0000-4000-8000-000000000a02",
+                } as never,
+              }
+            : {},
+        );
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        // A routine given Ask first stays Ask first in an Auto thread; any
+        // other turn of that thread runs as Auto.
+        expect(readAutoApprove?.()).toBe(!routine);
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    }
+  });
+
+  it("holds a contributed tool's person-only ask to the person, refusing a device paired below Full", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const narrowerDevice = "10000000-0000-4000-8000-0000000000ab" as WindowId;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      actsAsPerson: (candidate) => String(candidate) !== String(narrowerDevice),
+      contributedTools: ({ askPerson }) => ({
+        definitions: [{ name: "octant_routines", inputSchema: { type: "object" } }],
+        execute: async ({ signal }) => ({
+          result: {
+            answer: await askPerson("Run the nightly automation at Full access?", signal, {
+              personOnly: true,
+            }),
+          },
+        }),
+      }),
+    });
+    const startOperation = operationId(1311);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "routine-1",
+            toolName: "octant_routines",
+            inputJson: "{}",
+          }),
+        ),
+      );
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      expect(
+        JSON.stringify(
+          await fixture.runtime.execute(narrowerDevice, {
+            kind: "answer-provider-approval",
+            operationId: operationId(1313),
+            threadId,
+            checkoutId,
+            approvalId: approval.event.approvalId,
+            decision: "approved",
+          }),
+        ),
+      ).toContain("a device you paired at Full access");
+      expect(connection.answerTool).not.toHaveBeenCalled();
+      await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1312),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "approved",
+      });
+      await vi.waitFor(() =>
+        expect(connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "routine-1",
+            resultJson: expect.stringContaining("approved"),
+          }),
+        ),
       );
     } finally {
       await fixture.runtime.close();

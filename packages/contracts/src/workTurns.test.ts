@@ -75,6 +75,11 @@ describe("work turn handoff", () => {
     acceptedAt: now,
   } as const;
 
+  it("replays an older turn without the fresh-session field as continuing", () => {
+    expect(decodeWorkTurnAccepted(accepted).freshContext).toBeUndefined();
+    expect(decodeWorkTurnAccepted({ ...accepted, freshContext: true }).freshContext).toBe(true);
+  });
+
   it("journals the handoff with the acceptance of the turn that carried it", () => {
     expect(decodeWorkTurnAccepted({ ...accepted, handoff }).handoff).toEqual(handoff);
     expect(decodeWorkTurnAccepted(accepted).handoff).toBeUndefined();

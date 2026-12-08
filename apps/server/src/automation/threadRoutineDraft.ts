@@ -1,12 +1,14 @@
-// Builds the routine a person confirmed from a thread's proposal. The agent
-// named only the name, prompt, schedule, and missed-run policy; everything
-// that carries authority is read here from the host's own records at the
-// moment of confirmation: the thread's Project, its binding, its checkout, its
-// provider and model, and an approval-gated profile. Nothing is ever wider
-// than the thread: Work and Code get the shell and Git the thread has and run
-// ask first, a Chat follow-up keeps Chat's authority (no folder, shell, or
-// Git), network and subagents stay off, and a session-only permission stays
-// session-only.
+// Builds the routine a thread set up: one a person confirmed from the agent's
+// proposal, one the agent created at once, or one a person created there. The
+// agent named only the name, prompt, schedule, and missed-run policy;
+// everything that carries authority is read from the host's own records: the
+// thread's Project, its binding, its checkout, its provider and model, an
+// approval-gated profile, and, for a Work or Code routine an agent set up, the
+// level of the turn that asked, which the host read when the call was made
+// (maintainer decision, 2026-12-07). Nothing is ever wider than the thread:
+// Work and Code get the shell and Git the thread has, a Chat routine keeps
+// Chat's authority (no folder, shell, or Git) and no level, network and
+// subagents stay off, and a session-only permission stays session-only.
 
 import { createHash } from "node:crypto";
 import {
@@ -17,6 +19,8 @@ import {
   type AutomationIntegrationEventTrigger,
   type AutomationMode,
   type AutomationMissedRunPolicy,
+  type AutomationRunLevel,
+  type AutomationSessionPolicy,
   type AutomationScheduledTrigger,
   type AutomationTargetPolicy,
   type AutomationThreadFinishedTrigger,
@@ -74,6 +78,10 @@ export interface ThreadRoutineDraftInput {
     | AutomationIntegrationEventTrigger;
   readonly missedRunPolicy: AutomationMissedRunPolicy;
   readonly targetPolicy?: AutomationTargetPolicy | undefined;
+  /** The level of the agent's turn that set it up, read by the host; Work and Code only. */
+  readonly runLevel?: AutomationRunLevel | undefined;
+  /** A clean provider session for each run of a routine that runs in this thread. */
+  readonly sessionPolicy?: AutomationSessionPolicy | undefined;
 }
 
 export function buildThreadRoutineDraft(
@@ -81,11 +89,14 @@ export function buildThreadRoutineDraft(
   proposal: ThreadRoutineDraftInput,
 ): ThreadRoutineDraftResult {
   const mode = proposal.mode;
-  const followUp = proposal.targetPolicy === "same-thread";
-  // A Chat thread's only routine from the thread is a follow-up; a Chat
-  // routine that starts a new thread per run is made in Automation Center.
-  if (mode === "chat" && !followUp) {
-    return refused("A Chat thread can only set up a follow-up here.");
+  const inThisThread = proposal.targetPolicy === "same-thread";
+  const followUp =
+    inThisThread &&
+    (proposal.trigger.kind === "once" || proposal.trigger.kind === "thread-finished");
+  // A Chat routine from the thread runs in it; a Chat routine that starts a
+  // new thread per run is made in Automation Center.
+  if (mode === "chat" && !inThisThread) {
+    return refused("A Chat thread can only set up a routine that runs in it here.");
   }
   const thread = deps.readThread(mode, String(proposal.threadId));
   if (
@@ -106,8 +117,9 @@ export function buildThreadRoutineDraft(
   ) {
     return refused("The Project is no longer active.");
   }
-  // A thread in Plan does not refuse: the routine is the person's, built at
-  // the approval-gated authority below, and takes none of the thread's posture.
+  // A thread in Plan does not refuse here: a proposal from Plan is the
+  // person's routine once they confirm it, and the level it carries is the
+  // one the host read from the turn, never the profile's.
   if (mode === "code") {
     if (
       thread.checkout === undefined ||
@@ -203,14 +215,20 @@ export function buildThreadRoutineDraft(
           mode,
           summary: followUp
             ? `One follow-up turn in the ${modeName(mode)} thread it was set up from, in ${project.name}.`
-            : `A new ${modeName(mode)} thread in ${project.name} for each run, from a routine proposed in one of its threads.`,
+            : inThisThread
+              ? `A new turn in the ${modeName(mode)} thread it was set up in, in ${project.name}, for each run.`
+              : `A new ${modeName(mode)} thread in ${project.name} for each run, from a routine proposed in one of its threads.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,
         },
         trigger: proposal.trigger,
         missedRunPolicy: proposal.missedRunPolicy,
-        targetPolicy: followUp ? "same-thread" : "new-thread",
+        targetPolicy: inThisThread ? "same-thread" : "new-thread",
+        ...(mode === "chat" || proposal.runLevel === undefined
+          ? {}
+          : { runLevel: proposal.runLevel }),
+        ...(proposal.sessionPolicy === undefined ? {} : { sessionPolicy: proposal.sessionPolicy }),
       }),
     };
   } catch {

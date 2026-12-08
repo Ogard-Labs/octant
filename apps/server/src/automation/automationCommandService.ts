@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import {
+  automationIsFollowUp,
   decodeAutomationCancelRunRequestId,
   decodeAutomationCommand,
   decodeAutomationFinishWaitId,
@@ -9,6 +10,7 @@ import {
   decodeAutomationDefinition,
   deriveAutomationOccurrenceKey,
   type AutomationCommand,
+  type AutomationDefinitionDraft,
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationClientPrincipal,
@@ -96,6 +98,30 @@ export interface AutomationProvenance {
   readonly originThreadId: AutomationThreadId;
 }
 
+/**
+ * A thread a person or an agent picked for a routine to run in, which the
+ * host found live in the routine's Project and mode before the command ran.
+ * A command naming a `targetThreadId` is refused without one.
+ */
+export interface AutomationThreadTarget {
+  readonly threadId: AutomationThreadId;
+}
+
+/**
+ * The definition a routine placed in a thread is saved with: every run goes
+ * to that thread, and a one-time routine there is a follow-up, which runs
+ * late rather than never.
+ */
+function placedInThread(definition: AutomationDefinitionDraft): AutomationDefinitionDraft {
+  return {
+    ...definition,
+    targetPolicy: "same-thread",
+    ...(definition.trigger.kind === "once" || definition.trigger.kind === "thread-finished"
+      ? { missedRunPolicy: "run-once" as const }
+      : {}),
+  };
+}
+
 interface DueState {
   readonly nextDueAt: UtcTimestamp | null;
   readonly nextDueResolution?: AutomationWeeklyResolution;
@@ -142,6 +168,7 @@ export class AutomationCommandService {
     source?: AutomationFileSourcePreparation | AutomationFileSourceRearmPreparation,
     eventSource?: AutomationEventSourcePreparation,
     remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
+    threadTarget?: AutomationThreadTarget,
   ): AutomationCommandResult {
     let command: AutomationCommand;
     try {
@@ -149,6 +176,22 @@ export class AutomationCommandService {
     } catch {
       return failure("invalid", "Automation command failed strict validation.");
     }
+    // A body only names the thread; the host vouches for it, or nothing moves.
+    if (
+      (command.kind === "create-automation" || command.kind === "update-automation") &&
+      (command.targetThreadId === undefined) !== (threadTarget === undefined)
+    )
+      return failure("invalid", "The host did not check the thread this routine would run in.", {
+        automationId: command.automationId,
+      });
+    if (
+      (command.kind === "create-automation" || command.kind === "update-automation") &&
+      threadTarget !== undefined &&
+      String(threadTarget.threadId) !== String(command.targetThreadId)
+    )
+      return failure("invalid", "The host did not check the thread this routine would run in.", {
+        automationId: command.automationId,
+      });
     if (!isAutomationMutationAllowed(command.origin)) {
       return failure(
         "unauthorized",
@@ -180,17 +223,22 @@ export class AutomationCommandService {
           return this.#changeFileActivityWindow(command);
         case "create-automation":
           return this.#create(
-            command,
-            provenance,
+            threadTarget === undefined
+              ? command
+              : { ...command, definition: placedInThread(command.definition) },
+            provenance ?? threadTarget?.threadId,
             source?.kind === "definition" ? source : undefined,
             eventSource,
             remoteFinishTarget,
           );
         case "update-automation":
           return this.#update(
-            command,
+            threadTarget === undefined
+              ? command
+              : { ...command, definition: placedInThread(command.definition) },
             source?.kind === "definition" ? source : undefined,
             eventSource,
+            threadTarget,
           );
         case "pause-automation":
           return this.#changeLifecycle(command, "paused", "automation-paused");
@@ -404,7 +452,8 @@ export class AutomationCommandService {
 
   #create(
     command: Extract<AutomationCommand, { readonly kind: "create-automation" }>,
-    provenance: AutomationProvenance | undefined,
+    /** A proposal's thread, or a thread the host checked for the routine to run in. */
+    origin: AutomationProvenance | AutomationThreadId | undefined,
     source: AutomationFileSourcePreparation | undefined,
     eventSource: AutomationEventSourcePreparation | undefined,
     remoteFinishTarget: VerifiedRemoteFinishWaitTarget | undefined,
@@ -419,6 +468,14 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
+    // A proposal never sets up a file routine; a person may place one in a thread.
+    const provenance = typeof origin === "object" ? origin : undefined;
+    const originThreadIdOf =
+      origin === undefined
+        ? undefined
+        : typeof origin === "object"
+          ? origin.originThreadId
+          : origin;
     if (
       command.definition.trigger.kind === "file-arrival" &&
       (provenance !== undefined || !this.#sourcePrepared(command, source))
@@ -427,6 +484,10 @@ export class AutomationCommandService {
         "blocked",
         "Choose an available local Work input folder before saving this file routine.",
       );
+    if (command.definition.targetPolicy === "same-thread" && originThreadIdOf === undefined)
+      return failure("invalid", "Pick the thread this routine runs in.", {
+        automationId: command.automationId,
+      });
     let initialFinishWait: AutomationFinishWaitRecord | undefined;
     if (command.definition.trigger.kind === "thread-finished") {
       if (!actsAsHostPerson(command.principal)) {
@@ -437,8 +498,7 @@ export class AutomationCommandService {
         );
       }
       const trigger = command.definition.trigger;
-      const originThreadId =
-        provenance?.originThreadId === undefined ? undefined : String(provenance.originThreadId);
+      const originThreadId = originThreadIdOf === undefined ? undefined : String(originThreadIdOf);
       const counts = this.#projection.countActiveFinishWaits(originThreadId);
       const targetAvailable = this.#finishWaitTargetAvailable(
         {
@@ -507,7 +567,7 @@ export class AutomationCommandService {
         ...(paused ? { nextDueAt: null } : this.#dueState(command.definition.trigger)),
         createdBy: command.principal,
         updatedBy: command.principal,
-        ...(provenance === undefined ? {} : { originThreadId: provenance.originThreadId }),
+        ...(originThreadIdOf === undefined ? {} : { originThreadId: originThreadIdOf }),
         version: 1,
         createdAt: now,
         updatedAt: now,
@@ -529,6 +589,7 @@ export class AutomationCommandService {
     command: Extract<AutomationCommand, { readonly kind: "update-automation" }>,
     source: AutomationFileSourcePreparation | undefined,
     eventSource: AutomationEventSourcePreparation | undefined,
+    threadTarget: AutomationThreadTarget | undefined,
   ): AutomationCommandResult {
     const existing = this.#projection.getDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(existing, command);
@@ -553,12 +614,47 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
-    // Only the host makes a follow-up, from a thread it vouches for; an edit
-    // can neither turn a routine into one nor turn one back.
-    if (command.definition.targetPolicy !== current.targetPolicy) {
-      return failure("invalid", "A routine's target cannot change after it is created.", {
+    // A routine moves into a thread only to one the host checked; moving
+    // out to new threads needs no thread, and keeps the old one as where the
+    // routine came from.
+    if (
+      command.definition.targetPolicy === "same-thread" &&
+      current.targetPolicy !== "same-thread" &&
+      threadTarget === undefined
+    ) {
+      return failure("invalid", "Pick the thread this routine runs in.", {
         automationId: command.automationId,
       });
+    }
+    // A routine that stays in its thread keeps that thread only while it
+    // stays in the thread's Project and mode: otherwise it would hold a thread
+    // outside its own Project and pause on its next run. Moving it there
+    // names a thread the host checked in the new Project.
+    if (
+      threadTarget === undefined &&
+      current.targetPolicy === "same-thread" &&
+      command.definition.targetPolicy === "same-thread" &&
+      (String(command.definition.projectId) !== String(current.projectId) ||
+        command.definition.mode !== current.mode)
+    ) {
+      return failure("invalid", "Pick the thread this automation runs in, in its new Project.", {
+        automationId: command.automationId,
+      });
+    }
+    // A follow-up runs once at its time; an edit that keeps a routine in its
+    // thread neither makes a follow-up repeat nor makes a repeating routine
+    // there run once. Moving it out and back is how its kind changes.
+    if (
+      threadTarget === undefined &&
+      current.targetPolicy === "same-thread" &&
+      command.definition.targetPolicy === "same-thread" &&
+      automationIsFollowUp(current) !== automationIsFollowUp(command.definition)
+    ) {
+      return failure(
+        "invalid",
+        "A follow-up runs once. Set up a routine in the thread to repeat it.",
+        { automationId: command.automationId },
+      );
     }
     // A thread-finished wait is armed with host-verified target authority and
     // baseline facts at creation time; an edit cannot turn another routine into
@@ -605,7 +701,11 @@ export class AutomationCommandService {
           : { nextDueAt: null }),
         createdBy: current.createdBy,
         updatedBy: command.principal,
-        ...(current.originThreadId === undefined ? {} : { originThreadId: current.originThreadId }),
+        ...(threadTarget !== undefined
+          ? { originThreadId: threadTarget.threadId }
+          : current.originThreadId === undefined
+            ? {}
+            : { originThreadId: current.originThreadId }),
         version: current.version + 1,
         createdAt: current.createdAt,
         updatedAt: now,
@@ -758,8 +858,9 @@ export class AutomationCommandService {
     if (gate !== undefined) return gate;
     const current = definition as AutomationDefinition;
     // A follow-up's one turn is its scheduled one; running it now would send
-    // a second turn into the person's thread.
-    if (current.targetPolicy === "same-thread") {
+    // a second turn into the person's thread. An in-thread routine recurs,
+    // so running it now is one more of its turns, through the same checks.
+    if (automationIsFollowUp(current)) {
       return failure("unsupported", "A follow-up runs only at its time.", {
         automationId: current.id,
       });

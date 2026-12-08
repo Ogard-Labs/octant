@@ -411,7 +411,7 @@ describe("EnvironmentRoutines", () => {
     expect(await screen.findByText(/^Follows up tomorrow at/)).toBeInTheDocument();
   });
 
-  it("sets up a follow-up from a Chat thread, which offers no new routine of its own", async () => {
+  it("sets up a follow-up from a Chat thread", async () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
@@ -419,7 +419,6 @@ describe("EnvironmentRoutines", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
     expect(await screen.findByRole("menuitem", { name: "Follow up later" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "New automation" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("menuitem", { name: "Follow up later" }));
     await userEvent.click(screen.getByRole("button", { name: "Schedule follow-up" }));
 
@@ -482,6 +481,109 @@ describe("EnvironmentRoutines", () => {
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
     await Promise.resolve();
     expect(screen.getByRole("button", { name: "Automations" })).toBeInTheDocument();
+  });
+
+  it("keeps listing an in-thread routine after its first run", async () => {
+    const fake = client([
+      routine({
+        displayName: "Hourly triage",
+        targetPolicy: "same-thread",
+        trigger: { kind: "interval", anchorAt: tomorrowNine, intervalMinutes: 60 },
+        latestRunLifecycle: "completed",
+      } as never),
+      projectRoutine("Weekly sweep", {
+        originThreadId: otherThread,
+        targetPolicy: "same-thread",
+      } as never),
+    ]);
+    renderRoutines(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 2 automations" }));
+
+    expect(listedNames()).toEqual(["Hourly triage", "Weekly sweep"]);
+    expect(screen.getByText("Runs in this thread")).toBeInTheDocument();
+    expect(screen.getByText("Runs in another thread")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Hourly triage" }));
+    expect(await screen.findByRole("menuitem", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Change time" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Cancel follow-up" })).not.toBeInTheDocument();
+  });
+
+  it("creates a Chat thread's routine to run in that thread", async () => {
+    const fake = client([]);
+    renderRoutines(fake, { mode: "chat" });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    await userEvent.type(within(form).getByLabelText("Name"), "Morning notes");
+    await userEvent.type(within(form).getByLabelText("Task for each run"), "Summarise overnight.");
+    expect(
+      within(form).getByText("Each run is a new turn in this thread with this task."),
+    ).toBeInTheDocument();
+    await userEvent.click(within(form).getByLabelText("Each run"));
+    expect(await screen.findByRole("option", { name: /Starts a new thread/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(form).getByLabelText("Start a fresh session each run"));
+    expect(within(form).getByText(/on a fresh session\. Your next message/)).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+    expect(fake.createThreadRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "chat",
+        targetPolicy: "same-thread",
+        sessionPolicy: "fresh-each-run",
+      }),
+    );
+  });
+
+  it("shows that each run is a turn in this thread", async () => {
+    const fake = client([]);
+    renderRoutines(fake, { mode: "code" });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    await userEvent.type(within(form).getByLabelText("Name"), "Triage");
+    await userEvent.type(within(form).getByLabelText("Task for each run"), "Triage new issues.");
+    await userEvent.click(within(form).getByLabelText("Each run"));
+    await userEvent.click(await screen.findByRole("option", { name: "Continues in this thread" }));
+
+    expect(
+      within(form).getByText(
+        "Each run is a new turn in this thread with this task, at this thread's level when it runs.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+    expect(fake.createThreadRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "code", targetPolicy: "same-thread" }),
+    );
+  });
+
+  it("moves off a one-time schedule and refuses to pick it again once a run continues in this thread", async () => {
+    const fake = client([]);
+    renderRoutines(fake, { mode: "code" });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    expect(
+      within(form).getByText(/in this Project with this task, asking first\./),
+    ).toBeInTheDocument();
+    await userEvent.click(within(form).getByLabelText("Schedule"));
+    await userEvent.click(await screen.findByRole("option", { name: "Run once" }));
+    expect(within(form).getByLabelText("Run at")).toBeInTheDocument();
+
+    await userEvent.click(within(form).getByLabelText("Each run"));
+    await userEvent.click(await screen.findByRole("option", { name: "Continues in this thread" }));
+
+    expect(within(form).queryByLabelText("Run at")).not.toBeInTheDocument();
+    await userEvent.click(within(form).getByLabelText("Schedule"));
+    expect(await screen.findByRole("option", { name: /Run once/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("lists another thread's follow-up with the Project's routines, labelled as such", async () => {

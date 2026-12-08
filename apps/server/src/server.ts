@@ -2265,6 +2265,7 @@ export function startOctantServer(
       capacityScheduler,
       chatService,
       codeCompletedThreadSource,
+      codeService,
       contributeChatTools,
       contributeCodeTools,
       contributeServerCodeTools,

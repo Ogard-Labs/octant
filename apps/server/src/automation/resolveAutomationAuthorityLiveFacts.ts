@@ -105,15 +105,11 @@ export function resolveAutomationAuthorityLiveFacts(
   const executionProfileMatches =
     liveProfile !== undefined &&
     liveProfile.version === snapshot.executionProfile.profileVersion &&
-    liveProfile.executionPolicy === snapshot.executionProfile.executionPolicy &&
-    liveProfile.executionPolicy !== "full-access";
+    liveProfile.executionPolicy === snapshot.executionProfile.executionPolicy;
   // Authority profiles are receipt-bound on the definition revision. Without a
   // separate live authority-profile store, refuse closed when the captured
-  // digest is empty or Full access appears on the effective snapshot.
-  const authorityDigestMatches =
-    snapshot.authorityProfile.effectiveAuthorityDigest.length > 0 &&
-    snapshot.authorityProfile.effective.executionPolicy !== "full-access" &&
-    snapshot.authorityProfile.requested.executionPolicy !== "full-access";
+  // digest is empty.
+  const authorityDigestMatches = snapshot.authorityProfile.effectiveAuthorityDigest.length > 0;
 
   const author = input.definition.updatedBy ?? input.definition.createdBy;
   const definitionAuthorAuthorized =

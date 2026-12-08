@@ -17,7 +17,11 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
-import { isAutomationMutationAllowed, type AutomationFollowUpThreadFacts } from "@octant/domain";
+import {
+  AUTOMATION_THREAD_FOLDER_UNREACHABLE,
+  isAutomationMutationAllowed,
+  type AutomationFollowUpThreadFacts,
+} from "@octant/domain";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -2827,6 +2831,582 @@ describe("one-time follow-ups into their own thread", () => {
     });
     expect(launch).toHaveBeenCalledTimes(1);
     session.connection.close();
+  });
+});
+
+describe("recurring routines in their own thread", () => {
+  const ORIGIN = "aa000000-0000-4000-8000-0000000000f2";
+  const idleThread = {
+    kind: "present" as const,
+    projectId: AUTOMATION_TEST_IDS.project,
+    archived: false,
+    done: false,
+    busy: false,
+    providerInstanceId: AUTOMATION_TEST_IDS.providerInstance,
+    modelId: workDefinition().executionProfile.modelId,
+  };
+
+  function inThreadDefinition(overrides: Partial<AutomationDefinition> = {}) {
+    return workDefinition({
+      missedRunPolicy: "skip",
+      targetPolicy: "same-thread",
+      originThreadId: ORIGIN as never,
+      ...overrides,
+    });
+  }
+
+  function harness(definition: AutomationDefinition = inThreadDefinition()) {
+    const session = openSession();
+    let now = "2026-08-10T13:00:10.000Z";
+    let thread: AutomationFollowUpThreadFacts = idleThread;
+    const create = vi.fn();
+    let launchWaits = false;
+    const launch = vi.fn(
+      async (_input: {
+        readonly threadId: string;
+        readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
+      }) =>
+        launchWaits
+          ? { kind: "waiting-capacity" as const, message: "The provider has no slot yet." }
+          : {
+              kind: "accepted" as const,
+              runtimeReceipt: "work-turn:in-thread",
+              acceptedAt: now as UtcTimestamp,
+            },
+    );
+    const admitted: Array<{ readonly providerInstanceId: string; readonly modelId: string }> = [];
+    let capacityWaits = false;
+    /** Provider instances removed from this computer, and those on a personal sign-in. */
+    const removedProviders = new Set<string>();
+    const personalSignIns = new Set<string>();
+    /** Whether this computer finds the thread's folder back when it looks again. */
+    let folderBack = false;
+    const recheckThreadFolder = vi.fn(async () => {
+      if (folderBack) thread = idleThread;
+    });
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: createCodePort().port,
+      work: {
+        available: true,
+        unavailableReason: undefined,
+        createThread: create,
+        startOrRecoverFirstTurn: launch,
+      },
+      capacity: {
+        admit: (input) => {
+          if (capacityWaits) return { kind: "waiting", message: "No slot free." };
+          admitted.push({ providerInstanceId: input.providerInstanceId, modelId: input.modelId });
+          return { kind: "admitted", release: () => undefined };
+        },
+      },
+      // Read for the provider the run names, as the host reads it.
+      resolveFacts: (input) => {
+        const providerInstanceId = String(
+          input.run.definitionSnapshot.executionProfile.providerInstanceId,
+        );
+        return {
+          ...matchingFacts(input.definition),
+          providerInstance: removedProviders.has(providerInstanceId)
+            ? undefined
+            : ({ id: providerInstanceId, enabled: true } as never),
+        };
+      },
+      personalSignInRefusals: (instance) =>
+        instance !== undefined && "id" in instance && personalSignIns.has(String(instance.id))
+          ? { refusesUnattendedRuns: "This sign-in does not run unattended." }
+          : undefined,
+      readFollowUpThread: () => thread,
+      recheckThreadFolder,
+      now: () => now as UtcTimestamp,
+    });
+    session.store.appendDefinitionCreated({ automation: definition });
+    const pass = () =>
+      new AutomationSchedulerService({
+        store: session.store,
+        projection: session.projection,
+        dispatch: { offer: () => undefined },
+        now: () => now as UtcTimestamp,
+      }).runPass();
+    return {
+      session,
+      definition,
+      dispatcher,
+      create,
+      launch,
+      admitted,
+      pass,
+      setThread: (next: AutomationFollowUpThreadFacts) => {
+        thread = next;
+      },
+      setNow: (next: string) => {
+        now = next;
+      },
+      removedProviders,
+      personalSignIns,
+      recheckThreadFolder,
+      setFolderBack: (next: boolean) => {
+        folderBack = next;
+      },
+      setCapacityWaits: (next: boolean) => {
+        capacityWaits = next;
+      },
+      setLaunchWaits: (next: boolean) => {
+        launchWaits = next;
+      },
+      editPrompt: (taskPrompt: string) => {
+        const current = session.projection.getDefinition(definition.id);
+        if (current === undefined) throw new Error("expected the routine");
+        session.store.appendDefinitionUpdated({
+          automation: decodeAutomationDefinition({
+            ...current,
+            taskPrompt,
+            definitionRevision: Number(current.definitionRevision) + 1,
+            version: Number(current.version) + 1,
+            updatedAt: now,
+          }),
+          previousDefinitionRevision: current.definitionRevision,
+          expectedVersion: current.version,
+        });
+      },
+      moveTo: (projectId: string, threadId: string) => {
+        const current = session.projection.getDefinition(definition.id);
+        if (current === undefined) throw new Error("expected the routine");
+        session.store.appendDefinitionUpdated({
+          automation: decodeAutomationDefinition({
+            ...current,
+            projectId,
+            binding: { ...current.binding, projectId },
+            executionProfile: { ...current.executionProfile, projectId },
+            originThreadId: threadId,
+            definitionRevision: Number(current.definitionRevision) + 1,
+            version: Number(current.version) + 1,
+            updatedAt: now,
+          }),
+          previousDefinitionRevision: current.definitionRevision,
+          expectedVersion: current.version,
+        });
+      },
+      setLifecycle: (
+        id: AutomationDefinition["id"],
+        lifecycle: "enabled" | "paused" | "archived",
+      ) => {
+        const found = session.projection.getDefinition(id);
+        if (found === undefined) throw new Error("expected the routine");
+        // Resuming clears the reason a routine was paused for.
+        const { blockedReason: _reason, blockedRunId: _run, ...current } = found;
+        session.store.appendDefinitionLifecycleChanged({
+          automation: decodeAutomationDefinition({
+            ...(lifecycle === "enabled"
+              ? { ...current, nextDueAt: current.nextDueAt ?? "2026-08-10T14:00:00.000Z" }
+              : found),
+            lifecycle,
+            ...(lifecycle === "archived" ? { nextDueAt: null } : {}),
+            version: Number(current.version) + 1,
+            updatedAt: now,
+          }),
+          previousLifecycle: current.lifecycle,
+          expectedVersion: current.version,
+        });
+      },
+      settle: (runId: AutomationRun["id"]) => {
+        const run = session.projection.getRun(runId);
+        if (run === undefined) throw new Error("expected the run");
+        session.store.appendRunStatusChanged({
+          automationId: run.automationId,
+          runId: run.id,
+          previousLifecycle: run.lifecycle,
+          lifecycle: "completed",
+          version: run.version + 1,
+          expectedVersion: run.version,
+          updatedAt: now as UtcTimestamp,
+        });
+      },
+    };
+  }
+
+  it("sends each occurrence as a new turn in the origin thread and creates no thread", async () => {
+    const h = harness();
+    const first = h.pass().claimedRunIds[0];
+    if (first === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    h.settle(first);
+    h.setNow("2026-08-10T14:00:10.000Z");
+    const second = h.pass().claimedRunIds[0];
+    if (second === undefined) throw new Error("expected the next run");
+    await h.dispatcher.dispatchNow(h.definition.id, second);
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.launch).toHaveBeenCalledTimes(2);
+    for (const call of h.launch.mock.calls) expect(call[0]).toMatchObject({ threadId: ORIGIN });
+    expect(h.session.projection.getRun(second)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("holds a due run behind a running turn and sends it once the thread is free", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("dispatching");
+    h.setThread(idleThread);
+    h.setNow("2026-08-10T13:30:00.000Z");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("claims the next occurrence only after the first run's turn settles", async () => {
+    const h = harness();
+    const first = h.pass().claimedRunIds[0];
+    if (first === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    h.setNow("2026-08-10T14:00:10.000Z");
+    expect(h.pass().claimedRunIds).toEqual([]);
+    h.settle(first);
+    h.setNow("2026-08-10T15:00:10.000Z");
+    expect(h.pass().claimedRunIds).toHaveLength(1);
+    h.session.connection.close();
+  });
+
+  it.each([
+    ["archived", { ...idleThread, archived: true }, "thread-unavailable"],
+    ["marked done", { ...idleThread, done: true }, "thread-done"],
+    ["without its folder", { ...idleThread, checkoutUnavailable: true }, "thread-unavailable"],
+  ] as const)(
+    "pauses an in-thread routine with the reason, sending nothing, when its thread is %s",
+    async (_label, thread, reason) => {
+      const h = harness();
+      h.setThread(thread);
+      const run = h.pass().claimedRunIds[0];
+      if (run === undefined) throw new Error("expected a claimed run");
+      await h.dispatcher.dispatchNow(h.definition.id, run);
+      expect(h.launch).not.toHaveBeenCalled();
+      expect(h.session.projection.getRun(run)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason },
+      });
+      expect(h.session.projection.getDefinition(h.definition.id)).toMatchObject({
+        lifecycle: "paused",
+        blockedReason: reason,
+      });
+      h.session.connection.close();
+    },
+  );
+
+  it("looks at the folder again before it pauses, and still pauses with the folder's reason while the folder is gone", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, checkoutUnavailable: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.recheckThreadFolder).toHaveBeenCalledTimes(1);
+    expect(h.recheckThreadFolder).toHaveBeenCalledWith({ mode: "work", threadId: ORIGIN });
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.failure?.message).toBe(
+      `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so the run did not start.`,
+    );
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("paused");
+    h.session.connection.close();
+  });
+
+  it("runs a routine resumed after its folder came back, with no window having loaded its threads", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, checkoutUnavailable: true });
+    const paused = h.pass().claimedRunIds[0];
+    if (paused === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, paused);
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("paused");
+    // The person puts the folder back and resumes; the thread's mark still
+    // says unavailable, since no window has loaded the Project's threads.
+    h.setFolderBack(true);
+    h.setLifecycle(h.definition.id, "enabled");
+    h.setNow("2026-08-10T14:00:10.000Z");
+    const next = h.pass().claimedRunIds[0];
+    if (next === undefined) throw new Error("expected the next run");
+    await h.dispatcher.dispatchNow(h.definition.id, next);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(next)?.lifecycle).toBe("running");
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("fails only the run when a held run outlasts the lateness limit", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    h.setNow("2026-08-11T13:00:11.000Z");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.failure?.reason).toBe("follow-up-missed");
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("sends one turn for the occurrences missed while this computer slept, under run-once", async () => {
+    const h = harness(inThreadDefinition({ missedRunPolicy: "run-once" }));
+    h.setNow("2026-08-10T16:00:10.000Z");
+    const pass = h.pass();
+    expect(pass.claimedRunIds).toHaveLength(1);
+    expect(pass.skippedOccurrenceKeys.length).toBeGreaterThanOrEqual(2);
+    const run = pass.claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.launch.mock.calls[0]?.[0]).toMatchObject({ threadId: ORIGIN });
+    h.session.connection.close();
+  });
+
+  it("lets a second routine in the same thread wait while the first holds it before its turn starts", async () => {
+    const h = harness();
+    const other = inThreadDefinition({ id: AUTOMATION_TEST_IDS.otherAutomation as never });
+    h.session.store.appendDefinitionCreated({ automation: other });
+    const claimed = h.pass().claimedRunIds;
+    const first = claimed.find(
+      (id) => String(h.session.projection.getRun(id)?.automationId) === String(h.definition.id),
+    );
+    const second = claimed.find(
+      (id) => String(h.session.projection.getRun(id)?.automationId) === String(other.id),
+    );
+    if (first === undefined || second === undefined) throw new Error("expected two claimed runs");
+    // The first run records the thread, then waits for provider capacity.
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    expect(h.session.projection.getRun(first)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    h.setCapacityWaits(false);
+    await h.dispatcher.dispatchNow(other.id, second);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(second)).toMatchObject({ lifecycle: "dispatching" });
+    expect(h.session.projection.getRun(second)?.dispatchIntent).toBeUndefined();
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    h.setThread({ ...idleThread, busy: true });
+    await h.dispatcher.dispatchNow(other.id, second);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    h.settle(first);
+    h.setThread(idleThread);
+    await h.dispatcher.dispatchNow(other.id, second);
+    expect(h.launch).toHaveBeenCalledTimes(2);
+    expect(h.session.projection.getRun(second)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("does not let a paused routine's waiting run hold its thread, and never sends two turns once it is resumed", async () => {
+    const h = harness();
+    const other = inThreadDefinition({ id: AUTOMATION_TEST_IDS.otherAutomation as never });
+    h.session.store.appendDefinitionCreated({ automation: other });
+    const claimed = h.pass().claimedRunIds;
+    const runOf = (id: string) =>
+      claimed.find((run) => String(h.session.projection.getRun(run)?.automationId) === id);
+    const first = runOf(String(h.definition.id));
+    const second = runOf(String(other.id));
+    if (first === undefined || second === undefined) throw new Error("expected two claimed runs");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    h.setCapacityWaits(false);
+    h.setLifecycle(h.definition.id, "paused");
+    // The paused routine's run no longer holds the thread, so the other
+    // routine's run records it; its launch is under way but not yet accepted.
+    h.setLaunchWaits(true);
+    await h.dispatcher.dispatchNow(other.id, second);
+    expect(h.session.projection.getRun(second)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    h.setLaunchWaits(false);
+    // Resumed, the earlier run yields to the one whose launch is under way.
+    h.setLifecycle(h.definition.id, "enabled");
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(first)?.lifecycle).toBe("dispatching");
+    h.session.connection.close();
+  });
+
+  it.each([
+    ["archived", { ...idleThread, archived: true }],
+    ["moved to another Project", { ...idleThread, projectId: AUTOMATION_TEST_IDS.otherProject }],
+  ] as const)(
+    "checks its thread again before launching a run that recorded it, and sends nothing once it was %s",
+    async (_label, thread) => {
+      const h = harness();
+      const run = h.pass().claimedRunIds[0];
+      if (run === undefined) throw new Error("expected a claimed run");
+      h.setCapacityWaits(true);
+      await h.dispatcher.dispatchNow(h.definition.id, run);
+      expect(h.session.projection.getRun(run)?.dispatchIntent?.threadId).toBe(ORIGIN);
+      h.setCapacityWaits(false);
+      h.setThread(thread);
+      await h.dispatcher.dispatchNow(h.definition.id, run);
+      expect(h.launch).not.toHaveBeenCalled();
+      expect(h.session.projection.getRun(run)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason: "thread-unavailable" },
+      });
+      expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("paused");
+      h.session.connection.close();
+    },
+  );
+
+  it("waits, after recording its thread, while a person's turn runs there, then sends its turn", async () => {
+    const h = harness();
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    h.setCapacityWaits(false);
+    h.setThread({ ...idleThread, busy: true });
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("dispatching");
+    h.setThread(idleThread);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("runs an in-thread routine on the thread's current provider and model after the person changed them", async () => {
+    const h = harness();
+    const changed = {
+      ...idleThread,
+      providerInstanceId: "aa000000-0000-4000-8000-0000000000f9",
+      modelId: "the-person's-new-model",
+    };
+    h.setThread(changed);
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.launch.mock.calls[0]?.[0].threadProfile).toEqual({
+      providerInstanceId: changed.providerInstanceId,
+      modelId: changed.modelId,
+    });
+    expect(h.admitted).toEqual([
+      { providerInstanceId: changed.providerInstanceId, modelId: changed.modelId },
+    ]);
+    h.session.connection.close();
+  });
+
+  it("cancels, on its next offer, a run that recorded its thread and never launched once its routine is archived", async () => {
+    const h = harness();
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    h.setCapacityWaits(false);
+    h.setLifecycle(h.definition.id, "archived");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("cancelled");
+    h.session.connection.close();
+  });
+
+  it("fails only a waiting run claimed before the person moved its routine to another Project's thread, leaving the routine on", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("dispatching");
+    const moved = "aa000000-0000-4000-8000-0000000000f7";
+    h.moveTo(AUTOMATION_TEST_IDS.otherProject, moved);
+    h.setThread({ ...idleThread, projectId: AUTOMATION_TEST_IDS.otherProject });
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "project-mismatch" },
+    });
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("keeps a waiting run going after an ordinary edit to its routine, and spares a run whose launch began from a move", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    h.editPrompt("Summarise what changed since the last run.");
+    h.setThread(idleThread);
+    // Its launch begins and has not been accepted yet.
+    h.setLaunchWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.runtimeLaunchClaim).toBeDefined();
+    h.setLaunchWaits(false);
+    h.moveTo(AUTOMATION_TEST_IDS.otherProject, "aa000000-0000-4000-8000-0000000000f7");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(2);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("judges an in-thread run by the provider its thread runs on now, refusing a personal sign-in the person switched the thread to", async () => {
+    const h = harness();
+    const personal = "aa000000-0000-4000-8000-0000000000f9";
+    h.personalSignIns.add(personal);
+    h.setThread({ ...idleThread, providerInstanceId: personal });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "provider-capability-mismatch" },
+    });
+    h.session.connection.close();
+  });
+
+  it("refuses a run that recorded its thread once the person switches that thread to a personal sign-in that refuses unattended runs", async () => {
+    const h = harness();
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    h.setCapacityWaits(false);
+    const personal = "aa000000-0000-4000-8000-0000000000f9";
+    h.personalSignIns.add(personal);
+    h.setThread({ ...idleThread, providerInstanceId: personal });
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "provider-capability-mismatch" },
+    });
+    h.session.connection.close();
+  });
+
+  it("runs an in-thread routine whose saved provider was removed when its thread now runs on one that remains", async () => {
+    const h = harness();
+    const current = "aa000000-0000-4000-8000-0000000000f9";
+    h.removedProviders.add(String(AUTOMATION_TEST_IDS.providerInstance));
+    h.setThread({ ...idleThread, providerInstanceId: current });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("runs a person's in-thread routine at its thread's current level, Full access included", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, executionPolicy: "full-access" });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
   });
 });
 

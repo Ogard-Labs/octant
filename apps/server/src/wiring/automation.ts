@@ -41,6 +41,7 @@ import {
   type AutomationDefinition,
   type AutomationFinishWaitTargetCandidate,
   type AutomationMode,
+  type AutomationThreadId,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunId,
@@ -58,6 +59,9 @@ import {
   type UtcTimestamp,
   type WebhookSignatureScheme,
   type WorkThreadId,
+  type OctantMode,
+  type ProjectId,
+  type WorkAccess,
 } from "@octant/contracts";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
@@ -100,7 +104,8 @@ import {
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { buildThreadRoutineDraft } from "../automation/threadRoutineDraft";
-import { isRoutineHostScope } from "../routineHostScope";
+import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { CodeService } from "../code/codeService";
 import {
   resolveAutomationAuthorityLiveFacts,
   type ResolveAutomationAuthorityLiveFactsDeps,
@@ -135,12 +140,17 @@ import { createHostPersonScopes } from "../hostPersonScope";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   clampTurnAccessPosture,
+  clampWorkAccess,
   coordinatorBoundsFor,
   defaultPermissionModeFor,
+  permissionModeOf,
+  workAccessOfPermissionMode,
+  workProjectNewThreadAccess,
   defaultShellSettings,
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
   isThreadFinishConditionMetNow,
+  type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
@@ -186,6 +196,7 @@ export type AutomationDependencies = {
   Pick<
     CodeRuntimeWiring,
     | "codeCompletedThreadSource"
+    | "codeService"
     | "contributeCodeTools"
     | "contributeServerCodeTools"
     | "routeCodeService"
@@ -262,6 +273,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     chatService,
     contributeChatTools,
     codeCompletedThreadSource,
+    codeService,
     codeEvidence,
     codeBoardEventStore,
     contributeCodeTools,
@@ -741,6 +753,18 @@ export function wireAutomation(deps: AutomationDependencies) {
   // launches the first turn behind a durable intent/claim. Work uses the
   // provider-backed first-turn runtime through the ordinary thread
   // and turn services.
+  /** The mode a Code Project's new threads start in now. */
+  const codeProjectNewThreadMode = (projectId: ProjectId) => {
+    const project = persistence.readProject(projectId);
+    const settings = persistence.readCodeSettings()?.settings;
+    return defaultPermissionModeFor({
+      project: project?.type === "code" ? project : undefined,
+      settings: {
+        defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
+        defaultAutoApprove: settings?.defaultAutoApprove,
+      },
+    });
+  };
   const automationCodeDispatch = createAutomationCodeDispatchPort({
     sourceBranchForRun: async (run): Promise<AutomationSourceBranch> => {
       const binding = run.definitionSnapshot.binding;
@@ -830,17 +854,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     uuid: randomUUID,
     // Read at each run, so a routine opted into its Project's level runs at
     // the level that Project's new threads start at then.
-    projectLevel: (projectId) => {
-      const project = persistence.readProject(projectId);
-      const settings = persistence.readCodeSettings()?.settings;
-      return defaultPermissionModeFor({
-        project: project?.type === "code" ? project : undefined,
-        settings: {
-          defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
-          defaultAutoApprove: settings?.defaultAutoApprove,
-        },
-      });
-    },
+    projectLevel: codeProjectNewThreadMode,
   });
   const automationWorkDispatch = createAutomationWorkDispatchPort({
     readTurn: (requestId) => workTurnProjection.lookup(requestId),
@@ -1116,6 +1130,134 @@ export function wireAutomation(deps: AutomationDependencies) {
     const current = () => admissionCurrent() && routineFileInputCurrent(run) && source.current();
     return current() ? current : undefined;
   }
+  /**
+   * The level a Code or Work thread runs at now, Auto included; none for a
+   * thread that is gone or cannot be read. An agent's change to a routine
+   * compares it with the agent's own.
+   */
+  const readRoutineThreadLevel = ({
+    mode,
+    threadId,
+  }: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }): WorkAccess | undefined => {
+    try {
+      if (mode === "work") {
+        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        return thread === undefined ||
+          thread.lifecycle === "deleting" ||
+          thread.lifecycle === "deleted"
+          ? undefined
+          : thread.access;
+      }
+      if (mode !== "code") return undefined;
+      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      return thread === undefined
+        ? undefined
+        : workAccessOfPermissionMode(permissionModeOf(thread));
+    } catch {
+      return undefined;
+    }
+  };
+  /** The level a Code or Work Project's new threads start at now. */
+  const readRoutineProjectLevel = ({
+    mode,
+    projectId,
+  }: {
+    readonly mode: OctantMode;
+    readonly projectId: string;
+  }): WorkAccess | undefined => {
+    try {
+      if (mode === "code")
+        return workAccessOfPermissionMode(codeProjectNewThreadMode(decodeProjectId(projectId)));
+      if (mode !== "work") return undefined;
+      const project = persistence.readProject(decodeProjectId(projectId));
+      return project?.type === "work"
+        ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  /** What the host knows now of a thread a routine runs in, read in the routine's mode. */
+  const readRoutineThread = ({
+    mode,
+    threadId,
+  }: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }): AutomationFollowUpThreadFacts => {
+    if (mode === "chat") {
+      const chatThreadId = decodeChatThreadId(String(threadId));
+      let view;
+      try {
+        view = chatService.read(chatThreadId);
+      } catch {
+        return { kind: "missing" };
+      }
+      const thread = view.thread;
+      if (
+        thread.projectId === undefined ||
+        thread.lifecycle === "deleting" ||
+        thread.lifecycle === "deleted"
+      )
+        return { kind: "missing" };
+      return {
+        kind: "present",
+        projectId: String(thread.projectId),
+        archived: thread.lifecycle === "archived",
+        done: thread.completedAt !== undefined,
+        busy: chatService.isTurnActive(chatThreadId),
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      };
+    }
+    if (mode === "work") {
+      const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
+      if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
+        return { kind: "missing" };
+      return {
+        kind: "present",
+        projectId: String(thread.projectId),
+        archived: thread.lifecycle === "archived",
+        done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+        busy:
+          liveTurns.read(String(thread.id)) !== undefined ||
+          workTurnService.isTurnStarting(thread.id),
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      };
+    }
+    const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
+    if (thread === undefined) return { kind: "missing" };
+    return {
+      kind: "present",
+      projectId: String(thread.projectId),
+      archived: thread.lifecycle === "archived",
+      done: thread.completedAt !== undefined,
+      busy: liveTurns.read(String(thread.id)) !== undefined,
+      providerInstanceId: String(thread.providerInstanceId),
+      modelId: String(thread.modelId),
+      executionPolicy: thread.executionPolicy,
+      ...(persistence.readCodeCheckout(thread.checkoutId)?.availability === "unavailable"
+        ? { checkoutUnavailable: true }
+        : {}),
+    };
+  };
+
+  /** Only a Code thread has a folder that is looked at again; the host looks as itself. */
+  const recheckThreadFolder = async ({
+    mode,
+    threadId,
+  }: Parameters<typeof readRoutineThread>[0]) => {
+    if (mode !== "code" || !(codeService instanceof CodeService)) return;
+    await codeService.recheckUnavailableCheckout(
+      ROUTINE_HOST_SCOPE_ID,
+      decodeCodeThreadId(String(threadId)),
+    );
+  };
+
   const automationDispatch = new AutomationDispatchService({
     store: automationEventStore,
     refusesNewRuns: () => hostDrain.refusal() !== undefined,
@@ -1133,65 +1275,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     followUpLatenessLimitHours: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .followUpLatenessLimitHours,
-    readFollowUpThread: ({ mode, threadId }) => {
-      if (mode === "chat") {
-        const chatThreadId = decodeChatThreadId(String(threadId));
-        let view;
-        try {
-          view = chatService.read(chatThreadId);
-        } catch {
-          return { kind: "missing" };
-        }
-        const thread = view.thread;
-        if (
-          thread.projectId === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return { kind: "missing" };
-        return {
-          kind: "present",
-          projectId: String(thread.projectId),
-          archived: thread.lifecycle === "archived",
-          done: thread.completedAt !== undefined,
-          busy: chatService.isTurnActive(chatThreadId),
-          providerInstanceId: String(thread.providerInstanceId),
-          modelId: String(thread.modelId),
-        };
-      }
-      if (mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
-        if (
-          thread === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return { kind: "missing" };
-        return {
-          kind: "present",
-          projectId: String(thread.projectId),
-          archived: thread.lifecycle === "archived",
-          done: thread.completionConfirmed === true || thread.completedAt !== undefined,
-          busy:
-            liveTurns.read(String(thread.id)) !== undefined ||
-            workTurnService.isTurnStarting(thread.id),
-          providerInstanceId: String(thread.providerInstanceId),
-          modelId: String(thread.modelId),
-        };
-      }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
-      if (thread === undefined) return { kind: "missing" };
-      return {
-        kind: "present",
-        projectId: String(thread.projectId),
-        archived: thread.lifecycle === "archived",
-        done: thread.completedAt !== undefined,
-        busy: liveTurns.read(String(thread.id)) !== undefined,
-        providerInstanceId: String(thread.providerInstanceId),
-        modelId: String(thread.modelId),
-        executionPolicy: thread.executionPolicy,
-      };
-    },
+    readFollowUpThread: readRoutineThread,
+    recheckThreadFolder,
     resolveFacts: (input) => resolveAutomationAuthorityLiveFacts(automationAuthorityDeps, input),
     admitCoordinatorWake: (threadId, nowMs) => {
       if (deps.coordinatorService?.isCoordinator(threadId) !== true) {
@@ -1449,12 +1534,14 @@ export function wireAutomation(deps: AutomationDependencies) {
   const routineManagement: RoutineManagementOperations = createRoutineManagementOperations({
     historyAvailable: () => automationHistoryAvailable,
     getDefinition: (id) => persistence.automationProjection.getDefinition(id),
-    execute: (command, prepared) =>
+    execute: (command, prepared, threadTarget) =>
       automationCommandService.execute(
         command,
         undefined,
         prepared?.fileSource,
         prepared?.eventSource,
+        undefined,
+        threadTarget,
       ),
     prepareEventSource,
     prepareFileSource,
@@ -1481,6 +1568,16 @@ export function wireAutomation(deps: AutomationDependencies) {
       isAutomationOrigin: routineRun !== undefined || isRoutineHostScope(windowId),
       now: Date.now,
     };
+    // The turn's level in full, Auto included, which a bare posture reads as
+    // Ask first. The running and the journaled level are both read and the
+    // stricter wins, as the posture below does.
+    const readTurnLevel = () =>
+      clampWorkAccess(
+        workAccessOfPermissionMode(permissionModeOf(readThread() ?? thread)),
+        workAccessOfPermissionMode(
+          permissionModeOf(persistence.readCodeThread(thread.id) ?? thread),
+        ),
+      );
     return combineAppManagedToolSets(
       createRoutineProposalTools({
         ...turn,
@@ -1489,6 +1586,9 @@ export function wireAutomation(deps: AutomationDependencies) {
         startsActiveAtFullAccess: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .agentRoutinesStartActiveAtFullAccess,
+        inThreadWaitsForCard: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .agentInThreadRoutinesWaitForCard,
         // The running posture and the journaled level are both read and the
         // stricter wins, so a thread lowered mid-turn stops skipping the card.
         readPosture: () =>
@@ -1497,6 +1597,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             thread:
               persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
           }),
+        readLevel: readTurnLevel,
         readStrict: () => resolveThreadStrict(String(thread.id)),
         readOutsideContent: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
@@ -1505,6 +1606,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       createRoutineTools({
         ...turn,
         readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+        readCallerLevel: readTurnLevel,
         readStrict: () => resolveThreadStrict(String(thread.id)),
         ...(routineRun === undefined ? {} : { routineRun }),
         routines: {
@@ -1516,6 +1618,8 @@ export function wireAutomation(deps: AutomationDependencies) {
             ...routineManagement,
             ...(askPerson === undefined ? {} : { askConfirm: askPerson }),
           },
+          readThreadLevel: readRoutineThreadLevel,
+          readProjectLevel: readRoutineProjectLevel,
         },
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
         uuid: randomUUID,
@@ -1528,9 +1632,10 @@ export function wireAutomation(deps: AutomationDependencies) {
   // routine records alone, so a server thread is offered the same proposal
   // and routine tools, with the same asks and refusals, as a local one.
   contributeServerCodeTools(routineToolsForCodeTurn);
-  // A Chat thread in a Chat Project may propose a follow-up in itself, and
-  // nothing else; one outside a Project has nowhere for a routine to live.
-  // Its answer is the host's own receipt, so it does not mark the thread.
+  // A Chat thread in a Chat Project may set up a routine that runs in
+  // itself, and nothing else; one outside a Project has nowhere for a routine
+  // to live. Chat has no level, so Strict and the person's setting decide the
+  // card. Its answer is the host's own receipt, so it does not mark the thread.
   contributeChatTools(
     (windowId, thread) =>
       thread.projectId === undefined
@@ -1540,6 +1645,10 @@ export function wireAutomation(deps: AutomationDependencies) {
             thread: { id: String(thread.id), mode: "chat", projectId: String(thread.projectId) },
             isAutomationOrigin: isRoutineHostScope(windowId),
             proposals: routineProposalService,
+            inThreadWaitsForCard: () =>
+              (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+                .agentInThreadRoutinesWaitForCard,
+            readStrict: () => resolveThreadStrict(String(thread.id)),
             now: Date.now,
           }),
     { results: "host-answers" },
@@ -1678,13 +1787,14 @@ export function wireAutomation(deps: AutomationDependencies) {
       // cancel re-arm timers immediately instead of at the next poll.
       // Human-confirmed and Run-now runs offer with the person's window via
       // `onHumanConfirmedRun` first so the scheduler never races unattended.
-      execute: (command, provenance, source, eventSource, remoteFinishTarget) => {
+      execute: (command, provenance, source, eventSource, remoteFinishTarget, threadTarget) => {
         const result = automationCommandService.execute(
           command,
           provenance,
           source,
           eventSource,
           remoteFinishTarget,
+          threadTarget,
         );
         if (
           result.kind !== "automation-run-confirmed" &&
@@ -1707,6 +1817,10 @@ export function wireAutomation(deps: AutomationDependencies) {
         .map((project) => ({ id: String(project.id), mode: project.mode ?? "code" })),
     hostId: String(LOCAL_HOST_ID),
     historyAvailable: () => automationHistoryAvailable,
+    readRoutineThread,
+    recheckRoutineThreadFolder: recheckThreadFolder,
+    readThreadLevel: readRoutineThreadLevel,
+    readProjectLevel: readRoutineProjectLevel,
     personPairedDeviceCurrent: (scopeId) =>
       createHostPersonScopes({
         localWindows: () => [],
@@ -1853,7 +1967,11 @@ export function wireAutomation(deps: AutomationDependencies) {
         automaticStartLimit: 8,
       },
       missedRunPolicy: "skip",
-      targetPolicy: "new-thread",
+      targetPolicy: input.inThread === true ? "same-thread" : "new-thread",
+      ...(input.inThread === true && input.freshSession === true
+        ? { sessionPolicy: "fresh-each-run" }
+        : {}),
+      ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
     });
     if (built.status === "refused") {
       await cleanupEndpoint();

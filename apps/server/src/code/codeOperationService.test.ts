@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanedUpWorktreeSentence } from "@octant/domain/code-worktree-cleanup-policy";
 import {
+  AutomationRunReference,
   decodeAgentRun,
   decodeEventActor,
   decodeCodeCheckoutId,
@@ -4230,6 +4231,98 @@ describe("CodeOperationService", () => {
           kind: "conversation-turn-started",
           executionPolicy: "approval-gated",
         }),
+      }),
+    );
+  });
+
+  it("runs a routine's turn at the level the routine was given, above its thread's", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+    });
+
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "full-access" },
+        {
+          routineRun: Schema.decodeUnknownSync(AutomationRunReference)({
+            automationId: "00000000-0000-4000-8000-000000000a01",
+            runId: "00000000-0000-4000-8000-000000000a02",
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ executionPolicy: "full-access" }),
+      }),
+    );
+    expect(fixture.events.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          kind: "conversation-turn-started",
+          executionPolicy: "full-access",
+        }),
+      }),
+    );
+  });
+
+  it("runs a routine's turn at Auto or Ask first as it was given, whatever its thread's Auto", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    for (const [threadAuto, routineAuto] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      const fixture = providerTurnFixture({
+        thread: decodeCodeThread({
+          ...thread(),
+          executionPolicy: "approval-gated",
+          autoApprove: threadAuto,
+        }),
+      });
+      await expect(
+        fixture.service.execute(
+          ids.window,
+          { ...startProviderTurn, executionPolicy: "approval-gated" },
+          { routineRun: routineAuto ? { ...routineRun, autoApprove: true } : routineRun },
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      expect(fixture.turns.start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          thread: expect.objectContaining({
+            executionPolicy: "approval-gated",
+            autoApprove: routineAuto,
+          }),
+        }),
+      );
+    }
+  });
+
+  it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
+    });
+
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "full-access" },
+        {
+          routineRun: Schema.decodeUnknownSync(AutomationRunReference)({
+            automationId: "00000000-0000-4000-8000-000000000a01",
+            runId: "00000000-0000-4000-8000-000000000a02",
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ executionPolicy: "plan" }),
       }),
     );
   });

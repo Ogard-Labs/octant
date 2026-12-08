@@ -27,6 +27,9 @@ import {
   resolveNextAutomationOccurrence,
   resolveWeeklyLocalOccurrence,
   validateAutomationDefinition,
+  routineRunLevelName,
+  routineRunLevels,
+  routineRunsAboveCaller,
 } from "./automationPolicy";
 
 const utc = (value: string) => value as never;
@@ -260,7 +263,7 @@ describe("automation identity and authority policy", () => {
     );
   });
 
-  it("intersects every authority ceiling and rejects Full access instead of downgrading", () => {
+  it("intersects every authority ceiling and keeps a Full access profile's level", () => {
     expect(
       intersectAutomationAuthority({
         requested: approval,
@@ -271,16 +274,17 @@ describe("automation identity and authority policy", () => {
         mode: "code",
       }),
     ).toEqual(approval);
-    expect(() =>
+    const full = { ...approval, executionPolicy: "full-access" as const };
+    expect(
       intersectAutomationAuthority({
-        requested: { ...approval, executionPolicy: "full-access" },
-        hostCapability: approval,
-        modeProjectCeiling: approval,
-        savedProfile: { ...approval, executionPolicy: "full-access" },
-        providerCapability: approval,
+        requested: full,
+        hostCapability: full,
+        modeProjectCeiling: full,
+        savedProfile: full,
+        providerCapability: full,
         mode: "code",
-      }),
-    ).toThrowError(AutomationPolicyRejected);
+      }).executionPolicy,
+    ).toBe("full-access");
   });
 
   it("lets a Work routine capture the shell and Git its ceilings grant, as a Code routine does", () => {
@@ -343,10 +347,10 @@ describe("automation identity and authority policy", () => {
 });
 
 describe("automation fail-closed revision policy", () => {
-  it("rejects a Full access execution profile even with bounded authority receipts", () => {
-    expect(() => validateAutomationDefinition(fullExecutionProfileDefinition)).toThrowError(
-      AutomationPolicyRejected,
-    );
+  it("saves and runs a routine with a Full access profile", () => {
+    expect(
+      validateAutomationDefinition(fullExecutionProfileDefinition).executionProfile.executionPolicy,
+    ).toBe("full-access");
   });
 
   it("keeps authority within the selected execution profile ceiling", () => {
@@ -634,7 +638,10 @@ describe("follow-up fire-time decision", () => {
     modelId: "model-a",
   };
   const decide = (
-    overrides: Partial<typeof thread> & { readonly executionPolicy?: string } = {},
+    overrides: Partial<typeof thread> & {
+      readonly executionPolicy?: string;
+      readonly checkoutUnavailable?: boolean;
+    } = {},
     now = "2026-11-01T09:05:00.000Z",
   ) =>
     decideAutomationFollowUp({
@@ -681,11 +688,8 @@ describe("follow-up fire-time decision", () => {
     });
   });
 
-  it("refuses when the thread's provider, model, or posture no longer matches", () => {
+  it("refuses when the thread's provider or model no longer matches", () => {
     expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
-    expect(decide({ executionPolicy: "full-access" })).toMatchObject({
-      reason: "full-access-ineligible",
-    });
   });
 
   it("runs a missed follow-up within a day and records it missed after that", () => {
@@ -693,6 +697,75 @@ describe("follow-up fire-time decision", () => {
     expect(decide({}, "2026-11-02T09:01:00.000Z")).toMatchObject({
       reason: "follow-up-missed",
     });
+  });
+
+  const decideInThread = (
+    overrides: Partial<typeof thread> & {
+      readonly executionPolicy?: string;
+      readonly checkoutUnavailable?: boolean;
+    } = {},
+    now = "2026-11-01T09:05:00.000Z",
+  ) =>
+    decideAutomationFollowUp({
+      projectId: "project-a",
+      providerInstanceId: "provider-a",
+      modelId: "model-a",
+      scheduledAt: utc("2026-11-01T09:00:00.000Z"),
+      now: utc(now),
+      thread: { ...thread, ...overrides },
+      inThread: true,
+    });
+
+  it("runs an in-thread routine on the thread's current provider and model after the person changed them", () => {
+    expect(decideInThread({ providerInstanceId: "provider-b", modelId: "model-b" })).toEqual({
+      kind: "ready",
+    });
+  });
+
+  it("runs a person's in-thread routine at its thread's current level, Full access included", () => {
+    expect(decideInThread({ executionPolicy: "full-access" })).toEqual({ kind: "ready" });
+  });
+
+  it("pauses an in-thread routine with the reason, sending nothing, when its thread is archived or done", () => {
+    expect(decideInThread({ archived: true })).toMatchObject({
+      reason: "thread-unavailable",
+      message: "The thread is gone, archived, or in another Project, so the run did not start.",
+    });
+    expect(decideInThread({ done: true })).toMatchObject({
+      reason: "thread-done",
+      message: "The thread was marked done, so the run did not start.",
+    });
+  });
+
+  it("pauses an in-thread routine, sending nothing, when its thread's folder is gone from this computer", () => {
+    expect(decideInThread({ checkoutUnavailable: true })).toMatchObject({
+      reason: "thread-unavailable",
+      message:
+        "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder, so the run did not start.",
+    });
+    expect(decide({ checkoutUnavailable: true })).toMatchObject({
+      reason: "thread-unavailable",
+      message:
+        "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder, so the follow-up did not run.",
+    });
+  });
+
+  it("fails only the run when a held run outlasts the lateness limit", () => {
+    expect(decideInThread({ busy: true }, "2026-11-01T20:00:00.000Z")).toEqual({
+      kind: "waiting",
+    });
+    expect(decideInThread({ busy: true }, "2026-11-02T09:01:00.000Z")).toMatchObject({
+      reason: "follow-up-missed",
+      message: "The run waited more than a day for its thread, so it was recorded as missed.",
+    });
+  });
+
+  it("still refuses a follow-up on another model", () => {
+    expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
+  });
+
+  it("sends a follow-up into a Full access Code thread at the thread's level", () => {
+    expect(decide({ executionPolicy: "full-access" })).toEqual({ kind: "ready" });
   });
 
   it("runs a missed follow-up as late as the person's setting allows", () => {
@@ -859,6 +932,70 @@ describe("a routine a thread's agent sets up", () => {
     readOutsideContent: false,
   } as const;
 
+  it("creates an agent's in-thread routine with no card at every level outside Plan and Strict", () => {
+    const inThread = { ...suggestion, inThread: true, startActiveAtFullAccess: true } as const;
+    for (const posture of ["approval-gated", "auto-accept-edits", "full-access"] as const) {
+      expect(decideRoutineFromAgent({ ...inThread, posture })).toBe("create-active");
+      // Neither the agent's word nor outside content changes it.
+      expect(
+        decideRoutineFromAgent({
+          ...inThread,
+          posture,
+          requestedByPerson: true,
+          readOutsideContent: true,
+        }),
+      ).toBe("create-active");
+    }
+    expect(
+      decideRoutineFromAgent({
+        ...inThread,
+        posture: "full-access",
+        startActiveAtFullAccess: false,
+      }),
+    ).toBe("create-paused");
+    // A follow-up still waits on the card.
+    expect(decideRoutineFromAgent({ ...inThread, followUp: true, posture: "full-access" })).toBe(
+      "ask-on-card",
+    );
+  });
+
+  it("waits on the card under Strict and when the person's setting asks for one", () => {
+    const inThread = { ...suggestion, inThread: true } as const;
+    for (const posture of ["approval-gated", "full-access"] as const) {
+      expect(decideRoutineFromAgent({ ...inThread, posture, strict: true })).toBe("ask-on-card");
+      expect(decideRoutineFromAgent({ ...inThread, posture, inThreadWaitsForCard: true })).toBe(
+        "ask-on-card",
+      );
+    }
+  });
+
+  it("waits on the card for an in-thread routine when the turn's level cannot be read", () => {
+    // A Chat routine's runs take no level at all.
+    expect(
+      decideRoutineFromAgent({
+        ...suggestion,
+        inThread: true,
+        posture: undefined,
+        runsWithoutLevel: true,
+      }),
+    ).toBe("create-active");
+    // With no level to store, it would follow whatever level the thread is raised to.
+    expect(
+      decideRoutineFromAgent({
+        ...suggestion,
+        inThread: true,
+        posture: undefined,
+        startActiveAtFullAccess: true,
+      }),
+    ).toBe("ask-on-card");
+  });
+
+  it("refuses one in Plan", () => {
+    expect(
+      decideRoutineFromAgent({ ...suggestion, inThread: true, posture: "plan", strict: true }),
+    ).toBe("refused-in-plan");
+  });
+
   it("is created paused with no card at Full access when the person keeps such routines paused, and waits for the person's card below it", () => {
     expect(decideRoutineFromAgent({ ...suggestion, posture: "full-access" })).toBe("create-paused");
     for (const posture of ["approval-gated", "auto-accept-edits", undefined] as const) {
@@ -1008,5 +1145,116 @@ describe("who may run a reviewed file batch", () => {
       }),
     ).toBe(false);
     expect(automationFileSourceReviewedBy(review, windowPrincipal)).toBe(false);
+  });
+});
+
+describe("an agent's change to a routine that runs above its own level", () => {
+  const routine = (
+    fields: Partial<{
+      readonly mode: "work" | "code";
+      readonly targetPolicy: "new-thread" | "same-thread";
+      readonly runLevel: "ask-first" | "auto-accept-edits" | "auto" | "full-access";
+      readonly projectLevel: "opted-in";
+      readonly captured: "approval-gated" | "auto-accept-edits" | "full-access";
+    }>,
+  ) => ({
+    mode: fields.mode ?? "work",
+    targetPolicy: fields.targetPolicy ?? "new-thread",
+    ...(fields.runLevel === undefined ? {} : { runLevel: fields.runLevel }),
+    ...(fields.projectLevel === undefined ? {} : { projectLevel: fields.projectLevel }),
+    capturedExecutionPolicy: fields.captured ?? "approval-gated",
+  });
+
+  it("changes a routine with no card when every level its runs take is within the agent's own", () => {
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({}) }),
+        caller: "ask-first",
+      }),
+    ).toBe(false);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({
+          routine: routine({ targetPolicy: "same-thread", runLevel: "auto-accept-edits" }),
+          threadLevel: "auto-accept-edits",
+        }),
+        caller: "full-access",
+      }),
+    ).toBe(false);
+  });
+
+  it("asks for a routine whose runs execute above the agent's level: its stored level, else its thread's", () => {
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ runLevel: "full-access" }) }),
+        caller: "ask-first",
+      }),
+    ).toBe(true);
+    // A level of its own is what runs in a thread, whatever the thread's.
+    expect(
+      routineRunLevels({
+        routine: routine({ targetPolicy: "same-thread", runLevel: "ask-first" }),
+        threadLevel: "full-access",
+      }),
+    ).toEqual(["ask-first"]);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({
+          routine: routine({ targetPolicy: "same-thread" }),
+          threadLevel: "full-access",
+        }),
+        caller: "ask-first",
+      }),
+    ).toBe(true);
+    // In a thread, its Project's level is not what runs: the thread's is.
+    expect(
+      routineRunLevels({
+        routine: routine({ targetPolicy: "same-thread", projectLevel: "opted-in" }),
+        threadLevel: "auto",
+        projectLevel: "full-access",
+      }),
+    ).toEqual(["auto"]);
+    // A level that cannot be read is treated as above, so the person decides.
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ targetPolicy: "same-thread" }) }),
+        caller: "full-access",
+      }),
+    ).toBe(true);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ projectLevel: "opted-in" }) }),
+        caller: "auto-accept-edits",
+      }),
+    ).toBe(true);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({
+          routine: routine({ projectLevel: "opted-in" }),
+          projectLevel: "auto-accept-edits",
+        }),
+        caller: "auto-accept-edits",
+      }),
+    ).toBe(false);
+  });
+
+  it("names each run level as a card shows it", () => {
+    expect(routineRunLevelName("auto-accept-edits")).toBe("Accept edits");
+    expect(routineRunLevelName("unknown")).toBe("a level this computer cannot read now");
+  });
+
+  it("reads a Work routine with no level at the edits its captured authority accepts, and Auto apart from Accept edits", () => {
+    expect(routineRunLevels({ routine: routine({ captured: "auto-accept-edits" }) })).toEqual([
+      "auto-accept-edits",
+    ]);
+    expect(
+      routineRunLevels({ routine: routine({ mode: "code", captured: "auto-accept-edits" }) }),
+    ).toEqual(["ask-first"]);
+    expect(
+      routineRunsAboveCaller({
+        levels: routineRunLevels({ routine: routine({ runLevel: "auto" }) }),
+        caller: "auto-accept-edits",
+      }),
+    ).toBe(true);
   });
 });

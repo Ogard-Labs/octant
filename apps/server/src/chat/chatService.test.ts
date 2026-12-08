@@ -6385,6 +6385,45 @@ describe("ChatService", () => {
     expect(service.read(created.thread.id).turns[0]).toEqual(first.turns[0]);
   });
 
+  it("starts a fresh-session Chat run on a clean provider session with no handoff", async () => {
+    for (const ownership of [
+      { nativeConversation: true },
+      { resumableHostConversation: true },
+      {},
+    ] as const) {
+      const { service, fakeDriver } = openFixture(ownership);
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Fresh runs",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread.");
+      await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: "Remember this conversation",
+      });
+      const first = service.read(created.thread.id);
+      await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: first.thread.version,
+        prompt: "Check the inbox",
+        freshContext: true,
+      });
+      expect(fakeDriver.resumeInputs).toEqual([]);
+      expect(fakeDriver.sentTurns[1]?.sessionId).not.toBe(fakeDriver.sentTurns[0]?.sessionId);
+      // Nothing of the thread is handed over or rebuilt.
+      expect(JSON.stringify(fakeDriver.sentTurns[1]?.context)).not.toContain(
+        "Remember this conversation",
+      );
+      const fresh = service.read(created.thread.id).turns[1];
+      expect(fresh?.freshContext).toBe(true);
+      expect(fresh?.attempts[0]?.handoff).toBeUndefined();
+    }
+  });
+
   describe("a provider whose sessions the host can rebuild", () => {
     const historyIn = (
       turn: { readonly context?: ReadonlyArray<{ readonly kind: string }> } | undefined,

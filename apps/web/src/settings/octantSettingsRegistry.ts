@@ -1805,6 +1805,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords: "routines automation agent created paused enabled active full access",
         },
+        {
+          id: settingId("agent-in-thread-routines-card"),
+          label: "Confirm automations an agent repeats in its own thread",
+          scope: "host",
+          keywords: "routines automation agent repeat same thread card confirm ask",
+        },
       ],
     },
     {
