@@ -1893,8 +1893,13 @@ describe("AutomationDispatchService", () => {
 describe("a routine run that waits for provider capacity", () => {
   const AT = "2026-08-10T13:00:20.000Z" as UtcTimestamp;
 
+  const LEASE_MS = 300_000;
+
   /** The host's own capacity scheduler, with request slots on the routine's provider. */
-  function providerWithSlots(slots: number) {
+  function providerWithSlots(
+    slots: number,
+    options: { readonly requests?: number; readonly nowMs?: () => number } = {},
+  ) {
     const capacity = makeProviderCapacityScheduler({
       now: () => Date.parse(AT),
       random: () => 0,
@@ -1905,7 +1910,11 @@ describe("a routine run that waits for provider capacity", () => {
       limits: {
         providerInstanceId: AUTOMATION_TEST_IDS.providerInstance as never,
         scope: "provider-instance",
-        requests: { status: "available", limit: 1_000, remaining: 1_000 },
+        requests: {
+          status: "available",
+          limit: options.requests ?? 1_000,
+          remaining: options.requests ?? 1_000,
+        },
         tokens: { status: "available", limit: 1_000_000, remaining: 1_000_000 },
         concurrency: { status: "available", limit: slots, remaining: slots },
         retry: { status: "inactive" },
@@ -1942,13 +1951,18 @@ describe("a routine run that waits for provider capacity", () => {
       end?.();
       return end !== undefined;
     };
+    const wake = vi.fn();
     return {
       admission: createAutomationCapacityAdmission({
         scheduler: capacity,
         newReservationId: nextUuid,
+        now: options.nowMs ?? (() => Date.parse(AT)),
+        launchLeaseMs: LEASE_MS,
+        wake,
       }),
       occupy,
       slotIsFree,
+      wake,
     };
   }
 
@@ -1960,6 +1974,7 @@ describe("a routine run that waits for provider capacity", () => {
     ports: {
       readonly code?: AutomationCodeDispatchPort;
       readonly work?: AutomationWorkDispatchPort;
+      readonly resolveFacts?: () => ReturnType<typeof matchingFacts>;
     },
   ) {
     const pending: Array<Promise<void>> = [];
@@ -1969,7 +1984,7 @@ describe("a routine run that waits for provider capacity", () => {
       code: ports.code ?? createCodePort().port,
       work: ports.work ?? unavailableAutomationWorkDispatchPort(),
       capacity,
-      resolveFacts: () => matchingFacts(definition),
+      resolveFacts: ports.resolveFacts ?? (() => matchingFacts(definition)),
       now: () => AT,
       schedule: (work) => {
         pending.push(work());
@@ -2058,13 +2073,102 @@ describe("a routine run that waits for provider capacity", () => {
     const first = ask();
     expect(first.kind).toBe("admitted");
     expect(ask().kind).toBe("waiting");
-    if (first.kind === "admitted") first.release();
+    if (first.kind === "admitted") first.release({ reachedProvider: true });
     const again = ask();
     expect(again.kind).toBe("admitted");
-    if (again.kind === "admitted") again.release();
+    if (again.kind === "admitted") again.release({ reachedProvider: true });
     // Two thread turns still fit: nothing the run asked for is held.
     const turns = [provider.occupy(), provider.occupy()];
     expect(turns.every((end) => end !== undefined)).toBe(true);
+  });
+
+  const askAs = (admission: AutomationCapacityAdmissionPort) =>
+    admission.admit({
+      reservationId: "ab000000-0000-4000-8000-0000000000f1",
+      providerInstanceId: AUTOMATION_TEST_IDS.providerInstance,
+      modelId: "approved-model",
+      subjectThreadId: "ab000000-0000-4000-8000-0000000000f2",
+    });
+
+  it("gives up an admission whose launch never settled once the launch lease has passed", () => {
+    let nowMs = Date.parse(AT);
+    const provider = providerWithSlots(1, { nowMs: () => nowMs });
+    const hung = askAs(provider.admission);
+    expect(hung.kind).toBe("admitted");
+    nowMs += LEASE_MS - 1;
+    expect(askAs(provider.admission).kind).toBe("waiting");
+
+    nowMs += 1;
+    const fresh = askAs(provider.admission);
+    expect(fresh.kind).toBe("admitted");
+    // The launch that never settled returning late does not free the fresh one.
+    if (hung.kind === "admitted") hung.release({ reachedProvider: true });
+    expect(provider.occupy()).toBeUndefined();
+    if (fresh.kind === "admitted") fresh.release({ reachedProvider: true });
+    expect(provider.slotIsFree()).toBe(true);
+  });
+
+  it("asks for a pass when a slot frees on a provider a run waits for, and only then", () => {
+    const provider = providerWithSlots(1);
+    const endFirst = provider.occupy();
+    expect(askAs(provider.admission).kind).toBe("waiting");
+
+    endFirst?.();
+    expect(provider.wake).toHaveBeenCalledOnce();
+    // Nobody waits any more until the run asks again.
+    provider.occupy()?.();
+    expect(provider.wake).toHaveBeenCalledOnce();
+  });
+
+  it("spends none of the provider's requests when the Work turn path answers that it is full", async () => {
+    const session = openSession();
+    const definition = workDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1, { requests: 1 });
+    const work = workPort();
+    work.launch.mockResolvedValueOnce({
+      kind: "waiting-capacity",
+      message: "Provider capacity is unavailable.",
+    } as never);
+    const routines = host(session, definition, provider.admission, { work: work.port });
+
+    await routines.pass();
+
+    expect(work.launch).toHaveBeenCalledOnce();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("dispatching");
+    // The provider's one request is still there for a person's turn.
+    expect(provider.occupy()).toBeDefined();
+    session.connection.close();
+  });
+
+  it("fails a waiting run with the cause when its dispatch throws, instead of rejecting on every pass", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1);
+    const code = createCodePort();
+    let factsReadable = true;
+    const routines = host(session, definition, provider.admission, {
+      code: code.port,
+      resolveFacts: () => {
+        if (!factsReadable) throw new Error("Project facts are unreadable.");
+        return matchingFacts(definition);
+      },
+    });
+    provider.occupy();
+    await routines.pass();
+    expect(session.projection.getRun(run.id)?.dispatchIntent).toBeDefined();
+
+    factsReadable = false;
+    await expect(routines.pass()).resolves.toBeUndefined();
+
+    const failed = session.projection.getRun(run.id);
+    expect(failed?.lifecycle).toBe("failed");
+    expect(failed?.failure?.reason).toBe("dispatch-failed");
+    expect(failed?.failure?.message).toContain("Project facts are unreadable.");
+    await expect(routines.pass()).resolves.toBeUndefined();
+    expect(code.launch).not.toHaveBeenCalled();
+    session.connection.close();
   });
 
   it("starts at once when the provider has a free slot, and holds nothing afterwards", async () => {

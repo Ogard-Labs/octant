@@ -117,6 +117,15 @@ export interface AutomationCapacityAdmissionPort {
     readonly modelId: string;
     readonly subjectThreadId: string;
   }) =>
-    | { readonly kind: "admitted"; readonly release: () => void }
+    | {
+        readonly kind: "admitted";
+        /**
+         * Returns the admission when the launch ends. `reachedProvider` is
+         * false only when nothing was sent: no launch claim was taken, the
+         * run was cancelled first, or the turn path itself answered that the
+         * provider is full.
+         */
+        readonly release: (launch: { readonly reachedProvider: boolean }) => void;
+      }
     | { readonly kind: "waiting"; readonly message: string };
 }

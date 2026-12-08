@@ -249,15 +249,32 @@ the other typed start refusals (spend ceiling, workspace, provider, context)
 are not capacity: those end the child Interrupted at once under their own
 reason, and a process death is recorded only for a failure nothing typed.
 
-A Work or Code routine run that has its thread but finds its provider full when it is about
-to start its first turn does not queue inside the scheduler either. It
-withdraws the request, holds no slot while it waits, and stays `dispatching`;
-the routine scheduler offers it again on every pass (at most a minute apart)
-and after a restart, and each try is a reservation of its own. A run holds at
-most one admission at a time, and returns it when its launch ends, however it
-ends. One reservation id reused for every try left the first try queued, so
-every later try was refused as a duplicate and the run waited until the host
-restarted, while the abandoned request took the next free slot and held it.
+A Work or Code routine run that has its thread but finds its provider full when
+it is about to start its first turn does not queue inside the scheduler either.
+It withdraws the request, holds no slot while it waits, and stays
+`dispatching`. The routine scheduler offers it again on every pass, at most a
+minute apart, and after a restart; each try is a reservation of its own. When
+a slot frees on a provider a run waits for, the host asks for a pass at once
+instead of waiting for the next one. A waiting run keeps no place in the queue:
+it starts on a pass that finds a free slot with nothing queued ahead of it, so
+turns a person sent go first. One reservation id reused for every try left the
+first try queued, so every later try was refused as a duplicate and the run
+waited until the host restarted, while the abandoned request took the next free
+slot and held it.
+
+A run holds at most one admission at a time and returns it when its launch
+ends. A launch that sent nothing (no launch claim was taken, the run was
+cancelled first, or the turn path answered that the provider is full) returns
+it unstarted, so it spends none of the provider's request allowance; any other
+end is counted like a finished turn. When the Work turn path answers that the
+provider is full after the admission, the run's launch claim stays live, and
+the run is offered again when that claim's five-minute lease ends, not on the
+next pass. An admission held longer than that lease belongs to a launch that
+never settled: the next try gives it up, which frees its slot while its usage
+stays counted at the estimate as for work whose end nobody saw, and takes a new
+one. A dispatch that throws before a launch may have reached the provider
+fails the run as `dispatch-failed` with the cause, rather than being retried on
+every pass without saying why the run does not start.
 
 Only a Chat lead holds a slot while it works, so a Chat helper counts against
 the two-request limit together with its lead and any other Chat turn, such as

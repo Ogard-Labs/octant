@@ -20,25 +20,70 @@ import type { AutomationCapacityAdmissionPort } from "./automationModeDispatchPo
  * one id for every attempt left the first attempt's request queued, so every
  * later attempt was refused as a duplicate and the run waited until the host
  * restarted, while the orphaned request took the next free slot and held it.
+ * A waiting run keeps no place in the queue, so a person's own turns go first;
+ * when a slot frees on a provider a run waits for, `wake` asks for a pass so
+ * the run need not wait for the next scheduled one.
  *
  * `reservationId` from the dispatcher names the run, not a reservation: a run
- * holds at most one grant at a time, so a second attempt that overlaps the
- * first waits instead of taking a second slot.
+ * holds at most one admission at a time, so a second attempt that overlaps
+ * the first waits instead of taking a second slot. An admission held longer
+ * than the launch claim's lease belongs to a launch that never settled: its
+ * claim has expired and the run may be launched again, so the admission is
+ * given up (its slot frees and its usage stays counted at the estimate, as for
+ * work whose end nobody saw) and a fresh one is taken.
  */
 export function createAutomationCapacityAdmission(options: {
-  readonly scheduler: Pick<ProviderCapacityScheduler, "submit" | "markRunning" | "recordTerminal">;
+  readonly scheduler: Pick<
+    ProviderCapacityScheduler,
+    "submit" | "markRunning" | "recordTerminal" | "releaseUnstarted" | "onCapacityFreed"
+  >;
   readonly newReservationId: () => string;
+  readonly now: () => number;
+  /** The launch claim's lease; an admission outliving it is given up. */
+  readonly launchLeaseMs: number;
+  /** Asks the routine scheduler for a pass soon. */
+  readonly wake: () => void;
 }): AutomationCapacityAdmissionPort {
   const { scheduler } = options;
-  const holding = new Set<string>();
+  const holding = new Map<
+    string,
+    { readonly reservationId: CapacityReservationId; readonly admittedAtMs: number }
+  >();
+  /** Run → the provider it last found full. */
+  const waiting = new Map<string, string>();
+  scheduler.onCapacityFreed((providerInstanceId) => {
+    let wake = false;
+    for (const [run, provider] of waiting) {
+      if (provider !== String(providerInstanceId)) continue;
+      // The pass offers the run again and it asks again, so the entry is
+      // dropped here and comes back only while the run still waits.
+      waiting.delete(run);
+      wake = true;
+    }
+    if (wake) options.wake();
+  });
+
+  const giveUp = (reservationId: CapacityReservationId): void => {
+    try {
+      scheduler.recordTerminal({ reservationId, outcome: "interrupted" });
+    } catch {
+      // Already ended: nothing is held.
+    }
+  };
+
   return {
     admit: (input) => {
       const run = input.reservationId;
-      if (holding.has(run)) {
-        return {
-          kind: "waiting",
-          message: "This routine run already holds provider capacity for its launch.",
-        };
+      const held = holding.get(run);
+      if (held !== undefined) {
+        if (options.now() - held.admittedAtMs < options.launchLeaseMs) {
+          return {
+            kind: "waiting",
+            message: "This routine run already holds provider capacity for its launch.",
+          };
+        }
+        holding.delete(run);
+        giveUp(held.reservationId);
       }
       let reservationId: CapacityReservationId;
       try {
@@ -58,12 +103,12 @@ export function createAutomationCapacityAdmission(options: {
         if (submission.status === "queued") {
           // A never-dispatched request ends released and leaves the queue.
           scheduler.recordTerminal({ reservationId, outcome: "cancelled" });
+          waiting.set(run, input.providerInstanceId);
           return {
             kind: "waiting",
             message: "Provider capacity is unavailable for Automation dispatch.",
           };
         }
-        scheduler.markRunning(reservationId);
       } catch (error) {
         // No provider capacity facts yet: do not invent a limit, but do not
         // block Automation behind an unconfigured scheduler.
@@ -78,16 +123,24 @@ export function createAutomationCapacityAdmission(options: {
           message: "Provider capacity admission failed for Automation dispatch.",
         };
       }
-      holding.add(run);
-      let released = false;
+      waiting.delete(run);
+      const admission = { reservationId, admittedAtMs: options.now() };
+      holding.set(run, admission);
       return {
         kind: "admitted",
-        release: () => {
-          if (released) return;
-          released = true;
+        release: (launch) => {
+          // Given up after its lease, or released already.
+          if (holding.get(run) !== admission) return;
           holding.delete(run);
           try {
-            scheduler.recordTerminal({ reservationId, outcome: "completed" });
+            if (launch.reachedProvider) {
+              scheduler.markRunning(reservationId);
+              scheduler.recordTerminal({ reservationId, outcome: "completed" });
+            } else {
+              // Nothing was sent, so nothing counts against the provider's
+              // request window.
+              scheduler.releaseUnstarted(reservationId);
+            }
           } catch {
             // Capacity release is best-effort; the claim lease bounds retry.
           }

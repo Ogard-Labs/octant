@@ -84,7 +84,10 @@ import { automationCodeOperationId } from "../automation/automationRunIdentity";
 import { createAutomationChatDispatchPort } from "../automation/automationChatDispatchPort";
 import { createAutomationWorkDispatchPort } from "../automation/automationWorkDispatchPort";
 import { createAutomationCapacityAdmission } from "../automation/automationCapacityAdmission";
-import { AutomationDispatchService } from "../automation/automationDispatchService";
+import {
+  AutomationDispatchService,
+  DEFAULT_LAUNCH_CLAIM_LEASE_MS,
+} from "../automation/automationDispatchService";
 import { hydrateAutomationProjection } from "../automation/automationProjection";
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
@@ -1123,6 +1126,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     capacity: createAutomationCapacityAdmission({
       scheduler: capacityScheduler,
       newReservationId: randomUUID,
+      now: Date.now,
+      launchLeaseMs: DEFAULT_LAUNCH_CLAIM_LEASE_MS,
+      wake: () => automationScheduler.poke(),
     }),
     followUpLatenessLimitHours: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())

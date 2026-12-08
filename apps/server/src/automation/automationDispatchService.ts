@@ -105,7 +105,7 @@ export interface AutomationDispatchServiceOptions {
   readonly personalSignInRefusals?: typeof personalSignInRefusals;
 }
 
-const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
+export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
 
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
@@ -180,10 +180,34 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#schedule(async () => {
       try {
         await this.#dispatch(offer.definition.id, offer.run.id, offer.confirmedByWindowId);
+      } catch (error) {
+        this.#failAfterDispatchThrew(offer.run.id, error);
       } finally {
         this.#inflight.delete(key);
       }
     });
+  }
+
+  /**
+   * An offer runs detached, so a dispatch that throws (a journal write refused
+   * for a reason other than a version conflict, or authority facts that could
+   * not be read) would be an unhandled rejection, and with a waiting run
+   * offered on every pass it would recur on every pass without the run saying
+   * why it does not start. The run fails with the cause instead, unless a
+   * launch under a live claim may have reached the provider: that one is
+   * recovered when its lease ends, and fails here if it throws again then.
+   */
+  #failAfterDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
+    const run = this.#projection.getRun(runId);
+    if (run === undefined || run.firstTurnAcceptance !== undefined) return;
+    const claim = run.runtimeLaunchClaim;
+    if (claim !== undefined && Date.parse(this.#now()) < Date.parse(claim.leaseExpiresAt)) return;
+    const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
+    try {
+      this.#failRun(run, "dispatch-failed", `Octant could not start this run: ${cause}`);
+    } catch {
+      // The journal refuses writes, so nothing about the run can be recorded.
+    }
   }
 
   /** Test/helper entry: process one run to completion of the dispatch attempt. */
@@ -325,7 +349,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     // run reserving here too would take a second slot for one turn.
     const capacity =
       run.definitionSnapshot.mode === "chat"
-        ? ({ kind: "admitted", release: () => undefined } as const)
+        ? ({ kind: "admitted", release: (_launch: unknown) => undefined } as const)
         : this.#capacity.admit({
             reservationId: String(run.firstTurnRequestId),
             providerInstanceId: String(run.definitionSnapshot.executionProfile.providerInstanceId),
@@ -337,13 +361,20 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return;
     }
 
+    // Only a launch that may have sent something counts against the
+    // provider's request window when its admission is returned.
+    let reachedProvider = false;
     try {
       const claim = this.#acquireLaunchClaim(run);
       if (claim === undefined) return;
       run = this.#projection.getRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
+      reachedProvider = true;
       const launch = await this.#launchFirstTurn(run, turnScopeId);
+      reachedProvider =
+        launch.kind !== "waiting-capacity" &&
+        !(launch.kind === "failed" && launch.reason === "cancelled");
       if (launch.kind === "waiting-capacity") return;
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
@@ -357,7 +388,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (run === undefined || run.firstTurnAcceptance === undefined) return;
       this.#markRunning(run);
     } finally {
-      capacity.release();
+      capacity.release({ reachedProvider });
     }
   }
 

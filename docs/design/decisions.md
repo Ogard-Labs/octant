@@ -1804,7 +1804,7 @@ One in-memory scheduler admits every Chat turn, managed child, automation and co
 
 - A refused request, rejected credential, unreachable endpoint or spent usage limit is not a capacity answer; the turn fails with its own cause.
 - A waiting child holds no slot or session, and one whose parent drifted in authority ends Interrupted. (maintainer request, 2026-11-12)
-- A Work or Code routine run that finds its provider full withdraws its request, holds no slot while it waits, and asks again with a new reservation on each scheduler pass and after a restart.
+- A Work or Code routine run that finds its provider full withdraws its request, holds no slot while it waits, and asks again with a new reservation on each scheduler pass, after a restart, and as soon as a slot frees on its provider; turns a person sent go first. A launch that sent nothing spends no request allowance.
 
 Status: Built. Detail: [Architecture: Context and usage accounting](provider-usage.md#context-and-usage-accounting).
 
