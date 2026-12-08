@@ -62,8 +62,10 @@ import {
   type DelegationResultAdmission,
 } from "../hub/delegationResultAdmission";
 import {
+  HELPER_QUESTION_MARK_REFUSAL,
   hostOnlyDelivery,
   markCarries,
+  markHelperQuestionsRead,
   type HelperQuestionAdmission,
 } from "../agentRun/hostOnlyDelivery";
 import type { SelectedExtensionResolver } from "../extensions/selectedExtensions";
@@ -2641,10 +2643,26 @@ export class CodeOperationService {
                     DELEGATION_RESULT_MARK_REFUSAL,
                     "refused",
                   );
+                } else if (
+                  !markHelperQuestionsRead(
+                    command.delivery,
+                    String(command.threadId),
+                    this.#options.helperQuestions,
+                  )
+                ) {
+                  turnRefusal = this.#failed(
+                    command.operationId,
+                    "unavailable",
+                    HELPER_QUESTION_MARK_REFUSAL,
+                    "refused",
+                  );
                 } else {
+                  // A delivery the host composed is not the person
+                  // re-engaging: it keeps the thread's rest, a snooze too.
                   if (
                     command.delivery?.kind === "side-task-report" ||
-                    command.delivery?.kind === "delegation-result"
+                    command.delivery?.kind === "delegation-result" ||
+                    command.delivery?.kind === "helper-question"
                   )
                     this.#options.onSideTaskReportAdmitted?.(command.threadId);
                   this.#options.events.append({
@@ -8714,7 +8732,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "waiting",
-          "The Code thread is marked Done; a remote helper's result waits until it is reopened.",
+          `The Code thread is marked Done; a ${delivery.noun} waits until it is reopened.`,
         );
       return undefined;
     }

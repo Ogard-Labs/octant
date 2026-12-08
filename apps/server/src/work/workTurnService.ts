@@ -37,8 +37,10 @@ import {
   type DelegationResultAdmission,
 } from "../hub/delegationResultAdmission";
 import {
+  HELPER_QUESTION_MARK_REFUSAL,
   hostOnlyDelivery,
   markCarries,
+  markHelperQuestionsRead,
   type HelperQuestionAdmission,
 } from "../agentRun/hostOnlyDelivery";
 import {
@@ -1990,12 +1992,13 @@ export class WorkTurnService {
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
     // would; the spent limit-owned snooze goes in the settle instead.
-    // A side-task report or a remote helper's result is not the person
-    // re-engaging either, and it is retried until the parent can take it: it
+    // A side-task report, a remote helper's result or a helper's question is
+    // not the person re-engaging either, and it is retried until the parent can take it: it
     // changes the parent's rest only once it is admitted.
     const reportsBack =
       command.delivery?.kind === "side-task-report" ||
-      command.delivery?.kind === "delegation-result";
+      command.delivery?.kind === "delegation-result" ||
+      command.delivery?.kind === "helper-question";
     if (thread !== undefined && options?.limitRecovery !== true && !reportsBack)
       this.#onTurnRequested?.(thread.id);
     const localProject =
@@ -2871,6 +2874,14 @@ export class WorkTurnService {
           throw this.#failure("unavailable", SIDE_TASK_REPORT_MARK_REFUSAL);
         if (!this.#claimDelegationResults(command))
           throw this.#failure("unavailable", DELEGATION_RESULT_MARK_REFUSAL);
+        if (
+          !markHelperQuestionsRead(
+            command.delivery,
+            String(command.threadId),
+            this.#helperQuestions,
+          )
+        )
+          throw this.#failure("unavailable", HELPER_QUESTION_MARK_REFUSAL);
         if (reportsBack && thread !== undefined) this.#onReportAdmitted?.(thread.id);
         this.#append(
           command.requestId,

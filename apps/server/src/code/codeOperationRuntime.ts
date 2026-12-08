@@ -1902,14 +1902,15 @@ export function createCodeOperationRuntime(
       // The host's own limit-recovery dispatch is not the person re-engaging,
       // so it must not wake a snooze or reopen a completion the way their
       // turn would; the spent limit-owned snooze goes in the settle instead.
-      // A side task's report or a remote helper's result is not the person
-      // either, and one the thread cannot take yet is retried, so it changes
-      // the rest only once admitted.
+      // A side task's report, a remote helper's result or a helper's question
+      // is not the person either, and one the thread cannot take yet is
+      // retried, so it changes the rest only once admitted.
       if (
         command.kind === "start-provider-turn" &&
         executeOptions?.limitRecovery !== true &&
         command.delivery?.kind !== "side-task-report" &&
-        command.delivery?.kind !== "delegation-result"
+        command.delivery?.kind !== "delegation-result" &&
+        command.delivery?.kind !== "helper-question"
       ) {
         options.onProviderTurnRequested?.(command.threadId);
         if (!isRoutineHostScope(windowId)) options.onPersonTurnRequested?.(command.threadId);

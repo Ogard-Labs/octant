@@ -3872,7 +3872,10 @@ describe("CodeOperationService", () => {
         parentThreadId === String(ids.thread) &&
         requests.every((request) => String(request.requestId) === ownQuestion),
     );
-    const fixture = providerTurnFixture({ recordEvents: true, helperQuestions: { pending } });
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      helperQuestions: { pending, markRead: () => true },
+    });
     const mark = (requestId: string) => ({
       kind: "helper-question" as const,
       requests: [{ runId: "d6a1b000-0000-4000-8000-0000000000e9", requestId }],

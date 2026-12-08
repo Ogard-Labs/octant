@@ -31,6 +31,7 @@ import {
   type CommittedAppend,
   type HelperQuestionDeliveryMark,
   type HelperQuestionRequest,
+  type Questionnaire,
   type ThreadDeliveryMark,
   type WindowId,
   type WorkThread,
@@ -74,10 +75,12 @@ export interface HelperQuestionDeliveryServiceOptions {
   /** The question as the parent may read it; undefined once it settled. */
   readonly note: (run: AgentRun, requestId: string) => HelperQuestionNote | undefined;
   /**
-   * Records that the parent reads the helper's words. A question whose mark
-   * could not be recorded is told with no prompt: only that one waits.
+   * Records that the parent reads the helper's words, once per question,
+   * before a note is steered into a running turn. A question whose mark could
+   * not be recorded is steered with no prompt: only that one waits. A wake's
+   * words are marked by its turn's admission, just before it journals.
    */
-  readonly markParent: (run: AgentRun) => boolean;
+  readonly markParent: (run: AgentRun, requestId: string) => boolean;
   /** The key of the parent's running turn, when one runs and its runtime takes a note. */
   readonly steerableTurn: (run: AgentRun) => string | undefined;
   /** Whether `wait` already told this turn about the question. */
@@ -120,14 +123,48 @@ interface PendingParent {
   readonly questions: Map<string, WaitingQuestion>;
   timer: unknown;
   evaluating: boolean;
+  /** A commit or question arrived mid-pass; look again once the pass ends. */
+  reoffer: boolean;
 }
 
 /**
  * A question's words as one note shows them. A question may run to 8,192
- * characters plus 20 options, so 16 uncut would pass a Work prompt's 200,000;
- * a cut question is still whole on the card.
+ * characters plus 20 options, and a question set to several times that, so
+ * 16 uncut would pass a Work prompt's 200,000. A cut question says so: it is
+ * whole in `status`, within that answer's own bound, and on the card.
  */
 const MAX_HELPER_QUESTION_NOTE_CHARACTERS = 8_000;
+
+/** How a question set's answer is written, as the note tells the parent. */
+const QUESTION_SET_ANSWER_SHAPE =
+  'Answer it with JSON {"version":1,"answers":[{"questionId":"<id>","selectedOptionIds":["<option id>"]}]}: one entry per question, using the ids shown. Where a question lets you write your own, give "customAnswer" with no option ids instead.';
+
+/** A question set's questions and option ids, as the parent answers them. */
+function questionSetWords(questionnaire: Questionnaire): string {
+  return questionnaire.questions
+    .map((question) => {
+      const min = question.minSelections ?? 1;
+      const max =
+        question.maxSelections ?? (question.selection === "single" ? 1 : question.options.length);
+      const limits = `choose ${min === max ? String(min) : `${min} to ${max}`}${
+        question.allowCustom === true ? ", or write your own" : ""
+      }`;
+      const options = question.options.map(
+        (option) =>
+          `  option ${option.id}: "${option.label}"${
+            option.description === undefined ? "" : ` (${option.description})`
+          }`,
+      );
+      return [`Question ${question.id} (${limits}): ${question.prompt}`, ...options].join("\n");
+    })
+    .join("\n");
+}
+
+/**
+ * The helper's words with every angle bracket escaped, so no spelling of a
+ * tag, spaced or split, can close or open the frame they are shown in.
+ */
+const framed = (words: string): string => words.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
  * The note for a batch of waiting questions. A question's text is the
@@ -152,15 +189,27 @@ export function helperQuestionNote(
     if (note === undefined) return `${named}\nIts question could not be shown here.`;
     if (note.kind === "secret")
       return `${named}\nIt asks the person for a secret; only the person can answer it.`;
-    const options =
-      note.options.length === 0 ? "" : `\nOptions: ${note.options.map((o) => `"${o}"`).join(", ")}`;
-    // The helper's words cannot close the frame they are shown in.
-    const words = `${note.prompt}${options}`.replace(/<\/?helper-question>/gi, "");
-    const shown =
-      words.length > MAX_HELPER_QUESTION_NOTE_CHARACTERS
-        ? `${words.slice(0, MAX_HELPER_QUESTION_NOTE_CHARACTERS - 1)}…`
-        : words;
-    return `${named}\n<helper-question>\n${shown}\n</helper-question>`;
+    // Escaped before the cut, so escaping cannot grow a note past its bound.
+    const words = framed(
+      note.questionnaire === undefined
+        ? `${note.prompt}${
+            note.options.length === 0
+              ? ""
+              : `\nOptions: ${note.options.map((o) => `"${o}"`).join(", ")}`
+          }`
+        : `${note.prompt}\n${questionSetWords(note.questionnaire)}`,
+    );
+    const cut = words.length > MAX_HELPER_QUESTION_NOTE_CHARACTERS;
+    const shown = cut ? `${words.slice(0, MAX_HELPER_QUESTION_NOTE_CHARACTERS - 1)}…` : words;
+    const after = [
+      ...(cut
+        ? [
+            `The question was cut here; read it whole with octant_agents status with runId ${String(run.id)}, or leave it to the person's card.`,
+          ]
+        : []),
+      ...(note.questionnaire === undefined ? [] : [QUESTION_SET_ANSWER_SHAPE]),
+    ];
+    return [`${named}\n<helper-question>\n${shown}\n</helper-question>`, ...after].join("\n");
   });
   return [heading, guidance, ...blocks].join("\n\n");
 }
@@ -207,6 +256,7 @@ export class HelperQuestionDeliveryService {
         questions: new Map(),
         timer: undefined,
         evaluating: false,
+        reoffer: false,
       };
       this.#parents.set(input.threadId, parent);
     }
@@ -238,7 +288,12 @@ export class HelperQuestionDeliveryService {
   }
 
   #offer(parent: PendingParent): void {
-    if (parent.evaluating) return;
+    // A pass awaiting a steer may already have read the turn that just
+    // ended: look again after it rather than lose this offer.
+    if (parent.evaluating) {
+      parent.reoffer = true;
+      return;
+    }
     this.#clearTimer(parent);
     queueMicrotask(() => void this.#evaluate(parent));
   }
@@ -283,15 +338,23 @@ export class HelperQuestionDeliveryService {
     return waiting;
   }
 
-  #noteFor(entries: ReadonlyArray<HelperQuestionEntry>): string {
+  /** A wake's note: the words are marked by the wake's admission, never here. */
+  #wakeNote(entries: ReadonlyArray<HelperQuestionEntry>): string {
     return helperQuestionNote(
-      entries.map((entry) => ({
+      entries.map((entry) => ({ ...entry, note: this.#options.note(entry.run, entry.requestId) })),
+    );
+  }
+
+  /** A steered note: the parent is marked first, as nothing journals before the runtime reads it. */
+  #steeredNote(entry: HelperQuestionEntry): string {
+    return helperQuestionNote([
+      {
         ...entry,
-        note: this.#options.markParent(entry.run)
+        note: this.#options.markParent(entry.run, entry.requestId)
           ? this.#options.note(entry.run, entry.requestId)
           : undefined,
-      })),
-    );
+      },
+    ]);
   }
 
   async #evaluate(parent: PendingParent): Promise<void> {
@@ -306,6 +369,7 @@ export class HelperQuestionDeliveryService {
           readonly prompt: string;
         }
       | undefined;
+    let again = false;
     try {
       const waiting = this.#waiting(parent).filter((question) => !question.dispatching);
       const first = waiting[0];
@@ -322,7 +386,7 @@ export class HelperQuestionDeliveryService {
             held.toldIn.add(turnKey);
             continue;
           }
-          const steered = await this.#options.steer(question, turnKey, this.#noteFor([question]));
+          const steered = await this.#options.steer(question, turnKey, this.#steeredNote(question));
           if (steered === "steered") held.toldIn.add(turnKey);
         }
         // The commit that ends this turn offers what still waits again.
@@ -351,7 +415,7 @@ export class HelperQuestionDeliveryService {
             }),
           ),
         },
-        prompt: this.#noteFor(batch),
+        prompt: this.#wakeNote(batch),
       };
       for (const question of batch) {
         const held = parent.questions.get(question.requestId);
@@ -362,9 +426,13 @@ export class HelperQuestionDeliveryService {
       wake = undefined;
     } finally {
       parent.evaluating = false;
+      // Here, not after: the steer path returns from inside the pass.
+      again = parent.reoffer;
+      parent.reoffer = false;
+      if (again) this.#offer(parent);
     }
     if (wake === undefined) {
-      this.#rest(parent);
+      if (!again) this.#rest(parent);
       return;
     }
     let result: HelperQuestionDispatch;
@@ -437,6 +505,10 @@ export function createChatHelperQuestionDeliveryPort(input: {
       const parent = input.readThread(threadId);
       if (parent === undefined || parent.lifecycle === "deleting" || parent.lifecycle === "deleted")
         return { kind: "refused", detail: "The parent Chat thread is gone." };
+      // A person's Done mark holds the question on its card: a wake now
+      // would reopen the thread.
+      if (parent.completedAt !== undefined)
+        return { kind: "deferred", detail: "The parent Chat thread is marked Done." };
       try {
         const thread = input.chat.read(threadId).thread;
         const result = await input.chat.execute({
@@ -505,6 +577,11 @@ export function createCodeHelperQuestionDeliveryPort(input: {
   readonly isEnabled: () => boolean;
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly busy: (threadId: CodeThreadId) => boolean;
+  /**
+   * The delivery marks journaled on the thread's conversation turns, or
+   * undefined while its history is being rebuilt and cannot say.
+   */
+  readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark> | undefined;
   readonly stageEvidence?: (
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -515,6 +592,19 @@ export function createCodeHelperQuestionDeliveryPort(input: {
     command: CodeOperationCommand,
   ) => Promise<CodeOperationResult> | CodeOperationResult;
 }): HelperQuestionDeliveryModePort {
+  /** Whether a journaled turn already carries every question of the mark. */
+  const told = (threadId: string, mark: HelperQuestionDeliveryMark): boolean | undefined => {
+    let marks: ReadonlyArray<ThreadDeliveryMark> | undefined;
+    try {
+      marks = input.turnDeliveryMarks(threadId);
+    } catch {
+      return undefined;
+    }
+    if (marks === undefined) return undefined;
+    return mark.requests.every((request) =>
+      marks.some((journaled) => helperQuestionMarkCovers(journaled, String(request.requestId))),
+    );
+  };
   return {
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
@@ -522,6 +612,16 @@ export function createCodeHelperQuestionDeliveryPort(input: {
       const thread = input.readThread(decodeCodeThreadId(parentThreadId));
       if (thread === undefined)
         return { kind: "refused", detail: "The parent Code thread is gone." };
+      // A turn that journaled the mark told the question, however it ended:
+      // it is never told again.
+      const already = told(thread.id, mark);
+      if (already === undefined)
+        return { kind: "deferred", detail: "The parent Code thread's history is being rebuilt." };
+      if (already) return { kind: "dispatched" };
+      // A person's Done mark holds the question on its card: a wake now
+      // would reopen the thread.
+      if (thread.completedAt !== undefined)
+        return { kind: "deferred", detail: "The parent Code thread is marked Done." };
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||
@@ -539,12 +639,23 @@ export function createCodeHelperQuestionDeliveryPort(input: {
           prompt: staged,
           delivery: mark,
         });
-        return result.kind === "provider-turn-state" &&
+        if (
+          result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
-          ? receipt(mark, result.delivery)
+        ) {
+          const receipted = receipt(mark, result.delivery);
+          if (receipted.kind === "dispatched") return receipted;
+        }
+        // A turn that journaled the mark and then failed still told it; a
+        // result names the mark even for a turn that never journaled, so
+        // only the journal can say.
+        return told(thread.id, mark) === true
+          ? { kind: "dispatched" }
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        return { kind: "deferred", detail: detailOf(error) };
+        return told(thread.id, mark) === true
+          ? { kind: "dispatched" }
+          : { kind: "deferred", detail: detailOf(error) };
       }
     },
   };

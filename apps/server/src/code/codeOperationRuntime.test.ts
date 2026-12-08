@@ -2000,6 +2000,52 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("keeps the parent's snooze and marks it just before journaling when the host wakes it for a helper's question", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const onProviderTurnRequested = vi.fn();
+    const onSideTaskReportAdmitted = vi.fn();
+    let marks = false;
+    const markRead = vi.fn(() => marks);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      onProviderTurnRequested,
+      onSideTaskReportAdmitted,
+      helperQuestions: { pending: () => true, markRead },
+    });
+    const requests = [
+      {
+        runId: "77777777-7777-4777-8777-777777777772",
+        requestId: "77777777-7777-4777-8777-777777777773",
+      },
+    ];
+    const wake = (operation: number) =>
+      fixture.runtime.execute(ROUTINE_HOST_SCOPE_ID, {
+        kind: "start-provider-turn",
+        operationId: operationId(operation),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        delivery: { kind: "helper-question", requests },
+      } as never);
+
+    // A mark that cannot be recorded refuses the wake before it journals.
+    await expect(wake(15)).resolves.toMatchObject({ kind: "operation-failed" });
+    expect(onSideTaskReportAdmitted).not.toHaveBeenCalled();
+
+    marks = true;
+    await expect(wake(16)).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      delivery: { kind: "helper-question" },
+    });
+    expect(markRead).toHaveBeenLastCalledWith(String(threadId), requests);
+    expect(onProviderTurnRequested).not.toHaveBeenCalled();
+    expect(onSideTaskReportAdmitted).toHaveBeenCalledTimes(1);
+    fixture.close();
+  });
+
   it("does not announce a host-dispatched limit recovery as a person's turn request", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -15339,6 +15385,10 @@ function runtimeFixture(options: {
   onProviderTurnRequested?: (threadId: CodeThreadId) => void;
   onPersonTurnRequested?: (threadId: CodeThreadId) => void;
   delegationResults?: Parameters<typeof createCodeOperationRuntime>[0]["delegationResults"];
+  helperQuestions?: Parameters<typeof createCodeOperationRuntime>[0]["helperQuestions"];
+  onSideTaskReportAdmitted?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["onSideTaskReportAdmitted"];
   probeProvider?: Parameters<typeof createCodeOperationRuntime>[0]["probeProvider"];
   isRuntimeStartedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["isRuntimeStartedTurn"];
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
@@ -15881,6 +15931,10 @@ function runtimeFixture(options: {
     ...(options.delegationResults === undefined
       ? {}
       : { delegationResults: options.delegationResults }),
+    ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
+    ...(options.onSideTaskReportAdmitted === undefined
+      ? {}
+      : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),
     ...(options.readProjectExtraFolders === undefined
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),

@@ -13335,7 +13335,11 @@ describe("agent result delivery", () => {
         waiting && requests.every((request) => String(request.requestId) === ownQuestion),
     );
     const fixture = openFixture({
-      helperQuestions: { pending, note: () => "A helper you started waits on a question." },
+      helperQuestions: {
+        pending,
+        markRead: () => true,
+        note: () => "A helper you started waits on a question.",
+      },
     });
     const created = await fixture.service.execute({
       kind: "create-chat-thread",
@@ -13370,6 +13374,60 @@ describe("agent result delivery", () => {
       kind: "turn-created",
       turn: { id: woken.kind === "turn-created" ? woken.turn.id : undefined },
     });
+  });
+
+  it("holds a helper's question while its Chat parent is marked Done, and marks the parent only just before the wake journals", async () => {
+    const question = "00000000-0000-4000-8000-0000000000e3";
+    const order: string[] = [];
+    let marks = false;
+    const fixture = openFixture({
+      helperQuestions: {
+        pending: () => true,
+        markRead: () => {
+          order.push("marked");
+          return marks;
+        },
+        note: () => {
+          order.push("composed");
+          return "A helper you started waits on a question.";
+        },
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    const wake = () =>
+      fixture.service.execute({
+        kind: "deliver-chat-helper-question",
+        threadId,
+        expectedVersion: fixture.service.read(threadId).thread.version,
+        requests: [{ runId: "00000000-0000-4000-8000-0000000000e9", requestId: question }],
+      });
+
+    await fixture.service.execute({
+      kind: "complete-chat-thread",
+      threadId,
+      expectedVersion: fixture.service.read(threadId).thread.version,
+    });
+    await expect(wake()).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(order).toEqual([]);
+    expect(fixture.service.read(threadId).thread.completedAt).toBe(now);
+
+    await fixture.service.execute({
+      kind: "reopen-chat-thread",
+      threadId,
+      expectedVersion: fixture.service.read(threadId).thread.version,
+    });
+    await expect(wake()).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    expect(fixture.service.read(threadId).turns).toHaveLength(0);
+
+    marks = true;
+    await expect(wake()).resolves.toMatchObject({ kind: "turn-created" });
+    expect(order).toEqual(["composed", "marked", "composed", "marked"]);
   });
 
   it("refuses a side-task report delivery the journaled entries do not owe", async () => {
