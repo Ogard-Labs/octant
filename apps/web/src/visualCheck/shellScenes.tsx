@@ -794,10 +794,11 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
     // applications, the checkout's branch in Environment, and the shell's replay.
     settled: async () => {
       if (window.glass === true) await desktopBehindGlass();
-      // The page reads its threads and its planner after it mounts.
+      // The page reads its threads after it mounts, and the Code overview
+      // draws its Planner and workers row once the page offers the place.
       if (window.projectPage === true) {
-        await drawn(".code-project-overview__threads .code-project-thread__meta > span")();
-        await drawn(".code-project-planner__controls")();
+        await drawn(".code-project-overview__threads .code-project-thread__age:not(:empty)")();
+        await drawn(".project-overview__mode-rows .project-overview-inspector__label")();
         return;
       }
       if (window.navigator === true)

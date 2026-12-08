@@ -329,21 +329,31 @@ Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
 Threads, then Context, then Access and limits, and a 320px side column holds
-the Repository card (Folders on a Work Project), then on a Code Project one
-card whose sections, divided by an inset hairline, are Planner (its refresh an
-icon control at the section's end), Starting workers and Show workers. Below
-that it is one column in the order Threads, Context, Access and limits,
-Repository, then that card. The side cards float beside the
-main column rather than sharing rows with it, so a short card never stretches
-to the list's height and Context follows Threads whatever the side's height;
-in the source the planner card therefore precedes the list. A refused Starting
-workers or Show workers choice says so in place of that section's one-line
-description, so the card neither grows nor keeps a blank line for it. Until
-December 2026 the three were cards of their own, and their descriptions ended
-in an ellipsis at the side column's width (maintainer request). Every heading
-on the page above a card (Threads, Context, Access and limits) and every card's
-title is the section label. Cards are the
-Settings family: a 12px radius, a 2% ink fill, a hairline. The Repository card
+the Repository card (Folders on a Work Project). Below that it is one column
+in the order Threads, Context, Access and limits, Repository. The card floats
+beside the main column rather than sharing rows with it, so it never stretches
+to the list's height and Context follows Threads whatever the card's height.
+The main column has no cards. A section is its label (Threads, Context, Access
+and limits; the section label) over a hairline, then rows that each end on a
+hairline, set straight on the page: text stands on the column's edge, so the
+labels, the thread titles and the setting rows share one left edge and the
+ages and the chevrons one right edge. Until 2026-12-08 every section was a
+card, so a Code Project's page was six boxes in two columns (maintainer
+request). The Repository card is the page's one card, in the Settings family:
+a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
+Project's planner, Starting workers and Show workers are settings, set once and
+seldom read, so they wait behind one row, **Planner and workers**, first in
+Access and limits (**Workers** on a host that has no planner). Its panel holds
+the three as parts under their own headings, the planner's refresh an icon
+control at its heading's end. The row's line names the planner thread once one
+is designated. A proposal waits on the person's decision, so while one waits
+the line says how many do and the row stands open without a press. A refused
+Starting workers or Show workers choice says so in place of that part's
+one-line description, so the panel neither grows nor keeps a blank line for
+it. Until 2026-12-08 the three were one card in the side column, as tall as
+the thread list beside it, and before December 2026 three cards of their own
+whose descriptions ended in an ellipsis at the side column's width (maintainer
+requests). The Repository card
 holds the project's folders (the main folder first, labelled Main directory
 or Main repository, in mono, read from home as `~/…` with the full path on
 hover and for screen readers; when the main folder is the only repository the
@@ -365,30 +375,39 @@ shows nothing when there are none. The Files tool lists the extra folders'
 files after the main folder's, each file by its own name with its folder's
 full path beside the size (in Code, each extra folder is a tree of its own beneath the checkout's, headed by its last component, and its files open in the editor), and the Overview's folder list adds each extra
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
-in [Architecture: Projects with several folders](#projects-with-several-folders). Threads are rows
-in one card. A row holds the title, the status as a small dot and a word in
+in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
+row of one line: the title, then the New activity, Follow-up and Pinned tags,
+then the status as a small dot and a word in
 a column of its own (the board's marks: the dot is hollow for ready, filled in
 the page's ink for in progress, filled in the secondary ink for waiting and
 done, red for interrupted; the word always says it. Waiting is a status, not a
 warning: it took the amber warning ink here until 2026-12-07, while the board
 drew it plain),
-and under the title one quiet line of branch, change size (`+6 −0`) and age,
-with the New activity, Follow-up and Pinned tags, each as tall as that line so
-every row is one height. The Project conversation is not a row here (see
+then the age in its short form (`2m`, `1d`); the date and time are Last
+activity in Details. **Pin** takes the age's place while the pointer is on the
+row or the row holds focus, so the age carries no tooltip, and a screen reader
+still reads it; on a touch screen Pin stands in a slot of its own beside the
+age. At
+560px of page width and under the title takes the first line and the rest
+follows on a second. The Project conversation is not a row here (see
 [Project conversations](#project-conversations)). **Details**, a chevron in a
-slot kept at the end of the title line (so every row's status stands in one
+slot kept at the end of the line (so every row's status stands in one
 column), pointing down and turning up when open as a settings row's does,
-opens the rest under the row: approval posture, the full change count
-with staged and committed-ahead, checks,
+opens the rest under the row: approval posture, the branch, the full change
+count with staged and committed-ahead, checks,
 review, pull request, agents, recovery, why the thread is blocked, the
-worktree, delivery and last activity. It was a third line under every row
-until December 2026. An empty list says so and offers **New
-thread**. A Work Project's thread list takes the same labelled card. Settings
+worktree, delivery and last activity. Until 2026-12-08 the branch, the change
+size (`+6 −0`) and the age were a second line under every title (maintainer
+request); the rest was a third until December 2026. An empty list says so and
+offers **New thread**. A Work Project's threads are the sidebar's rows under
+the same label and rule, their titles on the label's edge, closed by a
+hairline. Settings
 rows keep a 13px label, a one-line 12px description (a longer explanation is the
 description's tooltip and its accessible description, never a paragraph) and the
 control at the right, with switches in neutral ink. A row that opens a panel is
-one button across the card (a heading around it, named "Manage" and the row's
-label), with a chevron at its end and the hover wash edge to edge, and it keeps
+one button across the column (a heading around it, named "Manage" and the row's
+label), with a chevron at its end and the hover wash a rounded band 12px wider
+than the column on each side, and it keeps
 8px above and below its two lines as a row with a switch does; a ghost
 **Manage** button on each of them repeated one word down the page until
 December 2026. Settings
@@ -657,8 +676,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Builder. Settings › Code › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
-  for approval) and its own **Show workers** choice after the Project planner
-  section.
+  for approval) and its own **Show workers** choice after the Project planner,
+  behind the page's **Planner and workers** row.
 - **Show workers.** Settings › Code › Coordinators › **Show workers** has two
   checkboxes, both off by default: **In the sidebar** (workers listed folded
   under their coordinator) and **On the board** (worker cards and the
@@ -735,7 +754,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   ([Coordinator threads: Questions and approvals](coordinator-threads.md#questions-and-approvals)).
 - **Proposals.** A coordinator's pending proposals show as cards above its
   composer (title, intent, **Review and approve**, **Decline**), beside the
-  routine and memory proposal prompts, sharing the Project planner section's
+  routine and memory proposal prompts, sharing the Project planner's
   read, review dialog, and one-decision-at-a-time guard. The review starts on
   the requested provider, model, and level and offers no mode above that level.
   A paired browser's Code workspace and the phone's Code thread screen show the
@@ -3115,9 +3134,10 @@ for the host's execution and authority rules.
 
 ## Project planner
 
-The Code Project overview's **Planner** card designates an existing
-thread of that Project, shows its current proposals and offers versioned
-approve/decline decisions. Proposal review keeps the exact intent and Project
+The **Planner** part of a Code Project page's **Planner and workers** row
+designates an existing thread of that Project, shows its current proposals and
+offers versioned approve/decline decisions. The row stands open while a
+proposal waits (see [Navigation and Projects](#navigation-and-projects)). Proposal review keeps the exact intent and Project
 fixed while reusing the ordinary provider/model, checkout and access controls.
 The final action says **Approve and start described task**; only confirmed
 creation sends the intent through the normal first-message path. Refused or
