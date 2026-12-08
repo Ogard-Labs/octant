@@ -743,12 +743,12 @@ export const AutomationProjectLevel = Schema.Literal("opted-in");
 export type AutomationProjectLevel = typeof AutomationProjectLevel.Type;
 
 /**
- * A level a person picks on the routine itself, for a Work or Code routine.
- * It is the highest level a run may use, never a grant: each run takes the
- * lower of this and the level its Project's new threads start at, so it can
- * lower a run below the Project's level and never raise it above. Only a
- * person at a window on this host sets it, and a routine an agent proposed
- * never has it. A Chat routine has no level because Chat has none to widen.
+ * A level stored on the routine itself, for a Work or Code routine. It is the
+ * level each run uses, not a ceiling: above or below its Project's level and
+ * its thread's own, except that a run in a thread in Plan is a Plan turn. Only
+ * a person at a window on this host or a device they paired sets it; a Work or
+ * Code routine an agent creates stores the level of the turn that created it,
+ * read by the host. A Chat routine has no level because Chat has none to widen.
  */
 export const AutomationRunLevel = Schema.Literals([
   "ask-first",

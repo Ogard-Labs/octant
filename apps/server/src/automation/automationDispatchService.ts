@@ -4,6 +4,8 @@ import {
   automationRunsInThread,
   decodeAutomationCancelRunRequestId,
   decodeChatThreadId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
   personalSignInRefusals,
   type AutomationBlockReason,
   type AutomationDefinition,
@@ -251,9 +253,28 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     // here too: turn admission would refuse its first turn during a drain, and
     // that refusal fails the run for good.
     if (this.#refusesNewRuns?.() === true) return;
+    // A person may move a routine in a thread while a run claimed before the
+    // move waits. That run belongs to where the routine was, so it fails on
+    // its own and the routine stays on for its next run where it is now.
+    // Judged against the routine as it is now, its old Project would read as
+    // a thread gone elsewhere and pause the routine the person just moved. A
+    // run that already began its launch is recovered by its operation id.
+    if (
+      run.definitionSnapshot.targetPolicy === "same-thread" &&
+      run.runtimeLaunchClaim === undefined &&
+      routineMovedSince(definition, run)
+    ) {
+      this.#failRun(
+        run,
+        "project-mismatch",
+        "The automation was moved after this run was due, so this run did not start. Its next run goes where it runs now.",
+      );
+      return;
+    }
     if (run.dispatchIntent === undefined) {
-      const facts = this.#resolveFacts({ definition, run });
-      const revalidation = revalidateAutomationAuthority({ definition, run, facts });
+      const judged = this.#asLaunched(run, definition.originThreadId);
+      const facts = this.#resolveFacts({ definition, run: judged });
+      const revalidation = revalidateAutomationAuthority({ definition, run: judged, facts });
       if (revalidation.kind === "blocked") {
         this.#refuse(definition, run, revalidation.reason, revalidation.message);
         return;
@@ -308,7 +329,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (!humanConfirmed) {
         // A run that already recorded its thread before a restart is never
         // recovered unattended on a personal sign-in that refuses unattended runs.
-        const facts = this.#resolveFacts({ definition, run });
+        const facts = this.#resolveFacts({
+          definition,
+          run: this.#asLaunched(run, run.dispatchIntent.threadId),
+        });
         const unattended = this.#personalSignInRefusals(
           facts.providerInstance,
         )?.refusesUnattendedRuns;
@@ -402,6 +426,37 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (isConflict(error)) return false;
       throw error;
     }
+  }
+
+  /**
+   * The run as its launch will send it. An in-thread run goes on its thread's
+   * current provider and model, so every check before the launch (authority
+   * revalidation, the personal sign-in check, capacity) judges those, not the
+   * ones saved with the routine: a thread the person switched to a personal
+   * sign-in that refuses unattended runs is refused, and a saved provider
+   * since removed does not pause a routine whose thread runs on another.
+   */
+  #asLaunched(run: AutomationRun, threadId: AutomationThreadId | undefined): AutomationRun {
+    const profile = threadId === undefined ? undefined : this.#inThreadProfile(run, threadId);
+    if (profile === undefined) return run;
+    let providerInstanceId;
+    let modelId;
+    try {
+      providerInstanceId = decodeProviderInstanceId(profile.providerInstanceId);
+      modelId = decodeProviderModelId(profile.modelId);
+    } catch {
+      // Thread facts carry ids this host recorded, so this is not expected;
+      // were it to happen, the saved provider is judged as before.
+      return run;
+    }
+    const snapshot = run.definitionSnapshot;
+    return {
+      ...run,
+      definitionSnapshot: {
+        ...snapshot,
+        executionProfile: { ...snapshot.executionProfile, providerInstanceId, modelId },
+      },
+    };
   }
 
   /** The provider and model an in-thread run's thread has now; undefined for any other run. */
@@ -884,4 +939,18 @@ function sanitizeFailureMessage(message: string): string {
   const trimmed = message.replace(/\s+/g, " ").trim();
   if (trimmed.length === 0) return "Automation dispatch failed.";
   return trimmed.length <= 512 ? trimmed : `${trimmed.slice(0, 509)}...`;
+}
+
+/** Whether an in-thread routine now runs somewhere other than where this run was claimed for. */
+function routineMovedSince(definition: AutomationDefinition, run: AutomationRun): boolean {
+  const snapshot = run.definitionSnapshot;
+  const recorded = run.dispatchIntent?.threadId;
+  return (
+    String(snapshot.projectId) !== String(definition.projectId) ||
+    snapshot.mode !== definition.mode ||
+    definition.targetPolicy !== "same-thread" ||
+    (recorded !== undefined &&
+      definition.originThreadId !== undefined &&
+      String(recorded) !== String(definition.originThreadId))
+  );
 }

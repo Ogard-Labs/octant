@@ -2239,6 +2239,9 @@ describe("recurring routines in their own thread", () => {
     );
     const admitted: Array<{ readonly providerInstanceId: string; readonly modelId: string }> = [];
     let capacityWaits = false;
+    /** Provider instances removed from this computer, and those on a personal sign-in. */
+    const removedProviders = new Set<string>();
+    const personalSignIns = new Set<string>();
     const dispatcher = new AutomationDispatchService({
       store: session.store,
       projection: session.projection,
@@ -2256,7 +2259,22 @@ describe("recurring routines in their own thread", () => {
           return { kind: "admitted", release: () => undefined };
         },
       },
-      resolveFacts: (input) => matchingFacts(input.definition),
+      // Read for the provider the run names, as the host reads it.
+      resolveFacts: (input) => {
+        const providerInstanceId = String(
+          input.run.definitionSnapshot.executionProfile.providerInstanceId,
+        );
+        return {
+          ...matchingFacts(input.definition),
+          providerInstance: removedProviders.has(providerInstanceId)
+            ? undefined
+            : ({ id: providerInstanceId, enabled: true } as never),
+        };
+      },
+      personalSignInRefusals: (instance) =>
+        instance !== undefined && "id" in instance && personalSignIns.has(String(instance.id))
+          ? { refusesUnattendedRuns: "This sign-in does not run unattended." }
+          : undefined,
       readFollowUpThread: () => thread,
       now: () => now as UtcTimestamp,
     });
@@ -2282,19 +2300,43 @@ describe("recurring routines in their own thread", () => {
       setNow: (next: string) => {
         now = next;
       },
+      removedProviders,
+      personalSignIns,
       setCapacityWaits: (next: boolean) => {
         capacityWaits = next;
       },
       setLaunchWaits: (next: boolean) => {
         launchWaits = next;
       },
-      setLifecycle: (id: AutomationDefinition["id"], lifecycle: "enabled" | "paused") => {
+      moveTo: (projectId: string, threadId: string) => {
+        const current = session.projection.getDefinition(definition.id);
+        if (current === undefined) throw new Error("expected the routine");
+        session.store.appendDefinitionUpdated({
+          automation: decodeAutomationDefinition({
+            ...current,
+            projectId,
+            binding: { ...current.binding, projectId },
+            executionProfile: { ...current.executionProfile, projectId },
+            originThreadId: threadId,
+            definitionRevision: Number(current.definitionRevision) + 1,
+            version: Number(current.version) + 1,
+            updatedAt: now,
+          }),
+          previousDefinitionRevision: current.definitionRevision,
+          expectedVersion: current.version,
+        });
+      },
+      setLifecycle: (
+        id: AutomationDefinition["id"],
+        lifecycle: "enabled" | "paused" | "archived",
+      ) => {
         const current = session.projection.getDefinition(id);
         if (current === undefined) throw new Error("expected the routine");
         session.store.appendDefinitionLifecycleChanged({
           automation: decodeAutomationDefinition({
             ...current,
             lifecycle,
+            ...(lifecycle === "archived" ? { nextDueAt: null } : {}),
             version: Number(current.version) + 1,
             updatedAt: now,
           }),
@@ -2544,6 +2586,71 @@ describe("recurring routines in their own thread", () => {
     expect(h.admitted).toEqual([
       { providerInstanceId: changed.providerInstanceId, modelId: changed.modelId },
     ]);
+    h.session.connection.close();
+  });
+
+  it("cancels, on its next offer, a run that recorded its thread and never launched once its routine is archived", async () => {
+    const h = harness();
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    h.setCapacityWaits(false);
+    h.setLifecycle(h.definition.id, "archived");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("cancelled");
+    h.session.connection.close();
+  });
+
+  it("fails only a waiting run claimed before the person moved its routine to another Project's thread, leaving the routine on", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("dispatching");
+    const moved = "aa000000-0000-4000-8000-0000000000f7";
+    h.moveTo(AUTOMATION_TEST_IDS.otherProject, moved);
+    h.setThread({ ...idleThread, projectId: AUTOMATION_TEST_IDS.otherProject });
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "project-mismatch" },
+    });
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("judges an in-thread run by the provider its thread runs on now, refusing a personal sign-in the person switched the thread to", async () => {
+    const h = harness();
+    const personal = "aa000000-0000-4000-8000-0000000000f9";
+    h.personalSignIns.add(personal);
+    h.setThread({ ...idleThread, providerInstanceId: personal });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "provider-capability-mismatch" },
+    });
+    h.session.connection.close();
+  });
+
+  it("runs an in-thread routine whose saved provider was removed when its thread now runs on one that remains", async () => {
+    const h = harness();
+    const current = "aa000000-0000-4000-8000-0000000000f9";
+    h.removedProviders.add(String(AUTOMATION_TEST_IDS.providerInstance));
+    h.setThread({ ...idleThread, providerInstanceId: current });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
     h.session.connection.close();
   });
 
