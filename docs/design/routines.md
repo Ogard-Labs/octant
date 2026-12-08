@@ -190,7 +190,8 @@ Chat still take no app-managed tools.
   (`pr-{{body.number}}`); a delivery whose filled key the endpoint saw in the
   last seven days starts nothing. The first delivery, in the order received,
   to fill a key records its digest among the spoke's seven-day claims, and
-  routines with the same template share the record. A delivery with no value
+  routines with the same template share the record; a different template
+  that fills to the same text keeps its own. A delivery with no value
   for a placeholder is never a replay. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with their outcomes; opening one shows its method,

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationIntegrationEvent,
   AutomationEventSourceWindow,
   type AutomationDefinition,
@@ -39,14 +40,18 @@ export async function prepareAutomationEventDefinition(input: {
   const source = await input.sources.bind(trigger, input.signal);
   if (source === undefined || !source.current() || !input.current()) return undefined;
   const previous = input.previous?.trigger;
-  // The source's identity says what it reads: a filter it covers changes the
-  // identity and needs a re-arm, and one it leaves out (a webhook routine's
-  // conditions, folding, age and replay key) only changes which of the same
-  // deliveries run, so the checkpoint stays.
+  // A changed filter needs a re-arm, except a webhook routine's: its source's
+  // identity is the endpoint, and its other keys (conditions, folding, age and
+  // replay key) only change which of the same deliveries run, so the
+  // checkpoint stays. A plugin source's identity need not cover its filters,
+  // so for those every filter still counts.
   if (
     previous !== undefined &&
     !input.rearm &&
-    (previous.kind !== "integration-event" || previous.sourceIdentity !== source.identity)
+    (previous.kind !== "integration-event" ||
+      previous.sourceIdentity !== source.identity ||
+      (trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+        JSON.stringify(previous.filters) !== JSON.stringify(trigger.filters)))
   )
     return undefined;
   const checkpoint =

@@ -18,8 +18,8 @@ import {
 
 function notRunSentence(count: number, integrationId: string): string {
   if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
-    return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this routine was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
-  return `${count} ${count === 1 ? "event" : "events"} did not start a run since this routine was armed, because they did not match it.`;
+    return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
+  return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was armed, because they did not match it.`;
 }
 
 export function AutomationEventSourceStatus(props: {

@@ -314,6 +314,16 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(closed.window).toEqual([`${created.endpointId}:burst-49`]);
   });
 
+  it("deletes the body of a delivery left unread past seven days with its row", async () => {
+    const { created, send, clock, directory } = await pullRequests();
+    send("stale", { action: "opened" });
+    expect(existsSync(bodyPath(directory, created.endpointId, "stale"))).toBe(true);
+    clock.now += 7 * 24 * 60 * 60_000 + 1;
+    expect(send("next", { action: "opened" })).toEqual({ status: "accepted" });
+    expect(existsSync(bodyPath(directory, created.endpointId, "stale"))).toBe(false);
+    expect(existsSync(bodyPath(directory, created.endpointId, "next"))).toBe(true);
+  });
+
   it("leaves a delivery older than the routine's maximum age out of its events", async () => {
     const { service, created, send, clock } = await pullRequests();
     send("old", { action: "opened", n: 1 });
@@ -368,6 +378,21 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
       await service.eventSources().choices(),
     );
     expect(choices[0]?.fields).toHaveLength(21);
+  });
+
+  it("a replay key never answers for a different key that fills to the same text", async () => {
+    const { service, created, send } = await pullRequests();
+    send("numbered", { action: "opened", number: 7 });
+    const numbered = await readEvents(service, created.endpointId, {
+      "replay-key": "pr-{{body.number}}",
+    });
+    expect(numbered.events.map((event) => event.id)).toEqual([`${created.endpointId}:numbered`]);
+    send("named", { action: "opened", ref: "pr-7" });
+    const named = await readEvents(service, created.endpointId, { "replay-key": "{{body.ref}}" });
+    expect(named.events.map((event) => event.id)).toEqual([
+      `${created.endpointId}:numbered`,
+      `${created.endpointId}:named`,
+    ]);
   });
 
   it("removes leftover body files at start and when the endpoint is removed", async () => {
@@ -689,6 +714,15 @@ describe("webhook deliveries on the spoke", () => {
     expect(after.source.identity).toBe(before.source.identity);
     expect(after.source.current()).toBe(true);
     expect(after.events.map((event) => event.id)).toEqual([`${rotated.endpointId}:after-rotation`]);
+    // Its detail lists and opens the deliveries the new endpoint took.
+    expect(service.deliveryLog(created.endpointId)[0]).toMatchObject({
+      endpointId: rotated.endpointId,
+      deliveryId: "after-rotation",
+    });
+    expect(service.deliveryDetail(created.endpointId, "after-rotation")).toMatchObject({
+      eventId: `${rotated.endpointId}:after-rotation`,
+      request: { body: "{}" },
+    });
   });
 
   it("frees only acknowledged slots so a long busy routine never overflows its 32-event waiting list and baselined bursts clear at once", async () => {

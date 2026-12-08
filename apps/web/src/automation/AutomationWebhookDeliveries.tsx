@@ -120,7 +120,7 @@ export function AutomationWebhookDeliveries(props: {
             {opened.request.bodyCut ? <p>The body is cut at 64 KiB.</p> : null}
             <h3>Prompt the run received</h3>
             {opened.prompt === undefined ? (
-              <p>This delivery started no run of this routine.</p>
+              <p>This delivery started no run of this automation.</p>
             ) : (
               <pre>{opened.prompt}</pre>
             )}

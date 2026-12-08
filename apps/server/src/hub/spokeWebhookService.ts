@@ -508,7 +508,8 @@ export class SpokeWebhookService {
     // so a resume within a day still runs what arrived.
     if (this.#options.remoteAccessPaused()) return { status: "refused", kind: "paused" };
     const now = this.#options.now();
-    const held = this.#prune(this.#load(), now);
+    const loaded = this.#load();
+    const held = this.#prune(loaded, now);
     const endpointId = String(envelope.endpointId);
     const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
     const secret = endpoint?.secret;
@@ -618,36 +619,67 @@ export class SpokeWebhookService {
         ...decision.claimKeys.map((key) => ({ key: `${endpointId}|${key}`, at: now })),
       ],
     });
+    // A delivery left unread past the retention leaves with its body, once its
+    // row is gone; a file a failed delete leaves is swept at the next start.
+    for (const pruned of loaded.deliveries) {
+      if (held.deliveries.includes(pruned)) continue;
+      try {
+        this.#options.bodies.remove(String(pruned.endpointId), [pruned.deliveryId]);
+      } catch {
+        /* Swept at the next start. */
+      }
+    }
     return outcome({ status: "accepted" }, delivery.deliveryId);
   }
 
-  /** An endpoint's entries in the log of the latest deliveries, newest first. */
+  /**
+   * The endpoint a routine that names this id reads: the endpoint itself, or
+   * the one that replaced it when it was rotated.
+   */
+  #liveEndpoint(endpointId: string): SpokeWebhookEndpoint | undefined {
+    return this.#load().endpoints.find(
+      (entry) =>
+        String(entry.endpointId) === endpointId ||
+        (entry.formerIds ?? []).some((former) => String(former) === endpointId),
+    );
+  }
+
+  /**
+   * The log entries, newest first, of the endpoint a routine that names this
+   * id reads, and of the ids that endpoint replaced, so a rotate keeps its
+   * history in the routine's detail.
+   */
   deliveryLog(endpointId: string): ReadonlyArray<SpokeWebhookLogEntry> {
+    const live = this.#liveEndpoint(endpointId);
+    const ids = new Set(
+      live === undefined
+        ? [endpointId]
+        : [String(live.endpointId), ...(live.formerIds ?? []).map(String)],
+    );
     return this.#load()
-      .log.filter((entry) => entry.endpointId === endpointId)
+      .log.filter((entry) => ids.has(entry.endpointId))
       .toReversed();
   }
 
   /**
    * One logged delivery's request as the spoke kept it, and the event id a
-   * routine's run names it by. Nothing once it has left the log.
+   * routine's run names it by. Nothing once it has left the log, or once the
+   * endpoint it reached was rotated away and its copies went with it.
    */
   deliveryDetail(
     endpointId: string,
     deliveryId: string,
   ): (WebhookDeliveryCopy & { readonly eventId: string }) | undefined {
-    const held = this.#load();
-    const logged = held.log.some(
-      (entry) => entry.endpointId === endpointId && entry.deliveryId === deliveryId,
+    const live = this.#liveEndpoint(endpointId);
+    if (live === undefined) return undefined;
+    const liveId = String(live.endpointId);
+    const logged = this.#load().log.some(
+      (entry) => entry.endpointId === liveId && entry.deliveryId === deliveryId,
     );
-    const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
-    if (!logged || endpoint === undefined) return undefined;
-    const copy = this.#options.bodies.readLog(endpointId, deliveryId);
+    if (!logged) return undefined;
+    const copy = this.#options.bodies.readLog(liveId, deliveryId);
     if (copy === undefined) return undefined;
-    return {
-      ...copy,
-      eventId: eventIdOf({ endpointId: endpoint.endpointId, deliveryId }),
-    };
+    return { ...copy, eventId: eventIdOf({ endpointId: liveId, deliveryId }) };
   }
 
   /** Deletes the copies of entries that left the log, unless a kept entry names them too. */
@@ -743,12 +775,7 @@ export class SpokeWebhookService {
         if (reading.status === "refused") return undefined;
         const rules = reading.rules;
         // A rotated endpoint answers for the ids it replaced.
-        const current = () =>
-          this.#load().endpoints.find(
-            (entry) =>
-              String(entry.endpointId) === endpointId ||
-              (entry.formerIds ?? []).some((former) => String(former) === endpointId),
-          );
+        const current = () => this.#liveEndpoint(endpointId);
         const endpoint = current();
         if (endpoint === undefined) return undefined;
         const exists = () => this.#options.publicGranted() && current() !== undefined;
@@ -860,13 +887,14 @@ export class SpokeWebhookService {
    * order received, to fill a replay key records it among the endpoint's
    * claims, by digest and for seven days as dedupe keys are; a later one with
    * the same key is a replay. Routines with the same template share the
-   * record, so they give the same answer. A delivery with no value for a
-   * placeholder is never a replay.
+   * record, so they give the same answer; the record names the template, so
+   * two templates that fill to the same text never answer for each other. A
+   * delivery with no value for a placeholder is never a replay.
    */
   #firstSeen<
     T extends { readonly delivery: SpokeWebhookDelivery; readonly request: WebhookRequest },
   >(endpointId: string, template: string, deliveries: ReadonlyArray<T>): ReadonlyArray<T> {
-    const prefix = `${endpointId}|replay|`;
+    const prefix = `${endpointId}|replay|${digestOf(template)}|`;
     const held = this.#load();
     const firstOf = new Map(
       held.claimed.flatMap((entry) =>
@@ -1112,7 +1140,7 @@ function keepUnread(
  * so a long one is hashed whole rather than cut, which would make two deliveries
  * that share a prefix one event.
  */
-function eventIdOf(delivery: Pick<SpokeWebhookDelivery, "endpointId" | "deliveryId">): string {
+function eventIdOf(delivery: { readonly endpointId: string; readonly deliveryId: string }): string {
   const plain = `${String(delivery.endpointId)}:${delivery.deliveryId}`;
   if (plain.length <= 256) return plain;
   const digest = createHash("sha256").update(delivery.deliveryId).digest("base64url");
