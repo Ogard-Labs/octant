@@ -33,6 +33,7 @@ import {
   signTestHostHello,
   type TestHostKey,
 } from "./remoteConnectionFixtures";
+import { ListenerUnreachable } from "./remoteListenerTrust";
 
 const ORIGIN = "https://mac.example.test";
 const HOST_ID = "11111111-1111-4111-8111-111111111111";
@@ -706,6 +707,50 @@ describe("RemoteConnection host identity / origin fail-closed", () => {
     await expect(connection.reconnect()).rejects.toBeInstanceOf(RemoteConnectionError);
     expect(connection.state()).toBe("unauthorized");
     expect(connection.deviceIdentity()).toBeUndefined();
+  });
+
+  it("names the stage that stopped it: the hello for another host, the sign-in for a revoked device", async () => {
+    const serverA = createFakeServer({ hostId: HOST_ID });
+    const { store } = createTestDeviceKeyStore();
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: serverA.fetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await connection.connect();
+    connection.updateFetch(
+      createFakeServer({ hostId: "99999999-9999-4999-8999-999999999999" }).fetch,
+    );
+    connection.disconnect();
+    await expect(connection.reconnect()).rejects.toMatchObject({
+      category: "host-changed",
+      stage: "identity",
+    });
+
+    const revoked = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: createFakeServer({ revoked: true }).fetch,
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(revoked.connect()).rejects.toMatchObject({ stage: "session" });
+
+    // A transport failure stays as the cause, keeping the stage it stopped at.
+    const unreachable = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async () => {
+        throw new ListenerUnreachable("reach");
+      },
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    const failure = await unreachable.connect().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(RemoteConnectionError);
+    expect((failure as Error).cause).toMatchObject({ stage: "reach" });
   });
 
   it("rejects a host hello whose advertised remote origin does not match the configured origin", async () => {

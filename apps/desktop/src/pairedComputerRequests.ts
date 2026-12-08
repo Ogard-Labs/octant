@@ -47,6 +47,10 @@ import {
   ListenerTrustRefused,
   type ListenerOriginTrust,
 } from "@octant/client-runtime/remote-listener-trust";
+import {
+  hostConnectionFailureOf,
+  type HostConnectionFailure,
+} from "@octant/client-runtime/host-connection-diagnosis";
 import type { PairedComputerPins } from "./pairedComputers";
 
 export const PAIRED_COMPUTER_REQUEST_LIMITS = {
@@ -242,7 +246,11 @@ export type PairedComputerAnswer =
       readonly body: Uint8Array;
     }
   | { readonly status: "refused"; readonly message: string }
-  | { readonly status: "unreachable"; readonly message: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      readonly failure?: HostConnectionFailure;
+    };
 
 const NOT_PAIRED = "Octant isn't paired with that computer.";
 
@@ -360,10 +368,21 @@ export async function requestPairedComputer(input: {
       signal,
     });
   } catch (error) {
+    // Only the stage and its code cross to the window, never an address.
+    const failure = hostConnectionFailureOf(error);
+    const withFailure = failure === undefined ? {} : { failure };
     if (error instanceof ListenerTrustRefused) {
-      return { status: "unreachable", message: LISTENER_TRUST_REFUSAL_COPY[error.reason] };
+      return {
+        status: "unreachable",
+        message: LISTENER_TRUST_REFUSAL_COPY[error.reason],
+        ...withFailure,
+      };
     }
-    return { status: "unreachable", message: "Octant couldn't reach that computer." };
+    return {
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      ...withFailure,
+    };
   }
   const eventBatch =
     path.split("?", 1)[0]?.endsWith("/events") === true ||

@@ -1,3 +1,4 @@
+import { HostTransportFailed } from "@octant/client-runtime/host-connection-diagnosis";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 
 /**
@@ -39,6 +40,10 @@ export function createPairedComputerFetch(
       ...(body === undefined ? {} : { body }),
     });
     const answer = await (signal === undefined ? answered : raceAbort(answered, signal));
+    if (answer.status === "unreachable") {
+      // Keeps the stage it stopped at, so the window can say where it failed.
+      throw new HostTransportFailed(answer.message, answer.failure);
+    }
     if (answer.status !== "answered") throw new TypeError(answer.message);
     const bodyless =
       answer.httpStatus === 204 || answer.httpStatus === 205 || answer.httpStatus === 304;

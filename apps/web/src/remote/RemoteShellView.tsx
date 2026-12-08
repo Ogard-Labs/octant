@@ -1,5 +1,6 @@
 import "../styles/remote-shell.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ConnectionDiagnosisNote } from "../host/ConnectionDiagnosisNote";
 import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
 import { readContinuationLink } from "../continuity/continuationLink";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -196,37 +197,52 @@ export function RemoteShellView(props: RemoteShellViewProps) {
 
   if (state.kind === "incompatible") {
     return (
-      <OctantEmpty
-        action={{ label: "Start over", onClick: () => props.onReset() }}
-        message={state.reason}
-        role="alert"
-        state="warning"
-        title="Computer incompatible"
-      />
+      <div className="remote-shell__failure">
+        <OctantEmpty
+          action={{ label: "Start over", onClick: () => props.onReset() }}
+          message={state.reason}
+          role="alert"
+          state="warning"
+          title="Computer incompatible"
+        />
+        {state.diagnosis === undefined ? null : (
+          <ConnectionDiagnosisNote diagnosis={state.diagnosis} />
+        )}
+      </div>
     );
   }
 
   if (state.kind === "unauthorized") {
     return (
-      <OctantEmpty
-        action={{ label: "Start over", onClick: () => props.onReset() }}
-        message={state.reason}
-        role="alert"
-        state="disconnected"
-        title="Remote access unauthorized"
-      />
+      <div className="remote-shell__failure">
+        <OctantEmpty
+          action={{ label: "Start over", onClick: () => props.onReset() }}
+          message={state.reason}
+          role="alert"
+          state="disconnected"
+          title="Remote access unauthorized"
+        />
+        {state.diagnosis === undefined ? null : (
+          <ConnectionDiagnosisNote diagnosis={state.diagnosis} />
+        )}
+      </div>
     );
   }
 
   if (state.kind === "unavailable") {
     return (
-      <OctantEmpty
-        action={{ label: "Try reconnect", onClick: supervisor.retryNow }}
-        message={state.reason}
-        role="alert"
-        state="disconnected"
-        title="Computer unavailable"
-      />
+      <div className="remote-shell__failure">
+        <OctantEmpty
+          action={{ label: "Try reconnect", onClick: supervisor.retryNow }}
+          message={state.reason}
+          role="alert"
+          state="disconnected"
+          title="Computer unavailable"
+        />
+        {state.diagnosis === undefined ? null : (
+          <ConnectionDiagnosisNote diagnosis={state.diagnosis} />
+        )}
+      </div>
     );
   }
 

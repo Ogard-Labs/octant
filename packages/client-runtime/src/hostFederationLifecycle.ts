@@ -22,6 +22,7 @@ import {
 } from "./hostFederationMergedReads";
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
+import type { HostConnectionDiagnosis } from "./hostConnectionDiagnosis";
 import { remoteRevokeSelf, type RemoteRevokeSelfResult } from "./remoteDeviceSelfService";
 
 /**
@@ -78,6 +79,8 @@ export interface FederatedHostLifecycleSnapshot {
   readonly health: HostHealth;
   readonly reason?: string;
   readonly reasonCode?: FederatedHostLifecycleReasonCode;
+  /** Which stage stopped the last failed attempt, read from that failure; no probe is run. */
+  readonly diagnosis?: HostConnectionDiagnosis;
   readonly actions: FederatedHostLifecycleActions;
   readonly expiry?: FederatedHostLifecycleExpiry;
   /** Last known durable replay cursor for this host (reconnect resume hint). */
@@ -219,6 +222,12 @@ function reasonFromTransport(state: FederatedTransportState): string | undefined
   return undefined;
 }
 
+function diagnosisFromTransport(
+  state: FederatedTransportState,
+): HostConnectionDiagnosis | undefined {
+  return "diagnosis" in state ? state.diagnosis : undefined;
+}
+
 function reasonCodeFromTransport(
   state: FederatedTransportState,
 ): FederatedHostLifecycleReasonCode | undefined {
@@ -296,6 +305,8 @@ function snapshotFrom(input: {
     input.transportState !== undefined
       ? reasonCodeFromTransport(input.transportState)
       : ("offline" as const);
+  const diagnosis =
+    input.transportState !== undefined ? diagnosisFromTransport(input.transportState) : undefined;
   const actions = actionsFor({
     kind: input.registration.kind,
     state,
@@ -319,6 +330,7 @@ function snapshotFrom(input: {
     health: mapLifecycleStateToHostHealth(state),
     ...(reason !== undefined ? { reason } : {}),
     ...(reasonCode !== undefined ? { reasonCode } : {}),
+    ...(diagnosis !== undefined ? { diagnosis } : {}),
     actions,
     ...(expiry !== undefined ? { expiry } : {}),
     ...(input.registration.cacheMetadata?.lastReplayCursor !== undefined

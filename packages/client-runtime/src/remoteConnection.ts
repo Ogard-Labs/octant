@@ -216,23 +216,55 @@ export function remoteRefusalCopy(body: unknown): string | undefined {
   return undefined;
 }
 
+/** Which part of the host's own protocol stopped: its signed hello, or the sign-in after it. */
+export type RemoteConnectionStage = "identity" | "session";
+
 export class RemoteConnectionError extends Error {
   readonly category: RemoteConnectionErrorCategory;
   readonly reasonCode: RemoteConnectionReason | undefined;
   /** Set when the host asked this device to wait; the device is still paired. */
   readonly retryAfterMs: number | undefined;
+  /** Set where the connection knows which step it was on. */
+  readonly stage: RemoteConnectionStage | undefined;
 
   constructor(
     category: RemoteConnectionErrorCategory,
     message: string,
     reasonCode?: RemoteConnectionReason,
     retryAfterMs?: number,
+    context?: { readonly stage?: RemoteConnectionStage; readonly cause?: unknown },
   ) {
-    super(message);
+    super(message, context?.cause === undefined ? undefined : { cause: context.cause });
     this.name = "RemoteConnectionError";
     this.category = category;
     this.reasonCode = reasonCode;
     this.retryAfterMs = retryAfterMs;
+    this.stage = context?.stage;
+  }
+}
+
+/**
+ * Runs one step of the connection and names its stage on a connection error
+ * that names none. A transport failure passes through unchanged: it already
+ * says where it stopped.
+ */
+export async function atConnectionStage<T>(
+  stage: RemoteConnectionStage,
+  step: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    if (error instanceof RemoteConnectionError && error.stage === undefined) {
+      throw new RemoteConnectionError(
+        error.category,
+        error.message,
+        error.reasonCode,
+        error.retryAfterMs,
+        { stage, ...(error.cause === undefined ? {} : { cause: error.cause }) },
+      );
+    }
+    throw error;
   }
 }
 
@@ -571,27 +603,36 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     },
   ): Promise<RemoteSessionFacts> => {
     const signal = options?.signal;
-    await verifyHelloIdentity(await fetchHello(signal), known);
+    await atConnectionStage("identity", async () =>
+      verifyHelloIdentity(await fetchHello(signal), known),
+    );
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const challenge = await requestChallenge(known, signal);
+    const challenge = await atConnectionStage("session", () => requestChallenge(known, signal));
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const helloForNegotiate = await fetchHello(signal);
+    const helloForNegotiate = await atConnectionStage("identity", async () => {
+      const answered = await fetchHello(signal);
+      if (options?.token !== undefined) assertCurrentAttempt(options.token);
+      await verifyHelloIdentity(answered, known);
+      return answered;
+    });
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    await verifyHelloIdentity(helloForNegotiate, known);
-    if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const negotiated = await negotiate(known, challenge, helloForNegotiate.hello.nonce, signal);
+    const negotiated = await atConnectionStage("session", () =>
+      negotiate(known, challenge, helloForNegotiate.hello.nonce, signal),
+    );
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     if (kind === "product" && options?.emitAuthenticating !== false) setState("authenticating");
-    return issueSession(known, challenge, negotiated, kind, signal);
+    return atConnectionStage("session", () =>
+      issueSession(known, challenge, negotiated, kind, signal),
+    );
   };
 
   const pair = async (token: number, signal: AbortSignal): Promise<DeviceIdentity> => {
     if (config.pairing === undefined) {
       throw new RemoteConnectionError("invalid", "No pairing ticket or known device was supplied.");
     }
-    const answered = await fetchHello(signal);
+    const answered = await atConnectionStage("identity", () => fetchHello(signal));
     assertCurrentAttempt(token);
-    await verifyHelloIdentity(answered, undefined);
+    await atConnectionStage("identity", () => verifyHelloIdentity(answered, undefined));
     assertCurrentAttempt(token);
     const hello = answered.hello;
     const deviceKey = await config.deviceKey.loadOrCreate();
@@ -1013,13 +1054,29 @@ class RemoteProtocolStatusError extends Error {
 
 function mapConnectionError(error: unknown, clearAuthority: () => void): RemoteConnectionError {
   if (error instanceof RemoteConnectionError) {
+    const context = {
+      ...(error.stage === undefined ? {} : { stage: error.stage }),
+      ...(error.cause === undefined ? {} : { cause: error.cause }),
+    };
     if (error.category === "host-changed") {
       clearAuthority();
-      return new RemoteConnectionError("host-changed", error.message, "host-changed");
+      return new RemoteConnectionError(
+        "host-changed",
+        error.message,
+        "host-changed",
+        undefined,
+        context,
+      );
     }
     if (error.category === "unauthorized") {
       clearAuthority();
-      return new RemoteConnectionError("unauthorized", error.message, error.reasonCode);
+      return new RemoteConnectionError(
+        "unauthorized",
+        error.message,
+        error.reasonCode,
+        undefined,
+        context,
+      );
     }
     return error;
   }
@@ -1034,16 +1091,34 @@ function mapConnectionError(error: unknown, clearAuthority: () => void): RemoteC
             ? "This remote device was revoked; pair this browser again."
             : "Remote authentication was rejected.",
         error.reasonCode,
+        undefined,
+        { stage: "session" },
       );
     }
-    return new RemoteConnectionError("unavailable", "Remote protocol request failed.");
+    return new RemoteConnectionError(
+      "unavailable",
+      "Remote protocol request failed.",
+      undefined,
+      undefined,
+      { stage: "session" },
+    );
   }
   // Network failure (fetch threw) or unexpected error. A host that could not be
   // reached has said nothing about this device's credential, so the pairing is
   // kept and the connection can simply be retried. Dropping it here would turn
   // one unreachable moment — waking from sleep before the network is back —
   // into a demand to pair the device again.
-  return new RemoteConnectionError("unavailable", "Remote host is unavailable.");
+  // The transport failure stays as the cause, so a diagnosis can name the
+  // stage it stopped at.
+  return new RemoteConnectionError(
+    "unavailable",
+    "Remote host is unavailable.",
+    undefined,
+    undefined,
+    {
+      cause: error,
+    },
+  );
 }
 
 async function protocolStatusError(

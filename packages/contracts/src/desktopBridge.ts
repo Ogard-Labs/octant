@@ -618,7 +618,26 @@ export type PairedComputerAnswer =
       readonly body: Uint8Array;
     }
   | { readonly status: "refused"; readonly message: string }
-  | { readonly status: "unreachable"; readonly message: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      /** The connection stage that stopped the request and its outcome code; never an address. */
+      readonly failure?: PairedComputerFailure;
+    };
+
+/** Stage names a connection report uses, as codes. */
+export type PairedComputerFailureStage =
+  | "address"
+  | "reach"
+  | "relay"
+  | "certificate"
+  | "identity"
+  | "session";
+
+export interface PairedComputerFailure {
+  readonly stage: PairedComputerFailureStage;
+  readonly reason: string;
+}
 
 /** The window's guest key, the member id it chose, and its label, for its introduction to the hub. */
 export interface HubWindowIntroductionRequest {

@@ -792,6 +792,23 @@
       from that computer."; an address outside the private network says
       "This computer's address isn't on a private network or Tailscale, so
       Octant stopped before sending anything."
+    - **Connection diagnosis.** A failed connection names the step that
+      stopped it. The client runtime orders the steps as address (resolving
+      and judging the name), reach (dialling), relay (only on a route through
+      the hub), certificate, identity (the signed hello) and session (signing
+      in), and marks each passed, failed, not reached or unknown. The
+      transports tag each failure with its step, and the tag survives every
+      wrapper, so the desktop window, the paired browser and the phone show
+      the same "Stopped at:" line, up to three fixed next steps for that step,
+      and a **Copy connection report** action. The desktop's main process
+      passes only the step and a short reason word across the bridge, never
+      the error text. A browser whose platform `fetch` failed cannot see which
+      transport step failed, so it says so rather than guessing. The report
+      holds the time, app version, route, address class, each step's outcome
+      and a redacted error detail: origins, host names and addresses are
+      replaced, and it names neither the host nor this device. Rationale:
+      "Remote host is unavailable" gave no way to tell an address outside the
+      private network from a computer that was asleep.
     - **Node.** The Node implementation, a module the client runtime's
       barrel does not export so browser and phone bundles never load it,
       resolves and judges the address, dials it, judges the peer, and runs

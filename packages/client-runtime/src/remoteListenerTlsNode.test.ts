@@ -30,6 +30,7 @@ import {
 import {
   listenerPinFromSha256,
   ListenerTrustRefused,
+  ListenerUnreachable,
   type ListenerOriginTrust,
 } from "./remoteListenerTrust";
 
@@ -397,7 +398,7 @@ describe("the address a listener connection reaches", () => {
         },
         dial: dialLoopback.bind(undefined, 1),
       }),
-    ).resolves.toEqual({ status: "failed", reason: "unreachable" });
+    ).resolves.toEqual({ status: "failed", reason: "unreachable", stage: "address" });
     await expect(
       connectOver(options, {
         resolve: async () => ["100.101.102.103"],
@@ -405,7 +406,7 @@ describe("the address a listener connection reaches", () => {
           throw new Error("ECONNREFUSED");
         },
       }),
-    ).resolves.toEqual({ status: "failed", reason: "unreachable" });
+    ).resolves.toEqual({ status: "failed", reason: "unreachable", stage: "reach" });
   });
 
   it("refuses an origin whose address is public before dialling it", async () => {
@@ -564,6 +565,29 @@ describe("a fetch held to a listener's trust", () => {
     await expect(attempt).rejects.toBeInstanceOf(ListenerTrustRefused);
     await expect(attempt).rejects.toMatchObject({ reason: "pin-mismatch" });
     expect(listener.requests).toEqual([]);
+  });
+
+  it("says which stage stopped a listener it could not reach", async () => {
+    const unresolved = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN) },
+      {
+        resolve: async () => {
+          throw new Error("ENOTFOUND");
+        },
+        dial: dialLoopback.bind(undefined, 1),
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+    const attempt = unresolved(`${ORIGIN}/api/remote/hello`);
+    await expect(attempt).rejects.toBeInstanceOf(ListenerUnreachable);
+    await expect(attempt).rejects.toMatchObject({ stage: "address" });
+
+    const listener = await startHttpsListener();
+    const refused = fetchFor(listener.port, pinned(PLATFORM_TRUSTED_PIN));
+    await expect(refused(`${ORIGIN}/api/remote/hello`)).rejects.toMatchObject({
+      stage: "certificate",
+      reason: "pin-mismatch",
+    });
   });
 
   it("refuses a URL on any origin but its own without connecting", async () => {

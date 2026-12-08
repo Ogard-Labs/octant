@@ -650,10 +650,25 @@ describe("a window's request to a paired computer", () => {
         throw new ListenerTrustRefused("pin-mismatch");
       },
     });
-    expect(mismatch.answer).toMatchObject({ status: "unreachable" });
+    expect(mismatch.answer).toMatchObject({
+      status: "unreachable",
+      failure: { stage: "certificate", reason: "pin-mismatch" },
+    });
     expect((mismatch.answer as { message: string }).message).toContain(
       "isn't the computer you paired with",
     );
+
+    // The stage it stopped at crosses to the window as codes, never an address.
+    const silent = await ask(hello, {
+      answer: () => {
+        throw new ListenerUnreachable("reach");
+      },
+    });
+    expect(silent.answer).toEqual({
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      failure: { stage: "reach", reason: "no-answer" },
+    });
 
     const down = await ask(hello, {
       answer: () => {

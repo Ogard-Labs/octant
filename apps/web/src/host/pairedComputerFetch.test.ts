@@ -56,6 +56,19 @@ describe("a request to a computer paired through the desktop app", () => {
     }
   });
 
+  it("keeps the stage an unreachable computer stopped at, as a network error", async () => {
+    const { fetch } = fetchOver({
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      failure: { stage: "reach", reason: "no-answer" },
+    });
+    const attempt = fetch(`${ORIGIN}/api/remote/hello`);
+    await expect(attempt).rejects.toBeInstanceOf(TypeError);
+    await expect(attempt).rejects.toMatchObject({
+      failure: { stage: "reach", reason: "no-answer" },
+    });
+  });
+
   it("answers a bodyless status without a body and refuses a body it cannot send exactly", async () => {
     const { fetch } = fetchOver({ ...ok, httpStatus: 204 });
     expect((await fetch(`${ORIGIN}/api/remote/hello`)).status).toBe(204);

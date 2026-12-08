@@ -264,6 +264,9 @@ export const MOBILE_COPY = {
   settingsAppearance: "Appearance",
   settingsPrivacy: "Privacy and security",
   settingsReconnect: "Reconnect",
+  connectionStoppedAt: "Stopped at",
+  copyConnectionReport: "Copy connection report",
+  connectionReportCopied: "Report copied.",
   settingsComputerSample:
     "A paired computer’s sign-ins, notifications, access and removal stand on this page.",
   settingsComputerGone: "This computer is no longer paired with this phone.",

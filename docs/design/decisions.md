@@ -2650,6 +2650,7 @@ Every client verifies a signed host hello, answering its own fresh nonce, before
 
 - The proven fingerprint recorded at pairing must match on every later hello. A host built before these checks is refused as incompatible; no refusal deletes the device key.
 - First contact is trust on first use over TLS; only certificate pinning closes a relay that passes the live hello through.
+- A failed connection names the step that stopped it (address, reach, relay, certificate, identity or session) with fixed next steps and a copyable, redacted connection report on desktop, the paired browser and the phone.
 
 Status: Built. Detail: [Architecture: Security and authority, Host identity on every connection](remote-client-authority.md#remote-client-authority-and-pairing).
 
