@@ -38,7 +38,7 @@ import { AutomationCommandService } from "./automationCommandService";
 import { AutomationDispatchService } from "./automationDispatchService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
 import { AutomationProjection, hydrateAutomationProjection } from "./automationProjection";
-import { createAutomationRouteHandler } from "./automationRoutes";
+import { armFinishWaitForWindow, createAutomationRouteHandler } from "./automationRoutes";
 import {
   listRemoteFinishWaitTargets,
   mergeFinishWaitTargetCandidates,
@@ -305,7 +305,7 @@ function createHarness(options?: {
       input,
     );
 
-  const handler = createAutomationRouteHandler({
+  const routeDependencies: Parameters<typeof createAutomationRouteHandler>[0] = {
     windowAuthorityStore: authority,
     commands,
     projection,
@@ -363,9 +363,16 @@ function createHarness(options?: {
         hostId: LOCAL_HOST_ID,
       },
     ],
+  };
+  const handler = createAutomationRouteHandler(routeDependencies);
+  proposals.bindFinishWaitArmer(async (input) => {
+    const armed = await armFinishWaitForWindow(routeDependencies, input);
+    return armed.kind === "automation-created" || armed.kind === "automation-updated"
+      ? { status: "confirmed", automationId: armed.automation.id }
+      : { status: "not-created", message: "The wait was not armed." };
   });
 
-  const tools = (fullAccess = false) =>
+  const tools = (fullAccess = false, strict = true) =>
     createRoutineProposalTools({
       windowId: WINDOW_ID as WindowId,
       thread: { id: ORIGIN_THREAD, mode, projectId: PROJECT },
@@ -373,7 +380,7 @@ function createHarness(options?: {
       proposals,
       readPosture: () => (fullAccess ? "full-access" : "approval-gated"),
       startsActiveAtFullAccess: () => fullAccess,
-      readStrict: () => false,
+      readStrict: () => strict,
       readOutsideContent: () => false,
       now: () => Date.parse(clockIso),
     });
@@ -715,7 +722,28 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(thirtyThird.kind).toBe("automation-command-failed");
   });
 
-  it("holds agent-proposed thread-finished waits on the person's card even at Full access and arms only on confirm", async () => {
+  it("arms an agent's thread-finished wait with no card at Ask first when Strict is off, as the turn's window", async () => {
+    const h = createHarness();
+    const result = await h.tools(false, false).execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Follow up after build",
+        trigger: "thread-finished",
+        action: "same-thread",
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "turn-finished",
+        prompt: "Inspect the test report.",
+      }),
+    });
+    expect(result).toMatchObject({ result: { status: "created" } });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it("holds agent-proposed thread-finished waits on the person's card under Strict even at Full access and arms only on confirm", async () => {
     const h = createHarness();
     const agentTools = h.tools(true);
     const pendingCall = agentTools.execute({

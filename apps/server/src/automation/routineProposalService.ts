@@ -69,6 +69,13 @@ export type RequestedRoutineCreator = (input: {
   readonly active?: boolean;
 }) => Extract<RoutineProposalOutcome, { readonly status: "created" | "not-created" }>;
 
+/** Arms a wait-on-thread follow-up or routine run as the turn's window, with no card. */
+export type FinishWaitArmer = (input: {
+  readonly windowId: WindowId;
+  readonly proposal: RoutineFinishWaitProposal;
+  readonly signal?: AbortSignal;
+}) => Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>>;
+
 export interface WebhookRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
@@ -134,6 +141,7 @@ export class RoutineProposalService {
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
+  #armFinishWait: FinishWaitArmer | undefined;
   #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
@@ -221,7 +229,44 @@ export class RoutineProposalService {
     });
   }
 
-  /** Ask the person to arm a wait-on-thread follow-up or routine run; always waits on the card. */
+  bindFinishWaitArmer(arm: FinishWaitArmer): void {
+    this.#armFinishWait = arm;
+  }
+
+  /** Whether a wait can be armed with no card here; without it the card is the only path. */
+  armsFinishWaitUnasked(): boolean {
+    return this.#armFinishWait !== undefined;
+  }
+
+  /**
+   * Arm a wait-on-thread follow-up or routine run with no card, through the
+   * same command a confirmed card takes. The tool calls it only where no card
+   * is due: outside Strict and outside Plan.
+   */
+  armFinishWait(input: {
+    readonly windowId: WindowId;
+    readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;
+    readonly signal?: AbortSignal;
+  }): Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>> {
+    if (this.#armFinishWait === undefined) {
+      return Promise.resolve({
+        status: "not-created",
+        message: "Thread-finished follow-ups are unavailable here.",
+      });
+    }
+    return this.#armFinishWait({
+      windowId: input.windowId,
+      proposal: decodeRoutineFinishWaitProposal({
+        ...input.proposal,
+        kind: "routine-finish-wait-proposal",
+        proposalId: decodeRoutineProposalId(this.#options.uuid()),
+        requestedAt: new Date(this.#options.now()).toISOString(),
+      }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+  }
+
+  /** Ask the person to arm a wait-on-thread follow-up or routine run; nothing is armed until they confirm. */
   proposeFinishWait(input: {
     readonly windowId: WindowId;
     readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;

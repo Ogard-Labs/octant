@@ -51,7 +51,7 @@ const textEncoder = new TextEncoder();
 export const PROJECTS_TOOL_DEFINITION: ProviderToolDefinition = {
   name: PROJECTS_TOOL_NAME,
   description:
-    "List, read, create, update, archive/delete, or clone Octant Projects. list and read are Plan-safe reads; create, update, delete, and clone are refused in Plan and ask below Full access. Call operation help for usage.",
+    "List, read, create, update, archive/delete, or clone Octant Projects. list and read are Plan-safe reads; create, update, delete, and clone are refused in Plan and ask only under Strict below Full access. Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -106,10 +106,10 @@ export const PROJECTS_READ_ONLY_TOOL_HELP = [
 export const PROJECTS_TOOL_HELP = [
   "list { cursor?, limit? }: list Projects visible in this window (Plan-safe).",
   "read { projectId }: read one Project's workspace root, settings, and actions (Plan-safe).",
-  "create { title, type?, workspaceRoot?, createWorkspaceRootIfMissing? }: register a Project folder (creates folder if requested). Refused in Plan; asks below Full access.",
-  "update { projectId, title?, archived?, defaultThreadEnvMode? }: update Project settings (omitted fields stay unchanged). Refused in Plan; asks below Full access.",
-  "delete { projectId, force? }: archive/remove a Project from Octant (folder on disk stays; force true required when nonempty). Refused in Plan; asks below Full access.",
-  "clone { repository or remoteUrl, destinationPath }: clone a git repository into a new or empty destinationPath, then register with create. Refused in Plan; asks below Full access.",
+  "create { title, type?, workspaceRoot?, createWorkspaceRootIfMissing? }: register a Project folder (creates folder if requested). Refused in Plan; asks only under Strict below Full access.",
+  "update { projectId, title?, archived?, defaultThreadEnvMode? }: update Project settings (omitted fields stay unchanged). Refused in Plan; asks only under Strict below Full access.",
+  "delete { projectId, force? }: archive/remove a Project from Octant (folder on disk stays; force true required when nonempty). Refused in Plan; asks only under Strict below Full access.",
+  "clone { repository or remoteUrl, destinationPath }: clone a git repository into a new or empty destinationPath, then register with create. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -135,7 +135,7 @@ export const ENVIRONMENT_READ_ONLY_TOOL_HELP =
 export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
   description:
-    "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks below Full access. Call operation help for usage.",
+    "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks only under Strict below Full access. Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -170,7 +170,7 @@ export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
 
 export const ENVIRONMENT_TOOL_HELP = [
   "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).",
-  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks below Full access.',
+  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks only under Strict below Full access.',
 ].join("\n");
 
 export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -193,7 +193,7 @@ export const THEME_READ_ONLY_TOOL_HELP =
 export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
   name: THEME_TOOL_NAME,
   description:
-    "Read Octant's current theme, available built-in/plugin themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks below Full access.",
+    "Read Octant's current theme, available built-in/plugin themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks only under Strict below Full access.",
   inputSchema: {
     type: "object",
     properties: {
@@ -222,7 +222,7 @@ export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
 
 export const THEME_TOOL_HELP = [
   "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (Plan-safe). Always call read before set.",
-  "set { themeId?, appearance?, semanticOverrides?, clearOverrides? }: switch Octant's theme or appearance (light/dark/system) or apply contrast-validated semantic color overrides. Use only when the person asks to restyle Octant. Refused in Plan; asks below Full access.",
+  "set { themeId?, appearance?, semanticOverrides?, clearOverrides? }: switch Octant's theme or appearance (light/dark/system) or apply contrast-validated semantic color overrides. Use only when the person asks to restyle Octant. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -494,15 +494,25 @@ export function platformToolResultTaintsThread(call: {
   return true;
 }
 
+/**
+ * Whether a change through these tools asks the person first. Octant's own
+ * tools show no card outside Strict (maintainer decision, 2026-12-07), so a
+ * change asks only under Strict below Full access; a turn that cannot read
+ * Strict counts as Strict. Plan is refused before this is asked.
+ */
+function mutationAsks(port: PlatformToolHostPort): boolean {
+  return !port.turn.fullAccess() && port.turn.strict?.() !== false;
+}
+
 function canAuthorizeMutations(port: PlatformToolHostPort): boolean {
-  return port.confirm !== undefined || port.turn.fullAccess();
+  return port.confirm !== undefined || !mutationAsks(port);
 }
 
 function unavailableMutationGate(port: PlatformToolHostPort): PlatformToolResult | undefined {
   if (port.turn.inPlan()) {
     return fail("plan-mode-read-only", "Plan mode is read-only.");
   }
-  if (!port.turn.fullAccess() && port.confirm === undefined) {
+  if (mutationAsks(port) && port.confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
   }
   return undefined;
@@ -517,7 +527,7 @@ async function requireMutationApproval(
 ): Promise<PlatformToolResult | undefined> {
   const unavailable = unavailableMutationGate(port);
   if (unavailable !== undefined) return unavailable;
-  if (port.turn.fullAccess()) return undefined;
+  if (!mutationAsks(port)) return undefined;
   const confirm = port.confirm;
   if (confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");

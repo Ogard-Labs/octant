@@ -2529,6 +2529,8 @@ export function startOctantServer(
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
       readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+      /** Whether the turn's thread runs under Strict; absent reads as Strict. */
+      readonly readStrict?: () => boolean;
       readonly askConfirm?: (
         summary: string,
         signal?: AbortSignal,
@@ -2546,6 +2548,7 @@ export function startOctantServer(
           mode: input.mode,
           inPlan: () => input.readPosture?.() === "plan",
           fullAccess: () => input.readPosture?.() === "full-access",
+          ...(input.readStrict === undefined ? {} : { strict: input.readStrict }),
           allowed: () =>
             windowAuthorityStore
               .listWindowIds()
@@ -2743,6 +2746,7 @@ export function startOctantServer(
           projectId: String(thread.projectId),
           ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
           readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+          readStrict: () => resolveThreadStrict(String(thread.id)),
           askConfirm: askPerson,
           ...(deliverMidTurnMessage === undefined ? {} : { deliverMidTurnMessage }),
           ...(thread.toolConstraints === undefined

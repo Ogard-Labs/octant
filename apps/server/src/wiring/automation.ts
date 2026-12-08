@@ -89,7 +89,10 @@ import {
   DEFAULT_LAUNCH_CLAIM_LEASE_MS,
 } from "../automation/automationDispatchService";
 import { hydrateAutomationProjection } from "../automation/automationProjection";
-import { createAutomationRouteHandler } from "../automation/automationRoutes";
+import {
+  armFinishWaitForWindow,
+  createAutomationRouteHandler,
+} from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import {
@@ -1669,7 +1672,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       },
       proposal,
     );
-  const automationRoutes = createAutomationRouteHandler({
+  const automationRouteDependencies: Parameters<typeof createAutomationRouteHandler>[0] = {
     eventSourceChoices: integrationEventSources.choices,
     prepareEventSource,
     projection: persistence.automationProjection,
@@ -1724,6 +1727,19 @@ export function wireAutomation(deps: AutomationDependencies) {
     readFinishWaitTarget,
     readRemoteFinishWaitTarget: readRemoteTargetForRoute,
     listFinishWaitTargets,
+  };
+  const automationRoutes = createAutomationRouteHandler(automationRouteDependencies);
+  // A wait-on-thread an agent sets up outside Strict is armed as its turn's
+  // window through the same command a confirmed card takes.
+  routineProposalService.bindFinishWaitArmer(async (input) => {
+    const armed = await armFinishWaitForWindow(automationRouteDependencies, input);
+    return armed.kind === "automation-created" || armed.kind === "automation-updated"
+      ? { status: "confirmed", automationId: armed.automation.id }
+      : {
+          status: "not-created",
+          message:
+            armed.kind === "automation-command-failed" ? armed.message : "The wait was not armed.",
+        };
   });
   // A routine the person asked a thread for is created at once, paused, as
   // that window's principal through the same draft and command path a
