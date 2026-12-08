@@ -137,6 +137,7 @@ async function threeHosts(
     readonly bProductDispatch?: Parameters<typeof startHubTestHost>[0]["productDispatch"];
     readonly aTransport?: Parameters<typeof startHubTestHost>[0]["delegatingTransport"];
     readonly bProjects?: Parameters<typeof startHubTestHost>[0]["delegationProjects"];
+    readonly aResultOwed?: (parentThreadId: string) => void;
   } = {},
 ) {
   const network = new HubTestNetwork();
@@ -155,6 +156,7 @@ async function threeHosts(
     cleanups,
     parent: parent.port,
     ...(options.aTransport === undefined ? {} : { delegatingTransport: options.aTransport }),
+    ...(options.aResultOwed === undefined ? {} : { onDelegationResultOwed: options.aResultOwed }),
   });
   const b = await startHubTestHost({
     name: "Desktop B",
@@ -1764,6 +1766,116 @@ describe("an agent's helper request that names another member", () => {
     if (read.status !== "completed") throw new Error(JSON.stringify(read));
     expect(read.framedText).toContain("The notes list two open questions.");
     expect(parent.ingested).toHaveLength(1);
+  });
+
+  it("lists a helper on another member for the thread that started it, and no other", async () => {
+    const { a, b } = await threeHosts();
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+
+    expect(port.list?.(PARENT_THREAD)).toEqual([
+      {
+        requestId: started.requestId,
+        memberId: b.hostId,
+        state: "running",
+        resultAvailable: false,
+      },
+    ]);
+    expect(port.list?.(OTHER_THREAD)).toEqual([]);
+  });
+
+  it("returns a remote helper's framed result from wait, after the parent was marked", async () => {
+    const { a, b, child, parent } = await threeHosts();
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+
+    expect(await port.read?.(PARENT_THREAD, started.requestId)).toEqual({
+      status: "in-progress",
+      memberId: b.hostId,
+      state: "running",
+    });
+    expect(parent.ingested).toHaveLength(0);
+
+    child.finish("The notes list two open questions.");
+    const read = await port.read?.(PARENT_THREAD, started.requestId);
+
+    if (read?.status !== "completed") throw new Error(JSON.stringify(read));
+    expect(read.memberId).toBe(b.hostId);
+    expect(read.framedText).toContain('origin="tool-result"');
+    expect(read.framedText).toContain("The notes list two open questions.");
+    expect(parent.ingested).toEqual([
+      expect.objectContaining({
+        threadId: PARENT_THREAD,
+        contentReference: `delegation-result:${started.requestId}`,
+      }),
+    ]);
+    // A later read hands the kept text on again, marking the parent again.
+    expect(await port.read?.(PARENT_THREAD, started.requestId)).toMatchObject({
+      status: "completed",
+      framedText: read.framedText,
+    });
+    expect(parent.ingested).toHaveLength(2);
+  });
+
+  it("tells the parent's delivery a result is owed once the poll records it, and lets only the sending thread collect it", async () => {
+    const owed: string[] = [];
+    const { a, b, child } = await threeHosts({ aResultOwed: (threadId) => owed.push(threadId) });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    await a.delegating.trackOpen();
+    expect(owed).toEqual([]);
+
+    child.finish("The notes list two open questions.");
+    await a.delegating.trackOpen();
+
+    expect(owed).toEqual([PARENT_THREAD]);
+    expect(a.delegating.owedResults(PARENT_THREAD).map((entry) => String(entry.requestId))).toEqual(
+      [started.requestId],
+    );
+    port.collect?.(OTHER_THREAD, started.requestId);
+    expect(a.delegationState.load().sent[0]?.resultDelivery).toBeUndefined();
+    port.collect?.(PARENT_THREAD, started.requestId);
+    expect(a.delegationState.load().sent[0]?.resultDelivery).toBe("collected");
+    expect(a.delegating.owedResults(PARENT_THREAD)).toEqual([]);
+    expect(a.delegationRecords.map((entry) => entry.change)).toEqual([
+      "sent",
+      "result-recorded",
+      "result-collected",
+    ]);
+  });
+
+  it("hands back no text when the parent cannot be marked", async () => {
+    const base = parentRules();
+    const { a, b, child } = await threeHosts({
+      parent: { ...base, port: { ...base.port, ingest: () => "refused" } },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.finish("Secret result text.");
+
+    const read = await port.read?.(PARENT_THREAD, started.requestId);
+
+    expect(read).toEqual({ status: "unreachable", memberId: b.hostId });
+    expect(JSON.stringify(read)).not.toContain("Secret result text.");
+  });
+
+  it("answers run-not-found when wait names another thread's remote request", async () => {
+    const { a, b, child, parent } = await threeHosts();
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    child.finish("Only the sending thread reads this.");
+    const asked = b.requests.length;
+
+    expect(await port.read?.(OTHER_THREAD, started.requestId)).toEqual({ status: "not-found" });
+    expect(await port.read?.(PARENT_THREAD, randomUUID())).toEqual({ status: "not-found" });
+    // Nothing was asked of the member and nothing marked the parent.
+    expect(b.requests.length).toBe(asked);
+    expect(parent.ingested).toHaveLength(0);
   });
 
   it("sends a Code thread's helper in a Code Project as Code work, approval-gated", async () => {

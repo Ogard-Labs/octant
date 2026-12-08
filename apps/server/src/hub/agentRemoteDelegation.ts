@@ -6,15 +6,33 @@
 // supplies a posture. This host's Project id only identifies the parent's Project
 // here: Projects have their own ids on each host, so it is never sent on.
 
-import { decodeDelegationStartCommand, type Project } from "@octant/contracts";
+import {
+  decodeDelegationStartCommand,
+  type DelegationResult,
+  type Project,
+} from "@octant/contracts";
 import type {
   AgentRunDelegationResult,
   RemoteDelegationPort,
+  RemoteHelperRead,
+  RemoteResultPiece,
 } from "../agentRun/agentRunDelegation";
-import type { DelegatingSpokeService } from "./delegatingSpokeService";
+import {
+  framedDelegationResultPiece,
+  type DelegatingSpokeService,
+  type DelegationProgress,
+} from "./delegatingSpokeService";
 
 export interface AgentRemoteDelegationOptions {
-  readonly delegation: Pick<DelegatingSpokeService, "delegate" | "listTargets">;
+  readonly delegation: Pick<
+    DelegatingSpokeService,
+    | "delegate"
+    | "listTargets"
+    | "listForParent"
+    | "parentThreadOf"
+    | "refresh"
+    | "settleResultDelivery"
+  >;
   readonly readProject: (projectId: string) => Pick<Project, "type"> | undefined;
   readonly isWorkEnabled: () => boolean;
 }
@@ -31,6 +49,33 @@ export function createAgentRemoteDelegation(
 ): RemoteDelegationPort {
   return {
     listTargets: () => options.delegation.listTargets(),
+    list: (parentThreadId) =>
+      options.delegation.listForParent(parentThreadId).map((entry) => ({
+        requestId: String(entry.requestId),
+        memberId: String(entry.targetMemberId),
+        state: entry.state,
+        resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
+      })),
+    read: async (parentThreadId, requestId, piece) => {
+      // Only the thread that sent a request may read it; another thread's id
+      // reads as unknown before anything is sent to the member.
+      if (options.delegation.parentThreadOf(requestId) !== parentThreadId) {
+        return { status: "not-found" };
+      }
+      const sent = options.delegation
+        .listForParent(parentThreadId)
+        .find((entry) => String(entry.requestId) === requestId);
+      if (sent === undefined) return { status: "not-found" };
+      return helperRead(
+        await options.delegation.refresh(requestId),
+        String(sent.targetMemberId),
+        piece,
+      );
+    },
+    collect: (parentThreadId, requestId) => {
+      if (options.delegation.parentThreadOf(requestId) !== parentThreadId) return;
+      options.delegation.settleResultDelivery(requestId, "collected");
+    },
     start: async (input) => {
       // A Work thread in a Work Project sends Work; a Code thread in a Code
       // Project sends Code, which the member takes only into a Project its
@@ -97,4 +142,44 @@ export function createAgentRemoteDelegation(
       }
     },
   };
+}
+
+/** What the delegating service read, in the words `octant_agents` answers with. */
+function helperRead(
+  progress: DelegationProgress,
+  memberId: string,
+  piece: RemoteResultPiece | undefined,
+): RemoteHelperRead {
+  // The parent was marked before refresh handed the result on, so a piece
+  // of it is framed from the same kept result.
+  const completed = (result: DelegationResult, framedText: string): RemoteHelperRead => {
+    if (piece === undefined) return { status: "completed", memberId, framedText };
+    const read = framedDelegationResultPiece(result, memberId, piece.offset, piece.maxBytes);
+    if (read === undefined) return { status: "offset-past-end", memberId };
+    return {
+      status: "completed",
+      memberId,
+      framedText: read.framedText,
+      ...(read.nextOffset === undefined ? {} : { nextOffset: read.nextOffset }),
+    };
+  };
+  switch (progress.status) {
+    case "unknown-request":
+      return { status: "not-found" };
+    case "target-unreachable":
+      return { status: "unreachable", memberId };
+    case "refused-by-target":
+      // The member's own words stay out of the model's context.
+      return { status: "refused-by-target", memberId };
+    case "in-progress":
+      return { status: "in-progress", memberId, state: progress.state };
+    case "ended":
+      return { status: "ended", memberId, state: progress.state };
+    case "completed":
+      return completed(progress.result, progress.framedText);
+    case "already-recorded":
+      return progress.framedText === undefined || progress.result === undefined
+        ? { status: "ended", memberId, state: "completed" }
+        : completed(progress.result, progress.framedText);
+  }
 }

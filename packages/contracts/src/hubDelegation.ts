@@ -27,6 +27,10 @@ export const HubDelegationChange = Schema.Literals([
   "sent",
   "result-recorded",
   "cancel-sent",
+  /** A recorded result, or a failed helper's notice, went into the parent as a delivery turn. */
+  "result-delivered",
+  /** The parent's agent took a recorded result through `wait`, so no turn carries it. */
+  "result-collected",
 ]);
 export type HubDelegationChange = typeof HubDelegationChange.Type;
 

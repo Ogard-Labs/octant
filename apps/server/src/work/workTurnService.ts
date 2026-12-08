@@ -33,6 +33,10 @@ import {
   type SideTaskReportAdmission,
 } from "../sideTasks/sideTaskReports";
 import {
+  DELEGATION_RESULT_MARK_REFUSAL,
+  type DelegationResultAdmission,
+} from "../hub/delegationResultAdmission";
+import {
   contextSourceKey,
   reusableContextSummaryIds,
   type ContextHarnessService,
@@ -615,8 +619,9 @@ export interface WorkTurnServiceDependencies {
    */
   readonly onTurnRequested?: (threadId: WorkThreadId) => void;
   /**
-   * A side task's report was admitted and its turn is about to be journaled.
-   * Not the person asking for a turn, so it ends a settle but no snooze.
+   * A side task's report or a remote helper's result was admitted and its
+   * turn is about to be journaled. Not the person asking for a turn, so it
+   * ends a settle but no snooze.
    */
   readonly onReportAdmitted?: (threadId: WorkThreadId) => void;
   /**
@@ -813,6 +818,13 @@ export interface WorkTurnServiceDependencies {
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
+   * The results of helpers this host's threads started on other members. A
+   * turn that claims to carry them is admitted only for the host, only into
+   * the thread that sent each request, and only while each is still owed.
+   * Absent means such claims are refused.
+   */
+  readonly delegationResults?: DelegationResultAdmission;
+  /**
    * Where the service records the access each running turn holds. The host
    * passes one it built before the native harness, which reads it; absent,
    * the service keeps its own.
@@ -920,6 +932,7 @@ export class WorkTurnService {
   readonly #toolStepSettings: NonNullable<WorkTurnServiceDependencies["toolStepSettings"]>;
   readonly #agentRuns: WorkTurnServiceDependencies["agentRuns"];
   readonly #sideTaskReports: WorkTurnServiceDependencies["sideTaskReports"];
+  readonly #delegationResults: WorkTurnServiceDependencies["delegationResults"];
   readonly #controllers = new Map<string, AbortController>();
   readonly #inflight = new Map<string, Promise<void>>();
   readonly #liveResponses = new Map<string, string>();
@@ -1015,6 +1028,7 @@ export class WorkTurnService {
       }));
     this.#agentRuns = dependencies.agentRuns;
     this.#sideTaskReports = dependencies.sideTaskReports;
+    this.#delegationResults = dependencies.delegationResults;
   }
 
   /**
@@ -1294,6 +1308,74 @@ export class WorkTurnService {
     )
       throw this.#failure("stale", "The Work parent already has an active turn.");
     return undefined;
+  }
+
+  /**
+   * A turn that claims to carry the results of helpers on other members is
+   * admitted only for the host's own delivery, and only while this thread sent
+   * each named request and its result is still owed. A turn already carrying
+   * the mark answers a retried command.
+   */
+  #delegationResultDelivery(
+    command: StartWorkThreadTurnCommand,
+    authenticatedWindowId: WindowId,
+  ): WorkTurnLookupResult | undefined {
+    const requested = command.delivery;
+    if (requested?.kind !== "delegation-result") return undefined;
+    // A window naming a request would mint a turn the host never scheduled.
+    if (!isRoutineHostScope(authenticatedWindowId)) {
+      throw this.#failure(
+        "unauthorized",
+        "Only the host may deliver a remote helper's result into a Work thread.",
+      );
+    }
+    const turns = this.#projection.listForThread(command.threadId);
+    const delivered = turns.find(
+      (turn) =>
+        turn.delivery?.kind === "delegation-result" &&
+        requested.requestIds.every(
+          (requestId) =>
+            turn.delivery?.kind === "delegation-result" &&
+            turn.delivery.requestIds.some((id) => String(id) === String(requestId)),
+        ),
+    );
+    if (delivered !== undefined)
+      return decodeWorkTurnLookupResult({ kind: "accepted", turn: delivered });
+    if (
+      this.#delegationResults?.owed(String(command.threadId), requested.requestIds.map(String)) !==
+      true
+    ) {
+      throw this.#failure("invalid", "A named remote helper's result is not owed to this thread.");
+    }
+    const existing = this.#projection.lookup(command.requestId);
+    if (existing !== undefined) return this.#lookupMatching(command, existing);
+    const latest = this.#projection.latestForThread(command.threadId);
+    if (
+      latest?.status === "waiting" ||
+      turns.some((turn) => turn.status === "accepted" || turn.status === "running")
+    )
+      throw this.#failure("stale", "The Work parent already has an active turn.");
+    return undefined;
+  }
+
+  /**
+   * Claims the remote results a delivery turn carries just before it is
+   * journaled: the thread is marked as having read them, so a `wait` that took
+   * one first refuses the turn instead.
+   */
+  #claimDelegationResults(command: StartWorkThreadTurnCommand): boolean {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return true;
+    return (
+      this.#delegationResults?.claim(String(command.threadId), mark.requestIds.map(String)) === true
+    );
+  }
+
+  /** Settles the claimed results as delivered once their turn is journaled. */
+  #settleDelegationResults(command: StartWorkThreadTurnCommand): void {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return;
+    this.#delegationResults?.delivered(String(command.threadId), mark.requestIds.map(String));
   }
 
   /** Marks the thread before a turn carrying reports is journaled; see `SideTaskReportAdmission`. */
@@ -1893,10 +1975,12 @@ export class WorkTurnService {
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
     // would; the spent limit-owned snooze goes in the settle instead.
-    // A side-task report is not the person re-engaging either, and it is
-    // retried until the parent can take it: it changes the parent's rest only
-    // once it is admitted.
-    const reportsBack = command.delivery?.kind === "side-task-report";
+    // A side-task report or a remote helper's result is not the person
+    // re-engaging either, and it is retried until the parent can take it: it
+    // changes the parent's rest only once it is admitted.
+    const reportsBack =
+      command.delivery?.kind === "side-task-report" ||
+      command.delivery?.kind === "delegation-result";
     if (thread !== undefined && options?.limitRecovery !== true && !reportsBack)
       this.#onTurnRequested?.(thread.id);
     const localProject =
@@ -1932,6 +2016,8 @@ export class WorkTurnService {
     if (delivered !== undefined) return delivered;
     const reportDelivered = this.#sideTaskReportDelivery(command, authenticatedWindowId);
     if (reportDelivered !== undefined) return reportDelivered;
+    const remoteDelivered = this.#delegationResultDelivery(command, authenticatedWindowId);
+    if (remoteDelivered !== undefined) return remoteDelivered;
 
     let projectRoot: string;
     if (server !== undefined) {
@@ -2704,6 +2790,8 @@ export class WorkTurnService {
       if (afterPreparation !== undefined) return afterPreparation;
       const afterPreparationReport = this.#sideTaskReportDelivery(command, authenticatedWindowId);
       if (afterPreparationReport !== undefined) return afterPreparationReport;
+      const afterPreparationRemote = this.#delegationResultDelivery(command, authenticatedWindowId);
+      if (afterPreparationRemote !== undefined) return afterPreparationRemote;
 
       // A move may have frozen the thread while its context was prepared; the
       // turn is refused here, before anything is accepted, so no message
@@ -2762,6 +2850,8 @@ export class WorkTurnService {
       try {
         if (!this.#markSideTaskReports(command))
           throw this.#failure("unavailable", SIDE_TASK_REPORT_MARK_REFUSAL);
+        if (!this.#claimDelegationResults(command))
+          throw this.#failure("unavailable", DELEGATION_RESULT_MARK_REFUSAL);
         if (reportsBack && thread !== undefined) this.#onReportAdmitted?.(thread.id);
         this.#append(
           command.requestId,
@@ -2816,6 +2906,7 @@ export class WorkTurnService {
         }
         throw this.#mapFailure(error);
       }
+      this.#settleDelegationResults(command);
       this.#consumeIssueContextFramed?.(String(command.threadId));
       // Admitted: the note is this turn's. A refused admission keeps it.
       if (restartNote !== undefined) this.#restartCutOffNotes?.delivered(String(command.threadId));

@@ -156,6 +156,63 @@ export interface RemoteDelegationPort {
       readonly load?: "light" | "busy" | "heavy";
     }>
   >;
+  /** The helpers this thread started on other members, from this host's own records. */
+  readonly list?: (parentThreadId: string) => ReadonlyArray<RemoteHelperEntry>;
+  /**
+   * Reads one helper this thread started on another member. Another thread's
+   * request answers `not-found`. A completed helper's text is framed as outside
+   * content, and only after the parent was marked as having read it. With
+   * `piece`, a completed result is read from `piece.offset` only as far as
+   * fits `piece.maxBytes` once framed, so a result larger than one tool
+   * answer can still be read in full.
+   */
+  readonly read?: (
+    parentThreadId: string,
+    requestId: string,
+    piece?: RemoteResultPiece,
+  ) => Promise<RemoteHelperRead>;
+  /**
+   * Records that `wait` handed this helper's result back, so no delivery turn
+   * carries it again. A result a delivery turn already carried stays as it is.
+   */
+  readonly collect?: (parentThreadId: string, requestId: string) => void;
+}
+
+/** A helper this thread started on another member, as `status` lists it. */
+export interface RemoteHelperEntry {
+  readonly requestId: string;
+  readonly memberId: string;
+  /** The state the member last reported, or `awaiting-acceptance` while its answer is lost. */
+  readonly state: string;
+  readonly resultAvailable: boolean;
+}
+
+export type RemoteHelperRead =
+  | { readonly status: "not-found" }
+  | { readonly status: "in-progress"; readonly memberId: string; readonly state: string }
+  | {
+      readonly status: "ended";
+      readonly memberId: string;
+      /** `completed` only for a result this host no longer keeps. */
+      readonly state: "failed" | "cancelled" | "completed";
+    }
+  /** The member did not answer, or the parent could not be marked before the text was handed on. */
+  | { readonly status: "unreachable"; readonly memberId: string }
+  | { readonly status: "refused-by-target"; readonly memberId: string }
+  /** A piece was asked for from at or past the end of the kept result. */
+  | { readonly status: "offset-past-end"; readonly memberId: string }
+  | {
+      readonly status: "completed";
+      readonly memberId: string;
+      readonly framedText: string;
+      /** Where the next piece starts, when a piece was asked for and the result goes on. */
+      readonly nextOffset?: number;
+    };
+
+/** Which part of a kept result to read: characters of its text from `offset`, framed within `maxBytes`. */
+export interface RemoteResultPiece {
+  readonly offset: number;
+  readonly maxBytes: number;
 }
 
 export interface AgentRunDelegationRouting {
@@ -925,6 +982,49 @@ export function boundedAgentRunChildren<T, H extends object>(
   });
   for (const child of children) {
     carried.push(child);
+    if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
+      carried.pop();
+      break;
+    }
+  }
+  return response();
+}
+
+/**
+ * Adds the helpers this thread runs on other members to a bounded `status`
+ * answer, in what room the local children left. Rows carry ids and states
+ * only, so listing them consumes no result.
+ */
+export function withRemoteHelpers<
+  B extends {
+    readonly bounds: {
+      readonly truncated: boolean;
+      readonly returnedChildren: number;
+      readonly omittedChildren: number;
+    };
+  },
+>(
+  bounded: B,
+  remote: ReadonlyArray<RemoteHelperEntry>,
+): B & { readonly remoteChildren?: ReadonlyArray<RemoteHelperEntry> } {
+  if (remote.length === 0) return bounded;
+  const carried: RemoteHelperEntry[] = [];
+  const response = () => ({
+    ...bounded,
+    remoteChildren: carried,
+    bounds: {
+      ...bounded.bounds,
+      truncated: bounded.bounds.truncated || carried.length < remote.length,
+      omittedRemoteChildren: remote.length - carried.length,
+    },
+  });
+  // Local rows can already fill the answer; then even the remote fields would
+  // push it over, so it says only that it was cut.
+  if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
+    return { ...bounded, bounds: { ...bounded.bounds, truncated: true } };
+  }
+  for (const entry of remote) {
+    carried.push(entry);
     if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
       carried.pop();
       break;

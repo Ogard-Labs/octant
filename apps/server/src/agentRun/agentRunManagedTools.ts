@@ -19,11 +19,14 @@ import {
   followUpAgentRunDelegation,
   boundedAgentRunChildren,
   collectAgentRunResult,
+  recordAgentRunResultConsumption,
   startAgentRunDelegation,
   type AgentRunDelegationRouting,
   type AgentsToolTarget,
   type AgentsToolUnavailableTarget,
   type RemoteDelegationPort,
+  type RemoteHelperRead,
+  withRemoteHelpers,
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
@@ -93,11 +96,22 @@ const MAX_WAIT_RUN_IDS = 16;
 /** Room kept for a several-child answer's own fields and one entry's metadata. */
 const WAIT_ANSWER_ENVELOPE_BYTES = 1_024;
 const WAIT_ENTRY_OVERHEAD_BYTES = 512;
+/**
+ * How often `wait` asks a member about a helper it runs. Each read is a signed
+ * request to another computer, so it is spaced as the host's own poll is.
+ */
+const REMOTE_HELPER_READ_INTERVAL_MS = 5_000;
+const REMOTE_HELPER_SILENT_MESSAGE =
+  "The member running this helper did not answer just now; the helper may still be running there. Its result is delivered to this thread when the member reports it.";
+const REMOTE_RESULT_CONTINUES_MESSAGE =
+  "This is part of the helper's result. Wait on it again with offset set to nextOffset to read the rest.";
+/** Room a piece of a remote result may take, leaving the answer's other fields their own. */
+const REMOTE_RESULT_PIECE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 2 * WAIT_ENTRY_OVERHEAD_BYTES;
 
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
   description:
-    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting). A child's reply can count as outside content, so below Full access this thread may need its person's approval to delegate again after one. cancel stops one of this thread's children. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content below Full access, or it is paused.",
+    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren, and wait takes their requestId. A child's reply can count as outside content, so below Full access this thread may need its person's approval to delegate again after one. cancel stops one of this thread's children. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content below Full access, or it is paused.",
   inputSchema: {
     type: "object",
     properties: {
@@ -215,6 +229,8 @@ export const AGENTS_TOOL_DEFINITION = {
         type: "boolean",
         description: "For wait: also wait for the structured output requested by outputSchema.",
       },
+      // The answer that has more to read names this field and its value.
+      offset: { type: "integer", minimum: 0 },
     },
     additionalProperties: false,
     required: ["operation"],
@@ -254,6 +270,7 @@ interface AgentsToolInput {
   readonly timeoutMs?: number;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
   readonly untilOutput?: boolean;
+  readonly offset?: number;
 }
 
 function failure(reason: AgentsToolFailure, message?: string) {
@@ -388,6 +405,16 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (untilOutput !== undefined && (operation !== "wait" || typeof untilOutput !== "boolean")) {
     return undefined;
   }
+  const offset = record.offset;
+  if (
+    offset !== undefined &&
+    (operation !== "wait" ||
+      runId === undefined ||
+      typeof offset !== "number" ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0)
+  )
+    return undefined;
   return {
     operation,
     ...(task === undefined ? {} : { task: task.trim() }),
@@ -411,6 +438,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
       ? {}
       : { outputSchema: outputSchema as Readonly<Record<string, unknown>> }),
     ...(untilOutput === undefined ? {} : { untilOutput }),
+    ...(offset === undefined ? {} : { offset }),
   };
 }
 
@@ -502,11 +530,14 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           : { result: { ...collected } };
       }
       const reason = agentRunStopReason(run);
+      // Reported here, so no delivery turn carries the same outcome again.
+      const consumed = recordAgentRunResultConsumption(options.persistence, run);
+      const settled = consumed.status === "settled" ? consumed.run : run;
       return {
         result: {
           status: run.lifecycleStatus,
           runId: String(run.id),
-          version: run.version,
+          version: settled.version,
           generation: run.generation ?? 1,
           ...(reason === undefined ? {} : { reason }),
         },
@@ -549,6 +580,124 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     }
     return undefined;
   };
+  const readRemote = options.remote?.read;
+  /**
+   * A wait id that names no child run of this thread is read as a helper this
+   * thread started on another member; another thread's id reads as not found.
+   */
+  const isRemoteHelper = (runId: string): boolean =>
+    readRemote !== undefined && childRun(runId) === undefined;
+  /**
+   * What `wait` answers for a helper on another member, given what the member
+   * last reported and the room left in the answer. A result handed back in
+   * full, or a failure reported, is recorded as collected, so no delivery
+   * turn carries it again; a piece with more to read is not, and a result
+   * that does not fit stays owed.
+   */
+  const remoteWaitEntry = (
+    requestId: string,
+    read: RemoteHelperRead,
+    roomBytes: number,
+  ):
+    | { readonly kind: "pending" }
+    | { readonly kind: "withheld" }
+    | {
+        readonly kind: "settled";
+        readonly result: Record<string, unknown>;
+        readonly isError?: boolean;
+      } => {
+    switch (read.status) {
+      case "not-found":
+        return { kind: "settled", ...failure("run-not-found") };
+      case "ended":
+        // The failure notice a delivery turn would carry says no more than this.
+        if (read.state === "failed") options.remote?.collect?.(options.parentThreadId, requestId);
+        return {
+          kind: "settled",
+          result: {
+            status: read.state,
+            runId: requestId,
+            memberId: read.memberId,
+            ...(read.state === "completed"
+              ? { message: "This helper's result is no longer kept on this host." }
+              : {}),
+          },
+        };
+      case "completed": {
+        const result = {
+          status: "completed",
+          runId: requestId,
+          memberId: read.memberId,
+          text: read.framedText,
+          ...(read.nextOffset === undefined
+            ? {}
+            : { nextOffset: read.nextOffset, message: REMOTE_RESULT_CONTINUES_MESSAGE }),
+        };
+        if (
+          Buffer.byteLength(JSON.stringify(result), "utf8") + WAIT_ENTRY_OVERHEAD_BYTES >
+          roomBytes
+        )
+          return { kind: "withheld" };
+        if (read.nextOffset === undefined)
+          options.remote?.collect?.(options.parentThreadId, requestId);
+        return { kind: "settled", result };
+      }
+      case "offset-past-end":
+        // Nothing was read, so the result stays owed.
+        return {
+          kind: "settled",
+          ...failure("invalid-agents-input", "offset is past the end of this helper's result."),
+        };
+      case "in-progress":
+      case "unreachable":
+      case "refused-by-target":
+        return { kind: "pending" };
+    }
+  };
+  /** A helper on another member still running at the deadline, in fixed words. */
+  const remoteStillRunning = (requestId: string, read: RemoteHelperRead) => ({
+    status: "still-running",
+    runId: requestId,
+    ...(read.status === "in-progress"
+      ? { memberId: read.memberId, lifecycleStatus: read.state }
+      : read.status === "unreachable" || read.status === "refused-by-target"
+        ? { memberId: read.memberId, reason: REMOTE_HELPER_SILENT_MESSAGE }
+        : {}),
+  });
+  /**
+   * Reads one helper on another member until it settles or the deadline
+   * passes. A completed result is read one piece at a time from `offset`, so
+   * one larger than a tool answer is still read in full.
+   */
+  const waitRemote = async (
+    read: NonNullable<RemoteDelegationPort["read"]>,
+    requestId: string,
+    offset: number,
+    deadline: number,
+    signal: AbortSignal | undefined,
+  ) => {
+    for (;;) {
+      if (signal?.aborted) return failure("tool-interrupted");
+      const current = await read(options.parentThreadId, requestId, {
+        offset,
+        maxBytes: REMOTE_RESULT_PIECE_BYTES,
+      });
+      const entry = remoteWaitEntry(requestId, current, MAX_PROVIDER_TOOL_RESULT_BYTES);
+      // A piece is sized to fit, so only a port that ignored the size gets here.
+      if (entry.kind === "withheld") return failure("result-too-large");
+      if (entry.kind === "settled")
+        return entry.isError === true
+          ? { result: entry.result, isError: true }
+          : { result: entry.result };
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return answer(remoteStillRunning(requestId, current));
+      try {
+        await sleep(Math.min(REMOTE_HELPER_READ_INTERVAL_MS, remaining), signal);
+      } catch {
+        return failure("tool-interrupted");
+      }
+    }
+  };
   return {
     definitions: [AGENTS_TOOL_DEFINITION],
     execute: async ({ name, inputJson, signal }) => {
@@ -588,42 +737,46 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const children = options.persistence
           .parentSummary(options.parentThreadId as AgentRun["parentThreadId"])
           .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
-        return answer(
-          boundedAgentRunChildren(
-            children.map((entry) => {
-              const run = options.persistence.getById(entry.runId);
-              const reason =
-                run === undefined
-                  ? undefined
-                  : (agentRunStopReason(run) ??
-                    (options.orchestration.waitsForProviderSlot?.(run) === true
-                      ? run.recoveryReason
-                      : undefined));
-              return {
-                runId: String(entry.runId),
-                role: entry.role,
-                task: entry.task,
-                lifecycleStatus: entry.lifecycleStatus,
-                ...(reason === undefined ? {} : { reason }),
-                resultAvailable: entry.result !== undefined,
-                ...(run === undefined
-                  ? {}
-                  : { version: run.version, generation: run.generation ?? 1 }),
-                ...(run?.dependsOn === undefined ? {} : { after: run.dependsOn.map(String) }),
-                ...(entry.compareGroup === undefined ? {} : { compareGroup: entry.compareGroup }),
-                ...(run?.routingReceipt?.rawReasoning === undefined
-                  ? {}
-                  : { reasoning: run.routingReceipt.rawReasoning }),
-                route: entry.route,
-                ...(entry.usageLimit === undefined ? {} : { usageLimit: entry.usageLimit }),
-                ...(entry.usageResume === undefined
-                  ? {}
-                  : { usageResume: { status: entry.usageResume.status } }),
-              };
-            }),
-            { status: "ok" },
-          ),
+        // Helpers on other members are listed from this host's own records:
+        // ids and states, no text, so listing them reads nothing from outside.
+        const remoteChildren = (options.remote?.list?.(options.parentThreadId) ?? []).filter(
+          (entry) => input.runId === undefined || entry.requestId === input.runId,
         );
+        const local = boundedAgentRunChildren(
+          children.map((entry) => {
+            const run = options.persistence.getById(entry.runId);
+            const reason =
+              run === undefined
+                ? undefined
+                : (agentRunStopReason(run) ??
+                  (options.orchestration.waitsForProviderSlot?.(run) === true
+                    ? run.recoveryReason
+                    : undefined));
+            return {
+              runId: String(entry.runId),
+              role: entry.role,
+              task: entry.task,
+              lifecycleStatus: entry.lifecycleStatus,
+              ...(reason === undefined ? {} : { reason }),
+              resultAvailable: entry.result !== undefined,
+              ...(run === undefined
+                ? {}
+                : { version: run.version, generation: run.generation ?? 1 }),
+              ...(run?.dependsOn === undefined ? {} : { after: run.dependsOn.map(String) }),
+              ...(entry.compareGroup === undefined ? {} : { compareGroup: entry.compareGroup }),
+              ...(run?.routingReceipt?.rawReasoning === undefined
+                ? {}
+                : { reasoning: run.routingReceipt.rawReasoning }),
+              route: entry.route,
+              ...(entry.usageLimit === undefined ? {} : { usageLimit: entry.usageLimit }),
+              ...(entry.usageResume === undefined
+                ? {}
+                : { usageResume: { status: entry.usageResume.status } }),
+            };
+          }),
+          { status: "ok" },
+        );
+        return answer(withRemoteHelpers(local, remoteChildren));
       }
 
       if (input.operation === "delegate") {
@@ -743,6 +896,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
           const targetRunId = runIds[0] ?? "";
+          if (readRemote !== undefined && isRemoteHelper(targetRunId))
+            return await waitRemote(readRemote, targetRunId, input.offset ?? 0, deadline, signal);
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
             if (waitSettles(targetRunId)) {
@@ -812,9 +967,40 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         // push it past the budget is left uncollected and still owed, never
         // handed back as a cut-off preview.
         const waitFor = input.waitFor ?? "all";
+        // Helpers on other members are read from the member at most every few
+        // seconds; between reads the last answer stands.
+        const remoteIds = new Set(runIds.filter(isRemoteHelper));
+        const remoteReads = new Map<
+          string,
+          { readonly at: number; readonly read: RemoteHelperRead }
+        >();
+        const readStaleRemote = async (): Promise<void> => {
+          if (readRemote === undefined) return;
+          const stale = [...remoteIds].filter((runId) => {
+            const last = remoteReads.get(runId);
+            return last === undefined || Date.now() - last.at >= REMOTE_HELPER_READ_INTERVAL_MS;
+          });
+          await Promise.all(
+            stale.map(async (runId) => {
+              const read = await readRemote(options.parentThreadId, runId);
+              remoteReads.set(runId, { at: Date.now(), read });
+            }),
+          );
+        };
+        // Checked without collecting: a result counts as handed back only in
+        // the answer this call returns.
+        const remoteSettles = (runId: string): boolean => {
+          const status = remoteReads.get(runId)?.read.status;
+          return status === "not-found" || status === "ended" || status === "completed";
+        };
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
-          const ready = runIds.filter((runId) => waitSettles(runId) && !awaitingOutput(runId));
+          await readStaleRemote();
+          const ready = runIds.filter((runId) =>
+            remoteIds.has(runId)
+              ? remoteSettles(runId)
+              : waitSettles(runId) && !awaitingOutput(runId),
+          );
           const done = waitFor === "any" ? ready.length > 0 : ready.length === runIds.length;
           const remaining = deadline - Date.now();
           if (done || remaining <= 0) {
@@ -822,6 +1008,24 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             const withheld: Array<string> = [];
             let answerBytes = WAIT_ANSWER_ENVELOPE_BYTES;
             for (const runId of ready) {
+              const remoteRead = remoteReads.get(runId)?.read;
+              if (remoteIds.has(runId) && remoteRead !== undefined) {
+                const remote = remoteWaitEntry(
+                  runId,
+                  remoteRead,
+                  MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes,
+                );
+                if (remote.kind === "withheld") {
+                  withheld.push(runId);
+                  continue;
+                }
+                if (remote.kind === "settled") {
+                  const entry = { runId, ...remote.result };
+                  answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
+                  settled.push(entry);
+                }
+                continue;
+              }
               const run = childRun(runId);
               const text =
                 run?.lifecycleStatus === "completed" && run.result !== undefined
@@ -864,7 +1068,9 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 : {
                     withheld,
                     message:
-                      "These children finished, but their replies did not fit this response. They remain owed: wait on each alone, or let them be delivered.",
+                      // A remote result a delivery turn already carried is
+                      // delivered again by nothing, so none is promised here.
+                      "These children finished, but their replies did not fit this response. Wait on each alone to read it.",
                   }),
             });
           }

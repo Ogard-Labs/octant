@@ -1200,6 +1200,7 @@ A child approval permits only that request, and a child result implies no delive
 
 - A child approval never creates or consumes a remembered lead-session grant and cannot approve an opaque provider action in Plan. A paired device answers only managed requests of its own execution scope.
 - Child results, routine runs and usage-limit resumes run as the host, never through a window.
+- A helper on another hub member reports back like a local one: `octant_agents` `status` and `wait` read it for the thread that sent it, and its recorded result, or a fixed notice when it failed, starts one host delivery turn in that thread, carrying a `delegation-result` mark that only the host may claim. A result `wait` already handed back starts none (maintainer decision, 2026-12-07).
 - A steered result marks the parent first; a Code turn under the provider's own reviewer is never steered (maintainer request, 2026-11-15).
 - Merging a run into the checkout is explicit, approval-gated and journaled, and refused when anything reviewed changed.
 

@@ -218,6 +218,7 @@ import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
+import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import {
@@ -3624,14 +3625,23 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   if (row.entry.role === "user") {
                     if (row.delivered === true) {
                       const reportDelivery = row.turn.delivery?.kind === "side-task-report";
+                      const remoteDelivery = row.turn.delivery?.kind === "delegation-result";
                       return withRowHandoff(
                         row.handoff,
                         <article
-                          aria-label={reportDelivery ? "Report from side task" : "Agent results"}
+                          aria-label={
+                            reportDelivery
+                              ? "Report from side task"
+                              : remoteDelivery
+                                ? "Results from agents on other members"
+                                : "Agent results"
+                          }
                           className="turn-child-result"
                         >
                           {reportDelivery ? (
                             <SideTaskReportCards text={row.entry.text} />
+                          ) : remoteDelivery ? (
+                            <RemoteHelperResultCards text={row.entry.text} />
                           ) : (
                             <ChildResultCards
                               rowKey={row.key}

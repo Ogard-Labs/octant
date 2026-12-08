@@ -57,6 +57,10 @@ import {
   SIDE_TASK_REPORT_MARK_REFUSAL,
   type SideTaskReportAdmission,
 } from "../sideTasks/sideTaskReports";
+import {
+  DELEGATION_RESULT_MARK_REFUSAL,
+  type DelegationResultAdmission,
+} from "../hub/delegationResultAdmission";
 import type { SelectedExtensionResolver } from "../extensions/selectedExtensions";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -1808,7 +1812,15 @@ export interface CodeOperationServiceOptions {
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
-   * A side task's report was admitted and its turn is about to be journaled.
+   * The results of helpers this host's threads started on other members. A
+   * turn claiming to carry them is admitted only for the host, only into the
+   * thread that sent each request, and only while each is still owed. Absent
+   * means such claims are refused.
+   */
+  readonly delegationResults?: DelegationResultAdmission;
+  /**
+   * A side task's report or a remote helper's result was admitted and its
+   * turn is about to be journaled.
    * A refused retry never gets here, so it leaves the parent's rest alone.
    */
   readonly onSideTaskReportAdmitted?: (threadId: CodeThreadId) => void;
@@ -2204,7 +2216,9 @@ export class CodeOperationService {
     }
     if (command.kind === "start-provider-turn" && command.delivery !== undefined) {
       const delivery =
-        this.#agentResultDelivery(command) ?? this.#sideTaskReportDelivery(command, windowId);
+        this.#agentResultDelivery(command) ??
+        this.#sideTaskReportDelivery(command, windowId) ??
+        this.#delegationResultDelivery(command, windowId);
       if (delivery !== undefined) return delivery;
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
@@ -2571,7 +2585,8 @@ export class CodeOperationService {
                 // an intervening parent admission cannot acquire a stale delivery mark.
                 const afterCheckpoint =
                   this.#agentResultDelivery(command) ??
-                  this.#sideTaskReportDelivery(command, windowId);
+                  this.#sideTaskReportDelivery(command, windowId) ??
+                  this.#delegationResultDelivery(command, windowId);
                 if (afterCheckpoint !== undefined) {
                   // The delivery's own result stands, unless a Stop already
                   // journaled this start; then a Stop has nothing more to journal.
@@ -2588,8 +2603,18 @@ export class CodeOperationService {
                     SIDE_TASK_REPORT_MARK_REFUSAL,
                     "refused",
                   );
+                } else if (!this.#claimDelegationResults(command)) {
+                  turnRefusal = this.#failed(
+                    command.operationId,
+                    "unavailable",
+                    DELEGATION_RESULT_MARK_REFUSAL,
+                    "refused",
+                  );
                 } else {
-                  if (command.delivery?.kind === "side-task-report")
+                  if (
+                    command.delivery?.kind === "side-task-report" ||
+                    command.delivery?.kind === "delegation-result"
+                  )
                     this.#options.onSideTaskReportAdmitted?.(command.threadId);
                   this.#options.events.append({
                     threadId: command.threadId,
@@ -2634,6 +2659,7 @@ export class CodeOperationService {
                     },
                   });
                   resultCursor += 1;
+                  this.#settleDelegationResults(command);
                   // After the start, before the runtime: a turn with no mark
                   // is not the person's words, so a missing mark is the safe side.
                   if (options.typedByPerson === true && command.delivery === undefined) {
@@ -8484,6 +8510,150 @@ export class CodeOperationService {
       operationId: existing.operationId,
       state,
       delivery: existing.delivery,
+    });
+  }
+
+  /** Settles the claimed results as delivered once their turn is journaled. */
+  #settleDelegationResults(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  ): void {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return;
+    this.#options.delegationResults?.delivered(
+      String(command.threadId),
+      mark.requestIds.map(String),
+    );
+  }
+
+  /**
+   * Claims the remote results a delivery turn carries just before it is
+   * journaled: the thread is marked as having read them, so a `wait` that took
+   * one first refuses the turn instead. They are settled as delivered once the
+   * turn is journaled.
+   */
+  #claimDelegationResults(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  ): boolean {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return true;
+    return (
+      this.#options.delegationResults?.claim(
+        String(command.threadId),
+        mark.requestIds.map(String),
+      ) === true
+    );
+  }
+
+  /**
+   * The remote results a start-provider-turn claims to carry: only the host
+   * delivers them, a turn already carrying the mark answers a retry, an active
+   * turn holds the parent busy, and a request this thread did not send, or
+   * whose result is no longer owed, is refused before anything journals.
+   */
+  #delegationResultDelivery(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+    windowId: WindowId,
+  ): CodeOperationResult | undefined {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return undefined;
+    // A window naming a request would mint a turn the host never scheduled.
+    if (!isRoutineHostScope(windowId)) {
+      return this.#failed(
+        command.operationId,
+        "unauthorized",
+        "Only the host may deliver a remote helper's result into a Code thread.",
+      );
+    }
+    const history = this.#options.events.historyForThread(command.threadId);
+    if (history.status !== "ok")
+      return this.#failed(
+        command.operationId,
+        "unavailable",
+        "Code delivery history must be rebuilt before another delivery can start.",
+      );
+    const existing = history.frames.find(
+      (frame) =>
+        frame.event.kind === "conversation-turn-started" &&
+        frame.event.delivery?.kind === "delegation-result" &&
+        mark.requestIds.every(
+          (requestId) =>
+            frame.event.kind === "conversation-turn-started" &&
+            frame.event.delivery?.kind === "delegation-result" &&
+            frame.event.delivery.requestIds.some((id) => String(id) === String(requestId)),
+        ),
+    );
+    if (existing === undefined) {
+      if (
+        this.#options.delegationResults?.owed(
+          String(command.threadId),
+          mark.requestIds.map(String),
+        ) !== true
+      )
+        return this.#failed(
+          command.operationId,
+          "invalid",
+          "A named remote helper's result is not owed to this thread.",
+        );
+      if (
+        history.frames.some(
+          (frame) =>
+            String(frame.operationId) === String(command.operationId) &&
+            frame.event.kind === "conversation-turn-started",
+        )
+      )
+        return this.#failed(
+          command.operationId,
+          "invalid",
+          "Provider turn identity does not match the requested remote results.",
+        );
+      const latestStart = history.frames.findLast(
+        (frame) => frame.event.kind === "conversation-turn-started",
+      );
+      if (
+        latestStart !== undefined &&
+        !history.frames.some(
+          (frame) =>
+            String(frame.operationId) === String(latestStart.operationId) &&
+            (isTerminalSettlement(frame.event) ||
+              (frame.event.kind === "operation-result" &&
+                frame.event.result.kind === "operation-failed")),
+        )
+      )
+        return this.#failed(
+          command.operationId,
+          "waiting",
+          "The Code parent already has an active turn.",
+        );
+      // Read again here, after the checkpoint's wait too: a Done mark the
+      // person set meanwhile holds the result, where admitting it would
+      // reopen the thread.
+      if (this.#options.authority.readThread(command.threadId)?.completedAt !== undefined)
+        return this.#failed(
+          command.operationId,
+          "waiting",
+          "The Code thread is marked Done; a remote helper's result waits until it is reopened.",
+        );
+      return undefined;
+    }
+    // Retrying the original operation keeps Code's launch and settlement recovery.
+    if (String(existing.operationId) === String(command.operationId)) return undefined;
+    const recordedResult = history.frames.findLast(
+      (frame) =>
+        String(frame.operationId) === String(existing.operationId) &&
+        frame.event.kind === "operation-result",
+    );
+    return decodeCodeOperationResult({
+      kind: "provider-turn-state",
+      operationId: existing.operationId,
+      state:
+        recordedResult?.event.kind === "operation-result" &&
+        recordedResult.event.result.kind === "provider-turn-state"
+          ? recordedResult.event.result.state
+          : "waiting",
+      ...(existing.event.kind === "conversation-turn-started" &&
+      existing.event.delivery !== undefined
+        ? { delivery: existing.event.delivery }
+        : {}),
     });
   }
 

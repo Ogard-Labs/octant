@@ -134,6 +134,11 @@ import { createAgentRemoteDelegation } from "../hub/agentRemoteDelegation";
 import { createDelegationJournal } from "../hub/delegationJournal";
 import { createDelegationStateStore, delegationAcceptingSwitch } from "../hub/delegationStateStore";
 import { DelegatingSpokeService } from "../hub/delegatingSpokeService";
+import {
+  DelegationResultDeliveryService,
+  createCodeDelegationResultDeliveryPort,
+  createWorkDelegationResultDeliveryPort,
+} from "../hub/delegationResultDeliveryService";
 import { PeerDelegationService } from "../hub/peerDelegationService";
 import { createPeerDelegationRouteHandler } from "../hub/peerDelegationRoutes";
 import { createWorkDelegationHost } from "../hub/workDelegationHost";
@@ -437,7 +442,10 @@ export type RemoteDependencies = {
     | "pushSenderService"
   > &
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
-  Pick<FoundationsWiring, "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict"> &
+  Pick<
+    FoundationsWiring,
+    "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict" | "codeBoardEventStore"
+  > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled"> &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
@@ -512,10 +520,13 @@ export function wireRemote(deps: RemoteDependencies) {
     handle.unref?.();
     backgroundTimeouts.push(handle);
   };
+  /** Background services that hold their own timers or journal subscriptions. */
+  const backgroundStops: Array<() => void> = [];
   const stopBackgroundTimers = (): void => {
     backgroundClosed = true;
     for (const handle of backgroundIntervals.splice(0)) clearInterval(handle);
     for (const handle of backgroundTimeouts.splice(0)) clearTimeout(handle);
+    for (const stop of backgroundStops.splice(0)) stop();
   };
   const {
     browserUploadPermissions,
@@ -1956,8 +1967,73 @@ export function wireRemote(deps: RemoteDependencies) {
       },
     },
     record: recordDelegation,
+    onResultOwed: (parentThreadId) => delegationResultDelivery.notify(parentThreadId),
     now: Date.now,
   });
+  // A remote helper's recorded result, or a failed helper's notice, starts one
+  // turn in the parent that sent it, as a local helper's result does. The turn
+  // runs as the host, at the parent's own level, through each mode's ordinary
+  // admission, which claims each result just before the turn is journaled.
+  const delegationResultDelivery: DelegationResultDeliveryService =
+    new DelegationResultDeliveryService({
+      results: delegatingSpoke,
+      clock: () => new Date(),
+      ports: {
+        work: createWorkDelegationResultDeliveryPort({
+          uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("work"),
+          readThread: (threadId) => deps.workThreadProjection.read(threadId),
+          listTurns: (threadId) => deps.workTurnProjection.listForThread(threadId),
+          startFirstTurn: (windowId, input) => deps.workTurnService.startFirstTurn(windowId, input),
+        }),
+        code: createCodeDelegationResultDeliveryPort({
+          uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("code"),
+          readThread: (threadId) => persistence.readCodeThread(threadId),
+          busy: (threadId) =>
+            deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true,
+          turnDeliveryMarks: (threadId) => {
+            const history = deps.codeBoardEventStore.historyForThread(decodeCodeThreadId(threadId));
+            if (history.status !== "ok") return undefined;
+            return history.frames.flatMap(({ event }) =>
+              event.kind === "conversation-turn-started" && event.delivery !== undefined
+                ? [event.delivery]
+                : [],
+            );
+          },
+          ...(deps.routeCodeService.stageEvidence === undefined
+            ? {}
+            : { stageEvidence: deps.routeCodeService.stageEvidence }),
+          ...(deps.routeCodeService.executeOperation === undefined
+            ? {}
+            : { executeOperation: deps.routeCodeService.executeOperation }),
+        }),
+      },
+      onError: (message, error) => console.error(`[delegation-result] ${message}`, error),
+    });
+  remoteDelegationHolder.results = {
+    owed: (parentThreadId, requestIds) => delegatingSpoke.resultsOwed(parentThreadId, requestIds),
+    claim: (parentThreadId, requestIds) =>
+      delegatingSpoke.claimResultDelivery(parentThreadId, requestIds),
+    delivered: (_parentThreadId, requestIds) => {
+      for (const requestId of requestIds)
+        delegatingSpoke.settleResultDelivery(requestId, "delivered");
+    },
+  };
+  const unsubscribeDelegationResultDelivery = persistence.journal.subscribeCommitted((append) =>
+    delegationResultDelivery.onCommittedAppend(append),
+  );
+  backgroundStops.push(() => {
+    unsubscribeDelegationResultDelivery();
+    delegationResultDelivery.stop();
+  });
+  delegationResultDelivery.start();
   // An agent's helper request that names a member starts the same delegation.
   remoteDelegationHolder.port = createAgentRemoteDelegation({
     delegation: delegatingSpoke,

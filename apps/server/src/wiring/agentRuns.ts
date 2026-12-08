@@ -1,4 +1,5 @@
 import { isAgentRunActiveStatus } from "@octant/domain";
+import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -821,6 +822,37 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     /** Emits a live work-list refresh when a subagent's wait state changes without journaling. */
     readonly onAgentRunWaitStateChanged?: () => void;
   };
+
+type RemoteDelegationArgs<K extends keyof RemoteDelegationPort> = Parameters<
+  NonNullable<RemoteDelegationPort[K]>
+>;
+
+/**
+ * The port `octant_agents` holds to helpers on other members, forwarding to
+ * the one hub membership fills in later. Each method passes its arguments on
+ * whole: a forwarder that named them dropped one a later change added (the
+ * piece `wait` reads), and one that left a method out dropped it entirely.
+ */
+export function forwardRemoteDelegation(holder: {
+  readonly port?: RemoteDelegationPort;
+}): RemoteDelegationPort {
+  return {
+    start: async (...args: RemoteDelegationArgs<"start">) =>
+      holder.port === undefined
+        ? {
+            status: "refused",
+            reason: "remote-delegation-unavailable",
+            message: "This host cannot start helpers on other members.",
+          }
+        : holder.port.start(...args),
+    listTargets: async (...args: RemoteDelegationArgs<"listTargets">) =>
+      (await holder.port?.listTargets?.(...args)) ?? [],
+    list: (...args: RemoteDelegationArgs<"list">) => holder.port?.list?.(...args) ?? [],
+    read: async (...args: RemoteDelegationArgs<"read">) =>
+      (await holder.port?.read?.(...args)) ?? { status: "not-found" },
+    collect: (...args: RemoteDelegationArgs<"collect">) => holder.port?.collect?.(...args),
+  };
+}
 
 export function wireAgentRuns(deps: AgentRunsDependencies) {
   const inputSource = conversationInputSource(deps.persistence, deps.workThreadProjection);
@@ -1726,18 +1758,22 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   // Hub membership is wired after this scope, so a helper request that names a
   // target member reaches the delegating service through a holder wireRemote fills.
-  const remoteDelegationHolder: { port?: RemoteDelegationPort } = {};
-  const remoteDelegation: RemoteDelegationPort = {
-    start: async (input) =>
-      remoteDelegationHolder.port === undefined
-        ? {
-            status: "refused",
-            reason: "remote-delegation-unavailable",
-            message: "This host cannot start helpers on other members.",
-          }
-        : remoteDelegationHolder.port.start(input),
-    listTargets: async () => (await remoteDelegationHolder.port?.listTargets?.()) ?? [],
+  const remoteDelegationHolder: {
+    port?: RemoteDelegationPort;
+    results?: DelegationResultAdmission;
+  } = {};
+  // The Work and Code turn services are built before hub membership, so their
+  // check on a turn carrying remote results reaches it through the holder too;
+  // with no hub, nothing is owed and every such turn is refused.
+  const delegationResultAdmission: DelegationResultAdmission = {
+    owed: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.owed(parentThreadId, requestIds) === true,
+    claim: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.claim(parentThreadId, requestIds) === true,
+    delivered: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.delivered(parentThreadId, requestIds),
   };
+  const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
@@ -2129,6 +2165,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     nativeHarnessRouter,
     nativeHarnessRoutingStore,
     remoteDelegationHolder,
+    delegationResultAdmission,
     runtimeOutsideContentMarks,
     sideTasks,
     sideTaskReports,
