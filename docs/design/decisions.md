@@ -3749,7 +3749,7 @@ Status: Partly built. Since: 2026-11-12. Detail: [Browser for agents: Download](
 
 ### Agent uploads
 
-An agent uploads only plain files from the thread's workspace by relative path. At Full access an upload does not ask; below it, it asks.
+An agent uploads only plain files from the thread's workspace by relative path. At Full access, and outside Strict at every level but Plan, an upload does not ask; under Strict below Full access it asks (maintainer decision, 2026-12-07).
 
 - File size and count are Settings defaults, not constants (maintainer decision, 2026-11-13).
 - "Always allow" is remembered per site, workspace folder and Browser profile, in Work and Code alike; one given on a Private page covers Private pages alone (maintainer decisions, 2026-11-12 and 2026-11-13). An unanswered ask never expires into a refusal ([the Full access rule](#the-full-access-rule)).

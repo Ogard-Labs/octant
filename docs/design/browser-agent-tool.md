@@ -595,7 +595,7 @@ not establish packaged or personal-account acceptance.
 
 A file comes from a page into a thread's workspace only while a switch is on.
 At Full access the switch is on by default and a save does not ask; below Full
-access the person turns it on and answers for the file, an answer they may
+access the person turns it on, and under Strict answers for the file, an answer they may
 remember for the site, folder and profile, or separately reviews the bounded routine download manifest below
 ([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). At Full access a download is not kept waiting for a

@@ -1050,8 +1050,9 @@ Rules this slice resolved:
   images is refused `needs-image-model` for every command but `stop`, and for
   `send-file`, before anything is asked or sent.
 - **Approvals are asked in the thread.** Per-app approval keeps the existing
-  rules: an app grant that lasts the thread, one action at a time once a
-  thread below Full access is tainted, and Plan refuses. A desktop's approval is also asked in the
+  rules: under Strict an app grant that lasts the thread, one action at a time
+  once a thread below Full access is tainted, and Plan refuses; outside Strict
+  an app runs with no card (maintainer decision, 2026-12-07). A desktop's approval is also asked in the
   thread, where any client that may open the thread can answer it
   ([decision 3](#maintainer-decisions)); the first answer, there or on a
   local approval card, decides and withdraws the other. For This Mac, a turn from the host person’s directly paired Code window
