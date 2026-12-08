@@ -1436,6 +1436,71 @@ describe("thread-finished follow-ups and routine waits", () => {
     });
   });
 
+  it("lets only the host's own person move a thread-finished routine", async () => {
+    const h = createHarness({
+      targetFacts: new Map<string, ThreadFinishTargetFacts>([
+        [TARGET_THREAD, presentTarget({ working: true })],
+      ]),
+    });
+    const trigger = {
+      kind: "thread-finished" as const,
+      targetThreadId: decodeAutomationThreadId(TARGET_THREAD),
+      targetMode: "code" as const,
+      targetProjectId: TARGET_PROJECT as never,
+      condition: "turn-finished" as const,
+      armedAt: NOW as UtcTimestamp,
+      expiresAt: "2026-11-29T12:00:00.000Z" as UtcTimestamp,
+    };
+    const created = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "create-automation",
+        automationId: decodeAutomationId(h.uuid()),
+        expectedVersion: 0,
+        definition: automationDefinitionDraftFixture({ projectId: PROJECT as never, trigger }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    if (created.body.kind !== "automation-created") throw new Error("expected the routine");
+    const saved = created.body.automation;
+    expect(saved.targetPolicy).toBe("new-thread");
+    // The host checked the thread; only who moves it is in question here.
+    const moveIn = (principal: ClientPrincipal) =>
+      h.commands.execute(
+        {
+          kind: "update-automation",
+          automationId: saved.id,
+          expectedVersion: saved.version,
+          principal,
+          origin: { kind: "interactive" },
+          targetThreadId: ORIGIN_THREAD,
+          definition: automationDefinitionDraftFixture({
+            projectId: PROJECT as never,
+            trigger: saved.trigger,
+            targetPolicy: "same-thread",
+          }),
+        } as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { threadId: decodeAutomationThreadId(ORIGIN_THREAD) },
+      );
+    expect(moveIn(remotePrincipal({ admittedBy: "hub-roster" }))).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+    });
+    expect(
+      moveIn({
+        kind: "local-window",
+        windowId: String(WINDOW_ID),
+        capabilityGeneration: 0,
+      } as never),
+    ).toMatchObject({
+      kind: "automation-updated",
+      automation: { targetPolicy: "same-thread", originThreadId: ORIGIN_THREAD },
+    });
+  });
+
   it("reserves local finish-wait picker slots and preserves peer mode and hasCompletedTurn accuracy", async () => {
     const makeCandidate = (index: number, memberId?: string) => ({
       threadId: `thread-${index}`,

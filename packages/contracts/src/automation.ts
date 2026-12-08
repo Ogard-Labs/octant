@@ -890,9 +890,8 @@ export const AutomationDefinition = Schema.Struct({
   /**
    * The thread the routine came from or runs in. Set by the host from the
    * thread a request came from, or from a thread it checked when a person or
-   * an agent moved the routine into it; never by a command body. A
-   * follow-up's never changes, and a routine moved out to new threads keeps
-   * it as where it came from.
+   * an agent moved the routine into it; never by a command body. A routine
+   * moved out to new threads keeps it as where it came from.
    */
   originThreadId: Schema.optional(AutomationThreadId),
   version: AggregateVersion,

@@ -36,6 +36,7 @@ import {
   type AutomationId,
   type AutomationMode,
   type AutomationRun,
+  type AutomationThreadId,
   type HostId,
   type ProjectId,
   type RoutineChangeRequest,
@@ -49,6 +50,7 @@ import type { AutomationEventSourcePreparation } from "./automationEventSources"
 import {
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
+  type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
 import { ClientPrincipalError, WINDOW_CAPABILITY_HEADER } from "../clientPrincipal";
@@ -56,7 +58,7 @@ import { resolvePrincipalRouteContext, type PrincipalRouteContext } from "../pri
 import type { ProjectService } from "../projectService";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import type { AutomationCommandService } from "./automationCommandService";
+import type { AutomationCommandService, AutomationThreadTarget } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
@@ -118,6 +120,15 @@ export interface AutomationRouteDependencies {
     readonly service: Pick<RoutineProposalService, "list" | "claim">;
     readonly draft: (proposal: ThreadRoutineDraftInput) => ThreadRoutineDraftResult;
   };
+  /**
+   * What the host knows now of a thread a person picked for a routine to run
+   * in, read in the routine's mode. Absent, no routine can be moved into a
+   * thread here.
+   */
+  readonly readRoutineThread?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }) => AutomationFollowUpThreadFacts;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.
@@ -1049,12 +1060,23 @@ async function handleCommand(
       }),
     };
   }
+  let threadTarget: AutomationThreadTarget | undefined;
+  if (
+    (command.kind === "create-automation" || command.kind === "update-automation") &&
+    body.targetThreadId !== undefined
+  ) {
+    const checked = checkRoutineThreadTarget(dependencies, accessible, command);
+    if (checked.kind === "refused")
+      return jsonResponse(decodeAutomationCommandResult(checked.failure), 200, origin);
+    threadTarget = checked.target;
+  }
   const result = dependencies.commands.execute(
     command,
     undefined,
     preparation,
     eventPreparation,
     remoteFinishTarget,
+    threadTarget,
   );
   if (
     result.kind === "automation-run-confirmed" ||
@@ -1289,6 +1311,16 @@ async function handleThreadRoutine(
   } catch {
     return failureResponse("Routine request is invalid.", 400, origin);
   }
+  // A one-time turn in the thread is a follow-up, which has its own way in.
+  if (request.targetPolicy === "same-thread" && request.trigger.kind === "once") {
+    return jsonResponse(
+      decodeAutomationCommandResult(
+        commandFailure("invalid", "Use Follow up later for a one-time turn in this thread."),
+      ),
+      200,
+      origin,
+    );
+  }
   const now = new Date((dependencies.now ?? Date.now)()).toISOString() as UtcTimestamp;
   const firstRunAt = resolveNextAutomationOccurrence({
     trigger: request.trigger,
@@ -1312,8 +1344,66 @@ async function handleThreadRoutine(
     taskPrompt: request.taskPrompt,
     trigger: request.trigger,
     missedRunPolicy: request.missedRunPolicy,
+    targetPolicy: request.targetPolicy,
   });
   return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+}
+
+/**
+ * The thread a person picked for a routine to run in, used only once the host
+ * finds it live (not archived, done, or gone) in the routine's own Project and
+ * mode, a Project the person may open.
+ */
+function checkRoutineThreadTarget(
+  dependencies: AutomationRouteDependencies,
+  accessible: ReadonlyMap<string, "chat" | "work" | "code">,
+  command: AutomationCommand,
+):
+  | { readonly kind: "verified"; readonly target: AutomationThreadTarget }
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult } {
+  let checked: AutomationCommand;
+  try {
+    checked = decodeAutomationCommand(command);
+  } catch {
+    return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
+  }
+  if (
+    (checked.kind !== "create-automation" && checked.kind !== "update-automation") ||
+    checked.targetThreadId === undefined
+  )
+    return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
+  const definition = checked.definition;
+  if (dependencies.readRoutineThread === undefined)
+    return {
+      kind: "refused",
+      failure: commandFailure("unsupported", "Routines cannot run in a thread on this host."),
+    };
+  if (accessible.get(String(definition.projectId)) !== definition.mode)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "unauthorized",
+        "You can only pick a thread in a Project you can open.",
+      ),
+    };
+  const thread = dependencies.readRoutineThread({
+    mode: definition.mode,
+    threadId: checked.targetThreadId,
+  });
+  if (
+    thread.kind !== "present" ||
+    thread.archived ||
+    thread.done ||
+    thread.projectId !== String(definition.projectId)
+  )
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        "Pick an open thread of this routine's mode in its own Project.",
+      ),
+    };
+  return { kind: "verified", target: { threadId: checked.targetThreadId } };
 }
 
 /** The plain name a follow-up a person set up from the thread goes by. */

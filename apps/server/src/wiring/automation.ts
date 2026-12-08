@@ -41,6 +41,7 @@ import {
   type AutomationDefinition,
   type AutomationFinishWaitTargetCandidate,
   type AutomationMode,
+  type AutomationThreadId,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunId,
@@ -138,6 +139,7 @@ import {
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
   isThreadFinishConditionMetNow,
+  type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
@@ -1113,6 +1115,69 @@ export function wireAutomation(deps: AutomationDependencies) {
     const current = () => admissionCurrent() && routineFileInputCurrent(run) && source.current();
     return current() ? current : undefined;
   }
+  /** What the host knows now of a thread a routine runs in, read in the routine's mode. */
+  const readRoutineThread = ({
+    mode,
+    threadId,
+  }: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }): AutomationFollowUpThreadFacts => {
+    if (mode === "chat") {
+      const chatThreadId = decodeChatThreadId(String(threadId));
+      let view;
+      try {
+        view = chatService.read(chatThreadId);
+      } catch {
+        return { kind: "missing" };
+      }
+      const thread = view.thread;
+      if (
+        thread.projectId === undefined ||
+        thread.lifecycle === "deleting" ||
+        thread.lifecycle === "deleted"
+      )
+        return { kind: "missing" };
+      return {
+        kind: "present",
+        projectId: String(thread.projectId),
+        archived: thread.lifecycle === "archived",
+        done: thread.completedAt !== undefined,
+        busy: chatService.isTurnActive(chatThreadId),
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      };
+    }
+    if (mode === "work") {
+      const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
+      if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
+        return { kind: "missing" };
+      return {
+        kind: "present",
+        projectId: String(thread.projectId),
+        archived: thread.lifecycle === "archived",
+        done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+        busy:
+          liveTurns.read(String(thread.id)) !== undefined ||
+          workTurnService.isTurnStarting(thread.id),
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      };
+    }
+    const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
+    if (thread === undefined) return { kind: "missing" };
+    return {
+      kind: "present",
+      projectId: String(thread.projectId),
+      archived: thread.lifecycle === "archived",
+      done: thread.completedAt !== undefined,
+      busy: liveTurns.read(String(thread.id)) !== undefined,
+      providerInstanceId: String(thread.providerInstanceId),
+      modelId: String(thread.modelId),
+      executionPolicy: thread.executionPolicy,
+    };
+  };
+
   const automationDispatch = new AutomationDispatchService({
     store: automationEventStore,
     refusesNewRuns: () => hostDrain.refusal() !== undefined,
@@ -1176,65 +1241,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     followUpLatenessLimitHours: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .followUpLatenessLimitHours,
-    readFollowUpThread: ({ mode, threadId }) => {
-      if (mode === "chat") {
-        const chatThreadId = decodeChatThreadId(String(threadId));
-        let view;
-        try {
-          view = chatService.read(chatThreadId);
-        } catch {
-          return { kind: "missing" };
-        }
-        const thread = view.thread;
-        if (
-          thread.projectId === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return { kind: "missing" };
-        return {
-          kind: "present",
-          projectId: String(thread.projectId),
-          archived: thread.lifecycle === "archived",
-          done: thread.completedAt !== undefined,
-          busy: chatService.isTurnActive(chatThreadId),
-          providerInstanceId: String(thread.providerInstanceId),
-          modelId: String(thread.modelId),
-        };
-      }
-      if (mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
-        if (
-          thread === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return { kind: "missing" };
-        return {
-          kind: "present",
-          projectId: String(thread.projectId),
-          archived: thread.lifecycle === "archived",
-          done: thread.completionConfirmed === true || thread.completedAt !== undefined,
-          busy:
-            liveTurns.read(String(thread.id)) !== undefined ||
-            workTurnService.isTurnStarting(thread.id),
-          providerInstanceId: String(thread.providerInstanceId),
-          modelId: String(thread.modelId),
-        };
-      }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
-      if (thread === undefined) return { kind: "missing" };
-      return {
-        kind: "present",
-        projectId: String(thread.projectId),
-        archived: thread.lifecycle === "archived",
-        done: thread.completedAt !== undefined,
-        busy: liveTurns.read(String(thread.id)) !== undefined,
-        providerInstanceId: String(thread.providerInstanceId),
-        modelId: String(thread.modelId),
-        executionPolicy: thread.executionPolicy,
-      };
-    },
+    readFollowUpThread: readRoutineThread,
     resolveFacts: (input) => resolveAutomationAuthorityLiveFacts(automationAuthorityDeps, input),
     admitCoordinatorWake: (threadId, nowMs) => {
       if (deps.coordinatorService?.isCoordinator(threadId) !== true) {
@@ -1721,13 +1728,14 @@ export function wireAutomation(deps: AutomationDependencies) {
       // cancel re-arm timers immediately instead of at the next poll.
       // Human-confirmed and Run-now runs offer with the person's window via
       // `onHumanConfirmedRun` first so the scheduler never races unattended.
-      execute: (command, provenance, source, eventSource, remoteFinishTarget) => {
+      execute: (command, provenance, source, eventSource, remoteFinishTarget, threadTarget) => {
         const result = automationCommandService.execute(
           command,
           provenance,
           source,
           eventSource,
           remoteFinishTarget,
+          threadTarget,
         );
         if (
           result.kind !== "automation-run-confirmed" &&
@@ -1750,6 +1758,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         .map((project) => ({ id: String(project.id), mode: project.mode ?? "code" })),
     hostId: String(LOCAL_HOST_ID),
     historyAvailable: () => automationHistoryAvailable,
+    readRoutineThread,
     personPairedDeviceCurrent: (scopeId) =>
       createHostPersonScopes({
         localWindows: () => [],

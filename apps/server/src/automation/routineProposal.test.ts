@@ -114,6 +114,16 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
   authority.register({ windowId, capability, now: 0 });
   authority.register({ windowId: otherWindowId, capability: otherCapability, now: 0 });
   const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
+  /** The threads a routine may be moved into, as the host reads them. */
+  const routineThreads = new Map<
+    string,
+    { readonly projectId: string; readonly archived?: boolean }
+  >([
+    [THREAD, { projectId: PROJECT }],
+    ["bb000000-0000-4000-8000-000000000009", { projectId: PROJECT }],
+    ["bb000000-0000-4000-8000-00000000000a", { projectId: "bb000000-0000-4000-8000-0000000000ff" }],
+    ["bb000000-0000-4000-8000-00000000000b", { projectId: PROJECT, archived: true }],
+  ]);
   const thread: { current: RoutineSourceThread | undefined } = {
     current: {
       projectId: PROJECT,
@@ -198,6 +208,20 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     now: () => 1,
     uuid,
     proposals: { service: proposals, draft },
+    readRoutineThread: ({ threadId }) => {
+      const known = routineThreads.get(String(threadId));
+      return known === undefined
+        ? { kind: "missing" }
+        : {
+            kind: "present",
+            projectId: known.projectId,
+            archived: known.archived ?? false,
+            done: false,
+            busy: false,
+            providerInstanceId: "cc000000-0000-4000-8000-0000000000aa",
+            modelId: "model-small",
+          };
+    },
   });
   /** Every outside-content mark a routine read journaled, and whether the journal refuses them. */
   const ingestion = {
@@ -1028,6 +1052,193 @@ const manualRoutine = {
   },
   missedRunPolicy: "skip",
 };
+
+async function commandRoutine(
+  handler: (request: Request) => Promise<Response | undefined>,
+  body: unknown,
+  key = capability,
+) {
+  const response = await handler(
+    new Request("http://127.0.0.1/api/automations/commands", {
+      method: "POST",
+      headers: { "x-octant-window-capability": key, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+  return { status: response?.status, body: await response?.json() };
+}
+
+/** An update of a routine as it stands, with the changes given. */
+function updateOf(routine: AutomationDefinition, changes: Record<string, unknown> = {}) {
+  const {
+    id,
+    lifecycle: _lifecycle,
+    definitionRevision: _revision,
+    nextDueAt: _nextDueAt,
+    nextDueResolution: _nextDueResolution,
+    blockedReason: _blockedReason,
+    blockedRunId: _blockedRunId,
+    createdBy: _createdBy,
+    updatedBy: _updatedBy,
+    originThreadId: _originThreadId,
+    version,
+    createdAt: _createdAt,
+    updatedAt: _updatedAt,
+    ...definition
+  } = routine;
+  const { targetThreadId, ...definitionChanges } = changes;
+  return {
+    kind: "update-automation",
+    automationId: id,
+    expectedVersion: version,
+    definition: { ...definition, ...definitionChanges },
+    ...(targetThreadId === undefined ? {} : { targetThreadId }),
+  };
+}
+
+describe("routines a person runs in a thread", () => {
+  const SIBLING = "bb000000-0000-4000-8000-000000000009";
+  const FOREIGN = "bb000000-0000-4000-8000-00000000000a";
+  const ARCHIVED = "bb000000-0000-4000-8000-00000000000b";
+
+  it("creates an in-thread routine from the thread's own Project, binding and profile, with the thread as its origin", async () => {
+    const h = harness();
+    const created = await threadRoutines(h.handler, {
+      ...manualRoutine,
+      mode: "work",
+      targetPolicy: "same-thread",
+    });
+    expect(created.body).toMatchObject({
+      kind: "automation-created",
+      automation: {
+        mode: "work",
+        projectId: PROJECT,
+        binding: { kind: "work", projectId: PROJECT, bindingRevisionId: BINDING_REVISION },
+        executionProfile: { profileId: PROFILE, modelId: "model-small" },
+        originThreadId: THREAD,
+        targetPolicy: "same-thread",
+        missedRunPolicy: "skip",
+        deliveryTarget: {
+          summary: "A new turn in the Work thread it was set up in, in Reports, for each run.",
+        },
+      },
+    });
+    expect(created.body.automation.runLevel).toBeUndefined();
+    // A one-time turn in the thread is a follow-up, set up from Follow up later.
+    const once = await threadRoutines(h.handler, {
+      ...manualRoutine,
+      mode: "work",
+      targetPolicy: "same-thread",
+      trigger: { kind: "once", scheduledAt: "2026-11-02T08:00:00.000Z" },
+    });
+    expect(once.body).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+  });
+
+  it("refuses one for a thread outside the caller's Projects", async () => {
+    const h = harness();
+    const elsewhere = await threadRoutines(h.handler, {
+      ...manualRoutine,
+      mode: "work",
+      targetPolicy: "same-thread",
+      projectId: "bb000000-0000-4000-8000-0000000000ff",
+    });
+    expect(elsewhere.body).toMatchObject({ kind: "automation-command-failed" });
+    expect(
+      h.projection.listSummaries({ hostId: "local" as never, mode: "all", limit: 10 }).items,
+    ).toEqual([]);
+  });
+
+  it("moves a routine of any trigger into a thread of its Project and back out to new threads", async () => {
+    const h = harness();
+    for (const trigger of [
+      manualRoutine.trigger,
+      { kind: "interval", anchorAt: "2026-11-01T08:00:00.000Z", intervalMinutes: 30 },
+    ]) {
+      const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work", trigger });
+      const routine = h.projection.getDefinition(created.body.automation.id);
+      if (routine === undefined) throw new Error("routine not projected");
+      expect(routine.targetPolicy).toBe("new-thread");
+
+      const movedIn = await commandRoutine(
+        h.handler,
+        updateOf(routine, { targetPolicy: "same-thread", targetThreadId: SIBLING }),
+      );
+      expect(movedIn.body).toMatchObject({
+        kind: "automation-updated",
+        automation: { targetPolicy: "same-thread", originThreadId: SIBLING },
+      });
+      const inThread = h.projection.getDefinition(routine.id);
+      if (inThread === undefined) throw new Error("routine not projected");
+
+      const movedOut = await commandRoutine(
+        h.handler,
+        updateOf(inThread, { targetPolicy: "new-thread" }),
+      );
+      // Where it ran is kept as where it came from.
+      expect(movedOut.body).toMatchObject({
+        kind: "automation-updated",
+        automation: { targetPolicy: "new-thread", originThreadId: SIBLING },
+      });
+    }
+  });
+
+  it("makes a one-time routine moved into its thread a follow-up", async () => {
+    const h = harness();
+    const created = await threadRoutines(h.handler, {
+      ...manualRoutine,
+      mode: "work",
+      trigger: { kind: "once", scheduledAt: "2026-11-02T08:00:00.000Z" },
+    });
+    const routine = h.projection.getDefinition(created.body.automation.id);
+    if (routine === undefined) throw new Error("routine not projected");
+    const movedIn = await commandRoutine(
+      h.handler,
+      updateOf(routine, { targetPolicy: "same-thread", targetThreadId: THREAD }),
+    );
+    expect(movedIn.body).toMatchObject({
+      kind: "automation-updated",
+      automation: { targetPolicy: "same-thread", missedRunPolicy: "run-once" },
+    });
+  });
+
+  it("refuses to move a routine into a thread outside its Project or mode", async () => {
+    const h = harness();
+    const routine = await routineFrom(h);
+    for (const threadId of [FOREIGN, ARCHIVED, "bb000000-0000-4000-8000-0000000000ee"]) {
+      const refused = await commandRoutine(
+        h.handler,
+        updateOf(routine, { targetPolicy: "same-thread", targetThreadId: threadId }),
+      );
+      expect(refused.body).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+    }
+    // Without a thread the host checked, a routine cannot claim one.
+    const unnamed = await commandRoutine(
+      h.handler,
+      updateOf(routine, { targetPolicy: "same-thread" }),
+    );
+    expect(unnamed.body).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+    expect(h.projection.getDefinition(routine.id)?.targetPolicy).toBe("new-thread");
+  });
+
+  it("refuses to reschedule one", async () => {
+    const h = harness();
+    const created = await threadRoutines(h.handler, {
+      ...manualRoutine,
+      mode: "work",
+      targetPolicy: "same-thread",
+    });
+    const refused = await followUps(h.handler, {
+      kind: "reschedule-follow-up",
+      automationId: created.body.automation.id,
+      expectedVersion: created.body.automation.version,
+      scheduledAt: "2026-11-02T08:00:00.000Z",
+    });
+    expect(refused.body).toMatchObject({
+      kind: "automation-command-failed",
+      message: "That follow-up is gone.",
+    });
+  });
+});
 
 describe("routines a person creates from a thread's Environment", () => {
   it("creates a Work routine in the thread's Project and mode, authored by the window", async () => {

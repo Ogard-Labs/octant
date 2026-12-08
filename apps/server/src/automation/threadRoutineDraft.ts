@@ -81,11 +81,14 @@ export function buildThreadRoutineDraft(
   proposal: ThreadRoutineDraftInput,
 ): ThreadRoutineDraftResult {
   const mode = proposal.mode;
-  const followUp = proposal.targetPolicy === "same-thread";
-  // A Chat thread's only routine from the thread is a follow-up; a Chat
-  // routine that starts a new thread per run is made in Automation Center.
-  if (mode === "chat" && !followUp) {
-    return refused("A Chat thread can only set up a follow-up here.");
+  const inThisThread = proposal.targetPolicy === "same-thread";
+  const followUp =
+    inThisThread &&
+    (proposal.trigger.kind === "once" || proposal.trigger.kind === "thread-finished");
+  // A Chat routine from the thread runs in it; a Chat routine that starts a
+  // new thread per run is made in Automation Center.
+  if (mode === "chat" && !inThisThread) {
+    return refused("A Chat thread can only set up a routine that runs in it here.");
   }
   const thread = deps.readThread(mode, String(proposal.threadId));
   if (
@@ -203,14 +206,16 @@ export function buildThreadRoutineDraft(
           mode,
           summary: followUp
             ? `One follow-up turn in the ${modeName(mode)} thread it was set up from, in ${project.name}.`
-            : `A new ${modeName(mode)} thread in ${project.name} for each run, from a routine proposed in one of its threads.`,
+            : inThisThread
+              ? `A new turn in the ${modeName(mode)} thread it was set up in, in ${project.name}, for each run.`
+              : `A new ${modeName(mode)} thread in ${project.name} for each run, from a routine proposed in one of its threads.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,
         },
         trigger: proposal.trigger,
         missedRunPolicy: proposal.missedRunPolicy,
-        targetPolicy: followUp ? "same-thread" : "new-thread",
+        targetPolicy: inThisThread ? "same-thread" : "new-thread",
       }),
     };
   } catch {
