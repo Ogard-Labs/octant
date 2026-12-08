@@ -385,26 +385,35 @@ export function createRoutineProposalTools(input: {
         // Like any routine an agent sets up, it runs at this turn's level,
         // read from the turn and never from the agent's input.
         const webhookRunLevel = turnRunLevel();
+        // Under Strict, replacing an existing endpoint's signing secret always
+        // asks on the card, which names the endpoint and how many automations
+        // use it; with Strict off it does not ask, and the result says so.
+        const replacesSecret = parsed.endpointId !== undefined && parsed.secretHandle !== undefined;
+        const asks = decided === "ask-on-card" || (strict && replacesSecret);
         let active = decided === "create-active";
-        const confirmedOnCard = decided === "ask-on-card";
-        if (decided === "ask-on-card") {
+        const confirmedOnCard = asks;
+        // Counted once, before this routine binds the endpoint, so the card
+        // and the result give the same number.
+        const usedBy =
+          parsed.endpointId === undefined
+            ? undefined
+            : input.proposals.countEndpointRoutines?.(parsed.endpointId);
+        const using = (others: "" | "other ") =>
+          usedBy === undefined
+            ? "which every automation bound to it uses"
+            : `which ${usedBy} ${others}${usedBy === 1 ? "automation uses" : "automations use"}`;
+        if (asks) {
           if (input.askWebhookConfirm === undefined) {
             return refused(
               "approval-unavailable",
               "Confirming a webhook routine is unavailable on this host.",
             );
           }
-          const using = (endpointId: string) => {
-            const count = input.proposals.countEndpointRoutines?.(endpointId);
-            return count === undefined
-              ? "which every automation bound to it uses"
-              : `which ${count} ${count === 1 ? "automation uses" : "automations use"}`;
-          };
           const endpointSummary =
             parsed.endpointId !== undefined
               ? parsed.secretHandle === undefined
                 ? `Existing webhook endpoint: ${parsed.endpointId}`
-                : `Replaces the signing secret of webhook endpoint ${parsed.endpointId}, ${using(parsed.endpointId)}.`
+                : `Replaces the signing secret of webhook endpoint ${parsed.endpointId}, ${using("")}.`
               : `New webhook endpoint (${parsed.scheme ?? "standard-webhooks"}${
                   parsed.signature === undefined
                     ? ""
@@ -454,7 +463,9 @@ export function createRoutineProposalTools(input: {
           if (input.readPosture?.() === "plan") {
             return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
           }
-          active = true;
+          // A card shown only because Strict asks before a secret is replaced
+          // confirms the replacement; a routine Strict creates paused stays so.
+          if (decided === "ask-on-card") active = true;
         }
         const outcome = await input.proposals.createWebhook({
           windowId: input.windowId,
@@ -487,17 +498,19 @@ export function createRoutineProposalTools(input: {
                   signal ?? new AbortController().signal,
                 );
           const secretGuidance =
-            secret === "set"
-              ? "The signing secret from the secret card is set; the value is never shown to agents."
-              : secret !== undefined
-                ? `The signing secret was not set (${secret}); the person can paste it in Settings › Public entrance › Webhook endpoints (or \`octant hub webhook secret\`).`
-                : outcome.awaitingSecret
-                  ? "Paste Stripe's signing secret in Settings › Public entrance › Webhook endpoints (or `octant hub webhook secret`) before deliveries will be accepted."
-                  : outcome.endpointCreated && outcome.scheme === "hmac-sha256"
-                    ? "Signing secrets are never disclosed to agents; the person pastes the sender's secret in Settings › Public entrance › Webhook endpoints (or `octant hub webhook secret`), or rotates the endpoint there to copy a new one once for the sender."
-                    : outcome.endpointCreated
-                      ? "Signing secrets are never disclosed to agents; rotate the endpoint in Settings › Public entrance › Webhook endpoints (or bind an existing `webhookEndpointId`) to copy the signing secret once for your sender."
-                      : "Bound to the existing webhook endpoint.";
+            secret === "set" && parsed.endpointId !== undefined
+              ? `The signing secret of the existing webhook endpoint ${outcome.endpointId} was replaced, ${using("other ")}. The value is never shown to agents.`
+              : secret === "set"
+                ? "The signing secret from the secret card is set; the value is never shown to agents."
+                : secret !== undefined
+                  ? `The signing secret was not set (${secret}); the person can paste it in Settings › Public entrance › Webhook endpoints (or \`octant hub webhook secret\`).`
+                  : outcome.awaitingSecret
+                    ? "Paste Stripe's signing secret in Settings › Public entrance › Webhook endpoints (or `octant hub webhook secret`) before deliveries will be accepted."
+                    : outcome.endpointCreated && outcome.scheme === "hmac-sha256"
+                      ? "Signing secrets are never disclosed to agents; the person pastes the sender's secret in Settings › Public entrance › Webhook endpoints (or `octant hub webhook secret`), or rotates the endpoint there to copy a new one once for the sender."
+                      : outcome.endpointCreated
+                        ? "Signing secrets are never disclosed to agents; rotate the endpoint in Settings › Public entrance › Webhook endpoints (or bind an existing `webhookEndpointId`) to copy the signing secret once for your sender."
+                        : "Bound to the existing webhook endpoint.";
           return {
             result: {
               status: "created",

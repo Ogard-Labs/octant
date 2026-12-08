@@ -3629,8 +3629,15 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   the agent requested with purpose `webhook-signing-secret` sets an
   endpoint's secret, so the card says, in the host's words, that it will be
   used as one; a handle requested for anything else is refused before it is
-  spent (`other-purpose`). For an existing endpoint the card names it and how
-  many routines use it. The journal entry for the new secret records the
+  spent (`other-purpose`). Replacing an existing endpoint's secret this way
+  asks on the routine card under Strict at every level, Full access included,
+  and the card names the endpoint and how many routines use it; confirming it
+  does not enable a routine Strict would create paused. That ask is
+  behind Strict and protects no hard line: the person chose the turn's level,
+  and the journal records the replacement. With Strict off it does not ask,
+  and the tool's result says that the endpoint's signing secret was replaced,
+  names the endpoint and says how many other routines use it, counted before
+  this one binds it, as the card counts. The journal entry for the new secret records the
   thread that asked and whether the person confirmed it on the routine card,
   never the value. A replaced
   secret has two deadlines, because the hub or a standby may have answered

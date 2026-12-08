@@ -2981,6 +2981,91 @@ describe("webhook routines an agent proposes", () => {
     });
   });
 
+  /** Binds a secret-card handle to an existing endpoint that 2 automations use, under or outside Strict. */
+  async function replaceExistingSecret(strict: boolean) {
+    const value = "whsec_from-the-card-0123456789";
+    const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
+    // Two automations use the endpoint until this one binds it too.
+    let bound = 2;
+    const createWebhook = vi.fn(async (_input: { readonly active?: boolean }) => {
+      bound += 1;
+      return {
+        status: "created" as const,
+        routineId: "bb000000-0000-4000-8000-000000000205",
+        endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+        scheme: "stripe" as const,
+        webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        published: true,
+        endpointCreated: false,
+        paused: false,
+      };
+    });
+    proposals.bindWebhookCreator(createWebhook);
+    const setSecret = vi.fn(async () => ({ status: "set" as const, published: true }));
+    proposals.bindWebhookSecretSetter(setSecret);
+    proposals.bindEndpointRoutineCounter(() => bound);
+    const shown: string[] = [];
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: { id: THREAD, mode: "work", projectId: PROJECT },
+      isAutomationOrigin: false,
+      proposals,
+      webhookSecrets: secretCard({ "handle-1": value }),
+      askWebhookConfirm: async (summary) => {
+        shown.push(summary);
+        return "approved";
+      },
+      readPosture: () => "full-access",
+      // Off, so Strict creates the person's routine paused.
+      startsActiveAtFullAccess: () => false,
+      readStrict: () => strict,
+      readOutsideContent: () => false,
+      now: () => NOW_MS,
+    });
+    const answer = await tools.execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Payments",
+        prompt: "Record the payment.",
+        trigger: "webhook",
+        requestedByPerson: true,
+        webhookEndpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+        webhookSecretHandle: "handle-1",
+      }),
+    });
+    expect(JSON.stringify(answer)).not.toContain(value);
+    return { answer, shown, setSecret, value, createWebhook };
+  }
+
+  it("under Strict always asks before replacing an existing endpoint's signing secret, naming the endpoint, even at Full access", async () => {
+    const { answer, shown, setSecret, value, createWebhook } = await replaceExistingSecret(true);
+    expect(shown).toHaveLength(1);
+    // The card confirms the replacement; the routine Strict creates paused stays paused.
+    expect(createWebhook).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
+    expect(shown[0]).toContain(
+      "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 2 automations use.",
+    );
+    expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
+    expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
+      threadId: THREAD,
+      confirmedOnCard: true,
+    });
+  });
+
+  it("with Strict off replaces an existing endpoint's signing secret with no card, and the result names the endpoint and how many automations use it", async () => {
+    const { answer, shown, setSecret, value } = await replaceExistingSecret(false);
+    expect(shown).toHaveLength(0);
+    expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
+      threadId: THREAD,
+      confirmedOnCard: false,
+    });
+    expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
+    expect((answer.result as { message: string }).message).toContain(
+      "The signing secret of the existing webhook endpoint AAAAAAAAAAAAAAAAAAAAAA was replaced, which 2 other automations use.",
+    );
+  });
+
   it("refuses a handle for a scheme that mints its own secret, and an expired or spent handle", async () => {
     const minted = secretTools({ scheme: "github", handles: { "handle-1": "x".repeat(20) } });
     expect(
