@@ -2671,8 +2671,8 @@ describe.skipIf(chrome === undefined)(
             let output = "";
             started.stderr.on("data", (chunk: Buffer) => {
               output += chunk.toString();
-              // Only a whole line: a chunk can end partway through the address.
-              const found = /(ws:\/\/\S+)\r?\n/.exec(output);
+              // Only Chrome's own whole line: a chunk can end partway through it.
+              const found = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(output);
               if (found?.[1] !== undefined) resolve(found[1]);
             });
             void ended.then(() => reject(new Error("Chrome exited before listening.")));
