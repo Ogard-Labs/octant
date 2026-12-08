@@ -23,6 +23,7 @@ import type {
   ThreadSecretLifetime,
   ThreadSecretRequestCard,
   ThreadSecretRequestInput,
+  ThreadSecretRequestedDelivery,
   ThreadSecretRequestResult,
   ThreadSecretSource,
   ThreadSecretsView,
@@ -277,6 +278,10 @@ const REFUSAL_NOTES: Readonly<Record<ThreadSecretFailure, string>> = {
   "unsupported-mode": "Chat runs no commands, so it takes no secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
 };
+
+/** What a request asks for: a handle when it names a purpose, a file when it names nothing. */
+const requestedDelivery = (input: ThreadSecretRequestInput): ThreadSecretRequestedDelivery =>
+  input.delivery ?? (input.purpose === undefined ? "file" : "handle");
 
 const refusal = (failure: ThreadSecretFailure): ThreadSecretRequestResult => ({
   status: "refused",
@@ -849,6 +854,10 @@ export class ThreadSecretService {
     input: ThreadSecretRequestInput,
     signal: AbortSignal | undefined,
   ): Promise<ThreadSecretRequestResult> {
+    // A value asked for a purpose is only ever a handle, so the card that says
+    // what it is for is true; a caller that skipped the contract is refused.
+    if (input.purpose !== undefined && input.delivery !== undefined && input.delivery !== "handle")
+      return Promise.resolve(refusal("unavailable"));
     const again = this.#stillGranted(caller, input);
     if (again !== undefined) return Promise.resolve(again);
     const authority = this.#authority(caller);
@@ -887,7 +896,7 @@ export class ThreadSecretService {
       reason: input.reason,
       // As the browser will open it: a look-alike host shows in its encoded form.
       ...(input.url === undefined ? {} : { url: new URL(input.url).href }),
-      delivery: input.delivery ?? "file",
+      delivery: requestedDelivery(input),
       ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
       fields:
         input.fields === undefined
@@ -968,7 +977,7 @@ export class ThreadSecretService {
   ): ThreadSecretRequestResult | undefined {
     const authority = this.#authority(caller);
     if (authority === undefined) return undefined;
-    const requested = input.delivery ?? "file";
+    const requested = requestedDelivery(input);
     const secrets: ActiveSecret[] = [];
     for (const { secretName, field } of deliveriesOf(input)) {
       const secret = this.#named(caller.threadId, secretName);
@@ -1443,7 +1452,13 @@ export class ThreadSecretService {
   ): ActiveSecret | ThreadSecretFailure {
     const secret = this.#named(caller.threadId, name);
     if (secret === undefined) return "expired";
-    if (secret.delivery === "handle" || this.#claimed.has(secret.id)) return "unavailable";
+    // A purpose-bound value goes only to its consumer, whatever its delivery says.
+    if (
+      secret.delivery === "handle" ||
+      secret.purpose !== undefined ||
+      this.#claimed.has(secret.id)
+    )
+      return "unavailable";
     return this.#refusesUse(caller, secret, signal) ?? secret;
   }
 

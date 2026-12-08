@@ -182,12 +182,19 @@ export const ThreadSecretRequestInput = Schema.Struct({
     ),
   ),
   delivery: Schema.optional(ThreadSecretRequestedDelivery),
+  /** A value asked for a purpose is a handle: no file or variable ever holds it. */
   purpose: Schema.optional(ThreadSecretPurpose),
   /** Asking again with the same key returns the same card and the same answer. */
   clientRequestId: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
-});
+}).check(
+  Schema.makeFilter(
+    (input) =>
+      input.purpose === undefined || input.delivery === undefined || input.delivery === "handle",
+    { message: "A secret asked for a purpose is given as a handle." },
+  ),
+);
 export type ThreadSecretRequestInput = typeof ThreadSecretRequestInput.Type;
 
 /** Short enough that whoever approves the command sees all of it. */

@@ -967,6 +967,45 @@ describe("a secret lent to one command", () => {
     freshEachUse: true,
   } as const;
 
+  it("never lends a secret asked for a purpose, even when the request named no delivery", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      decodeInput({
+        operation: "request-secret",
+        name: "WH",
+        label: "Signing secret",
+        kind: "token",
+        reason: "Sign the endpoint's deliveries.",
+        purpose: "webhook-signing-secret",
+      }),
+    );
+    // The card says it is a handle, which is true: no file and no variable.
+    expect(card(context.service)).toMatchObject({
+      delivery: "handle",
+      purpose: "webhook-signing-secret",
+    });
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toMatchObject({ status: "saved", delivery: "handle" });
+    expect(existsSync(join(root, THREAD))).toBe(false);
+    expect(await lend(context, ["WH"])).toEqual({ status: "refused", failure: "unavailable" });
+    // A purpose with any other stated delivery is refused before a card opens.
+    expect(
+      await context.service.request(context.caller, {
+        ...decodeInput({
+          operation: "request-secret",
+          name: "WH2",
+          label: "Signing secret",
+          kind: "token",
+          reason: "Sign the endpoint's deliveries.",
+          delivery: "handle",
+          purpose: "webhook-signing-secret",
+        }),
+        delivery: "file",
+      }),
+    ).toMatchObject({ status: "refused" });
+  });
+
   it.each([
     ["Strict", { mode: "code", strict: true, commandsConfined: true }, "this-turn"],
     ["a file beside it", { mode: "work", strict: false, commandsConfined: false }, "24-hours"],
