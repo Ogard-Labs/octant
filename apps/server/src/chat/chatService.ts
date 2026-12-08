@@ -3867,14 +3867,16 @@ export class ChatService {
       const view = this.#persistence.readChatThreadView(thread.id);
       const existing = view?.turns.find((turn) => delivery.carries(turn.delivery));
       if (existing !== undefined) return { kind: "existing" as const, turn: existing };
-      const prompt = delivery.admit();
       this.#admitHarnessTurn(thread);
       this.#assertExpectedThreadVersion(thread, command.expectedVersion);
+      this.#assertNoActiveTurn(view, thread.id);
+      this.#assertNotCompacting(thread.id);
+      // After the checks that defer a busy parent: composing a helper's
+      // question marks the parent as reading the helper's words.
+      const prompt = delivery.admit();
       const timestamp = decodeTimestamp(this.#clock());
       const userMessage = this.#prepareContent(thread.id, "user", prompt);
       const userMessageRef = userMessage.reference;
-      this.#assertNoActiveTurn(view, thread.id);
-      this.#assertNotCompacting(thread.id);
       const sequence = (view?.turns.length ?? 0) + 1;
       const turnId = this.#uuid() as ChatTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);

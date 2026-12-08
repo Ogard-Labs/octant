@@ -38,11 +38,9 @@ import {
   type WorkTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { ChatServiceError, type ChatService } from "../chat/chatService";
-import { CodeServiceError } from "../code/codeService";
+import type { ChatService } from "../chat/chatService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { parentThreadsACommitMayFree } from "../sideTasks/sideTaskReportDeliveryService";
-import { WorkTurnServiceError } from "../work/workTurnService";
 import type { HelperQuestionNote } from "./childPendingRequests";
 
 export interface HelperQuestionEntry {
@@ -53,7 +51,12 @@ export interface HelperQuestionEntry {
 export type HelperQuestionDispatch =
   | { readonly kind: "dispatched" }
   | { readonly kind: "deferred"; readonly detail: string }
-  /** Only for a parent that no longer exists, so the wake could never land. */
+  /**
+   * Only for a parent that no longer exists, so the wake could never land.
+   * Every other refusal defers: an admission can refuse for a while (a
+   * working folder briefly unmounted), and a question that settled meanwhile
+   * is dropped on the next pass, which asks whether it still waits first.
+   */
   | { readonly kind: "refused"; readonly detail: string };
 
 export interface HelperQuestionDeliveryModePort {
@@ -104,6 +107,12 @@ interface WaitingQuestion {
   readonly requestId: string;
   /** The running turns this question was already told in. */
   readonly toldIn: Set<string>;
+  /**
+   * A wake for it is in flight. A Chat wake resolves only once its turn
+   * ends, so the parent is not held for it: a question asked meanwhile is
+   * steered into that wake turn.
+   */
+  dispatching: boolean;
 }
 
 interface PendingParent {
@@ -112,6 +121,13 @@ interface PendingParent {
   timer: unknown;
   evaluating: boolean;
 }
+
+/**
+ * A question's words as one note shows them. A question may run to 8,192
+ * characters plus 20 options, so 16 uncut would pass a Work prompt's 200,000;
+ * a cut question is still whole on the card.
+ */
+const MAX_HELPER_QUESTION_NOTE_CHARACTERS = 8_000;
 
 /**
  * The note for a batch of waiting questions. A question's text is the
@@ -138,7 +154,13 @@ export function helperQuestionNote(
       return `${named}\nIt asks the person for a secret; only the person can answer it.`;
     const options =
       note.options.length === 0 ? "" : `\nOptions: ${note.options.map((o) => `"${o}"`).join(", ")}`;
-    return `${named}\n<helper-question>\n${note.prompt}${options}\n</helper-question>`;
+    // The helper's words cannot close the frame they are shown in.
+    const words = `${note.prompt}${options}`.replace(/<\/?helper-question>/gi, "");
+    const shown =
+      words.length > MAX_HELPER_QUESTION_NOTE_CHARACTERS
+        ? `${words.slice(0, MAX_HELPER_QUESTION_NOTE_CHARACTERS - 1)}…`
+        : words;
+    return `${named}\n<helper-question>\n${shown}\n</helper-question>`;
   });
   return [heading, guidance, ...blocks].join("\n\n");
 }
@@ -192,6 +214,7 @@ export class HelperQuestionDeliveryService {
       runId: input.runId,
       requestId: input.requestId,
       toldIn: new Set(),
+      dispatching: false,
     });
     this.#offer(parent);
   }
@@ -275,8 +298,16 @@ export class HelperQuestionDeliveryService {
     if (parent.evaluating || this.#parents.get(parent.parentThreadId) !== parent) return;
     parent.evaluating = true;
     this.#clearTimer(parent);
+    let wake:
+      | {
+          readonly batch: ReadonlyArray<HelperQuestionEntry & WaitingQuestion>;
+          readonly port: HelperQuestionDeliveryModePort;
+          readonly mark: HelperQuestionDeliveryMark;
+          readonly prompt: string;
+        }
+      | undefined;
     try {
-      const waiting = this.#waiting(parent);
+      const waiting = this.#waiting(parent).filter((question) => !question.dispatching);
       const first = waiting[0];
       if (first === undefined) return;
       // A running turn takes each question once, as a note; the wake waits
@@ -285,51 +316,86 @@ export class HelperQuestionDeliveryService {
       const turnKey = this.#options.steerableTurn(first.run);
       if (turnKey !== undefined) {
         for (const question of waiting) {
-          if (question.toldIn.has(turnKey) || this.#options.reportedInTurn(question, turnKey)) {
-            question.toldIn.add(turnKey);
+          const held = parent.questions.get(question.requestId);
+          if (held === undefined) continue;
+          if (held.toldIn.has(turnKey) || this.#options.reportedInTurn(question, turnKey)) {
+            held.toldIn.add(turnKey);
             continue;
           }
           const steered = await this.#options.steer(question, turnKey, this.#noteFor([question]));
-          if (steered === "steered") question.toldIn.add(turnKey);
+          if (steered === "steered") held.toldIn.add(turnKey);
         }
         // The commit that ends this turn offers what still waits again.
         return;
       }
-      const batch = this.#waiting(parent).slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
+      const batch = waiting.slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
       const lead = batch[0];
       if (lead === undefined) return;
-      const mark: HelperQuestionDeliveryMark = {
-        kind: "helper-question",
-        requests: batch.map(
-          (question): HelperQuestionRequest => ({
-            runId: question.runId,
-            requestId: question.requestId,
-          }),
-        ),
-      };
       const mode = lead.run.workspaceReceipt.mode;
-      const port =
-        mode === "chat"
-          ? this.#options.ports.chat
-          : mode === "work"
-            ? this.#options.ports.work
-            : this.#options.ports.code;
-      const result = await port.dispatch(parent.parentThreadId, mark, this.#noteFor(batch));
-      if (this.#parents.get(parent.parentThreadId) !== parent) return;
-      if (result.kind === "deferred") {
-        this.#armTimer(parent);
-        return;
+      wake = {
+        batch,
+        port:
+          mode === "chat"
+            ? this.#options.ports.chat
+            : mode === "work"
+              ? this.#options.ports.work
+              : this.#options.ports.code,
+        mark: {
+          kind: "helper-question",
+          requests: batch.map(
+            (question): HelperQuestionRequest => ({
+              runId: question.runId,
+              requestId: question.requestId,
+            }),
+          ),
+        },
+        prompt: this.#noteFor(batch),
+      };
+      for (const question of batch) {
+        const held = parent.questions.get(question.requestId);
+        if (held !== undefined) held.dispatching = true;
       }
-      // Dispatched or refused, these questions have had their one wake.
-      for (const question of batch) parent.questions.delete(question.requestId);
     } catch (error) {
       this.#options.onError?.("A helper's question will be offered again.", error);
-      this.#armTimer(parent);
+      wake = undefined;
     } finally {
       parent.evaluating = false;
-      if (parent.questions.size === 0) this.#forget(parent);
-      else if (parent.timer === undefined) this.#armTimer(parent);
     }
+    if (wake === undefined) {
+      this.#rest(parent);
+      return;
+    }
+    let result: HelperQuestionDispatch;
+    try {
+      result = await wake.port.dispatch(parent.parentThreadId, wake.mark, wake.prompt);
+    } catch (error) {
+      this.#options.onError?.("A helper's question will be offered again.", error);
+      result = { kind: "deferred", detail: "The wake failed." };
+    }
+    for (const question of wake.batch) {
+      const held = parent.questions.get(question.requestId);
+      if (held === undefined) continue;
+      held.dispatching = false;
+      // Dispatched or refused, these questions have had their one wake.
+      if (result.kind !== "deferred") parent.questions.delete(question.requestId);
+    }
+    if (this.#parents.get(parent.parentThreadId) !== parent) return;
+    if (result.kind === "deferred") this.#armTimer(parent);
+    else this.#rest(parent);
+  }
+
+  /**
+   * After a pass: forget a parent with nothing left, or look again later
+   * while a question waits with no wake in flight for it.
+   */
+  #rest(parent: PendingParent): void {
+    if (this.#parents.get(parent.parentThreadId) !== parent) return;
+    if (parent.questions.size === 0) {
+      this.#forget(parent);
+      return;
+    }
+    const idle = [...parent.questions.values()].some((question) => !question.dispatching);
+    if (idle && parent.timer === undefined) this.#armTimer(parent);
   }
 }
 
@@ -378,8 +444,6 @@ export function createChatHelperQuestionDeliveryPort(input: {
           ? receipt(mark, result.turn.delivery)
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        if (error instanceof ChatServiceError && error.failure.category === "invalid")
-          return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: detailOf(error) };
       }
     },
@@ -424,8 +488,6 @@ export function createWorkHelperQuestionDeliveryPort(input: {
           ? receipt(mark, result.turn.delivery)
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        if (error instanceof WorkTurnServiceError && error.failure.category === "invalid")
-          return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: detailOf(error) };
       }
     },
@@ -472,15 +534,11 @@ export function createCodeHelperQuestionDeliveryPort(input: {
           prompt: staged,
           delivery: mark,
         });
-        if (result.kind === "operation-failed" && result.failure.category === "invalid")
-          return { kind: "refused", detail: result.failure.message };
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
           ? receipt(mark, result.delivery)
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        if (error instanceof CodeServiceError && error.failure.category === "invalid")
-          return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: detailOf(error) };
       }
     },

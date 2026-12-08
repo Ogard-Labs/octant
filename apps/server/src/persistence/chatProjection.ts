@@ -225,6 +225,29 @@ export class ChatProjection implements Projection {
    * without its version moving; a record for another mode's thread names no
    * Chat turn and changes nothing, and replay finds the delivery already shown.
    */
+  #applyAgentResultSteered(connection: SqliteConnection, event: EventEnvelope): void {
+    assertEnvelope(event.aggregateType === AGENT_RESULT_STEERING_AGGREGATE_TYPE);
+    const record = agentResultSteeredFrom(event);
+    if (record === undefined) return;
+    const row = connection
+      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
+    if (row === undefined) return;
+    const turn = decodeChatTurn(JSON.parse(row.turn_json));
+    const steeredResults = withAgentResultSteered(turn.steeredResults, record);
+    if (steeredResults === turn.steeredResults) return;
+    connection
+      .prepare(
+        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+      )
+      .run(
+        JSON.stringify({ ...turn, steeredResults }),
+        event.globalSequence,
+        record.turnKey,
+        String(record.threadId),
+      );
+  }
+
   /** A helper's question steered into a running Chat turn, kept as a steered result is. */
   #applyHelperQuestionSteered(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === HELPER_QUESTION_STEERING_AGGREGATE_TYPE);
@@ -243,29 +266,6 @@ export class ChatProjection implements Projection {
       )
       .run(
         JSON.stringify({ ...turn, steeredQuestions }),
-        event.globalSequence,
-        record.turnKey,
-        String(record.threadId),
-      );
-  }
-
-  #applyAgentResultSteered(connection: SqliteConnection, event: EventEnvelope): void {
-    assertEnvelope(event.aggregateType === AGENT_RESULT_STEERING_AGGREGATE_TYPE);
-    const record = agentResultSteeredFrom(event);
-    if (record === undefined) return;
-    const row = connection
-      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
-      .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
-    if (row === undefined) return;
-    const turn = decodeChatTurn(JSON.parse(row.turn_json));
-    const steeredResults = withAgentResultSteered(turn.steeredResults, record);
-    if (steeredResults === turn.steeredResults) return;
-    connection
-      .prepare(
-        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
-      )
-      .run(
-        JSON.stringify({ ...turn, steeredResults }),
         event.globalSequence,
         record.turnKey,
         String(record.threadId),
