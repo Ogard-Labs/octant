@@ -1,8 +1,10 @@
 import { Schema } from "effect";
 import {
+  AUTOMATION_EVENT_DATA_MAX_CHARS,
   AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
   AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
   AutomationEventSourceWindow,
+  AutomationIntegrationEvent,
   AutomationIntegrationEventTrigger,
 } from "./automationEvents";
 import { WEBHOOK_DEDUPE_RETENTION_MS } from "./hubPublic";
@@ -1720,6 +1722,23 @@ describe("integration source coverage receipts", () => {
   it("lets a webhook routine fold and age deliveries over the seven days a spoke keeps one", () => {
     expect(AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX * 1_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
     expect(AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX * 60_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
+  });
+
+  it("refuses event data longer than 120,000 characters", () => {
+    const decode = Schema.decodeUnknownSync(AutomationIntegrationEvent);
+    const event = (data: string) => ({
+      id: "endpoint:delivery",
+      label: "Webhook delivery",
+      occurredAt: "2026-12-08T10:00:00.000Z",
+      data,
+      routineOutput: false,
+    });
+    expect(AUTOMATION_EVENT_DATA_MAX_CHARS).toBe(120_000);
+    expect(decode(event("x".repeat(120_000))).data).toHaveLength(120_000);
+    expect(() => decode(event("x".repeat(120_001)))).toThrow();
+    // A look after the first journals the data's digest in its place.
+    expect(decode({ ...event(""), dataDigest: "a".repeat(64) }).dataDigest).toBe("a".repeat(64));
+    expect(() => decode({ ...event(""), dataDigest: "not-a-digest" })).toThrow();
   });
 });
 

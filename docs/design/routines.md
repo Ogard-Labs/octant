@@ -290,7 +290,23 @@ Chat still take no app-managed tools.
   gaps remain visible. No policy reconstructs intermediate offline assignment
   changes or unseen CI attempts. Event metadata enters the ordinary Work or
   Code turn as framed external data and is recorded for exact-input recovery;
-  it cannot edit the task or grant permissions. Cancellation, history, run
+  it cannot edit the task or grant permissions. An event's data holds up to
+  120,000 characters, and the prompt a run receives up to 120,000; a longer
+  prompt loses the end of the framed event first and is never refused. A
+  webhook routine's task may name placeholders: `{{body.<path>}}`,
+  `{{headers.<name>}}` and `{{query.<name>}}` fill with one value of the
+  delivery (an object or list as indented JSON), and `{{body}}`,
+  `{{headers}}`, `{{query}}` and `{{request}}` with the whole of each. Each
+  filled value is framed as untrusted data, a sentence after the task says
+  so, a missing value fills empty and is named after the task, and text in
+  braces that is no placeholder stays as written. Only the filled values reach
+  the run when the task names a placeholder; otherwise the whole framed
+  delivery follows the task. A delivery larger than the event's bound is
+  shrunk, its longest strings cut first and then the tails of its largest
+  lists, each marked, with the cut paths listed in the data. A pending
+  event's data is journaled on the look that first records it; later looks
+  journal its digest, the projection keeps the data from the first look, and
+  a digest no earlier look matches is a lost window that waits for Review. Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.
   Home's CI failures widget remains a read-only draft producer and adds
   no CI poll. Its bounded routine-history read shows existing routine work and

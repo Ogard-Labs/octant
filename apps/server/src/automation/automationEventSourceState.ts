@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Schema } from "effect";
 import {
   AutomationEventSourceCheckpoint,
@@ -9,6 +10,79 @@ import {
 } from "@octant/contracts";
 
 const decode = Schema.decodeUnknownSync(AutomationEventSourceCheckpoint);
+
+function dataDigest(data: string): string {
+  return createHash("sha256").update(data, "utf8").digest("hex");
+}
+
+/**
+ * A checkpoint as a look journals it. A pending event an earlier look already
+ * journaled with the same data carries that data's digest and empty data, so a
+ * webhook delivery of up to 120,000 characters is journaled once, not once a
+ * look while it waits.
+ */
+export function journaledEventCheckpoint(
+  checkpoint: AutomationEventSourceCheckpoint,
+  previous: AutomationEventSourceCheckpoint | undefined,
+): AutomationEventSourceCheckpoint {
+  const earlier = new Map((previous?.pending ?? []).map((event) => [event.id, event]));
+  return {
+    ...checkpoint,
+    pending: checkpoint.pending.map((event) => {
+      if (event.dataDigest !== undefined || event.data === "") return event;
+      return earlier.get(event.id)?.data === event.data
+        ? { ...event, data: "", dataDigest: dataDigest(event.data) }
+        : event;
+    }),
+  };
+}
+
+/**
+ * A checkpoint as a window sees it: pending events by label, without their
+ * data, which only the run that claims one reads.
+ */
+export function checkpointWithoutPendingData(
+  checkpoint: AutomationEventSourceCheckpoint,
+): AutomationEventSourceCheckpoint {
+  return {
+    ...checkpoint,
+    pending: checkpoint.pending.map((event) => ({
+      id: event.id,
+      label: event.label,
+      occurredAt: event.occurredAt,
+      ...(event.url === undefined ? {} : { url: event.url }),
+      data: "",
+      routineOutput: event.routineOutput,
+    })),
+  };
+}
+
+/**
+ * A journaled checkpoint with each pending event's data taken back from the
+ * look before it. Data no earlier look holds, or whose digest differs, is a
+ * lost window: the event goes, and the routine waits for Review and re-arm.
+ */
+export function restoredEventCheckpoint(
+  checkpoint: AutomationEventSourceCheckpoint,
+  previous: AutomationEventSourceCheckpoint | undefined,
+): AutomationEventSourceCheckpoint {
+  if (!checkpoint.pending.some((event) => event.dataDigest !== undefined)) return checkpoint;
+  const earlier = new Map((previous?.pending ?? []).map((event) => [event.id, event]));
+  let lost = false;
+  const pending = checkpoint.pending.flatMap((event): ReadonlyArray<AutomationIntegrationEvent> => {
+    if (event.dataDigest === undefined) return [event];
+    const { dataDigest: digest, ...rest } = event;
+    const data = earlier.get(event.id)?.data;
+    if (data === undefined || dataDigest(data) !== digest) {
+      lost = true;
+      return [];
+    }
+    return [{ ...rest, data }];
+  });
+  return lost
+    ? { ...checkpoint, pending, phase: "needs-rearm", reason: "source-changed", coverageGap: true }
+    : { ...checkpoint, pending };
+}
 export function initialAutomationEventCheckpoint(
   identity: string,
   at: UtcTimestamp,

@@ -3690,8 +3690,13 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   window or a device they paired, as the source's configuration does
   ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,
-  profile, and allowance apply, and the payload arrives as the event's data,
-  framed as outside content, cut at 2,048 characters. A run a webhook starts
+  profile, and allowance apply, and the delivery arrives as the event's data
+  (its method, path, event, content type, kept headers, kept query and body,
+  up to 120,000 characters, shrunk past that), framed as outside content, or
+  only as the values the task's placeholders name, each framed
+  ([Routines](routines.md#routines-and-the-automation-center)). The spoke
+  builds the data from the delivery's body file when a routine looks, so the
+  hub state keeps no copy of it. A run a webhook starts
   runs at the level its routine was given, as any routine does, Full access
   included; with none it asks first (decision H34, amended 2026-12-07:
   [Routines](routines.md#routines-and-the-automation-center)). The payload

@@ -1,4 +1,9 @@
-import { automationFileContext, automationDispatchPromptText } from "./automationFileContext";
+import {
+  automationDispatchPromptText,
+  automationFileContext,
+  automationTurnExternalData,
+  automationTurnTask,
+} from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { createHash } from "node:crypto";
 import {
@@ -203,7 +208,10 @@ async function startOrRecover(
       sentNothing: true,
     };
   }
+  // The outside content the thread records reading, and what of it the turn
+  // carries beside its task (none when a webhook task's placeholders took it).
   const fileContext = automationFileContext(input.run);
+  const externalData = automationTurnExternalData(input.run);
   // A follow-up goes back into a thread a person made, which may work in a
   // subfolder of the Project; its turn names that folder, as the person's own
   // next turn would.
@@ -226,8 +234,8 @@ async function startOrRecover(
             automationThreadFinishedTargetReference(input.run.occurrence),
           )
         : followUp
-          ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
-          : snapshot.taskPrompt,
+          ? automationFollowUpTurnPrompt(automationTurnTask(input.run))
+          : automationTurnTask(input.run),
     // A routine that starts each run fresh asks for a clean session in its
     // thread, with none of the thread's earlier conversation.
     ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
@@ -245,7 +253,7 @@ async function startOrRecover(
 
   try {
     const expectedInput =
-      fileContext === undefined ? undefined : workExternalInputReceipt(fileContext);
+      externalData === undefined ? undefined : workExternalInputReceipt(externalData);
     if (fileContext !== undefined) {
       if (
         options.readTurn === undefined ||
@@ -296,7 +304,7 @@ async function startOrRecover(
       ...(fileContext === undefined
         ? {}
         : {
-            externalData: fileContext,
+            ...(externalData === undefined ? {} : { externalData }),
             admissionCurrent: () => fileCurrent?.() === true,
           }),
       // A routine runs at the level it was given, above its thread's own

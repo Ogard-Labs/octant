@@ -783,8 +783,14 @@ describe("durable routine integration polling", () => {
     const run = f.projection.activeRun(routine.id);
     expect(run?.occurrence).toMatchObject({
       kind: "integration-event",
-      source: { event: { label: "GitHub push delivery (latest of 3)", data: '{"n":2}' } },
+      source: { event: { label: "GitHub push delivery (latest of 3)" } },
     });
+    // The run reads the latest of the three.
+    expect(
+      run?.occurrence.kind === "integration-event"
+        ? (JSON.parse(run.occurrence.source.event.data) as { readonly body?: unknown }).body
+        : undefined,
+    ).toBe('{"n":2}');
     for (let i = 3; i < 23; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
     f.sources.stop();
   });

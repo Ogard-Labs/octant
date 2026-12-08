@@ -62,12 +62,24 @@ export const AutomationIntegrationEventTrigger = Schema.Struct({
 });
 export type AutomationIntegrationEventTrigger = typeof AutomationIntegrationEventTrigger.Type;
 
+/**
+ * An event's data, for every source. A webhook delivery's request travels whole
+ * up to this, and a larger one is shrunk with every cut marked, so a routine's
+ * placeholders fill from what the sender sent.
+ */
+export const AUTOMATION_EVENT_DATA_MAX_CHARS = 120_000;
+
 export const AutomationIntegrationEvent = Schema.Struct({
   id: text(256),
   label: text(256),
   occurredAt: UtcTimestamp,
   url: Schema.optional(text(512).check(Schema.isPattern(/^https:\/\//))),
-  data: Schema.String.check(Schema.isMaxLength(2048)),
+  data: Schema.String.check(Schema.isMaxLength(AUTOMATION_EVENT_DATA_MAX_CHARS)),
+  /**
+   * The SHA-256 of `data` when a look journals a pending event again: its data
+   * is journaled only on the look that first records it, and empty after.
+   */
+  dataDigest: Schema.optional(digest),
   /** A source's own attribution, never inferred from arbitrary event text. */
   routineOutput: Schema.Boolean,
 });

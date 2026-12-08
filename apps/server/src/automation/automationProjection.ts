@@ -45,6 +45,10 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { validateAutomationFileCheckpoint } from "./automationFileSourceState";
+import {
+  checkpointWithoutPendingData,
+  restoredEventCheckpoint,
+} from "./automationEventSourceState";
 import { ReplayEventInvalid } from "../persistence/journalErrors";
 import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -218,7 +222,11 @@ export class AutomationProjection implements Projection {
               payload.checkpoint.automaticStarts > previous.automaticStarts + 1))
         )
           throw invalidFileSourceFrame(event);
-        this.#setEventSource(payload.automationId, payload.checkpoint, previous);
+        this.#setEventSource(
+          payload.automationId,
+          restoredEventCheckpoint(payload.checkpoint, previous),
+          previous,
+        );
         this.#definitions.set(payload.automationId, {
           ...definition,
           version: event.aggregateVersion,
@@ -617,7 +625,7 @@ export class AutomationProjection implements Projection {
           }),
       ...(definition.trigger.kind !== "integration-event" || eventSource === undefined
         ? {}
-        : { eventSource }),
+        : { eventSource: checkpointWithoutPendingData(eventSource) }),
       id: definition.id,
       displayName: definition.displayName,
       hostId: definition.hostId,

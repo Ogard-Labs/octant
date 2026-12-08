@@ -1,8 +1,12 @@
-import type {
-  AutomationRun,
-  AutomationFileArrivalReceipt,
-  AutomationIntegrationEventReceipt,
+import {
+  AUTOMATION_DISPATCH_PROMPT_MAX_CHARS,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type AutomationRun,
+  type AutomationFileArrivalReceipt,
+  type AutomationIntegrationEvent,
+  type AutomationIntegrationEventReceipt,
 } from "@octant/contracts";
+import { fillWebhookPlaceholders } from "@octant/domain";
 import {
   frameExternalContentForModel,
   type FramedExternalContent,
@@ -40,10 +44,9 @@ export function automationRunEventSource(
 /** Immutable bounded filename data; the person's instruction remains the fixed task. */
 export function automationFileContext(run: AutomationRun): AutomationFileContext | undefined {
   const eventSource = automationRunEventSource(run);
-  if (eventSource !== undefined)
-    return {
-      referenceId: `automation-event:${run.occurrenceKey}`,
-      content: frameExternalContentForModel({
+  if (eventSource !== undefined) {
+    const framed = (event: AutomationIntegrationEvent) =>
+      frameExternalContentForModel({
         origin: "external-content",
         sourceLabel: "routine-integration-event",
         body: JSON.stringify({
@@ -51,12 +54,27 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
             run.definitionSnapshot.trigger.kind === "integration-event"
               ? run.definitionSnapshot.trigger.sourceLabel
               : "Integration event",
-          event: eventSource.event,
+          event,
           observedAt: eventSource.checkpoint.observedAt,
         }),
         section: "workspace-context",
-      }),
-    };
+      });
+    // The task and the framed event together stay within the prompt's bound:
+    // the event's data loses its end first, marked, and the run still starts.
+    const room =
+      AUTOMATION_DISPATCH_PROMPT_MAX_CHARS - run.definitionSnapshot.taskPrompt.length - 2;
+    let event = eventSource.event;
+    let content = framed(event);
+    for (let round = 0; content.text.length > room && round < 4; round += 1) {
+      const keep = Math.max(0, event.data.length - (content.text.length - room) - 64);
+      event = {
+        ...event,
+        data: `${event.data.slice(0, keep)}[cut: ${event.data.length - keep} characters]`,
+      };
+      content = framed(event);
+    }
+    return { referenceId: `automation-event:${run.occurrenceKey}`, content };
+  }
   const source = automationRunFileSource(run);
   if (source === undefined || run.definitionSnapshot.trigger.kind !== "file-arrival")
     return undefined;
@@ -93,9 +111,49 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
   };
 }
 
+/**
+ * A webhook routine's task with its placeholders filled from the run's
+ * delivery, each value framed as untrusted data; nothing for another run, or
+ * a task that names no placeholder.
+ */
+export function automationWebhookTask(run: AutomationRun): string | undefined {
+  const trigger = run.definitionSnapshot.trigger;
+  if (
+    trigger.kind !== "integration-event" ||
+    trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
+  )
+    return undefined;
+  const source = automationRunEventSource(run);
+  if (source === undefined) return undefined;
+  return fillWebhookPlaceholders(
+    run.definitionSnapshot.taskPrompt,
+    source.event.data,
+    (value) =>
+      frameExternalContentForModel({
+        origin: "external-content",
+        sourceLabel: "webhook-field",
+        body: value,
+        section: "workspace-context",
+      }).text,
+  );
+}
+
+/**
+ * The outside data a run's turn carries beside its task. A webhook task that
+ * names placeholders already holds the values it asked for, so only they reach
+ * the run, never the whole delivery.
+ */
+export function automationTurnExternalData(run: AutomationRun): AutomationFileContext | undefined {
+  return automationWebhookTask(run) === undefined ? automationFileContext(run) : undefined;
+}
+
+/** The task as the run's first turn carries it. */
+export function automationTurnTask(run: AutomationRun): string {
+  return automationWebhookTask(run) ?? run.definitionSnapshot.taskPrompt;
+}
+
 export function automationDispatchPromptText(run: AutomationRun): string {
-  const context = automationFileContext(run);
-  return context === undefined
-    ? run.definitionSnapshot.taskPrompt
-    : `${run.definitionSnapshot.taskPrompt}\n\n${context.content.text}`;
+  const context = automationTurnExternalData(run);
+  const task = automationTurnTask(run);
+  return context === undefined ? task : `${task}\n\n${context.content.text}`;
 }

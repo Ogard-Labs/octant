@@ -37,6 +37,7 @@ import {
 } from "./automationEventStore";
 import { AutomationCommandService } from "./automationCommandService";
 import { AutomationProjection } from "./automationProjection";
+import { journaledEventCheckpoint } from "./automationEventSourceState";
 import {
   automationSourceSnapshotDigest,
   initialAutomationFileCheckpoint,
@@ -790,6 +791,99 @@ describe("a webhook routine's deliveries that did not start a run", () => {
     const rebuilt = new AutomationProjection();
     for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
     expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(4);
+  });
+});
+
+describe("a pending delivery's data in the journal", () => {
+  it("journals a pending delivery's data once and rebuilds it from the first look", () => {
+    const { store, projection } = createHarness();
+    const identity = "c".repeat(64);
+    const base = automationDefinitionFixture({ id: automationId("1301") });
+    const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+      ...base,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "fixture",
+        sourceId: "deliveries",
+        filters: {},
+        sourceIdentity: identity,
+        sourceLabel: "Fixture deliveries",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    });
+    const data = JSON.stringify({
+      method: "POST",
+      headers: {},
+      query: {},
+      body: "x".repeat(100_000),
+    });
+    const delivery = {
+      id: "AAAAAAAAAAAAAAAAAAAAAA:one",
+      label: "Webhook delivery",
+      occurredAt: now,
+      data,
+      routineOutput: false,
+    };
+    const checkpoint = (revision: number, pending: ReadonlyArray<typeof delivery>) => ({
+      sourceIdentity: identity,
+      observationRevision: revision,
+      automaticStarts: 0,
+      baselineReady: true,
+      seen: [],
+      pending,
+      observedAt: now,
+      phase: "watching" as const,
+      coverageGap: false,
+    });
+    store.appendDefinitionCreated({
+      automation: definition,
+      eventSource: { ...checkpoint(0, []), baselineReady: false, phase: "arming" as const },
+    });
+    let version = 1;
+    const look = (journaled: ReturnType<typeof checkpoint>) => {
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: version,
+        events: [
+          {
+            kind: "event-source-observed",
+            definitionRevision: definition.definitionRevision,
+            checkpoint: journaled,
+            at: later,
+          },
+        ],
+      });
+      version += 1;
+    };
+    // The first look journals the data; the next two journal only its digest.
+    for (const revision of [1, 2, 3])
+      look(
+        journaledEventCheckpoint(
+          checkpoint(revision, [delivery]),
+          projection.getEventSource(definition.id),
+        ) as ReturnType<typeof checkpoint>,
+      );
+    expect(projection.getEventSource(definition.id)?.pending).toEqual([delivery]);
+    const replay = store.replayAll();
+    if (replay.status !== "ok") throw new Error(replay.status);
+    const journaled = JSON.stringify(replay.events);
+    expect(journaled.split("x".repeat(100_000)).length - 1).toBe(1);
+    const rebuilt = new AutomationProjection();
+    for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
+    expect(rebuilt.getEventSource(definition.id)?.pending).toEqual([delivery]);
+
+    // A digest that no earlier look's data matches is a lost window, for Review.
+    look({
+      ...checkpoint(4, [{ ...delivery, data: "" }]),
+      pending: [{ ...delivery, data: "", dataDigest: "0".repeat(64) }],
+    } as never);
+    expect(projection.getEventSource(definition.id)).toMatchObject({
+      pending: [],
+      phase: "needs-rearm",
+      coverageGap: true,
+    });
   });
 });
 

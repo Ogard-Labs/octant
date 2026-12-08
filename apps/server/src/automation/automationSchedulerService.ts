@@ -42,7 +42,10 @@ import {
   buildAutomationRunForOccurrence,
 } from "./automationRunIdentity";
 import type { AutomationFileObservationDecision } from "./automationFileSourceState";
-import type { AutomationEventObservation } from "./automationEventSourceState";
+import {
+  journaledEventCheckpoint,
+  type AutomationEventObservation,
+} from "./automationEventSourceState";
 import { automationChatSubmissionId, automationCodeOperationId } from "./automationRunIdentity";
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
@@ -291,11 +294,14 @@ export class AutomationSchedulerService {
     )
       return "stale";
     const at = this.#now();
+    // A pending event's data is journaled on the look that first records it;
+    // later looks, and the claimed run's copy of the checkpoint, carry its digest.
+    const journaled = journaledEventCheckpoint(checkpoint, previous);
     const events: AutomationOccurrenceLedgerEvent[] = [
       {
         kind: "event-source-observed",
         definitionRevision: definition.definitionRevision,
-        checkpoint,
+        checkpoint: journaled,
         at,
       },
     ];
@@ -306,7 +312,7 @@ export class AutomationSchedulerService {
         kind: "integration-event",
         automationId: definition.id,
         definitionRevision: definition.definitionRevision,
-        source: input.decision.receipt,
+        source: { ...input.decision.receipt, checkpoint: journaled },
       };
       run = buildAutomationRunForOccurrence({ definition, occurrence, now: at });
       this.#store.appendRunCreated({ run });
@@ -669,7 +675,7 @@ export class AutomationSchedulerService {
         events.push({
           kind: "event-source-observed",
           definitionRevision: definition.definitionRevision,
-          checkpoint,
+          checkpoint: journaledEventCheckpoint(checkpoint, previous),
           at: out.now,
         });
       else if (

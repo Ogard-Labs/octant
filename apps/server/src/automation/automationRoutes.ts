@@ -58,6 +58,7 @@ import { Schema } from "effect";
 import type { WindowId } from "@octant/contracts";
 import type { AutomationEventSourcePreparation } from "./automationEventSources";
 import { automationDispatchPromptText, automationRunEventSource } from "./automationFileContext";
+import { checkpointWithoutPendingData } from "./automationEventSourceState";
 import { cutUtf8 } from "../hub/webhookBodyFiles";
 import {
   AUTOMATION_THREAD_FOLDER_UNREACHABLE,
@@ -568,7 +569,9 @@ async function handleGet(
     decodeAutomationQueryResponse({
       kind: "automation-detail",
       ...(fileSource === undefined ? {} : { fileSource }),
-      ...(eventSource === undefined ? {} : { eventSource }),
+      ...(eventSource === undefined
+        ? {}
+        : { eventSource: checkpointWithoutPendingData(eventSource) }),
       ...(eventSource === undefined || eventSourceNotRun === undefined
         ? {}
         : { eventSourceNotRun }),

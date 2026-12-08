@@ -176,6 +176,11 @@ async function readEvents(
   return { source, events: read.events, window: read.window?.ids ?? [] };
 }
 
+/** The sender's body an event's data carries. */
+function bodyOf(event: { readonly data: string } | undefined): unknown {
+  return (JSON.parse(event?.data ?? "{}") as { readonly body?: unknown }).body;
+}
+
 function bodyFolder(directory: string, endpointId: string): string {
   return join(directory, "hub", "webhook-bodies", endpointId);
 }
@@ -231,7 +236,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     send("closed-1", { action: "closed" });
     const plain = await readEvents(service, created.endpointId);
     expect(plain.events).toHaveLength(2);
-    expect(plain.events[0]?.data).toBe('{"action":"opened"}');
+    expect(bodyOf(plain.events[0])).toBe('{"action":"opened"}');
     const conditioned = await readEvents(service, created.endpointId, {
       "when-1": "body.action is opened",
     });
@@ -306,6 +311,23 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:with-extras`]);
   });
 
+  it("a 100,000-character payload reaches the event whole", async () => {
+    const { service, created, send } = await pullRequests();
+    const text = "x".repeat(100_000);
+    expect(send("large", { action: "opened", text })).toEqual({ status: "accepted" });
+    const { events } = await readEvents(service, created.endpointId);
+    expect(events).toHaveLength(1);
+    const data = JSON.parse(events[0]?.data ?? "") as Record<string, unknown>;
+    expect(data).toEqual({
+      method: "POST",
+      path: `/hooks/${created.endpointId}`,
+      event: "push",
+      headers: { "x-github-event": "push" },
+      query: {},
+      body: JSON.stringify({ action: "opened", text }),
+    });
+  });
+
   it("holds only the latest delivery while the window is open and frees the earlier ones", async () => {
     const { service, created, send, clock } = await pullRequests();
     const fold = { "fold-seconds": "60", "fold-by": "body.number" };
@@ -326,7 +348,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
       [`${created.endpointId}:other-pull-request`, "GitHub push delivery"],
       [`${created.endpointId}:third`, "GitHub push delivery (latest of 3)"],
     ]);
-    expect(closed.events[1]?.data).toBe('{"number":7,"step":3}');
+    expect(bodyOf(closed.events[1])).toBe('{"number":7,"step":3}');
   });
 
   it("starts new groups when the routine's maximum age or replay key changes", async () => {
@@ -865,8 +887,9 @@ describe("webhook deliveries on the spoke", () => {
     expect(source.heldWhileAway).toBe(true);
     expect(source.judgesWaitingAgain).toBe(true);
     expect(events).toEqual([
-      expect.objectContaining({ label: "GitHub push delivery", data: body, routineOutput: false }),
+      expect.objectContaining({ label: "GitHub push delivery", routineOutput: false }),
     ]);
+    expect(bodyOf(events[0])).toBe(body);
   });
 
   it("rotating an endpoint ends the old one", async () => {

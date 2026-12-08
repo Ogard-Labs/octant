@@ -48,6 +48,7 @@ import {
   foldWebhookDeliveries,
   webhookDeliveryMatches,
   webhookDeliveryTooOld,
+  webhookEventData,
   webhookReplayKey,
   webhookFoldKey,
   type WebhookFold,
@@ -904,14 +905,16 @@ export class SpokeWebhookService {
     const fold = rules.fold;
     if (fold === undefined) {
       return {
-        events: matching.map(({ delivery }) => eventOf(delivery)),
+        events: matching.map(({ delivery, request }) => eventOf(delivery, request)),
         window: { ids: unread.map(eventIdOf), atLimit: false },
       };
     }
     const folding = this.#fold(endpointId, fold, matching, filters);
     const withheld = new Set(folding.withheld.map(eventIdOf));
     return {
-      events: folding.shown.map(({ delivery, count }) => eventOf(delivery, count)),
+      events: folding.shown.map(({ delivery, count }) =>
+        eventOf(delivery, this.#requestOf(delivery), count),
+      ),
       window: {
         ids: unread.map(eventIdOf).filter((id) => !withheld.has(id)),
         atLimit: false,
@@ -1249,14 +1252,26 @@ function eventIdOf(delivery: { readonly endpointId: string; readonly deliveryId:
   return `${String(delivery.endpointId)}:sha256:${digest}`;
 }
 
-function eventOf(delivery: SpokeWebhookDelivery, folded = 1): AutomationIntegrationEvent {
+/**
+ * A delivery as its routine's event: the kept request, whole up to the event
+ * data's bound and shrunk past it, so the routine's placeholders fill from what
+ * the sender sent.
+ */
+function eventOf(
+  delivery: SpokeWebhookDelivery,
+  request: WebhookRequest,
+  folded = 1,
+): AutomationIntegrationEvent {
   const label =
     delivery.event === undefined ? "Webhook delivery" : `GitHub ${delivery.event} delivery`;
   return {
     id: eventIdOf(delivery),
     label: folded > 1 ? `${label} (latest of ${folded})` : label,
     occurredAt: decodeTimestamp(new Date(delivery.receivedAt).toISOString()),
-    data: delivery.data,
+    data: webhookEventData(
+      { ...request, path: `/hooks/${String(delivery.endpointId)}` },
+      delivery.event,
+    ),
     routineOutput: false,
   };
 }
