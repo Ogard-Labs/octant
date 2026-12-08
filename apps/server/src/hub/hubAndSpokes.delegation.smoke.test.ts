@@ -2566,6 +2566,44 @@ describe("an agent's helper request that names another member", () => {
     ]);
   });
 
+  it("never reuses a pending follow-up's id for a start with the same words after the sender restarts", async () => {
+    const { a, b } = await threeHosts({
+      aTransport: (inner) => (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          const response = await send(url, init);
+          if (url.endsWith(PEER_DELEGATION_ROUTES.followUp)) throw new Error("timed out");
+          return response;
+        };
+      },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+    await port.followUp?.(PARENT_THREAD, started.requestId, "Now the April notes.");
+    const followUp = a.delegationState
+      .load()
+      .sent.find((entry) => entry.state === "awaiting-acceptance");
+    if (followUp === undefined) throw new Error("A kept no pending follow-up.");
+
+    // A restarts and its parent starts a helper with the follow-up's very words.
+    const restarted = await a.restartDelegating().delegate(
+      decodeDelegationStartCommand({
+        parent: followUp.parent,
+        targetMemberId: followUp.targetMemberId,
+        projectId: followUp.projectId,
+        task: "Now the April notes.",
+        authority: followUp.authority,
+      }),
+      { windowId: "window-a" },
+    );
+
+    expect(restarted).toHaveProperty("requestId");
+    expect(String((restarted as { readonly requestId: unknown }).requestId)).not.toBe(
+      String(followUp.requestId),
+    );
+  });
+
   it("names a waiting request only on the read route, so an older sender's status stays readable", async () => {
     const asked = delegatedRequests({
       kind: "question",

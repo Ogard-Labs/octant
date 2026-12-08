@@ -319,6 +319,8 @@ export interface HubTestHost {
   readonly delegationRecords: HubDelegationRecordedPayload[];
   /** The delegating side of this host: what its agents' remote child runs go through. */
   readonly delegating: DelegatingSpokeService;
+  /** A new sending service over the same saved state, as after this host restarts. */
+  readonly restartDelegating: () => DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
   readonly startPersonMemory: () => {
@@ -1138,22 +1140,24 @@ export async function startHubTestHost(input: {
       now: Date.now,
     }),
   });
-  const delegating = new DelegatingSpokeService({
-    state: delegationState,
-    identity: () => identity,
-    target: (memberId) => spoke.memberTarget(memberId),
-    members: () => {
-      const status = spoke.status();
-      return status.membership === "member" ? status.acceptedMemberIds : [];
-    },
-    transport: input.delegatingTransport?.(transport) ?? transport,
-    parent: input.parent ?? NO_PARENT,
-    record: (change) => delegationRecords.push(change),
-    ...(input.onDelegationResultOwed === undefined
-      ? {}
-      : { onResultOwed: input.onDelegationResultOwed }),
-    now: Date.now,
-  });
+  const startDelegating = () =>
+    new DelegatingSpokeService({
+      state: delegationState,
+      identity: () => identity,
+      target: (memberId) => spoke.memberTarget(memberId),
+      members: () => {
+        const status = spoke.status();
+        return status.membership === "member" ? status.acceptedMemberIds : [];
+      },
+      transport: input.delegatingTransport?.(transport) ?? transport,
+      parent: input.parent ?? NO_PARENT,
+      record: (change) => delegationRecords.push(change),
+      ...(input.onDelegationResultOwed === undefined
+        ? {}
+        : { onResultOwed: input.onDelegationResultOwed }),
+      now: Date.now,
+    });
+  const delegating = startDelegating();
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
@@ -1376,6 +1380,7 @@ export async function startHubTestHost(input: {
     delegationState,
     delegationRecords,
     delegating,
+    restartDelegating: startDelegating,
     remoteThreads,
     startPersonMemory,
     journal,

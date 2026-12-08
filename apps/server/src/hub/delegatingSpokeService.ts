@@ -244,6 +244,13 @@ export class DelegatingSpokeService {
    * resent follow-up gets a new id.
    */
   readonly #followUpOf = new Map<string, string>();
+  /**
+   * The starts still awaiting acceptance that `delegate` sent since this host
+   * started. Only these are resent under their own id: after a restart a
+   * pending record could be a follow-up with the same words, which the
+   * member would answer as the start it never was.
+   */
+  readonly #startsAwaiting = new Set<string>();
 
   constructor(options: DelegatingSpokeOptions) {
     this.#options = options;
@@ -394,10 +401,11 @@ export class DelegatingSpokeService {
     const pendingRequest = this.#options.state
       .load()
       .sent.find(
-        (entry) => !this.#followUpOf.has(String(entry.requestId)) && isSameStart(entry, command),
+        (entry) => this.#startsAwaiting.has(String(entry.requestId)) && isSameStart(entry, command),
       );
     const requestId =
       pendingRequest?.requestId ?? decodeRequestId((this.#options.uuid ?? randomUUID)());
+    this.#startsAwaiting.add(String(requestId));
     const request: DelegationRequest = {
       requestId,
       projectId: command.projectId,
@@ -931,6 +939,7 @@ export class DelegatingSpokeService {
     this.#pending.delete(requestId);
     this.#questionRead.delete(requestId);
     this.#followUpOf.delete(requestId);
+    this.#startsAwaiting.delete(requestId);
   }
 
   #find(requestId: string): SentDelegation | undefined {
@@ -947,8 +956,10 @@ export class DelegatingSpokeService {
   }
 
   #update(requestId: DelegationRequestId, change: Partial<SentDelegation>): void {
-    if (change.state !== undefined && change.state !== "awaiting-acceptance")
+    if (change.state !== undefined && change.state !== "awaiting-acceptance") {
       this.#followUpOf.delete(String(requestId));
+      this.#startsAwaiting.delete(String(requestId));
+    }
     // An ended child waits on nobody, whatever its member last reported.
     if (change.state === "completed" || change.state === "failed" || change.state === "cancelled")
       this.#forget(String(requestId));
@@ -1029,8 +1040,8 @@ export class DelegatingSpokeService {
 
 /**
  * A pending record the same start would recreate: same parent, target, Project,
- * authority and task. The caller leaves out pending follow-ups, which are never
- * one even with the same words.
+ * authority and task. The caller reuses only a start it sent itself since it
+ * started: a pending follow-up is never one, even with the same words.
  */
 function isSameStart(entry: SentDelegation, command: DelegationStartCommand): boolean {
   return (

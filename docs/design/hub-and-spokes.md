@@ -1873,7 +1873,9 @@ follow-up sent again to the same helper reuses it (the same words to another
 helper get a new id). Which helper a pending follow-up follows is kept in
 memory only, because an older build refuses a state file with a field it does
 not know and would start over empty; after A restarts, a resend gets a new id
-and B may run the follow-up twice. B remembers
+and B may run the follow-up twice. For the same reason A resends a start under
+its pending id only when it sent that start since it last started, so a pending
+follow-up with the same words is never taken for one. B remembers
 the follow-up ids it steered (the last 256, in memory), and a resend that
 arrives while the first is still in flight awaits its answer, so a resend after
 a lost answer is not steered into the running turn a second time; after B
