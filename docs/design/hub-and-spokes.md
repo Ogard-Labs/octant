@@ -3558,8 +3558,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   watching that endpoint without a permanent authority mismatch (including
   across rotated endpoint ids; recoverable pauses such as a temporarily disabled
   provider keep the barrier so re-enabling cannot overflow its pending list) has
-  finished with — initial baseline, claimed for a run, or dropped by a
-  missed-run policy — and never for deliveries still pending or arriving while
+  finished with — initial baseline, claimed for a run, dropped by a
+  missed-run policy, or, while that routine watches, covered by its read and
+  left out of its events — and never for deliveries still pending or arriving while
   busy. Subsequent committed polls reconcile completed ids idempotently from
   each routine's durable checkpoint so a failed state write, restart, or
   run-first claim recovery never strands unread slots. A routine starts at most

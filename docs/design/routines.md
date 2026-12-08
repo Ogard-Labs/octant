@@ -171,7 +171,11 @@ Chat still take no app-managed tools.
   every visible old run is new. The source supplies bounded window identities
   before conclusion filtering, so an unmatched run can prove overlap and a
   filtered subset cannot hide a lost full window. The journal retains that
-  coverage receipt independently from matching-event deduplication. Failed
+  coverage receipt independently from matching-event deduplication. A source
+  that holds its events until the host acknowledges them (the Webhook source)
+  frees an event once every enabled routine on it has finished with it: the
+  routine saw the event and no longer waits to run it, or, while watching, the
+  source covered the event in its window and left it out of the events. Failed
   observations preserve the last complete observation time, so recovery still
   applies the selected offline policy to the whole gap. Exhausted cursor bounds
   also require review.

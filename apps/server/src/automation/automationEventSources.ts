@@ -287,6 +287,7 @@ export class AutomationEventSources {
           trigger,
           source,
           observedEvents: observed.events,
+          observedWindow: observed.window?.ids ?? [],
           directAcknowledged: decision.acknowledgedEventIds ?? [],
           signal,
         });
@@ -309,17 +310,15 @@ export class AutomationEventSources {
     >;
     readonly source: IntegrationEventSource;
     readonly observedEvents: ReadonlyArray<AutomationIntegrationEvent>;
+    readonly observedWindow: ReadonlyArray<string>;
     readonly directAcknowledged: ReadonlyArray<string>;
     readonly signal: AbortSignal;
   }): Promise<ReadonlyArray<string>> {
     const candidates = new Set(input.directAcknowledged);
     const checkpoint = this.#options.projection.getEventSource(input.definition.id);
-    if (checkpoint?.baselineReady === true) {
-      const seen = new Set(checkpoint.seen);
-      const pending = new Set(checkpoint.pending.map((event) => event.id));
-      for (const event of input.observedEvents) {
-        if (seen.has(event.id) && !pending.has(event.id)) candidates.add(event.id);
-      }
+    if (checkpoint !== undefined) {
+      for (const id of [...input.observedEvents.map((event) => event.id), ...input.observedWindow])
+        if (finishedWith(checkpoint, id)) candidates.add(id);
     }
     if (candidates.size === 0) return [];
 
@@ -354,14 +353,26 @@ export class AutomationEventSources {
 
       const otherCheckpoint = this.#options.projection.getEventSource(other.id);
       if (otherCheckpoint === undefined || !otherCheckpoint.baselineReady) return [];
-      const otherSeen = new Set(otherCheckpoint.seen);
-      const otherPending = new Set(otherCheckpoint.pending.map((event) => event.id));
       for (const id of [...candidates]) {
-        if (!otherSeen.has(id) || otherPending.has(id)) candidates.delete(id);
+        if (!finishedWith(otherCheckpoint, id)) candidates.delete(id);
       }
       if (candidates.size === 0) return [];
     }
 
     return [...candidates];
   }
+}
+
+/**
+ * Whether a routine's committed checkpoint is done with one delivery: it saw
+ * the delivery and no longer waits to run it, or, while watching, the source
+ * covered it in its window and left it out of the events (it did not match,
+ * was too old, a replay, or folded into a later one). A routine that is held
+ * keeps every left-out delivery, so a re-arm can still read it.
+ */
+function finishedWith(checkpoint: AutomationEventSourceCheckpoint, id: string): boolean {
+  if (!checkpoint.baselineReady || checkpoint.pending.some((event) => event.id === id))
+    return false;
+  if (checkpoint.seen.includes(id)) return true;
+  return checkpoint.phase === "watching" && (checkpoint.observedWindow ?? []).includes(id);
 }

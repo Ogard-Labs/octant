@@ -64,7 +64,10 @@ const event = (id: string): AutomationIntegrationEvent => ({
   routineOutput: false,
 });
 
-async function fixture(missedRunPolicy: "skip" | "run-once" = "skip") {
+async function fixture(
+  missedRunPolicy: "skip" | "run-once" = "skip",
+  options: { readonly sibling?: AutomationId } = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), "octant-routine-events-"));
   directories.push(directory);
   const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -115,6 +118,8 @@ async function fixture(missedRunPolicy: "skip" | "run-once" = "skip") {
   let allowed = true;
   let observation: (() => Promise<void>) | undefined;
   let readFailure: "unavailable" | "throw" | undefined;
+  const acknowledged: string[] = [];
+  const busy = new Set<string>();
   const provider: IntegrationEventSourceProvider = {
     choices: async () => [],
     bind: async () => ({
@@ -122,6 +127,9 @@ async function fixture(missedRunPolicy: "skip" | "run-once" = "skip") {
       label: "Fixture completed events",
       semantics: "append",
       current: () => allowed,
+      acknowledge: (ids) => {
+        acknowledged.push(...ids);
+      },
       read: async () => {
         await observation?.();
         if (readFailure === "throw") throw new Error("Source unavailable");
@@ -166,11 +174,28 @@ async function fixture(missedRunPolicy: "skip" | "run-once" = "skip") {
   const created = commands.execute(create, undefined, undefined, preparation);
   expect(created).toMatchObject({ kind: "automation-created" });
   if (created.kind !== "automation-created") throw new Error("Expected definition");
+  if (options.sibling !== undefined) {
+    const sibling = commands.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: options.sibling,
+        expectedVersion: 0,
+        principal: automationLocalWindowPrincipal(),
+        origin: { kind: "interactive" },
+        definition: preparation.definition,
+      }),
+      undefined,
+      undefined,
+      preparation,
+    );
+    expect(sibling).toMatchObject({ kind: "automation-created" });
+  }
   const sources = new AutomationEventSources({
     projection,
     scheduler,
     sources: provider,
     current: () => allowed,
+    activity: (definition) => (busy.has(String(definition.id)) ? "busy" : "quiet"),
     now,
     monotonic: () => elapsed,
     wake: () => undefined,
@@ -183,6 +208,10 @@ async function fixture(missedRunPolicy: "skip" | "run-once" = "skip") {
     commands,
     offers,
     definition: created.automation,
+    acknowledged,
+    busy: (automationId: AutomationId) => {
+      busy.add(String(automationId));
+    },
     window: (next: AutomationEventSourceWindow) => {
       window = next;
     },
@@ -204,12 +233,18 @@ async function fixture(missedRunPolicy: "skip" | "run-once" = "skip") {
     poll: async (next: ReadonlyArray<AutomationIntegrationEvent>) => {
       events = next;
       elapsed += 60_000;
-      const before = projection.getEventSource(created.automation.id)?.observationRevision ?? 0;
+      const ids = [
+        created.automation.id,
+        ...(options.sibling === undefined ? [] : [options.sibling]),
+      ];
+      const before = ids.map((id) => projection.getEventSource(id)?.observationRevision ?? 0);
       sources.reconcile();
       await vi.waitFor(() =>
-        expect(
-          projection.getEventSource(created.automation.id)?.observationRevision,
-        ).toBeGreaterThan(before),
+        ids.forEach((id, index) =>
+          expect(projection.getEventSource(id)?.observationRevision).toBeGreaterThan(
+            before[index] ?? 0,
+          ),
+        ),
       );
     },
     begin: (next: ReadonlyArray<AutomationIntegrationEvent>) => {
@@ -286,6 +321,34 @@ describe("durable routine integration polling", () => {
       automaticStarts: 0,
     });
     expect(f.offers).not.toHaveBeenCalled();
+    f.sources.stop();
+  });
+
+  it("frees a delivery the source's window covers and its events leave out", async () => {
+    const f = await fixture();
+    f.window({ ids: [], atLimit: false });
+    await f.poll([]);
+    f.window({ ids: ["match", "skipped"], atLimit: false });
+    await f.poll([event("match")]);
+    await vi.waitFor(() => expect(f.acknowledged).toEqual(["match", "skipped"]));
+    expect(f.offers).toHaveBeenCalledOnce();
+    f.sources.stop();
+  });
+
+  it("keeps a left-out delivery while a sibling routine on the endpoint is held", async () => {
+    const sibling = "22222222-2222-4222-8222-222222222222" as AutomationId;
+    const f = await fixture("skip", { sibling });
+    f.window({ ids: [], atLimit: false });
+    await f.poll([]);
+    f.busy(sibling);
+    f.window({ ids: ["match", "skipped"], atLimit: false });
+    await f.poll([event("match")]);
+    expect(f.projection.getEventSource(sibling)).toMatchObject({
+      phase: "held",
+      reason: "busy-input",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(f.acknowledged).toEqual([]);
     f.sources.stop();
   });
 
