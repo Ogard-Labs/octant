@@ -173,6 +173,47 @@ describe("a repository test or scaffold on a Windows host", () => {
     },
   );
 
+  it.each([
+    { close: "arrives", expected: { termination: "exited", exitCode: 1, cleanupUncertain: false } },
+    {
+      close: "never arrives",
+      expected: { termination: "unavailable", launched: true, cleanupUncertain: true },
+    },
+  ] as const)(
+    "waits only the grace for a command with no receipt whose leader already exited (close $close)",
+    async ({ close, expected }) => {
+      const child = fakeChild(4444);
+      const stopWindowsTree = vi.fn(async () => "stopped" as const);
+      const port = new RepositoryTestProcessPort({
+        platform: "win32",
+        spawn: () => child,
+        stopWindowsTree,
+        receiptDirectory: join(folder(), "receipts"),
+        processIdentity: async () => {
+          child.emit("exit", 1, null);
+          // What the leader started may hold the pipes; a dead pid cannot stop it.
+          if (close === "arrives") setTimeout(() => child.close(1), 5);
+          throw new Error("unreadable");
+        },
+        processGroupExists: () => true,
+        gracefulTimeoutMs: 50,
+        confinement: confinementThatMustNotRun,
+      });
+      const started = Date.now();
+      const result = await port.execute({
+        argv: [process.execPath, "-e", "process.exit(1)"],
+        cwd: folder(),
+        environment: {},
+        timeoutMs: 5_000,
+        strict: false,
+      });
+      expect(result).toMatchObject(expected);
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(stopWindowsTree).not.toHaveBeenCalled();
+      child.close(null);
+    },
+  );
+
   it.runIf(process.platform === "win32")(
     "runs a real program outside Strict and returns its output and exit code",
     async () => {

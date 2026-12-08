@@ -1166,6 +1166,14 @@ export class RepositoryTestProcessPort {
    * its identity was read, while its close waited for 12 KiB of output, and
    * reporting that as unavailable let a finished report pass a check that
    * exited 1 (hosted Linux CI).
+   *
+   * The leader's status is the result only when the whole command ended within
+   * the grace. When something it started remains, the same command with a
+   * receipt would time out; holding an unowned process for the whole timeout
+   * to say so is worse than stopping it now, so it is stopped and reported as a
+   * started command whose exit status was not read, which fails a check. The
+   * leader's own exit code is never the result then: `sh -c 'server & exit 0'`
+   * passed without a receipt and failed with one.
    */
   async #settleWithoutReceipt(
     child: SpawnedProcess,
@@ -1176,11 +1184,8 @@ export class RepositoryTestProcessPort {
     output: CombinedOutputCapture,
   ): Promise<RepositoryTestProcessResult> {
     const pid = child.pid ?? -1;
-    // A Windows pid names only the leader, and Windows may hand it to another
-    // process once the leader exits, so an exited leader's pid is not asked.
-    const groupGone =
-      this.#platform === "win32" ? leader.ended() !== undefined : !this.#groupMayRemain(pid);
-    if (groupGone) {
+    const windows = this.#platform === "win32";
+    if (!windows && !this.#groupMayRemain(pid)) {
       const first = await settlement;
       if (first.kind === "closed") return exited(first.code, output, false);
       if (first.kind === "error") return unreadExit(false, output);
@@ -1192,17 +1197,31 @@ export class RepositoryTestProcessPort {
         cleanupUncertain: cleanup.uncertain,
       };
     }
-    // Something the command started may still run. It gets the grace a
-    // closing command gets to finish and drain its last lines, then stops.
-    const drained = await closeWithin(closed, this.#gracefulTimeoutMs);
-    if (drained?.kind === "closed" && (await this.#waitForProcessGroupExit(pid)))
-      return exited(drained.code, output, false);
-    // The leader's own status, taken before Octant signals anything.
-    const own = drained?.kind === "closed" ? { code: drained.code } : leader.ended();
-    const cleanup = await this.#terminate(child, closed, interruptFirst);
-    return own === undefined
-      ? unreadExit(cleanup.uncertain, output)
-      : exited(own.code, output, cleanup.uncertain);
+    // A Windows tree can be stopped only through its live leader's pid, which
+    // Windows may hand to another process once the leader exits; what an
+    // exited leader started is then left as it is, and the result says so.
+    const stop = () =>
+      windows && leader.ended() !== undefined
+        ? { code: null, uncertain: true }
+        : this.#terminate(child, closed, interruptFirst);
+    // The grace a closing command gets to finish and drain its last lines. A
+    // cancel or the check's own timeout ends it, as it would with a receipt.
+    const first = await within(settlement, this.#gracefulTimeoutMs);
+    if (first?.kind === "timed-out" || first?.kind === "cancelled") {
+      const cleanup = await stop();
+      return {
+        termination: first.kind,
+        exitCode: cleanup.code,
+        ...output.result(),
+        cleanupUncertain: cleanup.uncertain,
+      };
+    }
+    // A Windows close means the pipes are free, and an exited leader's pid is
+    // not asked about; off Windows the group must be empty as well.
+    if (first?.kind === "closed" && (windows || (await this.#waitForProcessGroupExit(pid))))
+      return exited(first.code, output, false);
+    const cleanup = await stop();
+    return unreadExit(cleanup.uncertain, output);
   }
 
   /** Whether the process group may still hold something; an unreadable answer counts as yes. */
@@ -1408,14 +1427,19 @@ async function firstSettlement(
   }
 }
 
-async function closeWithin(
+function closeWithin(
   closed: Promise<ProcessClose>,
   timeoutMs: number,
 ): Promise<ProcessClose | undefined> {
+  return within(closed, timeoutMs);
+}
+
+/** What `settled` gives within `timeoutMs`, or undefined. */
+async function within<T>(settled: Promise<T>, timeoutMs: number): Promise<T | undefined> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      closed,
+      settled,
       new Promise<undefined>((resolveTimeout) => {
         timeout = setTimeout(() => resolveTimeout(undefined), timeoutMs);
       }),
