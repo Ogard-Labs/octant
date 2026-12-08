@@ -543,7 +543,13 @@ interface OwnedTab {
    * the main document commits.
    */
   namedLoad?: NamedBrowserLoad | undefined;
-  /** Told when this tab stops loading; a named load waits on it after `stop()`. */
+  /**
+   * Set while a named load waits for this tab's previous page to stop, and
+   * called when it has stopped or the tab is gone. The named load supersedes
+   * that page, so a top-level move the page starts meanwhile is refused and
+   * grants no site: no host load is pending yet to pre-empt it, and a
+   * person's navigate has already handed them control.
+   */
   stoppedLoading?: (() => void) | undefined;
   /** Exact local origin acquired by a committed named load in this live tab. */
   openedLocalOrigin?: string | undefined;
@@ -1669,6 +1675,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
    * for does not come back around as a second, involuntary one.
    */
   const forgetTab = (contextId: string, owned: OwnedSurface, tab: OwnedTab): void => {
+    tab.stoppedLoading?.();
     const index = owned.tabs.indexOf(tab);
     if (index === -1) return;
     if (tab === owned.recording?.tab) leaveRecordedTab(owned, undefined);
@@ -2114,6 +2121,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       (event: unknown, ...details: readonly unknown[]) => {
         const target = navigationUrl(event, details);
         const top = navigationMainFrame(event, details, knownMainFrame);
+        if (top && tab.stoppedLoading !== undefined) return refusePageNavigation(event);
         const continuesLocalPage =
           top && typeof target === "string" && continuesOpenedLocalPage(event, target);
         if (top) tab.pageLocalRedirectOrigin = undefined;
@@ -2133,6 +2141,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     const guardRedirect = (event: unknown, ...details: readonly unknown[]) => {
       const target = navigationUrl(event, details);
       const top = navigationMainFrame(event, details, false);
+      if (top && tab.stoppedLoading !== undefined) return refusePageNavigation(event);
       const named =
         top && tab.namedLoad?.started === true && !navigationHasInitiator(event)
           ? tab.namedLoad
@@ -3788,6 +3797,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   throw new Error("Navigation target origin is not in the allowlist.");
                 }
                 await loadNamedBrowserUrl(
+                  owned,
                   activeTab(owned),
                   request.target,
                   personNavigation ? "person" : "agent",
@@ -3919,7 +3929,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   if (request.target === undefined) {
                     await opened.view.webContents.loadURL("about:blank");
                   } else {
-                    await loadNamedBrowserUrl(opened, request.target, "agent", () => {
+                    await loadNamedBrowserUrl(owned, opened, request.target, "agent", () => {
                       checkObservation();
                       throwIfAborted(signal);
                     });
@@ -5308,6 +5318,7 @@ function sameNamedNavigationUrl(observed: string, named: string): boolean {
 }
 
 async function loadNamedBrowserUrl(
+  owned: OwnedSurface,
   tab: OwnedTab,
   target: string,
   kind: NamedBrowserLoad["kind"],
@@ -5322,6 +5333,8 @@ async function loadNamedBrowserUrl(
     started: false,
   };
   await stopLoading(tab);
+  if (!owned.tabs.includes(tab) || tab.view.webContents.isDestroyed())
+    throw new Error("Octant Browser tab closed before its page could open.");
   beforeLoad();
   tab.namedLoad = named;
   try {

@@ -2580,6 +2580,188 @@ describe("BrowserSurfaceHost", () => {
     ).rejects.toThrow("(-105) loading 'https://example.com/gone'");
   });
 
+  describe("a navigate waiting for the previous page to stop", () => {
+    /** A page still loading whose stop is reported only when the test says so. */
+    function loadingPage() {
+      const created = view();
+      let loading = false;
+      vi.mocked(created.webContents.isLoading).mockImplementation(() => loading);
+      const listeners = (name: string) =>
+        vi
+          .mocked(created.webContents.on)
+          .mock.calls.filter(([event]) => event === name)
+          .map(([, listener]) => listener);
+      return {
+        created,
+        listeners,
+        startLoading: () => {
+          loading = true;
+        },
+        reportStopped: () => {
+          loading = false;
+          for (const listener of listeners("did-stop-loading")) listener({});
+        },
+      };
+    }
+    async function opened(
+      allowedOrigins: ReadonlyArray<string>,
+      pages: ReadonlyArray<ReturnType<typeof loadingPage>>,
+    ) {
+      let next = 0;
+      const host = createBrowserSurfaceHost({
+        createView: () => {
+          const page = pages[next];
+          next += 1;
+          if (page === undefined) throw new Error("No page left for another tab.");
+          return page.created;
+        },
+      });
+      await host.createContext({
+        contextId,
+        owner: { windowId: "window-a", threadId },
+        policy: {
+          profileMode: "isolated",
+          allowedOrigins: [...allowedOrigins],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: pages.length,
+          sessionTimeoutMs: 300_000,
+        },
+      });
+      return host;
+    }
+    /** Whether the page's own top-level move to `url` was refused. */
+    const pageMoveRefused = (page: ReturnType<typeof loadingPage>, url: string) => {
+      const preventDefault = vi.fn();
+      page.listeners("will-navigate")[0]?.({ preventDefault }, { url });
+      return preventDefault.mock.calls.length > 0;
+    };
+
+    it("refuses a move the old page starts while a person's navigate waits, and grants it no site", async () => {
+      const page = loadingPage();
+      const host = await opened(["https://example.com"], [page]);
+      page.startLoading();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/typed",
+        startedBy: "person",
+      });
+      await vi.waitFor(() => expect(page.created.webContents.stop).toHaveBeenCalled());
+
+      expect(pageMoveRefused(page, "https://other.example/")).toBe(true);
+      const preventRedirect = vi.fn();
+      page.listeners("will-redirect")[0]?.({
+        preventDefault: preventRedirect,
+        isMainFrame: true,
+        url: "https://other.example/hop",
+      });
+      expect(preventRedirect).toHaveBeenCalled();
+      page.reportStopped();
+      await navigating;
+      expect(page.created.webContents.loadURL).toHaveBeenLastCalledWith(
+        "https://example.com/typed",
+      );
+      // Had the move been the person's, its site would now be theirs.
+      expect(pageMoveRefused(page, "https://other.example/again")).toBe(true);
+    });
+
+    it("refuses a move the old page starts while an agent's navigate waits", async () => {
+      const page = loadingPage();
+      const host = await opened(["*"], [page]);
+      page.startLoading();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/next",
+      });
+      await vi.waitFor(() => expect(page.created.webContents.stop).toHaveBeenCalled());
+
+      expect(pageMoveRefused(page, "https://other.example/")).toBe(true);
+      page.reportStopped();
+      await navigating;
+      expect(page.created.webContents.loadURL).toHaveBeenLastCalledWith("https://example.com/next");
+      // Once the navigate has its page, the page's own moves are judged as before.
+      expect(pageMoveRefused(page, "https://other.example/")).toBe(false);
+    });
+
+    it("refuses the navigate at once when its tab closes during the wait", async () => {
+      const page = loadingPage();
+      const host = await opened(["https://example.com"], [page]);
+      page.startLoading();
+      const started = Date.now();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/next",
+      });
+      await vi.waitFor(() => expect(page.created.webContents.stop).toHaveBeenCalled());
+      vi.mocked(page.created.webContents.isDestroyed).mockReturnValue(true);
+      for (const listener of page.listeners("destroyed")) listener({});
+
+      await expect(navigating).rejects.toThrow("tab closed before its page could open");
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(page.created.webContents.loadURL).not.toHaveBeenCalledWith("https://example.com/next");
+    });
+
+    it("loads on the tab it was started for when another tab comes to the front during the wait", async () => {
+      // The person's own tab commands queue behind the navigate; what can move
+      // the front tab meanwhile is the old page opening a popup tab.
+      const first = loadingPage();
+      const popup = loadingPage();
+      const host = await opened(["https://example.com"], [first, popup]);
+      const startedOn = host.state(contextId).activeTabId;
+      first.startLoading();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/next",
+      });
+      await vi.waitFor(() => expect(first.created.webContents.stop).toHaveBeenCalled());
+      vi.mocked(first.created.webContents.setWindowOpenHandler).mock.calls[0]?.[0]({
+        url: "https://example.com/popup",
+      });
+      expect(host.state(contextId).activeTabId).not.toBe(startedOn);
+
+      first.reportStopped();
+      await navigating;
+      expect(first.created.webContents.loadURL).toHaveBeenLastCalledWith(
+        "https://example.com/next",
+      );
+      expect(popup.created.webContents.loadURL).not.toHaveBeenCalledWith(
+        "https://example.com/next",
+      );
+    });
+
+    it("starts its own load after two seconds when the old page never reports stopping", async () => {
+      const page = loadingPage();
+      const host = await opened(["https://example.com"], [page]);
+      page.startLoading();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const navigating = host.act(contextId, {
+          kind: "navigate",
+          target: "https://example.com/next",
+        });
+        // The wait's clock starts at the stop; fake time must not run before it.
+        for (let turn = 0; turn < 1_000; turn += 1) {
+          if (vi.mocked(page.created.webContents.stop).mock.calls.length > 0) break;
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+        expect(page.created.webContents.stop).toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(page.created.webContents.loadURL).not.toHaveBeenCalledWith(
+          "https://example.com/next",
+        );
+        await vi.advanceTimersByTimeAsync(1);
+        expect(page.created.webContents.loadURL).toHaveBeenLastCalledWith(
+          "https://example.com/next",
+        );
+        // The act reads the page once it has loaded.
+        page.reportStopped();
+        await vi.advanceTimersByTimeAsync(5_000);
+        await navigating;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe("a navigation the person started from the address bar", () => {
     const policy = {
       profileMode: "isolated" as const,
