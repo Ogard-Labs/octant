@@ -758,4 +758,84 @@ describe("ProviderCapacityScheduler", () => {
       concurrency: 0,
     });
   });
+
+  describe("how long a capacity record lives", () => {
+    const oneSlot = (updatedAtMs: number) =>
+      providerLimits(providerA, {
+        concurrency: { status: "available", limit: 1, remaining: 1 },
+        updatedAt: new Date(updatedAtMs).toISOString() as ProviderServiceLimits["updatedAt"],
+      });
+    const enforcement = { kind: "observable-api", maxObservableConcurrency: 1 } as const;
+
+    it("keeps only work that can still change an admission while a waiting request is withdrawn and offered again for days", () => {
+      const state = fixture();
+      state.scheduler.updateProviderFacts({ limits: oneSlot(baseMs), enforcement });
+      expect(state.scheduler.submit(work(1)).status).toBe("dispatched");
+      state.scheduler.markRunning(id(1));
+
+      // A routine run that finds its provider full withdraws its request and
+      // offers a fresh one on every pass; at four a minute this is about eight
+      // hours of waiting.
+      const offered: Array<CapacityReservationId> = [];
+      for (let index = 0; index < 2_000; index++) {
+        state.advance(15_000);
+        const request = work(1_000 + index);
+        expect(state.scheduler.submit(request).status).toBe("queued");
+        state.scheduler.recordTerminal({
+          reservationId: request.reservationId,
+          outcome: "cancelled",
+        });
+        offered.push(request.reservationId);
+      }
+      const kept = offered.filter((entry) => state.scheduler.getReservation(entry) !== undefined);
+      expect(kept.length).toBeLessThanOrEqual(1);
+      expect(state.scheduler.getReservation(id(1))?.state).toBe("running");
+
+      // Ended work still counts toward the allowance until newer provider facts
+      // arrive, and is forgotten once they do.
+      state.scheduler.recordTerminal({
+        reservationId: id(1),
+        outcome: "completed",
+        actualTokens: 400,
+      });
+      expect(state.scheduler.getReservation(id(1))?.state).toBe("reconciled");
+      state.advance(1_000);
+      state.scheduler.updateProviderFacts({ limits: oneSlot(baseMs + 1), enforcement });
+      expect(state.scheduler.submit(work(5_000)).status).toBe("dispatched");
+      expect(state.scheduler.getReservation(id(1))).toBeUndefined();
+
+      // Work returned before it started is forgotten too.
+      state.scheduler.releaseUnstarted(id(5_000));
+      expect(state.scheduler.submit(work(5_001)).status).toBe("dispatched");
+      expect(state.scheduler.getReservation(id(5_000))).toBeUndefined();
+      expect(state.scheduler.snapshot(providerA).allocated).toEqual({
+        requests: 1,
+        tokens: 500,
+        concurrency: 1,
+      });
+    });
+
+    it("treats a forgotten request offered again under its old id exactly as a new request", () => {
+      const forgetting = fixture();
+      const fresh = fixture();
+      for (const state of [forgetting, fresh]) {
+        state.scheduler.updateProviderFacts({ limits: oneSlot(baseMs), enforcement });
+        expect(state.scheduler.submit(work(1)).status).toBe("dispatched");
+        state.scheduler.markRunning(id(1));
+      }
+      expect(forgetting.scheduler.submit(work(2)).status).toBe("queued");
+      forgetting.scheduler.recordTerminal({ reservationId: id(2), outcome: "cancelled" });
+      expect(forgetting.scheduler.submit(work(3)).status).toBe("queued");
+      forgetting.scheduler.recordTerminal({ reservationId: id(3), outcome: "cancelled" });
+
+      expect(forgetting.scheduler.submit(work(2))).toEqual(fresh.scheduler.submit(work(2)));
+      expect(forgetting.scheduler.snapshot(providerA).allocated).toEqual(
+        fresh.scheduler.snapshot(providerA).allocated,
+      );
+      const freed = { reservationId: id(1), outcome: "completed" as const, actualTokens: 400 };
+      const granted = forgetting.scheduler.recordTerminal(freed).dispatched;
+      expect(granted.map((entry) => entry.id)).toEqual([id(2)]);
+      expect(granted).toEqual(fresh.scheduler.recordTerminal(freed).dispatched);
+    });
+  });
 });

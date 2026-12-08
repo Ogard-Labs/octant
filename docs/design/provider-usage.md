@@ -178,6 +178,17 @@ every turn that ended without usage leaked it: two failed turns, or two replies
 from an endpoint that reports no usage, refused every later turn on that
 provider until the host restarted.
 
+The scheduler keeps its records in memory only, so a restart starts it empty.
+A record lives while it can still change an admission: while its work waits in
+the queue, holds a slot, or counts toward the provider's request or token
+allowance. Ended work that does none of these (a withdrawn request, work
+returned before it started, ended work that newer provider facts stopped
+counting) is forgotten when the next request arrives, so the number of records
+follows the work in flight, not how long the host has run. Nothing removed
+them before, and a routine run that withdrew and asked again on every pass
+left thousands a day. Every caller names each request with a fresh id; an id
+the scheduler has forgotten would be treated as a new request.
+
 Only a capacity answer backs a provider off. When a Chat turn fails on a rate
 limit, or on an overloaded endpoint that named a `Retry-After`, the scheduler
 refuses all work on that provider for the wait the provider named, at most 60
