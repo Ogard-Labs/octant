@@ -198,6 +198,7 @@ function createHandler(
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
     readonly drainRefusal?: () => string | undefined;
+    readonly shieldReviewsHelper?: AgentRunRouteDependencies["shieldReviewsHelper"];
     /** The parent's live grant and whether it runs at Auto, read on every check. */
     readonly parentGrant?: () => {
       readonly live: AgentRunAuthority;
@@ -393,6 +394,9 @@ function createHandler(
       ? {}
       : { onExecutionAccepted: options.onExecutionAccepted }),
     ...(options.drainRefusal === undefined ? {} : { drainRefusal: options.drainRefusal }),
+    ...(options.shieldReviewsHelper === undefined
+      ? {}
+      : { shieldReviewsHelper: options.shieldReviewsHelper }),
     authorizeCancellation: ({ run }) => options.authorizeCancellation?.({ run }) ?? true,
     authorizeParentThread: (input) => options.authorizeParentThread?.(input) ?? true,
     resolveCenterContext:
@@ -2646,11 +2650,7 @@ describe("agentRunRoutes", () => {
       executionPolicy: "approval-gated",
       permissionPersistence: "current-session",
     };
-    const helper: AgentRunAuthority = {
-      ...askFirst,
-      executionPolicy: "auto-accept-edits",
-      reviewer: "octant-shield",
-    };
+    const helper: AgentRunAuthority = { ...askFirst, executionPolicy: "auto-accept-edits" };
     // Admitted at its own level, as the delegation tool admits a helper it narrowed.
     let grant: { live: AgentRunAuthority; reviewed: boolean } = { live: helper, reviewed: false };
     const { handler, token, persistence, orchestration, create } = createHandler({
@@ -2701,6 +2701,90 @@ describe("agentRunRoutes", () => {
     const accepted = await retry();
     expect(accepted?.status).toBe(200);
     expect(await accepted?.json()).toMatchObject({ run: { lifecycleStatus: "starting" } });
+  });
+
+  it("refuses a retry or resume of a helper Shield reviews when Shield cannot review it now, before anything is journaled", async () => {
+    const auto: AgentRunAuthority = {
+      filesystem: true,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: true,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      reviewer: "octant-shield",
+    };
+    let reviews = false;
+    const judged: string[] = [];
+    const { handler, token, persistence, orchestration, create } = createHandler({
+      parentMode: "work",
+      workspace: workspaceStub("work"),
+      parentGrant: () => ({ live: auto, reviewed: true }),
+      shieldReviewsHelper: (parentThreadId) => {
+        judged.push(String(parentThreadId));
+        return reviews;
+      },
+    });
+    const helper = async (requestId: string) => {
+      const run = await startedRun(create, { ...creationBody(), role: "research", requestId });
+      expect(run.authority.reviewer).toBe("octant-shield");
+      return run;
+    };
+    // One helper each for Retry, Resume and a follow-up.
+    const failed = await helper("33333333-3333-4333-8333-333333333331");
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: failed.id,
+      expectedVersion: persistence.getById(failed.id)?.version ?? failed.version,
+      recoveryReason: "provider-unavailable",
+    });
+    const interrupted = await helper("33333333-3333-4333-8333-333333333332");
+    persistence.applyCommand({
+      kind: "interrupt-agent-run",
+      runId: interrupted.id,
+      expectedVersion: persistence.getById(interrupted.id)?.version ?? interrupted.version,
+      recoveryReason: "restart-without-resumable-execution",
+    });
+    const completed = await helper("33333333-3333-4333-8333-333333333333");
+    orchestration.onSessionSettled({
+      runId: completed.id,
+      outcome: { kind: "completed", responseText: "Done" },
+    });
+    const send = (run: AgentRun, path: "retry" | "resume", message?: string) =>
+      handler(
+        new Request(`http://127.0.0.1/api/agent-runs/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": token },
+          body: JSON.stringify({
+            runId: run.id,
+            expectedVersion: persistence.getById(run.id)?.version,
+            ...(message === undefined ? {} : { message }),
+          }),
+        }),
+      );
+
+    for (const [run, path, message] of [
+      [failed, "retry", undefined],
+      [interrupted, "resume", undefined],
+      [completed, "resume", "Now the tests."],
+    ] as const) {
+      const before = persistence.getById(run.id);
+      const refused = await send(run, path, message);
+      expect(refused?.status).toBe(409);
+      expect(await refused?.json()).toMatchObject({
+        kind: "run-command-failed",
+        reason: "reviewer-unavailable",
+      });
+      // Nothing journaled: the run is as it was.
+      expect(persistence.getById(run.id)).toEqual(before);
+    }
+    expect(judged).toHaveLength(3);
+    expect(new Set(judged)).toEqual(new Set([String(failed.parentThreadId)]));
+
+    reviews = true;
+    const accepted = await send(failed, "retry");
+    expect(accepted?.status).toBe(200);
   });
 
   it("refuses a retry or resume whose workspace no longer holds as a refused command, and leaves the run failed", async () => {

@@ -1900,8 +1900,18 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               }),
         ).targets;
       },
-      listUnavailableTargets: () =>
-        agentRunTargetsFor(input.projectId, parentExecutionPolicy()).unavailable,
+      listUnavailableTargets: (executionPolicy) => {
+        const parent = parentExecutionPolicy();
+        return agentRunTargetsFor(
+          input.projectId,
+          parent === undefined
+            ? executionPolicy
+            : clampTurnAccessPosture({
+                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+                thread: parent,
+              }),
+        ).unavailable;
+      },
       projectId: input.projectId,
       remote: remoteDelegation,
       // Shield reviews a Code helper's prompts in its own worktree; a Work
@@ -2105,6 +2115,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ).targets,
     onExecutionAccepted: onAgentRunExecutionAccepted,
     drainRefusal: () => hostDrain.refusal(),
+    shieldReviewsHelper: (parentThreadId, target) =>
+      deps.shieldHolder.port?.reviewsAsAuto?.(String(parentThreadId), target) === true,
     windowAuthorityStore,
     persistence: agentRunPersistence,
     liveConversations: agentRunLiveConversations,
