@@ -38,18 +38,6 @@ export function validateReceiptDirectory(receiptDirectory: string | undefined): 
   }
 }
 
-/**
- * The process's identity read found no leader: it had already exited and been
- * reaped, so there is nothing left for a receipt to own. A short command
- * reaches this whenever it ends before its identity is read.
- */
-export class OwnedProcessEndedBeforeReceipt extends Error {
-  constructor() {
-    super("Owned process identity is unavailable.");
-    this.name = "OwnedProcessEndedBeforeReceipt";
-  }
-}
-
 export async function persistProcessReceipt(
   options: ProcessReceiptOptions,
   ownerId: string,
@@ -62,7 +50,7 @@ export async function persistProcessReceipt(
   if (!Number.isSafeInteger(pid) || pid < 1)
     throw new Error("Owned process did not expose a valid pid.");
   const identity = await (options.processIdentity ?? readProcessIdentity)(pid);
-  if (identity === undefined) throw new OwnedProcessEndedBeforeReceipt();
+  if (identity === undefined) throw new Error("Owned process identity is unavailable.");
   const directory = options.receiptDirectory;
   const path = join(directory, receiptName(options.supervisor, ownerId, pid));
   const receipt: OwnedProcessReceipt = {

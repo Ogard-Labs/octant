@@ -4,7 +4,7 @@ import { createServerShell } from "./serverShell";
 const server = { alias: "box", user: "dev", serverId: "server-1" };
 
 describe("server Project shell", () => {
-  it("says a command never started when its server is gone or out of reach, even when its record fails", async () => {
+  it("says a command never started when its server is gone or the connection never started it, even when its record fails", async () => {
     const unregistered = createServerShell({
       connection: { run: async () => ({ status: "unreachable", message: "unused" }) },
       server: () => undefined,
@@ -16,7 +16,9 @@ describe("server Project shell", () => {
     ).toMatchObject({ status: "unavailable", launched: false });
 
     const unreachable = createServerShell({
-      connection: { run: async () => ({ status: "unreachable", message: "no route" }) },
+      connection: {
+        run: async () => ({ status: "unreachable", message: "refused", notStarted: true }),
+      },
       server: () => server,
       root: "/srv/app",
       record: () => "unavailable",
@@ -26,10 +28,10 @@ describe("server Project shell", () => {
     ).toEqual({ status: "unavailable", output: "", truncated: false, launched: false });
   });
 
-  it("does not say a command never started when the connection dropped after it reached the server", async () => {
+  it("does not say a command never started when ssh ran and the connection failed", async () => {
     const shell = createServerShell({
       connection: {
-        run: async () => ({ status: "unreachable", message: "broken pipe", started: true }),
+        run: async () => ({ status: "unreachable", message: "broken pipe" }),
       },
       server: () => server,
       root: "/srv/app",

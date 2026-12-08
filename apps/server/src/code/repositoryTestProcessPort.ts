@@ -24,7 +24,6 @@ import {
 } from "@octant/contracts";
 import type { RepositoryTestProcessResult } from "./repositoryTestRunner";
 import {
-  OwnedProcessEndedBeforeReceipt,
   persistProcessReceipt,
   reconcileProcessReceipts,
   reconcileWindowsProcessReceipts,
@@ -55,14 +54,11 @@ interface ProcessStream {
 
 interface SpawnedProcess {
   readonly pid?: number;
-  /** Set by Node once it reaps the process, before the output finishes draining. */
-  readonly exitCode?: number | null;
-  readonly signalCode?: NodeJS.Signals | null;
   readonly stdout: ProcessStream;
   readonly stderr: ProcessStream;
   once(event: "error", listener: (error: Error) => void): unknown;
   once(
-    event: "close",
+    event: "close" | "exit",
     listener: (code: number | null, signal: NodeJS.Signals | null) => void,
   ): unknown;
 }
@@ -353,6 +349,8 @@ export class RepositoryTestProcessPort {
   readonly #allowSimulatorControl: boolean;
   readonly #harnessShellScriptDirectory: string | undefined;
   readonly #refuseNewSession: boolean;
+  /** Each launched child's own exit, from the `exit` event, as soon as it is reaped. */
+  readonly #leaders = new WeakMap<SpawnedProcess, LeaderExit>();
 
   constructor(options: RepositoryTestProcessPortOptions = {}) {
     this.#resourceBudget = options.resourceBudget;
@@ -874,6 +872,8 @@ export class RepositoryTestProcessPort {
       forward(chunk);
     });
     const closed = observeClose(child);
+    const leader = observeLeaderExit(child);
+    this.#leaders.set(child, leader);
     const removeSandboxOwner = registerSandboxCleanup(
       input.sandboxPolicy ?? sandboxToolPolicy(),
       async () => {
@@ -977,49 +977,17 @@ export class RepositoryTestProcessPort {
         cleanupUncertain: cleanup.uncertain,
       };
     }
-    if (
-      receiptOutcome.kind === "receipt-error" &&
-      receiptOutcome.error instanceof OwnedProcessEndedBeforeReceipt
-    ) {
-      // The leader exited and was reaped before its identity was read, and its
-      // close waits for the output to drain. Reporting that as unavailable
-      // turned a check that exited 1 into one a finished report accepted
-      // (seen on hosted Linux CI with 12 KiB of output), so the command's own
-      // exit decides the result, as it does when the close comes first.
-      if (this.#groupMayRemain(child.pid ?? -1)) {
-        // Something the command started still runs, and with no receipt a
-        // restart could never find it, so it stops now as on any other receipt
-        // failure. The leader's own status, from Node's exit event, still
-        // decides the result.
-        const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
-        if (typeof child.exitCode === "number")
-          return exited(child.exitCode, output, cleanup.uncertain);
-        if (child.signalCode !== undefined && child.signalCode !== null)
-          return exited(null, output, cleanup.uncertain);
-        return unreadExit(cleanup.uncertain, output);
-      }
-      const first = await settlement;
-      if (first.kind === "closed" || first.kind === "error") {
-        const groupReleased = await this.#waitForProcessGroupExit(child.pid ?? -1);
-        // A descendant left in the group has no receipt to be found by after a crash.
-        if (!groupReleased) await this.#terminate(child, closed).catch(() => undefined);
-        return first.kind === "closed"
-          ? exited(first.code, output, !groupReleased)
-          : unreadExit(!groupReleased, output);
-      }
-      const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
-      return {
-        termination: first.kind,
-        exitCode: cleanup.code,
-        ...output.result(),
-        cleanupUncertain: cleanup.uncertain,
-      };
-    }
     if (receiptOutcome.kind === "receipt-error") {
       // A child without a pid never started; its spawn error follows.
       if (child.pid === undefined) return neverStarted(output);
-      const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
-      return unreadExit(cleanup.uncertain, output);
+      return this.#settleWithoutReceipt(
+        child,
+        leader,
+        closed,
+        settlement,
+        input.interruptFirst === true,
+        output,
+      );
     }
     if (receiptOutcome.kind !== "receipt") return unreadExit(true, output);
     const receipt: OwnedProcessReceiptHandle = receiptOutcome.value;
@@ -1115,8 +1083,24 @@ export class RepositoryTestProcessPort {
     if (!Number.isSafeInteger(child.pid) || (child.pid ?? 0) <= 0)
       return { code: null, uncertain: true };
     const pid = child.pid ?? -1;
-    if (this.#platform === "win32") return this.#terminateWindowsTree(pid, closed);
+    if (this.#platform === "win32") {
+      // Once its leader exited, the pid may name another process: never stop a tree by it.
+      if (this.#leaders.get(child)?.ended() !== undefined) {
+        const drained = await closeWithin(closed, WINDOWS_STOP_WAIT_MS);
+        return {
+          code: drained?.kind === "closed" ? drained.code : null,
+          uncertain: drained === undefined,
+        };
+      }
+      return this.#terminateWindowsTree(pid, closed);
+    }
     const groupId = -Math.abs(pid);
+    // A group that is gone when signalled is stopped, not uncertain; its close
+    // still comes, so its last lines drain before the result returns.
+    const gone = async () => {
+      const drained = await closeWithin(closed, Math.max(this.#gracefulTimeoutMs, GONE_DRAIN_MS));
+      return { code: drained?.kind === "closed" ? drained.code : null, uncertain: false };
+    };
     if (interruptFirst) {
       try {
         this.#killProcessGroup(groupId, "SIGINT");
@@ -1124,13 +1108,15 @@ export class RepositoryTestProcessPort {
         if (interrupted?.kind === "closed" && (await this.#waitForProcessGroupExit(pid))) {
           return { code: interrupted.code, uncertain: false };
         }
-      } catch {
+      } catch (error) {
+        if (isErrorCode(error, "ESRCH")) return gone();
         return { code: null, uncertain: true };
       }
     }
     try {
       this.#killProcessGroup(groupId, "SIGTERM");
-    } catch {
+    } catch (error) {
+      if (isErrorCode(error, "ESRCH")) return gone();
       return { code: null, uncertain: true };
     }
     const graceful = await closeWithin(closed, this.#gracefulTimeoutMs);
@@ -1142,7 +1128,8 @@ export class RepositoryTestProcessPort {
     }
     try {
       this.#killProcessGroup(groupId, "SIGKILL");
-    } catch {
+    } catch (error) {
+      if (isErrorCode(error, "ESRCH")) return gone();
       return { code: null, uncertain: true };
     }
     const forced = await closeWithin(closed, this.#gracefulTimeoutMs);
@@ -1169,6 +1156,53 @@ export class RepositoryTestProcessPort {
     return (await this.#waitForProcessGroupExit(pid))
       ? { code: forced.code, uncertain: false }
       : { code: null, uncertain: true };
+  }
+
+  /**
+   * A command whose receipt failed has nothing a restart could find it by,
+   * so nothing it started is left running; but a receipt failure says nothing
+   * about the command's result, which still comes from the command itself.
+   * The race that motivated this: a short check exited and was reaped before
+   * its identity was read, while its close waited for 12 KiB of output, and
+   * reporting that as unavailable let a finished report pass a check that
+   * exited 1 (hosted Linux CI).
+   */
+  async #settleWithoutReceipt(
+    child: SpawnedProcess,
+    leader: LeaderExit,
+    closed: Promise<ProcessClose>,
+    settlement: Promise<ProcessClose | { readonly kind: "timed-out" | "cancelled" }>,
+    interruptFirst: boolean,
+    output: CombinedOutputCapture,
+  ): Promise<RepositoryTestProcessResult> {
+    const pid = child.pid ?? -1;
+    // A Windows pid names only the leader, and Windows may hand it to another
+    // process once the leader exits, so an exited leader's pid is not asked.
+    const groupGone =
+      this.#platform === "win32" ? leader.ended() !== undefined : !this.#groupMayRemain(pid);
+    if (groupGone) {
+      const first = await settlement;
+      if (first.kind === "closed") return exited(first.code, output, false);
+      if (first.kind === "error") return unreadExit(false, output);
+      const cleanup = await this.#terminate(child, closed, interruptFirst);
+      return {
+        termination: first.kind,
+        exitCode: cleanup.code,
+        ...output.result(),
+        cleanupUncertain: cleanup.uncertain,
+      };
+    }
+    // Something the command started may still run. It gets the grace a
+    // closing command gets to finish and drain its last lines, then stops.
+    const drained = await closeWithin(closed, this.#gracefulTimeoutMs);
+    if (drained?.kind === "closed" && (await this.#waitForProcessGroupExit(pid)))
+      return exited(drained.code, output, false);
+    // The leader's own status, taken before Octant signals anything.
+    const own = drained?.kind === "closed" ? { code: drained.code } : leader.ended();
+    const cleanup = await this.#terminate(child, closed, interruptFirst);
+    return own === undefined
+      ? unreadExit(cleanup.uncertain, output)
+      : exited(own.code, output, cleanup.uncertain);
   }
 
   /** Whether the process group may still hold something; an unreadable answer counts as yes. */
@@ -1316,6 +1350,27 @@ type ProcessClose =
       readonly signal: NodeJS.Signals | null;
     }
   | { readonly kind: "error" };
+
+/** How long a group already gone when signalled gets for its output to drain. */
+const GONE_DRAIN_MS = 1_000;
+
+interface LeaderExit {
+  /** The leader's own status, once it has exited; `code` is null when a signal ended it. */
+  readonly ended: () => { readonly code: number | null } | undefined;
+}
+
+/**
+ * The leader's own exit, taken from the event rather than `child.exitCode`, so
+ * it holds on every runtime the server runs on (Electron as Node packaged,
+ * Bun in development).
+ */
+function observeLeaderExit(child: SpawnedProcess): LeaderExit {
+  let status: { readonly code: number | null } | undefined;
+  child.once("exit", (code) => {
+    status = { code };
+  });
+  return { ended: () => status };
+}
 
 function observeClose(child: SpawnedProcess): Promise<ProcessClose> {
   return new Promise((resolve) => {

@@ -915,35 +915,44 @@ describe("RepositoryTestProcessPort", () => {
   it.each([
     {
       leader: "exited 1",
-      exitCode: 1,
-      signalCode: null,
+      receiptFails: "ended",
+      exit: [1, null],
       expected: { termination: "exited", exitCode: 1 },
     },
     {
       leader: "ended by a signal",
-      exitCode: null,
-      signalCode: "SIGSEGV",
+      receiptFails: "ended",
+      exit: [null, "SIGSEGV"],
       expected: { termination: "exited", exitCode: null },
     },
     {
       leader: "status unknown",
-      exitCode: null,
-      signalCode: null,
+      receiptFails: "ended",
+      exit: undefined,
       expected: { termination: "unavailable", exitCode: null, launched: true },
     },
+    {
+      leader: "exited 1, receipt write failed",
+      receiptFails: "write",
+      exit: [1, null],
+      expected: { termination: "exited", exitCode: 1 },
+    },
   ] as const)(
-    "stops what a command left running when it ends before its receipt, and reports the leader's own status ($leader)",
-    async ({ exitCode, signalCode, expected }) => {
+    "gives what a command left running the usual grace, then stops it, and reports the leader's own status ($leader)",
+    async ({ receiptFails, exit, expected }) => {
       const child = fakeChild(4321);
-      child.exitCode = exitCode;
-      child.signalCode = signalCode;
       let groupAlive = true;
       const signals: Array<[number, NodeJS.Signals]> = [];
       const port = new RepositoryTestProcessPort(
         confinedOptions({
           spawn: () => child,
           receiptDirectory: temporaryDirectory(),
-          processIdentity: async () => undefined,
+          processIdentity: async () => {
+            // Node reaps the leader, and says so, before the identity read finishes.
+            if (exit !== undefined) child.emit("exit", exit[0], exit[1]);
+            if (receiptFails === "write") throw new Error("disk full");
+            return undefined;
+          },
           processGroupExists: () => groupAlive,
           killProcessGroup: (pid, signal) => {
             signals.push([pid, signal]);
@@ -951,9 +960,10 @@ describe("RepositoryTestProcessPort", () => {
             // The close comes after Octant's stop, so its code says nothing about the leader.
             child.close(0, null);
           },
-          gracefulTimeoutMs: 1,
+          gracefulTimeoutMs: 20,
         }),
       );
+      const started = Date.now();
       const result = await port.execute({
         // The leader exited; a background process it started still holds the group.
         argv: ["/usr/bin/test"],
@@ -963,8 +973,75 @@ describe("RepositoryTestProcessPort", () => {
       });
       expect(result).toMatchObject({ ...expected, cleanupUncertain: false });
       expect(signals).toEqual([[-4321, "SIGTERM"]]);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(15);
     },
   );
+
+  it("lets a command whose group empties during the grace drain its last lines, unsignalled", async () => {
+    const child = fakeChild(4321);
+    let groupAlive = true;
+    const signals: Array<[number, NodeJS.Signals]> = [];
+    const port = new RepositoryTestProcessPort(
+      confinedOptions({
+        spawn: () => child,
+        receiptDirectory: temporaryDirectory(),
+        processIdentity: async () => {
+          child.emit("exit", 1, null);
+          setTimeout(() => {
+            child.stdout.write("FINAL_ASSERTION_FAILURE_999\n");
+            groupAlive = false;
+            child.close(1, null);
+          }, 5);
+          return undefined;
+        },
+        processGroupExists: () => groupAlive,
+        killProcessGroup: (pid, signal) => signals.push([pid, signal]),
+        gracefulTimeoutMs: 500,
+      }),
+    );
+    const result = await port.execute({
+      argv: ["/usr/bin/test"],
+      cwd: "/repo",
+      environment: {},
+      timeoutMs: 2_000,
+    });
+    expect(result).toMatchObject({ termination: "exited", exitCode: 1, cleanupUncertain: false });
+    expect(Buffer.from(result.stdout).toString("utf8")).toContain("FINAL_ASSERTION_FAILURE_999");
+    expect(signals).toEqual([]);
+  });
+
+  it("treats a group that is already gone when stopped as stopped, and keeps its last lines", async () => {
+    const child = fakeChild(4321);
+    let checks = 0;
+    const port = new RepositoryTestProcessPort(
+      confinedOptions({
+        spawn: () => child,
+        receiptDirectory: temporaryDirectory(),
+        processIdentity: async () => {
+          child.emit("exit", 1, null);
+          return undefined;
+        },
+        // Present when looked at, gone by the time it is signalled.
+        processGroupExists: () => (checks += 1) === 1,
+        killProcessGroup: () => {
+          setTimeout(() => {
+            child.stdout.write("FINAL_ASSERTION_FAILURE_999\n");
+            child.close(1, null);
+          }, 5);
+          throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+        },
+        gracefulTimeoutMs: 1,
+      }),
+    );
+    const result = await port.execute({
+      argv: ["/usr/bin/test"],
+      cwd: "/repo",
+      environment: {},
+      timeoutMs: 2_000,
+    });
+    expect(result).toMatchObject({ termination: "exited", exitCode: 1, cleanupUncertain: false });
+    expect(Buffer.from(result.stdout).toString("utf8")).toContain("FINAL_ASSERTION_FAILURE_999");
+  });
 
   it.each([
     { receipts: "with a receipt directory", receiptDirectory: true },
@@ -1646,9 +1723,6 @@ function fakeChild(pid: number) {
   const events = new EventEmitter();
   const child = Object.assign(events, {
     pid,
-    /** What Node's own exit event leaves on the child once it reaps the leader. */
-    exitCode: null as number | null,
-    signalCode: null as NodeJS.Signals | null,
     stdout: new PassThrough(),
     stderr: new PassThrough(),
     close(code: number | null, signal: NodeJS.Signals | null) {
@@ -1666,7 +1740,5 @@ function fakeFailedSpawn() {
   return Object.assign(events, {
     stdout: new PassThrough(),
     stderr: new PassThrough(),
-    exitCode: null,
-    signalCode: null,
   });
 }
