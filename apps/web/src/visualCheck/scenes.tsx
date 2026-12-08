@@ -878,7 +878,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "routine-webhook-conditions",
     render: () => (
       <Pane padded>
-        <form className="automation-editor" aria-label="Webhook routine">
+        <form className="automation-editor" aria-label="Webhook routine" noValidate>
           <RoutineEventFields
             trigger={initialRoutineScheduleState(undefined, {
               kind: "integration-event",
