@@ -42,6 +42,7 @@ const PARAGRAPH_SEPARATOR = "\u2029";
  * as a plain black flag: text hidden in tags is the larger risk.
  */
 const HIDDEN =
+  // oxlint-disable-next-line no-control-regex, no-misleading-character-class -- the class lists control characters and a lone combining joiner on purpose: they are what it removes.
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0\u{E0000}-\u{E007F}]/u;
 
 function isJoiner(character: string): boolean {
