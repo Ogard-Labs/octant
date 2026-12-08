@@ -144,7 +144,15 @@ export function EnvironmentRoutineForm(props: {
         <OctantSelectField
           className="select"
           id={ids.target}
-          onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
+          onValueChange={(value) => {
+            setTargetPolicy(value as AutomationTargetPolicy);
+            // A one-time turn in this thread is a follow-up, which has its own way in.
+            if (value === "same-thread") {
+              setTrigger((previous) =>
+                previous.kind === "once" ? { ...previous, kind: "weekly-local" } : previous,
+              );
+            }
+          }}
           options={[
             props.mode === "chat"
               ? {
@@ -174,6 +182,9 @@ export function EnvironmentRoutineForm(props: {
         missedRunPolicy={missedRunPolicy}
         onMissedRunPolicyChange={setMissedRunPolicy}
         onTriggerChange={setTrigger}
+        {...(targetPolicy === "same-thread"
+          ? { onceUnavailableReason: "A one-time turn in this thread is a follow-up." }
+          : {})}
         trigger={trigger}
       />
       {issues.length === 0 ? null : (
@@ -193,7 +204,7 @@ export function EnvironmentRoutineForm(props: {
             : props.mode === "chat"
               ? "Each run is a new turn in this thread with this task."
               : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
-          : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, with this thread's access at most, and asks before it changes anything.`}
+          : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, asking first.`}
       </p>
       <div className="environment-routine__actions">
         <OctantButton className="window-no-drag" disabled={props.busy} size="sm" type="submit">

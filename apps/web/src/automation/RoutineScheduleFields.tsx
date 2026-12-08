@@ -199,6 +199,8 @@ export function RoutineScheduleFields(props: {
   readonly allowIntegrationEvents?: boolean;
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
   readonly allowFileArrivals?: boolean;
+  /** Set to false when a one-time run is not allowed, with the reason it is not. */
+  readonly onceUnavailableReason?: string;
   readonly trigger: RoutineScheduleFormState;
   readonly onTriggerChange: (
     update: (previous: RoutineScheduleFormState) => RoutineScheduleFormState,
@@ -231,7 +233,14 @@ export function RoutineScheduleFields(props: {
             }))
           }
           options={[
-            { id: "once", label: "Run once" },
+            props.onceUnavailableReason === undefined
+              ? { id: "once", label: "Run once" }
+              : {
+                  id: "once",
+                  label: "Run once",
+                  disabled: true,
+                  disabledReason: props.onceUnavailableReason,
+                },
             { id: "interval", label: "Repeat on an interval" },
             { id: "weekly-local", label: "Weekly on chosen days" },
             ...(props.allowFileArrivals

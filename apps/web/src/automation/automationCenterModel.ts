@@ -338,6 +338,20 @@ export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   { id: "project", label: "The Project's mode" },
 ];
 
+/** How a proposal card names the level each run of an automation takes. */
+export function automationRunLevelPhrase(level: AutomationRunLevel): string {
+  switch (level) {
+    case "ask-first":
+      return "asking first";
+    case "auto-accept-edits":
+      return "accepting edits";
+    case "auto":
+      return "at Auto";
+    case "full-access":
+      return "at Full access";
+  }
+}
+
 export interface AutomationDraftFormInput {
   readonly displayName: string;
   readonly taskPrompt: string;

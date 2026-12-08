@@ -394,6 +394,30 @@ describe("Routine proposal on the phone", () => {
     expect(choices(container)).toEqual(["Create routine", "Decline"]);
   });
 
+  it("names the level a Work proposal's runs take instead of saying they ask first", async () => {
+    const { transport } = routineHost({
+      mode: "code",
+      displayName: "New thread each hour",
+      taskPrompt: "Triage new issues.",
+      trigger: { kind: "interval", intervalMinutes: 60, anchorAt: "2026-11-20T09:00:00.000Z" },
+      missedRunPolicy: "skip",
+      runLevel: "full-access",
+      firstRunAt: "2026-11-20T10:00:00.000Z",
+    });
+    const container = await render(
+      createElement(RoutineProposalCard, {
+        transport,
+        threadId,
+        actsAsHostPerson: true,
+        authenticator: confirming(),
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    expect(container.textContent).toContain("with this prompt, at Full access.");
+    expect(container.textContent).not.toContain("asks before it changes anything");
+  });
+
   it("names the zone a weekly routine repeats in, and the phone's own when they differ", async () => {
     const firstRunAt = "2026-11-22T20:00:00.000Z";
     const trigger = {

@@ -561,6 +561,31 @@ describe("EnvironmentRoutines", () => {
     );
   });
 
+  it("moves off a one-time schedule and refuses to pick it again once a run continues in this thread", async () => {
+    const fake = client([]);
+    renderRoutines(fake, { mode: "code" });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    expect(
+      within(form).getByText(/in this Project with this task, asking first\./),
+    ).toBeInTheDocument();
+    await userEvent.click(within(form).getByLabelText("Schedule"));
+    await userEvent.click(await screen.findByRole("option", { name: "Run once" }));
+    expect(within(form).getByLabelText("Run at")).toBeInTheDocument();
+
+    await userEvent.click(within(form).getByLabelText("Each run"));
+    await userEvent.click(await screen.findByRole("option", { name: "Continues in this thread" }));
+
+    expect(within(form).queryByLabelText("Run at")).not.toBeInTheDocument();
+    await userEvent.click(within(form).getByLabelText("Schedule"));
+    expect(await screen.findByRole("option", { name: /Run once/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   it("lists another thread's follow-up with the Project's routines, labelled as such", async () => {
     const fake = client([followUp({ originThreadId: otherThread } as never)]);
     renderRoutines(fake);
