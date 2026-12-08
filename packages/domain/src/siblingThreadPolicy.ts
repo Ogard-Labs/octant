@@ -176,8 +176,9 @@ export function siblingThreadAccessible(
 /**
  * Whether a running Work or Code turn may take a thread action on the target,
  * or launch a thread in the target's Project. In its own
- * Project the caller acts as built. In another Project of this host it acts
- * only where its window reaches that Project, that Project's provider rule
+ * Project and mode the caller acts as built. Elsewhere on this host it acts
+ * only where it reads, as {@link siblingThreadAccessible} decides: it has the
+ * wider view, its window reaches that Project, that Project's provider rule
  * admits the caller's model, and its person left agents from other Projects on
  * ({@link crossProjectThreadsOpen}). A closed thread stays actionable, so an
  * agent can reopen or unarchive it; Chat threads and Navigator never are.
@@ -200,11 +201,76 @@ export function siblingThreadActionable(
   if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
     return target.providerRuleAdmitsCaller !== false;
   }
+  if (caller.widerView !== true) return false;
   return (
     target.windowCanReachProject === true &&
     target.providerRuleAdmitsCaller === true &&
     target.crossProjectThreadReadsEnabled === true
   );
+}
+
+/** A provider instance and the models it lists now, in its own order. */
+export interface OfferedProviderModels {
+  readonly providerInstanceId: string;
+  readonly modelIds: ReadonlyArray<string>;
+}
+
+/**
+ * The provider and model a thread an agent launches runs on, when the launch
+ * names one half of the pair. Filling the other half from a default of another
+ * provider would create a thread whose first turn fails after it exists and
+ * after any card was approved. A named provider takes the launch's own model
+ * (`fallback`: the caller's in its own Project, Settings' default in another)
+ * when that model is the provider's, and otherwise the first model the
+ * provider lists: an agent provider records no default model of its own. A
+ * named model takes the one provider that lists it. A provider that lists no
+ * model, and a model that none or several providers list, refuse with words
+ * that name the choice. A launch naming neither or both is left as it is.
+ */
+export function launchModelPair(input: {
+  readonly providerInstanceId?: string | undefined;
+  readonly modelId?: string | undefined;
+  readonly fallback: { readonly providerInstanceId: string; readonly modelId: string } | undefined;
+  readonly offered: ReadonlyArray<OfferedProviderModels>;
+}):
+  | { readonly status: "unnamed" }
+  | { readonly status: "named"; readonly providerInstanceId: string; readonly modelId: string }
+  | { readonly status: "refused"; readonly message: string } {
+  const { providerInstanceId, modelId, fallback, offered } = input;
+  if (providerInstanceId !== undefined && modelId !== undefined) {
+    return { status: "named", providerInstanceId, modelId };
+  }
+  if (providerInstanceId !== undefined) {
+    const listed = offered.find((entry) => entry.providerInstanceId === providerInstanceId);
+    const own =
+      fallback !== undefined &&
+      fallback.providerInstanceId === providerInstanceId &&
+      (listed === undefined || listed.modelIds.includes(fallback.modelId))
+        ? fallback.modelId
+        : listed?.modelIds[0];
+    return own === undefined
+      ? {
+          status: "refused",
+          message: `Provider "${providerInstanceId}" lists no model to start a thread on; name providerInstanceId and modelId together.`,
+        }
+      : { status: "named", providerInstanceId, modelId: own };
+  }
+  if (modelId === undefined) return { status: "unnamed" };
+  const named = modelId;
+  const offering = offered.filter((entry) => entry.modelIds.includes(named));
+  const only = offering.length === 1 ? offering[0] : undefined;
+  if (only !== undefined) {
+    return { status: "named", providerInstanceId: only.providerInstanceId, modelId: named };
+  }
+  return {
+    status: "refused",
+    message:
+      offering.length === 0
+        ? `No provider lists model "${named}"; name a model a provider offers, with its providerInstanceId.`
+        : `Model "${named}" is offered by ${offering
+            .map((entry) => entry.providerInstanceId)
+            .join(" and ")}; name providerInstanceId too.`,
+  };
 }
 
 /**

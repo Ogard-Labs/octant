@@ -13,7 +13,8 @@ import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTool
  * own, so the tool acts as its parent thread: the parent's Project, window and
  * Strict decide what it may reach and when it asks, and it reads with the
  * scope the parent's turn has. What is the helper's own is its level, which a
- * launch is judged against and which leaves Plan with nothing to act on.
+ * launch is judged against and which leaves Plan with nothing to act on, and
+ * its model, which receives what it reads.
  */
 export function childThreadsTools(input: {
   readonly host: AgentRunChildToolHost;
@@ -37,6 +38,10 @@ export function childThreadsTools(input: {
     return await host.ask({ summary, approvalClass: "threads.manage", signal });
   };
   const hubReads = host.parentReadsHub();
+  // A helper has no Auto of its own: an approval-gated helper of an Auto
+  // parent launches as Ask first.
+  const callerAccess = () => workAccessOfPosture(host.executionPolicy);
+  const reader = host.target;
   switch (host.mode) {
     case "work": {
       const thread = input.work?.readThread(host.parentThreadId);
@@ -49,7 +54,8 @@ export function childThreadsTools(input: {
           readPosture,
           askApproval,
           hubReads,
-          callerAccess: () => workAccessOfPosture(host.executionPolicy),
+          callerAccess,
+          reader,
         }),
       );
     }
@@ -58,7 +64,15 @@ export function childThreadsTools(input: {
       if (input.code === undefined || thread === undefined) return undefined;
       return whileChildHolds(
         host,
-        input.code.build({ windowId, thread, readPosture, askApproval, hubReads }),
+        input.code.build({
+          windowId,
+          thread,
+          readPosture,
+          askApproval,
+          hubReads,
+          callerAccess,
+          reader,
+        }),
       );
     }
     case "chat":

@@ -3772,6 +3772,64 @@ describe("thread actions for every running turn", () => {
     );
   });
 
+  it("a launch that names only a provider or only a model starts on a pair that provider offers, and refuses a choice it cannot make", async () => {
+    const offered = [
+      { providerInstanceId: "openai-1", modelIds: ["gpt-a", "gpt-b"] },
+      { providerInstanceId: "openai-2", modelIds: ["gpt-a"] },
+    ];
+    const code = codePort(makeThread(), { providerModels: () => offered });
+    const launched = await code.port.launch({
+      windowId,
+      callerThreadId: String(threadId),
+      posture: "approval-gated",
+      strict: false,
+      threads: [{ title: "On OpenAI", providerInstanceId: "openai-1" }],
+    });
+    expect(launched.isError).toBe(false);
+    const create = code.commands.find((command) => command.kind === "create-code-thread");
+    expect(create?.thread).toMatchObject({ providerInstanceId: "openai-1", modelId: "gpt-a" });
+
+    const ambiguous = codePort(makeThread(), { providerModels: () => offered });
+    expect(
+      await ambiguous.port.launch({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "approval-gated",
+        strict: true,
+        threads: [{ title: "Which one", modelId: "gpt-a" }],
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: {
+        message:
+          '"Which one": Model "gpt-a" is offered by openai-1 and openai-2; name providerInstanceId too.',
+      },
+    });
+    expect(ambiguous.commands).toHaveLength(0);
+    expect(ambiguous.askApproval).not.toHaveBeenCalled();
+
+    const work = workPort({ providerModels: () => offered });
+    await work.port.launch({
+      windowId,
+      callerThreadId: workCallerId,
+      posture: "full-access",
+      strict: false,
+      threads: [{ title: "Only a model", modelId: "gpt-b" }],
+    });
+    expect(work.created[0]).toMatchObject({ providerInstanceId: "openai-1", modelId: "gpt-b" });
+    const unknown = workPort({ providerModels: () => offered });
+    expect(
+      await unknown.port.launch({
+        windowId,
+        callerThreadId: workCallerId,
+        posture: "full-access",
+        strict: false,
+        threads: [{ title: "Gone", providerInstanceId: "gone-1" }],
+      }),
+    ).toMatchObject({ isError: true });
+    expect(unknown.created).toHaveLength(0);
+  });
+
   it("a Code title the generator or the rename cannot produce comes back as a refusal", async () => {
     const reference = `${String(siblingThreadId)}@${String(projectId)}`;
     const base = {
@@ -4026,6 +4084,8 @@ describe("thread actions across Projects", () => {
     crossProjectThreadReadsEnabled: switchOn,
   });
   const source = (foreignSwitchOn: boolean, foreignMode: "work" | "code" = "code") => ({
+    // Every running turn reads and acts in the other Projects its window reaches.
+    widerView: true,
     thread: (id: unknown) =>
       String(id) === String(threadId)
         ? snapshot(String(threadId), projectId, "code", true)
@@ -4110,6 +4170,7 @@ describe("thread actions across Projects", () => {
         clock: () => "2026-12-08T00:00:00.000Z",
         callerLevel: () => callerLevel,
         newThreadLevel: () => newThread,
+        admitEntry: () => ({ status: "admitted" }),
         start: async (_w, input) => {
           started.push({ ...input });
           events.push("start");
@@ -4331,6 +4392,84 @@ describe("thread actions across Projects", () => {
     );
   });
 
+  it("a launch into another Project with an entry that cannot run is refused before any card, and nothing starts", async () => {
+    const host = launchHost("auto", "code");
+    const outcome = await createCrossProjectLaunch({
+      ...host.deps("auto"),
+      admitEntry: (_w, _p, spec) =>
+        spec.title === "Elsewhere"
+          ? {
+              status: "refused",
+              message:
+                "That Project's provider rule chooses its model; start the thread without one.",
+            }
+          : { status: "admitted" },
+    })({
+      windowId,
+      callerThreadId: String(threadId),
+      callerProjectId: String(projectId),
+      projectId: String(foreignProjectId),
+      mode: "code",
+      strict: true,
+      threads: [{ title: "Here" }, { title: "Elsewhere", modelId: "gpt-a" }],
+    });
+    expect(outcome).toMatchObject({
+      isError: true,
+      result: {
+        status: "refused",
+        message:
+          '"Elsewhere": That Project\'s provider rule chooses its model; start the thread without one.',
+      },
+    });
+    expect(host.askApproval).not.toHaveBeenCalled();
+    expect(host.started).toEqual([]);
+  });
+
+  it("a launch into another Project starts each thread on the model pair the host resolved for it", async () => {
+    const host = launchHost("auto", "code");
+    await createCrossProjectLaunch({
+      ...host.deps("auto"),
+      admitEntry: () => ({ status: "admitted", providerInstanceId: "openai-1", modelId: "gpt-a" }),
+    })({
+      windowId,
+      callerThreadId: String(threadId),
+      callerProjectId: String(projectId),
+      projectId: String(foreignProjectId),
+      mode: "code",
+      strict: false,
+      threads: [{ title: "On OpenAI", providerInstanceId: "openai-1" }],
+    });
+    expect(host.started[0]).toMatchObject({ providerInstanceId: "openai-1", modelId: "gpt-a" });
+  });
+
+  it("a launch that asks for a structured result without a first message is refused, and nothing starts or is expected", async () => {
+    const host = launchHost("auto", "code");
+    const own = codeActions();
+    const run = toolFor({
+      lifecycle: own.port,
+      launchAcross: createCrossProjectLaunch(host.deps("auto")),
+    });
+    for (const where of [{}, { projectId: String(foreignProjectId) }]) {
+      expect(
+        await run({
+          operation: "launch",
+          title: "Silent",
+          outputSchema: { type: "object" },
+          ...where,
+        }),
+      ).toMatchObject({
+        isError: true,
+        result: {
+          message:
+            "outputSchema needs a message: the thread is asked for its result in its first message.",
+        },
+      });
+    }
+    expect(host.started).toEqual([]);
+    expect(host.structuredOutputs.expect).not.toHaveBeenCalled();
+    expect(own.commands).toEqual([]);
+  });
+
   it("a Work turn waiting for the structured result of a Code thread in another Project reads it from Code's actions", async () => {
     const targetRef = foreignRef;
     const own = codeActions();
@@ -4454,10 +4593,14 @@ describe("thread actions across Projects", () => {
       binding: { canonicalRoot: "/repos/far" },
     } as never;
     const starts: Array<Parameters<CrossProjectLaunchHostDeps["startProjectThread"]>[0]> = [];
+    const shutOut = decodeWindowId("10000000-0000-4000-8000-0000000000ff");
     const host = createCrossProjectLaunchHost({
       readProject: (id) => (id === String(foreignProjectId) ? codeProject : undefined),
       codeSettings: () => ({ defaultExecutionPolicy: "auto-accept-edits" }),
       workDefaultAccess: () => "auto",
+      windowMayStartIn: (window) => window !== String(shutOut),
+      defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
+      providerModels: () => [],
       startProjectThread: async (input) => {
         starts.push(input);
         return {
@@ -4468,11 +4611,13 @@ describe("thread actions across Projects", () => {
       },
       sendTurn: async () => true,
     });
-    // The window plays no part in New thread's level there.
+    // The window decides only whether it may start a thread there at all, so
+    // no card is shown for a launch Code would refuse; the level is New thread's.
     expect(host.newThreadLevel(ROUTINE_HOST_SCOPE_ID, String(foreignProjectId))).toBe(
       "auto-accept-edits",
     );
     expect(host.newThreadLevel(windowId, String(foreignProjectId))).toBe("auto-accept-edits");
+    expect(host.newThreadLevel(shutOut, String(foreignProjectId))).toBeUndefined();
     expect(host.newThreadLevel(windowId, String(workProjectId))).toBeUndefined();
 
     const start = (
@@ -4521,15 +4666,92 @@ describe("thread actions across Projects", () => {
       },
     ]);
 
-    // An existing worktree other than the Project's checkout starts nothing.
-    for (const worktreePath of ["/repos/far-other", "", undefined]) {
-      const refused = await start({
-        type: "existing_worktree",
-        ...(worktreePath === undefined ? {} : { worktreePath }),
+    // An existing worktree other than the Project's checkout is refused
+    // before anything asks; the checkout itself is admitted.
+    const admit = (workspaceStrategy: { type: "existing_worktree"; worktreePath?: string }) =>
+      host.admitEntry(ROUTINE_HOST_SCOPE_ID, String(foreignProjectId), {
+        title: "Nightly triage",
+        workspaceStrategy,
       });
-      expect(refused).toMatchObject({ status: "not-started" });
+    for (const worktreePath of ["/repos/far-other", "", undefined]) {
+      expect(
+        admit({
+          type: "existing_worktree",
+          ...(worktreePath === undefined ? {} : { worktreePath }),
+        }),
+      ).toMatchObject({ status: "refused" });
     }
+    expect(admit({ type: "existing_worktree", worktreePath: "/repos/far/" })).toEqual({
+      status: "admitted",
+    });
     expect(starts).toHaveLength(3);
+  });
+
+  it("the host pairs a half-named model with its provider before anything asks, and refuses a model a Project's rule chooses", async () => {
+    const project = (providerPolicy?: unknown) =>
+      ({
+        id: String(foreignProjectId),
+        type: "code",
+        lifecycle: "active",
+        binding: { canonicalRoot: "/repos/far" },
+        ...(providerPolicy === undefined ? {} : { providerPolicy }),
+      }) as never;
+    const hostFor = (read: ReturnType<typeof project>) =>
+      createCrossProjectLaunchHost({
+        readProject: () => read,
+        codeSettings: () => undefined,
+        workDefaultAccess: () => "auto",
+        windowMayStartIn: () => true,
+        defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
+        providerModels: () => [
+          { providerInstanceId: "anthropic-1", modelIds: ["claude-x"] },
+          { providerInstanceId: "openai-1", modelIds: ["gpt-a", "gpt-b"] },
+          { providerInstanceId: "openai-2", modelIds: ["gpt-a"] },
+        ],
+        startProjectThread: async () => ({ status: "not-started", message: "unused" }),
+        sendTurn: async () => true,
+      });
+    const host = hostFor(project());
+    const admit = (spec: { providerInstanceId?: string; modelId?: string }) =>
+      host.admitEntry(windowId, String(foreignProjectId), { title: "T", ...spec });
+
+    // Settings' default is another provider's, so the named one gives its own.
+    expect(admit({ providerInstanceId: "openai-1" })).toEqual({
+      status: "admitted",
+      providerInstanceId: "openai-1",
+      modelId: "gpt-a",
+    });
+    expect(admit({ modelId: "gpt-b" })).toEqual({
+      status: "admitted",
+      providerInstanceId: "openai-1",
+      modelId: "gpt-b",
+    });
+    expect(admit({ modelId: "gpt-a" })).toMatchObject({ status: "refused" });
+    expect(admit({})).toEqual({ status: "admitted" });
+
+    // With no default model saved, a launch naming none is refused before the card.
+    const noDefault = createCrossProjectLaunchHost({
+      readProject: () => project(),
+      codeSettings: () => undefined,
+      workDefaultAccess: () => "auto",
+      windowMayStartIn: () => true,
+      defaultModel: () => undefined,
+      providerModels: () => [],
+      startProjectThread: async () => ({ status: "not-started", message: "unused" }),
+      sendTurn: async () => true,
+    });
+    expect(noDefault.admitEntry(windowId, String(foreignProjectId), { title: "T" })).toEqual({
+      status: "refused",
+      message: "No default Code model is saved in Settings; name providerInstanceId and modelId.",
+    });
+
+    const ruled = hostFor(project({ mode: "whitelist", providerInstanceIds: ["openai-1"] }));
+    expect(
+      ruled.admitEntry(windowId, String(foreignProjectId), { title: "T", modelId: "gpt-b" }),
+    ).toEqual({
+      status: "refused",
+      message: "That Project's provider rule chooses its model; start the thread without one.",
+    });
   });
 
   it("a Code turn settles, renames and archives a thread in another Project with no card at Auto", async () => {

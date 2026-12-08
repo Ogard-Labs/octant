@@ -20,13 +20,17 @@ import {
   type WorkThreadCommand,
   type WorkThreadId,
 } from "@octant/contracts";
-import { parseSiblingThreadReference, workAccessWithin } from "@octant/domain";
+import {
+  parseSiblingThreadReference,
+  workAccessWithin,
+  type OfferedProviderModels,
+} from "@octant/domain";
 import { Schema } from "effect";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { formatAgentAuthoredPrompt } from "./threadLifecycleService";
+import { formatAgentAuthoredPrompt, pairLaunchModels } from "./threadLifecycleService";
 import {
   NOT_AVAILABLE_IN_WORK,
   type ThreadLifecycleToolOutcome,
@@ -124,6 +128,8 @@ export interface WorkThreadLifecycleDeps {
   ) => Promise<string | undefined>;
   /** The thread's folder, where `attach` reads the files it names. */
   readonly readFolder: (thread: WorkThread) => Promise<string | undefined>;
+  /** Each provider instance and the models it lists now, to pair a half-named launch model. */
+  readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
   /** Stages one file for the thread's next turn, as the composer's upload does. */
   readonly stageAttachment?: (
     windowId: WindowId,
@@ -456,9 +462,12 @@ export function createWorkThreadLifecyclePort(
     launch: async (input, signal) => {
       const caller = read(input.callerThreadId);
       if (caller === undefined) return fail("thread-not-found");
+      const paired = pairLaunchModels(input.threads, caller, deps.providerModels?.() ?? []);
+      if (!paired.ok) return fail("invalid-input", paired.message);
+      const threads = paired.threads;
       const callerAccess = deps.accessOf(caller);
       const levels: WorkAccess[] = [];
-      for (const spec of input.threads) {
+      for (const spec of threads) {
         if (spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined) {
           return fail(
             "invalid-input",
@@ -484,8 +493,8 @@ export function createWorkThreadLifecyclePort(
       // level, and nothing starts on a decline.
       const raisesLevel = levels.some((level) => !workAccessWithin(level, callerAccess));
       const summary = [
-        `Launch ${String(input.threads.length)} new thread(s)?`,
-        ...input.threads.flatMap((spec, index) => [
+        `Launch ${String(threads.length)} new thread(s)?`,
+        ...threads.flatMap((spec, index) => [
           `- "${spec.title}" [access: ${levels[index] ?? callerAccess}${
             spec.modelId === undefined ? "" : `, model: ${spec.modelId}`
           }]`,
@@ -500,7 +509,7 @@ export function createWorkThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
-      for (const [index, spec] of input.threads.entries()) {
+      for (const [index, spec] of threads.entries()) {
         const threadId = decodeWorkThreadId(deps.uuid());
         const created = await deps
           .createThread(input.windowId, {

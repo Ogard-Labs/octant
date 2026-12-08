@@ -10,8 +10,10 @@ import {
   crossProjectLaunchLevel,
   defaultPermissionModeFor,
   effectiveProjectProviderPolicy,
+  launchModelPair,
   workAccessOfPosture,
   workThreadAccessOfMode,
+  type OfferedProviderModels,
 } from "@octant/domain";
 import type {
   ExternalContentIngestionResult,
@@ -22,6 +24,7 @@ import { formatAgentAuthoredPrompt } from "./threadLifecycleService";
 import type {
   CrossProjectLaunch,
   ThreadLaunchLevel,
+  ThreadLaunchSpec,
   ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
   ThreadWorkspaceStrategy,
@@ -35,7 +38,7 @@ type AskPerson = (
 /** The host side of a launch into another Project, the same for every turn. */
 export type CrossProjectLaunchHost = Pick<
   CrossProjectLaunchDeps,
-  "newThreadLevel" | "start" | "send" | "structuredOutputs"
+  "newThreadLevel" | "admitEntry" | "start" | "send" | "structuredOutputs"
 >;
 
 /**
@@ -80,6 +83,22 @@ export interface CrossProjectLaunchDeps {
    * could never run.
    */
   readonly newThreadLevel: (windowId: WindowId, projectId: string) => WorkAccess | undefined;
+  /**
+   * Whether one entry can start in that Project, decided before any card, and
+   * the provider and model it starts on when it names either: both, or
+   * neither for New thread's own.
+   */
+  readonly admitEntry: (
+    windowId: WindowId,
+    projectId: string,
+    spec: Pick<ThreadLaunchSpec, "title" | "providerInstanceId" | "modelId" | "workspaceStrategy">,
+  ) =>
+    | {
+        readonly status: "admitted";
+        readonly providerInstanceId?: string;
+        readonly modelId?: string;
+      }
+    | { readonly status: "refused"; readonly message: string };
   /** Creates the thread as the window at the level the host decided. */
   readonly start: (
     windowId: WindowId,
@@ -112,9 +131,10 @@ export interface CrossProjectLaunchDeps {
 
 /**
  * Starts threads an agent launches in another Project of this host. Every
- * entry's level is decided before anything starts, and one card covers the
- * call when Strict is on or an entry names a level above the caller's; on a
- * decline nothing starts. A Code thread may start on a new worktree of that
+ * entry's level, checkout and model are decided before anything asks or
+ * starts, so a card is never shown for an entry that could not run. One card
+ * covers the call when Strict is on or an entry names a level above the
+ * caller's; on a decline, or any entry refused, nothing starts. A Code thread may start on a new worktree of that
  * Project and be asked for a structured result, as in the caller's own
  * Project; a Work thread takes neither, as Work's own launch refuses them.
  */
@@ -143,14 +163,27 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       );
     }
     const caller = deps.callerLevel();
-    const planned = input.threads.map((spec) => ({
-      spec,
-      ...crossProjectLaunchLevel({
-        named: spec.level === undefined ? undefined : workAccessOf(spec.level),
-        caller,
-        newThread,
-      }),
-    }));
+    const planned = [];
+    for (const spec of input.threads) {
+      const admitted = deps.admitEntry(input.windowId, input.projectId, spec);
+      if (admitted.status === "refused") {
+        return fail("entry-refused", `"${spec.title}": ${admitted.message}`);
+      }
+      planned.push({
+        spec: {
+          ...spec,
+          ...(admitted.providerInstanceId === undefined
+            ? {}
+            : { providerInstanceId: admitted.providerInstanceId }),
+          ...(admitted.modelId === undefined ? {} : { modelId: admitted.modelId }),
+        },
+        ...crossProjectLaunchLevel({
+          named: spec.level === undefined ? undefined : workAccessOf(spec.level),
+          caller,
+          newThread,
+        }),
+      });
+    }
     // A thread above its caller is a lowered guardrail the journal records
     // with who allowed it, so it asks at every level; Strict asks for all.
     if (input.strict || planned.some((entry) => entry.asks)) {
@@ -280,6 +313,17 @@ export interface CrossProjectLaunchHostDeps {
     | undefined;
   /** Work Settings' level for a new thread, when it is saved. */
   readonly workDefaultAccess: () => WorkAccess | undefined;
+  /**
+   * Whether the window may start a thread in that Project, by the target
+   * mode's own check, which the start runs again.
+   */
+  readonly windowMayStartIn: (windowId: string, project: Project) => boolean;
+  /** The model New thread gives in a Project of that mode, when Settings name one. */
+  readonly defaultModel: (
+    mode: "work" | "code",
+  ) => { readonly providerInstanceId: string; readonly modelId: string } | undefined;
+  /** Each provider instance and the models it lists now. */
+  readonly providerModels: () => ReadonlyArray<OfferedProviderModels>;
   /** Starts the thread as the window, at the level the host decided. */
   readonly startProjectThread: (input: {
     readonly windowId: string;
@@ -319,9 +363,10 @@ export function createCrossProjectLaunchHost(
   deps: CrossProjectLaunchHostDeps,
 ): CrossProjectLaunchHost {
   return {
-    newThreadLevel: (_windowId, projectId) => {
+    newThreadLevel: (windowId, projectId) => {
       const project = deps.readProject(projectId);
       if (project === undefined || project.lifecycle !== "active") return undefined;
+      if (!deps.windowMayStartIn(String(windowId), project)) return undefined;
       if (project.type === "code") {
         const settings = deps.codeSettings() ?? {
           defaultExecutionPolicy: "approval-gated" as const,
@@ -333,40 +378,64 @@ export function createCrossProjectLaunchHost(
         ? deps.workDefaultAccess()
         : workThreadAccessOfMode(project.defaultPermissionMode);
     },
-    start: async (windowId, { workspaceStrategy, ...input }) => {
-      const project = deps.readProject(input.projectId);
+    admitEntry: (_windowId, projectId, spec) => {
+      const project = deps.readProject(projectId);
+      if (project === undefined || project.type === "chat") {
+        return { status: "refused", message: "No thread can be started in that Project now." };
+      }
       // A named model must be one the Project's provider rule admits; a
       // Project with a rule takes New thread's model.
       if (
-        (input.modelId !== undefined || input.providerInstanceId !== undefined) &&
-        project !== undefined &&
-        project.type !== "chat" &&
+        (spec.modelId !== undefined || spec.providerInstanceId !== undefined) &&
         effectiveProjectProviderPolicy(project).mode !== "all"
       ) {
         return {
-          status: "not-started",
+          status: "refused",
           message: "That Project's provider rule chooses its model; start the thread without one.",
         };
       }
       // As Code's own launch: an existing worktree is only the Project's
       // checkout itself, and a worktree is a new one of that Project.
-      if (workspaceStrategy?.type === "existing_worktree") {
-        const requested = workspaceStrategy.worktreePath?.trim();
+      const ws = spec.workspaceStrategy;
+      if (ws?.type === "existing_worktree") {
+        const requested = ws.worktreePath?.trim();
         if (
           requested === undefined ||
           requested.length === 0 ||
-          project === undefined ||
-          project.type === "chat" ||
           path.resolve(requested) !== path.resolve(project.binding.canonicalRoot)
         ) {
           return {
-            status: "not-started",
+            status: "refused",
             message:
               'A new thread in another Project starts on its checkout or a new worktree; use workspaceStrategy.type "root" or "worktree".',
           };
         }
       }
-      return await deps.startProjectThread({
+      const pair = launchModelPair({
+        providerInstanceId: spec.providerInstanceId,
+        modelId: spec.modelId,
+        fallback: deps.defaultModel(project.type),
+        offered: deps.providerModels(),
+      });
+      if (pair.status === "refused") return pair;
+      // New thread's model is Settings' default; with none saved, the start
+      // would refuse after the card.
+      if (pair.status === "unnamed" && deps.defaultModel(project.type) === undefined) {
+        return {
+          status: "refused",
+          message: `No default ${project.type === "code" ? "Code" : "Work"} model is saved in Settings; name providerInstanceId and modelId.`,
+        };
+      }
+      return pair.status === "unnamed"
+        ? { status: "admitted" }
+        : {
+            status: "admitted",
+            providerInstanceId: pair.providerInstanceId,
+            modelId: pair.modelId,
+          };
+    },
+    start: async (windowId, { workspaceStrategy, ...input }) =>
+      await deps.startProjectThread({
         windowId: String(windowId),
         ...input,
         ...(workspaceStrategy?.type === "worktree"
@@ -385,8 +454,7 @@ export function createCrossProjectLaunchHost(
             }
           : {}),
         launchDecidedByHost: true,
-      });
-    },
+      }),
     send: async (windowId, input) => await deps.sendTurn({ windowId: String(windowId), ...input }),
     ...(deps.structuredOutputs === undefined ? {} : { structuredOutputs: deps.structuredOutputs }),
   };

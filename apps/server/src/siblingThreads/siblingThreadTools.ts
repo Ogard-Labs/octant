@@ -2300,11 +2300,17 @@ async function executeLifecycleOperation(input: {
         !Array.isArray(rec.outputSchema)
           ? (rec.outputSchema as Readonly<Record<string, unknown>>)
           : undefined;
+      const hasMessage = typeof rec.message === "string" && rec.message.trim().length > 0;
+      // The schema reaches the thread only as part of its first message; with
+      // none, the expectation would wait out every `wait untilOutput`.
+      if (outputSchema !== undefined && !hasMessage) {
+        return invalid(
+          "outputSchema needs a message: the thread is asked for its result in its first message.",
+        );
+      }
       specs.push({
         title: rec.title.trim(),
-        ...(typeof rec.message === "string" && rec.message.trim().length > 0
-          ? { message: rec.message }
-          : {}),
+        ...(hasMessage && typeof rec.message === "string" ? { message: rec.message } : {}),
         ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
         ...(typeof rec.providerInstanceId === "string"
           ? { providerInstanceId: rec.providerInstanceId }

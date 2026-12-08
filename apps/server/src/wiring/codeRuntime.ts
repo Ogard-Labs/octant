@@ -1450,6 +1450,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 providerRuntimeRegistry
                   .observedState(providerInstanceId)
                   ?.models.find((model) => String(model.id) === String(modelId))?.options,
+              providerModels: () =>
+                providerRuntimeRegistry.observedStates().map((state) => ({
+                  providerInstanceId: String(state.instanceId),
+                  modelIds: state.models.map((model) => String(model.id)),
+                })),
               executeCodeCommand: async (targetWindowId, command) =>
                 await codeService.execute(targetWindowId, command),
               executeCodeOperation: async (targetWindowId, command) => {
@@ -2751,6 +2756,17 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             windowId,
             thread,
             readPosture,
+            // The turn's own level, with its thread's Auto: an approval-gated
+            // turn of an Auto thread runs as Auto.
+            callerAccess: () =>
+              workThreadAccessOfMode(
+                permissionModeOf({
+                  executionPolicy: readPosture(),
+                  autoApprove:
+                    persistence.readCodeThread(thread.id)?.autoApprove ?? thread.autoApprove,
+                }),
+              ),
+            reader: { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId },
             hubReads: codeTurnReadsHub(windowId, thread),
             ...(askPerson === undefined ? {} : { askApproval: askPerson }),
             ownTurn: {
@@ -3838,6 +3854,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       readPosture,
       askApproval,
       hubReads,
+      callerAccess,
+      reader,
       ownTurn,
     }) => {
       // The facts come from the host's own records on every call. The
@@ -3873,8 +3891,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               // stay with person-started and coordinator turns.
               widerView: !deps.isRestrictedDeviceScope(windowId),
               hubReads,
-              callerProviderInstanceId: thread.providerInstanceId,
-              callerModelId: thread.modelId,
+              callerProviderInstanceId: reader.providerInstanceId,
+              callerModelId: reader.modelId,
               fallback,
             });
       // Every running turn outside Plan gets the thread actions: a
@@ -3883,7 +3901,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // and takes none for a restricted paired device (`deviceRestricted`).
       const lifecycle = codeThreadActionsFor?.({
         windowId,
-        callerProviderInstanceId: thread.providerInstanceId,
+        callerProviderInstanceId: reader.providerInstanceId,
         ...(askApproval === undefined ? {} : { askApproval }),
       });
       return createThreadsTools({
@@ -3907,7 +3925,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               otherModeLifecycle: () =>
                 deps.workThreadActionsSlot?.current?.actions({
                   windowId,
-                  callerProviderInstanceId: thread.providerInstanceId,
+                  callerProviderInstanceId: reader.providerInstanceId,
                   askApproval: askApproval ?? (async () => "unavailable" as const),
                   outsideCaller: {
                     threadId: String(thread.id),
@@ -3929,14 +3947,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 return await createCrossProjectLaunch({
                   uuid: randomUUID,
                   clock: () => new Date().toISOString(),
-                  callerLevel: () =>
-                    workThreadAccessOfMode(
-                      permissionModeOf({
-                        executionPolicy: readPosture(),
-                        autoApprove:
-                          persistence.readCodeThread(thread.id)?.autoApprove ?? thread.autoApprove,
-                      }),
-                    ),
+                  callerLevel: callerAccess,
                   ...host,
                   recordExternalContentIngestion: (mark) =>
                     externalContentIngestionStore.record(mark),
@@ -3950,7 +3961,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         source,
         callerThreadId: String(thread.id),
         connectorHistory: {
-          providerInstanceId: thread.providerInstanceId,
+          providerInstanceId: reader.providerInstanceId,
           policy: deps.connectorHistory,
         },
         toolConstraints: thread.toolConstraints ?? [],

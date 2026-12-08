@@ -1,6 +1,8 @@
 import type {
   CodeThread,
   ProviderExecutionPolicy,
+  ProviderInstanceId,
+  ProviderModelId,
   WindowId,
   WorkAccess,
   WorkThread,
@@ -30,12 +32,23 @@ export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
   readonly askApproval?: AskOnCallerThread;
   /** Whether hub members on other computers are read too. */
   readonly hubReads: boolean;
+  /**
+   * The caller's level now, which a launch names a level against: the
+   * thread's running turn's, or a helper's own, never its parent's Auto.
+   */
+  readonly callerAccess: () => WorkAccess;
+  /**
+   * The model that receives what the tool returns, which a Project's provider
+   * rule and connector history are checked against: the thread's own, or a
+   * helper's, which may run on another provider than its parent.
+   */
+  readonly reader: {
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly modelId: ProviderModelId;
+  };
 }
 
-export interface WorkThreadsToolCaller extends ThreadsToolCaller<WorkThread> {
-  /** The caller's level now, which a launch names a level against. */
-  readonly callerAccess: () => WorkAccess;
-}
+export type WorkThreadsToolCaller = ThreadsToolCaller<WorkThread>;
 
 export interface CodeThreadsToolCaller extends ThreadsToolCaller<CodeThread> {
   /**

@@ -344,16 +344,25 @@ worker thread under the rules in
   thread: Strict is the parent's and asks on its card, hub members on other
   computers are read only when the parent turn reads them, reads mark the
   parent thread, and a helper nobody attends is refused where a card would be
-  needed. It has no `board`, `start` or `move-to-worktree`.
+  needed. What is its own is its level, which a launch is judged against
+  (an approval-gated helper of an Auto parent launches as Ask first), and its
+  model: a Project's provider rule and connector history are checked against
+  the helper's provider and model, which receive what it reads, not its
+  parent's. It has no `board`, `start` or `move-to-worktree`.
   They act on its own Project's threads and,
   where that Project's switch is on, on Work and Code threads in another
   Project on this host and as a `launch` there (`projectId`); an action on a
   thread of the other mode runs through that mode's own commands. One pure
-  rule, `siblingThreadActionable`, decides before any ask: the turn's window
-  reaches the Project, its provider rule admits the caller's model, and its
-  switch is on. Every refusal is one sentence, so none confirms a thread
-  exists. A thread launched in another Project with no level named starts at
-  the lower of the caller's level and New thread's there. A Code thread
+  rule, `siblingThreadActionable`, decides before any ask: the turn reads
+  there (it has the wider view), its window reaches the Project, its provider
+  rule admits the caller's model, and its switch is on. Every refusal is one
+  sentence, so none confirms a thread exists. A launch there is checked whole
+  before any card: the window may start a thread in that Project by the
+  target mode's own check, a model is named only where the Project has no
+  provider rule, and an existing worktree is only the Project's checkout; an
+  entry that fails refuses the call and nothing starts. A thread launched in
+  another Project with no level named starts at the lower of the caller's
+  level and New thread's there. A Code thread
   launched there may start on a new worktree of that Project and be asked
   for a structured result, as in the caller's own Project (maintainer
   decision, 2026-12-08); a Work thread takes neither. A routine's run
@@ -387,6 +396,18 @@ worker thread under the rules in
     guardrail, with who allowed it". A launch that names no level starts at
     the caller's level. A turn nobody attends is refused where a card would be
     needed.
+  - **Model.** A `launch` entry that names only one of `providerInstanceId`
+    and `modelId` starts on a pair that provider offers, in the caller's
+    Project and in another alike, so no thread is created whose first turn
+    cannot run. A provider with no model takes the launch's own model (the
+    caller's in its Project, Settings' default in another) when that model
+    is the provider's, and otherwise the first model the provider lists: an
+    agent provider records no default model of its own. A model with no
+    provider takes the one provider that lists it. A provider that lists no
+    model, and a model that none or several providers list, refuse with words
+    that name the choice, before any card, and nothing starts. An
+    `outputSchema` needs a first `message`, which is what asks the thread for
+    its result; without one the launch is refused.
   - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's
     reply and card readable; it does not limit how many threads an agent may
     start. A chain of launches is bounded by spend ceilings and usage limits,

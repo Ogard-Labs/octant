@@ -29,6 +29,7 @@ import {
   type SiblingThreadSnapshot,
   type SiblingThreadSource,
 } from "../siblingThreads/siblingThreadTools";
+import { createCrossProjectLaunch } from "../siblingThreads/crossProjectLaunch";
 import type { ThreadLifecycleToolPort } from "../siblingThreads/threadLifecyclePort";
 import type {
   CodeThreadsToolCaller,
@@ -88,6 +89,8 @@ function codeParent(): CodeThread {
     providerInstanceId: provider,
     modelId: "model-a",
     executionPolicy: "approval-gated",
+    // The parent runs at Auto; a helper of it may not.
+    autoApprove: true,
     permissionPersistence: "current-session",
     deliveryTarget: {
       branchIntent: "feature/x",
@@ -117,8 +120,18 @@ function workParent(): WorkThread {
   });
 }
 
-/** The real threads tool over a real journal, with only the lifecycle ports faked. */
-function harness(options: { readonly strict?: boolean } = {}) {
+/**
+ * The real threads tool over a real journal, with only the lifecycle ports
+ * faked. The builder reads the caller as the wiring's builders do: what a
+ * thread in Project Q admits is decided on the caller's `reader`, and a
+ * launch into Project Q is judged at the caller's `callerAccess`.
+ */
+function harness(
+  options: {
+    readonly strict?: boolean;
+    readonly ruleInQAdmits?: (reader: CodeThreadsToolCaller["reader"]) => boolean;
+  } = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), "octant-child-threads-"));
   directories.push(directory);
   const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -191,16 +204,55 @@ function harness(options: { readonly strict?: boolean } = {}) {
     attach: async () => ({ result: {}, isError: false }),
   };
   const callers: Array<CodeThreadsToolCaller | WorkThreadsToolCaller> = [];
+  const startedAcross: Array<{ readonly level: string }> = [];
   const compose = (
     mode: "work" | "code",
     caller: CodeThreadsToolCaller | WorkThreadsToolCaller,
   ) => {
     callers.push(caller);
+    const admitsInQ = options.ruleInQAdmits?.(caller.reader) ?? true;
+    const inQ = (facts: SiblingThreadSnapshot): SiblingThreadSnapshot =>
+      String(facts.projectId) === String(projectQ)
+        ? { ...facts, providerRuleAdmitsCaller: admitsInQ }
+        : facts;
     return createThreadsTools({
       mode,
       windowId: caller.windowId,
       service,
-      source,
+      source: {
+        ...source,
+        thread: (threadId) => {
+          const found = source.thread(threadId);
+          return found === undefined ? undefined : inQ(found);
+        },
+        projectThreads: (projectId) => source.projectThreads(projectId).map(inQ),
+        allThreads: () => [...threads.values()].map(inQ),
+        project: (projectId) =>
+          String(projectId) === String(projectQ)
+            ? {
+                projectId: projectQ,
+                mode: "work",
+                windowCanReachProject: true,
+                providerRuleAdmitsCaller: admitsInQ,
+                crossProjectThreadReadsEnabled: true,
+              }
+            : undefined,
+      },
+      launchAcross: createCrossProjectLaunch({
+        uuid: randomUUID,
+        clock: () => now,
+        callerLevel: caller.callerAccess,
+        // New thread starts at Auto in Project Q.
+        newThreadLevel: () => "auto",
+        admitEntry: () => ({ status: "admitted" }),
+        start: async (_windowId, input) => {
+          startedAcross.push({ level: input.level });
+          return { status: "started", mode: "work", threadId: randomUUID() };
+        },
+        send: async () => true,
+        recordExternalContentIngestion: (input) => ingestion.record(input),
+        ...(caller.askApproval === undefined ? {} : { askApproval: caller.askApproval }),
+      }),
       callerThreadId: String(caller.thread.id),
       toolConstraints: [],
       profileDisplayName: "the bound profile",
@@ -227,7 +279,7 @@ function harness(options: { readonly strict?: boolean } = {}) {
       name: SIBLING_THREADS_TOOL_NAME,
       inputJson: JSON.stringify(input),
     });
-  return { tools, call, callers, launches, searched, connection, threads };
+  return { tools, call, callers, launches, searched, connection, threads, startedAcross };
 }
 
 const launchSpec = (level?: string) => ({
@@ -297,6 +349,62 @@ describe("a helper's threads tool", () => {
     expect(caller !== undefined && "callerAccess" in caller && caller.callerAccess()).toBe(
       "auto-accept-edits",
     );
+  });
+
+  it("judges a Code helper's launch into another Project at the helper's own level, not its Auto parent's", async () => {
+    const { tools, call, startedAcross } = harness();
+    const ask = vi.fn(async () => "approved" as const);
+    const tool = tools(childHost({ mode: "code", policy: "approval-gated", ask }));
+    const across = (level?: string) => ({
+      operation: "launch",
+      projectId: String(projectQ),
+      threads: [{ title: "Across", message: "Go", ...(level === undefined ? {} : { level }) }],
+    });
+
+    // No level named: the lower of New thread's Auto there and the helper's Ask first.
+    expect((await call(tool!, across())).isError).toBe(false);
+    expect(startedAcross).toEqual([{ level: "ask-first" }]);
+    expect(ask).not.toHaveBeenCalled();
+
+    // Auto named: above the helper's level, so it asks.
+    expect((await call(tool!, across("auto"))).isError).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(startedAcross).toEqual([{ level: "ask-first" }, { level: "auto" }]);
+  });
+
+  it("reads another Project's thread only where that Project's provider rule admits the helper's own model", async () => {
+    const parentModelOnly = (reader: CodeThreadsToolCaller["reader"]) =>
+      String(reader.providerInstanceId) === String(provider) &&
+      String(reader.modelId) === "model-a";
+    const reference = `${String(ids.otherProject)}@${String(projectQ)}`;
+
+    // The helper runs on another provider than its parent.
+    const other = harness({ ruleInQAdmits: parentModelOnly });
+    const otherHost = childHost({ mode: "code" });
+    const onOtherProvider = other.tools({
+      ...otherHost,
+      target: {
+        providerInstanceId: decodeProviderInstanceId("66666666-6666-4666-8666-666666666666"),
+        modelId: otherHost.target.modelId,
+      },
+    });
+    const refused = await other.call(onOtherProvider!, { operation: "read", reference });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.result)).not.toContain("Hello");
+
+    // A helper on its parent's own model reads it.
+    const same = harness({ ruleInQAdmits: parentModelOnly });
+    const sameHost = childHost({ mode: "code" });
+    const onParentModel = same.tools({
+      ...sameHost,
+      target: { providerInstanceId: provider, modelId: codeParent().modelId },
+    });
+    const read = await same.call(onParentModel!, { operation: "read", reference });
+    expect(read.isError).toBe(false);
+    expect(same.callers[0]?.reader).toEqual({
+      providerInstanceId: provider,
+      modelId: codeParent().modelId,
+    });
   });
 
   it("reads hub members only when its parent turn does", () => {

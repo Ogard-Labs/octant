@@ -30,7 +30,9 @@ import {
 import {
   accessPosturesAbove,
   deriveDeliveryBranch,
+  launchModelPair,
   parseSiblingThreadReference,
+  type OfferedProviderModels,
 } from "@octant/domain";
 import { Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
@@ -93,6 +95,8 @@ export interface CodeThreadLifecycleDeps {
     providerInstanceId: CodeThread["providerInstanceId"],
     modelId: CodeThread["modelId"],
   ) => ReadonlyArray<ProviderModelOption> | undefined;
+  /** Each provider instance and the models it lists now, to pair a half-named launch model. */
+  readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
   readonly executeCodeCommand: (
     windowId: WindowId,
     command: CodeCommand,
@@ -484,11 +488,14 @@ export function createCodeThreadLifecyclePort(
     launch: async (input, signal) => {
       const caller = resolveThread(input.callerThreadId, undefined);
       if (caller === undefined) return fail("thread-not-found");
+      const paired = pairLaunchModels(input.threads, caller, deps.providerModels?.() ?? []);
+      if (!paired.ok) return fail("invalid-input", paired.message);
+      const threads = paired.threads;
       // A thread with no level named starts at the level the caller's turn
       // runs at now, never the wider one its thread may store.
       const callerLevel = input.posture === "plan" ? caller.executionPolicy : input.posture;
       const levels: Array<CodeThread["executionPolicy"]> = [];
-      for (const spec of input.threads) {
+      for (const spec of threads) {
         const level = spec.level ?? callerLevel;
         if (
           level !== "approval-gated" &&
@@ -506,8 +513,8 @@ export function createCodeThreadLifecyclePort(
       // the journal records with who allowed it: that launch asks at every
       // level, and nothing starts on a decline.
       const raisesLevel = levels.some((level) => accessPosturesAbove(callerLevel).includes(level));
-      const summaryLines: string[] = [`Launch ${input.threads.length} new thread(s)?`];
-      for (const [index, spec] of input.threads.entries()) {
+      const summaryLines: string[] = [`Launch ${threads.length} new thread(s)?`];
+      for (const [index, spec] of threads.entries()) {
         const effectiveLevel = levels[index] ?? callerLevel;
         const levelLabel =
           effectiveLevel === "full-access" ? "full-access (unattended)" : effectiveLevel;
@@ -537,7 +544,7 @@ export function createCodeThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
-      for (const [index, spec] of input.threads.entries()) {
+      for (const [index, spec] of threads.entries()) {
         const created = await launchOneCodeThread({
           deps,
           windowId: input.windowId,
@@ -1574,6 +1581,41 @@ export function createCodeThreadLifecyclePort(
       return deps.structuredOutputs.waitForOutput(id, input.timeoutMs, signal);
     },
   };
+}
+
+/**
+ * A launch's entries with each half-named provider and model paired as
+ * `launchModelPair` decides, the caller's own pair standing in for the
+ * launch's default; or the first entry's refusal, so nothing asks or starts.
+ */
+export function pairLaunchModels<Spec extends ThreadLaunchSpec>(
+  specs: ReadonlyArray<Spec>,
+  caller: { readonly providerInstanceId: string; readonly modelId: string },
+  offered: ReadonlyArray<OfferedProviderModels>,
+):
+  | { readonly ok: true; readonly threads: ReadonlyArray<Spec> }
+  | { readonly ok: false; readonly message: string } {
+  const threads: Spec[] = [];
+  for (const spec of specs) {
+    const pair = launchModelPair({
+      providerInstanceId: spec.providerInstanceId,
+      modelId: spec.modelId,
+      fallback: {
+        providerInstanceId: String(caller.providerInstanceId),
+        modelId: String(caller.modelId),
+      },
+      offered,
+    });
+    if (pair.status === "refused") {
+      return { ok: false, message: `"${spec.title}": ${pair.message}` };
+    }
+    threads.push(
+      pair.status === "unnamed"
+        ? spec
+        : { ...spec, providerInstanceId: pair.providerInstanceId, modelId: pair.modelId },
+    );
+  }
+  return { ok: true, threads };
 }
 
 /**

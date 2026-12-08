@@ -833,6 +833,12 @@ export function wireWork(deps: WorkDependencies) {
         });
         return outcome === "too-many-waiting" ? "denied" : outcome;
       };
+    /** Each provider instance and the models it lists now, which a launch pairs a half-named model from. */
+    const offeredProviderModels = () =>
+      providerRuntimeRegistry.observedStates().map((state) => ({
+        providerInstanceId: String(state.instanceId),
+        modelIds: state.models.map((model) => String(model.id)),
+      }));
     /**
      * The Work thread actions for one turn: a Work turn's own, or a Code
      * turn's acting on a Work thread in another Project (`outsideCaller`).
@@ -1043,6 +1049,7 @@ export function wireWork(deps: WorkDependencies) {
         // The folder the caller works in now, as its turn resolves it: an
         // approved working folder and the thread's directory below it.
         readFolder: async (thread) => await workThreadFolderNow(thread.id),
+        providerModels: offeredProviderModels,
         stageAttachment: async (windowId, file) => {
           const staged = await workTurnService.stageAttachment(windowId, {
             threadId: file.threadId,
@@ -1553,6 +1560,10 @@ export function wireWork(deps: WorkDependencies) {
               readPosture: () => runningLevel().posture,
               callerAccess: () =>
                 workTurnService.runningTurnAccess(String(input.thread.id)) ?? input.thread.access,
+              reader: {
+                providerInstanceId: input.thread.providerInstanceId,
+                modelId: input.thread.modelId,
+              },
               askApproval: askOnWorkThread(input.thread),
               hubReads: workPersonTurn,
             });
@@ -2868,11 +2879,18 @@ export function wireWork(deps: WorkDependencies) {
             messageSent: await sendFirstMessage("code", String(thread.id)),
           };
         }
+        // A launch that names its provider and model needs no default of
+        // Settings; one that names neither takes Settings' default.
         const settings = workThreadProjection.settings();
-        if (
-          settings?.defaultProviderInstanceId === undefined ||
-          settings.defaultModelId === undefined
-        ) {
+        const providerInstanceId =
+          input.providerInstanceId === undefined
+            ? settings?.defaultProviderInstanceId
+            : decodeProviderInstanceId(input.providerInstanceId);
+        const modelId =
+          input.modelId === undefined
+            ? settings?.defaultModelId
+            : decodeProviderModelId(input.modelId);
+        if (providerInstanceId === undefined || modelId === undefined) {
           return notStarted("Choose a default Work model in Settings first.");
         }
         const binding = project.bindingHistory.at(-1);
@@ -2885,14 +2903,8 @@ export function wireWork(deps: WorkDependencies) {
           projectId: project.id,
           title: input.title,
           ...(input.level === undefined ? {} : { access: input.level }),
-          providerInstanceId:
-            input.providerInstanceId === undefined
-              ? settings.defaultProviderInstanceId
-              : decodeProviderInstanceId(input.providerInstanceId),
-          modelId:
-            input.modelId === undefined
-              ? settings.defaultModelId
-              : decodeProviderModelId(input.modelId),
+          providerInstanceId,
+          modelId,
           hostId: LOCAL_HOST_ID,
           bindingRevisionId: binding.revisionId,
         });
@@ -2923,6 +2935,30 @@ export function wireWork(deps: WorkDependencies) {
       },
       codeSettings: () => persistence.readCodeSettings()?.settings,
       workDefaultAccess: () => workThreadProjection.settings()?.defaultAccess,
+      // Code's start refuses a window its own check refuses; Work's create
+      // admits any window that reaches the Project, which the tool checked.
+      windowMayStartIn: (windowId, project) =>
+        project.type !== "code" || canAccessCodeProject(decodeWindowId(windowId), project.id),
+      defaultModel: (mode) => {
+        if (mode === "code") {
+          const model = persistence.readCodeSettings()?.settings.defaultModel;
+          return model === undefined
+            ? undefined
+            : {
+                providerInstanceId: String(model.providerInstanceId),
+                modelId: String(model.modelId),
+              };
+        }
+        const settings = workThreadProjection.settings();
+        return settings?.defaultProviderInstanceId === undefined ||
+          settings.defaultModelId === undefined
+          ? undefined
+          : {
+              providerInstanceId: String(settings.defaultProviderInstanceId),
+              modelId: String(settings.defaultModelId),
+            };
+      },
+      providerModels: offeredProviderModels,
       startProjectThread: async (input) => {
         const started = await startProjectThread(input);
         return started.status === "started"
@@ -2940,7 +2976,7 @@ export function wireWork(deps: WorkDependencies) {
      * acts at its own level. Everything but the caller is the host's.
      */
     const workThreadsToolsFor: WorkThreadsToolsFor = (caller) => {
-      const { thread, windowId } = caller;
+      const { thread, windowId, reader } = caller;
       // The other open Work threads of this Project (and on person-started turns,
       // every open Work and Code thread this window can reach plus connected hub
       // members), to read and to message: a Work turn carries the messages its
@@ -2970,20 +3006,20 @@ export function wireWork(deps: WorkDependencies) {
                 windowId,
                 widerView: !isRestrictedDeviceScope(windowId),
                 hubReads: caller.hubReads,
-                callerProviderInstanceId: thread.providerInstanceId,
-                callerModelId: thread.modelId,
+                callerProviderInstanceId: reader.providerInstanceId,
+                callerModelId: reader.modelId,
                 fallback: fallbackWorkSource,
               }),
         callerThreadId: String(thread.id),
         connectorHistory: {
-          providerInstanceId: thread.providerInstanceId,
+          providerInstanceId: reader.providerInstanceId,
           policy: deps.connectorHistory,
         },
         toolConstraints: [],
         profileDisplayName: "the bound profile",
         lifecycle: workThreadActionsFor({
           windowId,
-          callerProviderInstanceId: thread.providerInstanceId,
+          callerProviderInstanceId: reader.providerInstanceId,
           askApproval,
           callerAccess: caller.callerAccess,
         }),
@@ -2995,7 +3031,7 @@ export function wireWork(deps: WorkDependencies) {
         otherModeLifecycle: () =>
           deps.codeThreadActionsFor?.({
             windowId,
-            callerProviderInstanceId: thread.providerInstanceId,
+            callerProviderInstanceId: reader.providerInstanceId,
             askApproval,
             outsideCaller: {
               threadId: String(thread.id),
