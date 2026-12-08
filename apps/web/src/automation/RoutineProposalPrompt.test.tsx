@@ -138,6 +138,15 @@ describe("RoutineProposalPrompt", () => {
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "confirm" });
   });
 
+  it("shows that each run is a turn in this thread", async () => {
+    renderPrompt(client([proposal({ targetPolicy: "same-thread" } as never)]));
+
+    const card = await screen.findByRole("group", { name: "Automation proposal" });
+    expect(card).toHaveTextContent("Runs in this thread");
+    expect(card).toHaveTextContent("Each run is a new turn in this thread with this prompt");
+    expect(within(card).getByRole("button", { name: "Create automation" })).toBeVisible();
+  });
+
   it("asks before pausing a routine, with the agent's reason, and pauses it only on the click", async () => {
     const fake = client([changeRequest()]);
     renderPrompt(fake);

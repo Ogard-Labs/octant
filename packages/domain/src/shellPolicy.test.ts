@@ -248,6 +248,7 @@ describe("shell settings policy", () => {
       followUpLatenessLimitHours: 24,
       toolingCommandConfirmMinutes: 10,
       agentRoutinesStartActiveAtFullAccess: true,
+      agentInThreadRoutinesWaitForCard: false,
       // Navigator starts honestly unconfigured: no default model, no reviewer.
       navigatorAssistant: {},
       // Voice starts unconfigured: no transcription or synthesis endpoint.

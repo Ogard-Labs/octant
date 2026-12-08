@@ -26,6 +26,7 @@ export function RoutineReceiptCard(props: { readonly routine: ThreadRoutineRecei
         <span className="routine-receipt-card__title">{routine.name}</span>
         <span className="routine-receipt-card__detail">
           {routineScheduleLabel(routine.trigger)}
+          {routine.inThread === true ? " · Each run is a new turn in this thread" : ""}
           {routine.paused ? " · created paused" : ""}
         </span>
       </span>

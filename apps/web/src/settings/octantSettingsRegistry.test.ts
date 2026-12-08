@@ -383,6 +383,7 @@ describe("octantSettingsRegistry", () => {
       "follow-up-lateness-limit",
       "tooling-command-confirm",
       "agent-routines-start-active",
+      "agent-in-thread-routines-card",
     ]);
     expect(section("secret-stores")?.label).toBe("Secret stores");
     expect(section("secret-stores")?.scope).toBe("host");

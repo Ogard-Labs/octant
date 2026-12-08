@@ -38,6 +38,28 @@ describe("Octant's own limits in Settings", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const toggle = screen.getByRole("switch", {
+      name: "Confirm routines an agent repeats in its own thread",
+    });
+    expect(toggle).not.toBeChecked();
+    expect(
+      screen.getByText(
+        "An agent that sets up a repeating routine in its own thread waits for you to confirm its card.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.setup().click(toggle);
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });
+  });
+
   it("names the default beside a limit once it has been changed from it", () => {
     render(
       <OctantLimitsSettings

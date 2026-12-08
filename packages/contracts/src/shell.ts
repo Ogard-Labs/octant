@@ -1469,6 +1469,16 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(true)),
   ),
   /**
+   * "Confirm routines an agent repeats in its own thread": a routine an agent
+   * sets up to run each time in its own thread waits for the person's card.
+   * Off by default, since such a routine runs at the level of the turn that
+   * set it up and acts on nothing that turn could not; Plan still refuses it
+   * and Strict still asks.
+   */
+  agentInThreadRoutinesWaitForCard: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(false)),
+  ),
+  /**
    * The release ring to follow, once someone has chosen one.
    *
    * Deliberately without a default. A build already knows its own ring from

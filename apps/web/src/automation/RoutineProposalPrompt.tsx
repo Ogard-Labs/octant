@@ -135,7 +135,8 @@ export function RoutineProposalPrompt(props: {
     }
     return <RoutineChangeCard {...card} request={pending} />;
   }
-  const followUp = pending.targetPolicy === "same-thread";
+  const inThisThread = pending.targetPolicy === "same-thread";
+  const followUp = inThisThread && pending.trigger.kind === "once";
   const schedule =
     pending.trigger.kind === "weekly-local"
       ? `${routineScheduleLabel(pending.trigger)} (${pending.trigger.timeZone})`
@@ -166,12 +167,14 @@ export function RoutineProposalPrompt(props: {
                 ? // A Chat thread has nothing to change, so there is nothing to ask before.
                   `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread, and is skipped if the thread is busy or archived by then.`
                 : `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread, asks before it changes anything, and is skipped if the thread is busy, done, or archived by then.`
-              : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt, and asks before it changes anything.`}
+              : inThisThread
+                ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread with this prompt, at the level this thread's turn had when it asked.`
+                : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt, and asks before it changes anything.`}
           </p>
           <AskWell label="The prompt it would send" text={pending.taskPrompt} />
         </>
       }
-      detail={followUp ? "Follow-up here" : "Automation"}
+      detail={followUp ? "Follow-up here" : inThisThread ? "Runs in this thread" : "Automation"}
       error={message}
       kind="proposal"
       label={followUp ? "Follow-up proposal" : "Automation proposal"}

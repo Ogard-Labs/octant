@@ -1276,10 +1276,22 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
  * agent's own suggestion is. Under Strict the word starts nothing either: a
  * routine the person asked for is created paused, and one at Full access
  * starts enabled only on the Settings choice, as before that decision.
+ *
+ * A routine the agent repeats in its own thread is created at once with no
+ * card at every level (maintainer decision, 2026-12-07), whoever asked for it
+ * and whatever the thread read: each run is a turn in that thread at the
+ * level of the turn that set it up, so it can do nothing that turn could not.
+ * Plan changes nothing, so it refuses; Strict, and the person's Settings
+ * choice to confirm such routines, wait for the card. At Full access it
+ * starts paused when the person's Settings keep agent routines paused there.
  */
 export function decideRoutineFromAgent(input: {
   readonly requestedByPerson: boolean;
   readonly followUp: boolean;
+  /** A recurring routine whose every run is a turn in the agent's own thread. */
+  readonly inThread?: boolean;
+  /** Settings' "Confirm routines an agent repeats in its own thread"; absent is off. */
+  readonly inThreadWaitsForCard?: boolean;
   /** A wait-on-thread proposal always waits on the person's card at every level. */
   readonly finishWait?: boolean;
   /** The posture the turn runs at when the call is made, not the thread's stored level. */
@@ -1294,7 +1306,14 @@ export function decideRoutineFromAgent(input: {
   readonly strict: boolean;
   /** The thread is marked as having read outside content; a caller that cannot tell passes true. */
   readonly readOutsideContent: boolean;
-}): "create-active" | "create-paused" | "ask-on-card" {
+}): "create-active" | "create-paused" | "ask-on-card" | "refused-in-plan" {
+  if (input.inThread === true && !input.followUp && input.finishWait !== true) {
+    if (input.posture === "plan") return "refused-in-plan";
+    if (input.strict || input.inThreadWaitsForCard === true) return "ask-on-card";
+    return input.posture === "full-access" && input.startActiveAtFullAccess !== true
+      ? "create-paused"
+      : "create-active";
+  }
   if (input.followUp || input.finishWait === true || input.posture === "plan") return "ask-on-card";
   const startsActive = input.posture === "full-access" && input.startActiveAtFullAccess === true;
   if (input.strict) {

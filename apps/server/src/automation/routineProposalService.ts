@@ -78,6 +78,8 @@ export interface WebhookRoutineCreateInput {
   readonly prompt: string;
   readonly scheme?: WebhookSignatureScheme;
   readonly endpointId?: string;
+  /** Each delivery is a new turn in the asking thread rather than a new thread. */
+  readonly inThread?: boolean;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }

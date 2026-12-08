@@ -911,6 +911,54 @@ describe("a routine a thread's agent sets up", () => {
     readOutsideContent: false,
   } as const;
 
+  it("creates an agent's in-thread routine with no card at every level outside Plan and Strict", () => {
+    const inThread = { ...suggestion, inThread: true, startActiveAtFullAccess: true } as const;
+    for (const posture of [
+      "approval-gated",
+      "auto-accept-edits",
+      "full-access",
+      undefined,
+    ] as const) {
+      expect(decideRoutineFromAgent({ ...inThread, posture })).toBe("create-active");
+      // Neither the agent's word nor outside content changes it.
+      expect(
+        decideRoutineFromAgent({
+          ...inThread,
+          posture,
+          requestedByPerson: true,
+          readOutsideContent: true,
+        }),
+      ).toBe("create-active");
+    }
+    expect(
+      decideRoutineFromAgent({
+        ...inThread,
+        posture: "full-access",
+        startActiveAtFullAccess: false,
+      }),
+    ).toBe("create-paused");
+    // A follow-up still waits on the card.
+    expect(decideRoutineFromAgent({ ...inThread, followUp: true, posture: "full-access" })).toBe(
+      "ask-on-card",
+    );
+  });
+
+  it("waits on the card under Strict and when the person's setting asks for one", () => {
+    const inThread = { ...suggestion, inThread: true } as const;
+    for (const posture of ["approval-gated", "full-access"] as const) {
+      expect(decideRoutineFromAgent({ ...inThread, posture, strict: true })).toBe("ask-on-card");
+      expect(decideRoutineFromAgent({ ...inThread, posture, inThreadWaitsForCard: true })).toBe(
+        "ask-on-card",
+      );
+    }
+  });
+
+  it("refuses one in Plan", () => {
+    expect(
+      decideRoutineFromAgent({ ...suggestion, inThread: true, posture: "plan", strict: true }),
+    ).toBe("refused-in-plan");
+  });
+
   it("is created paused with no card at Full access when the person keeps such routines paused, and waits for the person's card below it", () => {
     expect(decideRoutineFromAgent({ ...suggestion, posture: "full-access" })).toBe("create-paused");
     for (const posture of ["approval-gated", "auto-accept-edits", undefined] as const) {

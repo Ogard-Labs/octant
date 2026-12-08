@@ -1499,12 +1499,14 @@ export function wireAutomation(deps: AutomationDependencies) {
   const routineManagement: RoutineManagementOperations = createRoutineManagementOperations({
     historyAvailable: () => automationHistoryAvailable,
     getDefinition: (id) => persistence.automationProjection.getDefinition(id),
-    execute: (command, prepared) =>
+    execute: (command, prepared, threadTarget) =>
       automationCommandService.execute(
         command,
         undefined,
         prepared?.fileSource,
         prepared?.eventSource,
+        undefined,
+        threadTarget,
       ),
     prepareEventSource,
     prepareFileSource,
@@ -1539,6 +1541,9 @@ export function wireAutomation(deps: AutomationDependencies) {
         startsActiveAtFullAccess: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .agentRoutinesStartActiveAtFullAccess,
+        inThreadWaitsForCard: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .agentInThreadRoutinesWaitForCard,
         // The running posture and the journaled level are both read and the
         // stricter wins, so a thread lowered mid-turn stops skipping the card.
         readPosture: () =>
@@ -1905,7 +1910,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         automaticStartLimit: 8,
       },
       missedRunPolicy: "skip",
-      targetPolicy: "new-thread",
+      targetPolicy: input.inThread === true ? "same-thread" : "new-thread",
     });
     if (built.status === "refused") {
       await cleanupEndpoint();

@@ -361,7 +361,8 @@ function routineWords(request: RoutineAgentRequest): {
       denyLabel: "Keep it",
     };
   }
-  const followUp = request.targetPolicy === "same-thread";
+  const inThisThread = request.targetPolicy === "same-thread";
+  const followUp = inThisThread && request.trigger.kind === "once";
   const firstRunAt = new Date(request.firstRunAt);
   const firstRun = firstRunAt.toLocaleString();
   // A weekly routine repeats in its trigger's zone, which can be a country
@@ -381,7 +382,9 @@ function routineWords(request: RoutineAgentRequest): {
     body: request.taskPrompt,
     detail: followUp
       ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread.`
-      : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt, and asks before it changes anything.`,
+      : inThisThread
+        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread with this prompt.`
+        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt, and asks before it changes anything.`,
     allowLabel: followUp ? "Schedule follow-up" : "Create routine",
     denyLabel: "Decline",
   };

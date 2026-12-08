@@ -815,6 +815,9 @@ export function wireWork(deps: WorkDependencies) {
           startsActiveAtFullAccess: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .agentRoutinesStartActiveAtFullAccess,
+          inThreadWaitsForCard: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+              .agentInThreadRoutinesWaitForCard,
           readPosture: readRoutinePosture,
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           readOutsideContent: () =>

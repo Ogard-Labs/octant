@@ -242,7 +242,11 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     posture?: ProviderExecutionPolicy,
     startsActiveAtFullAccess = false,
     // Absent facts are the tool's own defaults: Strict, and a marked thread.
-    facts: { readonly strict?: boolean; readonly readOutsideContent?: boolean } = {
+    facts: {
+      readonly strict?: boolean;
+      readonly readOutsideContent?: boolean;
+      readonly inThreadWaitsForCard?: boolean;
+    } = {
       strict: false,
       readOutsideContent: false,
     },
@@ -258,12 +262,21 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       ...(facts.readOutsideContent === undefined
         ? {}
         : { readOutsideContent: () => facts.readOutsideContent === true }),
+      inThreadWaitsForCard: () => facts.inThreadWaitsForCard === true,
       now: () => NOW_MS,
     });
   const management = createRoutineManagementOperations({
     historyAvailable: () => true,
     getDefinition: (id) => projection.getDefinition(id),
-    execute: (command) => commands.execute(command),
+    execute: (command, prepared, threadTarget) =>
+      commands.execute(
+        command,
+        undefined,
+        prepared?.fileSource,
+        prepared?.eventSource,
+        undefined,
+        threadTarget,
+      ),
     offerRun: () => undefined,
     pokeScheduler: () => undefined,
     uuid,
@@ -294,9 +307,12 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
   return { handler, projection, proposals, thread, tools, routines, journal, store, ingestion };
 }
 
+// A routine that starts new threads; an agent's weekly routine runs in its own
+// thread unless it says so.
 const weeklyInput = JSON.stringify({
   name: "Monday report",
   prompt: "Summarize last week's changes in the reports folder.",
+  inThread: false,
   trigger: "weekly",
   weekdays: [1],
   localTime: "09:00",
@@ -1781,5 +1797,190 @@ describe("results a routine's run reports", () => {
       kind: "routine-proposal-confirmed",
     });
     await call;
+  });
+});
+
+describe("routines an agent repeats in its own thread", () => {
+  const hourly = {
+    name: "Hourly triage",
+    prompt: "Triage new issues.",
+    trigger: "interval",
+    everyMinutes: 60,
+  };
+  const propose = (
+    h: ReturnType<typeof harness>,
+    input: Record<string, unknown>,
+    posture?: ProviderExecutionPolicy,
+    facts?: Parameters<ReturnType<typeof harness>["tools"]>[4],
+  ) =>
+    h
+      .tools(windowId, false, posture, true, facts)
+      .execute({ name: "octant_propose_routine", inputJson: JSON.stringify(input) });
+  const created = (h: ReturnType<typeof harness>) =>
+    h.projection.listSummaries({ hostId: "local" as never, mode: "all", limit: 10 }).items;
+  const firstRoutine = (h: ReturnType<typeof harness>) => {
+    const [first] = created(h);
+    if (first === undefined) throw new Error("no routine was created");
+    return h.projection.getDefinition(first.id);
+  };
+
+  it("creates an agent's in-thread routine with no card at every level outside Plan and Strict", async () => {
+    for (const posture of ["approval-gated", "auto-accept-edits", "full-access"] as const) {
+      const h = harness();
+      const result = await propose(h, hourly, posture);
+      expect(result.result).toMatchObject({ status: "created", paused: false });
+      expect(result).toMatchObject({ routine: { inThread: true } });
+      expect(await listed(h.handler)).toEqual([]);
+      expect(created(h)).toMatchObject([
+        { targetPolicy: "same-thread", originThreadId: THREAD, lifecycle: "enabled" },
+      ]);
+    }
+  });
+
+  it("waits on the card under Strict and when the person's setting asks for one", async () => {
+    for (const facts of [
+      { strict: true, readOutsideContent: false },
+      { strict: false, readOutsideContent: false, inThreadWaitsForCard: true },
+    ]) {
+      const h = harness();
+      const call = propose(h, hourly, "full-access", facts);
+      const [card] = await cardAppears(h.handler);
+      expect(card).toMatchObject({ targetPolicy: "same-thread", runLevel: "full-access" });
+      expect(created(h)).toEqual([]);
+      await decide(h.handler, String(card?.proposalId), "confirm");
+      expect((await call).result).toMatchObject({ status: "confirmed" });
+      expect(created(h)).toMatchObject([{ targetPolicy: "same-thread" }]);
+      expect(firstRoutine(h)?.runLevel).toBe("full-access");
+    }
+  });
+
+  it("refuses one in Plan and in a turn the host runs", async () => {
+    const h = harness();
+    expect((await propose(h, hourly, "plan")).result).toMatchObject({
+      status: "refused",
+      reason: "plan-mode-read-only",
+    });
+    const hostRun = await h
+      .tools(windowId, true, "full-access")
+      .execute({ name: "octant_propose_routine", inputJson: JSON.stringify(hourly) });
+    expect(hostRun.result).toMatchObject({ reason: "automation-recursion" });
+    expect(created(h)).toEqual([]);
+    expect(await listed(h.handler)).toEqual([]);
+  });
+
+  it("stores the creating turn's level on an agent's in-thread routine and never a level the agent named", async () => {
+    const h = harness();
+    const named = await propose(h, { ...hourly, runLevel: "full-access" }, "auto-accept-edits");
+    // The tool takes no level: one in the input is not read.
+    expect(named.result).toMatchObject({ status: "created" });
+    expect(firstRoutine(h)?.runLevel).toBe("auto-accept-edits");
+    const plain = harness();
+    await propose(plain, hourly, "approval-gated");
+    expect(firstRoutine(plain)?.runLevel).toBe("ask-first");
+  });
+
+  it("stores the creating turn's level on an agent's follow-up and new-thread routine", async () => {
+    const h = harness();
+    const newThread = await propose(
+      h,
+      { ...hourly, inThread: false, requestedByPerson: true },
+      "auto-accept-edits",
+    );
+    expect(newThread.result).toMatchObject({ status: "created" });
+    expect(firstRoutine(h)).toMatchObject({
+      targetPolicy: "new-thread",
+      runLevel: "auto-accept-edits",
+    });
+
+    const f = harness();
+    const call = propose(
+      f,
+      {
+        name: "Check back",
+        prompt: "Did the reply arrive?",
+        trigger: "follow-up",
+        at: "2026-11-01T08:00:00.000Z",
+      },
+      "full-access",
+    );
+    const [card] = await cardAppears(f.handler);
+    expect(card).toMatchObject({ targetPolicy: "same-thread", runLevel: "full-access" });
+    await decide(f.handler, String(card?.proposalId), "confirm");
+    await call;
+    expect(firstRoutine(f)?.runLevel).toBe("full-access");
+  });
+
+  it("gives an agent's Chat routine no level", async () => {
+    const h = harness({ mode: "chat" });
+    const call = propose(
+      h,
+      {
+        name: "Check back",
+        prompt: "Did the reply arrive?",
+        trigger: "follow-up",
+        at: "2026-11-01T08:00:00.000Z",
+      },
+      "full-access",
+    );
+    const [card] = await cardAppears(h.handler);
+    expect(card).not.toHaveProperty("runLevel");
+    await decide(h.handler, String(card?.proposalId), "confirm");
+    await call;
+    expect(firstRoutine(h)?.runLevel).toBeUndefined();
+  });
+
+  it("creates an agent's interval or weekly routine in its own thread unless it asks for new threads", async () => {
+    const weekly = { ...JSON.parse(weeklyInput), inThread: undefined };
+    for (const [input, target] of [
+      [hourly, "same-thread"],
+      [weekly, "same-thread"],
+      [{ ...hourly, inThread: false, requestedByPerson: true }, "new-thread"],
+    ] as const) {
+      const h = harness();
+      await propose(h, input, "full-access");
+      expect(created(h)).toMatchObject([{ targetPolicy: target }]);
+    }
+    const once = harness();
+    const refused = await propose(
+      once,
+      { ...hourly, trigger: "once", at: "2026-11-01T08:00:00.000Z", inThread: true },
+      "full-access",
+    );
+    expect(refused.result).toMatchObject({ status: "refused", reason: "invalid-routine-input" });
+  });
+
+  it("lets an agent move a routine into its own thread or out to new threads, and never into another thread", async () => {
+    const h = harness();
+    const routine = await routineFrom(h, OTHER_THREAD);
+    const tools = h.routines({ posture: "full-access", strict: false });
+    const movedIn = await routinesCall(tools, {
+      operation: "update",
+      routineId: String(routine.id),
+      inThread: true,
+    });
+    expect(movedIn.result).toMatchObject({ status: "updated" });
+    expect(h.projection.getDefinition(routine.id)).toMatchObject({
+      targetPolicy: "same-thread",
+      originThreadId: THREAD,
+    });
+    const movedOut = await routinesCall(tools, {
+      operation: "update",
+      routineId: String(routine.id),
+      inThread: false,
+    });
+    expect(movedOut.result).toMatchObject({ status: "updated" });
+    expect(h.projection.getDefinition(routine.id)).toMatchObject({
+      targetPolicy: "new-thread",
+      originThreadId: THREAD,
+    });
+    // The tool names no other thread: an id the agent gives is not an input.
+    const elsewhere = await routinesCall(tools, {
+      operation: "update",
+      routineId: String(routine.id),
+      inThread: true,
+      threadId: OTHER_THREAD,
+    });
+    expect(h.projection.getDefinition(routine.id)?.originThreadId).toBe(THREAD);
+    expect(elsewhere.result).toMatchObject({ status: "updated" });
   });
 });

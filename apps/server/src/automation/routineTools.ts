@@ -1,4 +1,6 @@
 import {
+  automationIsFollowUp,
+  automationRunsInThread,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunReportedResult,
@@ -17,6 +19,7 @@ import {
   type AutomationRun,
   type AutomationRunReference,
   type AutomationRunReportedResult,
+  type AutomationThreadId,
   type HostId,
   type OctantMode,
   type ProviderExecutionPolicy,
@@ -90,6 +93,7 @@ function routineToolDefinition(work: boolean): ProviderToolDefinition {
         prompt: { type: "string" },
         enabled: { type: "boolean" },
         everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
+        inThread: { type: "boolean" },
         reason: { type: "string", maxLength: MAX_REASON_LENGTH },
         outcome: {
           type: "string",
@@ -110,7 +114,7 @@ const HELP = [
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
   "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
   "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
-  "update { routineId, name?, prompt?, enabled?, everyMinutes? }: update only the given fields of a routine. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
@@ -126,6 +130,8 @@ export interface RoutineManagementServiceDeps {
       readonly fileSource?: AutomationFileSourcePreparation;
       readonly eventSource?: AutomationEventSourcePreparation;
     },
+    /** The thread a routine moves into: always the calling thread, which the host knows. */
+    threadTarget?: { readonly threadId: AutomationThreadId },
   ) => AutomationCommandResult;
   readonly prepareEventSource?: (input: {
     readonly command: Extract<AutomationCommand, { readonly kind: "update-automation" }>;
@@ -166,12 +172,39 @@ export function createRoutineManagementOperations(
   });
 
   return {
-    update: async ({ windowId, routine, name, prompt, enabled, everyMinutes }) => {
+    update: async ({
+      windowId,
+      threadId,
+      routine,
+      name,
+      prompt,
+      enabled,
+      everyMinutes,
+      inThread,
+    }) => {
       if (!deps.historyAvailable()) return unavailable;
       const principal = principalOf(windowId);
       let current = deps.getDefinition(routine.id) ?? routine;
       const hasDefinitionChange =
-        name !== undefined || prompt !== undefined || everyMinutes !== undefined;
+        name !== undefined ||
+        prompt !== undefined ||
+        everyMinutes !== undefined ||
+        inThread !== undefined;
+      // Only a move into the calling thread names a thread, and only that one:
+      // the agent never picks another thread for a routine (maintainer
+      // decision, 2026-12-07).
+      if (inThread === true && threadId === undefined)
+        return {
+          status: "refused",
+          message: "Only a thread's own turn can move a routine into it.",
+        };
+      const threadTarget =
+        inThread === true &&
+        threadId !== undefined &&
+        (current.targetPolicy !== "same-thread" ||
+          String(current.originThreadId) !== String(threadId))
+          ? { threadId }
+          : undefined;
       let updateCommand: AutomationCommand | undefined;
       if (hasDefinitionChange) {
         const nextTrigger =
@@ -202,11 +235,17 @@ export function createRoutineManagementOperations(
               deliveryTarget: current.deliveryTarget,
               trigger: nextTrigger,
               missedRunPolicy: current.missedRunPolicy,
-              targetPolicy: current.targetPolicy,
+              targetPolicy:
+                inThread === undefined
+                  ? current.targetPolicy
+                  : inThread
+                    ? "same-thread"
+                    : "new-thread",
               ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
               ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
               ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
             },
+            ...(threadTarget === undefined ? {} : { targetThreadId: threadTarget.threadId }),
           });
         } catch (error) {
           return {
@@ -286,6 +325,7 @@ export function createRoutineManagementOperations(
                 ...(fileSource === undefined ? {} : { fileSource }),
                 ...(eventSource === undefined ? {} : { eventSource }),
               },
+          threadTarget,
         );
         if (updateRes.kind === "automation-command-failed") {
           return { status: "refused", message: updateRes.message };
@@ -394,11 +434,14 @@ export function createRoutineManagementOperations(
 export interface RoutineManagementPort {
   readonly update: (input: {
     readonly windowId: WindowId;
+    /** The calling thread, where `inThread: true` binds the routine. */
+    readonly threadId?: AutomationThreadId;
     readonly routine: AutomationDefinition;
     readonly name?: string;
     readonly prompt?: string;
     readonly enabled?: boolean;
     readonly everyMinutes?: number;
+    readonly inThread?: boolean;
     readonly signal?: AbortSignal;
   }) => Promise<
     { readonly status: "updated" } | { readonly status: "refused"; readonly message: string }
@@ -620,7 +663,8 @@ export function createRoutineTools(input: {
                   lifecycle: summary.lifecycle,
                   schedule: summary.trigger,
                   nextDueAt: summary.nextDueAt,
-                  followUp: summary.targetPolicy === "same-thread",
+                  followUp: automationIsFollowUp(summary),
+                  ...(automationRunsInThread(summary) ? { inThread: true } : {}),
                   ...flags(summary, startedBy),
                   ...(latest === undefined ? {} : { latestRun: runView(latest, input.routineRun) }),
                 };
@@ -643,7 +687,8 @@ export function createRoutineTools(input: {
               schedule: routine.trigger,
               nextDueAt: routine.nextDueAt,
               missedRuns: routine.missedRunPolicy,
-              followUp: routine.targetPolicy === "same-thread",
+              followUp: automationIsFollowUp(routine),
+              ...(automationRunsInThread(routine) ? { inThread: true } : {}),
               ...flags(routine, startedThisThreadBy()),
               recentRuns: projection
                 .listRuns({ automationId: routine.id, limit: RECENT_RUNS })
@@ -701,7 +746,7 @@ export function createRoutineTools(input: {
               automationId: routine.id,
               change,
               displayName: routine.displayName,
-              ...(routine.targetPolicy === undefined ? {} : { targetPolicy: routine.targetPolicy }),
+              ...(automationIsFollowUp(routine) ? { targetPolicy: "same-thread" as const } : {}),
               expectedVersion: routine.version,
               ...(reason === "" ? {} : { reason }),
             },
@@ -765,6 +810,7 @@ export function createRoutineTools(input: {
                 readonly prompt?: string;
                 readonly enabled?: boolean;
                 readonly everyMinutes?: number;
+                readonly inThread?: boolean;
               }
             | undefined;
           if (op === "update") {
@@ -772,6 +818,17 @@ export function createRoutineTools(input: {
             const rawPrompt = fields.get("prompt");
             const rawEnabled = fields.get("enabled");
             const rawEvery = fields.get("everyMinutes");
+            const rawInThread = fields.get("inThread");
+            if (rawInThread !== undefined && typeof rawInThread !== "boolean") {
+              return refused("invalid-input", "inThread is true or false.");
+            }
+            // Moving a routine that waits on a thread is the person's alone.
+            if (rawInThread !== undefined && routine.trigger.kind === "thread-finished") {
+              return refused(
+                "invalid-input",
+                "Only the person can move a routine that waits on another thread.",
+              );
+            }
             if (
               (rawName !== undefined &&
                 (typeof rawName !== "string" ||
@@ -794,11 +851,12 @@ export function createRoutineTools(input: {
               rawName === undefined &&
               rawPrompt === undefined &&
               rawEnabled === undefined &&
-              rawEvery === undefined
+              rawEvery === undefined &&
+              rawInThread === undefined
             ) {
               return refused(
                 "invalid-input",
-                "update requires at least one of name, prompt, enabled, or everyMinutes.",
+                "update requires at least one of name, prompt, enabled, everyMinutes, or inThread.",
               );
             }
             updateFields = {
@@ -806,6 +864,7 @@ export function createRoutineTools(input: {
               ...(typeof rawPrompt === "string" ? { prompt: rawPrompt.trim() } : {}),
               ...(typeof rawEnabled === "boolean" ? { enabled: rawEnabled } : {}),
               ...(typeof rawEvery === "number" ? { everyMinutes: rawEvery } : {}),
+              ...(typeof rawInThread === "boolean" ? { inThread: rawInThread } : {}),
             };
           }
           const posture = input.readPosture?.();
@@ -825,6 +884,13 @@ export function createRoutineTools(input: {
               }
               if (updateFields.everyMinutes !== undefined) {
                 lines.push(`Interval: every ${updateFields.everyMinutes} minute(s)`);
+              }
+              if (updateFields.inThread !== undefined) {
+                lines.push(
+                  updateFields.inThread
+                    ? "Each run: a new turn in this thread"
+                    : "Each run: a new thread",
+                );
               }
               if (updateFields.prompt !== undefined) {
                 lines.push("Prompt:", updateFields.prompt);
@@ -894,6 +960,7 @@ export function createRoutineTools(input: {
           }
           const updated = await management.update({
             windowId: input.windowId,
+            threadId: decodeAutomationThreadId(input.thread.id),
             routine,
             ...updateFields,
             ...(signal === undefined ? {} : { signal }),

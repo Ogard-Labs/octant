@@ -367,6 +367,7 @@ export const MOBILE_COPY = {
   steeredMessage: "Sent while the turn ran",
   routineReceiptLabel: "Created automation",
   routineReceiptPaused: "created paused",
+  routineReceiptInThread: "Each run is a new turn in this thread",
   threadRoutineLabel: "Scheduled",
   threadRoutineFollowUp: "Scheduled follow-up",
   threadRoutinePaused: "paused",

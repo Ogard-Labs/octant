@@ -255,6 +255,7 @@ export function defaultShellSettings(): ShellSettings {
     followUpLatenessLimitHours: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
     toolingCommandConfirmMinutes: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
     agentRoutinesStartActiveAtFullAccess: true,
+    agentInThreadRoutinesWaitForCard: false,
     openInApplications: [...DEFAULT_OPEN_IN_APPLICATIONS],
     transcriptTextSize: "medium",
     transcriptWidth: "medium",
