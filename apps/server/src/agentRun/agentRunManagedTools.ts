@@ -591,6 +591,33 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     waiting: ChildWaitOnPerson,
     roomBytes: number = QUESTION_WORDS_BYTES,
   ): Readonly<Record<string, unknown>> => markedWords(run, waitingWords(waiting, roomBytes));
+  const waitingOnPersonResult = (
+    run: AgentRun,
+    waitingOnValue: Readonly<Record<string, unknown>>,
+  ): Record<string, unknown> => ({
+    status: "waiting-on-person",
+    lifecycleStatus: run.lifecycleStatus,
+    runId: String(run.id),
+    version: run.version,
+    waitingOn: waitingOnValue,
+    message: WAITING_ON_PERSON_MESSAGE,
+  });
+  /**
+   * The bytes a waiting helper's row takes in a `wait` answer with no words:
+   * its run and request ids, which an answer never drops. Read with no side
+   * effect, so room for every such row can be set aside before any words.
+   */
+  const bareWaitingBytes = (runId: string): number => {
+    const run = childRun(runId);
+    const waiting = run === undefined ? undefined : options.childWaitsOnPerson?.(run);
+    if (run === undefined || waiting === undefined) return 0;
+    return (
+      Buffer.byteLength(
+        JSON.stringify({ runId, ...waitingOnPersonResult(run, waitingWords(waiting, 0)) }),
+        "utf8",
+      ) + WAIT_ENTRY_OVERHEAD_BYTES
+    );
+  };
   /**
    * Whether `wait` would answer for this child now, without collecting its
    * reply: the same cases `settleWait` answers, read with no side effect.
@@ -674,14 +701,10 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         });
       }
       return {
-        result: {
-          status: "waiting-on-person",
-          lifecycleStatus: run.lifecycleStatus,
-          runId: String(run.id),
-          version: run.version,
-          waitingOn: waitingOn(run, waiting, roomBytes - WAIT_ENTRY_OVERHEAD_BYTES),
-          message: WAITING_ON_PERSON_MESSAGE,
-        },
+        result: waitingOnPersonResult(
+          run,
+          waitingOn(run, waiting, roomBytes - WAIT_ENTRY_OVERHEAD_BYTES),
+        ),
       };
     }
     // A child waiting for a provider slot starts by itself when one frees,
@@ -791,6 +814,18 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       case "refused-by-target":
         return { kind: "pending" };
     }
+  };
+  /**
+   * The bytes a helper on another member waiting on a person there takes in a
+   * `wait` answer with no words, read with no side effect.
+   */
+  const remoteBareBytes = (requestId: string, read: RemoteHelperRead): number => {
+    if (read.status !== "in-progress") return 0;
+    const entry = remoteWaitEntry(requestId, read, 0);
+    return entry.kind === "settled"
+      ? Buffer.byteLength(JSON.stringify({ runId: requestId, ...entry.result }), "utf8") +
+          WAIT_ENTRY_OVERHEAD_BYTES
+      : 0;
   };
   /** A helper on another member still running at the deadline, in fixed words. */
   const remoteStillRunning = (requestId: string, read: RemoteHelperRead) => ({
@@ -1270,25 +1305,42 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               entries.set(runId, entry);
             };
             // Helpers waiting on their person take their room first, so each
-            // keeps its request id however large the other replies are.
+            // keeps its request id however large the other replies are: the
+            // bare row of every one of them is set aside before any words, as
+            // `status` does, and each takes words only from what is left.
             const order = [
               ...ready.filter((runId) => waitsOnPerson(runId)),
               ...ready.filter((runId) => !waitsOnPerson(runId)),
             ];
+            const setAside = new Map<string, number>();
+            for (const runId of order) {
+              if (!waitsOnPerson(runId)) continue;
+              const remoteRead = remoteReads.get(runId)?.read;
+              setAside.set(
+                runId,
+                remoteIds.has(runId)
+                  ? remoteRead === undefined
+                    ? 0
+                    : remoteBareBytes(runId, remoteRead)
+                  : bareWaitingBytes(runId),
+              );
+            }
+            let reserved = [...setAside.values()].reduce((sum, each) => sum + each, 0);
+            const roomFor = (runId: string): number => {
+              reserved -= setAside.get(runId) ?? 0;
+              setAside.delete(runId);
+              return MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - reserved;
+            };
             for (const runId of order) {
               const remoteRead = remoteReads.get(runId)?.read;
               if (remoteIds.has(runId) && remoteRead !== undefined) {
-                const remote = remoteWaitEntry(
-                  runId,
-                  remoteRead,
-                  MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes,
-                );
+                const remote = remoteWaitEntry(runId, remoteRead, roomFor(runId));
                 if (remote.kind === "withheld") withheld.push(runId);
                 else if (remote.kind === "settled") include(runId, { runId, ...remote.result });
                 continue;
               }
               if (waitsOnPerson(runId)) {
-                const waiting = settleWait(runId, MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes);
+                const waiting = settleWait(runId, roomFor(runId));
                 if (waiting !== undefined) waitingEntries.set(runId, waiting);
                 include(runId, { runId, ...waiting?.result });
                 continue;
