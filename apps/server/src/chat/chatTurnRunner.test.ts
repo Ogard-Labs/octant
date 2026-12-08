@@ -18,7 +18,8 @@ import {
   type ChatThread,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
-import { Effect, Fiber, Queue, Stream } from "effect";
+import { Deferred, Effect, Exit, Fiber, Queue, Stream } from "effect";
+import { TestClock } from "effect/testing";
 import type { ProviderAcquireInput, ProviderDriver } from "@octant/provider-sdk/driver";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
@@ -116,6 +117,113 @@ function makeScheduler(reservation = nextReservationId()) {
     enforcement: { kind: "observable-api", maxObservableConcurrency: 2 },
   });
   return { scheduler, reservation };
+}
+
+/**
+ * A provider whose events the test hands over one at a time while the turn
+ * runs on the test clock. `emit` returns only once the runner has handled the
+ * event and asked for the next one, so moving the clock afterwards never
+ * overtakes an event the runner has not seen. Idle-window tests that timed a
+ * provider with real sleeps failed whenever a busy machine stretched one gap
+ * past the window. A turn that ends while the test waits on it fails the wait
+ * with the turn's own error rather than leaving the test to time out.
+ */
+function steppedProvider() {
+  const events = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const pulls = Effect.runSync(Queue.unbounded<void>());
+  const send = vi.fn(() => Effect.void);
+  const interrupt = vi.fn(() => Effect.void);
+  const ended = Deferred.makeUnsafe<Exit.Exit<unknown, unknown>>();
+  const offer = (event: { readonly kind: string; readonly text?: string }) =>
+    Queue.offer(events, { ...event, sessionId } as never);
+  const nextPull = Effect.raceFirst(
+    Queue.take(pulls),
+    Effect.flatMap(Deferred.await(ended), (exit) =>
+      Exit.isFailure(exit)
+        ? Effect.failCause(exit.cause)
+        : Effect.die(new Error("The turn ended before it asked for this event.")),
+    ),
+  );
+  return {
+    connection: {
+      subscribe: Effect.succeed(
+        Stream.fromEffectRepeat(
+          Queue.offer(pulls, undefined).pipe(Effect.andThen(Queue.take(events))),
+        ),
+      ),
+      start: () => Effect.succeed({ sessionId }),
+      send,
+      interrupt,
+      stop: () => Effect.void,
+      answerApproval: () => Effect.void,
+      answerUserInput: () => Effect.void,
+      answerTool: () => Effect.void,
+    },
+    send,
+    interrupt,
+    ended,
+    /** Resolves once the runner is subscribed and waiting for events. */
+    ready: nextPull,
+    emit: (event: { readonly kind: string; readonly text?: string }) =>
+      offer(event).pipe(Effect.andThen(nextPull)),
+    /** Hands over the turn's last event, after which the runner asks for none. */
+    finish: (event: { readonly kind: string }) => offer(event),
+  };
+}
+
+function steppedTurn(
+  runner: ChatTurnRunner,
+  provider: ReturnType<typeof steppedProvider>,
+  record: {
+    readonly updates: ChatAttempt[];
+    readonly responses: string[];
+    readonly stallNotices: Array<{ readonly kind: string; readonly idleMs: number }>;
+  },
+  options: { readonly strict?: boolean; readonly driverKind?: string } = {},
+) {
+  return Effect.scoped(
+    runner.run({
+      thread: thread(),
+      attempt: attempt(),
+      prompt: "hello",
+      scratchRoot: "/tmp/octant-scratch/thread",
+      driver: {
+        ...(options.driverKind === undefined ? {} : { kind: options.driverKind }),
+        acquire: () => Effect.succeed(provider.connection),
+      } as never,
+      providerInstanceId,
+      serviceLimits: serviceLimits(),
+      contextSubject: subject,
+      contextPlanId: "82000000-0000-4000-8000-000000000050" as never,
+      requestShape: "chat-turn",
+      varianceReserve: 20,
+      reservationId: nextReservationId(),
+      estimatedTokens: 100,
+      researchRoute: researchRoute({ kind: "disabled" }),
+      attachments: [],
+      ...(options.strict === undefined ? {} : { strict: options.strict }),
+      persistAttempt: (next) => {
+        record.updates.push(next);
+        return Effect.void;
+      },
+      persistAppendedResponse: (next) => {
+        record.updates.push(next);
+        return Effect.void;
+      },
+      persistStallNotice: (_attempt, notice) => {
+        record.stallNotices.push(notice);
+        return Effect.void;
+      },
+      persistResponse: (text) => {
+        record.responses.push(text);
+        return Effect.succeed({
+          contentId: decodeChatContentId("82000000-0000-4000-8000-000000000070"),
+          digest: "a".repeat(64),
+          byteLength: text.length,
+        });
+      },
+    }),
+  ).pipe(Effect.onExit((exit) => Deferred.succeed(provider.ended, exit)));
 }
 
 function researchRoute(
@@ -1472,29 +1580,9 @@ describe("ChatTurnRunner", () => {
   });
 
   it("keeps a turn alive while the provider streams only liveness past the idle window", async () => {
-    const updates: ChatAttempt[] = [];
-    const queue = Effect.runSync(Queue.unbounded<never>());
-    const connection = {
-      subscribe: Effect.succeed(Stream.fromQueue(queue)),
-      start: () => Effect.succeed({ sessionId }),
-      send: () =>
-        Effect.gen(function* () {
-          // ~400ms of liveness outlasts the 150ms idle window, and each gap
-          // stays well inside it so a loaded machine cannot expire it early.
-          for (let index = 0; index < 8; index += 1) {
-            yield* Effect.sleep(50);
-            yield* Queue.offer(queue, { kind: "liveness", sessionId } as never);
-          }
-          yield* Queue.offer(queue, { kind: "text-delta", sessionId, text: "Hello" } as never);
-          yield* Queue.offer(queue, { kind: "completed", sessionId } as never);
-        }),
-      interrupt: () => Effect.void,
-      stop: () => Effect.void,
-      answerApproval: () => Effect.void,
-      answerUserInput: () => Effect.void,
-      answerTool: () => Effect.void,
-    };
-    const { scheduler, reservation } = makeScheduler();
+    const provider = steppedProvider();
+    const record = { updates: [] as ChatAttempt[], responses: [] as string[], stallNotices: [] };
+    const { scheduler } = makeScheduler();
     const runner = new ChatTurnRunner({
       capacityScheduler: scheduler,
       contextHarness: makeHarness(),
@@ -1505,42 +1593,64 @@ describe("ChatTurnRunner", () => {
     });
 
     await Effect.runPromise(
-      Effect.scoped(
-        runner.run({
-          thread: thread(),
-          attempt: attempt(),
-          prompt: "hello",
-          scratchRoot: "/tmp/octant-scratch/thread",
-          driver: { acquire: () => Effect.succeed(connection) } as never,
-          providerInstanceId,
-          serviceLimits: serviceLimits(),
-          contextSubject: subject,
-          contextPlanId: "82000000-0000-4000-8000-000000000050" as never,
-          requestShape: "chat-turn",
-          varianceReserve: 20,
-          reservationId: reservation,
-          estimatedTokens: 100,
-          researchRoute: researchRoute({ kind: "disabled" }),
-          attachments: [],
-          persistAttempt: (next) => {
-            updates.push(next);
-            return Effect.void;
-          },
-          persistAppendedResponse: (next) => {
-            updates.push(next);
-            return Effect.void;
-          },
-          persistResponse: () =>
-            Effect.succeed({
-              contentId: decodeChatContentId("82000000-0000-4000-8000-000000000070"),
-              digest: "a".repeat(64),
-              byteLength: 5,
-            }),
-        }),
-      ),
+      Effect.gen(function* () {
+        const turn = yield* Effect.forkChild(steppedTurn(runner, provider, record));
+        yield* provider.ready;
+        // The runner gives its watchers 1 ms before it sends.
+        yield* TestClock.adjust(1);
+        expect(provider.send).toHaveBeenCalledTimes(1);
+        // 800 ms of liveness alone, more than five idle windows, each beat
+        // 100 ms after the last.
+        for (let beat = 0; beat < 8; beat += 1) {
+          yield* TestClock.adjust(100);
+          yield* provider.emit({ kind: "liveness" });
+        }
+        yield* provider.emit({ kind: "text-delta", text: "Hello" });
+        yield* provider.finish({ kind: "completed" });
+        yield* Fiber.join(turn);
+      }).pipe(Effect.provide(TestClock.layer())),
     );
 
-    expect(updates.at(-1)?.outcome).toBe("completed");
+    expect(record.updates.at(-1)?.outcome).toBe("completed");
+    expect(record.responses).toEqual(["Hello"]);
+  });
+
+  it("ends a turn once its liveness stops for a full idle window", async () => {
+    const provider = steppedProvider();
+    const record = { updates: [] as ChatAttempt[], responses: [] as string[], stallNotices: [] };
+    const { scheduler } = makeScheduler();
+    const runner = new ChatTurnRunner({
+      capacityScheduler: scheduler,
+      contextHarness: makeHarness(),
+      researchRouter: new ResearchRouter({
+        webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
+      }),
+      timeoutMs: 150,
+    });
+
+    const exit = await Effect.runPromise(
+      Effect.gen(function* () {
+        const turn = yield* Effect.forkChild(steppedTurn(runner, provider, record));
+        yield* provider.ready;
+        yield* TestClock.adjust(1);
+        for (let beat = 0; beat < 3; beat += 1) {
+          yield* TestClock.adjust(100);
+          yield* provider.emit({ kind: "liveness" });
+        }
+        // One millisecond short of the window since the last beat.
+        yield* TestClock.adjust(149);
+        expect(turn.pollUnsafe()).toBeUndefined();
+        expect(provider.interrupt).not.toHaveBeenCalled();
+        yield* TestClock.adjust(1);
+        return yield* Fiber.await(turn);
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    expect(exit._tag).toBe("Failure");
+    expect(provider.interrupt).toHaveBeenCalledWith(sessionId);
+    expect(record.updates.at(-1)?.outcome).toBe("interrupted");
+    expect(record.updates.at(-1)?.failure).toEqual({ code: "timed-out" });
+    expect(record.responses).toEqual([]);
   });
 
   it("names provider silence past the host's stalled-turn limit as a timeout on the attempt", async () => {
@@ -1918,7 +2028,6 @@ describe("ChatTurnRunner", () => {
         }),
       }),
       maxEvents: 1,
-      timeoutMs: 25,
     });
 
     const exit = await Effect.runPromise(
@@ -1963,6 +2072,7 @@ describe("ChatTurnRunner", () => {
 
     expect(exit._tag).toBe("Failure");
     expect(updates.at(-1)?.outcome).toBe("interrupted");
+    expect(updates.at(-1)?.failure).toEqual({ code: "event-budget-exceeded" });
     expect(updates.some((entry) => entry.outcome === "completed")).toBe(false);
   });
 
@@ -5186,7 +5296,6 @@ describe("ChatTurnRunner", () => {
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
       }),
-      timeoutMs: 200,
     });
 
     const exit = await Effect.runPromiseExit(
@@ -5275,7 +5384,6 @@ describe("ChatTurnRunner", () => {
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
       }),
-      timeoutMs: 200,
     });
 
     const exit = await Effect.runPromiseExit(
@@ -5358,7 +5466,6 @@ describe("ChatTurnRunner", () => {
       researchRouter: new ResearchRouter({
         webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
       }),
-      timeoutMs: 200,
     });
 
     const exit = await Effect.runPromiseExit(
@@ -5870,41 +5977,13 @@ describe("ChatTurnRunner", () => {
     });
 
     it("notices silence past the stalled-turn limit outside Strict without stopping the turn", async () => {
-      const stallNotices: Array<{ readonly kind: string; readonly idleMs: number }> = [];
-      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-      const interrupt = vi.fn(() => Effect.void);
-      const connection = {
-        subscribe: Effect.succeed(Stream.fromQueue(queue)),
-        start: () => Effect.succeed({ sessionId }),
-        send: () =>
-          Effect.gen(function* () {
-            // Stay silent past the 20ms limit, then deliver the reply.
-            yield* Effect.sleep(60);
-            yield* Queue.offer(queue, {
-              instanceId: providerInstanceId,
-              sessionId,
-              sequence: 1,
-              correlationId: "82000000-0000-4000-8000-000000000099",
-              occurredAt: "2026-11-19T12:00:01.000Z",
-              kind: "text-delta",
-              text: "Back again.",
-            } as ProviderRuntimeEvent);
-            yield* Queue.offer(queue, {
-              instanceId: providerInstanceId,
-              sessionId,
-              sequence: 2,
-              correlationId: "82000000-0000-4000-8000-000000000099",
-              occurredAt: "2026-11-19T12:00:02.000Z",
-              kind: "completed",
-            } as ProviderRuntimeEvent);
-          }),
-        interrupt,
-        stop: () => Effect.void,
-        answerApproval: () => Effect.void,
-        answerUserInput: () => Effect.void,
-        answerTool: () => Effect.void,
+      const provider = steppedProvider();
+      const record = {
+        updates: [] as ChatAttempt[],
+        responses: [] as string[],
+        stallNotices: [] as Array<{ readonly kind: string; readonly idleMs: number }>,
       };
-      const { scheduler, reservation } = makeScheduler();
+      const { scheduler } = makeScheduler();
       const runner = new ChatTurnRunner({
         capacityScheduler: scheduler,
         contextHarness: makeHarness(),
@@ -5913,58 +5992,35 @@ describe("ChatTurnRunner", () => {
         }),
         stalledTurnLimitMs: () => 20,
       });
-      const updates: ChatAttempt[] = [];
 
-      const exit = await Effect.runPromiseExit(
-        Effect.scoped(
-          runner.run({
-            thread: thread(),
-            attempt: attempt(),
-            prompt: "hello",
-            scratchRoot: "/tmp/octant-scratch/thread",
-            driver: {
-              kind: "openai-compatible",
-              acquire: () => Effect.succeed(connection),
-            } as never,
-            providerInstanceId,
-            serviceLimits: serviceLimits(),
-            contextSubject: subject,
-            contextPlanId: "82000000-0000-4000-8000-000000000050" as never,
-            requestShape: "chat-turn",
-            varianceReserve: 20,
-            reservationId: reservation,
-            estimatedTokens: 100,
-            researchRoute: researchRoute({ kind: "disabled" }),
-            attachments: [],
-            strict: false,
-            persistAttempt: (next) => {
-              updates.push(next);
-              return Effect.void;
-            },
-            persistAppendedResponse: (next) => {
-              updates.push(next);
-              return Effect.void;
-            },
-            persistStallNotice: (_attempt, notice) => {
-              stallNotices.push(notice);
-              return Effect.void;
-            },
-            persistResponse: () =>
-              Effect.succeed({
-                contentId: decodeChatContentId("82000000-0000-4000-8000-000000000070"),
-                digest: "c".repeat(64),
-                byteLength: 11,
-              }),
-          }),
-        ),
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const turn = yield* Effect.forkChild(
+            steppedTurn(runner, provider, record, {
+              strict: false,
+              driverKind: "openai-compatible",
+            }),
+          );
+          yield* provider.ready;
+          yield* TestClock.adjust(19);
+          expect(record.stallNotices).toEqual([]);
+          yield* TestClock.adjust(1);
+          expect(record.stallNotices).toEqual([
+            expect.objectContaining({ kind: "turn-stall-noticed", idleMs: 20 }),
+          ]);
+          // Silence three times the limit is still one notice and a live turn.
+          yield* TestClock.adjust(40);
+          expect(record.stallNotices).toHaveLength(1);
+          expect(turn.pollUnsafe()).toBeUndefined();
+          yield* provider.emit({ kind: "text-delta", text: "Back again." });
+          yield* provider.finish({ kind: "completed" });
+          yield* Fiber.join(turn);
+        }).pipe(Effect.provide(TestClock.layer())),
       );
 
-      expect(exit._tag).toBe("Success");
-      expect(interrupt).not.toHaveBeenCalled();
-      expect(stallNotices).toEqual([
-        expect.objectContaining({ kind: "turn-stall-noticed", idleMs: 20 }),
-      ]);
-      expect(updates.at(-1)?.outcome).toBe("completed");
+      expect(provider.interrupt).not.toHaveBeenCalled();
+      expect(record.updates.at(-1)?.outcome).toBe("completed");
+      expect(record.responses).toEqual(["Back again."]);
     });
   });
 });
