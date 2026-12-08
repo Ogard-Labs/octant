@@ -45,14 +45,14 @@ const summary = decodeAgentRunCenterSummary({
 });
 
 describe("agentsCenterModel", () => {
-  it("names Octant Shield as the reviewer of a helper started at Auto or Accept edits under Auto", () => {
+  it("names Octant Shield as the reviewer of a helper started at Auto, and only there", () => {
     const reviewed = { ...summary.authority, reviewer: "octant-shield" as const };
     expect(agentRunAuthoritySummary({ ...reviewed, executionPolicy: "approval-gated" })).toMatch(
       /^Auto · Octant Shield reviews · /,
     );
-    expect(agentRunAuthoritySummary({ ...reviewed, executionPolicy: "auto-accept-edits" })).toMatch(
-      /^Auto-accept edits · Octant Shield reviews the rest · /,
-    );
+    expect(
+      agentRunAuthoritySummary({ ...summary.authority, executionPolicy: "auto-accept-edits" }),
+    ).toMatch(/^Auto-accept edits · /);
     expect(
       agentRunAuthoritySummary({ ...summary.authority, executionPolicy: "approval-gated" }),
     ).toMatch(/^Ask for approvals · /);

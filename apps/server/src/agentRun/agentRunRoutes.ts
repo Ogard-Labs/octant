@@ -69,7 +69,12 @@ import {
 import { authenticateRouteWindowId } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import { isAgentRunTargetEligible, type AgentsToolTarget } from "./agentRunDelegation";
+import {
+  agentRunReviewerUnavailable,
+  isAgentRunTargetEligible,
+  REVIEWER_UNAVAILABLE_MESSAGE,
+  type AgentsToolTarget,
+} from "./agentRunDelegation";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
@@ -108,6 +113,11 @@ export interface AgentRunRouteDependencies {
   readonly onExecutionAccepted?: AgentRunControlAdmissionDependencies["onExecutionAccepted"];
   /** Returns the update-drain refusal while this host is draining; absent admits. */
   readonly drainRefusal?: () => string | undefined;
+  /** Whether Shield would review a helper of this parent on its runtime now. */
+  readonly shieldReviewsHelper?: (
+    parentThreadId: AgentRunParentThreadId,
+    target: ReturnType<typeof effectiveAgentRunExecutionTarget>,
+  ) => boolean;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly persistence: AgentRunPersistenceService;
   readonly liveConversations: AgentRunLiveConversationStore;
@@ -1187,6 +1197,22 @@ async function mutateLiveRun(
         kind: "run-command-failed",
         reason: "unsupported-transition",
         message: parent.helperRunRefusal,
+      },
+      409,
+      origin,
+    );
+  }
+  if (
+    agentRunReviewerUnavailable(
+      run,
+      (target) => dependencies.shieldReviewsHelper?.(run.parentThreadId, target) === true,
+    )
+  ) {
+    return json(
+      {
+        kind: "run-command-failed",
+        reason: "reviewer-unavailable",
+        message: REVIEWER_UNAVAILABLE_MESSAGE,
       },
       409,
       origin,

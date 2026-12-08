@@ -754,6 +754,7 @@ export const AgentRunCommandResult = Schema.Union([
       "posture-rejected",
       "authority-widening",
       "fallback-forbidden",
+      "reviewer-unavailable",
     ]),
     message: NonEmptyTrimmedString,
   }),

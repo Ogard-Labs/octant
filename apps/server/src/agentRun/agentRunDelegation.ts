@@ -250,8 +250,13 @@ export interface AgentRunDelegationOptions {
   readonly listTargets: (
     executionPolicy?: ProviderExecutionPolicy,
   ) => ReadonlyArray<AgentsToolTarget>;
-  /** Enabled providers this parent may not target, with why; absent lists none. */
-  readonly listUnavailableTargets?: () => ReadonlyArray<AgentsToolUnavailableTarget>;
+  /**
+   * Enabled providers this parent may not target, with why, judged at
+   * `executionPolicy` as `listTargets` is; absent lists none.
+   */
+  readonly listUnavailableTargets?: (
+    executionPolicy?: ProviderExecutionPolicy,
+  ) => ReadonlyArray<AgentsToolUnavailableTarget>;
   readonly routing?: AgentRunDelegationRouting;
   /**
    * Outside content the thread read gates its helpers: never true at Full
@@ -352,9 +357,10 @@ function parentHelperRunRefusal(options: AgentRunDelegationOptions): string | un
 function targetHelperRunRefusal(
   options: AgentRunDelegationOptions,
   providerInstanceId: string | undefined,
+  executionPolicy: ProviderExecutionPolicy | undefined,
 ): string | undefined {
   const target = options
-    .listUnavailableTargets?.()
+    .listUnavailableTargets?.(executionPolicy)
     .find(
       (candidate) =>
         candidate.providerInstanceId === providerInstanceId &&
@@ -523,7 +529,7 @@ export async function startAgentRunDelegation(
       input.modelId === undefined ||
       !eligible(input.providerInstanceId, input.modelId, input.reasoning)
     ) {
-      const refusal = targetHelperRunRefusal(options, input.providerInstanceId);
+      const refusal = targetHelperRunRefusal(options, input.providerInstanceId, helperPolicy);
       return {
         status: "refused",
         reason: "delegate-target-unavailable",
@@ -578,7 +584,7 @@ export async function startAgentRunDelegation(
           refusalMessage =
             narrowed.reason === "level-above-parent"
               ? "A helper cannot run above the level this thread gives its helpers: its own, or Accept edits for a Full access thread that keeps its sandbox, since a helper carries none."
-              : "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
+              : REVIEWER_UNAVAILABLE_MESSAGE;
           return true;
         };
         const early = narrowedTo(true);
@@ -869,6 +875,25 @@ export function isAgentRunTargetEligible(
 }
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
+export const REVIEWER_UNAVAILABLE_MESSAGE =
+  "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
+
+/**
+ * A helper that recorded Shield as its reviewer runs again only where Shield
+ * would still review it, refused up front as a start is: otherwise the run is
+ * journaled and then stopped, since the person never answers in its
+ * reviewer's place.
+ */
+export function agentRunReviewerUnavailable(
+  run: AgentRun,
+  reviewsOn: AgentRunDelegationOptions["shieldReviewsHelpers"],
+): boolean {
+  return (
+    run.authority.reviewer === "octant-shield" &&
+    reviewsOn?.(effectiveAgentRunExecutionTarget(run.routingReceipt)) !== true
+  );
+}
+
 export async function followUpAgentRunDelegation(
   options: AgentRunDelegationOptions,
   input: AgentRunFollowUpInput,
@@ -947,6 +972,12 @@ export async function followUpAgentRunDelegation(
     // Judged at the helper's own level, as delegate judged it.
     if (!isAgentRunTargetEligible(run, options.listTargets(run.authority.executionPolicy)))
       return { status: "refused", reason: "delegate-target-unavailable" };
+    if (agentRunReviewerUnavailable(run, options.shieldReviewsHelpers))
+      return {
+        status: "refused",
+        reason: "reviewer-unavailable",
+        message: REVIEWER_UNAVAILABLE_MESSAGE,
+      };
     const result = await options.orchestration.resume(run.id, request.expectedVersion, ceiling, {
       message: request.message,
       ownerWindowId: options.windowId,
@@ -1056,98 +1087,84 @@ export interface AgentRunStatusRow<T> {
 }
 
 /**
- * Bounds a `status` answer with one running budget across its rows. Rows
- * start without their question words; a row is dropped only when even the
- * bare rows overflow, newest-listed first and never a helper waiting on its
- * person; a waiting row then takes its least form, newest-listed first, as
- * a task may run to 8,192 three-byte characters; then words are added back
- * in listing order while they fit. Five helpers each waiting on a 14 KiB
- * question set so all keep their request ids, and the later ones are named
- * without words rather than cut whole.
+ * Bounds a `status` answer with one budget across its rows, this host's and
+ * those of helpers on other members alike. Room for the least form of every
+ * row waiting on its person (its task cut at a whole character, its run and
+ * request ids kept) is set aside first, as a task may run to 8,192
+ * three-byte characters. Waiting rows then take their task back, then the
+ * other rows are added in listing order until one does not fit, then
+ * question words in listing order while they fit. Five helpers each waiting
+ * on a 14 KiB question set so all keep their request ids, and the later ones
+ * are named without words rather than cut whole. Only when even the least
+ * forms overflow, which takes hundreds of helpers on other members waiting
+ * at once, are the newest waiting rows left out, and counted.
  */
-export function budgetedAgentRunChildren<T, H extends object>(
+export function budgetedAgentRunChildren<T, H extends object, R = never>(
   rows: ReadonlyArray<AgentRunStatusRow<T>>,
   header: Readonly<H>,
+  remoteRows: ReadonlyArray<AgentRunStatusRow<R>> = [],
 ): Readonly<H> & {
   readonly children: ReadonlyArray<T>;
+  readonly remoteChildren?: ReadonlyArray<R>;
   readonly bounds: {
     readonly truncated: boolean;
     readonly returnedChildren: number;
     readonly omittedChildren: number;
+    readonly omittedRemoteChildren?: number;
   };
 } {
   const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8");
-  const included = rows.map(() => true);
-  const forms = rows.map((row) => row.bare);
+  // Undefined while a row is left out.
+  const start = <F>(row: AgentRunStatusRow<F>): F | undefined =>
+    row.waiting ? (row.least ?? row.bare) : undefined;
+  const local = rows.map(start);
+  const remote = remoteRows.map(start);
   const response = () => {
-    const children = forms.filter((_, index) => included[index] === true);
+    const children = local.filter((form) => form !== undefined);
+    const remoteChildren = remote.filter((form) => form !== undefined);
     return {
       ...header,
       children,
+      ...(remoteRows.length === 0 ? {} : { remoteChildren }),
       bounds: {
-        truncated: children.length < rows.length,
+        truncated: children.length + remoteChildren.length < rows.length + remoteRows.length,
         returnedChildren: children.length,
         omittedChildren: rows.length - children.length,
+        ...(remoteRows.length === 0
+          ? {}
+          : { omittedRemoteChildren: remoteRows.length - remoteChildren.length }),
       },
     };
   };
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    if (bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES) break;
-    if (rows[index]?.waiting !== true) included[index] = false;
-  }
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    if (bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES) break;
-    const least = rows[index]?.least;
-    if (included[index] === true && least !== undefined) forms[index] = least;
-  }
-  rows.forEach((row, index) => {
-    if (included[index] !== true || row.full === row.bare || forms[index] !== row.bare) return;
-    forms[index] = row.full;
-    if (bytes(response()) > MAX_PROVIDER_TOOL_RESULT_BYTES) forms[index] = row.bare;
-  });
-  return response();
-}
-
-/**
- * Adds the helpers this thread runs on other members to a bounded `status`
- * answer, in what room the local children left. Rows carry ids and states
- * only, so listing them consumes no result.
- */
-export function withRemoteHelpers<
-  B extends {
-    readonly bounds: {
-      readonly truncated: boolean;
-      readonly returnedChildren: number;
-      readonly omittedChildren: number;
+  const fits = () => bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES;
+  type Form = "least" | "bare" | "full";
+  /** A row in listing order: whether it waits, its form now, and a form kept only if the answer still fits. */
+  const slot = <F>(row: AgentRunStatusRow<F>, forms: Array<F | undefined>, index: number) => {
+    const of = (form: Form) => (form === "least" ? (row.least ?? row.bare) : row[form]);
+    return {
+      waiting: row.waiting,
+      hasWords: row.full !== row.bare,
+      is: (form: Form) => forms[index] !== undefined && forms[index] === of(form),
+      leaveOut: () => {
+        forms[index] = undefined;
+      },
+      tryForm: (form: Form) => {
+        const before = forms[index];
+        forms[index] = of(form);
+        if (fits()) return true;
+        forms[index] = before;
+        return false;
+      },
     };
-  },
->(
-  bounded: B,
-  remote: ReadonlyArray<RemoteHelperEntry>,
-): B & { readonly remoteChildren?: ReadonlyArray<RemoteHelperEntry> } {
-  if (remote.length === 0) return bounded;
-  const carried: RemoteHelperEntry[] = [];
-  const response = () => ({
-    ...bounded,
-    remoteChildren: carried,
-    bounds: {
-      ...bounded.bounds,
-      truncated: bounded.bounds.truncated || carried.length < remote.length,
-      omittedRemoteChildren: remote.length - carried.length,
-    },
-  });
-  // Local rows can already fill the answer; then even the remote fields would
-  // push it over, so it says only that it was cut.
-  if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
-    return { ...bounded, bounds: { ...bounded.bounds, truncated: true } };
-  }
-  for (const entry of remote) {
-    carried.push(entry);
-    if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
-      carried.pop();
-      break;
-    }
-  }
+  };
+  const slots = [
+    ...rows.map((row, index) => slot(row, local, index)),
+    ...remoteRows.map((row, index) => slot(row, remote, index)),
+  ];
+  for (let index = slots.length - 1; index >= 0 && !fits(); index -= 1) slots[index]?.leaveOut();
+  for (const each of slots) if (each.waiting && each.is("least")) each.tryForm("bare");
+  for (const each of slots) if (!each.waiting && !each.tryForm("bare")) break;
+  for (const each of slots) if (each.hasWords && each.is("bare")) each.tryForm("full");
   return response();
 }
 

@@ -2164,6 +2164,48 @@ describe("a helper waiting on its person", () => {
     });
   });
 
+  it("answers a helper with a large output waiting on a long question with its request id and words in one order for one run or several", async () => {
+    for (const outputBytes of [50_000, 62_000]) {
+      const long = waiting({ kind: "question" });
+      const view = long.readSession(String(ids.thread)) as unknown as {
+        questions: Array<{ options: ReadonlyArray<string> }>;
+      };
+      const question = view.questions[0];
+      if (question === undefined) throw new Error("fixture has no question");
+      // About 15 KiB of words: within one question's bound.
+      question.options = Array.from({ length: 4 }, (_, index) =>
+        `Option ${String(index)} `.padEnd(3_700, "x"),
+      );
+      const store = new StructuredOutputStore();
+      store.expect(ids.run, { type: "object", properties: { notes: { type: "string" } } });
+      const submitted = store.submit(ids.run, JSON.stringify({ notes: "n".repeat(outputBytes) }));
+      expect(submitted).toMatchObject({ status: "accepted" });
+      const { set } = tool({ runs: [running], summary, waitReads: long, structuredOutputs: store });
+
+      const single = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+      const several = await call(set, { operation: "wait", runIds: [ids.run], timeoutMs: 120_000 });
+
+      for (const entry of [
+        single.result,
+        (several.result as { settled: ReadonlyArray<unknown> }).settled[0],
+      ]) {
+        expect(entry).toMatchObject({
+          status: "waiting-on-person",
+          waitingOn: { kind: "question", requestId: QUESTION },
+          outputLeftOut: true,
+        });
+        expect(JSON.stringify(entry)).toContain("Option 3");
+        expect(JSON.stringify(entry)).not.toContain("nnnnnnnn");
+      }
+      for (const answered of [single, several]) {
+        expect(answered.isError).toBeUndefined();
+        expect(Buffer.byteLength(JSON.stringify(answered.result), "utf8")).toBeLessThanOrEqual(
+          65_536,
+        );
+      }
+    }
+  });
+
   it("names a question too long for one answer without its words, and marks nothing for it", async () => {
     const long = waiting({ kind: "question" });
     const view = long.readSession(String(ids.thread)) as unknown as {
@@ -2256,7 +2298,89 @@ describe("a helper waiting on its person", () => {
     expect(wire.children.some((child) => child.waitingOn?.wordsWithheld === true)).toBe(true);
   });
 
-  it("keeps every waiting helper's run and request id within the answer's bound, however long their tasks", async () => {
+  it("keeps a helper on another member waiting on a person there in status beside four local helpers' long questions", async () => {
+    const helpers = Array.from({ length: 4 }, (_, index) =>
+      queuedRun({
+        id: `00000000-0000-4000-8000-00000000010${String(index)}`,
+        lifecycleStatus: "running",
+        routingReceipt: { mode: "code" },
+      } as Partial<AgentRun>),
+    );
+    const questionIds = helpers.map(
+      (_, index) => `00000000-0000-4000-8000-00000000020${String(index)}`,
+    );
+    const view = {
+      questions: helpers.map((helper, index) => ({
+        id: questionIds[index],
+        prompt: `Question ${String(index)}`,
+        // About 14 KiB of words each.
+        options: Array.from({ length: 4 }, (_, option) =>
+          `Option ${String(option)} `.padEnd(3_600, "x"),
+        ),
+        status: "pending",
+        source: { ...source, runId: helper.id },
+        askedAt: "2026-10-17T10:00:00.000Z",
+      })),
+    };
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        {
+          requestId: "remote-1",
+          memberId: "member-1",
+          state: "waiting-for-approval",
+          resultAvailable: false,
+        },
+      ],
+    };
+    const { set } = tool({
+      remote,
+      runs: helpers,
+      summary: helpers.map((helper) => ({
+        runId: helper.id,
+        parentThreadId: helper.parentThreadId,
+        role: "research",
+        // With these tasks the four rows and their words come within a remote
+        // row of the bound.
+        task: "Look".padEnd(1_642, "."),
+        lifecycleStatus: "running",
+        executionKind: "octant-managed",
+        route: {},
+        resultAcknowledgement: { required: false, acknowledged: false },
+        version: helper.version,
+        updatedAt: "2026-10-17T10:00:00.000Z",
+      })) as never,
+      waitReads: {
+        approvals: { waiting: () => [] },
+        questions: {
+          waiting: () =>
+            questionIds.map((questionId) => ({ threadId: String(ids.thread), questionId })),
+        },
+        readSession: (threadId) => (threadId === String(ids.thread) ? (view as never) : undefined),
+      },
+    });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      children: ReadonlyArray<{ waitingOn?: { requestId?: string; message?: string } }>;
+      remoteChildren?: ReadonlyArray<{ requestId: string; waitingOn?: { kind: string } }>;
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThanOrEqual(65_536);
+    expect(wire.remoteChildren).toEqual([
+      expect.objectContaining({ requestId: "remote-1", waitingOn: { kind: "person-at-member" } }),
+    ]);
+    expect(wire.children.map((child) => child.waitingOn?.requestId)).toEqual(questionIds);
+    // Words left out for room say so, and where to read them, not that they are too long.
+    const leftOut = wire.children.filter((child) => child.waitingOn?.message !== undefined);
+    expect(leftOut.length).toBeGreaterThan(0);
+    for (const child of leftOut) {
+      expect(child.waitingOn?.message).toContain("A wait on this one helper returns them");
+      expect(child.waitingOn?.message).not.toContain("too long");
+    }
+  });
+
+  it("keeps every waiting helper's run and request id, on this host and on other members, within the answer's bound, however long their tasks", async () => {
     // A thread's whole concurrency ceiling, each helper waiting on its person
     // with the longest task a helper takes, written in three-byte characters.
     const helpers = Array.from({ length: 16 }, (_, index) =>
@@ -2280,7 +2404,23 @@ describe("a helper waiting on its person", () => {
       })),
     };
     const task = "調".repeat(8_190) + "\u{1f600}";
+    // Helpers on other members waiting on a person there share the same answer.
+    const remoteIds = Array.from(
+      { length: 64 },
+      (_, index) => `00000000-0000-4000-8000-0000000003${String(index).padStart(2, "0")}`,
+    );
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () =>
+        remoteIds.map((requestId) => ({
+          requestId,
+          memberId: "00000000-0000-4000-8000-000000000999",
+          state: "waiting-for-approval",
+          resultAvailable: false,
+        })),
+    };
     const { set } = tool({
+      remote,
       runs: helpers,
       summary: helpers.map((helper) => ({
         runId: helper.id,
@@ -2314,10 +2454,12 @@ describe("a helper waiting on its person", () => {
     const listed = await call(set, { operation: "status" });
     const wire = listed.result as {
       children: ReadonlyArray<{ runId: string; task: string; waitingOn?: { requestId?: string } }>;
+      remoteChildren: ReadonlyArray<{ requestId: string }>;
     };
 
     expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThanOrEqual(65_536);
     expect(wire.children.map((child) => child.runId)).toEqual(helpers.map((helper) => helper.id));
+    expect(wire.remoteChildren.map((child) => child.requestId)).toEqual(remoteIds);
     expect(wire.children.map((child) => child.waitingOn?.requestId)).toEqual(questionIds);
     for (const child of wire.children) {
       expect(task.startsWith(child.task)).toBe(true);
@@ -2609,6 +2751,60 @@ describe("a helper started at a chosen level", () => {
       reason: "authority-widening",
     });
     expect(resumedAt).toHaveLength(1);
+  });
+
+  it("refuses a follow-up of a helper Shield reviews when Shield cannot review it now, before anything is journaled", async () => {
+    const helper: AgentRunAuthority = {
+      ...fullAccess,
+      executionPolicy: "approval-gated",
+      reviewer: "octant-shield",
+    };
+    const completed = queuedRun({
+      role: "research",
+      authority: helper,
+      routingReceipt: {
+        mode: "work",
+        projectId: ids.project,
+        selectedProviderInstanceId: ids.provider,
+        selectedModelId: decodeProviderModelId("gpt-4o"),
+      } as never,
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 2 as never,
+    });
+    let resumed = 0;
+    const resume: AgentRunOrchestrationService["resume"] = async () => {
+      resumed += 1;
+      return {
+        kind: "run-updated",
+        run: { ...completed, lifecycleStatus: "starting", version: 3 },
+      } as never;
+    };
+    const followUp = {
+      operation: "follow-up",
+      runId: ids.run,
+      expectedVersion: 2,
+      message: "Go on",
+    };
+    const withShield = (reviews: boolean) =>
+      tool({
+        workspace,
+        mode: "work",
+        runs: [completed],
+        resume,
+        parent: at("full-access"),
+        shieldReviewsHelpers: reviews,
+      });
+
+    expect((await call(withShield(false).set, followUp)).result).toMatchObject({
+      status: "refused",
+      reason: "reviewer-unavailable",
+    });
+    expect(resumed).toBe(0);
+    expect((await call(withShield(true).set, followUp)).result).toMatchObject({
+      status: "accepted",
+    });
+    expect(resumed).toBe(1);
   });
 
   it("records no reviewer on Accept edits under a Full access parent", async () => {
