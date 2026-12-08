@@ -618,7 +618,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     memory writes; the Browser's site, upload, download, page script and
     `type-secret` asks; Computer's first action in each app, `type-secret` and
     a transfer to a desktop on this computer; images, clips, narration and
-    transcripts; and booting, shutting down, recording or rotating a Simulator
+    transcripts (a request with reference images keeps its card at every
+    level); and booting, shutting down, recording or rotating a Simulator
     or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07). Plan
     refuses writes, Strict asks as before, a call whose Strict cannot be read
     asks as under Strict, and the Full access rule's closed list asks at every
@@ -626,7 +627,16 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     `octant_debug`, `octant_report_finished` checks, `octant_credential` runs,
     and the other `octant_apple` and `octant_android` effects) follow the
     thread's level, as a provider's own shell does. Remembered grants stay for
-    Strict. Rationale: an ask that does not show at Full access outside Strict
+    Strict. One change reaches Strict too: "Agents may comment on pull
+    requests", "Agents may update linked issues" and "Agents may write Project
+    memory without asking" read as on until the person turns them off, as
+    "Agents may merge" does, so under Strict a Project that never set them no
+    longer asks for a pull-request comment, a linked-issue update or a Project
+    memory write (maintainer decision, 2026-12-08). Under Strict the
+    outside-content rule still asks for comments and issue updates; a memory
+    write has no such rule, and is marked agent-written and shown in the
+    thread. Turning a switch off brings its ask back, and an unlinked or new
+    issue still asks under Strict below Full access. Rationale: an ask that does not show at Full access outside Strict
     protects no hard line, so below it it only adds friction a provider's own
     app does not. Built.
   - **Computer asks only under Strict:** outside Strict, no level requires
