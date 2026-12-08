@@ -33,7 +33,7 @@ describe("Octant's own limits in Settings", () => {
     expect(screen.getByText(/A recurring wake-up may fire as often as every minute/)).toBeTruthy();
     expect(
       screen.getByText(
-        /An automation you asked for starts enabled, but paused under Strict or once its thread has read outside content\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
+        /An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
       ),
     ).toBeInTheDocument();
   });
