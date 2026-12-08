@@ -3,17 +3,27 @@ import {
   beginComponentWalk,
   cleanComponentName,
   cleanSourceFile,
+  walkComponentCreationStack,
   walkComponentProperties,
   type ComponentWalkStep,
+  type PageCallFrame,
   type PageObjectProperty,
 } from "./browserElementComponent";
 
-/** Drive the walk over a hand-made page: each handle names one object's own properties. */
+/**
+ * Drive the walk over a hand-made page: each handle names one object's own
+ * properties, or an error's structured creation stack.
+ */
 function walk(
   page: Readonly<Record<string, ReadonlyArray<PageObjectProperty>>>,
+  stacks: Readonly<Record<string, ReadonlyArray<PageCallFrame>>> = {},
 ): ComponentWalkStep {
   let step = beginComponentWalk("node");
-  while (step.kind === "list") step = walkComponentProperties(step, page[step.handle] ?? []);
+  while (step.kind !== "done")
+    step =
+      step.kind === "list"
+        ? walkComponentProperties(step, page[step.handle] ?? [])
+        : walkComponentCreationStack(step, stacks[step.handle] ?? []);
   return step;
 }
 
@@ -145,5 +155,120 @@ describe("reading a picked element's component", () => {
     expect(second.depth).toBe(1);
     const third = walkComponentProperties(second, [{ name: "loc", handle: "loc" }]);
     expect(third).toMatchObject({ kind: "list", depth: 2 });
+  });
+
+  const reactNode = {
+    node: [
+      { name: "__reactFiber$k3x9", handle: "fiber" },
+      { name: "__reactProps$k3x9", handle: "props" },
+    ],
+    owner: [
+      { name: "type", handle: "type" },
+      { name: "tag", value: 0 },
+    ],
+    type: [
+      { name: "name", value: "CheckoutButton" },
+      { name: "length", value: 1 },
+    ],
+  } as const;
+
+  it("reads a React 18 component's name and direct source", () => {
+    expect(
+      walk({
+        ...reactNode,
+        fiber: [
+          { name: "_debugOwner", handle: "owner" },
+          { name: "_debugSource", handle: "source" },
+          { name: "memoizedProps", handle: "props" },
+        ],
+        source: [
+          { name: "fileName", value: "/repo/src/Checkout.tsx" },
+          { name: "lineNumber", value: 42 },
+          { name: "columnNumber", value: 7 },
+        ],
+      }),
+    ).toEqual({
+      kind: "done",
+      component: {
+        framework: "react",
+        name: "CheckoutButton",
+        source: { file: "/repo/src/Checkout.tsx", line: 42, column: 7 },
+      },
+    });
+  });
+
+  it("reads a React 19 component's name and the file where the element was created", () => {
+    const fiber = [
+      { name: "_debugOwner", handle: "owner" },
+      { name: "_debugStack", handle: "stack" },
+      { name: "_debugTask", handle: "task" },
+    ];
+    expect(
+      walk(
+        { ...reactNode, fiber },
+        {
+          stack: [
+            {
+              url: "http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=1",
+              lineNumber: 249,
+              columnNumber: 12,
+            },
+            { url: "http://localhost:5173/src/Checkout.tsx?t=17", lineNumber: 41, columnNumber: 6 },
+            { url: "http://localhost:5173/src/App.tsx", lineNumber: 9, columnNumber: 2 },
+          ],
+        },
+      ),
+    ).toEqual({
+      kind: "done",
+      component: {
+        framework: "react",
+        name: "CheckoutButton",
+        source: { file: "/src/Checkout.tsx", line: 42, column: 7 },
+      },
+    });
+  });
+
+  it("reports only the name when every frame of the creation stack lies in React's own file", () => {
+    const react = "http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=1";
+    expect(
+      walk(
+        {
+          ...reactNode,
+          fiber: [
+            { name: "_debugOwner", handle: "owner" },
+            { name: "_debugStack", handle: "stack" },
+          ],
+        },
+        {
+          stack: [
+            { url: react, lineNumber: 10, columnNumber: 1 },
+            { url: react, lineNumber: 2_000, columnNumber: 4 },
+          ],
+        },
+      ),
+    ).toEqual({ kind: "done", component: { framework: "react", name: "CheckoutButton" } });
+  });
+
+  it("follows a React fiber only as far as its owner's type and its source", () => {
+    const first = beginComponentWalk("node");
+    if (first.kind !== "list") throw new Error("The walk did not start.");
+    const fiber = walkComponentProperties(first, reactNode.node);
+    expect(fiber).toMatchObject({ kind: "list", depth: 1 });
+    if (fiber.kind !== "list") throw new Error("No fiber.");
+    const owner = walkComponentProperties(fiber, [
+      { name: "_debugOwner", handle: "owner" },
+      { name: "_debugStack", handle: "stack" },
+    ]);
+    expect(owner).toMatchObject({ kind: "list", depth: 2 });
+    if (owner.kind !== "list") throw new Error("No owner.");
+    const type = walkComponentProperties(owner, reactNode.owner);
+    expect(type).toMatchObject({ kind: "list", depth: 3 });
+    if (type.kind !== "list") throw new Error("No type.");
+    // The creation stack hangs off the fiber, one object below it.
+    expect(walkComponentProperties(type, reactNode.type)).toMatchObject({
+      kind: "read-creation-stack",
+      handle: "stack",
+      depth: 2,
+    });
   });
 });

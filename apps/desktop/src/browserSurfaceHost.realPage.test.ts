@@ -41,6 +41,21 @@ const chrome = [
   "/usr/bin/chromium-browser",
 ].find((candidate) => candidate !== undefined && existsSync(candidate));
 
+/** Scripts the React fixture loads from two addresses, as a dev server serves them. */
+const scripts: Record<string, string> = {
+  "/react-runtime.js": [
+    "window.stackHookCalls = 0;",
+    "Error.prepareStackTrace = (error) => { window.stackHookCalls += 1; return String(error); };",
+    'window.jsxDEV = function jsxDEV() { return new Error("react-stack"); };',
+  ].join("\n"),
+  "/src/Checkout.js": [
+    "function CheckoutButton() {}",
+    "const owner = { tag: 0, type: CheckoutButton };",
+    "const stack = window.jsxDEV();",
+    'document.getElementById("react-buy").__reactFiber$k3x9 = { tag: 5, _debugOwner: owner, _debugStack: stack };',
+  ].join("\n"),
+};
+
 const pages: Record<string, string> = {
   "/pick-frame-same": `<!doctype html><title>Same-site frame</title><iframe title="Shop" src="/pick-frame-child" style="position:absolute;left:50px;top:50px;width:300px;height:200px;border:0"></iframe>`,
   "/pick-frame-other": `<!doctype html><title>Other-site frame</title><iframe title="Shop" src="{{other}}/pick-frame-child?token=fixture-private-token" style="position:absolute;left:50px;top:50px;width:300px;height:200px;border:0"></iframe>`,
@@ -50,6 +65,10 @@ const pages: Record<string, string> = {
   // Development fields set by hand, as Vue 3 and Svelte leave them on a node. A
   // getter counts any call: the picker lists properties and calls none.
   "/feedback-component": `<!doctype html><title>Component page</title><button id="vue-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Save</button><span id="svelte-label" style="position:absolute;left:300px;top:100px;width:120px;height:50px;display:block">Label</span><script>window.getterCalls = 0;const type = { __name: "SaveButton", __file: "http://127.0.0.1:5173/src/components/SaveButton.vue?t=1" };Object.defineProperty(type, "name", { get() { window.getterCalls += 1; return "Trap"; } });Object.defineProperty(document.getElementById("vue-save"), "__vueParentComponent", { value: { uid: 1, type } });document.getElementById("svelte-label").__svelte_meta = { loc: { file: "src/routes/+page.svelte", line: 14, column: 2, char: 300 } };</script>`,
+  // React 19 leaves a fiber whose creation stack is an Error; its first frame
+  // lies in React's own script and the next in the component's file. The page
+  // counts each time its stack hook formats a stack.
+  "/feedback-react": `<!doctype html><title>React page</title><button id="react-buy" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Buy</button><script src="/react-runtime.js"></script><script src="/src/Checkout.js?t=17"></script>`,
   "/feedback-rich": `<!doctype html><title>Feedback editable overflow</title><button id="feedback-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px;margin:8px">Save changes</button><div contenteditable="true" style="position:absolute;left:500px;top:0;width:0;height:0"><span style="position:fixed;left:210px;top:130px">fixture-private-text</span></div>`,
   "/feedback-open": `<!doctype html><title>Feedback open overflow</title><button id="feedback-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px;margin:8px">Save changes</button><div id="shadow-host" style="position:absolute;left:500px;top:0;width:0;height:0"></div><script>document.getElementById('shadow-host').attachShadow({mode:'open'}).innerHTML='<input type="text" value="fixture-private-token" style="position:fixed;left:210px;top:130px;width:30px;height:10px">';</script>`,
   "/feedback-closed": `<!doctype html><title>Feedback closed root</title><div id="feedback-container" style="position:absolute;left:100px;top:100px;width:120px;height:50px"></div><script>document.getElementById('feedback-container').attachShadow({mode:'closed'}).innerHTML='<input type="text" value="fixture-private-token">';</script>`,
@@ -275,6 +294,12 @@ beforeAll(async () => {
         "content-disposition": `attachment; filename="${attachment.name}"`,
       });
       response.end(attachment.body);
+      return;
+    }
+    const script = scripts[path];
+    if (script !== undefined) {
+      response.writeHead(200, { "content-type": "text/javascript" });
+      response.end(script);
       return;
     }
     if (path === "/pixel.svg") {
@@ -2527,6 +2552,52 @@ describe.skipIf(chrome === undefined)(
           },
         });
         expect(await f.page.evaluate(() => Reflect.get(window, "getterCalls"))).toBe(0);
+      } finally {
+        await f.host.closeAll();
+        await f.page.close();
+      }
+    });
+
+    it("names a React component and the line that created the element, running the page's stack hook at most once", async () => {
+      const f = await surface("/feedback-react");
+      try {
+        f.host.attach(
+          f.contextId,
+          f.owner,
+          {
+            contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+            isDestroyed: () => false,
+            webContents: { send: () => undefined },
+          },
+          { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+        );
+        const pick = async () => {
+          f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID());
+          f.personPoint(160, 125);
+          const selected = f.host.state(f.contextId).pointSelection;
+          if (selected?.status !== "selected") throw Error("Host point receipt missing");
+          return f.host.describePoint(
+            f.contextId,
+            selected.point,
+            new AbortController().signal,
+            selected.selectionId,
+            true,
+            { componentRead: { propertyReads: 32, depth: 8 } },
+          );
+        };
+        const expected = {
+          status: "described",
+          component: {
+            framework: "react",
+            name: "CheckoutButton",
+            source: { file: "/src/Checkout.js", line: 3, column: 22 },
+          },
+        };
+        expect(await pick()).toMatchObject(expected);
+        expect(await pick()).toMatchObject(expected);
+        expect(
+          await f.page.evaluate(() => Reflect.get(window, "stackHookCalls")),
+        ).toBeLessThanOrEqual(1);
       } finally {
         await f.host.closeAll();
         await f.page.close();

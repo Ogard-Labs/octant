@@ -11,8 +11,10 @@ import {
   browserFrameContentOffset,
   redactedBrowserUrl,
   readBrowserFeedbackElement,
+  walkComponentCreationStack,
   walkComponentProperties,
   type ComponentWalkStep,
+  type PageCallFrame,
   type PageObjectProperty,
 } from "@octant/domain";
 
@@ -174,9 +176,24 @@ export async function captureBrowserFeedbackPoint(
       if (typeof resolved !== "string") return undefined;
       let reads = 0;
       let step: ComponentWalkStep = beginComponentWalk(resolved);
-      while (step.kind === "list") {
+      while (step.kind !== "done") {
         if (reads >= budget.propertyReads || step.depth > budget.depth) return undefined;
         reads += 1;
+        if (step.kind === "read-creation-stack") {
+          // The debugger hands back the stack V8 recorded as structured frames;
+          // unlike reading `error.stack`, it runs no page code to format it.
+          const details = record(
+            record(
+              await send("Runtime.getExceptionDetails", { errorObjectId: step.handle }, session),
+            )?.exceptionDetails,
+          );
+          const frames = record(details?.stackTrace)?.callFrames;
+          step = walkComponentCreationStack(
+            step,
+            Array.isArray(frames) ? frames.flatMap(pageCallFrame) : [],
+          );
+          continue;
+        }
         const listed = record(
           await send(
             "Runtime.getProperties",
@@ -612,6 +629,16 @@ function pageProperty(entry: unknown): ReadonlyArray<PageObjectProperty> {
   )
     return [{ name: listed.name, handle: value.objectId }];
   return [];
+}
+
+/** One recorded stack frame, as its script address and 0-based position. */
+function pageCallFrame(entry: unknown): ReadonlyArray<PageCallFrame> {
+  const frame = record(entry);
+  return typeof frame?.url === "string" &&
+    typeof frame.lineNumber === "number" &&
+    typeof frame.columnNumber === "number"
+    ? [{ url: frame.url, lineNumber: frame.lineNumber, columnNumber: frame.columnNumber }]
+    : [];
 }
 
 /** A frame of a protocol frame tree by id, at any depth. */

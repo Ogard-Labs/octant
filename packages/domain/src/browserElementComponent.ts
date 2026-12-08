@@ -12,13 +12,31 @@ export interface PageObjectProperty {
   readonly handle?: string;
 }
 
+/** One frame of a recorded stack, as the debugger structured it (0-based). */
+export interface PageCallFrame {
+  readonly url: string;
+  readonly lineNumber: number;
+  readonly columnNumber: number;
+}
+
+/** What a React fiber offers for its source, carried while its owner is read. */
+interface ReactSourceHandles {
+  readonly source?: string;
+  readonly stack?: string;
+}
+
 /** Where the walk stands; opaque to the host that drives it. */
 export type ComponentWalkPosition =
   | { readonly at: "node" }
   | { readonly at: "vue-instance" }
   | { readonly at: "vue-type" }
   | { readonly at: "svelte-meta" }
-  | { readonly at: "svelte-location" };
+  | { readonly at: "svelte-location" }
+  | { readonly at: "react-fiber" }
+  | ({ readonly at: "react-owner" } & ReactSourceHandles)
+  | ({ readonly at: "react-type" } & ReactSourceHandles)
+  | { readonly at: "react-source"; readonly name?: string }
+  | { readonly at: "react-stack"; readonly name?: string };
 
 /**
  * The next object the host asks the debugger to list, or the answer. `depth`
@@ -31,6 +49,13 @@ export type ComponentWalkStep =
       readonly handle: string;
       readonly depth: number;
       readonly position: ComponentWalkPosition;
+    }
+  | {
+      /** React 19's creation stack, read as structured frames: one property read. */
+      readonly kind: "read-creation-stack";
+      readonly handle: string;
+      readonly depth: number;
+      readonly position: Extract<ComponentWalkPosition, { readonly at: "react-stack" }>;
     }
   | { readonly kind: "done"; readonly component?: BrowserElementComponent };
 
@@ -98,7 +123,7 @@ export function beginComponentWalk(node: string): ComponentWalkStep {
 
 /**
  * Take one object's own properties and say what to list next. Only the fields
- * Vue 3 and Svelte development builds leave on a node are followed; a
+ * React, Vue 3 and Svelte development builds leave on a node are followed; a
  * production build leaves none, and the walk reports nothing.
  */
 export function walkComponentProperties(
@@ -113,6 +138,11 @@ export function walkComponentProperties(
       : { kind: "list", handle: next, depth: step.depth + 1, position: at };
   switch (step.position.at) {
     case "node": {
+      // React names the field with a per-copy suffix: `__reactFiber$x1y2z3`.
+      const fiber = properties.find(
+        (entry) => entry.name.startsWith("__reactFiber$") && entry.handle !== undefined,
+      )?.handle;
+      if (fiber !== undefined) return follow(fiber, { at: "react-fiber" });
       const vue = handle("__vueParentComponent");
       if (vue !== undefined) return follow(vue, { at: "vue-instance" });
       return follow(handle("__svelte_meta"), { at: "svelte-meta" });
@@ -138,5 +168,90 @@ export function walkComponentProperties(
         sourcePosition(typeof column === "number" ? column + 1 : undefined),
       );
     }
+    case "react-fiber": {
+      const source = handle("_debugSource");
+      const stack = handle("_debugStack");
+      const found: ReactSourceHandles = {
+        ...(source === undefined ? {} : { source }),
+        ...(stack === undefined ? {} : { stack }),
+      };
+      // The component that rendered the element is the fiber's owner.
+      const owner = handle("_debugOwner");
+      if (owner !== undefined) return follow(owner, { at: "react-owner", ...found });
+      return reactSource(undefined, found);
+    }
+    case "react-owner": {
+      const { at: _at, ...found } = step.position;
+      return handle("type") === undefined
+        ? reactSource(undefined, found)
+        : follow(handle("type"), { at: "react-type", ...found });
+    }
+    case "react-type": {
+      const { at: _at, ...found } = step.position;
+      return reactSource(
+        cleanComponentName(value("displayName")) ?? cleanComponentName(value("name")),
+        found,
+      );
+    }
+    case "react-source":
+      return reported(
+        "react",
+        step.position.name,
+        cleanSourceFile(value("fileName")),
+        sourcePosition(value("lineNumber")),
+        sourcePosition(value("columnNumber")),
+      );
+    case "react-stack":
+      return reported("react", step.position.name, undefined);
   }
+}
+
+/**
+ * React 17 and 18 record where an element was created as the fiber's own
+ * `_debugSource`; React 19 keeps the creation stack as an `Error` in
+ * `_debugStack`. Both lie one object below the fiber.
+ */
+function reactSource(name: string | undefined, found: ReactSourceHandles): ComponentWalkStep {
+  const below = REACT_FIBER_DEPTH + 1;
+  const named = name === undefined ? {} : { name };
+  if (found.source !== undefined)
+    return {
+      kind: "list",
+      handle: found.source,
+      depth: below,
+      position: { at: "react-source", ...named },
+    };
+  if (found.stack !== undefined)
+    return {
+      kind: "read-creation-stack",
+      handle: found.stack,
+      depth: below,
+      position: { at: "react-stack", ...named },
+    };
+  return reported("react", name, undefined);
+}
+
+/** The fiber is the first object followed from the node. */
+const REACT_FIBER_DEPTH = 1;
+
+/**
+ * The creation stack's first frame lies in React's own file; the first frame
+ * in another file is the component that created the element. When every frame
+ * lies in React's file (React shares one stack past 10,000 elements in one
+ * render), only the name is reported.
+ */
+export function walkComponentCreationStack(
+  step: Extract<ComponentWalkStep, { readonly kind: "read-creation-stack" }>,
+  frames: ReadonlyArray<PageCallFrame>,
+): ComponentWalkStep {
+  const react = frames[0]?.url;
+  const creator = frames.find((frame) => frame.url.length > 0 && frame.url !== react);
+  if (creator === undefined) return reported("react", step.position.name, undefined);
+  return reported(
+    "react",
+    step.position.name,
+    cleanSourceFile(creator.url),
+    sourcePosition(creator.lineNumber + 1),
+    sourcePosition(creator.columnNumber + 1),
+  );
 }
