@@ -196,6 +196,7 @@ import {
   type CodeActiveTurns,
   codeSessionTerms,
   createCodeOperationRuntime,
+  activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
@@ -5825,6 +5826,21 @@ describe("CodeOperationRuntime", () => {
     });
     expect(connection.answerApproval).toHaveBeenCalledTimes(1);
     fixture.close();
+  });
+
+  it("keeps a routine's turn at the level it was given while the person lowers its thread, and narrows any other turn", () => {
+    const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
+    const askFirst = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "approval-gated")).toBe(
+      "full-access",
+    );
+    expect(activeTurnLevel({ thread: fullAccess }, "approval-gated")).toBe("approval-gated");
+    expect(
+      threadWithActiveTurnPosture(
+        askFirst,
+        new Map([[String(askFirst.id), { thread: fullAccess, routineLevel: true as const }]]),
+      ).executionPolicy,
+    ).toBe("full-access");
   });
 
   it("keeps a running turn where the host reads its posture, and lets it go when the turn is cancelled", async () => {

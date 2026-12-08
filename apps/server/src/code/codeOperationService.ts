@@ -2397,6 +2397,7 @@ export class CodeOperationService {
                       recordedStart?.event.executionPolicy,
                       this.#options.isCoordinatorThread?.(String(scope.thread.id)) === true,
                       () => this.#options.threadStrict?.(scope.thread) ?? true,
+                      options.routineRun,
                     ),
                   )
                 : scope.thread;
@@ -2828,6 +2829,7 @@ export class CodeOperationService {
           recordedTurnAccessPosture(frames),
           this.#options.isCoordinatorThread?.(String(thread.id)) === true,
           () => this.#options.threadStrict?.(thread) ?? true,
+          routineRun,
         ),
       );
       const held: StartingTurn = {
@@ -8660,6 +8662,11 @@ function recordedTurnAccessPosture(
  * cannot resume after the user has taken that grant away. Otherwise the
  * composer intent is clamped to the thread: the host never grants more than
  * the thread already allows.
+ *
+ * The one exception is a routine's turn the dispatcher starts at the level the
+ * routine was given (`routineRun`, which the wire command cannot carry): it
+ * runs at that level, above or below the thread's, since the routine's level
+ * is its own grant.
  */
 function turnAccessPosture(
   thread: CodeThread,
@@ -8667,12 +8674,16 @@ function turnAccessPosture(
   recorded: CodeThread["executionPolicy"] | undefined,
   coordinator: boolean,
   strict: () => boolean,
+  routineRun: AutomationRunReference | undefined,
 ): CodeThread["executionPolicy"] {
   const requested = recorded ?? command.executionPolicy;
-  const posture = clampTurnAccessPosture({
-    thread: thread.executionPolicy,
-    ...(requested === undefined ? {} : { requested }),
-  });
+  const posture =
+    routineRun !== undefined && command.executionPolicy !== undefined && requested !== undefined
+      ? requested
+      : clampTurnAccessPosture({
+          thread: thread.executionPolicy,
+          ...(requested === undefined ? {} : { requested }),
+        });
   // Under Strict a coordinator reads and its workers write: its turns run
   // under Plan's read-only gate, whatever level the person gave the thread.
   // Outside Strict its turns run at that level, like any thread's.

@@ -3654,14 +3654,11 @@ export type CodeActiveTurns = Map<string, ActiveTurn>;
  */
 export function threadWithActiveTurnPosture(
   thread: CodeThread,
-  activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread">>,
+  activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread" | "routineLevel">>,
 ): CodeThread {
   const active = activeTurns.get(String(thread.id));
   if (active === undefined) return thread;
-  const executionPolicy = clampTurnAccessPosture({
-    requested: active.thread.executionPolicy,
-    thread: thread.executionPolicy,
-  });
+  const executionPolicy = activeTurnLevel(active, thread.executionPolicy);
   // A turn that started sandboxed stays sandboxed: turning the sandbox off
   // takes effect from the next turn, as a wider posture does.
   const keepsSandbox =
@@ -3672,6 +3669,21 @@ export function threadWithActiveTurnPosture(
     executionPolicy,
     ...(keepsSandbox ? { fullAccessSandbox: true } : {}),
   };
+}
+
+/**
+ * The level a running turn holds against its thread's level now. A routine's
+ * turn started at the level the routine was given keeps it, above or below
+ * the thread's: the routine's level is the person's or the creating turn's
+ * own grant, not a request the thread narrows. Any other turn is clamped, so
+ * a later lower grant takes effect at once.
+ */
+export function activeTurnLevel(
+  active: Pick<ActiveTurn, "thread" | "routineLevel">,
+  thread: CodeThread["executionPolicy"],
+): CodeThread["executionPolicy"] {
+  if (active.routineLevel === true) return active.thread.executionPolicy;
+  return clampTurnAccessPosture({ requested: active.thread.executionPolicy, thread });
 }
 
 /** The Code thread whose running turn holds this provider session, if any. */
@@ -3741,6 +3753,11 @@ interface ActiveTurn {
   thread: CodeThread;
   /** The routine run this turn was started for, from the dispatcher only. */
   readonly routineRun?: AutomationRunReference;
+  /**
+   * Set when the dispatcher started this turn at the level its routine was
+   * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
+   */
+  readonly routineLevel?: true;
   readonly operationId: CodeOperationId;
   readonly sessionId: string;
   readonly requestedSessionId: string;
@@ -5052,6 +5069,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: input.windowId,
       thread: input.thread,
       ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
+      ...(input.routineRun !== undefined && command.executionPolicy !== undefined
+        ? { routineLevel: true as const }
+        : {}),
       operationId: command.operationId,
       sessionId:
         previous?.kind === "provider-session-ready" && providerSwitch === undefined
@@ -6397,12 +6417,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const active = this.#owned(input.thread, input.checkoutRoot);
     const providerRequestId = active?.approvals.get(input.approvalId);
     const turnPosture =
-      active === undefined
-        ? undefined
-        : clampTurnAccessPosture({
-            requested: active.thread.executionPolicy,
-            thread: input.thread.executionPolicy,
-          });
+      active === undefined ? undefined : activeTurnLevel(active, input.thread.executionPolicy);
     const toolApproval = active?.toolApprovals.get(input.approvalId);
     const levelChange = active?.levelChanges.get(input.approvalId);
 
@@ -7326,12 +7341,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           windowId: active.windowId,
           thread: active.thread,
           readPosture: () =>
-            clampTurnAccessPosture({
-              requested: active.thread.executionPolicy,
-              thread:
-                this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
+            activeTurnLevel(
+              active,
+              this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
                 active.thread.executionPolicy,
-            }),
+            ),
           ...(this.#options.planner === undefined ? {} : { planner: this.#options.planner }),
           askPerson: (summary, signal) => {
             const bounded = boundProviderSummary(summary);
