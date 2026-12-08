@@ -20,7 +20,6 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
-import { stopTabShells } from "./code/terminalTabShells";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
@@ -315,7 +314,6 @@ import {
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
 import {
   TerminalOpenerInputsContext,
-  type ProjectFilePreview,
   type TerminalOpenerInputs,
 } from "./code/terminalOpenerInputs";
 import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
@@ -6177,12 +6175,16 @@ function LaunchedShell(
       const terminalId = addedTerminalId(closedTab.id);
       const closedIn = dockThreadKey;
       if (terminalId !== undefined) {
-        void stopTabShells({
+        const stopping = {
           client: codeController.client,
           tabTerminalId: terminalId,
           threadId: decodeCodeThreadId(dockThread.threadId),
           checkoutId: dockThread.checkoutId,
-        }).then((stop) => {
+        };
+        // The record of each tab's shells loads with the terminal, not with
+        // the window.
+        void import("./code/terminalTabShells").then(async ({ stopTabShells }) => {
+          const stop = await stopTabShells(stopping);
           if (stop.status === "stopped") return;
           const reason = stop.reason.replace(/\.$/, "");
           // A tab that came back on a refusal no close can get past could
@@ -7257,17 +7259,7 @@ function LaunchedShell(
       applications: terminalApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
       serverUrl: props.launch.serverUrl,
       windowCapability: props.projectWindowCapability,
-      openPreview: (preview: ProjectFilePreview) =>
-        void openProjectFilePreview({
-          mode: "work",
-          title: preview.displayName,
-          targetId: preview.targetId,
-          projectId: preview.projectId,
-          hostId: preview.hostId,
-          targetKind: "file",
-          opaqueRef: preview.opaqueRef,
-          displayName: preview.displayName,
-        }),
+      openPreview: openProjectFilePreview,
     }),
     [
       openProjectFilePreview,

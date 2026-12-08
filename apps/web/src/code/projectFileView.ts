@@ -55,11 +55,14 @@ export function useProjectFileView(): ProjectFileView | undefined {
       }
       if (answer.status === "resolved") {
         const displayName = answer.path.slice(answer.path.lastIndexOf("/") + 1);
-        openPreview({
+        void openPreview({
+          mode: "work",
+          title: displayName,
           targetId: answer.preview.targetId,
-          opaqueRef: answer.preview.opaqueRef,
-          hostId: answer.previewHostId,
           projectId,
+          hostId: answer.previewHostId,
+          targetKind: "file",
+          opaqueRef: answer.preview.opaqueRef,
           displayName,
         });
         return undefined;
