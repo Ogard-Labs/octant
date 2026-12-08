@@ -2414,27 +2414,35 @@ given.
 prefilled, for what to check. A pending follow-up reads "Follows up tomorrow
 at 9:00".
 
-An agent's proposal, a routine or a follow-up, waits as a suggestion chip at
-the foot of the thread, in the same card as the reply's suggested tasks (a routine the agent suggests in a turn running at Full access is not a chip: it is created, active unless the person's Settings keep it paused, and shown as the **Created automation** card,
-[Architecture: modes](../architecture.md#modes-chat-work-and-code)). It is
-labelled "Routine · suggested" or "Follow-up here · suggested" (a repeating
+In Chat, in Plan and under Strict, an agent's proposal, a routine or a
+follow-up, waits as a Proposal card in the stack above the composer, with the
+thread's other cards that ask
+([DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)).
+Outside Strict a Work or Code proposal is not a card that asks: it is created
+at once, a suggested routine active at Full access unless the person's
+Settings keep it paused and paused below it, and shown as the **Created
+automation** card (maintainer decision, 2026-12-07;
+[Routines](routines.md#routines-and-the-automation-center),
+[Architecture: modes](../architecture.md#modes-chat-work-and-code)). Under its
+name it reads "Automation", "Runs in this thread" or "Follow-up here" (a repeating
 routine in the agent's own thread waits there only under Strict or when the
 person's setting asks for its card, and says each run is a new turn in this
 thread at the level the turn had when it asked) and states the
-name, the schedule and its time zone, the first run, the missed-run policy,
-what each run does, and the exact prompt. Its one action, **Create routine**
-or **Schedule follow-up**, creates it as the person; dismissing the chip
+schedule and its time zone, the first run, the missed-run policy,
+what each run does, and the exact prompt. **Create automation**
+or **Schedule follow-up** creates it as the person; **Dismiss**
 declines, so nothing is created and the agent is told so. The turn a
 follow-up sends is shown in the transcript under a "Scheduled follow-up" line
 with only its prompt, so a reader can tell it was scheduled and not typed. The
 sidebar row shows no mark for a pending follow-up: no existing row mark fits a
 scheduled turn, and the Environment row is where it is managed.
 
-An agent's request to pause or archive one of its thread's routines waits in
-the same place, labelled "Pause routine · asked by the agent" or "Archive
-routine · asked by the agent" ("Cancel follow-up" for a follow-up). It states
-the routine's name, what the change does, and the agent's reason in its own
-words. Its one action does it as the person; dismissing it leaves the routine
+Under Strict below Full access, an agent's request to pause or archive one of
+its thread's routines waits in the same stack, as a Proposal card; outside
+Strict it pauses or archives with no card. It states the routine's name, what the
+change does, and the agent's reason in its own words under "Why the agent
+asks". **Pause automation** or **Archive automation** (**Cancel follow-up** for
+a follow-up) does it as the person; **Keep** leaves the routine
 as it was and the agent is told so. In Automation Center's run
 history, a run whose agent reported a result shows "Agent reported:" with the
 outcome and summary beside the run's own status, in the warning colour for

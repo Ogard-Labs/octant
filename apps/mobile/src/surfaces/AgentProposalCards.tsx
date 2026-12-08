@@ -346,10 +346,10 @@ function routineWords(request: RoutineAgentRequest): {
     const followUp = request.targetPolicy === "same-thread";
     const allowLabel =
       request.change === "pause"
-        ? "Pause routine"
+        ? "Pause automation"
         : followUp
           ? "Cancel follow-up"
-          : "Archive routine";
+          : "Archive automation";
     return {
       summary: `${allowLabel}? The agent asks.`,
       body: request.reason,
@@ -390,14 +390,14 @@ function routineWords(request: RoutineAgentRequest): {
           ? ", at this thread's level when it runs"
           : ", asking first";
   return {
-    summary: followUp ? "Schedule a follow-up here?" : "Create this routine?",
+    summary: followUp ? "Schedule a follow-up here?" : "Create this automation?",
     body: request.taskPrompt,
     detail: followUp
       ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.`
       : inThisThread
         ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.`
         : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.`,
-    allowLabel: followUp ? "Schedule follow-up" : "Create routine",
+    allowLabel: followUp ? "Schedule follow-up" : "Create automation",
     denyLabel: "Decline",
   };
 }

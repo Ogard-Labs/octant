@@ -442,13 +442,13 @@ Chat still take no app-managed tools.
   local window does (maintainer decision, 2026-11-12; not built yet: today it
   may not, so a paused routine says to resume it at a window on this
   computer).
-  The host holds it, with no expiry, as a suggestion chip at the foot of the
-  thread, listed and
+  The host holds it, with no expiry, as a Proposal card in the stack above the
+  thread's composer, listed and
   answerable only by the window or paired device whose turn raised it; with
   no such window open, or once it goes away, the turn stops, or the thread is
   archived, the proposal is withdrawn unanswered. The pending-requests read
   (Needs you) lists it to that window as a waiting ask whose row opens the
-  thread (maintainer decision, 2026-11-13). The chip's one click confirms and dismissing it declines.
+  thread (maintainer decision, 2026-11-13). The card's action confirms and Dismiss declines.
   Confirm is the `POST /api/automations/proposals/decide` route, under the same transport
   principal and Project check as `commands`. On confirm the host builds the
   definition from the thread's live facts (Project version and binding, the
