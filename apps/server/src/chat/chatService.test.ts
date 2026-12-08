@@ -9759,6 +9759,16 @@ describe("ChatService", () => {
       }
       return submit(request);
     });
+    const terminals = new Map<string, Array<string>>();
+    const recordTerminal = capacityScheduler.recordTerminal.bind(capacityScheduler);
+    vi.spyOn(capacityScheduler, "recordTerminal").mockImplementation((signal) => {
+      const ended = recordTerminal(signal);
+      terminals.set(String(signal.reservationId), [
+        ...(terminals.get(String(signal.reservationId)) ?? []),
+        ended.reservation.state,
+      ]);
+      return ended;
+    });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -9812,11 +9822,10 @@ describe("ChatService", () => {
     // staying running until the host restarts. The provider was never confirmed
     // to have stopped, so `ambiguous` — not `reconciled` — is the honest one.
     expect(maintenanceReservationIds.length).toBeGreaterThan(0);
-    // Work that still holds a slot is never forgotten, so a record already
-    // gone ended too: no bucket this provider reports counts it any longer.
+    // The record itself may already be forgotten, since no bucket this
+    // provider reports counts ended work, so the end is read where it happened.
     for (const reservationId of maintenanceReservationIds) {
-      const state = capacityScheduler.getReservation(reservationId as never)?.state;
-      expect(state === undefined || state === "ambiguous").toBe(true);
+      expect(terminals.get(reservationId)).toEqual(["ambiguous"]);
     }
   });
 

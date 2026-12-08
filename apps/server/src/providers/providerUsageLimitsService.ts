@@ -62,11 +62,14 @@ export interface ProviderUsageLimitsServiceOptions {
    */
   readonly persistEntries?: (entries: ReadonlyArray<ProviderUsageLimitsEntry>) => void;
   /**
-   * Called with each provider's own reading as it arrives, without the runtime
-   * evidence merged in for display, so the capacity scheduler takes the same
+   * Called with each provider's own reading from a scheduled pass, without the
+   * runtime evidence merged in for display, so the capacity scheduler takes the
    * facts a Chat turn reads. Only a Chat turn refreshed them before, so on a
-   * host that ran only routines a fact that had gone stale held work until
-   * the person sent a Chat turn.
+   * host that ran only routines a fact that had gone stale held work until the
+   * person sent a Chat turn. A reading a person asked for is not passed on: it
+   * can come from a costlier source a Chat turn never reads (Claude's plan
+   * usage), whose exhausted window may have no reset time and would then hold
+   * work only a Chat turn could release.
    */
   readonly observedProviderFacts?: (limits: ProviderServiceLimits) => void;
   readonly now: () => UtcTimestamp;
@@ -273,7 +276,7 @@ export class ProviderUsageLimitsService {
           limits: runtimeLimits,
         };
       }
-      this.#options.observedProviderFacts?.(observation.limits);
+      if (!onDemand) this.#options.observedProviderFacts?.(observation.limits);
       if (runtimeLimits?.rateLimitWindows === undefined) {
         this.#runtimeOrigins.delete(key);
       } else {

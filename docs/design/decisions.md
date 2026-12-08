@@ -1826,7 +1826,7 @@ One in-memory scheduler admits every Chat turn, managed child, automation and co
 - A waiting child holds no slot or session, and one whose parent drifted in authority ends Interrupted. (maintainer request, 2026-11-12)
 - A Work or Code routine run that finds its provider full withdraws its request, holds no slot while it waits, and asks again with a new reservation on each scheduler pass, after a restart, and as soon as a slot frees on its provider; turns a person sent go first. A launch that sent nothing spends no request allowance.
 - The scheduler forgets a record when the next request arrives once nothing counts it (not queued, holding no slot, not counted toward an allowance in a bucket the provider reports); ended work that reached the provider stays counted until its window resets or newer facts stop counting it. A request withdrawn while waiting leaves no record behind. Records live in memory only.
-- Facts past their reset time are no longer evidence: such a bucket, or an exhausted quota whose windows have all reset, holds nothing until newer facts arrive. Facts are refreshed by each Chat turn and by the host's five-minute usage reading, so no run waits on facts only a Chat turn would refresh; an older reading is ignored, not refused.
+- Facts past their reset time are no longer evidence: such a bucket, or an exhausted quota whose windows have all reset, holds nothing until newer facts arrive. Facts are refreshed by each Chat turn and by the host's scheduled five-minute usage reading, so no run waits on facts only a Chat turn would refresh; an older reading is ignored, not refused.
 
 Status: Built. Detail: [Architecture: Context and usage accounting](provider-usage.md#context-and-usage-accounting).
 

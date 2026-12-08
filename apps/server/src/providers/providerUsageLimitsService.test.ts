@@ -74,7 +74,7 @@ describe("ProviderUsageLimitsService", () => {
     ]);
   });
 
-  it("hands each provider's own reading from a scheduled pass on as capacity facts, and nothing else", async () => {
+  it("hands each provider's own reading from a scheduled pass on as capacity facts, and nothing a person asked for", async () => {
     let tick: (() => void) | undefined;
     const observedFacts: ProviderServiceLimits[] = [];
     const runtime = new ProviderRuntimeUsageLimitsStore();
@@ -96,7 +96,9 @@ describe("ProviderUsageLimitsService", () => {
     service.start();
     tick?.();
     await service.refresh();
+    expect(observedFacts).toEqual([limits(firstId, 40)]);
 
+    await service.refresh({ onDemand: true });
     expect(observedFacts).toEqual([limits(firstId, 40)]);
   });
 

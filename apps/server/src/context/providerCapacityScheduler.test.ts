@@ -1056,6 +1056,24 @@ describe("ProviderCapacityScheduler", () => {
       expect(launch(state, 2).status).toBe("dispatched");
     });
 
+    it("keeps the enforcement a Chat turn names though a newer scheduled reading kept a compaction's", () => {
+      const state = fixture();
+      const facts = providerLimits(providerA, { concurrency: { status: "unavailable" } });
+      state.scheduler.updateProviderFacts({ limits: facts, enforcement });
+      state.scheduler.observeProviderFacts({ limits: { ...facts, updatedAt: at(baseMs + 10) } });
+      const chat = { kind: "observable-api", maxObservableConcurrency: 2 } as const;
+      expect(
+        state.scheduler.observeProviderFacts({
+          limits: { ...facts, updatedAt: at(baseMs + 5) },
+          enforcement: chat,
+        }),
+      ).toBe(false);
+      expect(state.scheduler.providerFacts(providerA)?.enforcement).toEqual(chat);
+      expect(state.scheduler.providerFacts(providerA)?.limits.updatedAt).toBe(at(baseMs + 10));
+      expect(state.scheduler.submit(work(1)).status).toBe("dispatched");
+      expect(state.scheduler.submit(work(2)).status).toBe("dispatched");
+    });
+
     it("takes an observed reading only when it is newer than what it holds, and never refuses an older one", () => {
       const state = fixture();
       const facts = providerLimits(providerA, { concurrency: oneAtATime });

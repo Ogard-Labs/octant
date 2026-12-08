@@ -450,6 +450,10 @@ export class ProviderCapacityScheduler {
       held !== undefined &&
       !(Date.parse(input.limits.updatedAt) > Date.parse(held.facts.limits.updatedAt))
     ) {
+      // The reading is older, but the work it came with still names how it
+      // runs: a Chat turn keeps its two requests at once even when a scheduled
+      // reading kept the enforcement a compaction seeded.
+      if (input.enforcement !== undefined) this.#adoptEnforcement(held, input.enforcement);
       return false;
     }
     try {
@@ -459,6 +463,24 @@ export class ProviderCapacityScheduler {
       if (error instanceof ProviderCapacitySchedulerRejected) return false;
       throw error;
     }
+  }
+
+  #adoptEnforcement(provider: ProviderState, value: SchedulerCapacityEnforcement): void {
+    let enforcement: SchedulerCapacityEnforcement;
+    try {
+      enforcement = normalizeEnforcement(value);
+    } catch (error) {
+      if (error instanceof ProviderCapacitySchedulerRejected) return;
+      throw error;
+    }
+    const concurrency = provider.facts.limits.concurrency;
+    if (
+      concurrency.status === "available" &&
+      enforcement.maxObservableConcurrency > concurrency.limit
+    ) {
+      return;
+    }
+    provider.facts = Object.freeze({ limits: provider.facts.limits, enforcement });
   }
 
   /**

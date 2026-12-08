@@ -201,14 +201,19 @@ windows have all reset no longer refuses. If the provider then refuses a
 request, that refusal is its own answer. Facts with no reset time hold until a
 newer reading replaces them. A Chat turn reads the provider before it starts,
 and the usage reading the host already takes every five minutes hands each
-provider's own reading to the scheduler as well, for providers whose reading
-answers on that schedule, so a routine run, managed child or compaction is
-held at most until that reading, never until a person sends a Chat turn. A
+provider's own scheduled reading to the scheduler as well, for providers whose
+reading answers on that schedule, so a routine run, managed child or compaction
+is held at most until that reading, never until a person sends a Chat turn. A
+reading a person asked for is not handed on: it can come from a costlier source
+a Chat turn never reads, whose exhausted window may have no reset time. A
 reading no newer than the facts held is ignored rather than refused, so a Chat
-turn that read the provider just before the scheduled reading still starts.
-Only a Chat turn refreshed facts before, so on a host that ran only routines an
-exhausted window held every run past its reset, with no retry time, until the
-person sent a Chat turn on that provider. This removes holds and adds none.
+turn that read the provider just before the scheduled reading still starts, and
+keeps its two requests at once. Only a Chat turn refreshed facts before, so on a
+host that ran only routines an exhausted window held every run past its reset,
+with no retry time, until the person sent a Chat turn on that provider. The
+scheduled reading can also bring a quota the provider reports exhausted in
+before any Chat turn would have, which holds work the provider would refuse
+anyway; that hold ends with its window or the next reading.
 
 Only a capacity answer backs a provider off. When a Chat turn fails on a rate
 limit, or on an overloaded endpoint that named a `Retry-After`, the scheduler
@@ -276,7 +281,8 @@ starts it again once a slot frees. A longer wait would mean a person's
 unanswered question is holding the slot, and the helper should say so rather
 than look busy. A restart interrupts a waiting helper like any other
 unfinished child (`restart-without-resumable-execution`), because the lead's
-turn did not survive it either. A spent quota never frees by waiting, and
+turn did not survive it either. A spent quota does not free while the helper
+waits: it frees only once its window resets or a newer reading says so, and
 the other typed start refusals (spend ceiling, workspace, provider, context)
 are not capacity: those end the child Interrupted at once under their own
 reason, and a process death is recorded only for a failure nothing typed.
