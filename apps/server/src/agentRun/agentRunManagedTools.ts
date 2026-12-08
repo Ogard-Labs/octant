@@ -5,6 +5,7 @@ import {
   DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
   MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
   MAX_AGENT_RUN_DEPENDENCIES,
+  MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   type AgentRun,
   type AgentRunId,
   type AgentRunLifecycleStatus,
@@ -126,6 +127,9 @@ export type ChildQuestionAnswer =
   | "declined";
 
 const AGENTS_TOOL_NAME = "octant_agents";
+/** What an answer to a question set must look like, as a refused one is told. */
+const INVALID_QUESTION_SET_ANSWER =
+  'This question is a question set. Answer with JSON {"version":1,"answers":[{"questionId":"<id>","selectedOptionIds":["<option id>"]}]}: one entry per question, using the ids status or wait shows, within each question\'s selection limits; add "customAnswer" only where a question allows one.';
 /** One wait covers at most a thread's whole concurrency ceiling. */
 const MAX_WAIT_RUN_IDS = 16;
 /** Room kept for a several-child answer's own fields and one entry's metadata. */
@@ -270,7 +274,7 @@ export const AGENTS_TOOL_DEFINITION = {
       answer: {
         type: "string",
         minLength: 1,
-        maxLength: 4096,
+        maxLength: MAX_QUESTIONNAIRE_ANSWER_LENGTH,
         description: "For answer: the reply.",
       },
       waitFor: {
@@ -418,7 +422,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
       requestId.length > 128 ||
       typeof answerText !== "string" ||
       answerText.trim().length === 0 ||
-      answerText.length > 4096)
+      answerText.length > MAX_QUESTIONNAIRE_ANSWER_LENGTH)
   )
     return undefined;
   const task = record.task;
@@ -1509,6 +1513,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         );
         if (outcome === "answered")
           return answer({ status: "answered", runId: String(run.id), requestId: input.requestId });
+        if (outcome === "invalid-answer") return failure(outcome, INVALID_QUESTION_SET_ANSWER);
         return failure(outcome === "declined" ? "answer-declined" : outcome);
       }
 

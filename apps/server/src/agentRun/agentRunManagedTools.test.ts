@@ -1862,7 +1862,9 @@ describe("a helper waiting on its person", () => {
   ];
   /** A parent session holding one pending item the helper asked, with its live waiter. */
   function waiting(
-    item: { readonly kind: "question"; readonly secret?: true } | { readonly kind: "approval" },
+    item:
+      | { readonly kind: "question"; readonly secret?: true; readonly questionnaire?: unknown }
+      | { readonly kind: "approval" },
   ): Parameters<typeof childWaitsOnPerson>[0] {
     const view =
       item.kind === "question"
@@ -1876,6 +1878,7 @@ describe("a helper waiting on its person", () => {
                 source,
                 askedAt: "2026-10-17T10:00:00.000Z",
                 ...(item.secret === true ? { secret: true } : {}),
+                ...(item.questionnaire === undefined ? {} : { questionnaire: item.questionnaire }),
               },
             ],
           }
@@ -3006,7 +3009,9 @@ describe("a parent agent answering its helper's question", () => {
 
   /** A parent session whose helper waits on one question (or approval), and who answered it. */
   function parentSession(
-    item: { readonly kind: "question"; readonly secret?: true } | { readonly kind: "approval" },
+    item:
+      | { readonly kind: "question"; readonly secret?: true; readonly questionnaire?: unknown }
+      | { readonly kind: "approval" },
     options: { readonly strict?: boolean; readonly asked?: "approved" | "denied" } = {},
   ) {
     const answers: Array<{ readonly answer: string; readonly actor: unknown }> = [];
@@ -3023,6 +3028,7 @@ describe("a parent agent answering its helper's question", () => {
                 source,
                 askedAt: "2026-10-17T10:00:00.000Z",
                 ...(item.secret === true ? { secret: true } : {}),
+                ...(item.questionnaire === undefined ? {} : { questionnaire: item.questionnaire }),
               },
             ]
           : [],
@@ -3141,6 +3147,58 @@ describe("a parent agent answering its helper's question", () => {
 
     expect(refused.result).toMatchObject({ error: "run-not-found" });
     expect(session.answers).toEqual([]);
+  });
+
+  it("refuses an answer that does not fit a question set before asking anyone, and names its shape", async () => {
+    const questionnaire = {
+      questions: [
+        {
+          id: "branch",
+          prompt: "Which branch?",
+          selection: "single",
+          options: [
+            { id: "main", label: "main" },
+            { id: "release", label: "release" },
+          ],
+          allowCustom: true,
+        },
+      ],
+    };
+    const session = parentSession(
+      { kind: "question", questionnaire },
+      { strict: true, asked: "approved" },
+    );
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(refused.result).toMatchObject({
+      error: "invalid-answer",
+      message: expect.stringContaining('"selectedOptionIds"'),
+    });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([]);
+
+    // A written answer may run past 4,096 characters within the set's own bound.
+    const written = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "branch", selectedOptionIds: [], customAnswer: "a".repeat(2_000) }],
+      comment: "b".repeat(2_000),
+    });
+    expect(written.length).toBeGreaterThan(4_096);
+    const answered = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: written,
+    });
+    expect(answered.result).toMatchObject({ status: "answered" });
+    expect(session.asks).toHaveLength(1);
+    expect(session.answers.map((entry) => entry.answer)).toEqual([written]);
   });
 
   it("asks the person before answering under Strict", async () => {

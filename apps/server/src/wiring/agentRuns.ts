@@ -1830,14 +1830,26 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readSession: (threadId: string) => nativeHarnessSessions.read(threadId),
   };
   // A helper's waiting question, as its parent agent and the turn admissions
-  // read it. The parent is marked before it reads the helper's words; a
-  // question whose mark could not be recorded is told with no prompt.
+  // read it. The parent is marked before it reads the helper's words, once
+  // per question however often the question is told: just before a wake
+  // journals, or before a note is steered into a running turn.
   const markHelperQuestionRead = (run: AgentRun): boolean =>
     recordAgentRunResultIngestion(
       (record) => externalContentIngestionStore.record(record),
       run,
       randomUUID,
     );
+  /** Questions whose parent is already marked, by question id; dropped once settled. */
+  const markedHelperQuestions = new Map<string, string>();
+  const markHelperQuestion = (run: AgentRun, requestId: string): boolean => {
+    for (const [questionId, threadId] of markedHelperQuestions)
+      if (!nativeHarnessQuestions.owns(threadId, questionId))
+        markedHelperQuestions.delete(questionId);
+    if (markedHelperQuestions.has(requestId)) return true;
+    if (!markHelperQuestionRead(run)) return false;
+    markedHelperQuestions.set(requestId, String(run.parentThreadId));
+    return true;
+  };
   const helperQuestionOf = (requestRunId: string): AgentRun | undefined => {
     try {
       return agentRunPersistence.getById(requestRunId as AgentRunId);
@@ -1855,25 +1867,27 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           childQuestion(childWaitReads, run, String(request.requestId)) !== undefined
         );
       }),
+    markRead: (parentThreadId: string, requests: ReadonlyArray<HelperQuestionRequest>) =>
+      requests.every((request) => {
+        const run = helperQuestionOf(String(request.runId));
+        return (
+          run !== undefined &&
+          String(run.parentThreadId) === parentThreadId &&
+          markHelperQuestion(run, String(request.requestId))
+        );
+      }),
+    // Composes a wake's note; the admission marks the parent before it journals.
     note: (parentThreadId: string, requests: ReadonlyArray<HelperQuestionRequest>) =>
       helperQuestionNote(
         requests.flatMap((request) => {
           const run = helperQuestionOf(String(request.runId));
           if (run === undefined || String(run.parentThreadId) !== parentThreadId) return [];
           const requestId = String(request.requestId);
-          return [
-            {
-              run,
-              requestId,
-              note: markHelperQuestionRead(run)
-                ? childQuestion(childWaitReads, run, requestId)
-                : undefined,
-            },
-          ];
+          return [{ run, requestId, note: childQuestion(childWaitReads, run, requestId) }];
         }),
       ),
     question: (run: AgentRun, requestId: string) => childQuestion(childWaitReads, run, requestId),
-    markRead: markHelperQuestionRead,
+    markQuestion: markHelperQuestion,
     reportedInTurn: (run: AgentRun, requestId: string, turnKey: string) =>
       childQuestionReports.has({
         parentThreadId: String(run.parentThreadId),
@@ -1917,12 +1931,16 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       }
     };
     const hostLead = input.askThroughHost?.lead;
-    const ask:
+    // Each kind of ask names its own class: starting a helper and answering
+    // one's question are different things to allow.
+    const askAs = (
+      approvalClass: "agents.delegate" | "agents.answer",
+    ):
       | ((
           summary: string,
           signal?: AbortSignal,
         ) => Promise<"approved" | "denied" | "cancelled" | "expired">)
-      | undefined =
+      | undefined =>
       input.ask ??
       (hostLead === undefined
         ? undefined
@@ -1934,14 +1952,16 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               lead: hostLead,
               toolName: "provider-action",
               summary,
-              approvalClass: "agents.delegate",
-              // The thread has read outside content, so no remembered class
-              // may answer this and an "always" would be a lie.
+              approvalClass,
+              // Each ask allows one thing: a marked thread's helper, or one
+              // answer under Strict, so no remembered class may answer it.
               singleUse: true,
               signal,
             });
             return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
           });
+    const ask = askAs("agents.delegate");
+    const askToAnswer = askAs("agents.answer");
     const askMarkedDelegation =
       ask === undefined
         ? undefined
@@ -2091,7 +2111,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           {
             ...childWaitReads,
             strict: () => resolveThreadStrict(input.parentThreadId),
-            ...(ask === undefined ? {} : { ask }),
+            ...(askToAnswer === undefined ? {} : { ask: askToAnswer }),
             providerInstanceId: resolveAgentRunParentProvider,
             uuid: randomUUID,
           },

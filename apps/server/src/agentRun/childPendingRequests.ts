@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
   decodeEventActor,
   decodePendingRequest,
@@ -333,6 +334,8 @@ export type HelperQuestionNote =
       readonly kind: "question";
       readonly prompt: string;
       readonly options: ReadonlyArray<string>;
+      /** A question set, answered only in its own JSON shape. */
+      readonly questionnaire?: Questionnaire;
     }
   | { readonly kind: "secret" };
 
@@ -356,10 +359,12 @@ export function childQuestion(
   if (item === undefined || String(item.source.runId) !== String(run.id)) return undefined;
   if (item.secret) return { kind: "secret" };
   const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const questionnaire = modeQuestionnaire(mode, item.questionnaire);
   return {
     kind: "question",
     prompt: modeText(mode, "question", item.text) ?? "Input requested",
     options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+    ...(questionnaire === undefined ? {} : { questionnaire }),
   };
 }
 
@@ -390,6 +395,13 @@ export async function answerChildQuestionAsAgent(
   const question = childQuestion(sources, input.run, input.requestId);
   if (question === undefined) return "request-not-found";
   if (question.kind === "secret") return "secret-question-forbidden";
+  // A question set takes only its own JSON shape; an answer that cannot
+  // settle it is refused before anyone is asked to allow it.
+  if (
+    question.questionnaire !== undefined &&
+    validateQuestionnaireAnswer(question.questionnaire, input.answer).status === "invalid"
+  )
+    return "invalid-answer";
   if (sources.strict()) {
     const allowed = await sources.ask?.(
       "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",

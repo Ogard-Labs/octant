@@ -13,6 +13,29 @@ export interface HelperQuestionAdmission {
     parentThreadId: string,
     requests: ReadonlyArray<HelperQuestionRequest>,
   ) => boolean;
+  /**
+   * Marks the thread as reading each named helper's words, once per question
+   * however often it is told, just before the turn carrying them is
+   * journaled. A mark that cannot be recorded refuses the turn, which is
+   * offered again.
+   */
+  readonly markRead: (
+    parentThreadId: string,
+    requests: ReadonlyArray<HelperQuestionRequest>,
+  ) => boolean;
+}
+
+export const HELPER_QUESTION_MARK_REFUSAL =
+  "Could not record that a helper's question is outside content. Nothing was sent.";
+
+/** Marks the thread for the helpers' questions a turn's mark carries; any other mark needs none. */
+export function markHelperQuestionsRead(
+  mark: ThreadDeliveryMark | undefined,
+  threadId: string,
+  admission: HelperQuestionAdmission | undefined,
+): boolean {
+  if (mark?.kind !== "helper-question") return true;
+  return admission?.markRead(threadId, mark.requests) === true;
 }
 
 /**

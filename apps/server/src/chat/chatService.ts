@@ -250,7 +250,10 @@ import {
 } from "../agentRun/agentResultDeliveryBatch";
 import { sideTaskReportDeliveryPrompt } from "../sideTasks/sideTaskReportDeliveryPrompt";
 import type { SideTaskReportEntry } from "../sideTasks/sideTaskReportStore";
-import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
+import {
+  HELPER_QUESTION_MARK_REFUSAL,
+  type HelperQuestionAdmission,
+} from "../agentRun/hostOnlyDelivery";
 import {
   SIDE_TASK_REPORT_MARK_REFUSAL,
   type SideTaskReportAdmission,
@@ -3817,7 +3820,17 @@ export class ChatService {
         command.requests.every((request) =>
           delivery.requests.some((told) => String(told.requestId) === String(request.requestId)),
         ),
-      admit: () => {
+      admit: (thread) => {
+        // A thread the person marked Done stays Done: the question waits on
+        // its card, and the wake is offered again once the thread reopens.
+        if (thread.completedAt !== undefined)
+          throw new ChatServiceError(
+            decodeChatFailure({
+              category: "waiting",
+              message:
+                "The Chat thread is marked Done; a helper's question waits until it is reopened.",
+            }),
+          );
         if (questions?.pending(String(command.threadId), command.requests) !== true)
           throw new ChatServiceError(
             decodeChatFailure({
@@ -3827,6 +3840,8 @@ export class ChatService {
           );
         return questions.note(String(command.threadId), command.requests);
       },
+      // The parent is marked as reading the helper's words here, the last
+      // step before the turn journals, so a wake refused earlier marks nothing.
       beforeJournal: () => {
         if (questions?.pending(String(command.threadId), command.requests) !== true)
           throw new ChatServiceError(
@@ -3834,6 +3849,10 @@ export class ChatService {
               category: "invalid",
               message: "A named helper's question settled while the turn was prepared.",
             }),
+          );
+        if (!questions.markRead(String(command.threadId), command.requests))
+          throw new ChatServiceError(
+            decodeChatFailure({ category: "unavailable", message: HELPER_QUESTION_MARK_REFUSAL }),
           );
       },
     });
@@ -3852,7 +3871,7 @@ export class ChatService {
       readonly unauthorized: string;
       readonly mark: NonNullable<ChatTurn["delivery"]>;
       readonly carries: (journaled: ChatTurn["delivery"]) => boolean;
-      readonly admit: () => string;
+      readonly admit: (thread: ChatThread) => string;
       readonly beforeJournal: (thread: ChatThread) => void;
     },
   ): Promise<ChatCommandResult> {
@@ -3871,9 +3890,7 @@ export class ChatService {
       this.#assertExpectedThreadVersion(thread, command.expectedVersion);
       this.#assertNoActiveTurn(view, thread.id);
       this.#assertNotCompacting(thread.id);
-      // After the checks that defer a busy parent: composing a helper's
-      // question marks the parent as reading the helper's words.
-      const prompt = delivery.admit();
+      const prompt = delivery.admit(thread);
       const timestamp = decodeTimestamp(this.#clock());
       const userMessage = this.#prepareContent(thread.id, "user", prompt);
       const userMessageRef = userMessage.reference;

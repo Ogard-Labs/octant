@@ -474,7 +474,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       getRun: (runId) => agentRunPersistence.getById(runId),
       pending: (threadId, requestId) => deps.nativeHarnessQuestions.owns(threadId, requestId),
       note: (run, requestId) => deps.helperQuestions.question(run, requestId),
-      markParent: (run) => deps.helperQuestions.markRead(run),
+      markParent: (run, requestId) => deps.helperQuestions.markQuestion(run, requestId),
       // The turn as `wait` records it: a Work turn by its turn id, which
       // its steered records name by request id instead.
       steerableTurn: (run) => {
@@ -542,6 +542,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
             ).includes("code"),
           readThread: (threadId) => persistence.readCodeThread(threadId),
+          turnDeliveryMarks: (threadId) => {
+            const history = deps.codeBoardEventStore.historyForThread(decodeCodeThreadId(threadId));
+            if (history.status !== "ok") return undefined;
+            return history.frames.flatMap(({ event }) =>
+              event.kind === "conversation-turn-started" && event.delivery !== undefined
+                ? [event.delivery]
+                : [],
+            );
+          },
           busy: (threadId) =>
             deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true ||
             contextHarness.compactionRunning(
