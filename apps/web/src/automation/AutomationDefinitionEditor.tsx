@@ -160,6 +160,12 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       ? String(initial.originThreadId)
       : "";
   const [targetThreadId, setTargetThreadId] = useState(initialThreadId);
+  // The routine's own thread belongs to its first mode and Project; picked
+  // elsewhere it would hold a thread outside its Project.
+  const currentThreadId =
+    initial !== undefined && mode === initial.mode && projectId === String(initial.projectId)
+      ? initialThreadId
+      : "";
   const [freshSessionEachRun, setFreshSessionEachRun] = useState(
     initial?.sessionPolicy === "fresh-each-run",
   );
@@ -316,7 +322,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       // Only a move names a thread: the host checks it then, and an edit that
       // keeps the routine's thread leaves that check where it was.
       const moved =
-        inThread && (initial?.targetPolicy !== "same-thread" || targetThreadId !== initialThreadId);
+        inThread && (initial?.targetPolicy !== "same-thread" || targetThreadId !== currentThreadId);
       const failure = await props.onSubmit(result.draft, moved ? { targetThreadId } : undefined);
       if (failure !== undefined) setServerMessage(failure);
     } finally {
@@ -562,15 +568,15 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             onValueChange={setTargetThreadId}
             options={[
               { id: "", label: "Choose a thread" },
-              ...(initialThreadId !== "" &&
-              !threadOptions.some((thread) => thread.threadId === initialThreadId)
-                ? [{ id: initialThreadId, label: "Current thread" }]
+              ...(currentThreadId !== "" &&
+              !threadOptions.some((thread) => thread.threadId === currentThreadId)
+                ? [{ id: currentThreadId, label: "Current thread" }]
                 : []),
               ...threadOptions.map((thread) => ({ id: thread.threadId, label: thread.title })),
             ]}
             value={targetThreadId}
           />
-          {threadOptions.length === 0 && initialThreadId === "" ? (
+          {threadOptions.length === 0 && currentThreadId === "" ? (
             <p className="automation-editor__note" role="status">
               This Project has no open {automationModeLabel(mode)} threads.
             </p>

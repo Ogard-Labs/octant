@@ -829,6 +829,23 @@ describe("choosing where a routine runs", () => {
     expect(outPlacement).toBeUndefined();
   });
 
+  it("drops the routine's current thread once the person picks another mode or Project", async () => {
+    const inThread = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      targetPolicy: "same-thread",
+      originThreadId: thisThread,
+    });
+    const props = editorProps({ initial: inThread, catalog: catalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    expect(screen.getByLabelText("Thread")).toHaveTextContent("Current thread");
+    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    expect(screen.getByLabelText("Thread")).toHaveTextContent("Choose a thread");
+    await userEvent.click(screen.getByLabelText("Thread"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Choose a thread",
+    ]);
+  });
+
   it("calls this window's own host Local rather than by its machine name", async () => {
     render(
       <AutomationDefinitionEditor

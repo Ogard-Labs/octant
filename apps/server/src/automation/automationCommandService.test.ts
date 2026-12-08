@@ -464,6 +464,50 @@ describe("automation command service", () => {
     });
   });
 
+  it("refuses to move an in-thread routine to another Project or mode unless the host checked a thread there", () => {
+    const harness = createHarness();
+    const origin = { originThreadId: "00000000-0000-4000-8000-000000000079" as never };
+    const id = automationId("3075");
+    const interval = {
+      kind: "interval",
+      anchorAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp,
+      intervalMinutes: 30 as never,
+    } as const;
+    const inThread = automationDefinitionDraftFixture({
+      targetPolicy: "same-thread",
+      trigger: interval,
+    });
+    expect(harness.service.execute(createCommand(id, { definition: inThread }), origin).kind).toBe(
+      "automation-created",
+    );
+    const elsewhere = "00000000-0000-4000-8000-0000000000fe" as never;
+    const moved = harness.service.execute({
+      kind: "update-automation",
+      automationId: id,
+      expectedVersion: 1,
+      principal,
+      origin: interactive,
+      definition: {
+        ...inThread,
+        projectId: elsewhere,
+        binding: { ...inThread.binding, projectId: elsewhere },
+        executionProfile: { ...inThread.executionProfile, projectId: elsewhere },
+      },
+    } as unknown as AutomationCommand);
+    expect(moved).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+    expect(harness.projection.getDefinition(id)?.projectId).toBe(inThread.projectId);
+    // A rename that keeps it in its thread is not a move.
+    const renamed = harness.service.execute({
+      kind: "update-automation",
+      automationId: id,
+      expectedVersion: 1,
+      principal,
+      origin: interactive,
+      definition: { ...inThread, displayName: "Renamed" },
+    } as unknown as AutomationCommand);
+    expect(renamed.kind).toBe("automation-updated");
+  });
+
   it("runs an in-thread routine now and still refuses Run now for a follow-up", () => {
     const harness = createHarness();
     const origin = { originThreadId: "00000000-0000-4000-8000-000000000079" as never };

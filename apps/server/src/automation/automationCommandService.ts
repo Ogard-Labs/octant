@@ -626,6 +626,21 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
+    // A routine that stays in its thread keeps that thread only while it
+    // stays in the thread's Project and mode: otherwise it would hold a thread
+    // outside its own Project and pause on its next run. Moving it there
+    // names a thread the host checked in the new Project.
+    if (
+      threadTarget === undefined &&
+      current.targetPolicy === "same-thread" &&
+      command.definition.targetPolicy === "same-thread" &&
+      (String(command.definition.projectId) !== String(current.projectId) ||
+        command.definition.mode !== current.mode)
+    ) {
+      return failure("invalid", "Pick the thread this routine runs in, in its new Project.", {
+        automationId: command.automationId,
+      });
+    }
     // A follow-up runs once at its time; an edit that keeps a routine in its
     // thread neither makes a follow-up repeat nor makes a repeating routine
     // there run once. Moving it out and back is how its kind changes.
