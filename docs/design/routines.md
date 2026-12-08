@@ -225,7 +225,9 @@ Chat still take no app-managed tools.
   fields, for every source: that fits a webhook routine's 16 conditions
   beside its endpoint, folding, maximum age and replay keys, and it bounds
   the size of every trigger the journal keeps. An older build or paired
-  client refuses a trigger with more than 16 keys.
+  client refuses a trigger with more than 16 keys, and with it the whole
+  routine list or detail that holds one: the phone app's routines panel
+  keeps its last answer, or shows none, until the app is updated.
   The existing host scheduler polls at the person's 1–60 minute interval,
   with at most two source observations in flight and a 20-second observation
   stage bound. Rate-limited sources preserve their cursor and honor a bounded

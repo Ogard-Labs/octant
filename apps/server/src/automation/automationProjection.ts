@@ -387,16 +387,19 @@ export class AutomationProjection implements Projection {
       this.#eventSourceNotRun.set(automationId, 0);
       return;
     }
-    if (previous?.baselineReady !== true || checkpoint.phase !== "watching") return;
+    if (previous?.baselineReady !== true) return;
     const seen = new Set(checkpoint.seen);
     const before = new Set(previous.observedWindow ?? []);
     const window = new Set(checkpoint.observedWindow ?? []);
     const waiting = new Set(checkpoint.pending.map((event) => event.id));
     const left =
-      [...window].filter((id) => !seen.has(id) && !before.has(id)).length +
+      (checkpoint.phase === "watching"
+        ? [...window].filter((id) => !seen.has(id) && !before.has(id)).length
+        : 0) +
       // A waiting event the source still covers but no longer offered was
-      // dropped because the routine's current filters no longer take it; one
-      // that was claimed is offered, so it is seen.
+      // dropped because the routine's current filters no longer take it, on
+      // any look, a held one included; one that was claimed is offered, so it
+      // is seen.
       previous.pending.filter(
         (event) => window.has(event.id) && !waiting.has(event.id) && !seen.has(event.id),
       ).length;

@@ -719,6 +719,7 @@ describe("a webhook routine's deliveries that did not start a run", () => {
       seen: ReadonlyArray<string>,
       observedWindow: ReadonlyArray<string>,
       pending: ReadonlyArray<string> = [],
+      held = false,
     ) => ({
       sourceIdentity: identity,
       observationRevision: revision,
@@ -734,7 +735,9 @@ describe("a webhook routine's deliveries that did not start a run", () => {
       })),
       observedAt: now,
       observedWindow,
-      phase: baselineReady ? ("watching" as const) : ("arming" as const),
+      ...(held
+        ? { phase: "held" as const, reason: "busy-input" as const }
+        : { phase: baselineReady ? ("watching" as const) : ("arming" as const) }),
       coverageGap: false,
     });
     store.appendDefinitionCreated({
@@ -747,6 +750,7 @@ describe("a webhook routine's deliveries that did not start a run", () => {
       seen: ReadonlyArray<string>,
       window: ReadonlyArray<string>,
       pending: ReadonlyArray<string> = [],
+      held = false,
     ) => {
       store.appendOccurrenceLedger({
         automationId: definition.id,
@@ -755,7 +759,7 @@ describe("a webhook routine's deliveries that did not start a run", () => {
           {
             kind: "event-source-observed",
             definitionRevision: definition.definitionRevision,
-            checkpoint: checkpoint(revision, true, seen, window, pending),
+            checkpoint: checkpoint(revision, true, seen, window, pending, held),
             at: later,
           },
         ],
@@ -775,12 +779,17 @@ describe("a webhook routine's deliveries that did not start a run", () => {
     expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
     look(5, ["e"], ["c", "e", "p"]);
     expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
+    // So is one dropped on a look that holds the routine for a new arrival.
+    look(6, ["e", "q"], ["c", "e", "q"], ["q"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
+    look(7, ["e", "r"], ["c", "e", "q", "r"], ["r"], true);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(4);
 
     const replay = store.replayAll();
     if (replay.status !== "ok") throw new Error(replay.status);
     const rebuilt = new AutomationProjection();
     for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
-    expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(3);
+    expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(4);
   });
 });
 
