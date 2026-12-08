@@ -2052,8 +2052,9 @@ thread and is framed as evidence, never instructions.
   observation pause, Stop or revoked authority prevents late fresh evidence.
 - Native and headless point reads share one fixed top-frame reader and capture
   sequence. It rechecks approved origin, frame/loader/node identity, viewport
-  and credential protection across DOM and screenshot waits. It never enters
-  a child frame to inspect an element. A crop overlapping editable content or
+  and credential protection across DOM and screenshot waits. A note's read
+  never enters a child frame to inspect an element; the element picker's
+  does ([Picking an element](browser-captures.md#picking-an-element)). A crop overlapping editable content or
   an uninspected iframe/embed region is withheld. Native protocol inspection
   also detects closed shadow roots on ordinary elements. Open shadow roots are
   walked independently of their host bounds, and overflowing contenteditable
