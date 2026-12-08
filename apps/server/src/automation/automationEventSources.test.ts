@@ -23,6 +23,7 @@ import {
 import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
 import type { HubState, HubStatePort } from "../hub/hubStateStore";
 import { SpokeWebhookService } from "../hub/spokeWebhookService";
+import { webhookBodyFiles } from "../hub/webhookBodyFiles";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -452,6 +453,7 @@ describe("durable routine integration polling", () => {
       hub: undefined,
       record: () => undefined,
       now: nowMs,
+      bodies: webhookBodyFiles(directory),
     });
     const createdEndpoint = await webhooks.create({ scheme: "github", label: "Deploy hooks" });
     if (createdEndpoint.status !== "created") throw new Error(createdEndpoint.status);
@@ -477,6 +479,7 @@ describe("durable routine integration polling", () => {
       readonly endpointId?: string;
       readonly pollMinutes?: number;
       readonly providerInstanceId?: string;
+      readonly keys?: Readonly<Record<string, string>>;
     }) => {
       const baseDraft = automationDefinitionDraftFixture({
         missedRunPolicy: "run-once",
@@ -486,6 +489,7 @@ describe("durable routine integration polling", () => {
           sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
           filters: {
             [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: options?.endpointId ?? activeEndpointId,
+            ...options?.keys,
           },
           pollMinutes: options?.pollMinutes ?? 60,
           automaticStartLimit: 8,
@@ -699,6 +703,23 @@ describe("durable routine integration polling", () => {
     expect(checkpoint?.phase).toBe("held");
     expect(checkpoint?.reason).toBe("busy-input");
     expect(checkpoint?.pending).toHaveLength(16);
+    f.sources.stop();
+  });
+
+  it("twenty deliveries that match nothing do not make the endpoint busy", async () => {
+    const f = await webhookFixture();
+    const routine = await f.createRoutine({ keys: { "when-1": "body.n is -1" } });
+    await f.poll(routine.id);
+    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    await f.poll(routine.id);
+    for (let i = 16; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    await f.poll(routine.id);
+    for (let i = 20; i < 36; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.offers).not.toHaveBeenCalled();
+    expect(f.projection.getEventSource(routine.id)).toMatchObject({
+      phase: "watching",
+      pending: [],
+    });
     f.sources.stop();
   });
 

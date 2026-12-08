@@ -3,6 +3,7 @@ import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { askRenderers } from "./askScenes";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import type { AutomationEventSourceChoice } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
@@ -15,6 +16,8 @@ import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
 import { ArtifactDockList } from "../dockModules/ArtifactsModule";
 import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
+import { RoutineEventFields } from "../automation/RoutineEventFields";
+import { initialRoutineScheduleState } from "../automation/RoutineScheduleFields";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
@@ -176,6 +179,27 @@ function Pane(props: { readonly children: ReactNode; readonly padded?: boolean }
     </div>
   );
 }
+
+/** The Webhook source a spoke contributes, as the routine editor lists it. */
+const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
+  integrationId: "octant.webhooks",
+  sourceId: "endpoint",
+  label: "Webhook",
+  fields: [
+    {
+      id: "endpoint",
+      label: "Endpoint",
+      required: true,
+      options: [{ value: "Cb1xQ3vT9kLmN2pR4sUw8y", label: "Repository events" }],
+    },
+    ...Array.from({ length: 16 }, (_, index) => ({
+      id: `when-${index + 1}`,
+      label: `Condition ${index + 1}`,
+      required: false,
+      placeholder: "headers.x-github-event is push · body.ref starts-with refs/heads/",
+    })),
+  ],
+};
 
 function Stage(props: { readonly children: ReactNode }) {
   return <div className="visual-check__stage">{props.children}</div>;
@@ -843,6 +867,32 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           localHostId="local"
           now={() => VISUAL_NOW}
         />
+      </Pane>
+    ),
+  },
+  {
+    id: "routine-webhook-conditions",
+    render: () => (
+      <Pane padded>
+        <form className="automation-editor" aria-label="Webhook routine">
+          <RoutineEventFields
+            trigger={initialRoutineScheduleState(undefined, {
+              kind: "integration-event",
+              integrationId: WEBHOOK_SOURCE.integrationId,
+              sourceId: WEBHOOK_SOURCE.sourceId,
+              sourceLabel: WEBHOOK_SOURCE.label,
+              eventFilters: {
+                endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+                "when-1": "headers.x-github-event is pull_request",
+                "when-2": "body.action is opened, reopened",
+              },
+              pollMinutes: "5",
+              automaticStartLimit: "8",
+            })}
+            sources={[WEBHOOK_SOURCE]}
+            onChange={noop}
+          />
+        </form>
       </Pane>
     ),
   },

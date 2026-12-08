@@ -15,13 +15,31 @@ const count = NonNegativeInt;
 export const AUTOMATION_WEBHOOK_INTEGRATION_ID = "octant.webhooks";
 export const AUTOMATION_WEBHOOK_SOURCE_ID = "endpoint";
 export const AUTOMATION_WEBHOOK_ENDPOINT_FILTER = "endpoint";
+/**
+ * Optional keys of the Webhook source, each read by the spoke from the
+ * verified delivery: conditions `when-1` to `when-16`, folding a burst into
+ * one run, a maximum age, and a replay key.
+ */
+export const AUTOMATION_WEBHOOK_CONDITIONS_MAX = 16;
+export const AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX = "when-";
+export const AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER = "fold-seconds";
+export const AUTOMATION_WEBHOOK_FOLD_BY_FILTER = "fold-by";
+export const AUTOMATION_WEBHOOK_MAX_AGE_FILTER = "max-age-minutes";
+export const AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER = "replay-key";
+
+/**
+ * How many filter keys a trigger holds and how many fields a source offers.
+ * Twenty-one fits a webhook routine's sixteen conditions beside its endpoint,
+ * folding, maximum age and replay key.
+ */
+export const AUTOMATION_EVENT_FILTERS_MAX = 21;
 
 export const AutomationIntegrationEventTrigger = Schema.Struct({
   kind: Schema.Literal("integration-event"),
   integrationId: text(256),
   sourceId: text(256),
   filters: Schema.Record(text(64), Schema.String.check(Schema.isMaxLength(256))).check(
-    Schema.makeFilter((filters) => Object.keys(filters).length <= 16),
+    Schema.makeFilter((filters) => Object.keys(filters).length <= AUTOMATION_EVENT_FILTERS_MAX),
   ),
   sourceIdentity: Schema.optional(digest),
   sourceLabel: Schema.optional(text(256)),
@@ -111,7 +129,9 @@ export const AutomationEventSourceChoice = Schema.Struct({
   integrationId: text(256),
   sourceId: text(256),
   label: text(256),
-  fields: Schema.Array(AutomationEventSourceField).check(Schema.isMaxLength(16)),
+  fields: Schema.Array(AutomationEventSourceField).check(
+    Schema.isMaxLength(AUTOMATION_EVENT_FILTERS_MAX),
+  ),
 });
 export type AutomationEventSourceChoice = typeof AutomationEventSourceChoice.Type;
 export const AutomationEventSourceChoices = Schema.Array(AutomationEventSourceChoice).check(

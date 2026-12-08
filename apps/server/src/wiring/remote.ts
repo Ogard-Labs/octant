@@ -255,6 +255,7 @@ import { PublicEntranceService } from "../hub/publicEntranceService";
 import { forwardToActingHub } from "../hub/publicEntranceForwarding";
 import { HubWebhookService } from "../hub/hubWebhookService";
 import { SpokeWebhookService } from "../hub/spokeWebhookService";
+import { webhookBodyFiles } from "../hub/webhookBodyFiles";
 import { sendWebhookDelivery, spokeWebhookHubPort } from "../hub/webhookLinks";
 import { HubVisitorService } from "../hub/hubVisitorService";
 import { SpokeVisitorService } from "../hub/spokeVisitorService";
@@ -1537,6 +1538,7 @@ export function wireRemote(deps: RemoteDependencies) {
     }),
     record: recordHubMembership,
     now: Date.now,
+    bodies: webhookBodyFiles(providerDataDirectory),
   });
   webhookEventSourceSlot.bind(spokeWebhooks.eventSources());
   webhookEndpointSlot.bind({

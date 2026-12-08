@@ -3624,6 +3624,20 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   service is on and the spoke's own person entered its address, and hands
   the delivery on when it returns ([Wake service](#wake-service)). The
   routine reads it at its next look, at most its poll interval later.
+- **A body waits in its own file until read.** Each accepted delivery's
+  verified body, its content type and its headers other than the signature,
+  timestamp and id headers go into one owner-only file,
+  `hub/webhook-bodies/<endpoint id>/<SHA-256 of the delivery id>.json` in
+  the data directory (folder `0o700`, file `0o600`, written to a fresh
+  staging file and renamed), so the hub state file, written whole on every
+  save, carries no body. The file is written before the delivery's row, so
+  a crash leaves only an orphan; it is deleted once the delivery is read and
+  with its endpoint, and each start removes files no unread delivery names.
+  A routine's read shows only unread deliveries, each in its window and, when
+  it meets the routine's conditions, as an event
+  ([Routines](routines.md#routines-and-the-automation-center)). On Windows
+  the file takes the profile data directory's owner-and-SYSTEM access list
+  ([Windows desktop and CLI](windows-platform.md)).
 - **A payload never changes authority.** The routine's own task, Project,
   profile, and allowance apply, and the payload arrives as the event's data,
   framed as outside content, cut at 2,048 characters. A run a webhook starts

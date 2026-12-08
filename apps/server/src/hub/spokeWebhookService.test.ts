@@ -1,4 +1,4 @@
-import { createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
 import {
   decodeHubWebhookEndpointsUpdate,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
@@ -10,7 +10,19 @@ import {
   WEBHOOK_HOLD_MS,
 } from "@octant/contracts";
 import { hubSealingKeyPayload } from "@octant/domain";
-import { describe, expect, it } from "vitest";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRemoteRoutePolicy } from "../remoteRoutePolicy";
 import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
 import { SPOKE_REPLACED_SECRETS_MAX, type HubState, type HubStatePort } from "./hubStateStore";
@@ -23,6 +35,7 @@ import {
   STRIPE_SECRET_BODY_MAX,
   type SpokeWebhookHubPort,
 } from "./spokeWebhookService";
+import { webhookBodyFiles } from "./webhookBodyFiles";
 
 const NOW = 1_800_000_000_000;
 const SPOKE = "11111111-1111-4111-8111-111111111111";
@@ -46,6 +59,22 @@ const SIGNER = (() => {
   };
 })();
 
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+function bodyDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "octant-webhook-bodies-"));
+  directories.push(directory);
+  return directory;
+}
+
+function bodyFiles() {
+  return webhookBodyFiles(bodyDirectory());
+}
+
 function memoryState(): HubStatePort {
   let state: HubState = {};
   return { load: () => state, save: (next) => void (state = next) };
@@ -57,6 +86,7 @@ function setup(
 ) {
   const clock = { now: NOW };
   const state = memoryState();
+  const directory = bodyDirectory();
   if (options.hub !== undefined) {
     state.save({ link: { selfMemberId: SPOKE } as unknown as HubState["link"] });
   }
@@ -72,11 +102,12 @@ function setup(
     state: counted,
     publicGranted: () => granted,
     remoteAccessPaused: options.paused ?? (() => false),
+    bodies: webhookBodyFiles(directory),
     hub: options.hub,
     record: () => undefined,
     now: () => clock.now,
   });
-  return { service, clock, saves: () => saves };
+  return { service, clock, saves: () => saves, state: counted, directory };
 }
 
 function githubEnvelope(input: {
@@ -99,13 +130,17 @@ function githubEnvelope(input: {
   };
 }
 
-async function readEvents(service: SpokeWebhookService, endpointId: string) {
+async function readEvents(
+  service: SpokeWebhookService,
+  endpointId: string,
+  keys: Readonly<Record<string, string>> = {},
+) {
   const source = await service.eventSources().bind(
     {
       kind: "integration-event",
       integrationId: "octant.webhooks",
       sourceId: "endpoint",
-      filters: { endpoint: endpointId },
+      filters: { endpoint: endpointId, ...keys },
       pollMinutes: 1,
       automaticStartLimit: 8,
     },
@@ -114,8 +149,131 @@ async function readEvents(service: SpokeWebhookService, endpointId: string) {
   if (source === undefined) throw new Error("The webhook source did not bind.");
   const read = await source.read(new AbortController().signal);
   if (read.kind !== "complete") throw new Error(read.kind);
-  return { source, events: read.events };
+  return { source, events: read.events, window: read.window?.ids ?? [] };
 }
+
+function bodyFolder(directory: string, endpointId: string): string {
+  return join(directory, "hub", "webhook-bodies", endpointId);
+}
+
+function bodyPath(directory: string, endpointId: string, deliveryId: string): string {
+  return join(
+    bodyFolder(directory, endpointId),
+    `${createHash("sha256").update(deliveryId).digest("hex")}.json`,
+  );
+}
+
+describe("a webhook routine's conditions and the bodies it reads", () => {
+  async function pullRequests() {
+    const spoke = setup();
+    const created = await spoke.service.create({ scheme: "github", label: "Pull requests" });
+    if (created.status !== "created") throw new Error(created.status);
+    const send = (guid: string, body: object) =>
+      spoke.service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid,
+          body: JSON.stringify(body),
+          receivedAt: spoke.clock.now,
+        }),
+      );
+    return { ...spoke, created, send };
+  }
+
+  it("shows only matching deliveries as events and lists the rest in the window", async () => {
+    const { service, created, send } = await pullRequests();
+    expect(send("opened-1", { action: "opened" })).toEqual({ status: "accepted" });
+    expect(send("closed-1", { action: "closed" })).toEqual({ status: "accepted" });
+    expect(send("opened-2", { action: "opened", number: 2 })).toEqual({ status: "accepted" });
+    const read = await readEvents(service, created.endpointId, {
+      "when-1": "body.action is opened",
+      "when-2": "headers.x-github-event is push",
+    });
+    expect(read.events.map((event) => event.id)).toEqual([
+      `${created.endpointId}:opened-1`,
+      `${created.endpointId}:opened-2`,
+    ]);
+    expect(read.window).toEqual([
+      `${created.endpointId}:opened-1`,
+      `${created.endpointId}:closed-1`,
+      `${created.endpointId}:opened-2`,
+    ]);
+  });
+
+  it("a routine that names only an endpoint still reads every delivery", async () => {
+    const { service, created, send } = await pullRequests();
+    send("opened-1", { action: "opened" });
+    send("closed-1", { action: "closed" });
+    const plain = await readEvents(service, created.endpointId);
+    expect(plain.events).toHaveLength(2);
+    expect(plain.events[0]?.data).toBe('{"action":"opened"}');
+    const conditioned = await readEvents(service, created.endpointId, {
+      "when-1": "body.action is opened",
+    });
+    // Conditions do not change which endpoint the routine reads.
+    expect(conditioned.source.identity).toBe(plain.source.identity);
+    await plain.source.acknowledge?.([`${created.endpointId}:opened-1`]);
+    expect((await readEvents(service, created.endpointId)).events.map((event) => event.id)).toEqual(
+      [`${created.endpointId}:closed-1`],
+    );
+    // An unknown key or an unreadable condition binds nothing.
+    await expect(
+      readEvents(service, created.endpointId, { "pass-1": "body.action" }),
+    ).rejects.toThrow("did not bind");
+    await expect(
+      readEvents(service, created.endpointId, { "when-1": "body.action equals opened" }),
+    ).rejects.toThrow("did not bind");
+  });
+
+  it("keeps a delivery's body in an owner-only file until it is read, and never a signature header", async () => {
+    const { service, created, send, directory } = await pullRequests();
+    expect(send("opened-1", { action: "opened" })).toEqual({ status: "accepted" });
+    const path = bodyPath(directory, created.endpointId, "opened-1");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(bodyFolder(directory, created.endpointId)).mode & 0o777).toBe(0o700);
+    const stored = readFileSync(path, "utf8");
+    expect(JSON.parse(stored)).toEqual({
+      headers: { "x-github-event": "push" },
+      query: {},
+      body: '{"action":"opened"}',
+    });
+    expect(stored).not.toContain("sha256=");
+    expect(stored).not.toContain("x-hub-signature-256");
+    expect(stored).not.toContain("x-github-delivery");
+    const { source, events } = await readEvents(service, created.endpointId);
+    await source.acknowledge?.(events.map((event) => event.id));
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("removes leftover body files at start and when the endpoint is removed", async () => {
+    const { service, created, send, directory, state, clock } = await pullRequests();
+    send("kept", { action: "opened" });
+    const folder = bodyFolder(directory, created.endpointId);
+    const orphan = bodyPath(directory, created.endpointId, "never-saved");
+    writeFileSync(orphan, "{}");
+    writeFileSync(join(folder, `${createHash("sha256").update("x").digest("hex")}.json.9.tmp`), "");
+    mkdirSync(join(directory, "hub", "webhook-bodies", "removed-endpoint-id-000"));
+    const restarted = new SpokeWebhookService({
+      state,
+      publicGranted: () => true,
+      remoteAccessPaused: () => false,
+      bodies: webhookBodyFiles(directory),
+      hub: undefined,
+      record: () => undefined,
+      now: () => clock.now,
+    });
+    expect(readdirSync(folder)).toEqual([
+      basename(bodyPath(directory, created.endpointId, "kept")),
+    ]);
+    expect(existsSync(join(directory, "hub", "webhook-bodies", "removed-endpoint-id-000"))).toBe(
+      false,
+    );
+    expect(await restarted.remove(created.endpointId)).toEqual({ status: "removed" });
+    expect(existsSync(folder)).toBe(false);
+    expect(service.view().endpoints).toEqual([]);
+  });
+});
 
 describe("webhook deliveries on the spoke", () => {
   it("a GitHub delivery replayed under a new delivery id starts nothing", async () => {
@@ -451,6 +609,7 @@ describe("the spoke's endpoint list on the private link", () => {
       state,
       publicGranted: () => true,
       remoteAccessPaused: () => false,
+      bodies: bodyFiles(),
       hub: {
         targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
         sealingKey: async () => SIGNER.sealingKey(key.publicKey),
@@ -622,6 +781,7 @@ describe("copies on a standby", () => {
       state,
       publicGranted: () => true,
       remoteAccessPaused: () => false,
+      bodies: bodyFiles(),
       hub: {
         targets: () =>
           (standbyTicked ? [hub, standby] : [hub]).map(({ memberId, fingerprint }) => ({
@@ -749,6 +909,7 @@ describe("copies on a standby", () => {
         state,
         publicGranted: () => true,
         remoteAccessPaused: () => false,
+        bodies: bodyFiles(),
         hub: {
           targets: () =>
             [hub, standby].map(({ memberId, fingerprint }) => ({ memberId, fingerprint })),

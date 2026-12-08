@@ -1,5 +1,9 @@
 import { Schema } from "effect";
-import { AutomationEventSourceWindow } from "./automationEvents";
+import {
+  AutomationEventSourceChoice,
+  AutomationEventSourceWindow,
+  AutomationIntegrationEventTrigger,
+} from "./automationEvents";
 import { describe, expect, it } from "vitest";
 import {
   AutomationDefinition,
@@ -1679,6 +1683,35 @@ describe("integration source coverage receipts", () => {
       { ids: Array.from({ length: 257 }, (_, index) => `run-${index}`), atLimit: false },
     ])
       expect(() => decode(window)).toThrow();
+  });
+
+  it("accepts a trigger with twenty-one filter keys and a source with twenty-one fields, and refuses twenty-two", () => {
+    const trigger = (count: number) => ({
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      filters: Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`key-${index}`, "x"]),
+      ),
+      pollMinutes: 1,
+      automaticStartLimit: 8,
+    });
+    const choice = (count: number) => ({
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      label: "Webhook",
+      fields: Array.from({ length: count }, (_, index) => ({
+        id: `key-${index}`,
+        label: "Key",
+        required: false,
+      })),
+    });
+    const decodeTrigger = Schema.decodeUnknownSync(AutomationIntegrationEventTrigger);
+    const decodeChoice = Schema.decodeUnknownSync(AutomationEventSourceChoice);
+    expect(Object.keys(decodeTrigger(trigger(21)).filters)).toHaveLength(21);
+    expect(decodeChoice(choice(21)).fields).toHaveLength(21);
+    expect(() => decodeTrigger(trigger(22))).toThrow();
+    expect(() => decodeChoice(choice(22))).toThrow();
   });
 });
 

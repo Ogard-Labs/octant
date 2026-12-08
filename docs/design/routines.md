@@ -161,6 +161,26 @@ Chat still take no app-managed tools.
   and three pages. Its identity binds the viewer and workspace, and ordinary
   issue updates do not repeat an assignment: an issue must be observed absent
   and then present to produce another assignment occurrence.
+  The Webhook source a spoke contributes for its own endpoints
+  ([Webhook triggers](hub-and-spokes.md#webhook-triggers)) reads an
+  endpoint's unread deliveries. Its optional keys `when-1` to `when-16` are
+  conditions, each `<expression> <test>`. An expression is `body.<path>`,
+  `headers.<name>` (lower case) or `query.<name>`; a path segment ending in
+  `[]` applies the rest of the path to each element of an array. A test is
+  `is a, b`, `is-not a, b` (for a `[]` path, no element equals one),
+  `starts-with text` or `exists`, exact and case-sensitive. A JSON body is
+  read as JSON whatever its content type, and a form body as fields, the
+  first value of a repeated name winning. Every condition must hold; a
+  scalar is compared as text, and an object or array passes only `exists`.
+  A missing path, or a body that is neither, fails every test but `is-not`.
+  A delivery that does not match is covered by the read and left out of its
+  events. An unknown key or an unreadable value binds no source, so Save
+  refuses it and a stored routine with one stops as `source-unavailable`.
+  A trigger holds at most 21 filter keys and a source offers at most 21
+  fields, for every source: that fits a webhook routine's 16 conditions
+  beside its endpoint, folding, maximum age and replay keys, and it bounds
+  the size of every trigger the journal keeps. An older build or paired
+  client refuses a trigger with more than 16 keys.
   The existing host scheduler polls at the person's 1–60 minute interval,
   with at most two source observations in flight and a 20-second observation
   stage bound. Rate-limited sources preserve their cursor and honor a bounded
