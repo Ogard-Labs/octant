@@ -9,6 +9,8 @@ import {
   AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_CONDITIONS_MAX,
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
 } from "@octant/contracts";
 
 /** One delivery as the spoke keeps it: no signature, timestamp or id header. */
@@ -44,9 +46,20 @@ export interface WebhookCondition {
   readonly test: WebhookConditionTest;
 }
 
+/** A burst becomes one run: the deliveries received within `seconds` of a group's first. */
+export interface WebhookFold {
+  readonly seconds: number;
+  /** Deliveries fold only with those whose value here is the same text. */
+  readonly by?: WebhookExpression;
+}
+
 export interface WebhookRoutineRules {
   readonly conditions: ReadonlyArray<WebhookCondition>;
+  readonly fold?: WebhookFold;
 }
+
+/** `fold-by` without `fold-seconds` folds over two minutes. */
+export const WEBHOOK_FOLD_DEFAULT_SECONDS = 120;
 
 export type WebhookRoutineRulesReading =
   | { readonly status: "read"; readonly rules: WebhookRoutineRules }
@@ -121,9 +134,23 @@ export function readWebhookRoutineRules(
   filters: Readonly<Record<string, string>>,
 ): WebhookRoutineRulesReading {
   const conditions: WebhookCondition[] = [];
+  let foldSeconds: number | undefined;
+  let foldBy: WebhookExpression | undefined;
   for (const key of Object.keys(filters).sort(compareKeys)) {
     const value = filters[key]?.trim() ?? "";
     if (key === AUTOMATION_WEBHOOK_ENDPOINT_FILTER) continue;
+    if (key === AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER) {
+      if (value === "") continue;
+      foldSeconds = wholeNumber(value, 10, 3_600);
+      if (foldSeconds === undefined) return { status: "refused", kind: "unreadable-value", key };
+      continue;
+    }
+    if (key === AUTOMATION_WEBHOOK_FOLD_BY_FILTER) {
+      if (value === "") continue;
+      foldBy = readWebhookExpression(value);
+      if (foldBy === undefined) return { status: "refused", kind: "unreadable-value", key };
+      continue;
+    }
     const condition = CONDITION_KEY.exec(key);
     if (condition?.[1] === undefined || Number(condition[1]) > AUTOMATION_WEBHOOK_CONDITIONS_MAX)
       return { status: "refused", kind: "unknown-key", key };
@@ -132,7 +159,20 @@ export function readWebhookRoutineRules(
     if (read === undefined) return { status: "refused", kind: "unreadable-value", key };
     conditions.push(read);
   }
-  return { status: "read", rules: { conditions } };
+  const fold: WebhookFold | undefined =
+    foldSeconds === undefined && foldBy === undefined
+      ? undefined
+      : {
+          seconds: foldSeconds ?? WEBHOOK_FOLD_DEFAULT_SECONDS,
+          ...(foldBy === undefined ? {} : { by: foldBy }),
+        };
+  return { status: "read", rules: { conditions, ...(fold === undefined ? {} : { fold }) } };
+}
+
+function wholeNumber(value: string, minimum: number, maximum: number): number | undefined {
+  if (!/^[0-9]{1,6}$/.test(value)) return undefined;
+  const number = Number(value);
+  return number >= minimum && number <= maximum ? number : undefined;
 }
 
 /** `when-2` before `when-10`, so refusals and evaluation follow the person's order. */
@@ -243,4 +283,90 @@ export function webhookDeliveryMatches(
   if (rules.conditions.length === 0) return true;
   const body = webhookBodyData(request);
   return rules.conditions.every((condition) => conditionHolds(condition, request, body));
+}
+
+/**
+ * The text a delivery folds by: a scalar as text, an object or list as JSON,
+ * or nothing when it has no value there, which makes it a group of its own.
+ */
+export function webhookFoldKey(fold: WebhookFold, request: WebhookRequest): string | undefined {
+  if (fold.by === undefined) return "";
+  return webhookValueText(webhookExpressionValues(fold.by, request));
+}
+
+/** One value's text for a key: a scalar as itself, anything else as JSON. */
+export function webhookValueText(values: ReadonlyArray<unknown> | undefined): string | undefined {
+  if (values === undefined) return undefined;
+  if (values.length === 1) {
+    const only = values[0];
+    return webhookScalarText(only) ?? JSON.stringify(only);
+  }
+  return JSON.stringify(values);
+}
+
+export interface WebhookFoldMember {
+  readonly id: string;
+  /** When the hub received it, in milliseconds. */
+  readonly receivedAt: number;
+  /** Members fold only with members of the same key. */
+  readonly key: string;
+  /** Not read yet: a member already read still counts, and is never let go twice. */
+  readonly unread: boolean;
+}
+
+export interface WebhookFolding {
+  /** Each group whose window has passed, as its latest member and how many it holds. */
+  readonly shown: ReadonlyArray<{ readonly id: string; readonly count: number }>;
+  /** Unread members a later one superseded; the read lets them go at once. */
+  readonly left: ReadonlyArray<string>;
+}
+
+/**
+ * Folds a routine's matching deliveries. A group is the members of one key the
+ * hub received within the window of the group's first. While a group's window
+ * is open its latest member is withheld (neither shown nor let go) and every
+ * earlier one is let go, so a group holds one unread place however long the
+ * burst. Once the window passed, the group shows as its latest member.
+ */
+export function foldWebhookDeliveries(input: {
+  readonly seconds: number;
+  readonly members: ReadonlyArray<WebhookFoldMember>;
+  readonly nowMs: number;
+}): WebhookFolding {
+  const windowMs = input.seconds * 1_000;
+  const byKey = new Map<string, WebhookFoldMember[]>();
+  for (const member of input.members) {
+    const list = byKey.get(member.key);
+    if (list === undefined) byKey.set(member.key, [member]);
+    else list.push(member);
+  }
+  const shown: { readonly id: string; readonly count: number; readonly at: number }[] = [];
+  const left: { readonly id: string; readonly at: number }[] = [];
+  for (const members of byKey.values()) {
+    members.sort((a, b) => a.receivedAt - b.receivedAt || a.id.localeCompare(b.id));
+    let start = 0;
+    while (start < members.length) {
+      const first = members[start];
+      if (first === undefined) break;
+      let end = start;
+      while (
+        end + 1 < members.length &&
+        (members[end + 1]?.receivedAt ?? Infinity) - first.receivedAt < windowMs
+      )
+        end += 1;
+      const group = members.slice(start, end + 1);
+      const latest = group[group.length - 1];
+      for (const member of group.slice(0, -1))
+        if (member.unread) left.push({ id: member.id, at: member.receivedAt });
+      if (latest?.unread === true && first.receivedAt + windowMs <= input.nowMs)
+        shown.push({ id: latest.id, count: group.length, at: latest.receivedAt });
+      start = end + 1;
+    }
+  }
+  const byTime = (a: { readonly at: number; readonly id: string }, b: typeof a) =>
+    a.at - b.at || a.id.localeCompare(b.id);
+  return {
+    shown: shown.sort(byTime).map(({ id, count }) => ({ id, count })),
+    left: left.sort(byTime).map(({ id }) => id),
+  };
 }

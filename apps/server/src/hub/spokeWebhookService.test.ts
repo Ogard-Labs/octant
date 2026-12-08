@@ -9,7 +9,7 @@ import {
   type WebhookEndpointId,
   WEBHOOK_HOLD_MS,
 } from "@octant/contracts";
-import { hubSealingKeyPayload } from "@octant/domain";
+import { hubSealingKeyPayload, type WebhookRequest } from "@octant/domain";
 import {
   existsSync,
   mkdirSync,
@@ -35,7 +35,7 @@ import {
   STRIPE_SECRET_BODY_MAX,
   type SpokeWebhookHubPort,
 } from "./spokeWebhookService";
-import { webhookBodyFiles } from "./webhookBodyFiles";
+import { webhookBodyFiles, type WebhookBodyFiles } from "./webhookBodyFiles";
 
 const NOW = 1_800_000_000_000;
 const SPOKE = "11111111-1111-4111-8111-111111111111";
@@ -80,9 +80,28 @@ function memoryState(): HubStatePort {
   return { load: () => state, save: (next) => void (state = next) };
 }
 
+/** Body files kept in memory, for a test that sends thousands of deliveries. */
+function memoryBodies(): WebhookBodyFiles {
+  const files = new Map<string, WebhookRequest>();
+  return {
+    write: (endpointId, deliveryId, request) =>
+      void files.set(`${endpointId}|${deliveryId}`, request),
+    read: (endpointId, deliveryId) => files.get(`${endpointId}|${deliveryId}`),
+    remove: (endpointId, deliveryIds) => {
+      for (const deliveryId of deliveryIds) files.delete(`${endpointId}|${deliveryId}`);
+    },
+    removeEndpoint: () => undefined,
+    sweep: () => undefined,
+  };
+}
+
 function setup(
   granted = true,
-  options: { readonly paused?: () => boolean; readonly hub?: SpokeWebhookHubPort } = {},
+  options: {
+    readonly paused?: () => boolean;
+    readonly hub?: SpokeWebhookHubPort;
+    readonly bodies?: WebhookBodyFiles;
+  } = {},
 ) {
   const clock = { now: NOW };
   const state = memoryState();
@@ -102,7 +121,7 @@ function setup(
     state: counted,
     publicGranted: () => granted,
     remoteAccessPaused: options.paused ?? (() => false),
-    bodies: webhookBodyFiles(directory),
+    bodies: options.bodies ?? webhookBodyFiles(directory),
     hub: options.hub,
     record: () => undefined,
     now: () => clock.now,
@@ -246,6 +265,50 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(existsSync(path)).toBe(false);
   });
 
+  it("holds only the latest delivery while the window is open and frees the earlier ones", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const fold = { "fold-seconds": "60", "fold-by": "body.number" };
+    send("first", { number: 7, step: 1 });
+    clock.now += 10_000;
+    send("other-pull-request", { number: 8, step: 1 });
+    clock.now += 10_000;
+    send("second", { number: 7, step: 2 });
+    clock.now += 10_000;
+    send("third", { number: 7, step: 3 });
+    const open = await readEvents(service, created.endpointId, fold);
+    expect(open.events).toEqual([]);
+    expect(open.window).toEqual([`${created.endpointId}:first`, `${created.endpointId}:second`]);
+    await open.source.acknowledge?.(open.window);
+    clock.now += 60_000;
+    const closed = await readEvents(service, created.endpointId, fold);
+    expect(closed.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:other-pull-request`, "GitHub push delivery"],
+      [`${created.endpointId}:third`, "GitHub push delivery (latest of 3)"],
+    ]);
+    expect(closed.events[1]?.data).toBe('{"number":7,"step":3}');
+  });
+
+  it("a burst of fifty deliveries in one group holds one unread place and starts one run", async () => {
+    const { service, created, send, clock, state } = await pullRequests();
+    const unread = () =>
+      state.load().webhooks?.deliveries.filter((delivery) => delivery.readAt === undefined).length;
+    const fold = { "fold-seconds": "3600" };
+    for (let index = 0; index < 50; index += 1) {
+      expect(send(`burst-${index}`, { index })).toEqual({ status: "accepted" });
+      const look = await readEvents(service, created.endpointId, fold);
+      expect(look.events).toEqual([]);
+      await look.source.acknowledge?.(look.window);
+      expect(unread()).toBe(1);
+      clock.now += 30_000;
+    }
+    clock.now += 3_600_000;
+    const closed = await readEvents(service, created.endpointId, fold);
+    expect(closed.events.map((event) => event.label)).toEqual([
+      "GitHub push delivery (latest of 50)",
+    ]);
+    expect(closed.window).toEqual([`${created.endpointId}:burst-49`]);
+  });
+
   it("removes leftover body files at start and when the endpoint is removed", async () => {
     const { service, created, send, directory, state, clock } = await pullRequests();
     send("kept", { action: "opened" });
@@ -303,7 +366,7 @@ describe("webhook deliveries on the spoke", () => {
     expect((await readEvents(service, created.endpointId)).events).toHaveLength(1);
   });
 
-  it("answers busy past sixteen unread deliveries, and takes more only once acknowledged", async () => {
+  it("answers busy past twenty unread deliveries, and takes more only once acknowledged", async () => {
     const { service } = setup();
     const created = await service.create({ scheme: "github", label: "Repository pushes" });
     if (created.status !== "created") throw new Error(created.status);
@@ -317,18 +380,18 @@ describe("webhook deliveries on the spoke", () => {
           receivedAt: NOW,
         }),
       );
-    for (let index = 0; index < 16; index += 1) expect(send(index)).toEqual({ status: "accepted" });
-    expect(send(16)).toEqual({ status: "refused", kind: "busy" });
+    for (let index = 0; index < 20; index += 1) expect(send(index)).toEqual({ status: "accepted" });
+    expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     const firstRead = await readEvents(service, created.endpointId);
-    expect(firstRead.events).toHaveLength(16);
+    expect(firstRead.events).toHaveLength(20);
     // Reading alone never frees slots while a routine has not taken an event.
-    expect(send(16)).toEqual({ status: "refused", kind: "busy" });
+    expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     await firstRead.source.acknowledge?.([firstRead.events[0]!.id]);
-    expect(send(16)).toEqual({ status: "accepted" });
+    expect(send(20)).toEqual({ status: "accepted" });
   });
 
   it("a GitHub delivery replayed after thousands of other claims still starts nothing", async () => {
-    const { service } = setup();
+    const { service } = setup(true, { bodies: memoryBodies() });
     const created = await service.create({ scheme: "github", label: "Repository pushes" });
     if (created.status !== "created") throw new Error(created.status);
     const envelope = (guid: string, body: string) =>
@@ -515,27 +578,27 @@ describe("webhook deliveries on the spoke", () => {
           receivedAt: NOW + index * 1_000,
         }),
       );
-    // 16 deliveries arrive before arming and are baselined together on the first look:
-    // acknowledging all 16 frees every slot immediately instead of one per hourly poll.
-    for (let index = 0; index < 16; index += 1) expect(send(index)).toEqual({ status: "accepted" });
-    expect(send(16)).toEqual({ status: "refused", kind: "busy" });
+    // 20 deliveries arrive before arming and are baselined together on the first look:
+    // acknowledging all 20 frees every slot immediately instead of one per hourly poll.
+    for (let index = 0; index < 20; index += 1) expect(send(index)).toEqual({ status: "accepted" });
+    expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     const initial = await readEvents(service, created.endpointId);
     await initial.source.acknowledge?.(initial.events.map((event) => event.id));
-    for (let index = 16; index < 32; index += 1)
+    for (let index = 20; index < 40; index += 1)
       expect(send(index)).toEqual({ status: "accepted" });
-    expect(send(32)).toEqual({ status: "refused", kind: "busy" });
+    expect(send(40)).toEqual({ status: "refused", kind: "busy" });
 
     // Acknowledging one claimed event frees exactly one slot; subsequent reads while
     // busy acknowledge nothing and leave every extra delivery refused as busy.
     const next = await readEvents(service, created.endpointId);
-    const claimed = next.events.find((event) => event.id.endsWith(":guid-16"));
+    const claimed = next.events.find((event) => event.id.endsWith(":guid-20"));
     expect(claimed).toBeDefined();
     await next.source.acknowledge?.([claimed!.id]);
-    expect(send(32)).toEqual({ status: "accepted" });
-    expect(send(33)).toEqual({ status: "refused", kind: "busy" });
+    expect(send(40)).toEqual({ status: "accepted" });
+    expect(send(41)).toEqual({ status: "refused", kind: "busy" });
     for (let look = 0; look < 25; look += 1) {
       await next.source.read(new AbortController().signal);
-      expect(send(33 + look)).toEqual({ status: "refused", kind: "busy" });
+      expect(send(41 + look)).toEqual({ status: "refused", kind: "busy" });
     }
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  foldWebhookDeliveries,
   readWebhookExpression,
   readWebhookRoutineRules,
   webhookDeliveryMatches,
@@ -104,5 +105,59 @@ describe("webhook routine conditions", () => {
       ],
     });
     expect(readWebhookExpression("query.ref")).toEqual({ kind: "query", name: "ref" });
+  });
+});
+
+describe("folding a burst of webhook deliveries", () => {
+  it("folds three deliveries inside the window into the latest, and keeps two keys apart", () => {
+    const reading = readWebhookRoutineRules({ "fold-seconds": "60", "fold-by": "body.pr" });
+    expect(reading).toMatchObject({
+      status: "read",
+      rules: { fold: { seconds: 60, by: { kind: "body" } } },
+    });
+    expect(readWebhookRoutineRules({ "fold-by": "body.pr" })).toMatchObject({
+      rules: { fold: { seconds: 120 } },
+    });
+    for (const seconds of ["9", "3601", "1.5", "soon"])
+      expect(readWebhookRoutineRules({ "fold-seconds": seconds })).toMatchObject({
+        status: "refused",
+        kind: "unreadable-value",
+        key: "fold-seconds",
+      });
+    const member = (id: string, receivedAt: number, key: string, unread = true) => ({
+      id,
+      receivedAt,
+      key,
+      unread,
+    });
+    const members = [
+      member("a-1", 0, "a"),
+      member("b-1", 5_000, "b"),
+      member("a-2", 10_000, "a"),
+      member("a-3", 50_000, "a"),
+      // Outside the window of a-1, so it starts a second group of key a.
+      member("a-4", 61_000, "a"),
+    ];
+    // While the first group is open, its latest is withheld and the earlier ones are let go.
+    expect(foldWebhookDeliveries({ seconds: 60, members, nowMs: 55_000 })).toEqual({
+      shown: [],
+      left: ["a-1", "a-2"],
+    });
+    // Once its window passed, the group shows as its latest, with how many it holds.
+    expect(foldWebhookDeliveries({ seconds: 60, members, nowMs: 66_000 })).toEqual({
+      shown: [
+        { id: "b-1", count: 1 },
+        { id: "a-3", count: 3 },
+      ],
+      left: ["a-1", "a-2"],
+    });
+    // Members already read still count, and are not let go again.
+    expect(
+      foldWebhookDeliveries({
+        seconds: 60,
+        members: [member("a-1", 0, "a", false), member("a-2", 10_000, "a")],
+        nowMs: 61_000,
+      }),
+    ).toEqual({ shown: [{ id: "a-2", count: 2 }], left: [] });
   });
 });

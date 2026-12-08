@@ -14,6 +14,8 @@ import {
   AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_CONDITIONS_MAX,
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AUTOMATION_WEBHOOK_SOURCE_ID,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
@@ -38,7 +40,10 @@ import {
   hubSealingKeyPayload,
   replacedWebhookSecretKept,
   replacedWebhookSecretVerifies,
+  foldWebhookDeliveries,
   webhookDeliveryMatches,
+  webhookFoldKey,
+  type WebhookFold,
   type WebhookRequest,
   type WebhookRoutineRules,
 } from "@octant/domain";
@@ -71,7 +76,8 @@ const DELIVERIES_MAX = 1_024;
 const CLAIMED_MAX = 50_000;
 // A routine takes at most 32 waiting events at one look, so a spoke takes no
 // more than this many unread deliveries per endpoint; the rest stay on the hub.
-const UNREAD_PER_ENDPOINT_MAX = 16;
+// A folded burst holds one of them however long it runs.
+const UNREAD_PER_ENDPOINT_MAX = 20;
 /** Headers that only prove a delivery; they are checked and never kept past that. */
 const VERIFICATION_HEADERS: ReadonlySet<string> = new Set([
   "webhook-id",
@@ -626,6 +632,18 @@ export class SpokeWebhookService {
                     ? "body.action is opened, reopened"
                     : "headers.x-github-event is push · body.ref starts-with refs/heads/",
               })),
+              {
+                id: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
+                label: "Fold a burst into one run (seconds, 10–3600)",
+                required: false,
+                placeholder: "60",
+              },
+              {
+                id: AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+                label: "Fold only deliveries with the same",
+                required: false,
+                placeholder: "body.pull_request.number",
+              },
             ],
           },
         ];
@@ -672,7 +690,7 @@ export class SpokeWebhookService {
             if (live === undefined || !this.#options.publicGranted()) {
               return { kind: "unavailable", reason: "source-unavailable" };
             }
-            return { kind: "complete", ...this.#read(live, rules) };
+            return { kind: "complete", ...this.#read(live, rules, selection.filters) };
           },
           acknowledge: (eventIds) => {
             const live = current();
@@ -715,22 +733,116 @@ export class SpokeWebhookService {
   #read(
     endpoint: SpokeWebhookEndpoint,
     rules: WebhookRoutineRules,
+    filters: Readonly<Record<string, string>>,
   ): {
     readonly events: ReadonlyArray<AutomationIntegrationEvent>;
     readonly window: { readonly ids: ReadonlyArray<string>; readonly atLimit: boolean };
   } {
     const endpointId = String(endpoint.endpointId);
-    const unread = this.#load()
-      .deliveries.filter(
+    const held = this.#load();
+    const unread = held.deliveries
+      .filter(
         (delivery) => String(delivery.endpointId) === endpointId && delivery.readAt === undefined,
       )
       .slice(-EVENTS_PER_READ);
-    const events = unread.filter((delivery) =>
-      webhookDeliveryMatches(rules, this.#requestOf(delivery)),
-    );
+    const matching = unread.flatMap((delivery) => {
+      const request = this.#requestOf(delivery);
+      return webhookDeliveryMatches(rules, request) ? [{ delivery, request }] : [];
+    });
+    const fold = rules.fold;
+    if (fold === undefined) {
+      return {
+        events: matching.map(({ delivery }) => eventOf(delivery)),
+        window: { ids: unread.map(eventIdOf), atLimit: false },
+      };
+    }
+    const folding = this.#fold(endpointId, fold, matching, filters);
+    const withheld = new Set(folding.withheld.map(eventIdOf));
     return {
-      events: events.map(eventOf),
-      window: { ids: unread.map(eventIdOf), atLimit: false },
+      events: folding.shown.map(({ delivery, count }) => eventOf(delivery, count)),
+      window: {
+        ids: unread.map(eventIdOf).filter((id) => !withheld.has(id)),
+        atLimit: false,
+      },
+    };
+  }
+
+  /**
+   * Folds one routine's matching unread deliveries. Each member is recorded
+   * among the endpoint's claims under the routine's fold rules, so a group's
+   * first and its count survive the earlier members being read and their
+   * bodies deleted; a group's records go once it has closed with nothing
+   * unread.
+   */
+  #fold(
+    endpointId: string,
+    fold: WebhookFold,
+    matching: ReadonlyArray<{
+      readonly delivery: SpokeWebhookDelivery;
+      readonly request: WebhookRequest;
+    }>,
+    filters: Readonly<Record<string, string>>,
+  ): {
+    readonly shown: ReadonlyArray<{
+      readonly delivery: SpokeWebhookDelivery;
+      readonly count: number;
+    }>;
+    readonly withheld: ReadonlyArray<SpokeWebhookDelivery>;
+  } {
+    const prefix = `${endpointId}|fold|${digestOf(foldRulesText(filters))}|`;
+    const held = this.#load();
+    const recorded = held.claimed.flatMap((entry) => {
+      if (!entry.key.startsWith(prefix)) return [];
+      const [key = "", id = ""] = entry.key.slice(prefix.length).split("|");
+      return [{ key, id, receivedAt: entry.at }];
+    });
+    const known = new Set(recorded.map((member) => member.id));
+    const unreadById = new Map<string, SpokeWebhookDelivery>();
+    const added: { readonly key: string; readonly at: number }[] = [];
+    for (const { delivery, request } of matching) {
+      const id = digestOf(delivery.deliveryId);
+      unreadById.set(id, delivery);
+      if (known.has(id)) continue;
+      const text = webhookFoldKey(fold, request);
+      // A delivery with no value to fold by is a group of its own.
+      const key = text === undefined ? `own-${id}` : digestOf(text);
+      recorded.push({ key, id, receivedAt: delivery.receivedAt });
+      added.push({ key: `${prefix}${key}|${id}`, at: delivery.receivedAt });
+    }
+    const folding = foldWebhookDeliveries({
+      seconds: fold.seconds,
+      members: recorded.map((member) => ({ ...member, unread: unreadById.has(member.id) })),
+      nowMs: this.#options.now(),
+    });
+    const shownIds = new Set(folding.shown.map((entry) => entry.id));
+    const leftIds = new Set(folding.left);
+    // A group whose window has passed and that holds nothing unread is done.
+    const windowMs = fold.seconds * 1_000;
+    const now = this.#options.now();
+    const openKeys = new Set(
+      recorded
+        .filter((member) => unreadById.has(member.id) || member.receivedAt + windowMs > now)
+        .map((member) => member.key),
+    );
+    const finished = (entryKey: string) => {
+      if (!entryKey.startsWith(prefix)) return false;
+      const [key = ""] = entryKey.slice(prefix.length).split("|");
+      return !openKeys.has(key);
+    };
+    if (added.length > 0 || held.claimed.some((entry) => finished(entry.key))) {
+      this.#save({
+        ...held,
+        claimed: [...held.claimed.filter((entry) => !finished(entry.key)), ...added],
+      });
+    }
+    return {
+      shown: folding.shown.flatMap(({ id, count }) => {
+        const delivery = unreadById.get(id);
+        return delivery === undefined ? [] : [{ delivery, count }];
+      }),
+      withheld: [...unreadById]
+        .filter(([id]) => !shownIds.has(id) && !leftIds.has(id))
+        .map(([, delivery]) => delivery),
     };
   }
 
@@ -814,6 +926,24 @@ function keptPrevious(
   );
 }
 
+function digestOf(text: string): string {
+  return createHash("sha256").update(text).digest("base64url");
+}
+
+/**
+ * The keys that decide how a routine folds, in a fixed order: two routines
+ * with the same conditions and folding share one record of their groups,
+ * and so give the same answer.
+ */
+function foldRulesText(filters: Readonly<Record<string, string>>): string {
+  return JSON.stringify(
+    Object.entries(filters)
+      .filter(([key, value]) => key !== AUTOMATION_WEBHOOK_ENDPOINT_FILTER && value.trim() !== "")
+      .map(([key, value]) => [key, value.trim()])
+      .sort(([a = ""], [b = ""]) => a.localeCompare(b)),
+  );
+}
+
 /**
  * What the spoke keeps of a verified request for its routines: the content
  * type, every forwarded header except those that only prove the delivery, and
@@ -861,10 +991,12 @@ function eventIdOf(delivery: SpokeWebhookDelivery): string {
   return `${String(delivery.endpointId)}:sha256:${digest}`;
 }
 
-function eventOf(delivery: SpokeWebhookDelivery): AutomationIntegrationEvent {
+function eventOf(delivery: SpokeWebhookDelivery, folded = 1): AutomationIntegrationEvent {
+  const label =
+    delivery.event === undefined ? "Webhook delivery" : `GitHub ${delivery.event} delivery`;
   return {
     id: eventIdOf(delivery),
-    label: delivery.event === undefined ? "Webhook delivery" : `GitHub ${delivery.event} delivery`,
+    label: folded > 1 ? `${label} (latest of ${folded})` : label,
     occurredAt: decodeTimestamp(new Date(delivery.receivedAt).toISOString()),
     data: delivery.data,
     routineOutput: false,

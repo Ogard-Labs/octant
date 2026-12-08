@@ -174,7 +174,17 @@ Chat still take no app-managed tools.
   scalar is compared as text, and an object or array passes only `exists`.
   A missing path, or a body that is neither, fails every test but `is-not`.
   A delivery that does not match is covered by the read and left out of its
-  events. An unknown key or an unreadable value binds no source, so Save
+  events. `fold-seconds` (10 to 3,600) and an optional `fold-by` expression
+  make a burst one run (`fold-by` alone folds over 120 seconds): a group is
+  the matching deliveries the hub received within the window of the group's
+  first, with the same `fold-by` text when it is set (a delivery with no
+  value there is a group of its own). While a group's window is open its
+  latest delivery waits and every earlier one is let go at once, so a group
+  holds one unread place however long the burst; once the window has passed,
+  the group's latest delivery is the event, labelled "latest of N". The
+  spoke records each group's members among its seven-day claims, so the
+  count survives the earlier ones being read. Runs are fewer and later by up
+  to the window plus one look. An unknown key or an unreadable value binds no source, so Save
   refuses it and a stored routine with one stops as `source-unavailable`.
   A trigger holds at most 21 filter keys and a source offers at most 21
   fields, for every source: that fits a webhook routine's 16 conditions

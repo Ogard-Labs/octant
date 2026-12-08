@@ -3549,7 +3549,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   may lead the spoke's clock by up to five minutes), and
   accepts a delivery only if none of its dedupe keys (the delivery id, and for
   GitHub also the body's digest, kept seven days) is already claimed. Claims
-  are never evicted to make room: a spoke holding 16 of an endpoint's
+  are never evicted to make room: a spoke holding 20 of an endpoint's
   deliveries its routine has not taken, or whose claims are full, answers
   busy and the hub keeps that endpoint's deliveries for a later look within
   the hold, while other endpoints on the spoke go on. Reading the endpoint is
@@ -3564,7 +3564,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   busy. Subsequent committed polls reconcile completed ids idempotently from
   each routine's durable checkpoint so a failed state write, restart, or
   run-first claim recovery never strands unread slots. A routine starts at most
-  one run a look, so each new-claim look frees at most one of those 16 places
+  one run a look, so each new-claim look frees at most one of those 20 places
   (zero when another routine on the same endpoint still needs that delivery;
   while initial baselining, missed-run drops, and retry reconciliation free
   every already-finished place together), and a burst waits on the hub rather

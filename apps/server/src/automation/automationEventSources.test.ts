@@ -658,51 +658,51 @@ describe("durable routine integration polling", () => {
 
   it("acknowledges baselined and claimed webhook deliveries so a long busy routine never overflows its 32-event waiting list", async () => {
     const f = await webhookFixture();
-    // 16 deliveries sit unread before the hourly routine is armed.
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    // 20 deliveries sit unread before the hourly routine is armed.
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
 
     const routine = await f.createRoutine();
 
-    // First look baselines all 16 pre-existing deliveries and acknowledges every one of them
-    // immediately, so a full burst of 16 fresh deliveries is accepted without waiting 16 hours.
+    // First look baselines all 20 pre-existing deliveries and acknowledges every one of them
+    // immediately, so a full burst of 20 fresh deliveries is accepted without waiting 20 hours.
     await f.poll(routine.id);
     expect(f.offers).not.toHaveBeenCalled();
-    for (let i = 16; i < 32; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
-    expect(f.deliver(32)).toEqual({ status: "refused", kind: "busy" });
+    for (let i = 20; i < 40; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.deliver(40)).toEqual({ status: "refused", kind: "busy" });
 
-    // Second look claims delivery-16 (starting an active run), leaving 15 pending and freeing 1 slot.
+    // Second look claims delivery-20 (starting an active run), leaving 19 pending and freeing 1 slot.
     await f.poll(routine.id);
     expect(f.offers).toHaveBeenCalledOnce();
     expect(f.projection.activeRun(routine.id)).toBeDefined();
-    expect(f.projection.getEventSource(routine.id)?.pending).toHaveLength(15);
+    expect(f.projection.getEventSource(routine.id)?.pending).toHaveLength(19);
 
     // While the run remains active (busy), run 30 real scheduler looks while still watching:
-    // every look commits and advances observationRevision, acknowledges none of the 15 pending
-    // deliveries, and leaves only the 1 slot already freed by claiming delivery-16.
+    // every look commits and advances observationRevision, acknowledges none of the 19 pending
+    // deliveries, and leaves only the 1 slot already freed by claiming delivery-20.
     for (let look = 0; look < 30; look += 1) {
       await f.poll(routine.id);
       const checkpoint = f.projection.getEventSource(routine.id);
       expect(checkpoint?.phase).toBe("watching");
-      expect(checkpoint?.pending).toHaveLength(15);
+      expect(checkpoint?.pending).toHaveLength(19);
     }
 
-    // Delivery-32 fills the single slot freed by delivery-16; delivery-33 is refused as busy.
-    expect(f.deliver(32)).toEqual({ status: "accepted" });
-    expect(f.deliver(33)).toEqual({ status: "refused", kind: "busy" });
+    // Delivery-40 fills the single slot freed by delivery-20; delivery-41 is refused as busy.
+    expect(f.deliver(40)).toEqual({ status: "accepted" });
+    expect(f.deliver(41)).toEqual({ status: "refused", kind: "busy" });
 
-    // The next busy look observes delivery-32 and holds the routine on busy-input without
-    // acknowledging any of the 16 unread deliveries; streaming deliveries stay refused as busy
+    // The next busy look observes delivery-40 and holds the routine on busy-input without
+    // acknowledging any of the 20 unread deliveries; streaming deliveries stay refused as busy
     // and the waiting list never reaches 32 or needs-rearm.
     await f.poll(routine.id);
     for (let look = 0; look < 30; look += 1) {
-      expect(f.deliver(33 + look)).toEqual({ status: "refused", kind: "busy" });
+      expect(f.deliver(41 + look)).toEqual({ status: "refused", kind: "busy" });
     }
 
     const checkpoint = f.projection.getEventSource(routine.id);
     expect(checkpoint?.phase).toBe("held");
     expect(checkpoint?.reason).toBe("busy-input");
-    expect(checkpoint?.pending).toHaveLength(16);
+    expect(checkpoint?.pending).toHaveLength(20);
     f.sources.stop();
   });
 
@@ -710,11 +710,10 @@ describe("durable routine integration polling", () => {
     const f = await webhookFixture();
     const routine = await f.createRoutine({ keys: { "when-1": "body.n is -1" } });
     await f.poll(routine.id);
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
     await f.poll(routine.id);
-    for (let i = 16; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
-    await f.poll(routine.id);
-    for (let i = 20; i < 36; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    for (let i = 20; i < 40; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
     expect(f.offers).not.toHaveBeenCalled();
     expect(f.projection.getEventSource(routine.id)).toMatchObject({
       phase: "watching",
@@ -723,20 +722,36 @@ describe("durable routine integration polling", () => {
     f.sources.stop();
   });
 
+  it("three deliveries in one window start one run and free all three places", async () => {
+    const f = await webhookFixture();
+    const routine = await f.createRoutine({ keys: { "fold-seconds": "60" } });
+    await f.poll(routine.id);
+    for (let i = 0; i < 3; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    await f.poll(routine.id);
+    expect(f.offers).toHaveBeenCalledOnce();
+    const run = f.projection.activeRun(routine.id);
+    expect(run?.occurrence).toMatchObject({
+      kind: "integration-event",
+      source: { event: { label: "GitHub push delivery (latest of 3)", data: '{"n":2}' } },
+    });
+    for (let i = 3; i < 23; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    f.sources.stop();
+  });
+
   it("retries stranded webhook baseline acknowledgements on the next healthy poll", async () => {
     const f = await webhookFixture();
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
     const routine = await f.createRoutine();
 
     // Baseline commits to the journal, but the webhook state save throws during acknowledge.
     f.failNextSaveOnce();
     await f.poll(routine.id);
     expect(f.projection.getEventSource(routine.id)?.baselineReady).toBe(true);
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
 
-    // The next healthy poll reconciles the baselined ids from the durable checkpoint and frees all 16 slots.
+    // The next healthy poll reconciles the baselined ids from the durable checkpoint and frees all 20 slots.
     await f.poll(routine.id);
-    for (let i = 16; i < 32; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    for (let i = 20; i < 40; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
     f.sources.stop();
   });
 
@@ -747,10 +762,10 @@ describe("durable routine integration polling", () => {
       throw new Error("Expected integration-event trigger");
     }
 
-    // Baseline empty endpoint, then fill all 16 unread slots.
+    // Baseline empty endpoint, then fill all 20 unread slots.
     await f.poll(routine.id);
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
 
     // Simulate a crash right after run-first appendRunCreated, before the ledger or acknowledge ran.
     const bound = await f.provider.bind(routine.trigger, new AbortController().signal);
@@ -786,12 +801,12 @@ describe("durable routine integration polling", () => {
     // Scheduler recovery restores the durable checkpoint, but the webhook slot is still unread.
     const repaired = f.scheduler.runPass();
     expect(repaired.repairedRunIds).toContain(crashedRun.id);
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
 
     // Next poll reconciles the claimed delivery from the recovered checkpoint and frees only its 1 slot.
     await f.poll(routine.id);
-    expect(f.deliver(16)).toEqual({ status: "accepted" });
-    expect(f.deliver(17)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(20)).toEqual({ status: "accepted" });
+    expect(f.deliver(21)).toEqual({ status: "refused", kind: "busy" });
     f.sources.stop();
   });
 
@@ -804,13 +819,13 @@ describe("durable routine integration polling", () => {
     if (rotated.status !== "created") throw new Error(rotated.status);
     f.setActiveEndpoint(rotated.endpointId, rotated.secret);
 
-    // Hourly routine baselines on the rotated endpoint, accepts 16 deliveries, and claims delivery-0 (leaving 15 pending).
+    // Hourly routine baselines on the rotated endpoint, accepts 20 deliveries, and claims delivery-0 (leaving 19 pending).
     await f.poll(hourly.id);
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
     await f.poll(hourly.id);
-    expect(f.projection.getEventSource(hourly.id)?.pending).toHaveLength(15);
-    expect(f.deliver(16)).toEqual({ status: "accepted" });
-    expect(f.deliver(17)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.projection.getEventSource(hourly.id)?.pending).toHaveLength(19);
+    expect(f.deliver(20)).toEqual({ status: "accepted" });
+    expect(f.deliver(21)).toEqual({ status: "refused", kind: "busy" });
 
     // Attach a faster 1-minute routine on the rotated endpoint id (different sourceIdentity, same capacityKey).
     const fast = await f.createRoutine({
@@ -819,11 +834,11 @@ describe("durable routine integration polling", () => {
       pollMinutes: 1,
     });
 
-    // Fast routine baselines all 16 unread deliveries, but releases zero slots because hourly
-    // still holds 1..15 pending and has not seen 16 yet.
+    // Fast routine baselines all 20 unread deliveries, but releases zero slots because hourly
+    // still holds 1..19 pending and has not seen 20 yet.
     await f.poll(fast.id, 60_000);
     expect(f.projection.getEventSource(fast.id)?.baselineReady).toBe(true);
-    expect(f.deliver(17)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(21)).toEqual({ status: "refused", kind: "busy" });
 
     // Once hourly's first run finishes and hourly claims delivery-1, both routines are finished
     // with delivery-1, releasing exactly 1 slot.
@@ -839,8 +854,8 @@ describe("durable routine integration polling", () => {
       updatedAt: f.now(),
     });
     await f.poll(hourly.id);
-    expect(f.deliver(17)).toEqual({ status: "accepted" });
-    expect(f.deliver(18)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(21)).toEqual({ status: "accepted" });
+    expect(f.deliver(22)).toEqual({ status: "refused", kind: "busy" });
     f.sources.stop();
   });
 
@@ -857,13 +872,13 @@ describe("durable routine integration polling", () => {
     // Invalidate the first routine's captured authority (e.g. its Project version moved).
     f.invalidateAuthority(stale.id);
 
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
 
     // Healthy routine claims delivery-0 and frees its slot even though stale can no longer poll.
     await f.poll(healthy.id, 60_000);
-    expect(f.deliver(16)).toEqual({ status: "accepted" });
-    expect(f.deliver(17)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(20)).toEqual({ status: "accepted" });
+    expect(f.deliver(21)).toEqual({ status: "refused", kind: "busy" });
     f.sources.stop();
   });
 
@@ -882,24 +897,24 @@ describe("durable routine integration polling", () => {
     await f.poll(paused.id);
     f.setProviderDisabled(pausedProviderId, true);
 
-    // 16 deliveries fill the endpoint; the second routine baselines all 16, but frees zero slots
+    // 20 deliveries fill the endpoint; the second routine baselines all 20, but frees zero slots
     // because the first routine's disabled provider is recoverable and still holds the barrier.
-    for (let i = 0; i < 16; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
     await f.poll(healthy.id, 60_000);
     expect(f.projection.getEventSource(healthy.id)?.baselineReady).toBe(true);
-    expect(f.deliver(16)).toEqual({ status: "refused", kind: "busy" });
+    expect(f.deliver(20)).toEqual({ status: "refused", kind: "busy" });
 
-    // Re-enabling the first routine's provider leaves it with at most 16 fresh deliveries (never >32
+    // Re-enabling the first routine's provider leaves it with at most 20 fresh deliveries (never >40
     // or needs-rearm). Claiming delivery-0 frees exactly that 1 slot because both routines have now
     // finished with delivery-0.
     f.setProviderDisabled(pausedProviderId, false);
     await f.poll(paused.id);
     const checkpoint = f.projection.getEventSource(paused.id);
     expect(checkpoint?.phase).toBe("watching");
-    expect(checkpoint?.pending).toHaveLength(15);
-    expect(f.deliver(16)).toEqual({ status: "accepted" });
-    expect(f.deliver(17)).toEqual({ status: "refused", kind: "busy" });
+    expect(checkpoint?.pending).toHaveLength(19);
+    expect(f.deliver(20)).toEqual({ status: "accepted" });
+    expect(f.deliver(21)).toEqual({ status: "refused", kind: "busy" });
     f.sources.stop();
   });
 });
