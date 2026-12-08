@@ -121,7 +121,12 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CANVAS_PREVIEW_ASSET_FOLDER, CANVAS_PREVIEW_PAGE } from "./canvas/canvasPreviewRenderer";
 import { healthResponse, hostActivity } from "./health";
-import { createDesktopAgentWorkRouteHandler } from "./desktopAgentWorkRoutes";
+import {
+  buildDesktopAgentWorkSnapshot,
+  createDesktopAgentWorkRouteHandler,
+  type DesktopAgentWorkRouteOptions,
+} from "./desktopAgentWorkRoutes";
+import { createHostKeepAwake, serverHoldsKeepAwake } from "./hostKeepAwake";
 import {
   Persistence,
   type PersistenceService,
@@ -426,6 +431,12 @@ export function startOctantServer(
       resolveThreadStrict,
       workThreadProjection,
     });
+    // A host the desktop app does not own keeps its own computer awake while
+    // agents work; the desktop's hold covers the one it owns.
+    const hostKeepAwake = serverHoldsKeepAwake(options.serviceMode)
+      ? createHostKeepAwake()
+      : undefined;
+    yield* Effect.addFinalizer(() => Effect.sync(() => hostKeepAwake?.dispose()));
     const {
       agentRunAdmission,
       agentRunChildWorktree,
@@ -504,6 +515,7 @@ export function startOctantServer(
       windowAuthorityStore,
       workThreadProjection,
       workTurnProjection,
+      ...(hostKeepAwake === undefined ? {} : { hostKeepAwakeStatus: () => hostKeepAwake.status() }),
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => hostResourceBudget.dispose()));
     // What a child run started stops when a fact its grant rests on changes,
@@ -3373,8 +3385,7 @@ export function startOctantServer(
       return "purged";
     };
 
-    const desktopAgentWorkRoutes = createDesktopAgentWorkRouteHandler({
-      desktopBridgeSecret: options.desktopBridgeSecret,
+    const agentWorkSources: Omit<DesktopAgentWorkRouteOptions, "desktopBridgeSecret"> = {
       keepAwakePolicy,
       activeTurns: () => liveTurns.activeEntries(),
       isCoordinatorWorker: (threadId) => {
@@ -3393,7 +3404,12 @@ export function startOctantServer(
           enabled: definition.lifecycle === "enabled",
           nextDueAt: definition.nextDueAt,
         })),
+    };
+    const desktopAgentWorkRoutes = createDesktopAgentWorkRouteHandler({
+      desktopBridgeSecret: options.desktopBridgeSecret,
+      ...agentWorkSources,
     });
+    hostKeepAwake?.start(() => buildDesktopAgentWorkSnapshot(agentWorkSources));
     let remoteListenerError: PrivateListenerFailureCode | undefined;
     // Retained so shutdown can settle warming before the runtime registry
     // closes: an acquisition that lands after `closeAll()` would leave a warm
@@ -3653,6 +3669,7 @@ export function startOctantServer(
           }
           stopArtifactSync();
           stopPublicShareSweep();
+          hostKeepAwake?.dispose();
           providerUsageLimitsService.stop();
           try {
             managedCloneService.close();

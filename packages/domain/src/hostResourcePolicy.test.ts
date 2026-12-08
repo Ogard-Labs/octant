@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { HostResourcePolicy } from "@octant/contracts";
-import { decideHostResourceLimits, effectiveKeepAwakePolicy } from "./hostResourcePolicy";
+import { decodeDesktopAgentWorkSnapshot, type DesktopAgentWorkSnapshot } from "@octant/contracts";
+import {
+  decideHostResourceLimits,
+  effectiveKeepAwakePolicy,
+  KEEP_AWAKE_RELEASE_DELAY_MS,
+  KEEP_AWAKE_RETRY_MAX_MS,
+  keepAwakeDemand,
+  nextKeepAwakeRetryDelayMs,
+} from "./hostResourcePolicy";
 
 const policy: HostResourcePolicy = {
   mode: "automatic" as const,
@@ -101,10 +109,55 @@ describe("host resource admission", () => {
     });
   });
 
-  it("resolves an absent keep-awake choice to on-power and preserves explicit choices", () => {
-    expect(effectiveKeepAwakePolicy(undefined)).toBe("on-power");
-    expect(effectiveKeepAwakePolicy(policy)).toBe("on-power");
+  it("a host with no saved choice keeps the computer awake on battery too", () => {
+    expect(effectiveKeepAwakePolicy(undefined)).toBe("always");
+    expect(effectiveKeepAwakePolicy(policy)).toBe("always");
+    expect(effectiveKeepAwakePolicy({ keepAwake: "on-power" })).toBe("on-power");
     expect(effectiveKeepAwakePolicy({ keepAwake: "always" })).toBe("always");
     expect(effectiveKeepAwakePolicy({ keepAwake: "never" })).toBe("never");
+  });
+});
+
+describe("keep-awake demand", () => {
+  const nowMs = Date.parse("2026-12-08T12:00:00.000Z");
+  const snapshot = (
+    overrides: Partial<Record<keyof DesktopAgentWorkSnapshot, unknown>> = {},
+  ): DesktopAgentWorkSnapshot =>
+    decodeDesktopAgentWorkSnapshot({
+      keepAwake: "always",
+      turns: { chat: 0, work: 0, code: 0 },
+      childRuns: 0,
+      coordinatorWorkers: 0,
+      nextRoutineDueAt: null,
+      observedAt: new Date(nowMs).toISOString(),
+      ...overrides,
+    });
+
+  it("counts turns, child runs and workers, and a routine due within five minutes", () => {
+    expect(keepAwakeDemand(snapshot(), nowMs)).toEqual({
+      totalTurns: 0,
+      childRuns: 0,
+      coordinatorWorkers: 0,
+      routineDueSoon: false,
+      hasWork: false,
+    });
+    expect(
+      keepAwakeDemand(snapshot({ turns: { chat: 1, work: 0, code: 2 }, childRuns: 1 }), nowMs),
+    ).toMatchObject({ totalTurns: 3, childRuns: 1, hasWork: true });
+    const inFour = new Date(nowMs + 4 * 60_000).toISOString();
+    const inSix = new Date(nowMs + 6 * 60_000).toISOString();
+    expect(keepAwakeDemand(snapshot({ nextRoutineDueAt: inFour }), nowMs)).toMatchObject({
+      routineDueSoon: true,
+      hasWork: true,
+    });
+    expect(keepAwakeDemand(snapshot({ nextRoutineDueAt: inSix }), nowMs).hasWork).toBe(false);
+  });
+
+  it("releases a minute after work ends and retries after 5 s, doubling to at most 10 minutes", () => {
+    expect(KEEP_AWAKE_RELEASE_DELAY_MS).toBe(60_000);
+    expect(nextKeepAwakeRetryDelayMs(undefined)).toBe(5_000);
+    expect(nextKeepAwakeRetryDelayMs(5_000)).toBe(10_000);
+    expect(nextKeepAwakeRetryDelayMs(400_000)).toBe(KEEP_AWAKE_RETRY_MAX_MS);
+    expect(KEEP_AWAKE_RETRY_MAX_MS).toBe(600_000);
   });
 });
