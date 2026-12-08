@@ -241,7 +241,19 @@
   which Project scopes were deleted.
   The tombstone, other threads, Projects, credentials, external
   repositories, and SQLite free pages are named retained scopes rather
-  than hidden leftovers. The effective window is the most specific one set
+  than hidden leftovers. A mirrored file is deleted only from a folder that
+  still resolves to exactly the real path its receipt stored. A folder that
+  now opens through a link, or resolves anywhere else, may lead into a host
+  folder holding the same names, so nothing in it is deleted; receipts from
+  before mirror folders were stored by their real path can name such a
+  folder. The report names each file left this way in `keptFiles`, with
+  the folder and path as the receipt holds them and the reason
+  `mirror-folder-moved`, at most 50 of them, and counts every file left in
+  `keptFileCount`, so a cut list is not taken for the whole. The paths go
+  to a local window only: a paired device gets the count, since they name
+  folders on this computer it was not otherwise shown. Host settings says
+  which files stayed and that deleting them is the person's to do.
+  The effective window is the most specific one set
   (thread, then Project, then host, else forever). A thread-scoped purge
   erases the named thread; a Project- or host-scoped purge erases only threads
   whose last update is older than their effective window; purging an

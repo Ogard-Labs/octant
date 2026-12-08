@@ -13,6 +13,7 @@ import type {
   RetentionScope,
   RetentionWindow,
   SetThreadRetentionOutcome,
+  ThreadPurgeReport,
   ThreadRetentionState,
 } from "@octant/contracts/thread-retention";
 import { ProviderDriverKind } from "@octant/contracts/providers";
@@ -953,7 +954,7 @@ function ThreadRetentionPanel({
               ? ""
               : `, ${outcome.alreadyPurged.length} already purged`}
             . Deleted {outcome.deleted.join(", ") || "nothing"}. Retained{" "}
-            {outcome.retained.join(", ")}.
+            {outcome.retained.join(", ")}.{keptFilesSentence(outcome)}
           </SettingsState>
         ) : (
           <SettingsState kind="success">Retention window saved.</SettingsState>
@@ -961,6 +962,27 @@ function ThreadRetentionPanel({
       </div>
     </SettingsPanel>
   );
+}
+
+/**
+ * Names the files a purge left on disk. Purge does not delete through a
+ * mirror folder that now opens through a link, so the person is told which
+ * files stayed and that removing them is theirs to do. A paired device is
+ * sent the count without the paths.
+ */
+function keptFilesSentence(report: ThreadPurgeReport): string {
+  const listed = report.keptFiles ?? [];
+  const total = Math.max(report.keptFileCount ?? 0, listed.length);
+  const more = total - listed.length;
+  if (total === 0) return "";
+  const one = total === 1;
+  const kept = one
+    ? "Kept 1 mirrored file because the folder it was mirrored to now opens through a link or has moved"
+    : `Kept ${total} mirrored files because the folder they were mirrored to now opens through a link or has moved`;
+  const names = listed.map((file) => `${file.folder}/${file.path}`);
+  if (listed.length > 0 && more > 0) names.push(`and ${more} more`);
+  const which = names.length === 0 ? "" : `: ${names.join(", ")}`;
+  return ` ${kept}${which}. Delete ${one ? "it" : "them"} yourself if you no longer need ${one ? "it" : "them"}.`;
 }
 
 /** An id or version: the mono identifier role at the row's control edge. */

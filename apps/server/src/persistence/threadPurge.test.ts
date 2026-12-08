@@ -7,8 +7,10 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -281,6 +283,82 @@ describe("thread purge sweep", () => {
     // its provenance no longer names the purged thread.
     expect(projectMemoryEntriesRemain(harness.connection)).toBeGreaterThan(0);
     expect(projectMemoryNamesThread(harness.connection, threads.code.id)).toBe(false);
+  });
+
+  // Receipts journaled before mirror folders were stored by their real path
+  // can name a folder through a link. Purge must not delete through it, and
+  // it used to leave those files without a word in its report.
+  it("names the mirrored files it leaves in a folder that now opens through a link, and deletes none of them", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(join(realFolder, "launch"), { recursive: true });
+    symlinkSync(realFolder, linkedFolder);
+    const paths = ["launch/plan.md", "launch/plan.svg"];
+    for (const path of paths) writeFileSync(join(realFolder, path), thread.marker);
+    // An earlier receipt names a file a later write already removed as
+    // stale, and a second Canvas mirrored into the same folder. Neither may
+    // name a file twice or one that is not there.
+    seedMirroredCanvas(harness, thread, linkedFolder, [...paths, "launch/old-name.md"]);
+    seedMirroredCanvas(harness, thread, linkedFolder, paths, "second-mirrored-canvas");
+    const scope = {
+      kind: "thread" as const,
+      mode: thread.mode,
+      threadId: decodeThreadRetentionThreadId(thread.id),
+    };
+
+    const outcome = await harness.service.purge({ scope, confirm: true }, "local-window");
+
+    expect(outcome).toMatchObject({
+      operation: "purge-threads",
+      keptFiles: paths.map((path) => ({
+        folder: linkedFolder,
+        path,
+        reason: "mirror-folder-moved",
+      })),
+    });
+    expect(outcome).toMatchObject({ keptFileCount: paths.length });
+    for (const path of paths)
+      expect(readFileSync(join(realFolder, path), "utf8")).toBe(thread.marker);
+  });
+
+  it("counts every file a purge leaves, names no more than the limit, and names none to a paired device", async () => {
+    const harness = openHarness();
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, linkedFolder);
+    const paths = Array.from({ length: 60 }, (_, index) => `file-${index}.md`);
+    for (const path of paths) writeFileSync(join(realFolder, path), "mirrored");
+    for (const thread of [threads.chat, threads.code]) {
+      if (thread.mode === "chat") seedChatProjection(harness, thread.id, thread.marker);
+      else seedCodeProjection(harness, thread.id);
+      seedMirroredCanvas(harness, thread, linkedFolder, paths);
+    }
+    const purge = (thread: SeededThread, principal: "local-window" | "person-paired-device") =>
+      harness.service.purge(
+        {
+          scope: {
+            kind: "thread",
+            mode: thread.mode,
+            threadId: decodeThreadRetentionThreadId(thread.id),
+          },
+          confirm: true,
+        },
+        principal,
+      );
+
+    const local = await purge(threads.chat, "local-window");
+    expect(local).toMatchObject({ keptFileCount: 60 });
+    expect("keptFiles" in local ? local.keptFiles : undefined).toHaveLength(50);
+
+    const paired = await purge(threads.code, "person-paired-device");
+    expect(paired).toMatchObject({ keptFileCount: 60 });
+    expect(paired).not.toHaveProperty("keptFiles");
   });
 
   it.each([
@@ -1669,6 +1747,26 @@ function seedCanvasFamily(harness: Harness, thread: SeededThread): void {
       paths: [relativePath],
       detail: thread.marker,
     },
+  });
+}
+
+/** A Canvas of the thread, mirrored into `folder` as its receipt stored it. */
+function seedMirroredCanvas(
+  harness: Harness,
+  thread: SeededThread,
+  folder: string,
+  paths: ReadonlyArray<string>,
+  canvas = "mirrored-canvas",
+): void {
+  const canvasId = uuidFor(thread.mode, canvas);
+  insertEvent(harness.connection, "canvas", canvasId, {
+    canvasId,
+    version: {
+      definition: { title: thread.marker, provenance: { threadId: thread.id, mode: thread.mode } },
+    },
+  });
+  insertEvent(harness.connection, "artifact-mirror", canvasId, {
+    receipt: { canvasId, destination: { kind: "global-folder", canonicalRoot: folder }, paths },
   });
 }
 

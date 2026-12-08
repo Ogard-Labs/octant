@@ -690,6 +690,61 @@ describe("HostSettingsSection", () => {
     },
   );
 
+  it.each([
+    {
+      kept: {
+        keptFiles: [{ folder: "/Users/a/Mirrors", path: "launch/plan.md" }],
+        keptFileCount: 1,
+      },
+      says: "Kept 1 mirrored file because the folder it was mirrored to now opens through a link or has moved: /Users/a/Mirrors/launch/plan.md. Delete it yourself if you no longer need it.",
+    },
+    {
+      kept: {
+        keptFiles: [
+          { folder: "/Users/a/Mirrors", path: "plan.md" },
+          { folder: "/Users/a/Mirrors", path: "plan.svg" },
+        ],
+        keptFileCount: 50,
+      },
+      says: "Kept 50 mirrored files because the folder they were mirrored to now opens through a link or has moved: /Users/a/Mirrors/plan.md, /Users/a/Mirrors/plan.svg, and 48 more. Delete them yourself if you no longer need them.",
+    },
+    {
+      kept: { keptFileCount: 3 },
+      says: "Kept 3 mirrored files because the folder they were mirrored to now opens through a link or has moved. Delete them yourself if you no longer need them.",
+    },
+  ])("names the mirrored files a purge left on disk: $says", async ({ kept, says }) => {
+    const user = userEvent.setup();
+    render(
+      <HostDataSettingsSection
+        client={makeClient({
+          purgeThreads: async () => ({
+            operation: "purge-threads",
+            scope: { kind: "host" },
+            purged: [],
+            alreadyPurged: [],
+            retained: ["other-threads"],
+            delinked: [],
+            deleted: [],
+            ...(kept.keptFiles === undefined
+              ? {}
+              : {
+                  keptFiles: kept.keptFiles.map((file) => ({
+                    ...file,
+                    reason: "mirror-folder-moved" as const,
+                  })),
+                }),
+            keptFileCount: kept.keptFileCount,
+            occurredAt: "2026-08-19T12:00:00.000Z" as never,
+          }),
+        })}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText(/Purged 0 threads/)).toHaveTextContent(says);
+  });
+
   it("states an export refusal in words and lets a titled thread be chosen", async () => {
     const user = userEvent.setup();
     render(
