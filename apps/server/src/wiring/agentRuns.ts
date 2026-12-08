@@ -1831,9 +1831,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readSession: (threadId: string) => nativeHarnessSessions.read(threadId),
   };
   // A helper's waiting question, as its parent agent and the turn admissions
-  // read it. The parent is marked before it reads the helper's words, once
-  // per question however often the question is told: just before a wake
-  // journals, or before a note is steered into a running turn.
+  // read it. The parent is marked before it reads the helper's words: just
+  // before a wake journals, or before a note is steered into a running turn.
+  // The store records a question once until the person clears the mark, and
+  // again after that, so nothing here remembers what it marked.
   const markHelperQuestionRead = (run: AgentRun, requestId: string): boolean =>
     markHelperQuestionWords(childWaitReads, run, requestId, {
       strict: () => resolveThreadStrict(String(run.parentThreadId)),
@@ -1853,17 +1854,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           randomUUID,
         ),
     });
-  /** Questions whose parent is already marked, by question id; dropped once settled. */
-  const markedHelperQuestions = new Map<string, string>();
-  const markHelperQuestion = (run: AgentRun, requestId: string): boolean => {
-    for (const [questionId, threadId] of markedHelperQuestions)
-      if (!nativeHarnessQuestions.owns(threadId, questionId))
-        markedHelperQuestions.delete(questionId);
-    if (markedHelperQuestions.has(requestId)) return true;
-    if (!markHelperQuestionRead(run, requestId)) return false;
-    markedHelperQuestions.set(requestId, String(run.parentThreadId));
-    return true;
-  };
   const helperQuestionOf = (requestRunId: string): AgentRun | undefined => {
     try {
       return agentRunPersistence.getById(requestRunId as AgentRunId);
@@ -1887,7 +1877,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         return (
           run !== undefined &&
           String(run.parentThreadId) === parentThreadId &&
-          markHelperQuestion(run, String(request.requestId))
+          markHelperQuestionRead(run, String(request.requestId))
         );
       }),
     // Composes a wake's note; the admission marks the parent before it journals.
@@ -1901,7 +1891,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         }),
       ),
     question: (run: AgentRun, requestId: string) => childQuestion(childWaitReads, run, requestId),
-    markQuestion: markHelperQuestion,
+    markQuestion: markHelperQuestionRead,
     reportedInTurn: (run: AgentRun, requestId: string, turnKey: string) =>
       childQuestionReports.has({
         parentThreadId: String(run.parentThreadId),
