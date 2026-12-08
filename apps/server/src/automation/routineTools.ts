@@ -1,6 +1,7 @@
 import {
   automationIsFollowUp,
   automationRunsInThread,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunReportedResult,
@@ -51,6 +52,12 @@ import type { AutomationFileSourcePreparation } from "./automationFileSourceAuth
 import type { AutomationProjection } from "./automationProjection";
 import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
 import type { RoutineProposalService } from "./routineProposalService";
+import {
+  readWebhookRoutineInputs,
+  webhookRoutineInputProperties,
+  webhookRoutineKeysRefusal,
+  webhookRoutineKeysSummary,
+} from "./webhookRoutineInputs";
 
 const LIST_LIMIT = 50;
 const RECENT_RUNS = 10;
@@ -101,6 +108,7 @@ function routineToolDefinition(work: boolean): ProviderToolDefinition {
         enabled: { type: "boolean" },
         everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
         inThread: { type: "boolean" },
+        ...webhookRoutineInputProperties(true),
         reason: { type: "string", maxLength: MAX_REASON_LENGTH },
         outcome: {
           type: "string",
@@ -121,7 +129,7 @@ const HELP = [
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
   "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
   "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
-  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another, and the change needs no re-arm. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
@@ -188,6 +196,7 @@ export function createRoutineManagementOperations(
       enabled,
       everyMinutes,
       inThread,
+      filters,
     }) => {
       if (!deps.historyAvailable()) return unavailable;
       const principal = principalOf(windowId);
@@ -196,7 +205,8 @@ export function createRoutineManagementOperations(
         name !== undefined ||
         prompt !== undefined ||
         everyMinutes !== undefined ||
-        inThread !== undefined;
+        inThread !== undefined ||
+        filters !== undefined;
       // Only a move into the calling thread names a thread, and only that one:
       // the agent never picks another thread for a routine (maintainer
       // decision, 2026-12-07).
@@ -214,6 +224,9 @@ export function createRoutineManagementOperations(
           : undefined;
       let updateCommand: AutomationCommand | undefined;
       if (hasDefinitionChange) {
+        if (filters !== undefined && current.trigger.kind !== "integration-event") {
+          return { status: "refused", message: "This routine has no event source keys to change." };
+        }
         const nextTrigger =
           everyMinutes !== undefined
             ? {
@@ -221,7 +234,9 @@ export function createRoutineManagementOperations(
                 anchorAt: new Date(now() + everyMinutes * 60_000).toISOString(),
                 intervalMinutes: everyMinutes,
               }
-            : current.trigger;
+            : filters !== undefined && current.trigger.kind === "integration-event"
+              ? { ...current.trigger, filters }
+              : current.trigger;
         try {
           updateCommand = decodeAutomationCommand({
             kind: "update-automation",
@@ -460,6 +475,8 @@ export interface RoutineManagementPort {
     readonly enabled?: boolean;
     readonly everyMinutes?: number;
     readonly inThread?: boolean;
+    /** An integration-event routine's whole set of trigger keys; saved with no re-arm. */
+    readonly filters?: Readonly<Record<string, string>>;
     readonly signal?: AbortSignal;
   }) => Promise<
     { readonly status: "updated" } | { readonly status: "refused"; readonly message: string }
@@ -931,6 +948,7 @@ export function createRoutineTools(input: {
                 readonly enabled?: boolean;
                 readonly everyMinutes?: number;
                 readonly inThread?: boolean;
+                readonly filters?: Readonly<Record<string, string>>;
               }
             | undefined;
           if (op === "update") {
@@ -967,16 +985,39 @@ export function createRoutineTools(input: {
             ) {
               return refused("invalid-input", "Invalid update fields for routine.");
             }
+            const webhookInputs = readWebhookRoutineInputs(fields);
+            if (webhookInputs.status === "invalid") {
+              return refused("invalid-input", webhookInputs.message);
+            }
+            let filters: Readonly<Record<string, string>> | undefined;
+            if (webhookInputs.status === "read") {
+              const trigger = routine.trigger;
+              if (
+                trigger.kind !== "integration-event" ||
+                trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
+              ) {
+                return refused(
+                  "invalid-input",
+                  "The webhook fields apply only to a routine whose trigger is a webhook.",
+                );
+              }
+              filters = webhookInputs.apply(trigger.filters);
+              const keysRefusal = webhookRoutineKeysRefusal(filters);
+              if (keysRefusal !== undefined) {
+                return refused(keysRefusal.reason, keysRefusal.message);
+              }
+            }
             if (
               rawName === undefined &&
               rawPrompt === undefined &&
               rawEnabled === undefined &&
               rawEvery === undefined &&
-              rawInThread === undefined
+              rawInThread === undefined &&
+              filters === undefined
             ) {
               return refused(
                 "invalid-input",
-                "update requires at least one of name, prompt, enabled, everyMinutes, or inThread.",
+                "update requires at least one of name, prompt, enabled, everyMinutes, inThread, or a webhook field.",
               );
             }
             updateFields = {
@@ -985,6 +1026,7 @@ export function createRoutineTools(input: {
               ...(typeof rawEnabled === "boolean" ? { enabled: rawEnabled } : {}),
               ...(typeof rawEvery === "number" ? { everyMinutes: rawEvery } : {}),
               ...(typeof rawInThread === "boolean" ? { inThread: rawInThread } : {}),
+              ...(filters === undefined ? {} : { filters }),
             };
           }
           // A change to what a run does, when or where it runs, sets work
@@ -999,6 +1041,7 @@ export function createRoutineTools(input: {
               (updateFields.prompt !== undefined ||
                 updateFields.everyMinutes !== undefined ||
                 updateFields.inThread !== undefined ||
+                updateFields.filters !== undefined ||
                 updateFields.enabled === true));
           const caller = callerLevel();
           const levelsNow = runLevels(routine);

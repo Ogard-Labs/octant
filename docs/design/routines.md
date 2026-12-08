@@ -197,6 +197,14 @@ Chat still take no app-managed tools.
   or a re-arm starts the count again); the count is rebuilt from the
   journaled checkpoints, so it adds nothing to the journal. An unknown key or an unreadable value binds no source, so Save
   refuses it and a stored routine with one stops as `source-unavailable`.
+  A source's identity covers what it reads, and an edit that keeps the
+  identity keeps the checkpoint with no Review and re-arm (maintainer
+  decision, 2026-12-07). The GitHub and Linear identities cover every
+  filter, so a changed filter there still needs re-arm. The Webhook source's
+  identity is its endpoint alone: a person's or agent's edit of the
+  conditions, folding, maximum age or replay key is saved as it is and
+  changes only which of the same deliveries start a run, and a changed
+  endpoint needs Review and re-arm.
   A trigger holds at most 21 filter keys and a source offers at most 21
   fields, for every source: that fits a webhook routine's 16 conditions
   beside its endpoint, folding, maximum age and replay keys, and it bounds
@@ -401,7 +409,13 @@ Chat still take no app-managed tools.
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
   bounds above, or weekly at a local time in an IANA zone), and a missed-run
-  policy. It names nothing else: the thread's own Project and mode are implied,
+  policy. A webhook routine may also take `webhookConditions` (up to 16),
+  `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
+  `webhookReplayKey`, which become the Webhook source's keys above; keys the
+  source would not bind create nothing, and the tool returns the refusal
+  kind. `octant_routines` `update` takes the same five for a webhook routine
+  and saves them with no re-arm (maintainer decision, 2026-12-07). It names
+  nothing else: the thread's own Project and mode are implied,
   and the agent cannot choose another Project, a profile, a model, or any
   authority. A Chat thread in a Chat Project is offered it only for a
   routine in itself, a follow-up or a repeating one (below); a Chat thread outside a Project and a Side Chat

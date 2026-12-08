@@ -626,12 +626,63 @@ describe("durable routine integration polling", () => {
         expect(wakes).toBeGreaterThan(beforeWakes);
       });
     };
+    /** Saves a person's edit of the routine's trigger keys, as Save does, with no re-arm. */
+    const editRoutine = async (
+      automationId: AutomationId,
+      filters: Readonly<Record<string, string>>,
+    ) => {
+      const current = projection.getDefinition(automationId);
+      if (current === undefined || current.trigger.kind !== "integration-event")
+        throw new Error("Expected an integration-event routine");
+      const { sourceIdentity: _identity, sourceLabel: _label, ...trigger } = current.trigger;
+      const command = decodeAutomationCommand({
+        kind: "update-automation",
+        automationId,
+        expectedVersion: current.version,
+        principal: automationLocalWindowPrincipal(),
+        origin: { kind: "interactive" },
+        definition: {
+          displayName: current.displayName,
+          taskPrompt: current.taskPrompt,
+          hostId: current.hostId,
+          mode: current.mode,
+          projectId: current.projectId,
+          projectVersion: current.projectVersion,
+          binding: current.binding,
+          executionProfile: current.executionProfile,
+          authorityProfile: current.authorityProfile,
+          deliveryTarget: current.deliveryTarget,
+          trigger: { ...trigger, filters },
+          missedRunPolicy: current.missedRunPolicy,
+          targetPolicy: current.targetPolicy,
+        },
+      });
+      if (command.kind !== "update-automation") throw new Error(command.kind);
+      const preparation = await prepareAutomationEventDefinition({
+        definition: command.definition,
+        sources: provider,
+        previous: current,
+        rearm: false,
+        current: () => true,
+        signal: new AbortController().signal,
+        now,
+      });
+      if (preparation === undefined) return "needs-rearm" as const;
+      const updated = commands.execute(
+        { ...command, definition: preparation.definition },
+        undefined,
+        undefined,
+        preparation,
+      );
+      return updated.kind;
+    };
     return {
       projection,
       store,
       scheduler,
       offers,
       webhooks,
+      editRoutine,
       provider,
       sources,
       createdEndpoint,
@@ -735,6 +786,37 @@ describe("durable routine integration polling", () => {
       source: { event: { label: "GitHub push delivery (latest of 3)", data: '{"n":2}' } },
     });
     for (let i = 3; i < 23; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    f.sources.stop();
+  });
+
+  it("saves a changed webhook condition without re-arm and keeps the checkpoint, and still asks for re-arm when the endpoint changes", async () => {
+    const f = await webhookFixture();
+    const routine = await f.createRoutine({ keys: { "when-1": "body.n is 1" } });
+    await f.poll(routine.id);
+    expect(f.deliver(0)).toEqual({ status: "accepted" });
+    await f.poll(routine.id);
+    const before = f.projection.getEventSource(routine.id);
+    expect(before).toMatchObject({ phase: "watching", baselineReady: true });
+    const endpoint = String(f.createdEndpoint.endpointId);
+    expect(
+      await f.editRoutine(routine.id, {
+        endpoint,
+        "when-1": "body.n is 2",
+        "fold-seconds": "60",
+        "max-age-minutes": "30",
+        "replay-key": "{{body.n}}",
+      }),
+    ).toBe("automation-updated");
+    // The checkpoint is the one the routine had: nothing is baselined again.
+    expect(f.projection.getEventSource(routine.id)).toEqual(before);
+    expect(f.projection.getDefinition(routine.id)?.trigger).toMatchObject({
+      filters: { "when-1": "body.n is 2" },
+    });
+    const other = await f.webhooks.create({ scheme: "github", label: "Other hooks" });
+    if (other.status !== "created") throw new Error(other.status);
+    expect(await f.editRoutine(routine.id, { endpoint: String(other.endpointId) })).toBe(
+      "needs-rearm",
+    );
     f.sources.stop();
   });
 

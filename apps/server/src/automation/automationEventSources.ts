@@ -39,12 +39,14 @@ export async function prepareAutomationEventDefinition(input: {
   const source = await input.sources.bind(trigger, input.signal);
   if (source === undefined || !source.current() || !input.current()) return undefined;
   const previous = input.previous?.trigger;
+  // The source's identity says what it reads: a filter it covers changes the
+  // identity and needs a re-arm, and one it leaves out (a webhook routine's
+  // conditions, folding, age and replay key) only changes which of the same
+  // deliveries run, so the checkpoint stays.
   if (
     previous !== undefined &&
     !input.rearm &&
-    (previous.kind !== "integration-event" ||
-      previous.sourceIdentity !== source.identity ||
-      JSON.stringify(previous.filters) !== JSON.stringify(trigger.filters))
+    (previous.kind !== "integration-event" || previous.sourceIdentity !== source.identity)
   )
     return undefined;
   const checkpoint =

@@ -2062,7 +2062,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         kind: "integration-event",
         integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID,
         sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
-        filters: { [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
+        filters: { ...input.keys, [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
         pollMinutes: 1,
         automaticStartLimit: 8,
       },
