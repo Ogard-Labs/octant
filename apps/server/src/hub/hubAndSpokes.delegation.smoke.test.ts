@@ -2148,6 +2148,11 @@ describe("an agent's helper request that names another member", () => {
     const answers = await Promise.all([send(), send()]);
 
     expect(answers.map((answer) => answer?.status)).toEqual([200, 200]);
+    const bodies = await Promise.all(answers.map((answer) => answer?.json()));
+    expect(bodies).toEqual([
+      expect.objectContaining({ status: "steered" }),
+      expect.objectContaining({ status: "steered" }),
+    ]);
     expect(child.steered.map((entry) => entry.message)).toEqual(["Skip the drafts."]);
   });
 
