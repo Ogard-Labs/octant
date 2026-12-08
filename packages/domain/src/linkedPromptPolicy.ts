@@ -18,20 +18,20 @@ const EMOJI_BASE = /\p{Emoji}/u;
 // only when a keycap follows. Otherwise "1234567890" could carry one invisible
 // value per digit.
 const KEYCAP_BASE = /^[0-9#*]$/;
-const KEYCAP = "⃣";
-const VARIATION_SELECTOR = /[︀-️\u{E0100}-\u{E01EF}]/u;
+const KEYCAP = "\u20E3";
+const VARIATION_SELECTOR = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
 // Only text and emoji presentation have a visible use; every other selector,
 // including the supplementary range, is a known way to smuggle values.
-const PRESENTATION_SELECTOR = /^[︎️]$/;
-const ZERO_WIDTH_JOINER = "‍";
-const ZERO_WIDTH_NON_JOINER = "‌";
+const PRESENTATION_SELECTOR = /^[\uFE0E\uFE0F]$/;
+const ZERO_WIDTH_JOINER = "\u200D";
+const ZERO_WIDTH_NON_JOINER = "\u200C";
 // Persian and the Indic scripts need a single joiner or non-joiner between
 // letters to be read correctly (a Persian word's half-space, a Devanagari
 // conjunct), so one is kept there and nowhere else.
 const JOINING_LETTER =
   /^(?=[\p{L}\p{M}])[\p{scx=Arab}\p{scx=Deva}\p{scx=Beng}\p{scx=Guru}\p{scx=Gujr}\p{scx=Orya}\p{scx=Taml}\p{scx=Telu}\p{scx=Knda}\p{scx=Mlym}\p{scx=Sinh}]$/u;
-const LINE_SEPARATOR = " ";
-const PARAGRAPH_SEPARATOR = " ";
+const LINE_SEPARATOR = "\u2028";
+const PARAGRAPH_SEPARATOR = "\u2029";
 
 /**
  * Hidden: control characters other than tab and line breaks, zero-width
@@ -41,7 +41,8 @@ const PARAGRAPH_SEPARATOR = " ";
  * fillers). Tag characters go even inside a subdivision flag, which then shows
  * as a plain black flag: text hidden in tags is the larger risk.
  */
-const HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F­͏؜ᅟᅠ᠎​-‏‪-‮⁠-⁤⁦-⁩ㅤ﻿ﾠ\u{E0000}-\u{E007F}]/u;
+const HIDDEN =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0\u{E0000}-\u{E007F}]/u;
 
 function isJoiner(character: string): boolean {
   return character === ZERO_WIDTH_JOINER || character === ZERO_WIDTH_NON_JOINER;

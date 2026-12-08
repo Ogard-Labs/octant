@@ -224,7 +224,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     const { actions } = latest.current;
     const { switchAmong: _offered, ...asked } = offer.fill;
     const fill: Fill = { ...asked, projectId };
-    if (fill.prompt === undefined) {
+    if (fill.prompt === undefined && fill.pullRequest !== undefined) {
       showPullRequest(fill);
       return;
     }

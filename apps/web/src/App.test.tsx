@@ -10762,6 +10762,7 @@ describe("prompt links", () => {
   });
 
   it("lets the person switch Project when a link without a prompt names a repository two Projects use", async () => {
+    const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }) });
     await codeThreadReady();
@@ -10773,7 +10774,18 @@ describe("prompt links", () => {
     });
 
     expect(await screen.findByText("More than one Project uses this repository.")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Switch Project/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Switch Project/ }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    const other = within(list)
+      .getAllByRole("option")
+      .find((option) => !option.getAttribute("aria-selected")?.includes("true"));
+    if (other === undefined) throw new Error("Missing the other Project");
+    const otherName = other.textContent?.includes("Octant fork") ? "Octant fork" : "Octant";
+    await user.click(other);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: `Project: ${otherName}` })).toBeVisible(),
+    );
   });
 
   it("offers Clone and Start without a Project when no Project uses the link's repository, and keeps the prompt for both", async () => {
