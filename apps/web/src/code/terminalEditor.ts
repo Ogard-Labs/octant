@@ -7,7 +7,7 @@ import { TerminalOpenerInputsContext } from "./terminalOpenerInputs";
 /** The terminal a printed path came from, which names the folder it is relative to. */
 export type TerminalPathPlace =
   | { readonly kind: "code-thread"; readonly threadId: string }
-  | { readonly kind: "project"; readonly projectId: string };
+  | { readonly kind: "project"; readonly projectId: string; readonly terminalId?: string };
 
 /**
  * Opens a printed path at its line in the person's "Open in" editor.
@@ -39,7 +39,7 @@ export function useTerminalEditor(): TerminalEditor | undefined {
   useEffect(() => {
     if (list === undefined || open === undefined) return;
     let current = true;
-    void list().then(
+    void installedApplications(list).then(
       (next) => {
         if (current) setCatalogue(next);
       },
@@ -76,3 +76,26 @@ export function useTerminalEditor(): TerminalEditor | undefined {
 }
 
 const NO_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
+
+type ListApplications = () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
+
+/**
+ * The installed-applications list, asked of the host once per window rather
+ * than by every terminal that mounts; a failed ask is forgotten so the next
+ * terminal asks again.
+ */
+const applicationLists = new WeakMap<
+  ListApplications,
+  Promise<ReadonlyArray<OpenInApplicationDescriptor>>
+>();
+
+function installedApplications(
+  list: ListApplications,
+): Promise<ReadonlyArray<OpenInApplicationDescriptor>> {
+  const known = applicationLists.get(list);
+  if (known !== undefined) return known;
+  const asked = list();
+  applicationLists.set(list, asked);
+  asked.catch(() => applicationLists.delete(list));
+  return asked;
+}

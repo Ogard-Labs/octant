@@ -6,6 +6,7 @@ import {
   openCodeCheckoutInApplicationFromServer,
   openTerminalPathInApplicationFromServer,
 } from "./openInApplications";
+import { decodeTerminalPathOpenRequest } from "./ipcChannels";
 
 function mockSpawnedChild(outcome: "spawn" | "error" = "spawn") {
   return {
@@ -341,6 +342,53 @@ describe("Open in applications", () => {
     expect(launch).toHaveBeenCalledWith({
       applicationId: "zed",
       file: { path: "/Users/me/work/plan.md", line: 3 },
+    });
+  });
+
+  it("names the Project terminal that printed a path, so the host answers with the folder it started in", async () => {
+    const place = {
+      kind: "project",
+      projectId: "50000000-0000-4000-8000-000000000001",
+      terminalId: "60000000-0000-4000-8000-000000000001",
+    };
+    const request = decodeTerminalPathOpenRequest({ applicationId: "zed", place, path: "plan.md" });
+    expect(request.place).toEqual(place);
+    expect(() =>
+      decodeTerminalPathOpenRequest({
+        applicationId: "zed",
+        place: { ...place, terminalId: "../elsewhere" },
+        path: "plan.md",
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeTerminalPathOpenRequest({
+        applicationId: "zed",
+        place: { ...place, folder: "/" },
+        path: "plan.md",
+      }),
+    ).toThrow();
+
+    const fetch = vi.fn(async () => Response.json({ checkoutRoot: "/Users/me/work/notes" }));
+    const launch = vi.fn();
+    await openTerminalPathInApplicationFromServer({
+      serverUrl: "http://127.0.0.1:13773",
+      brokerHeaders: () => ({ "x-octant-desktop-secret": "secret" }),
+      windowId: "10000000-0000-4000-8000-000000000001",
+      request,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      homeDirectory: "/Users/me",
+      launch,
+    });
+    expect(
+      JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)),
+    ).toEqual({
+      windowId: "10000000-0000-4000-8000-000000000001",
+      projectId: place.projectId,
+      terminalId: place.terminalId,
+    });
+    expect(launch).toHaveBeenCalledWith({
+      applicationId: "zed",
+      file: { path: "/Users/me/work/notes/plan.md" },
     });
   });
 

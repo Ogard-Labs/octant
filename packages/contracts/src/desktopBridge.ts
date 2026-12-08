@@ -144,13 +144,14 @@ export interface CodeCheckoutOpenRequest {
 
 /**
  * A path a terminal printed, to open at its line in an editor. `place` names
- * the folder a relative path starts in; the host resolves that folder.
+ * the folder a relative path starts in; the host resolves that folder. A
+ * Project place may name its terminal, whose start folder the host knows.
  */
 export interface TerminalPathOpenRequest {
   readonly applicationId: OpenInApplicationId;
   readonly place:
     | Readonly<{ kind: "code-thread"; threadId: string }>
-    | Readonly<{ kind: "project"; projectId: string }>;
+    | Readonly<{ kind: "project"; projectId: string; terminalId?: string }>;
   readonly path: string;
   readonly line?: number;
   readonly column?: number;

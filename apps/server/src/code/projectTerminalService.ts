@@ -291,6 +291,11 @@ interface Owner {
    * window or device that opened them.
    */
   readonly shared: boolean;
+  /**
+   * The folder a local shell started in, which a path it prints is relative
+   * to. Absent for a login on a server, whose folders are the server's.
+   */
+  readonly startedIn?: string;
   /** Whoever typed into the shell last; the shell is their size. */
   typist: string;
   /** The size each window or device showing the shell last asked for. */
@@ -713,6 +718,20 @@ export class ProjectTerminalService {
       owner.authorized?.() !== false &&
       this.#authority(windowId, projectId).kind !== "refused"
     );
+  }
+
+  /**
+   * The folder a shell this window can reach started in, so a relative path
+   * it printed is read from there. Undefined for a shell the window cannot
+   * reach, or a login on a server.
+   */
+  startedIn(
+    windowId: WindowId,
+    projectId: ProjectId,
+    terminalId: CodeTerminalId,
+  ): string | undefined {
+    if (!this.reaches(windowId, projectId, terminalId)) return undefined;
+    return this.#owners.get(String(terminalId))?.startedIn;
   }
 
   /**
@@ -1414,6 +1433,7 @@ export class ProjectTerminalService {
       device,
       providerProgram === undefined ? undefined : providerProgram.name,
       action === undefined && providerProgram === undefined,
+      folder,
     );
   }
 
@@ -1615,6 +1635,8 @@ export class ProjectTerminalService {
     programName?: string,
     /** A plain shell in a local Project, which the person's other windows and devices may pick up. */
     shared = false,
+    /** The folder a local shell started in. */
+    startedIn?: string,
   ): Promise<ProjectTerminalResult> {
     const personPairedDevice = this.#options.personPairedDevice;
     // A device's shell holds only while that device still acts as the person.
@@ -1645,6 +1667,7 @@ export class ProjectTerminalService {
             },
           }),
       shared,
+      ...(startedIn === undefined ? {} : { startedIn }),
       typist: openedBy,
       sizes: new Map([[openedBy, { columns: command.columns, rows: command.rows }]]),
     };

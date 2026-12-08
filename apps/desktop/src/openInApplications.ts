@@ -273,7 +273,12 @@ export async function openTerminalPathInApplicationFromServer(options: {
     const subject =
       request.place.kind === "code-thread"
         ? { threadId: request.place.threadId }
-        : { projectId: request.place.projectId };
+        : {
+            projectId: request.place.projectId,
+            ...(request.place.terminalId === undefined
+              ? {}
+              : { terminalId: request.place.terminalId }),
+          };
     const response = await options.fetch(
       new URL("/api/desktop/code-checkout-open-target", options.serverUrl).toString(),
       {

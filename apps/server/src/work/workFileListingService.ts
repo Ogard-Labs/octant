@@ -140,6 +140,11 @@ export class WorkFileListingService {
     readonly projectId: ProjectId;
     /** Canonical host path of the folder the Project is bound to. */
     readonly rootPath: string;
+    /**
+     * The folder the terminal that printed the path started in, which a
+     * relative path is read from. The Project's folder when absent.
+     */
+    readonly startedIn?: string;
     readonly homeDirectory: string;
     readonly path: string;
   }): Promise<WorkFilePrintedPathResult> {
@@ -148,7 +153,7 @@ export class WorkFileListingService {
     if (printed.includes("\u0000")) return { status: "refused", reason: "missing" };
     const absolute = printed.startsWith("~/")
       ? resolve(request.homeDirectory, printed.slice(2))
-      : resolve(request.rootPath, printed);
+      : resolve(request.startedIn ?? request.rootPath, printed);
     const inside = relative(request.rootPath, absolute);
     if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
       return { status: "refused", reason: "outside-folder" };

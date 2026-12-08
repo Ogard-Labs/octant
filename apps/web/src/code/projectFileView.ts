@@ -13,6 +13,7 @@ import { TerminalOpenerInputsContext } from "./terminalOpenerInputs";
 export type ProjectFileView = (
   projectId: ProjectId,
   file: CitedFile,
+  terminalId?: string,
 ) => Promise<string | undefined>;
 
 /** Stands in for the window's own file view where a test or a scene names one. */
@@ -44,10 +45,10 @@ export function useProjectFileView(): ProjectFileView | undefined {
     }
     if (resolvePrinted === undefined) return undefined;
     const resolve = resolvePrinted;
-    return async (projectId, file) => {
+    return async (projectId, file, terminalId) => {
       let answer;
       try {
-        answer = await resolve(projectId, file.path);
+        answer = await resolve(projectId, file.path, terminalId);
       } catch {
         // A Project the host lists no files for (a Code Project) has no view.
         return NO_FILE_VIEW_NOTICE;

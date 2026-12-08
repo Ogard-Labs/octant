@@ -98,6 +98,12 @@ export interface CodeTerminalPaneProps {
   };
   readonly result: TerminalResult;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  /**
+   * The thread's working directory inside its checkout, where the shell starts
+   * unless a restart picked an extra folder. A relative path the shell prints
+   * is relative to it, not to the checkout.
+   */
+  readonly startsIn?: string;
 }
 
 export function CodeTerminalPane(props: CodeTerminalPaneProps) {
@@ -121,14 +127,14 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const fileActions = useContext(MarkdownFileActionsContext);
   const editor = useTerminalEditor();
   const threadId = String(props.scope.threadId);
+  const startsIn = props.startsIn === "." ? undefined : props.startsIn;
   const linkActions = useMemo<TerminalLinkActions>(
     () => ({
       openPath: async (printed, modified) => {
         const rooted = printed.path.startsWith("/") || printed.path.startsWith("~/");
+        const base = startedIn ?? startsIn;
         const file =
-          rooted || startedIn === undefined
-            ? printed
-            : { ...printed, path: `${startedIn}/${printed.path}` };
+          rooted || base === undefined ? printed : { ...printed, path: `${base}/${printed.path}` };
         // Mod+click opens the person's editor where the window can launch one;
         // a plain click, or one with no editor, opens the thread's Files tab.
         if (modified && editor !== undefined)
@@ -138,7 +144,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         return undefined;
       },
     }),
-    [editor, fileActions, startedIn, threadId],
+    [editor, fileActions, startedIn, startsIn, threadId],
   );
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
   const [confirmingBusy, setConfirmingBusy] = useState<

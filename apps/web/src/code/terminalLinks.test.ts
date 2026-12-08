@@ -29,12 +29,16 @@ describe("terminal links", () => {
     expect(targets("Makefile:12: recipe failed")).toEqual([
       { kind: "path", file: { path: "Makefile", line: 12 } },
     ]);
+    expect(targets("scripts/release:30: unbound variable")).toEqual([
+      { kind: "path", file: { path: "scripts/release", line: 30 } },
+    ]);
   });
 
   it("leaves prose, versions and bare names unlinked", () => {
     expect(targets("read and/or write index.ts at version 1.2.3, v2.0 or example.com.")).toEqual(
       [],
     );
+    expect(targets("at 10/20:30 the run/stop step ended")).toEqual([]);
   });
 
   it("finds a path that wraps across two rows", () => {

@@ -31,8 +31,9 @@ const CLOSERS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{"
  * https URLs, and file paths with an optional line and column. A URL loses
  * trailing punctuation and any closing bracket it did not open, so a full stop
  * or a wrapping parenthesis after it is not part of the address. A path needs
- * a folder, an absolute or home start, or a line suffix; otherwise "and/or" or
- * a bare "index.ts" in prose would read as files.
+ * a folder, an absolute or home start, or a line suffix, and a name with no
+ * extension needs the line suffix; otherwise "and/or" or a bare "index.ts" in
+ * prose would read as files.
  */
 export function findTerminalLinks(line: string): ReadonlyArray<TerminalTextLink> {
   const links: Array<TerminalTextLink> = [];
@@ -140,9 +141,10 @@ function citedPath(
   const foldered = path.includes("/");
   if (!rooted) {
     if (!FILE_EXTENSION.test(lastSegment)) {
-      // `Makefile:12` names a file by its line alone; a bare word does not.
-      if (!suffixed || foldered) return undefined;
-      if (!/^[A-Z]/u.test(lastSegment)) return undefined;
+      // `Makefile:12` and `scripts/release:30` name a file by its line; a
+      // bare word, or "run/stop" with no line, does not.
+      if (!suffixed) return undefined;
+      if (!foldered && !/^[A-Z]/u.test(lastSegment)) return undefined;
     } else if (!foldered && !suffixed) {
       return undefined;
     }

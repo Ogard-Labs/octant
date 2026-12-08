@@ -39,13 +39,13 @@ interface TargetRequest {
 }
 
 /**
- * The folder an Open in starts from: a Code thread's checkout, or a local
- * Project's main folder, which a path its Project terminal printed is
- * relative to.
+ * The folder an Open in starts from: a Code thread's checkout, or for a path a
+ * local Project's terminal printed, the folder that terminal started in (the
+ * Project's main folder when the terminal is not named).
  */
 type CheckoutTargetRequest =
   | { readonly windowId: string; readonly threadId: string }
-  | { readonly windowId: string; readonly projectId: string };
+  | { readonly windowId: string; readonly projectId: string; readonly terminalId?: string };
 
 export function isCodeCheckoutOpenTargetCurrent(input: {
   readonly thread: Pick<CodeThread, "checkoutId" | "lifecycle">;
@@ -218,20 +218,30 @@ export function createCodeCheckoutOpenRouteHandler(options: {
     if (!record(body)) return failure("invalid", 400);
     const subject = exact(body, ["windowId", "threadId"])
       ? "threadId"
-      : exact(body, ["windowId", "projectId"])
+      : exact(body, ["windowId", "projectId"]) ||
+          exact(body, ["windowId", "projectId", "terminalId"])
         ? "projectId"
         : undefined;
     if (subject === undefined) return failure("invalid", 400);
     for (const key of ["windowId", subject] as const) {
       if (typeof body[key] !== "string" || !UUID.test(body[key])) return failure("invalid", 400);
     }
+    if (
+      "terminalId" in body &&
+      (typeof body.terminalId !== "string" || !UUID.test(body.terminalId))
+    )
+      return failure("invalid", 400);
     if (!admitsWindow(admission, body.windowId)) return failure("unauthorized", 401);
     try {
       const windowId = body.windowId as string;
       const target = await options.resolve(
         subject === "threadId"
           ? { windowId, threadId: body.threadId as string }
-          : { windowId, projectId: body.projectId as string },
+          : {
+              windowId,
+              projectId: body.projectId as string,
+              ...(typeof body.terminalId === "string" ? { terminalId: body.terminalId } : {}),
+            },
       );
       return target === undefined
         ? failure("unavailable", 404)

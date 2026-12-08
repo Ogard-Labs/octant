@@ -6368,13 +6368,21 @@ only, with no telemetry and no copy kept by the shell.
   place with no file view, such as a server Work Project, whose previews are
   not built) says why in one line under the output.
   A click never runs what the output printed, since a program's output is not
-  the person's typing. The renderer never names a folder: the desktop asks the
-  host for the root of the thread's checkout, or of a Project the window can
-  open, and launches only an editor (or reveals the file), never a terminal,
-  and only for a regular file; Work's preview asks the host
+  the person's typing. A relative path is read from the folder its shell
+  started in: a Code thread's working directory inside its checkout, or the
+  extra folder a restart picked; a Project terminal's main or extra folder.
+  The renderer never names a root: a Code thread's pane puts the thread's
+  working directory before the path and names the thread, whose checkout the
+  host resolves; a Project terminal names the Project and itself, and the host
+  answers with the folder that shell started in, only for a shell the window
+  reaches, otherwise the Project's main folder. The desktop
+  launches only an editor (or reveals the file), never a terminal, and only for
+  a regular file; Work's preview asks the host
   (`GET /api/work/files/printed-path`) to resolve the path inside the Project's
   bound folder, refusing one outside it, a symbolic link out of it included, and
-  answers with a preview token, not a path. An OSC 8 hyperlink opens by the same
+  answers with a preview token, not a path. A path printed by a shell that
+  started in an extra folder therefore opens in the editor but not in that
+  preview, which shows only the bound folder. An OSC 8 hyperlink opens by the same
   rule: an `http` or `https` target as an address, a `file:` target on this
   computer as a path, and any other target is not a link. It shows its target
   under the pointer when that differs from its text, and opens with no

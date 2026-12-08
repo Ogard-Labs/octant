@@ -104,13 +104,18 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
     () => ({
       openPath: async (file) => {
         if (onServer) return "Octant has no file view for a server Project's files yet.";
+        // Naming the terminal lets the host start a relative path in the
+        // folder this shell started in, not only the Project's main folder.
         if (editor !== undefined)
-          return editor({ kind: "project", projectId: String(projectId) }, file);
-        if (fileView !== undefined) return fileView(projectId, file);
+          return editor(
+            { kind: "project", projectId: String(projectId), terminalId: String(terminalId) },
+            file,
+          );
+        if (fileView !== undefined) return fileView(projectId, file, String(terminalId));
         return NO_FILE_VIEW_NOTICE;
       },
     }),
-    [editor, fileView, onServer, projectId],
+    [editor, fileView, onServer, projectId, terminalId],
   );
   const cursor = useRef(0);
   const [preferences] = useTerminalPreferences();

@@ -520,6 +520,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
             : { terminal: props.projections.terminal })}
           checkoutAvailability={view.checkout.availability}
           threadPolicy={view.thread.executionPolicy}
+          {...(view.thread.workingDirectory === undefined
+            ? {}
+            : { startsIn: String(view.thread.workingDirectory) })}
           {...(serverThread ? {} : providerTerminalOffer(props.providerGroups, view.thread))}
         />
       );
@@ -1548,6 +1551,8 @@ function TerminalWorkspaceSurface(
     readonly terminal?: TerminalResult;
     readonly terminalId: CodeTerminalId;
     readonly threadPolicy: ProviderExecutionPolicy;
+    /** The thread's working directory inside its checkout, where its shell starts. */
+    readonly startsIn?: string;
     /** The thread's provider's program, when it has one a terminal tab can open. */
     readonly providerProgramName?: string;
   },
@@ -1814,6 +1819,7 @@ function TerminalWorkspaceSurface(
         executionPolicy={props.threadPolicy}
         offerBrowserGrant={!providerTab}
         onRunningProgram={(program) => publishRunningProgram(String(props.tab.id), program)}
+        {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }
           : {})}

@@ -192,6 +192,34 @@ describe("CodeTerminalPane", () => {
     expect(openCitedFile).toHaveBeenCalledOnce();
   });
 
+  it("opens a relative path from the thread's working directory, where its shell starts, and an absolute one as printed", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    render(
+      <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+        <CodeTerminalPane
+          client={codeClient({ evidence: "ready" })}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={runtime.loadRuntime}
+          result={terminalResult}
+          scope={scope}
+          startsIn="packages/app"
+        />
+      </MarkdownFileActionsContext.Provider>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+
+    act(() =>
+      runtime.options?.onLink?.({ kind: "path", file: { path: "src/app.ts", line: 4 } }, false),
+    );
+    act(() => runtime.options?.onLink?.({ kind: "path", file: { path: "/etc/hosts" } }, false));
+    expect(openCitedFile.mock.calls).toEqual([
+      [{ path: "packages/app/src/app.ts", line: 4 }],
+      [{ path: "/etc/hosts" }],
+    ]);
+  });
+
   it("says in one line why a path opened nothing where the terminal has no file view", async () => {
     const runtime = xtermRuntime();
     render(

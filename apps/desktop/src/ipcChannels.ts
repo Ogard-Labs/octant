@@ -356,7 +356,13 @@ export function decodeTerminalPathOpenRequest(value: unknown): TerminalPathOpenR
       ? ({ kind: "code-thread", threadId: requireBridgeUuid(place.threadId) } as const)
       : place.kind === "project" && hasExactKeys(place, ["kind", "projectId"])
         ? ({ kind: "project", projectId: requireBridgeUuid(place.projectId) } as const)
-        : undefined;
+        : place.kind === "project" && hasExactKeys(place, ["kind", "projectId", "terminalId"])
+          ? ({
+              kind: "project",
+              projectId: requireBridgeUuid(place.projectId),
+              terminalId: requireBridgeUuid(place.terminalId),
+            } as const)
+          : undefined;
   if (decodedPlace === undefined) throw new TypeError("Invalid terminal path Open in request.");
   return {
     applicationId: value.applicationId as OpenInApplicationId,

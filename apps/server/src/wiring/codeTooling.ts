@@ -20,6 +20,7 @@ import {
   decodeChatThreadId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
+  decodeCodeTerminalId,
   decodeCodeThreadId,
   type CodeCheckoutId,
   type CodeThread,
@@ -1587,8 +1588,9 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       resolve: async (input) => {
         const windowId = decodeWindowId(input.windowId);
         if ("projectId" in input) {
-          // A Project terminal's printed path opens from the Project's main
-          // folder, for a local Project this window can already reach.
+          // A Project terminal's printed path opens from the folder that
+          // terminal started in, for a local Project this window can already
+          // reach; the main folder when no terminal is named.
           const projectId = decodeProjectId(input.projectId);
           const reachable = (await projectService.bootstrap(windowId)).active.some(
             (project) => String(project.id) === String(projectId),
@@ -1597,8 +1599,16 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
             return undefined;
           }
+          const startedIn =
+            input.terminalId === undefined
+              ? undefined
+              : projectTerminals?.startedIn(
+                  windowId,
+                  projectId,
+                  decodeCodeTerminalId(input.terminalId),
+                );
           try {
-            return { checkoutRoot: await realpath(project.binding.canonicalRoot) };
+            return { checkoutRoot: await realpath(startedIn ?? project.binding.canonicalRoot) };
           } catch {
             return undefined;
           }

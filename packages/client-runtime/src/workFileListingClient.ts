@@ -26,7 +26,12 @@ export interface WorkFileListingClient {
    * Resolves a path a Project terminal printed to the preview a click opens.
    * The host confines it to the Project's folder; the client names no root.
    */
-  resolvePrinted?(projectId: ProjectId, path: string): Promise<WorkFilePrintedPathResult>;
+  /** `terminalId` names the terminal that printed it; a relative path starts in its folder. */
+  resolvePrinted?(
+    projectId: ProjectId,
+    path: string,
+    terminalId?: string,
+  ): Promise<WorkFilePrintedPathResult>;
 }
 
 export class WorkFileListingClientFailure extends Error {
@@ -78,10 +83,11 @@ export function createWorkFileListingClient(
       }
       return decodeHostAnswer(WorkFileListingResult)(body);
     },
-    async resolvePrinted(projectId, path) {
+    async resolvePrinted(projectId, path, terminalId) {
       const url = new URL("/api/work/files/printed-path", options.baseUrl);
       url.searchParams.set("projectId", String(projectId));
       url.searchParams.set("path", path);
+      if (terminalId !== undefined) url.searchParams.set("terminalId", terminalId);
       let response: Response;
       try {
         response = await fetch(url.toString(), {

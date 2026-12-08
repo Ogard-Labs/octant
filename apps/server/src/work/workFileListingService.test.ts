@@ -270,6 +270,25 @@ describe("WorkFileListingService", () => {
     });
     await expect(resolve("notes")).resolves.toEqual({ status: "refused", reason: "missing" });
     expect(minted).toEqual(["notes/plan.md", "notes/plan.md", "notes/plan.md"]);
+
+    // A shell that started in a subfolder prints paths relative to it; that
+    // start does not widen the folder a path may resolve inside.
+    const fromNotes = (path: string) =>
+      service.resolvePrinted({
+        projectId,
+        rootPath: root,
+        startedIn: `${root}/notes`,
+        homeDirectory: "/home/me",
+        path,
+      });
+    await expect(fromNotes("plan.md")).resolves.toMatchObject({
+      status: "resolved",
+      path: "notes/plan.md",
+    });
+    await expect(fromNotes("../../elsewhere/secrets.txt")).resolves.toEqual({
+      status: "refused",
+      reason: "outside-folder",
+    });
   });
 
   it("gives each listed file a token to open it by, and never a path to name", async () => {

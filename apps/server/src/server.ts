@@ -2212,6 +2212,7 @@ export function startOctantServer(
       options,
       persistence,
       projectService,
+      projectTerminals,
       providerDataDirectory,
       routeCodeService,
       roots,

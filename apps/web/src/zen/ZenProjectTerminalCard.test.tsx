@@ -369,14 +369,19 @@ describe("ZenProjectTerminalCard", () => {
     const browserTab = card(false);
     await waitFor(() => expect(browserTab.runtime.options?.onLink).toBeDefined());
     await act(async () => browserTab.runtime.options?.onLink?.({ kind: "path", file }, false));
-    expect(fileView).toHaveBeenCalledExactlyOnceWith(projectId, file);
+    // The card names itself, so the host reads a relative path from the
+    // folder this shell started in.
+    expect(fileView).toHaveBeenCalledExactlyOnceWith(projectId, file, String(terminalId));
     browserTab.view.unmount();
 
     // The desktop app with an editor opens it there, on a plain click.
     const desktop = card(true);
     await waitFor(() => expect(desktop.runtime.options?.onLink).toBeDefined());
     await act(async () => desktop.runtime.options?.onLink?.({ kind: "path", file }, false));
-    expect(editor).toHaveBeenCalledExactlyOnceWith({ kind: "project", projectId }, file);
+    expect(editor).toHaveBeenCalledExactlyOnceWith(
+      { kind: "project", projectId, terminalId: String(terminalId) },
+      file,
+    );
     expect(fileView).toHaveBeenCalledOnce();
   });
 

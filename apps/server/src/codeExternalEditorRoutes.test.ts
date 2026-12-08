@@ -131,6 +131,25 @@ describe("Code checkout Open in desktop route", () => {
     expect(response?.status).toBe(200);
     expect(resolve).toHaveBeenCalledWith({ windowId: ids.windowId, projectId });
 
+    // Naming its terminal lets the host answer with the folder that shell
+    // started in; a terminal identity that is not one is refused.
+    const terminalId = "60000000-0000-4000-8000-000000000001";
+    expect(
+      (await handle(checkoutRequest({ windowId: ids.windowId, projectId, terminalId })))?.status,
+    ).toBe(200);
+    expect(resolve).toHaveBeenLastCalledWith({ windowId: ids.windowId, projectId, terminalId });
+    expect(
+      (await handle(checkoutRequest({ windowId: ids.windowId, projectId, terminalId: "../x" })))
+        ?.status,
+    ).toBe(400);
+    expect(
+      (
+        await handle(
+          checkoutRequest({ windowId: ids.windowId, threadId: ids.threadId, terminalId }),
+        )
+      )?.status,
+    ).toBe(400);
+
     const both = { windowId: ids.windowId, threadId: ids.threadId, projectId };
     expect((await handle(checkoutRequest(both)))?.status).toBe(400);
     expect(
@@ -139,7 +158,7 @@ describe("Code checkout Open in desktop route", () => {
     expect(
       (await handle(checkoutRequest({ windowId: ids.windowId, projectId }, "wrong")))?.status,
     ).toBe(401);
-    expect(resolve).toHaveBeenCalledOnce();
+    expect(resolve).toHaveBeenCalledTimes(2);
   });
 
   it("rejects renderer origins, excess target fields, and unavailable checkouts", async () => {
