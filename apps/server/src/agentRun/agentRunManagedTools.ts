@@ -125,6 +125,8 @@ export type ChildQuestionAnswer =
   /** A question set whose ids this mode cannot show: only the person answers it. */
   | "question-set-withheld"
   | "invalid-answer"
+  /** No provider could be found to name the answer; the question still waits. */
+  | "answer-unavailable"
   /** Under Strict, the person declined to let the agent answer. */
   | "declined";
 
@@ -178,7 +180,7 @@ const REMOTE_WAITING_ON_PERSON_MESSAGE =
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
   description:
-    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren, and wait takes their requestId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one of this thread's children. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
+    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren, and wait takes a remote helper's requestId as its runId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one of this thread's children. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
   inputSchema: {
     type: "object",
     properties: {
@@ -335,7 +337,8 @@ type AgentsToolFailure =
   | "secret-question-forbidden"
   | "question-set-withheld"
   | "invalid-answer"
-  | "answer-declined";
+  | "answer-declined"
+  | "answer-unavailable";
 
 interface AgentsToolInput {
   readonly operation:
@@ -559,7 +562,9 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(untilOutput === undefined ? {} : { untilOutput }),
     ...(offset === undefined ? {} : { offset }),
     ...(typeof requestId === "string" ? { requestId } : {}),
-    ...(typeof answerText === "string" ? { answer: answerText } : {}),
+    // Trimmed as the person's card trims it; the journal keeps no space at
+    // either end of an answer.
+    ...(typeof answerText === "string" ? { answer: answerText.trim() } : {}),
   };
 }
 
@@ -1521,6 +1526,11 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           return failure(
             outcome,
             "Only the person can answer this question set, on its card: its ids cannot be shown here.",
+          );
+        if (outcome === "answer-unavailable")
+          return failure(
+            outcome,
+            "The answer could not be recorded: this thread's provider could not be found. The question still waits; the person can answer it on its card.",
           );
         return failure(outcome === "declined" ? "answer-declined" : outcome);
       }

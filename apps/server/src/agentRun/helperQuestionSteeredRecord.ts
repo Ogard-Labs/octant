@@ -32,6 +32,21 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 /** Journal reads stop here; a thread steered into this often lists no more. */
 const MAX_STEERED_RECORDS_PER_THREAD = 1_000;
 
+/**
+ * The key a steered note's record is filed under, from the turn it was steered
+ * into: a Work turn is named by its turn id while it runs and recorded by its
+ * request id. Read from the turn the steer named, never again after the
+ * steer, when a newer turn may already have started.
+ */
+export function steeredRecordTurnKey(
+  mode: string,
+  turnKey: string,
+  workTurns: ReadonlyArray<{ readonly turnId: string; readonly requestId: string }>,
+): string | undefined {
+  if (mode !== "work") return turnKey;
+  return workTurns.find((turn) => turn.turnId === turnKey)?.requestId;
+}
+
 /** Journals that a helper's question was steered into the parent's turn named by `turnKey`. */
 export function journalHelperQuestionSteered(
   journal: Pick<Journal, "append">,

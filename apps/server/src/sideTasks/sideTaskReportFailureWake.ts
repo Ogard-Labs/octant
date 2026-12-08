@@ -128,13 +128,15 @@ export class SideTaskReportFailureWake {
 
   #wakeFor(event: EventEnvelope): (() => void) | undefined {
     const ports = this.#ports;
-    // A remote helper's result keeps the snooze as a report does, so its
-    // failed turn ends it the same way.
-    const isReport = (mark: ReadMark): boolean =>
-      mark?.kind === "side-task-report" || mark?.kind === "delegation-result";
+    // A remote helper's result and a helper's question keep the snooze as a
+    // report does, so their failed turn ends it the same way: otherwise the
+    // thread rests with a failed turn and an open question nobody is told of.
+    const keepsRest = (kind: string | undefined): boolean =>
+      kind === "side-task-report" || kind === "delegation-result" || kind === "helper-question";
+    const isReport = (mark: ReadMark): boolean => keepsRest(mark?.kind);
     if (event.eventName === "chat.turn-created@1") {
       const turn = (event.payload as ChatTurnPeek | undefined)?.turn;
-      if (turn?.delivery?.kind !== "side-task-report" || turn.id === undefined) return undefined;
+      if (!keepsRest(turn?.delivery?.kind) || turn?.id === undefined) return undefined;
       this.#startedHere.add(`chat-turn:${turn.id}`);
       for (const attempt of turn.attempts ?? [])
         if (attempt.id !== undefined) this.#startedHere.add(`chat:${attempt.id}`);
@@ -183,11 +185,7 @@ export class SideTaskReportFailureWake {
         return undefined;
       }
       if (peek?.event?.kind === "conversation-turn-started") {
-        if (
-          operation !== undefined &&
-          (peek.event.delivery?.kind === "side-task-report" ||
-            peek.event.delivery?.kind === "delegation-result")
-        )
+        if (operation !== undefined && keepsRest(peek.event.delivery?.kind))
           this.#startedHere.add(`code:${operation}`);
         return undefined;
       }

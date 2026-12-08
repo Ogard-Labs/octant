@@ -218,7 +218,7 @@ export function helperQuestionNote(
       run.routingReceipt.mode === "work"
         ? sanitizeRequestText(run.task, "Subagent task")
         : run.task;
-    const task = written.length > 200 ? `${written.slice(0, 199)}…` : written;
+    const task = written.length > 200 ? `${cutWhole(written, 199)}…` : written;
     const named = `Helper runId ${String(run.id)}, requestId ${requestId}. Its task: ${task}`;
     if (note === undefined) return `${named}\nIts question could not be shown here.`;
     if (note.kind === "secret")
@@ -451,6 +451,18 @@ export class HelperQuestionDeliveryService {
         parent.questions.delete(question.requestId);
         return false;
       });
+      // A wake is a billed provider turn; one that holds only questions the
+      // person alone can answer (a secret, a question set the agent cannot
+      // see) would tell the agent nothing it can act on, and the person has
+      // the card. Those questions have had their turn.
+      const theAgents = untold.filter((question) => {
+        const note = this.#options.note(question.run, question.requestId);
+        return note !== undefined && note.kind !== "secret" && note.questionSetWithheld !== true;
+      });
+      if (theAgents.length === 0) {
+        for (const question of untold) parent.questions.delete(question.requestId);
+        return;
+      }
       const batch = untold.slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
       if (batch[0] === undefined) return;
       wake = {
