@@ -308,7 +308,11 @@ Chat still take no app-managed tools.
   lists, each marked, with the cut paths listed in the data. A pending
   event's data is journaled on the look that first records it; later looks
   and a claimed run's copy of the checkpoint journal its digest, the projection keeps the data from the first look, and
-  a digest no earlier look matches is a lost window that waits for Review. Cancellation, history, run
+  a digest no earlier look matches is a lost window that waits for Review. If
+  the host stops between writing a claimed run and journaling its look, the
+  repaired look cannot restore a delivery that look first saw, so the routine
+  waits for Review rather than guess (accepted by the maintainer, 2026-12-08,
+  because it fails closed to the person). Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.
   Home's CI failures widget remains a read-only draft producer and adds
   no CI poll. Its bounded routine-history read shows existing routine work and
