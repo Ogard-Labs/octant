@@ -1482,11 +1482,7 @@ async function checkRoutineThreadTarget(
       ),
     };
   const target = { mode: definition.mode, threadId: checked.targetThreadId };
-  let thread = dependencies.readRoutineThread(target);
-  if (thread.kind === "present" && thread.checkoutUnavailable === true) {
-    await dependencies.recheckRoutineThreadFolder?.(target).catch(() => undefined);
-    thread = dependencies.readRoutineThread(target);
-  }
+  const thread = dependencies.readRoutineThread(target);
   if (
     thread.kind !== "present" ||
     thread.archived ||
@@ -1500,8 +1496,17 @@ async function checkRoutineThreadTarget(
         "Pick an open thread of this automation's mode in its own Project.",
       ),
     };
-  // Saved there, its first run would pause it for the same reason.
-  if (thread.checkoutUnavailable === true)
+  // Saved there, its first run would pause it for the same reason. The folder
+  // is looked at again only now, once the thread is known to be this
+  // routine's own: looking journals what it sees, which no request may cause
+  // in a Project it cannot open.
+  let unreachable = thread.checkoutUnavailable === true;
+  if (unreachable) {
+    await dependencies.recheckRoutineThreadFolder?.(target).catch(() => undefined);
+    const again = dependencies.readRoutineThread(target);
+    unreachable = again.kind !== "present" || again.checkoutUnavailable === true;
+  }
+  if (unreachable)
     return {
       kind: "refused",
       failure: commandFailure(

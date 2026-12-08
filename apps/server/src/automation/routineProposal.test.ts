@@ -132,6 +132,10 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     ["bb000000-0000-4000-8000-00000000000b", { projectId: PROJECT, archived: true }],
     ["bb000000-0000-4000-8000-00000000000c", { projectId: PROJECT }],
     ["bb000000-0000-4000-8000-00000000000d", { projectId: PROJECT, checkoutUnavailable: true }],
+    [
+      "bb000000-0000-4000-8000-00000000000e",
+      { projectId: "bb000000-0000-4000-8000-0000000000ff", checkoutUnavailable: true },
+    ],
   ]);
   /** Threads whose folder this computer finds back when it looks again, and each look. */
   const foldersBack = new Set<string>();
@@ -1305,13 +1309,21 @@ describe("routines a person runs in a thread", () => {
   it("refuses to move a routine into a thread outside its Project or mode", async () => {
     const h = harness();
     const routine = await routineFrom(h);
-    for (const threadId of [FOREIGN, ARCHIVED, "bb000000-0000-4000-8000-0000000000ee"]) {
+    const foreignWithoutFolder = "bb000000-0000-4000-8000-00000000000e";
+    for (const threadId of [
+      FOREIGN,
+      ARCHIVED,
+      foreignWithoutFolder,
+      "bb000000-0000-4000-8000-0000000000ee",
+    ]) {
       const refused = await commandRoutine(
         h.handler,
         updateOf(routine, { targetPolicy: "same-thread", targetThreadId: threadId }),
       );
       expect(refused.body).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
     }
+    // Another Project's folder is never looked at for this save.
+    expect(h.folderRechecks).toEqual([]);
     // Without a thread the host checked, a routine cannot claim one.
     const unnamed = await commandRoutine(
       h.handler,

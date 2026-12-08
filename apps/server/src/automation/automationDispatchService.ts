@@ -475,8 +475,13 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (threadId === undefined || this.#readFollowUpThread === undefined) return;
     const target = { mode: run.definitionSnapshot.mode, threadId };
     const thread = this.#readFollowUpThread(target);
-    // A failed look leaves the folder as recorded, and the checks after it pause.
-    if (thread.kind === "present" && thread.checkoutUnavailable === true)
+    // Only the routine's own Project's folder is looked at. A failed look
+    // leaves the folder as recorded, and the checks after it pause.
+    if (
+      thread.kind === "present" &&
+      thread.projectId === String(run.definitionSnapshot.projectId) &&
+      thread.checkoutUnavailable === true
+    )
       await this.#recheckThreadFolder?.(target).catch(() => undefined);
   }
 

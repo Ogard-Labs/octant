@@ -840,8 +840,9 @@ export class AutomationSchedulerService {
       run.definitionSnapshot.targetPolicy === "same-thread" &&
       run.cancellationTombstone === undefined
     ) {
-      // A follow-up whose thread is busy waits here, and its dispatch up to
-      // the intent is synchronous, so a pass never sees one mid-dispatch.
+      // A follow-up whose thread is busy waits here. Its dispatch from the move
+      // to dispatching up to the intent is synchronous, so a pass never sees
+      // one midway; only a look at its thread's folder comes before the move.
       // It is offered again on every pass rather than through the lease: a
       // turn can run for hours, and a lease recovery would journal two rows
       // every few minutes for a run that has not changed.
