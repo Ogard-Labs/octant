@@ -4,13 +4,19 @@ import {
   type DesktopAgentWorkSnapshot,
   type KeepAwakePolicy,
 } from "@octant/contracts";
+import {
+  formatKeepAwakeSummary,
+  KEEP_AWAKE_RELEASE_DELAY_MS,
+  KEEP_AWAKE_ROUTINE_LEAD_MS,
+  keepAwakeDemand,
+  nextKeepAwakeRetryDelayMs,
+} from "@octant/domain";
 import type { KeepAwakeStatus } from "./keepAwakeStatus";
 import { probeLocalHost, type LocalHostProbe } from "./localHostProbe";
 
 export const DESKTOP_AGENT_WORK_ROUTE = "/api/desktop/agent-work";
 export const KEEP_AWAKE_POLL_INTERVAL_MS = 5_000;
-export const KEEP_AWAKE_RELEASE_DELAY_MS = 10_000;
-export const KEEP_AWAKE_ROUTINE_LEAD_MS = 5 * 60_000;
+export { formatKeepAwakeSummary, KEEP_AWAKE_RELEASE_DELAY_MS, KEEP_AWAKE_ROUTINE_LEAD_MS };
 const WORK_POLL_TIMEOUT_MS = 3_000;
 
 export interface KeepAwakePowerSaveBlocker {
@@ -38,53 +44,6 @@ export interface KeepAwakeControllerOptions {
   readonly pollIntervalMs?: number;
   readonly releaseDelayMs?: number;
   readonly routineLeadMs?: number;
-}
-
-export interface KeepAwakeWorkSummaryCounts {
-  readonly totalTurns: number;
-  readonly childRuns: number;
-  readonly coordinatorWorkers: number;
-  readonly routineDueSoon: boolean;
-}
-
-/**
- * Formats the honest live status line strictly from running-work counts and
- * routine proximity — never thread titles or paths.
- */
-export function formatKeepAwakeSummary(counts: KeepAwakeWorkSummaryCounts): string {
-  const parts: string[] = [];
-  if (counts.totalTurns > 0) {
-    parts.push(`${counts.totalTurns} ${counts.totalTurns === 1 ? "turn" : "turns"}`);
-  }
-  if (counts.childRuns > 0) {
-    parts.push(`${counts.childRuns} ${counts.childRuns === 1 ? "child run" : "child runs"}`);
-  }
-  if (counts.coordinatorWorkers > 0) {
-    parts.push(
-      `${counts.coordinatorWorkers} ${counts.coordinatorWorkers === 1 ? "worker" : "workers"}`,
-    );
-  }
-  if (counts.routineDueSoon) {
-    parts.push("routine due soon");
-  }
-  if (parts.length === 0) {
-    return "Kept awake: recent work";
-  }
-  if (parts.length === 1 && counts.totalTurns > 0) {
-    return `Kept awake: ${parts[0]} running`;
-  }
-  return `Kept awake: ${parts.join(", ")}`;
-}
-
-function isRoutineDueSoon(
-  nextRoutineDueAt: string | null,
-  nowMs: number,
-  routineLeadMs: number,
-): boolean {
-  if (nextRoutineDueAt === null) return false;
-  const dueMs = Date.parse(nextRoutineDueAt);
-  if (!Number.isFinite(dueMs)) return false;
-  return dueMs <= nowMs + routineLeadMs;
 }
 
 function readOnBatteryPower(powerMonitor: KeepAwakePowerMonitor | undefined): boolean {
@@ -173,8 +132,10 @@ export async function readDesktopAgentWork(options: {
  * an Electron `prevent-app-suspension` assertion (never preventing display
  * sleep) while turns, child runs, coordinator workers, or a routine due within
  * 5 minutes are active, subject to the host's keep-awake policy and AC/battery
- * state. Releases 10 s after the last work ends, and releases immediately on
- * battery (under `on-power`), policy `never`, host stop, or desktop quit.
+ * state. Releases a minute after the last work ends, and releases immediately on
+ * battery (under `on-power`), policy `never`, host stop, or desktop quit. A
+ * refused assertion is tried again while work continues, after 5 s and then
+ * with a doubling wait of at most 10 minutes.
  */
 export class KeepAwakeController {
   readonly #powerSaveBlocker: KeepAwakePowerSaveBlocker | undefined;
@@ -196,7 +157,9 @@ export class KeepAwakeController {
   #queuedPoll: Promise<KeepAwakeStatus> | undefined;
   #lastSnapshot: DesktopAgentWorkSnapshot | undefined;
   #hadActiveWork = false;
-  #refusedForCurrentWork = false;
+  /** When the next try of a refused assertion may run, and the wait that set it. */
+  #retryNotBeforeMs = 0;
+  #retryDelayMs: number | undefined;
   #status: KeepAwakeStatus = Object.freeze({ state: "idle", reason: "no-work" });
 
   readonly #handleOnAc = (): void => {
@@ -287,7 +250,7 @@ export class KeepAwakeController {
     if (this.#disposed) return;
     this.#lastSnapshot = undefined;
     this.#hadActiveWork = false;
-    this.#refusedForCurrentWork = false;
+    this.#resetRetry();
     this.#cancelReleaseTimer();
     this.#releaseBlocker();
     this.#setStatus({ state: "idle", reason: "no-work" });
@@ -306,8 +269,13 @@ export class KeepAwakeController {
     this.#releaseBlocker();
     this.#lastSnapshot = undefined;
     this.#hadActiveWork = false;
-    this.#refusedForCurrentWork = false;
+    this.#resetRetry();
     this.#setStatus({ state: "idle", reason: "no-work" });
+  }
+
+  #resetRetry(): void {
+    this.#retryNotBeforeMs = 0;
+    this.#retryDelayMs = undefined;
   }
 
   #detachPowerMonitor(): void {
@@ -331,24 +299,12 @@ export class KeepAwakeController {
     const policy: KeepAwakePolicy = this.#lastSnapshot?.keepAwake ?? DEFAULT_KEEP_AWAKE_POLICY;
     const policyPermits = policy === "always" || (policy === "on-power" && !this.#onBattery);
 
-    const totalTurns =
-      this.#lastSnapshot === undefined
-        ? 0
-        : this.#lastSnapshot.turns.chat +
-          this.#lastSnapshot.turns.work +
-          this.#lastSnapshot.turns.code;
-    const childRuns = this.#lastSnapshot?.childRuns ?? 0;
-    const coordinatorWorkers = this.#lastSnapshot?.coordinatorWorkers ?? 0;
-    const routineDueSoon = isRoutineDueSoon(
-      this.#lastSnapshot?.nextRoutineDueAt ?? null,
-      this.#now(),
-      this.#routineLeadMs,
-    );
-    const hasWork = totalTurns > 0 || childRuns > 0 || coordinatorWorkers > 0 || routineDueSoon;
+    const demand = keepAwakeDemand(this.#lastSnapshot, this.#now(), this.#routineLeadMs);
+    const { hasWork } = demand;
 
     if (hasWork && !this.#hadActiveWork) {
-      // Work just started; allow trying the platform powerSaveBlocker again.
-      this.#refusedForCurrentWork = false;
+      // Work just started; try the platform powerSaveBlocker at once.
+      this.#resetRetry();
     }
     this.#hadActiveWork = hasWork;
 
@@ -365,33 +321,19 @@ export class KeepAwakeController {
     if (hasWork) {
       this.#cancelReleaseTimer();
       if (this.#blockerId !== undefined) {
-        this.#setStatus({
-          state: "active",
-          summary: formatKeepAwakeSummary({
-            totalTurns,
-            childRuns,
-            coordinatorWorkers,
-            routineDueSoon,
-          }),
-        });
+        this.#setStatus({ state: "active", summary: formatKeepAwakeSummary(demand) });
         return;
       }
-      if (this.#refusedForCurrentWork) {
+      if (this.#now() < this.#retryNotBeforeMs) {
         this.#setStatus({ state: "unavailable" });
         return;
       }
       if (this.#acquireBlocker()) {
-        this.#setStatus({
-          state: "active",
-          summary: formatKeepAwakeSummary({
-            totalTurns,
-            childRuns,
-            coordinatorWorkers,
-            routineDueSoon,
-          }),
-        });
+        this.#resetRetry();
+        this.#setStatus({ state: "active", summary: formatKeepAwakeSummary(demand) });
       } else {
-        this.#refusedForCurrentWork = true;
+        this.#retryDelayMs = nextKeepAwakeRetryDelayMs(this.#retryDelayMs);
+        this.#retryNotBeforeMs = this.#now() + this.#retryDelayMs;
         this.#setStatus({ state: "unavailable" });
       }
       return;

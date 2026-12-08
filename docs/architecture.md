@@ -199,7 +199,7 @@ The host admits work against the person's resource preferences and reports the w
 
 ### Keeping the computer awake while agents work
 
-The host reports active work, and the desktop holds a power assertion according to the person's choice.
+The host reports active work, and the desktop holds a power assertion according to the person's choice. A host the desktop app does not own holds its own inhibitor under the same choice.
 
 [Keeping the computer awake while agents work](design/host-lifecycle.md#keeping-the-computer-awake-while-agents-work).
 

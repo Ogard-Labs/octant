@@ -144,7 +144,18 @@ export * from "./jsonSchemaValidation";
 export * from "./hostControlPolicy";
 export * from "./hostExportPolicy";
 export * from "./hostMemoryPolicy";
-export { effectiveKeepAwakePolicy } from "./hostResourcePolicy";
+export {
+  effectiveKeepAwakePolicy,
+  formatKeepAwakeSummary,
+  KEEP_AWAKE_RELEASE_DELAY_MS,
+  KEEP_AWAKE_RETRY_FIRST_MS,
+  KEEP_AWAKE_RETRY_MAX_MS,
+  KEEP_AWAKE_ROUTINE_LEAD_MS,
+  keepAwakeDemand,
+  nextKeepAwakeRetryDelayMs,
+  type KeepAwakeDemand,
+  type KeepAwakeWorkSummaryCounts,
+} from "./hostResourcePolicy";
 export * from "./memberLoadPolicy";
 export * from "./hostPolicy";
 export * from "./hostCreateSelectionPolicy";

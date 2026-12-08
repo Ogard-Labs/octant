@@ -5,12 +5,28 @@ import { UtcTimestamp } from "./events";
 const Ceiling = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 16 }));
 
 /**
- * Whether the desktop app holds an app-suspension blocker while agents work.
- * Never prevents display sleep.
+ * Whether the computer is kept from sleeping while agents work, by the desktop
+ * app or by the host itself when no desktop app owns it. Never prevents
+ * display sleep.
  */
 export const KeepAwakePolicy = Schema.Literals(["on-power", "always", "never"]);
 export type KeepAwakePolicy = typeof KeepAwakePolicy.Type;
-export const DEFAULT_KEEP_AWAKE_POLICY: KeepAwakePolicy = "on-power";
+export const DEFAULT_KEEP_AWAKE_POLICY: KeepAwakePolicy = "always";
+
+/**
+ * Live status of the host's own keep-awake hold, answered with the resource
+ * snapshot to the host's own person. Active summaries come from work counts
+ * only — never thread titles or paths.
+ */
+export const HostKeepAwakeStatus = Schema.Union([
+  Schema.Struct({ state: Schema.Literal("active"), summary: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal("idle"),
+    reason: Schema.Literals(["disabled", "on-battery", "no-work"]),
+  }),
+  Schema.Struct({ state: Schema.Literal("unavailable") }),
+]);
+export type HostKeepAwakeStatus = typeof HostKeepAwakeStatus.Type;
 
 export const HostResourcePolicy = Schema.Struct({
   mode: Schema.Literals(["automatic", "manual", "paused"]),
@@ -19,7 +35,7 @@ export const HostResourcePolicy = Schema.Struct({
   maxCommands: Ceiling,
   maxWorkers: Ceiling,
   maxAgents: Ceiling,
-  /** Optional so settings journaled before keep-awake existed replay as on-power. */
+  /** Optional so settings journaled before keep-awake existed replay as `always`. */
   keepAwake: Schema.optional(KeepAwakePolicy),
 });
 export type HostResourcePolicy = typeof HostResourcePolicy.Type;
@@ -53,6 +69,8 @@ export const HostResourceBudgetSnapshot = Schema.Struct({
     "unavailable",
     "recovering",
   ]),
+  /** The host's own keep-awake hold; absent when the desktop app owns the host. */
+  keepAwake: Schema.optional(HostKeepAwakeStatus),
 });
 export type HostResourceBudgetSnapshot = typeof HostResourceBudgetSnapshot.Type;
 

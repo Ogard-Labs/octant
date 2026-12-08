@@ -5,6 +5,7 @@ import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
   decodeAgentRunParentThreadId,
+  type HostKeepAwakeStatus,
   type NativeHarnessSlotCandidate,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -845,6 +846,8 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
     /** Emits a live work-list refresh when a subagent's wait state changes without journaling. */
     readonly onAgentRunWaitStateChanged?: () => void;
+    /** The host's own keep-awake hold; absent when the desktop app owns the host. */
+    readonly hostKeepAwakeStatus?: () => HostKeepAwakeStatus;
   };
 
 type RemoteDelegationArgs<K extends keyof RemoteDelegationPort> = Parameters<
@@ -2361,7 +2364,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const agentRunSettingsRoutes = createAgentRunSettingsRouteHandler({
     windowAuthorityStore,
     store: agentRunSettingsStore,
-    resources: () => hostResourceBudget.snapshot(),
+    resources: () => {
+      const snapshot = hostResourceBudget.snapshot();
+      const keepAwake = deps.hostKeepAwakeStatus?.();
+      return keepAwake === undefined ? snapshot : { ...snapshot, keepAwake };
+    },
   });
   return {
     hostResourceBudget,

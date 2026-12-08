@@ -94,10 +94,10 @@ it does not offer the name of a switched-off plugin's page. Web search's rules a
 [Web search backends](web-search-backends.md#settings). An earlier Privacy & data
 group had grown to seven pages answering three different questions, Modes stood
 apart from the models its pages choose, and Advanced held two pages. This computer opens on Computer resources (automatic or manual local-work limits,
-Pause new work, and **Keep the computer awake while agents work** — `While on
-power` by default, `Always`, or `Never`, with a quiet counts-only live status
-line on the desktop app that reports held, idle, or unavailable and never shows
-thread titles), ahead of the facts about the background service; General had
+Pause new work, and **Keep the computer awake while agents work** — `Always`
+by default, `While on power`, or `Never`, with a quiet counts-only status line
+that reports held, idle, or unavailable and never shows thread titles: live on
+the desktop app, and as of the last load in a window with no desktop app), ahead of the facts about the background service; General had
 opened on those ten rows, before who the person is. General opens on Your identity (the profile), followed by Your instructions (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field

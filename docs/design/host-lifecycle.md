@@ -482,11 +482,16 @@ provider runtimes and trims caches under pressure.
 
 ## Keeping the computer awake while agents work
 
-While agent work runs, the desktop app (`apps/desktop`) holds a single
-`prevent-app-suspension` power-save assertion (`powerSaveBlocker.start('prevent-app-suspension')`)
-so idle system sleep does not cut off in-flight work. It never prevents display
-sleep, and the renderer holds no assertion of its own (maintainer decision,
-2026-11-19; built).
+While agent work runs, something keeps the computer from sleeping so idle
+system sleep does not cut off in-flight work. A host the desktop app owns relies
+on the desktop's hold: the desktop app (`apps/desktop`) holds a single
+`prevent-app-suspension` power-save assertion (`powerSaveBlocker.start('prevent-app-suspension')`),
+and the renderer holds none (maintainer decision, 2026-11-19; built). A host
+that runs without the desktop app (`octant server run`, a background service or
+a web host) holds its own inhibitor (maintainer decision, 2026-12-07; built). An
+attached desktop app may hold its own too; both follow one policy. Neither ever
+prevents display sleep, and neither needs a privileged helper: no `sudo`,
+polkit, sudoers change, UAC elevation or Windows service.
 
 - **Signal:** The local host serves `GET /api/desktop/agent-work` on loopback
   for the desktop bridge principal alone (`x-octant-desktop-secret`, no `Origin`,
@@ -495,30 +500,53 @@ sleep, and the renderer holds no assertion of its own (maintainer decision,
   Chat, Work, and Code turns, running child runs, and running coordinator
   workers), the earliest enabled routine `nextDueAt` (or `null`), and the host's
   observation timestamp — never thread titles, routine names, or paths. The
-  desktop polls it every 5 seconds while attached to a running host.
-- **When held and released:** The assertion is taken as soon as any turn, child
+  desktop polls it every 5 seconds while attached to a running host. The host's
+  own hold reads the same counts in process every 5 seconds.
+- **When held and released:** The hold is taken as soon as any turn, child
   run, or coordinator worker is running, or an enabled routine is due within the
-  next 5 minutes. It is released 10 seconds after the last work ends so a brief
-  gap between turns does not drop and re-take it, and released immediately when
-  the desktop quits, the host stops, the setting becomes Never, or the computer
-  switches to battery power under While on power.
-- **Setting and authority:** The choice (`While on power` default, `Always`,
+  next 5 minutes. It is released 60 seconds after the last work ends so a gap
+  between turns does not drop and re-take it, with no setting for the delay, and
+  released immediately when the desktop quits or the host stops, the setting
+  becomes Never, or the computer switches to battery power under While on power.
+- **Setting and authority:** The choice (`Always` default, `While on power`,
   `Never`) lives in the host resource policy inside the journaled
   `agent-run-settings` aggregate (`Settings > Host > Computer resources >
 Keep the computer awake while agents work`). Changes are journaled with who,
   when, and the old and new values, and are admitted only from a local window or
   a device the host's own person paired (`actsAsHostPerson`); a hub-introduced
-  or restricted device is refused. Old journals without a choice default to
-  `While on power`.
-- **Battery and platform limits:** `While on power` reads Electron's
-  `powerMonitor.isOnBatteryPower()` and watches `on-ac` and `on-battery` events;
-  when battery state cannot be read, the computer counts as on power. Linux and
-  Windows use the same Electron `powerSaveBlocker` API where supported. If
-  `powerSaveBlocker.isStarted(id)` is `false` immediately after `start` (or
-  `start` throws), the desktop reports `unavailable`, never `active`, and does
-  not try again until work next starts. Live status lines in Settings are built
-  strictly from work counts (for example, `Kept awake: 2 turns running` or
-  `Kept awake: routine due soon`) and never include thread titles.
+  or restricted device is refused. Journals without a choice read `Always`; a
+  saved choice is kept.
+- **The host's own inhibitor:** On macOS the host runs
+  `/usr/bin/caffeinate -i -w <host pid>`, which ends with the host. On Linux it
+  runs `systemd-inhibit --what=sleep --mode=block` around a `cat` that reads a
+  pipe, and release closes the pipe. Inside WSL (a kernel release naming
+  Microsoft, read from `/proc/sys/kernel/osrelease`, not the environment, since
+  a systemd unit lacks the WSL variables) logind cannot keep Windows awake, so
+  the host runs the Windows hold through `powershell.exe` by WSL interop on
+  `PATH`. On Windows the host runs Windows' own PowerShell by absolute path from
+  `SystemRoot`, which calls `SetThreadExecutionState(ES_CONTINUOUS |
+ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and reads
+  its stdin until release closes it; Windows drops the hold when that process
+  exits, so a host that dies releases it too. Other platforms report
+  `unavailable`.
+- **Battery and platform limits:** On the desktop, `While on power` reads
+  Electron's `powerMonitor.isOnBatteryPower()` and watches `on-ac` and
+  `on-battery` events. The host's own hold reads battery state only under
+  `While on power` while work runs, at most every 30 seconds, so a switch to
+  battery releases it within 30 seconds: `pmset -g batt` on macOS, any
+  `/sys/class/power_supply/*/status` reading `Discharging` on Linux and WSL, and
+  `GetSystemPowerStatus` on Windows (`ACLineStatus` 0 is battery). When battery
+  state cannot be read, the computer counts as on power. A hold that does not
+  start (on the desktop, `powerSaveBlocker.isStarted(id)` is `false` after
+  `start`, or `start` throws; on the host, the inhibitor does not start, or
+  ends while held) reports `unavailable`, never `active`, and is tried again
+  while work continues: after 5 seconds, then with a doubling wait of at most 10
+  minutes; a hold that starts resets the wait. Live status lines in Settings are
+  built strictly from work counts (for example, `Kept awake: 2 turns running` or
+  `Kept awake: routine due soon`) and never include thread titles. A window
+  with no desktop bridge shows the host's own status from the resource snapshot
+  (`GET /api/agent-run-settings/resources`, answered only to the host's own
+  person), as of the last load or Refresh load.
 - **Out of scope:** Closed-lid operation, Low Power Mode switching, privileged
   helpers or sudoers changes, Wi-Fi recovery, and pausing other apps.
 

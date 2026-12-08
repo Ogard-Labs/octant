@@ -396,9 +396,14 @@ export function HostResourceSettings({
           </OctantButton>
         </SettingRow>
       </fieldset>
-      {subscribeKeepAwake === undefined ? null : (
+      {subscribeKeepAwake !== undefined ? (
         <p className="settings-section-line host-resources__keep-awake-status" role="status">
           {keepAwakeStatusLine(keepAwakeStatus)}
+        </p>
+      ) : snapshot?.keepAwake === undefined ? null : (
+        // No desktop app here: the host holds its own, as of the last load or Refresh load.
+        <p className="settings-section-line host-resources__keep-awake-status" role="status">
+          {keepAwakeStatusLine(snapshot.keepAwake)}
         </p>
       )}
       <p className="settings-section-line">

@@ -256,7 +256,7 @@ describe("AgentRunSettingsStore", () => {
       {
         creationPosture: "automatic",
         expectedVersion: 0,
-        resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, keepAwake: "always" },
+        resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, keepAwake: "on-power" },
       },
       deviceActor,
     );
@@ -282,16 +282,16 @@ describe("AgentRunSettingsStore", () => {
     expect(events[0]?.actor).toEqual(deviceActor);
     expect(events[0]?.occurredAt).toBe(now);
     expect(events[0]?.payload).toMatchObject({
-      previousKeepAwake: "on-power",
-      resourcePolicy: { keepAwake: "always" },
+      previousKeepAwake: "always",
+      resourcePolicy: { keepAwake: "on-power" },
     });
     expect(events[1]?.payload).not.toHaveProperty("previousKeepAwake");
     expect(events[1]?.payload).toMatchObject({
-      resourcePolicy: { keepAwake: "always", maxWorkers: 2 },
+      resourcePolicy: { keepAwake: "on-power", maxWorkers: 2 },
     });
     expect(events[2]?.actor).toEqual(actor);
     expect(events[2]?.payload).toMatchObject({
-      previousKeepAwake: "always",
+      previousKeepAwake: "on-power",
       resourcePolicy: { keepAwake: "never", maxWorkers: 2 },
     });
 

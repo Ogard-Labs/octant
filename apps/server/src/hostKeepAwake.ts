@@ -1,0 +1,624 @@
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { win32 } from "node:path";
+import {
+  DEFAULT_KEEP_AWAKE_POLICY,
+  type DesktopAgentWorkSnapshot,
+  type HostKeepAwakeStatus,
+  type KeepAwakePolicy,
+} from "@octant/contracts";
+import {
+  formatKeepAwakeSummary,
+  KEEP_AWAKE_RELEASE_DELAY_MS,
+  keepAwakeDemand,
+  nextKeepAwakeRetryDelayMs,
+  type KeepAwakeDemand,
+} from "@octant/domain";
+import type { HostRuntimeServiceMode } from "@octant/host-runtime";
+
+/** How often the host rereads its running work, as the desktop app polls it. */
+export const HOST_KEEP_AWAKE_CHECK_INTERVAL_MS = 5_000;
+/**
+ * Battery state is read at most this often, so a switch to battery under
+ * `While on power` releases the hold within 30 s without a read every check.
+ */
+export const HOST_KEEP_AWAKE_BATTERY_READ_INTERVAL_MS = 30_000;
+/** How long a Windows hold may take to say it holds before it counts as failed. */
+const READY_LINE_TIMEOUT_MS = 15_000;
+/** How long a released Windows hold may take to exit before it is killed. */
+const RELEASE_GRACE_MS = 2_000;
+const BATTERY_READ_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether this host process holds its own keep-awake inhibitor. A host the
+ * desktop app owns leaves that to the desktop's hold; every other host
+ * (`octant server run`, a service, a web host) holds its own, because nothing
+ * else would keep the computer awake while its agents work.
+ */
+export function serverHoldsKeepAwake(
+  serviceMode: Exclude<HostRuntimeServiceMode, "maintenance"> | undefined,
+): boolean {
+  return serviceMode !== "desktop";
+}
+
+/**
+ * A Linux kernel whose release names Microsoft runs inside WSL. Read from the
+ * kernel, not the environment: a host a systemd unit starts lacks the WSL
+ * variables an interactive shell carries.
+ */
+export function isWslKernelRelease(release: string): boolean {
+  return /microsoft/i.test(release);
+}
+
+/**
+ * The Windows hold: `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`
+ * on PowerShell's pipeline thread, which then blocks reading stdin. Windows
+ * drops the request when that thread's process exits, so closing the pipe (or
+ * the host dying) ends the hold. It never sets `ES_DISPLAY_REQUIRED`: the
+ * display stays free to sleep. 2147483649 is 0x80000001, written in decimal
+ * because Windows PowerShell reads `0x80000001` as a negative Int32.
+ */
+export const WINDOWS_KEEP_AWAKE_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "Add-Type -Namespace OctantKeepAwake -Name Power -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags);'",
+  "if ([OctantKeepAwake.Power]::SetThreadExecutionState([uint32]2147483649) -eq 0) { exit 1 }",
+  "[Console]::Out.WriteLine('held')",
+  "[Console]::Out.Flush()",
+  "[void][Console]::In.ReadToEnd()",
+].join("\n");
+
+/** Prints `GetSystemPowerStatus`'s ACLineStatus: 0 on battery, 1 on power, 255 unknown. */
+const WINDOWS_POWER_STATUS_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "Add-Type -Namespace OctantKeepAwake -Name PowerStatus -MemberDefinition @'",
+  "[StructLayout(LayoutKind.Sequential)] public struct SystemPowerStatus { public byte ACLineStatus; public byte BatteryFlag; public byte BatteryLifePercent; public byte SystemStatusFlag; public int BatteryLifeTime; public int BatteryFullLifeTime; }",
+  '[DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SystemPowerStatus status);',
+  "'@",
+  "$status = New-Object OctantKeepAwake.PowerStatus+SystemPowerStatus",
+  "if (-not [OctantKeepAwake.PowerStatus]::GetSystemPowerStatus([ref]$status)) { exit 1 }",
+  "[Console]::Out.WriteLine($status.ACLineStatus)",
+].join("\n");
+
+const POWERSHELL_FLAGS = ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"] as const;
+
+function encodePowerShell(script: string): string {
+  return Buffer.from(script, "utf16le").toString("base64");
+}
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+/** Windows' own PowerShell by absolute path, or `undefined` when `SystemRoot` is not a drive path. */
+function windowsPowerShell(environment: Environment):
+  | {
+      readonly path: string;
+      readonly env: Readonly<Record<string, string>>;
+    }
+  | undefined {
+  const systemRoot = environment.SystemRoot ?? "";
+  if (!/^[A-Za-z]:\\/.test(systemRoot)) return undefined;
+  const env: Record<string, string> = {
+    SystemRoot: systemRoot,
+    windir: systemRoot,
+    // Only Windows' own modules, so start-up does not search the person's module folders.
+    PSModulePath: win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "Modules"),
+  };
+  for (const key of ["TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE"]) {
+    const value = environment[key];
+    if (value !== undefined) env[key] = value;
+  }
+  return {
+    path: win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+    env,
+  };
+}
+
+export type KeepAwakeInhibitorCommand =
+  | { readonly kind: "unavailable" }
+  | {
+      readonly kind: "spawn";
+      readonly command: string;
+      readonly args: ReadonlyArray<string>;
+      /** Replaces the child's environment; absent inherits the host's. */
+      readonly env?: Readonly<Record<string, string>>;
+      /** A piped stdin the hold reads until release closes it. */
+      readonly stdin: "pipe" | "ignore";
+      /** Counted as held only after the child prints a line; otherwise once it spawns. */
+      readonly readyLine: boolean;
+      /**
+       * `terminate`: SIGTERM. `close-stdin-then-terminate`: end stdin, then
+       * SIGTERM. `close-stdin-then-kill`: end stdin, and kill the child if it
+       * has not exited within 2 s.
+       */
+      readonly release: "terminate" | "close-stdin-then-terminate" | "close-stdin-then-kill";
+    };
+
+/**
+ * The one command that keeps this computer from sleeping, never the display,
+ * and needs no privilege: no sudo, polkit, elevation or service.
+ */
+export function keepAwakeInhibitorCommand(
+  platform: NodeJS.Platform,
+  serverPid: number,
+  environment: Environment,
+  isWsl: boolean,
+): KeepAwakeInhibitorCommand {
+  if (platform === "darwin") {
+    // `-i` prevents idle sleep only; `-w` ends the assertion if the host dies.
+    return {
+      kind: "spawn",
+      command: "/usr/bin/caffeinate",
+      args: ["-i", "-w", String(serverPid)],
+      stdin: "ignore",
+      readyLine: false,
+      release: "terminate",
+    };
+  }
+  if (platform === "linux" && isWsl) {
+    // logind inside WSL cannot keep Windows awake, so the hold goes through
+    // Windows' PowerShell by WSL interop. A host that dies closes the pipe.
+    return {
+      kind: "spawn",
+      command: "powershell.exe",
+      args: [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_KEEP_AWAKE_SCRIPT)],
+      stdin: "pipe",
+      readyLine: true,
+      release: "close-stdin-then-kill",
+    };
+  }
+  if (platform === "linux") {
+    // A sleep lock, held while `cat` waits on the pipe. If logind refuses it,
+    // the child exits and the holder tries again; it never asks for polkit.
+    return {
+      kind: "spawn",
+      command: "systemd-inhibit",
+      args: ["--what=sleep", "--mode=block", "--who=Octant", "--why=Agents are working", "cat"],
+      stdin: "pipe",
+      readyLine: false,
+      release: "close-stdin-then-terminate",
+    };
+  }
+  if (platform === "win32") {
+    const powershell = windowsPowerShell(environment);
+    if (powershell === undefined) return { kind: "unavailable" };
+    return {
+      kind: "spawn",
+      command: powershell.path,
+      args: [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_KEEP_AWAKE_SCRIPT)],
+      env: powershell.env,
+      stdin: "pipe",
+      readyLine: true,
+      release: "close-stdin-then-kill",
+    };
+  }
+  return { kind: "unavailable" };
+}
+
+export interface KeepAwakeHold {
+  /** The inhibitor's process, for evidence that release leaves no child. */
+  readonly pid: number | undefined;
+  readonly release: () => void;
+}
+
+export interface KeepAwakeInhibitorPort {
+  /**
+   * Starts a hold. Resolves `undefined` when it cannot start. `onLost` runs at
+   * most once, only after a hold was returned, if it ends without a release.
+   */
+  readonly acquire: (onLost: () => void) => Promise<KeepAwakeHold | undefined>;
+}
+
+/** Runs one inhibitor command per hold, handling `error` on the child and every pipe. */
+export function createProcessKeepAwakeInhibitor(
+  command: KeepAwakeInhibitorCommand,
+  spawnProcess: typeof spawn = spawn,
+): KeepAwakeInhibitorPort {
+  return {
+    acquire: (onLost) =>
+      new Promise((resolve) => {
+        if (command.kind === "unavailable") {
+          resolve(undefined);
+          return;
+        }
+        let child: ChildProcess;
+        try {
+          child = spawnProcess(command.command, [...command.args], {
+            stdio: [command.stdin, command.readyLine ? "pipe" : "ignore", "ignore"],
+            shell: false,
+            windowsHide: true,
+            ...(command.env === undefined ? {} : { env: { ...command.env } }),
+          });
+        } catch {
+          resolve(undefined);
+          return;
+        }
+        let settled = false;
+        let held = false;
+        let released = false;
+        let lostReported = false;
+        let readyTimer: ReturnType<typeof setTimeout> | undefined;
+        const clearReadyTimer = () => {
+          if (readyTimer !== undefined) clearTimeout(readyTimer);
+          readyTimer = undefined;
+        };
+        const exited = () => child.exitCode !== null || child.signalCode !== null;
+        const release = () => {
+          if (released) return;
+          released = true;
+          clearReadyTimer();
+          if (exited()) return;
+          if (command.release === "terminate") {
+            child.kill("SIGTERM");
+            return;
+          }
+          child.stdin?.end();
+          if (command.release === "close-stdin-then-terminate") {
+            child.kill("SIGTERM");
+            return;
+          }
+          const grace = setTimeout(() => {
+            if (!exited()) child.kill();
+          }, RELEASE_GRACE_MS);
+          grace.unref?.();
+          child.once("exit", () => clearTimeout(grace));
+        };
+        const fail = () => {
+          if (settled) return;
+          settled = true;
+          release();
+          resolve(undefined);
+        };
+        const markHeld = () => {
+          if (settled) return;
+          settled = true;
+          held = true;
+          clearReadyTimer();
+          resolve({ pid: child.pid, release });
+        };
+        const ended = () => {
+          if (!held) {
+            fail();
+            return;
+          }
+          if (released || lostReported) return;
+          lostReported = true;
+          onLost();
+        };
+        child.on("error", ended);
+        child.once("exit", ended);
+        child.stdin?.on("error", () => undefined);
+        child.stdout?.on("error", () => undefined);
+        if (command.readyLine) {
+          let seen = "";
+          child.stdout?.setEncoding("utf8");
+          child.stdout?.on("data", (chunk: string) => {
+            if (held) return;
+            seen += chunk;
+            if (seen.includes("\n")) markHeld();
+          });
+          readyTimer = setTimeout(fail, READY_LINE_TIMEOUT_MS);
+          readyTimer.unref?.();
+        } else {
+          child.once("spawn", markHeld);
+        }
+      }),
+  };
+}
+
+function runForText(
+  file: string,
+  args: ReadonlyArray<string>,
+  env?: Readonly<Record<string, string>>,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      file,
+      [...args],
+      {
+        timeout: BATTERY_READ_TIMEOUT_MS,
+        windowsHide: true,
+        maxBuffer: 64 * 1024,
+        ...(env === undefined ? {} : { env: { ...env } }),
+      },
+      (error, stdout) => (error === null ? resolve(String(stdout)) : reject(error)),
+    );
+  });
+}
+
+/**
+ * Whether this computer runs on battery. Unreadable counts as on power, as
+ * the desktop's hold reads it, so an unknown state never drops a hold.
+ */
+export function createHostBatteryReader(
+  platform: NodeJS.Platform,
+  environment: Environment,
+): () => Promise<boolean> {
+  const read = async (): Promise<boolean> => {
+    if (platform === "darwin") {
+      return (await runForText("/usr/bin/pmset", ["-g", "batt"])).includes("'Battery Power'");
+    }
+    if (platform === "linux") {
+      const supplies = await readdir("/sys/class/power_supply");
+      for (const supply of supplies) {
+        const status = await readFile(`/sys/class/power_supply/${supply}/status`, "utf8").catch(
+          () => "",
+        );
+        if (status.trim() === "Discharging") return true;
+      }
+      return false;
+    }
+    if (platform === "win32") {
+      const powershell = windowsPowerShell(environment);
+      if (powershell === undefined) return false;
+      const text = await runForText(
+        powershell.path,
+        [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_POWER_STATUS_SCRIPT)],
+        powershell.env,
+      );
+      return text.trim() === "0";
+    }
+    return false;
+  };
+  return () => read().catch(() => false);
+}
+
+export interface HostKeepAwakeOptions {
+  readonly inhibitor: KeepAwakeInhibitorPort;
+  readonly readOnBattery: () => Promise<boolean>;
+  readonly now?: () => number;
+  readonly schedule?: (run: () => void, delayMs: number) => () => void;
+}
+
+function scheduleWithTimeout(run: () => void, delayMs: number): () => void {
+  const timer = setTimeout(run, delayMs);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+}
+
+function sameStatus(left: HostKeepAwakeStatus, right: HostKeepAwakeStatus): boolean {
+  if (left.state !== right.state) return false;
+  if (left.state === "active" && right.state === "active") return left.summary === right.summary;
+  if (left.state === "idle" && right.state === "idle") return left.reason === right.reason;
+  return true;
+}
+
+/**
+ * The host's own keep-awake hold, for a host the desktop app does not own.
+ *
+ * Checks running work every 5 s and holds the platform inhibitor while turns,
+ * child runs, coordinator workers or a routine due within 5 minutes are
+ * active and the policy permits it. Releases a minute after the last work
+ * ends, and at once on `never`, on battery under `on-power`, and on dispose.
+ * An inhibitor that cannot start, or ends while held, reads `unavailable` and
+ * is tried again while work continues, after 5 s and then with a doubling wait
+ * of at most 10 minutes; a hold that starts resets the wait.
+ */
+export class HostKeepAwake {
+  readonly #inhibitor: KeepAwakeInhibitorPort;
+  readonly #readOnBattery: () => Promise<boolean>;
+  readonly #now: () => number;
+  readonly #schedule: (run: () => void, delayMs: number) => () => void;
+
+  #readSnapshot: (() => DesktopAgentWorkSnapshot | undefined) | undefined;
+  #disposed = false;
+  #hold: KeepAwakeHold | undefined;
+  #holdToken: object | undefined;
+  #hadWork = false;
+  #retryNotBeforeMs = 0;
+  #retryDelayMs: number | undefined;
+  #batteryReadAtMs: number | undefined;
+  #onBattery = false;
+  #checking: Promise<void> | undefined;
+  #cancelCheck: (() => void) | undefined;
+  #cancelRelease: (() => void) | undefined;
+  #status: HostKeepAwakeStatus = Object.freeze({ state: "idle", reason: "no-work" });
+
+  constructor(options: HostKeepAwakeOptions) {
+    this.#inhibitor = options.inhibitor;
+    this.#readOnBattery = options.readOnBattery;
+    this.#now = options.now ?? Date.now;
+    this.#schedule = options.schedule ?? scheduleWithTimeout;
+  }
+
+  status(): HostKeepAwakeStatus {
+    return this.#status;
+  }
+
+  /** Starts checking `readSnapshot` now and every 5 s until dispose. */
+  start(readSnapshot: () => DesktopAgentWorkSnapshot | undefined): void {
+    if (this.#disposed || this.#readSnapshot !== undefined) return;
+    this.#readSnapshot = readSnapshot;
+    this.#tick();
+  }
+
+  /** Runs one check now, after any check already running; resolves when it is done. */
+  checkNow(): Promise<void> {
+    if (this.#disposed) return Promise.resolve();
+    const previous = this.#checking ?? Promise.resolve();
+    const next = previous.then(() => this.#check());
+    this.#checking = next;
+    return next.finally(() => {
+      if (this.#checking === next) this.#checking = undefined;
+    });
+  }
+
+  /** Releases any hold at once and stops checking. */
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#cancelCheck?.();
+    this.#cancelCheck = undefined;
+    this.#cancelReleaseTimer();
+    this.#releaseNow();
+    this.#setStatus({ state: "idle", reason: "no-work" });
+  }
+
+  #tick(): void {
+    if (this.#disposed) return;
+    if (this.#checking === undefined) void this.checkNow();
+    this.#cancelCheck = this.#schedule(() => this.#tick(), HOST_KEEP_AWAKE_CHECK_INTERVAL_MS);
+  }
+
+  async #check(): Promise<void> {
+    if (this.#disposed || this.#readSnapshot === undefined) return;
+    let snapshot: DesktopAgentWorkSnapshot | undefined;
+    try {
+      snapshot = this.#readSnapshot();
+    } catch {
+      snapshot = undefined;
+    }
+    const nowMs = this.#now();
+    const policy: KeepAwakePolicy = snapshot?.keepAwake ?? DEFAULT_KEEP_AWAKE_POLICY;
+    const demand = keepAwakeDemand(snapshot, nowMs);
+    if (demand.hasWork && !this.#hadWork) this.#resetRetry();
+    this.#hadWork = demand.hasWork;
+
+    if (policy === "never") {
+      this.#cancelReleaseTimer();
+      this.#releaseNow();
+      this.#setStatus({ state: "idle", reason: "disabled" });
+      return;
+    }
+    if (!demand.hasWork) {
+      if (this.#hold === undefined) {
+        this.#setStatus({ state: "idle", reason: "no-work" });
+        return;
+      }
+      this.#scheduleRelease();
+      this.#setStatus({ state: "active", summary: formatKeepAwakeSummary(demand) });
+      return;
+    }
+    this.#cancelReleaseTimer();
+    if (policy === "on-power" && (await this.#batteryNow(nowMs))) {
+      if (this.#disposed) return;
+      this.#releaseNow();
+      this.#setStatus({ state: "idle", reason: "on-battery" });
+      return;
+    }
+    if (this.#disposed) return;
+    if (this.#hold !== undefined) {
+      this.#setStatus({ state: "active", summary: formatKeepAwakeSummary(demand) });
+      return;
+    }
+    if (nowMs < this.#retryNotBeforeMs) {
+      this.#setStatus({ state: "unavailable" });
+      return;
+    }
+    await this.#acquire(demand);
+  }
+
+  async #acquire(demand: KeepAwakeDemand): Promise<void> {
+    const token = {};
+    let hold: KeepAwakeHold | undefined;
+    try {
+      hold = await this.#inhibitor.acquire(() => this.#holdLost(token));
+    } catch {
+      hold = undefined;
+    }
+    if (this.#disposed) {
+      hold?.release();
+      return;
+    }
+    if (hold === undefined) {
+      this.#retryLater();
+      this.#setStatus({ state: "unavailable" });
+      return;
+    }
+    this.#hold = hold;
+    this.#holdToken = token;
+    this.#resetRetry();
+    this.#setStatus({ state: "active", summary: formatKeepAwakeSummary(demand) });
+  }
+
+  #holdLost(token: object): void {
+    if (this.#disposed || this.#holdToken !== token) return;
+    this.#hold = undefined;
+    this.#holdToken = undefined;
+    this.#cancelReleaseTimer();
+    if (!this.#hadWork) {
+      this.#setStatus({ state: "idle", reason: "no-work" });
+      return;
+    }
+    this.#retryLater();
+    this.#setStatus({ state: "unavailable" });
+  }
+
+  async #batteryNow(nowMs: number): Promise<boolean> {
+    if (
+      this.#batteryReadAtMs === undefined ||
+      nowMs - this.#batteryReadAtMs >= HOST_KEEP_AWAKE_BATTERY_READ_INTERVAL_MS
+    ) {
+      this.#batteryReadAtMs = nowMs;
+      try {
+        this.#onBattery = await this.#readOnBattery();
+      } catch {
+        this.#onBattery = false;
+      }
+    }
+    return this.#onBattery;
+  }
+
+  #retryLater(): void {
+    this.#retryDelayMs = nextKeepAwakeRetryDelayMs(this.#retryDelayMs);
+    this.#retryNotBeforeMs = this.#now() + this.#retryDelayMs;
+  }
+
+  #resetRetry(): void {
+    this.#retryDelayMs = undefined;
+    this.#retryNotBeforeMs = 0;
+  }
+
+  #scheduleRelease(): void {
+    if (this.#cancelRelease !== undefined) return;
+    this.#cancelRelease = this.#schedule(() => {
+      this.#cancelRelease = undefined;
+      if (this.#disposed || this.#hadWork) return;
+      this.#releaseNow();
+      this.#setStatus({ state: "idle", reason: "no-work" });
+    }, KEEP_AWAKE_RELEASE_DELAY_MS);
+  }
+
+  #cancelReleaseTimer(): void {
+    this.#cancelRelease?.();
+    this.#cancelRelease = undefined;
+  }
+
+  #releaseNow(): void {
+    const hold = this.#hold;
+    this.#hold = undefined;
+    this.#holdToken = undefined;
+    try {
+      hold?.release();
+    } catch {
+      // Best-effort release; never throw during a policy change or shutdown.
+    }
+  }
+
+  #setStatus(next: HostKeepAwakeStatus): void {
+    const frozen = Object.freeze(next);
+    if (sameStatus(this.#status, frozen)) return;
+    this.#status = frozen;
+  }
+}
+
+function readKernelRelease(): string {
+  try {
+    return readFileSync("/proc/sys/kernel/osrelease", "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** Builds the host's own hold for this process and platform. */
+export function createHostKeepAwake(
+  platform: NodeJS.Platform = process.platform,
+  environment: Environment = process.env,
+): HostKeepAwake {
+  const isWsl = platform === "linux" && isWslKernelRelease(readKernelRelease());
+  return new HostKeepAwake({
+    inhibitor: createProcessKeepAwakeInhibitor(
+      keepAwakeInhibitorCommand(platform, process.pid, environment, isWsl),
+    ),
+    readOnBattery: createHostBatteryReader(platform, environment),
+  });
+}

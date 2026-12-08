@@ -2,6 +2,7 @@ import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentat
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
 import type { DeviceAccessLevel } from "./remoteAccess";
+import type { HostKeepAwakeStatus } from "./hostResourcePolicy";
 
 /**
  * The payload types of the desktop's contextBridge seam: one set of shapes the
@@ -69,13 +70,11 @@ export interface BackgroundHostChange {
 }
 
 /**
- * Live status of the desktop app's prevent-app-suspension assertion.
- * Active summaries are built strictly from work counts — never thread titles.
+ * Live status of the desktop app's prevent-app-suspension assertion; the same
+ * shape as the host's own hold. Active summaries are built strictly from work
+ * counts — never thread titles.
  */
-export type KeepAwakeStatus =
-  | { readonly state: "active"; readonly summary: string }
-  | { readonly state: "idle"; readonly reason: "disabled" | "on-battery" | "no-work" }
-  | { readonly state: "unavailable" };
+export type KeepAwakeStatus = HostKeepAwakeStatus;
 
 export type BoundProjectType = "work" | "code";
 export type ProviderCredentialStatus = "stored" | "missing" | "unavailable";
