@@ -669,13 +669,15 @@ function onlyTheFirstFrame(view: BrowserSurfaceViewPort): { readonly looked: () 
   const port = view.webContents.debugger;
   const { on, removeListener, sendCommand } = port;
   const gated = new Map<SurfaceProtocolListener, SurfaceProtocolListener>();
-  let delivered = 0;
+  // Every listener hears each message, so the gate holds back later frames,
+  // not later calls: an action's dialog guard hears the first frame too.
+  let first: unknown;
   let looked = 0;
   port.on = (event, listener) => {
     const gate: SurfaceProtocolListener = (sent, method, params, sessionId) => {
       if (method === "Page.screencastFrame") {
-        if (delivered >= 1) return;
-        delivered += 1;
+        first ??= params;
+        if (params !== first) return;
       }
       listener(sent, method, params, sessionId);
     };

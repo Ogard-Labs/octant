@@ -2866,10 +2866,6 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   }
 }
 
-/**
- * What the page itself reports about its device, read by a fixed script, so
- * the answer states what the page sees rather than what was asked for.
- */
 /** A `resize` naming none of its fields restores the page's own size, touch, and color scheme. */
 function emulationRestore(request: BrowserRuntimeAction): boolean {
   return (
@@ -2879,6 +2875,10 @@ function emulationRestore(request: BrowserRuntimeAction): boolean {
   );
 }
 
+/**
+ * What the page itself reports about its device, read by a fixed script, so
+ * the answer states what the page sees rather than what was asked for.
+ */
 async function measureEmulation(
   page: PlaywrightPagePort,
 ): Promise<BrowserEmulationReport | undefined> {
