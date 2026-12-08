@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 /**
  * The program running in place of each open terminal's shell, by the
@@ -18,6 +18,26 @@ export function publishRunningProgram(tabId: string, program: string | undefined
   programs = next;
   for (const listener of [...programListeners]) listener();
 }
+
+/** Forgets every program a closed tab's shells named. */
+export function forgetRunningPrograms(tabId: string): void {
+  if (!programs.has(tabId)) return;
+  const next = new Map(programs);
+  next.delete(tabId);
+  programs = next;
+  for (const listener of [...programListeners]) listener();
+}
+
+/**
+ * Inside the side and bottom panels, the key a Terminal tab's program is
+ * published and read under, by its tab id: the panels' own Terminal is one
+ * tab id for every thread, so the key names the panel's thread as well.
+ * Absent outside the panels, where a terminal tab is a workspace tab of its
+ * own and its id is the key.
+ */
+export const DockTerminalProgramKeyContext = createContext<((tabId: string) => string) | undefined>(
+  undefined,
+);
 
 export function runningProgramOf(tabId: string): string | undefined {
   return programs.get(tabId);

@@ -680,7 +680,7 @@ import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
 import {
   confirmBusyTerminalClose,
-  publishRunningProgram,
+  forgetRunningPrograms,
   runningProgramOf,
   useBusyTerminalQuestionAsked,
 } from "./code/terminalRunningPrograms";
@@ -6092,7 +6092,7 @@ function LaunchedShell(
       const busy = tabIds.filter(
         (tabId) =>
           addedTerminalId(tabId) !== undefined &&
-          runningProgramOf(dockTerminalTabKey(tabId)) !== undefined,
+          runningProgramOf(dockTerminalTabKey(tabId, dockThread?.threadId)) !== undefined,
       );
       if (busy.length === 0) {
         close();
@@ -6101,7 +6101,8 @@ function LaunchedShell(
       const asked = dockThreadKey;
       void (async () => {
         for (const tabId of busy) {
-          if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId)))) return;
+          if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId, dockThread?.threadId))))
+            return;
         }
         if (dockThreadKeyRef.current === asked) close();
       })();
@@ -6154,7 +6155,7 @@ function LaunchedShell(
     // The tab that named its program is gone; a Terminal opened again names
     // it afresh from the host.
     if (closedTab?.surface === "terminal")
-      publishRunningProgram(dockTerminalTabKey(tabId), undefined);
+      forgetRunningPrograms(dockTerminalTabKey(tabId, dockThread?.threadId));
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,

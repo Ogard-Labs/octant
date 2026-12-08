@@ -11,6 +11,7 @@ import type {
 import { DockToolStrip } from "./DockToolStrip";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import {
+  DockTerminalProgramKeyContext,
   runningProgramMarkLabel,
   terminalTabLabel,
   useRunningPrograms,
@@ -41,7 +42,10 @@ export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
   // The bottom panel's Terminal is the thread's own shell; its tab names the
   // program running there, as every Terminal tab does.
   const runningPrograms = useRunningPrograms();
-  const terminalProgram = runningPrograms.get(dockTerminalTabKey("terminal"));
+  const programKey = useContext(DockTerminalProgramKeyContext);
+  const terminalProgram = runningPrograms.get(
+    programKey?.("terminal") ?? dockTerminalTabKey("terminal", undefined),
+  );
   const tabs =
     terminalProgram === undefined
       ? props.tabs

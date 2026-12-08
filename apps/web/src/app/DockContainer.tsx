@@ -2,7 +2,11 @@ import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
-import { confirmBusyTerminalClose } from "../code/terminalRunningPrograms";
+import {
+  confirmBusyTerminalClose,
+  DockTerminalProgramKeyContext,
+} from "../code/terminalRunningPrograms";
+import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
@@ -29,7 +33,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
@@ -257,6 +261,25 @@ function pullRequestLinkedToThread(
       item.identity.repositoryOwner.toLowerCase() === pullRequest.repositoryOwner.toLowerCase() &&
       item.identity.repositoryName.toLowerCase() === pullRequest.repositoryName.toLowerCase() &&
       item.identity.number === pullRequest.number,
+  );
+}
+
+/**
+ * What everything the panels hold reads from them: their link actions, and
+ * the key a panel Terminal's program goes under, which names the panel's
+ * thread (`dockTerminalTabKey`).
+ */
+function DockProviders(props: {
+  readonly fileActions: Parameters<typeof MarkdownFileActionsContext.Provider>[0]["value"];
+  readonly terminalProgramKey: (tabId: string) => string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <DockTerminalProgramKeyContext value={props.terminalProgramKey}>
+      <MarkdownFileActionsContext.Provider value={props.fileActions}>
+        {props.children}
+      </MarkdownFileActionsContext.Provider>
+    </DockTerminalProgramKeyContext>
   );
 }
 
@@ -716,8 +739,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       pageObservation(tabId),
     );
 
+  const terminalProgramKey = useCallback(
+    (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),
+    [pageThreadId],
+  );
   return (
-    <MarkdownFileActionsContext.Provider value={dockFileActions}>
+    <DockProviders fileActions={dockFileActions} terminalProgramKey={terminalProgramKey}>
       <RightUtilityDock
         {...(displayedDockState.active === undefined
           ? {}
@@ -944,7 +971,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           tabs={bottomPanelTabs}
         />
       ) : null}
-    </MarkdownFileActionsContext.Provider>
+    </DockProviders>
   );
 });
 

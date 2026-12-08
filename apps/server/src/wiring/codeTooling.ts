@@ -1654,7 +1654,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           return undefined;
         const checkoutRoot = await codeThreadCheckoutRoot(windowId, thread);
         if (checkoutRoot === undefined) return undefined;
-        const project = persistence.readProject(thread.projectId);
+        // The thread's own extra folders, as its Files tab reads them: a
+        // worktree set's thread is bound to its member worktrees, never to
+        // the original checkouts its Project lists.
+        const extraFolders = await deps.resolveThreadExtraFolders(thread).catch(() => []);
         // The renderer has already put the thread's working directory before
         // a relative path, so it is read from the checkout root.
         return resolvePrintedPathTarget({
@@ -1662,12 +1665,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           startsIn: checkoutRoot,
           homeDirectory: homedir(),
           strict: deps.resolveThreadStrict(String(thread.id)),
-          boundFolders: [
-            checkoutRoot,
-            ...(project === undefined || project.type === "chat"
-              ? []
-              : projectExtraFolderRoots(project)),
-          ],
+          boundFolders: [checkoutRoot, ...extraFolders],
         });
       },
     });

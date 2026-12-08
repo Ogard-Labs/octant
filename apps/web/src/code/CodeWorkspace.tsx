@@ -39,10 +39,19 @@ import {
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
-import { publishRunningProgram } from "./terminalRunningPrograms";
+import { DockTerminalProgramKeyContext, publishRunningProgram } from "./terminalRunningPrograms";
 import { FolderGit2, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
-import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CodeGitPane } from "./CodeGitPane";
@@ -1572,6 +1581,8 @@ function TerminalWorkspaceSurface(
   // Restoring a tab may attach a surviving process, but does not authorize a
   // new shell. Only this session's explicit tab activation may start one.
   const activatedThisSession = useTabActivatedThisSession(props.tab.id);
+  const dockProgramKey = useContext(DockTerminalProgramKeyContext);
+  const programKey = dockProgramKey?.(String(props.tab.id)) ?? String(props.tab.id);
   const autoStarted = useRef(false);
   const startRef = useRef<(terminalId?: CodeTerminalId) => Promise<void>>(async () => {});
   useEffect(() => {
@@ -1818,7 +1829,7 @@ function TerminalWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={props.threadPolicy}
         offerBrowserGrant={!providerTab}
-        onRunningProgram={(program) => publishRunningProgram(String(props.tab.id), program)}
+        onRunningProgram={(program) => publishRunningProgram(programKey, program)}
         {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }

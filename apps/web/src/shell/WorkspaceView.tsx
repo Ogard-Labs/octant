@@ -21,7 +21,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
-import { confirmBusyTerminalClose, publishRunningProgram } from "../code/terminalRunningPrograms";
+import { confirmBusyTerminalClose, forgetRunningPrograms } from "../code/terminalRunningPrograms";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -1003,7 +1003,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
         stopped?.kind === "terminal-state" ||
         (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
       // The tab that named its program is going, with the program.
-      if (cleaned) publishRunningProgram(String(surface.id), undefined);
+      if (cleaned) forgetRunningPrograms(String(surface.id));
       return cleaned;
     },
     [props.codeController],

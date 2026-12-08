@@ -31,10 +31,13 @@ export function addedTerminalId(utilityTabId: string | undefined): CodeTerminalI
 }
 
 /**
- * The workspace tab a dock Terminal tab shows, as the key its running program
- * is published under: the thread's own Terminal shares one, and a Terminal the
- * + added is its own.
+ * The key a dock Terminal tab's running program is published under. A
+ * Terminal the + added is its own tab. The thread's own Terminal is one tab id
+ * for every thread, so its key names the dock's thread too: one thread's
+ * program never names, or answers the close question for, another's tab.
  */
-export function dockTerminalTabKey(dockTabId: string): string {
-  return dockTabId === "terminal" ? String(dockTabIds.terminal) : dockTabId;
+export function dockTerminalTabKey(dockTabId: string, threadId: string | undefined): string {
+  return dockTabId === "terminal" || dockTabId === String(dockTabIds.terminal)
+    ? `${String(dockTabIds.terminal)}:${threadId ?? ""}`
+    : dockTabId;
 }

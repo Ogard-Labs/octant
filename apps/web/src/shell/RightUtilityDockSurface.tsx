@@ -3,11 +3,12 @@ import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import {
   runningProgramMarkLabel,
   terminalTabLabel,
+  DockTerminalProgramKeyContext,
   useRunningPrograms,
 } from "../code/terminalRunningPrograms";
 import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { X } from "../ui/icons";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { DockToolIcon } from "./dockToolIcons";
 import { environmentApart } from "./dockEnvironmentCard";
 import { FloatingEnvironment } from "./FloatingEnvironment";
@@ -112,6 +113,9 @@ export interface RightUtilityDockSurfaceProps {
  */
 export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const runningPrograms = useRunningPrograms();
+  const programKey =
+    useContext(DockTerminalProgramKeyContext) ??
+    ((tabId: string) => dockTerminalTabKey(tabId, undefined));
   const panel = props.panel;
   const narrow = panel.narrow;
   const root = useRef<HTMLDivElement>(null);
@@ -172,7 +176,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     return surface === "browser" ? (props.pageTitle?.(tab.id) ?? "New tab") : tab.label;
   }
   function programOf(tabId: string): string | undefined {
-    return runningPrograms.get(dockTerminalTabKey(tabId));
+    return runningPrograms.get(programKey(tabId));
   }
   function menuFor(tabId: string): ReadonlyArray<OctantMenuItem> {
     const index = barTabs.findIndex((tab) => tab.id === tabId);

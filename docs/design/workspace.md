@@ -5322,7 +5322,9 @@ a program runs, and the question names it; a terminal at its prompt stops at
 once. Every close that stops a shell asks: a pane's close, a tab closed from a
 pane's row of tabs or the side panel (by its button, its menu or `Mod+W`), and
 the Terminal tool's button or menu closing all its tabs. A tab behind another
-keeps its program's name, so its close asks too. A close that leaves the shell
+keeps its program's name, so its close asks too; the side and bottom panels'
+own Terminal is one tab in every thread, so it names, and asks about, only
+the program of the thread the panel shows. A close that leaves the shell
 running (the thread's own Terminal, leaving a thread, closing the window) has
 nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
 turns the question off for this client. The question protects the person's
