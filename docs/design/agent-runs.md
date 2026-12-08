@@ -494,8 +494,10 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   Targets are judged at the helper's level, when it starts and again on each
   resume, retry and follow-up, so a runtime that carries Octant's tools only
   at Full access is not offered below it. A retry or resume refused because
-  the parent now ranks below the helper answers as a refused command
-  (`unsupported-transition`), not an error.
+  the parent now ranks below the helper, or because its workspace no longer
+  holds (a rebound Work Project, a Code worktree that no longer verifies),
+  answers as a refused command (`unsupported-transition`) before anything is
+  journaled, not an error.
 - **The level a reviewer ranks.** Only a helper at Auto under a Full access
   parent records a reviewer (the authority's `reviewer` field; an older build
   cannot replay a run that records it, since its journal decoding rejects a

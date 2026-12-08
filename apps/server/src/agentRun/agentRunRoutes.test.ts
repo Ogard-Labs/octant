@@ -47,7 +47,6 @@ import {
   AgentRunEventStore,
 } from "./agentRunEventStore";
 import {
-  AgentRunOrchestrationError,
   AgentRunOrchestrationService,
   type AgentRunProcessSupervisorPort,
   createInMemoryCapacityPort,
@@ -167,6 +166,8 @@ function createHandler(
     readonly listTargets?: AgentRunRouteDependencies["listTargets"];
     readonly reasoning?: string;
     readonly processes?: AgentRunProcessSupervisorPort;
+    /** Whether a Work run's Project binding still holds; absent, every one does. */
+    readonly workBindingCurrent?: () => boolean;
     readonly authorizeCancellation?: (input: { readonly run: AgentRun }) => boolean;
     readonly authorizeCreation?: () => boolean;
     readonly authorizeParentThread?: (input: {
@@ -249,6 +250,9 @@ function createHandler(
     capacity: options.capacity ?? createInMemoryCapacityPort(),
     worktree: { isVerifiedIsolation: () => false, isParentCheckout: () => true },
     approvals: { isCurrent: () => true },
+    ...(options.workBindingCurrent === undefined
+      ? {}
+      : { workBinding: { isCurrent: options.workBindingCurrent } }),
     processes: options.processes ?? {
       start: () => undefined,
       stop: async () => undefined,
@@ -2699,29 +2703,43 @@ describe("agentRunRoutes", () => {
     expect(await accepted?.json()).toMatchObject({ run: { lifecycleStatus: "starting" } });
   });
 
-  it("leaves a refused workspace on retry as the error it was, not a refused transition", async () => {
-    const { handler, token, persistence, orchestration, create } = createHandler();
-    const run = await startedRun(create);
+  it("refuses a retry or resume whose workspace no longer holds as a refused command, and leaves the run failed", async () => {
+    let bindingCurrent = true;
+    const { handler, token, persistence, orchestration, create } = createHandler({
+      parentMode: "work",
+      workspace: workspaceStub("work"),
+      workBindingCurrent: () => bindingCurrent,
+    });
+    const run = await startedRun(create, { ...creationBody(), role: "research" });
     persistence.applyCommand({
       kind: "fail-agent-run",
       runId: run.id,
-      expectedVersion: run.version,
+      expectedVersion: persistence.getById(run.id)?.version ?? run.version,
       recoveryReason: "provider-unavailable",
     });
-    vi.spyOn(orchestration, "retry").mockImplementation(() => {
-      throw new AgentRunOrchestrationError("workspace-denied", "The workspace is not allowed.");
-    });
-    const response = handler(
+    // The person rebinds the Work Project, so the run's binding is no longer current.
+    bindingCurrent = false;
+    const failed = persistence.getById(run.id);
+    if (failed === undefined) throw new Error("Missing run");
+
+    const response = await handler(
       new Request("http://127.0.0.1/api/agent-runs/retry", {
         method: "POST",
         headers: { "content-type": "application/json", "x-octant-window-capability": token },
-        body: JSON.stringify({
-          runId: run.id,
-          expectedVersion: persistence.getById(run.id)?.version,
-        }),
+        body: JSON.stringify({ runId: run.id, expectedVersion: failed.version }),
       }),
     );
-    await expect(response).rejects.toThrow("The workspace is not allowed.");
+
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
+    expect(persistence.getById(run.id)?.lifecycleStatus).toBe("failed");
+    expect(await orchestration.resume(run.id, failed.version, run.authority)).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
   });
 
   it("requires an authorized explicit message to resume a completed child at a new generation", async () => {
