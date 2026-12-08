@@ -771,6 +771,7 @@ describe("webhook deliveries on the spoke", () => {
     );
     const { source, events } = await readEvents(service, created.endpointId);
     expect(source.heldWhileAway).toBe(true);
+    expect(source.judgesWaitingAgain).toBe(true);
     expect(events).toEqual([
       expect.objectContaining({ label: "GitHub push delivery", data: body, routineOutput: false }),
     ]);

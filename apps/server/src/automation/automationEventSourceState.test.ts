@@ -113,8 +113,26 @@ describe("routine integration observations", () => {
     ).toMatchObject({ kind: "claim", receipt: { event: { id: "new" } } });
   });
 
-  it("drops a waiting event the source still covers but no longer offers, and keeps one it no longer covers", () => {
+  it("keeps every waiting event of a windowed source that does not judge waiting events again", () => {
     const set = { semantics: "assignment-set" as const };
+    const baseline = state(observe(initial, [], { ...set, window: { ids: [], atLimit: false } }));
+    const claimed = observe(baseline, [event("a"), event("b"), event("c")], {
+      ...set,
+      window: { ids: ["a", "b", "c"], atLimit: false },
+    });
+    // "b" is covered but not offered this look; the source never said an edit can leave it out.
+    const later = state(
+      observe(state(claimed), [event("a")], {
+        ...set,
+        window: { ids: ["a", "b", "c"], atLimit: false },
+        busy: true,
+      }),
+    );
+    expect(later.pending.map((entry) => entry.id)).toEqual(["b", "c"]);
+  });
+
+  it("drops a waiting event the source still covers but no longer offers, and keeps one it no longer covers", () => {
+    const set = { semantics: "assignment-set" as const, judgesWaitingAgain: true };
     const baseline = state(observe(initial, [], { ...set, window: { ids: [], atLimit: false } }));
     const claimed = observe(baseline, [event("a"), event("b"), event("c"), event("d")], {
       ...set,

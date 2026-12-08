@@ -794,6 +794,8 @@ export class SpokeWebhookService {
           label: `Webhook: ${endpoint.label}`,
           semantics: "assignment-set",
           heldWhileAway: true,
+          // An edit of the conditions keeps the identity, so a waiting delivery is judged again.
+          judgesWaitingAgain: true,
           current: exists,
           read: async () => {
             const live = current();

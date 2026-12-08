@@ -48,6 +48,8 @@ export function reconcileAutomationEventObservation(input: {
   /** Ids the source holds back for now; see `IntegrationEventSource.read`. */
   readonly held?: ReadonlyArray<string>;
   readonly semantics: "assignment-set" | "append";
+  /** See `IntegrationEventSource.judgesWaitingAgain`. */
+  readonly judgesWaitingAgain?: boolean;
   readonly observedAt: UtcTimestamp;
   readonly coverageGap: boolean;
   readonly missedRunPolicy: "skip" | "run-once";
@@ -113,12 +115,17 @@ export function reconcileAutomationEventObservation(input: {
       input.events.map((event) => event.id),
     );
   }
-  // A waiting event the source still covers but no longer offers was left out
-  // under the routine's current filters (an edit since it was recorded), so it
-  // starts no run; the source frees it with the rest of what it left out.
+  // For a source that says so, a waiting event it still covers but no longer
+  // offers was left out under the routine's current filters (an edit since it
+  // was recorded), so it starts no run; the source frees it with the rest of
+  // what it left out. Any other source keeps every waiting event.
   const offered = new Set(input.events.map((event) => event.id));
   const stillOffered = previous.pending.filter(
-    (event) => input.window === undefined || !currentWindow.has(event.id) || offered.has(event.id),
+    (event) =>
+      input.judgesWaitingAgain !== true ||
+      input.window === undefined ||
+      !currentWindow.has(event.id) ||
+      offered.has(event.id),
   );
   const pending = [...stillOffered, ...fresh].sort(
     (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),

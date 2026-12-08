@@ -279,6 +279,7 @@ export class AutomationEventSources {
             ...(observed.window === undefined ? {} : { window: observed.window }),
             ...(observed.held === undefined ? {} : { held: observed.held }),
             semantics: source.semantics,
+            ...(source.judgesWaitingAgain === true ? { judgesWaitingAgain: true } : {}),
             observedAt: this.#options.now(),
             coverageGap: gap,
             missedRunPolicy: definition.missedRunPolicy,
