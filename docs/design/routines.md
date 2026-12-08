@@ -261,12 +261,20 @@ Chat still take no app-managed tools.
   route, and a routine an agent proposes never has it. Such a device (one
   paired at Approve and steer, a hub-introduced device, an agent grant) may
   lower a thread but never raise one to Full access, and a routine's runs are
-  held to the same line (maintainer decision, 2026-12-08): it neither moves a
-  routine where its runs would take Full access, nor sets one up in a Full
-  access thread, nor changes, resumes, runs now, or confirms a held run of one
-  whose runs take Full access or a level the host cannot read (a held run by
-  the levels it was made with), nor reschedules such a follow-up. It is refused with "An automation that runs at Full access
-  is changed in the Octant window on this computer." Nor may it allow an
+  held to the same line (maintainer decision, 2026-12-08). The line is judged
+  by the level a run executes at: the routine's stored level when it has one,
+  otherwise the level of the thread or Project it runs in; a change that moves
+  the routine or adds or removes its stored level is judged by the higher of
+  the level before and the level after. Such a device neither creates nor
+  moves a routine whose runs would execute at Full access (a draft is judged
+  where it lands, and a thread is picked only for a routine that runs in a
+  thread), nor changes, resumes, runs now, or confirms a held run of one whose
+  runs execute at Full access or a level the host cannot read (a held run by
+  the levels it was made with), nor reschedules such a follow-up. It is
+  refused with a reason naming the level that applies: "An automation that
+  runs at Full access is changed in the Octant window on this computer.", or
+  "An automation whose mode this computer cannot read now is changed in the
+  Octant window on this computer." Nor may it allow an
   agent's change to one: that card takes only the person's allow, from a
   local window or a device they paired at Full. Pausing and archiving stay
   open to it. This keeps the hard line that a phone or web
@@ -277,7 +285,10 @@ Chat still take no app-managed tools.
   Project opt-in, journaled and copied into each run's snapshot the same way).
   It is the level each run uses, not a ceiling: a Code run's thread is created
   at the pick, a Code turn in an existing thread starts at the pick and keeps
-  it while it runs, and a Work run's turn runs at the pick, above or below its
+  it while it runs (Auto and Ask first included, whatever the thread's own
+  Auto: the turn's approvals, thread tools and host shield all read the
+  turn's level, while a thread in Plan stays the exception below), and a Work
+  run's turn runs at the pick, above or below its
   Project's level and its thread's own. Only the dispatcher's start for that
   run carries the pick, through host-only start options no wire command
   carries, so a client cannot widen a turn this way. Only a local window or a
@@ -487,16 +498,17 @@ Chat still take no app-managed tools.
   access. **Above the agent's level** (maintainer decision, 2026-12-08): an
   agent changes what a routine's run does or where it runs (`prompt`,
   `everyMinutes`, `inThread`, `enabled: true`), resumes it, or runs it now with
-  no card only when every level the routine's runs take is within its own:
-  its stored level, the level of the thread it runs in, and, when the change
-  moves it, the level it would take in or out of this thread. A routine with
-  no stored level counts as its runs do (Ask first in new threads, unless a
-  Work routine's captured authority accepts edits; its Project's level when
-  opted in; its thread's in a thread), and a level the host cannot read counts
-  as above. Auto and Accept edits are not within each other. Above it, the
-  call asks on the ordinary card at every level outside Strict too, naming that
-  its runs take a level above this turn's, and is refused with a plain reason
-  where nobody can answer it. Such a change sets work going above the agent's
+  no card only when the level its runs execute at is within its own: the
+  routine's stored level when it has one, otherwise the level of the thread or
+  Project it runs in (Ask first in new threads, unless a Work routine's
+  captured authority accepts edits; its Project's level when opted in; its
+  thread's in a thread). A change that moves it in or out of this thread, or
+  adds or removes its stored level, is judged by the higher of the level
+  before and the level after, and a level the host cannot read counts as
+  above. Auto and Accept edits are not within each other. Above it, the call
+  asks on the ordinary card at every level outside Strict too, naming both
+  levels ("Its runs take Full access; this turn runs at Ask first."), and is
+  refused with a plain reason where nobody can answer it. Such a change sets work going above the agent's
   own level, a lowered guardrail, which the hard line **the journal records
   every lowered guardrail, with who allowed it**
   ([principles](../architecture.md#hard-lines)) requires the person to allow;
@@ -622,16 +634,29 @@ Chat still take no app-managed tools.
   at its thread's current level, read when the run is sent, Full access
   included, and never meets `full-access-ineligible`; the editor's **Mode for
   each run** offers **Follow the thread** (the default there, storing no
-  level) or a level, and a stored level wins. An agent's stores its creating
+  level) or Ask first, Accept edits, Auto or Full access, and a stored level
+  wins. It does not offer the Project's mode, since an in-thread run never
+  reads it; a stored Project opt-in reads as Follow the thread there. An agent's stores its creating
   turn's level (above). At fire time the thread checks of
   **Follow-up revalidation** apply except the provider and model comparison:
   `thread-unavailable`, `thread-done`, and every reason the routine
   revalidation above returns (a change to the routine's own profile, provider
   instance, Project, binding or authority) fail the run and pause the routine
-  with its reason. A run due while the thread is busy waits until its turn is
+  with its reason, as does a Code thread whose checkout was last seen gone
+  from this computer (its folder removed or its worktree cleaned up): "The
+  thread's folder is not on this computer now, so the run did not start."
+  Without that, every run would fail at launch while the routine stayed on. A
+  run due while the thread is busy waits until its turn is
   sent, the routine is archived (run `cancelled`), or the lateness limit
   counted from the run's claim, past which only that run fails as
-  `follow-up-missed` and the routine stays enabled. One run is active per
+  `follow-up-missed` and the routine stays enabled. A thread another routine
+  run has recorded but not yet started its turn in counts as busy, since the
+  thread reads busy only once a turn starts; of two runs that both recorded
+  it, the later waits for the earlier. A run that recorded its thread and then
+  waited for provider capacity or across a restart repeats these checks before
+  it sends anything, and the scheduler offers it on every pass while it waits;
+  a run that already began its launch is recovered by its operation id
+  instead, since its own turn would read as a busy thread. One run is active per
   routine, the interval floor is 1 minute, and each run is a billed turn in a
   growing thread under spend ceilings and capacity admission.
   **Fresh session.** A routine in a thread may set `sessionPolicy:
