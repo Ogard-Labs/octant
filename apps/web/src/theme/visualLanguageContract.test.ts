@@ -416,14 +416,15 @@ describe("the public-block visual language", () => {
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:[^;]*--octant-pane-line/);
     // The rail and the list stand on the ground: no fill and no gap under them,
     // in either state. One hairline parts them while the list stands beside the
-    // rail, from under the window row to the window's foot, in the sheet's own
-    // line colour; hidden, the sheet's outline is the line and none is drawn.
+    // rail, unbroken from the window's top to its foot (2026-12-07), in the
+    // sheet's own line colour; hidden, the sheet's outline is the line and none
+    // is drawn.
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
     const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*calc\(var\(--oct-window-row-h\) \+ var\(--oct-space-2\)\)/);
+    expect(divider).toMatch(/top:\s*0;/);
     expect(divider).toMatch(/right:\s*0/);
-    expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\)/);
+    expect(divider).toMatch(/bottom:\s*0;/);
     expect(divider).toMatch(/width:\s*1px/);
     expect(divider).toMatch(/background:\s*var\(--oct-border-faint\)/);
     expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);
@@ -1712,21 +1713,36 @@ describe("the public-block visual language", () => {
     });
   });
 
-  it("never lets the list's head shrink its mode switch or lose a row to a long list", () => {
+  it("never lets the window's controls shrink the mode switch or the list's head lose its row to a long list", () => {
     // jsdom has no layout, so the rule is pinned in the CSS. The tray once
     // shrank to 38px in a 220-236px sidebar and Code painted under its
-    // neighbour. In the two-row head the switch keeps its own width at the end
-    // of the second row and the Project scope beside it gives way.
+    // neighbour. The switch now stands in the window's own controls
+    // (2026-12-07) and keeps its own width there; in the head the Project
+    // scope gives way to the search field.
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-    expect(rule("\\.sidebar__head-scope > \\.modeswitch")).toMatch(/flex:\s*none/);
-    expect(rule("\\.sidebar__head-scope \\.mode-trigger")).toMatch(/flex:\s*none/);
+    expect(
+      rule("\\.window-controls > :is\\(\\.modeswitch, \\.mode-trigger, \\.mode-switcher__solo\\)"),
+    ).toMatch(/flex:\s*none/);
     expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
     // The head sits in a scrolling column: a long thread list must not shrink
-    // it under its two rows.
+    // it under its row.
     expect(rule("\\.sidebar__head")).toMatch(/flex:\s*0 0 auto/);
+  });
+
+  it("keeps a Project's mark grey under Mono, as the colour style's own sheet says", () => {
+    // Rendered under data-octant-style="mono" the "Octant" Project's mark
+    // stayed olive-yellow on every row: its hue was not tied to the style.
+    const colour = readFileSync(join(webRoot, "styles/colour.css"), "utf8");
+    const mono =
+      colour.match(
+        /(?:^|\n):root\[data-octant-style="mono"\] \.project-mark:not\(\[data-neutral="true"\]\)\s*\{([^}]*)\}/,
+      )?.[1] ?? "";
+    expect(mono).toMatch(/--project-mark-fill:\s*var\(--oct-fill-\d\)/);
+    expect(mono).toMatch(/--project-mark-ink:\s*var\(--oct-fg(?:-\d)?\)/);
+    expect(mono).not.toContain("--project-mark-hue");
   });
 
   it("lets the Review tool's heads wrap instead of overlapping or clipping at the dock's 280px minimum", () => {
@@ -1771,31 +1787,14 @@ describe("the public-block visual language", () => {
     expect(limits).toContain('className="surface-row provider-limits__row"');
   });
 
-  describe("count hues in the rail and the narrow rows", () => {
+  describe("counts in the rail", () => {
     const shell = readFileSync(join(webRoot, "styles", "shell.css"), "utf8");
 
-    it("keeps the rail's and the rows' icons in the sidebar ink in every style", () => {
-      for (const id of ["inbox", "running", "review", "done"]) {
-        // One definition per hue: the tile face still takes it.
-        expect(
-          shell.match(new RegExp(`--sidebar-tile-hue:\\s*var\\(--oct-colour-${id}`, "g")),
-        ).toHaveLength(1);
-      }
-      // No rule paints a glyph in a tile's hue: a column of grey marks carried
-      // four coloured ones under Colour.
-      expect(shell).not.toMatch(/\.sidebar-rail__face\s*\{[^}]*color:\s*var\(--sidebar-tile-hue\)/);
-      expect(shell).not.toMatch(/\.sidebar-tile__icon\s*\{[^}]*color:\s*var\(--sidebar-tile-hue\)/);
+    it("keeps the rail's icons in the sidebar ink and its counts neutral in every style", () => {
+      // A count is neutral in the rail and the list (2026-12-07): no
+      // destination hue is defined or painted on a face, a glyph or a badge.
+      expect(shell).not.toContain("--sidebar-tile-hue");
       expect(shell).toMatch(/\.sidebar-rail__face \{[^}]*color:\s*var\(--oct-fg-2\)/);
-    });
-
-    it("draws the narrow rows without a media query of their own and without a fill", () => {
-      const rule = shell.match(
-        /:root\[data-octant-style\]\[data-octant-theme-mode\] \.sidebar-tiles--rows \.sidebar-tile__face \{([^}]*)\}/,
-      );
-      expect(rule?.[1]).toMatch(/background:\s*transparent/);
-      expect(rule?.[1]).toMatch(/box-shadow:\s*none/);
-      const at = shell.indexOf(".sidebar-tiles--rows {");
-      expect(shell.lastIndexOf("@media", at)).toBeLessThan(shell.lastIndexOf("}\n\n", at));
     });
   });
 

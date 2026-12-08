@@ -73,7 +73,7 @@ export const SHELL_WORKSPACE: WindowWorkspace = (() => {
   };
 })();
 
-const STOREFRONT = {
+export const STOREFRONT = {
   ...CODE_PROJECT,
   id: decodeProjectId("00000000-0000-4000-8000-000000000902"),
   name: "Storefront",

@@ -44,20 +44,64 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".window-chrome__button")).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
   });
 
-  it("draws the list's head as two rows: 36px for the filter field and New thread, 32px for the scope and the mode switch", () => {
+  it("draws the list's head as one 36px row: a 28px search control, the Project scope taking the room, the list's own controls, then New thread", () => {
     const row = rule(shell, ".sidebar__head-row");
     expect(row).toMatch(/min-height:\s*36px/);
     expect(row).toMatch(/gap:\s*var\(--oct-space-1\)/);
-    expect(rule(shell, ".sidebar__head-scope")).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
-    expect(octant).toMatch(/--oct-nav-row-h:\s*32px;/);
-    // The field and New thread are the head's 28px controls, and the field
-    // takes the room New thread leaves.
+    // The head was two rows, its second for the scope and the mode switch;
+    // the switch moved to the window's own controls (2026-12-07).
+    expect(shell).not.toContain(".sidebar__head-scope {");
+    expect(shell).not.toContain(".sidebar__head-scope > .modeswitch");
+    // At rest the search is one 28px control that never shrinks, and the
+    // Project scope takes what the 28px controls leave and truncates. Before
+    // this the scope took its full width first and squeezed the search to
+    // 0-39px with its glyph on the scope's folder (760 wide, 2026-12-08).
+    const search = rule(shell, ".sidebar-search");
+    expect(search).toMatch(/flex:\s*none/);
+    expect(search).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
     expect(rule(shell, ".sidebar-search__field")).toMatch(/height:\s*var\(--oct-rail-button-h\)/);
-    expect(rule(shell, ".sidebar-search")).toMatch(/flex:\s*1 1 0/);
-    // The list's own controls fill the second row up to the mode switch, which
-    // keeps its width at the row's end.
-    expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/flex:\s*1 1 0/);
-    expect(rule(shell, ".sidebar__head-scope > .modeswitch")).toMatch(/flex:\s*none/);
+    // The 20px glyph is centred in the 28px face, which puts it on the rows'
+    // text edge, and it stays there as the field opens.
+    expect(rule(shell, ".sidebar-search__icon")).toMatch(
+      /inset-inline-start:\s*calc\(\(var\(--oct-rail-button-h\) - 20px\) \/ 2\)/,
+    );
+    expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/flex:\s*1 1 auto/);
+    expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
+    expect(rule(shell, ".sidebar__head-row > .sidebar__primary-actions")).toMatch(/flex:\s*none/);
+    // While it is used the field takes the row up to New thread, and the
+    // scope and the view control are hidden, not covered.
+    expect(rule(shell, '.sidebar__head-row[data-search-open="true"] > .sidebar-search')).toMatch(
+      /flex:\s*1 1 auto/,
+    );
+    expect(shell).toMatch(/\.sidebar__head-scope-slot\[hidden\]\s*\{[^}]*display:\s*none/);
+  });
+
+  it("shows the open search's key hint only beside the whole placeholder, which ends in an ellipsis if it still does not fit", () => {
+    // With the hint's room always kept, the open field left 7px for text at
+    // 760 and read "Search thre" (2026-12-08).
+    expect(shell).toMatch(
+      /@container \(max-width: 187px\)\s*\{\s*\.sidebar-search__hint\s*\{\s*display:\s*none/,
+    );
+    expect(rule(shell, ".sidebar-search__field")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("drops a quiet line's chips whole from its end once every name is at its floor, and never cuts one", () => {
+    // Clipped at its end, the line cut chips through: the stack mark kept 2px
+    // of its 28px at 760 (2026-12-08). The line now wraps inside a box one
+    // line tall, so a chip that does not fit moves to a line nobody sees.
+    const quiet = shell.match(
+      /:is\(\.sidebar-navigation__thread-context, \.sidebar-navigation__thread-detail\):not\(\s*:has\(\.sidebar-navigation__thread-title\)\s*\)\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(quiet).toMatch(/flex-wrap:\s*wrap/);
+    expect(quiet).toMatch(/max-height:\s*max\(var\(--thread-line-context\), 16px\)/);
+    // Names start at their floor and grow far faster than a spacer, so they
+    // fill out before a spacer takes what is left.
+    const names = shell.match(
+      /:is\(\.sidebar-navigation__thread-context, \.sidebar-navigation__thread-detail\)\s*:is\([^)]*thread-project,[^{]*\{([^}]*)\}/,
+    )?.[1];
+    expect(names).toMatch(/flex:\s*1000 1 0/);
+    expect(names).toMatch(/max-width:\s*max-content/);
+    expect(rule(shell, ".sidebar-navigation__thread-spacer")).toMatch(/flex:\s*1 1 0/);
   });
 
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
@@ -379,12 +423,18 @@ describe("the shell's edges and gaps", () => {
     expect(components).not.toMatch(/\.turn-activity[^{]*\{[^}]*border-(?:top|bottom):\s*1px/);
   });
 
-  it("draws a rail count as a small filled badge on the face's corner, with no border", () => {
+  it("draws a rail count as a small neutral badge on the face's corner, with no border", () => {
     // A plain numeral at the icon's shoulder ran two digits across the glyph.
     const badge = rule(shell, ".sidebar-rail__badge");
     expect(badge).not.toMatch(/border:|outline/);
     expect(badge).toContain("border-radius: var(--oct-radius-pill);");
-    expect(badge).toContain("background: var(--sidebar-tile-hue, var(--oct-fg-2));");
+    // Neutral in the rail and the list alike: a hue on a count read as an
+    // alarm the state words already carry (2026-12-07).
+    expect(badge).toMatch(
+      /background:\s*linear-gradient\(var\(--oct-fill-1\), var\(--oct-fill-1\)\)/,
+    );
+    expect(badge).toContain("color: var(--oct-fg-strong);");
+    expect(badge).not.toContain("hue");
     // A numeral on a filled ground: the smallest step, in the strong weight
     // so it holds against the fill.
     expect(badge).toContain("font-size: var(--oct-text-2xs);");
@@ -402,19 +452,16 @@ describe("the shell's edges and gaps", () => {
     expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph 1:1 at 24px in the 36px face, and a mode's at 16px in the tray", () => {
+  it("draws a rail glyph 1:1 at 24px in the 36px face", () => {
     // The icon family draws the rail's glyphs at 24; the CSS size must equal
     // the drawing's, or the drawing is scaled and its line goes soft.
     expect(octant).toMatch(/--oct-icon-rail:\s*24px;/);
     const glyph = rule(shell, ".sidebar-rail__face > svg");
     expect(glyph).toContain("width: var(--oct-icon-rail);");
     expect(glyph).toContain("height: var(--oct-icon-rail);");
-    const segment = rule(shell, ".sidebar-rail__modes .sidebar-rail__face");
-    expect(segment).toContain("width: var(--oct-tray-segment-h);");
-    expect(segment).toContain("height: var(--oct-tray-segment-h);");
-    expect(rule(shell, ".sidebar-rail__modes .sidebar-rail__face > svg")).toContain(
-      "width: var(--oct-icon-md);",
-    );
+    // The rail holds no mode tray: the mode switch is in the window's own
+    // controls (2026-12-07).
+    expect(shell).not.toContain(".sidebar-rail__modes");
   });
 
   it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {
@@ -443,12 +490,11 @@ describe("the shell's edges and gaps", () => {
     expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
   });
 
-  it("ends the list with the app's name, on its rows' text line and level with the rail's account face", () => {
-    const foot = rule(shell, ".sidebar__primary > .sidebar__application-identity");
-    expect(foot).toContain("padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset))");
-    // 36px rail face + 8px bottom inset: matches the account face's own footer zone.
-    expect(foot).toContain("flex-basis: calc(var(--oct-rail-face-h) + var(--oct-space-2));");
-    expect(foot).toContain("border-top: 1px solid var(--oct-border-faint);");
+  it("ends the list with its own rows, with no footer strip under them", () => {
+    // The strip held the app's name, Keyboard shortcuts and Open settings;
+    // Settings and the account menu hold those now (2026-12-07).
+    expect(shell).not.toContain(".sidebar__primary > .sidebar__application-identity");
+    expect(shell).not.toContain(".sidebar__footer-button");
     expect(rule(shell, ".sidebar-rail__column")).toContain("padding: 0 0 var(--oct-space-2);");
   });
 

@@ -30,12 +30,6 @@ export interface AccountUsageLine {
 }
 
 /**
- * How many accounts the rail rings. Past this many the foot would push the
- * places out of a short window, so the rest wait in the account menu.
- */
-export const RAIL_USAGE_LIMIT = 3;
-
-/**
  * What stops work first: the windows at their limit, then the least left. A
  * provider can call every window exhausted when one ran out, so among spent
  * windows the fullest is the one that did.
@@ -45,14 +39,24 @@ export function byRoom(a: ComposerLimitWindow, b: ComposerLimitWindow): number {
 }
 
 /**
- * The accounts the rail rings: those with the least left, kept in account order
- * so a ring never changes places as the figures move.
+ * The account the rail's one ring shows: the one whose window stops work
+ * first, across every account. Of two that stand the same, the first in the
+ * person's own order, so the ring does not flip between them.
  */
-export function railUsageLines(
+export function tightestUsageLine(
   lines: ReadonlyArray<AccountUsageLine>,
-): ReadonlyArray<AccountUsageLine> {
-  const tightest = [...lines].sort((a, b) => byRoom(a.lowest, b.lowest)).slice(0, RAIL_USAGE_LIMIT);
-  return lines.filter((line) => tightest.includes(line));
+): AccountUsageLine | undefined {
+  return lines.reduce<AccountUsageLine | undefined>(
+    (tightest, line) =>
+      tightest === undefined || byRoom(line.lowest, tightest.lowest) < 0 ? line : tightest,
+    undefined,
+  );
+}
+
+/** One account's standing in words: "Claude Max, 5h 60% left, Week 80% left". */
+export function usageStandingWords(line: AccountUsageLine): string {
+  const windows = line.windows.map((window) => `${window.short} ${window.standing}`).join(", ");
+  return `${line.instance.displayName}, ${windows}`;
 }
 
 /**

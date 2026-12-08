@@ -17,6 +17,7 @@ import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { FloatingEnvironment } from "../shell/FloatingEnvironment";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
+import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { usePrefersReducedMotion } from "../shell/useShellPresentation";
 import { WindowControls } from "../shell/WindowControls";
 import { AppBackdrop } from "../theme/AppBackdrop";
@@ -42,6 +43,15 @@ import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
  */
 
 const noop = (): void => undefined;
+
+/** The sidebar's search with nothing typed, as the window always hands it one. */
+const IDLE_SEARCH: SidebarThreadSearchModel = {
+  query: "",
+  onQueryChange: noop,
+  contentStatus: "idle",
+  onOpen: noop,
+  onShowAll: noop,
+};
 
 const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
@@ -426,7 +436,6 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       onOpenArchive={noop}
       onOpenNavigator={noop}
       onOpenSettings={noop}
-      onSelectMode={noop}
       projectSection={
         <ProjectSidebarSection
           activityMode="code"
@@ -440,11 +449,14 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
           onRestore={noop}
           onSelectThread={noop}
           projects={[CODE_PROJECT]}
+          projectViewsEnabled
+          projectViewsMode="code"
           threads={SIDEBAR_THREADS}
         />
       }
       settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
       settingsShortcut="⌘,"
+      threadSearch={IDLE_SEARCH}
       workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
     />
   );

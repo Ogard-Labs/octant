@@ -19,7 +19,8 @@ import type { HomeThreadCounts } from "../HomeStatusLine";
 import type { ActivityQuery } from "@octant/contracts/code-home-activity";
 import { resolveActivityRange } from "@octant/domain/activity-range-policy";
 import { PlanUsageProvider } from "../../usage/PlanUsageContext";
-import { RailUsage } from "../../usage/RailUsage";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { RailAccount } from "../../shell/SidebarProfile";
 import { HomeBoard } from "./HomeBoard";
 import { HomeTile } from "./HomeTile";
 import type { HomeBoardRow } from "./reading";
@@ -833,7 +834,11 @@ describe("Home's figures and chart", () => {
     ]);
     render(
       <PlanUsageProvider client={usage.client} instances={usage.instances}>
-        <RailUsage onOpenUsage={vi.fn()} />
+        <RailAccount
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          profile={defaultShellSettings().userProfile}
+        />
         <HomeBoard
           counts={COUNTS}
           generation={0}
@@ -853,7 +858,7 @@ describe("Home's figures and chart", () => {
           (meter) => `${meter.getAttribute("aria-label")}: ${meter.getAttribute("aria-valuetext")}`,
         ),
     ).toEqual(["Team · 5h: 10% left", "Personal · Week: 50% left", "Personal · 5h: 80% left"]);
-    // The rail's rings and the tile read the one snapshot the window holds.
+    // The rail's ring and the tile read the one snapshot the window holds.
     expect(usage.list).toHaveBeenCalledTimes(1);
   });
 

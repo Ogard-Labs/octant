@@ -783,6 +783,9 @@ export const SIDEBAR_THREADS = [
     threadId: "sidebar-working",
     title: "Fix the export of wide tables",
     activity: "working" as const,
+    // A working thread carries when its turn started, as the host reports it,
+    // so the row says how long the turn has run.
+    turnStartedAt: "2026-08-18T08:51:00.000Z",
     updatedAt: "2026-08-18T08:55:00.000Z",
   },
   {

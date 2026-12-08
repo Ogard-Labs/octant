@@ -28,6 +28,11 @@ export interface OctantPreviewCardProps {
    * delay has run: the moment to start loading content that loads on demand.
    */
   readonly onApproach?: () => void;
+  /**
+   * While true the card stays closed and does not open: the trigger's own
+   * menu is open, or has just handed focus back to it.
+   */
+  readonly held?: boolean;
 }
 
 function beside(trigger: Element | null) {
@@ -54,8 +59,9 @@ function beside(trigger: Element | null) {
 export function OctantPreviewCard(props: OctantPreviewCardProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLAnchorElement>(null);
+  const held = props.held === true;
   return (
-    <PreviewCard open={open} onOpenChange={setOpen}>
+    <PreviewCard open={open && !held} onOpenChange={(next) => setOpen(next && !held)}>
       <PreviewCardTrigger
         closeDelay={150}
         delay={props.delay ?? 350}

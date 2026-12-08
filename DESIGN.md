@@ -226,7 +226,7 @@ weight on any fill and on glass:
 | `--oct-wash-hover`                  | ink 4.5% (oklab)    | A pointed-at row in the sidebar, rail, Settings rail and lists |
 | `--oct-wash-selected`               | ink 9.5% (oklab)    | The row a list is showing; the rail's current face             |
 | `--oct-wash-pressed`                | ink 12.5% (oklab)   | A row or rail face under a pointer held down                   |
-| `--oct-fill-4` / `-3` / `-2` / `-1` | ink 4 / 6 / 8 / 14% | Tile faces, chips, count tiles                                 |
+| `--oct-fill-4` / `-3` / `-2` / `-1` | ink 4 / 6 / 8 / 14% | Tile faces, chips, a count badge                               |
 | `--oct-fg-soft`                     | ink 7%              | A chip's resting fill                                          |
 
 **Status.** Status roles pair a surface with its text; never rely on hue alone.
@@ -1282,21 +1282,28 @@ window shows the buttons more than 1px off the headers' line, the two tokens
 move, not the buttons; their position is not set without a click test in the
 packaged app and the maintainer's yes.
 
-**The window's controls.** Hide or Show sidebar, Back and Forward are one cluster
-(`WindowControls`, a group named "Window controls") at the window's top-left
-corner. The shell owns it, and it stands at the same window coordinates in both
-sidebar states and under every Icon rail choice. While the sidebar is hidden,
-Search and New thread follow Forward, because the list that offers them is away.
+**The window's controls.** Hide or Show sidebar, Back, Forward and the mode
+switch are one cluster (`WindowControls`, a group named "Window controls") at the
+window's top-left corner. The shell owns it, and it stands at the same window
+coordinates in both sidebar states and under every Icon rail choice. The mode
+switch stands 8px after Forward and keeps its own width (maintainer decision,
+2026-12-07; it was the list head's second row and, while the sidebar was hidden,
+a tray on the rail). While the sidebar is hidden, Search and New thread follow
+the mode switch, because the list that offers them is away.
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
 moves through the window in reading order. Each control is 28px
 (`--oct-rail-button-h`) with the control corner, centred on y 18.
 
-| Host                                                            | Hide or Show sidebar | Back | Forward | Search (hidden) | New thread (hidden) |
-| --------------------------------------------------------------- | -------------------- | ---- | ------- | --------------- | ------------------- |
-| A Mac window with its window buttons                            | x 80                 | 108  | 136     | 164             | 192                 |
-| No window buttons: macOS full screen, Windows, Linux, a browser | x 8                  | 52   | 80      | 108             | 136                 |
+| Host                                                            | Hide or Show sidebar | Back | Forward | Mode switch |
+| --------------------------------------------------------------- | -------------------- | ---- | ------- | ----------- |
+| A Mac window with its window buttons                            | x 80                 | 108  | 136     | 172         |
+| No window buttons: macOS full screen, Windows, Linux, a browser | x 8                  | 52   | 80      | 116         |
+
+Search and New thread, while the sidebar is hidden, follow the mode switch at
+the control's 28px pitch, so where they stand depends on the switch's
+presentation (two segments, or the dropdown's trigger).
 
 - On a Mac window the controls touch. The renderer keeps
   `--octant-native-traffic-light-leading-width` (80px) clear before them, which
@@ -1307,8 +1314,8 @@ moves through the window in reading order. Each control is 28px
   which a hidden sidebar leaves at the rail's edge. At 680px and under, where there
   is neither rail nor sheet, the controls touch from the same inset.
 - The cluster's width is measured and published
-  (`--octant-window-chrome-leading-width`), because the sidebar and the Zen notice
-  change what it holds.
+  (`--octant-window-chrome-leading-width`), because the sidebar, the mode
+  switch's presentation and the Zen notice change what it holds.
 
 _Why one cluster._ The open sidebar once drew these controls itself and a bar of
 its own drew them while it was hidden, each with a start of its own: Back stood at
@@ -1318,8 +1325,8 @@ A control pressed twice in a row has to stay under the pointer.
 **The notch.** With the sidebar hidden on a Mac window that draws its buttons, the
 sheet's top-left corner steps aside for the window's controls by one header row.
 The step runs from the sheet's left edge to 8px after the last control and is 32px
-deep: 184px wide for five controls beside the rail, 224px with Icon rail: Never,
-where it starts at the sheet's own left edge 4px inside the window. It follows the
+deep; it is measured from the cluster, so it grows with the mode switch, and with
+Icon rail: Never it starts at the sheet's own left edge 4px inside the window. It follows the
 cluster's measured width. Its corners are the sheet's 12px: a round one where the
 top edge turns down, a hollow one at the bottom of the step, and a round one onto
 the left edge. The outline follows the step in the pane line's colour (the strong
@@ -1376,35 +1383,46 @@ by its label, and a pane by its breadcrumb. A bar that is not in the top row is 
 by its empty run too. Test the row's controls in the packaged app.
 
 **Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
-fill and no outer line (a subtle inset hairline `--oct-border-faint` separates it from the open list). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+fill and no outer line. While the list stands beside it, one 1px hairline
+(`--oct-border-faint`) parts the two, unbroken from the window's top edge to its
+bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
 24px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 8px apart (the button's `rail` variant), so the first
 stands at y 38 and every face has 8px lateral clearance inside the 52px rail (maintainer decision, 2026-12-07). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
 `--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
 A control whose menu is open keeps the active face treatment. A count is a 14px badge
-tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. The mode tray a
-hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
-16px glyphs (ink 6%, the mode that is on ink 12%, as the sidebar's). The foot is
-one 26px usage ring per
-account (a 2px arc in ink 50% on an ink 12% track, the provider's mark at
-14px inside it, the strong ink close to a limit, an empty
-track in the warning ink once spent) above the person's account face: a round
-face holding their 24px avatar
-([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)).
+tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
+neutral in every style: `--oct-fill-1` on the ground with the digits in the
+strong ink, as a count is in the list (maintainer decision, 2026-12-07). The rail
+holds no mode switch. The foot is Navigator over a divider, then one control:
+the person's account face, a round 36px face holding their 24px avatar, with
+one usage ring round the avatar (maintainer decision, 2026-12-07). The ring is
+32px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
+stands 2px clear of the avatar, so neither is scaled: ink 50% on an ink 12%
+track, the strong ink close to a limit, an empty track in the warning ink once
+spent, which is the one amber thing the foot can show. With no reading there is
+no ring
+([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)),
+and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
-**The list's head.** Two rows on the ground, from under the window row, as wide
-as the thread rows under them. The first is 36px and finds and starts: the
-Filter threads field (28px, always shown) and New thread, 4px after it; a
-sidebar with no rail beside it keeps Home before New thread, because the start
-screen has no row of its own. The second is 32px and says what the list shows:
-the Project scope with its chevron and the view-and-filter control at its start,
-which the list hands up into the row, and the mode switch at its end (the tray,
-or its trigger where the person chose the dropdown). With one mode there is no
-switch and nothing stands in its place. Nothing in the head comes or goes with
-what the list holds, so the first row under it does not move. It replaces a
-44px row that held the mode tray, a Search icon and New thread, with the filter
-opening under it and the scope starting the list.
+**The list's head.** One 36px row on the ground, from under the window row, as
+wide as the thread rows under them (maintainer decision, 2026-12-07). At rest
+it is the search, a 28px control with its 20px glyph on the rows' text edge,
+then the Project scope with its chevron, which takes the room left and
+truncates its name, then the view-and-filter control the list hands up into
+the row, then New thread, 4px apart; a sidebar with no rail beside it keeps
+Home before New thread, because the start screen has no row of its own. Every
+icon-only control in it is a 28px face with a 20px drawing. While the person
+is using the search (a press on it, the thread-search key, or typing in it) or
+it holds text, it is a field up to New thread: the scope and the view control
+step out of the row, the typed text runs from the glyph to a 24px Clear, and
+the key hint shows only where there is room. Focus that arrives by Tab alone
+leaves the row at rest, so the next Tab reaches the scope. An empty field that
+loses focus returns the row to rest. Nothing in the head comes or goes
+with what the list holds, so the first row under it does not move.
+It replaces two rows, the second of which held the scope and the mode switch;
+the switch is among the window's controls.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.
@@ -1426,12 +1444,10 @@ the badge at the upper one.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
-window's controls. Its head (the mode switch and its actions) is a 44px toolbar
-row (`--oct-toolbar-h`), because it stands on the ground and not on the sheet. In
-the Nightly app the list's last row names the app: 28px, 8px over the window's
-bottom edge, level with the rail's account face and on the rows' text line. It
-stands outside the part that scrolls, and is not drawn while the sidebar is hidden.
-Rows are 32px (`--oct-nav-row-h`) on a 12px
+window's controls. Its head is the one row above. The list ends with its own
+rows and no strip under them: the app's name stands in Settings, Keyboard
+shortcuts is a Settings page, and Settings leads the account menu (maintainer
+decision, 2026-12-07). Rows are 32px (`--oct-nav-row-h`) on a 12px
 inset (`--oct-nav-inset`), the account row 44px. Every row sits on one grid in
 a column of that width: its leading icon (16px, centred on the column, so the
 account's 20px avatar shares the centre) starts at
@@ -1439,70 +1455,76 @@ the inset, its label 8px after the icon, and its trailing things (a shortcut, a
 count, an age, a provider mark, the filter row's last glyph) end on the inset at
 the right. A group heading's text starts at the icon column and its count ends
 on that right edge; groups stand 12px apart, a step more than the rows inside
-them, and the first stands 8px under the Project filter row. A thread row is up
-to three lines, title first (maintainer decision, 2026-11-28), one button with
-one accessible name ("title, Project, branch, pull request, status or time").
-The sizes of its lines are drawn pixels at the 14px default interface size
-(maintainer decision, 2026-12-02):
+them, and the first stands 8px under the head. A thread row is up to three
+lines, one button with one accessible name ("title, Project, branch, pull
+request, status or time"). The default row (maintainer decision, 2026-12-07;
+which fields and where are in [Workspace: Sidebar](docs/design/workspace.md#sidebar))
+is a quiet line, the title, then a quiet line. The sizes of its lines are drawn
+pixels at the 14px default interface size (maintainer decision, 2026-12-02):
 
-- **Title line** (14px, 400; the selected row's title is 500 in the strong
-  ink, and a thread with nothing to report, not running, waiting or ready for
-  review, reads in the secondary ink, the rest in the text ink): one line with an ellipsis, the
-  strongest text in the row. It ends with a time in the muted ink at weight 400,
-  never a mark: how long a turn has run (9m), how long the thread has waited
+- **First line** (13px, muted ink): the Project's 12px mark (its own icon, or
+  two initials on a rounded square in a hue derived from the Project, the one
+  colour a row spends besides its state) and name, then at the line's end the
+  state and the time. The time is in the muted ink at weight 400, 13px with
+  tabular digits: how long a turn has run (9m), how long the thread has waited
   on the person (5m since it last moved) or been held by a wait, how long until
-  a usage limit resets, otherwise how long ago it moved (3h, 2d). The time is
-  13px with tabular digits and stands on the title's line.
-- **Quiet line** (13px, muted ink), when there is something for it: the
-  Project's 12px mark (its own icon, or two initials on a rounded square in a
-  hue derived from the Project, the one colour a row spends besides its state)
-  and name, the branch in the mono face one step under the line (12px), folded
-  in the middle when long, and
-  the thread's counted marks (the pull requests by state glyph and number with
-  the rest counted, #1205 +2; the stack's size; the issue it belongs to; how
-  many other issues it wrote to), each with its words in a tooltip and the
-  row's name ([Workspace: Sidebar](docs/design/workspace.md#sidebar)). The
-  provider's 12px mark ends this line, or the title line when the row has no
-  quiet line. The Project tree names the Project in its heading, so its quiet
-  line has no Project. In a narrow sidebar the issue key truncates first.
-- **Third line** (13px, muted ink), only when there is something for it: who
-  started the thread, a worker's coordinator, and on every Working row (while the view
-  shows Status) what the turn is doing in plain words (Running bun bench.ts, Editing
-  composerThreadDraft.ts), followed for a server Project by the server's glyph
-  and name in a hairline. The activity truncates first.
-- **A thread in a state** has no line of its own for it (maintainer decision,
-  2026-12-04, from a drawn proposal). Its second line ends in the state's 12px
-  mark and one word, in the state's colour and the medium weight, where the
-  provider's mark otherwise stands: Permission (a shield) or Input (a question
-  mark) for a thread that waits on the person, and Limited and a usage limit's
-  alert mark, in the warning tone; Working and the spinner in the in-progress blue;
-  Ready (a check mark) for a finished turn nobody has looked at, in the
-  passing colour; Waiting (a fading clock) and Snooze ended (a clock) in the
-  muted ink. A thread with no state has no word. A row with no second line
-  takes the word at the end of its first line after the time, and nothing
-  opens or keeps a line for it. In a custom layout the word goes on the middle
-  line only when that line holds something for the thread, and otherwise on
-  the top line, standing in for a folded provider mark; where the layout draws
-  Time and status with its label, that field names the state and the row adds
-  no second word. What is asked and its answers are on the row's hover card,
-  so a row keeps its height and nothing moves when a thread changes state
-  ([Workspace](docs/design/workspace.md#sidebar)).
+  a usage limit resets, otherwise how long ago it moved (3h, 2d). The Project
+  tree names the Project in its heading, so there the title takes this line.
+- **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
+  a thread with nothing to report, not running, waiting or ready for review,
+  reads in the secondary ink, the rest in the text ink): one line with an
+  ellipsis, the strongest text in the row.
+- **Last line** (13px, muted ink), when there is something for it: the computer
+  the thread runs on when it is not this one, the counted marks (running
+  terminals and agents; the pull requests by state glyph and number with the
+  rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
+  belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
+  glyph, as is every glyph on the line, each with its words in a tooltip and the row's
+  name, the worktree or branch chip in the mono face one step under the line
+  (12px), folded in the middle when long, and the provider's 12px mark at the
+  line's end. In a narrow sidebar the issue key truncates first. Who started
+  the thread and a worker's coordinator are said on a line of their own, and a
+  layout that carries the live step says on every Working row (while the view
+  shows Status) what the turn is doing in plain words (Running bun bench.ts),
+  followed for a server Project by the server's glyph and name in a hairline.
+- **A thread in a state** is said once (maintainer decisions, 2026-12-04 and
+  2026-12-07): the state's 16px mark and one word, in the state's colour and
+  the medium weight, end the first line before the time, which stays in the
+  muted ink at weight 400: Permission (a shield)
+  or Input (a question mark) for a thread that waits on the person, and
+  Limited and a usage limit's alert mark, in the warning tone; Working and the
+  spinner in the in-progress blue; Ready (a check mark) for a finished turn
+  nobody has looked at, in the passing colour; Waiting (a fading clock) and
+  Snooze ended (a clock) in the muted ink. A thread with no state has no word,
+  and the line ends in the time alone. The row draws no second mark or word
+  for the state anywhere else. In a custom layout without Time and status
+  drawn with its label, the word stands in for a folded provider mark at the
+  end of the middle or top line. What is asked and its answers are on the
+  row's hover card, so a row keeps its height and nothing moves when a thread
+  changes state ([Workspace](docs/design/workspace.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
-only; the row's other facts keep the ink roles. A row draws from the scale: the
+only; the row's other facts keep the ink roles. A Project's mark takes a hue
+derived from the Project, the same on every row and across launches, and never
+one in the amber and yellow band, which means held: a hue that falls there
+moves to the reds or greens beside it. Under Mono the mark is grey. A row draws from the scale: the
 text size (14px) for the title, the meta size (13px) for every other line, and
 the step under it (12px) for the branch, with 2px between lines and 8px padding
 above and below (4px in Compact density, where line heights tighten to 18 and
 14px). Group sections stand 20px apart (`.activity-nav`), with counts paired
-beside the right-edge chevron. The open thread takes
-`--oct-wash-selected` (9.5%), a faint inset rim (`--oct-border-faint`), and its
-title the strong ink at 500; a pointed-at row takes `--oct-wash-hover` (4.5%);
+beside the right-edge chevron. Selected has one look across the sidebar, on a
+thread row, a destination row and the active Project's row alike (maintainer
+decision, 2026-12-07): `--oct-wash-selected` (9.5%), a faint inset rim
+(`--oct-border-faint`), the small corner (`--oct-radius-sm`) and the strong ink;
+the open thread's title is the strong ink at 500. A pointed-at row takes
+`--oct-wash-hover` (4.5%);
 on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-A status group's heading ("Idle 6", "Working 7") is 13px in the secondary ink with
-its count in the muted ink, and keeps its fold. A thread's pane header is the
+Status is one flat list by default; with Settings › Sidebar › Headings in the
+thread list on, a status group's heading ("Idle 6", "Working 7") is 13px in the
+secondary ink with its count in the muted ink, and keeps its fold. A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a

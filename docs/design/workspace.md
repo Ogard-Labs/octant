@@ -177,10 +177,11 @@ tool (its Computer card), under
 
 ## Navigation and Projects
 
-The window is mode-first: a persistent left sidebar headed by the Work and
-Code icon buttons (Work presents the Chat and Work domains together; see
-[architecture](../architecture.md#modes-chat-work-and-code)), optional count tiles, mode-aware destinations, Projects and
-threads, and settings (the sidebar's anatomy is in [Sidebar](#sidebar)); an
+The window is mode-first: the Work and Code icon buttons among the window's own
+controls (Work presents the Chat and Work domains together; see
+[architecture](../architecture.md#modes-chat-work-and-code)), a persistent left
+sidebar with mode-aware destinations, Projects and threads, and settings (the
+sidebar's anatomy is in [Sidebar](#sidebar)); an
 a central workspace on one sheet whose top row is its columns' headers; and an
 optional right dock on the same sheet. Mode changes alter content, authority, default composition, and density,
 never the navigation grammar.
@@ -246,10 +247,10 @@ collapsed rail, where it stands at the same height; it shows the Project's icon 
 label beside the rail, and is current while that Project is the open one.
 A pinned Code Project always opens its conversation and preserves the remembered
 view. Unpinning preserves the conversation and its history. In the
-collapsed rail the automatic list follows them, after the mode switch, and fills
+collapsed rail the automatic list follows them and fills
 what is left of six Project tiles without repeating a pinned one; the rail draws no more
-than six pinned tiles, so a long list of pins never pushes Settings or the usage
-rings out of the window; once six Projects are pinned, Pin to rail in another
+than six pinned tiles, so a long list of pins never pushes the account face out
+of the window; once six Projects are pinned, Pin to rail in another
 Project's menu is disabled with the reason "The rail holds 6 Projects" and
 Unpin from rail stays available, and pins saved beyond six are kept, and the Projects page still lists every Project. Pins
 are the shell setting `sidebarPinnedProjects`, a list of Project ids saved the
@@ -464,24 +465,30 @@ group's collapse as it was. Status and the Activity feed are alternative views
 of the same threads; neither is shown as a duplicate list beneath the Project
 tree. **Status** is each mode's default until a person picks another
 arrangement, and each mode keeps its own pick (a pick made before Status
-existed is kept). It lists the threads flat under counted headings in the
-order a person acts on them: **Pinned**, **Needs you** (waiting on an
-approval or an answer), **Ready for review** (a finished turn nobody has
-looked at), **Waiting** (a Code thread waiting on its pull request), and
-**Idle** (everything else), newest first within each. A
-thread appears once, under the first heading that holds it.
+existed is kept). By default it is one flat list with no headings, in the
+order a person acts on it: the threads waiting on the person (an approval or
+an answer) first, then the pinned threads and coordinators, then every other
+thread newest first (maintainer decision, 2026-12-07). Settings › Sidebar ›
+Headings in the thread list brings back its counted headings: **Pinned**,
+**Needs you**, **Ready for review** (a finished turn nobody has looked at),
+**Waiting** (a Code thread waiting on its pull request), and **Idle**
+(everything else), newest first within each. A thread appears once, under the
+first heading that holds it.
 
-In Status and the Activity feed, **Working** (threads whose turn is running)
-and **Settled** sit together at the foot of the sidebar, below the list and
+In Status and the Activity feed, **Working** (threads whose turn is running),
+**Snoozed** and **Settled** sit together at the foot of the sidebar, below the list and
 the Archive. The foot stays in sight while the list above scrolls, takes at
 most 40% of the sidebar's height and scrolls inside itself beyond that, with a
 hairline above it and no ground of its own: the list scrolls above it, never
 under it, because an opaque ground drew a slab on the translucent sidebar (the
 narrow drawer scrolls as one column, so there the foot sticks and paints the
-drawer's opaque ground). Both headings have one form: the label, a trailing
-chevron and the count at the right edge. A running thread is listed only there, with its spinner
-and live time; one waiting on an approval or an answer is not working and stays
-at the top under Needs you, with its Permission or Input word and how long it has waited. A pinned thread and a
+drawer's opaque ground). Its headings have one form: the label, a trailing
+chevron and the count at the right edge. Its rows are the list's rows: plain at
+rest, washed when pointed at, and in the one selected look when open; the
+hairline alone sets the foot off from the list. A running thread is listed only
+there, with its spinner and live time; one waiting on an approval or an answer
+is not working and stays at the top of the list (under Needs you with headings
+on), with its Permission or Input word and how long it has waited. A pinned thread and a
 coordinator keep their place among the pins, and in the Activity feed a thread
 waiting on an approval or an answer sits under Priority whatever its read
 state. Settled rows are the compact
@@ -793,13 +800,15 @@ The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs attention),
 `limited` (Limited), `woke` (Snooze ended), `unread` (Ready for review), and
 `waiting` (Waiting). A row draws each as a word and its mark at the end of its
-second line, in the state's colour (maintainer decision, 2026-12-04): Working
+first line, in the state's colour, with the time after it, and says it nowhere
+else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
+word ended the second line and the time the first): Working
 with a spinner, Permission or Input for Needs you (a shield, or a question
 mark; a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Ready with a check mark for Ready for review, Waiting and
-Snooze ended. The first line ends in a time: the age since the turn started,
+Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Ready the plain
-age. The longer words stay in the tooltip and the row's accessible name, which
+age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says Ready for review and, for a wait on the person, Permission or Input.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
@@ -810,7 +819,7 @@ since host start, or started side-task child thread). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
-of its first line (its tooltip "Waiting 6m"), as Working gives its elapsed
+of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Ready for review, so the row says Ready until the
@@ -1003,7 +1012,8 @@ has settled, in place of Archive, which stays in the row menu.
 same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Code
 row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
 Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere else in the
-list, a row is unpinned, un-settled or woken. Snoozed is never a target,
+list, a row is unpinned, un-settled or woken (with the list's headings off a
+pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never a target,
 because a snooze needs a time; the row menu and the palette keep it. While the
 row is over a target, that group or shelf takes the pane drop's wash and the
 dragged label leads with what letting go does ("Pin", "Unpin", "Settle",
@@ -1038,12 +1048,11 @@ it. It is a name only.
 The stored `completedAt` field, the `complete-*-thread` commands, the
 `completedThreadArchiveAfterDays` setting and the `thread-completed` end reason
 keep their names, and it is a different state from a Work thread marked Done.
-The sidebar's **Done today** tile keeps its name and opens the Settled group;
-the shelf's `data-shelf` value stays `completed`, separate from its label.
+The shelf's `data-shelf` value stays `completed`, separate from its label.
 
-The **Review page** lists the threads the sidebar's To review count counts, by
-the same predicate (`isWaitingForReview`: unread, not working, not on a shelf),
-so the tile's number and the page's rows never disagree. A Code thread's
+The **Review page** lists the threads waiting for review, by one predicate
+(`isWaitingForReview`: unread, not working, not on a shelf), so every count of
+them and the page's rows never disagree. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -1064,8 +1073,8 @@ may be a bare key because only the focused page dispatches them, and the
 window-level listeners never run them. Focus left on the window's body is not
 the page; when the control holding focus leaves with its thread, the page takes
 focus back so its keys keep working. The page holds no pull-request action
-and no destructive one. The To review tile, Code's **Review N changes** tile and
-the command palette open it.
+and no destructive one. Code's **Review N changes** tile and the command
+palette open it.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives
@@ -1754,8 +1763,8 @@ under rules.
   quiet text button. A GitHub or Linear source still loading is one quiet
   skeleton row, never a sentence that reads as an error; empty and failed are
   one sentence in their card.
-- The Inbox shows no plan usage: that reading lives in the rail's usage rings
-  (the account menu where no rail shows), the start screen's composer line and Settings › Usage (maintainer
+- The Inbox shows no plan usage: that reading lives in the usage ring round the
+  rail's account face and the account menu's Plan usage group, the start screen's composer line and Settings › Usage (maintainer
   request, 2026-11-18).
 - **Inset.** A card's label, its rows' glyphs and text and its notes stand on one
   16px inset, and a row's trailing items end 16px in, on the filters' right edge.
@@ -3544,14 +3553,18 @@ the existing pane title row, the 32px header, rather than adding a second header
 The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 **Work**, which lists Chat and Work threads together and whose new-thread
 composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. Mode switching is two compact icon buttons at the top of the sidebar, never on the window row above it, when Work
-and Code are both on: a conversation mark for Work and a code mark for Code.
+**Code**. Work reopens on the kind last used. Mode switching is two compact icon
+buttons among the window's own controls, after Forward, in both sidebar states,
+when Work and Code are both on: a conversation mark for Work and a code mark for
+Code (maintainer decision, 2026-12-07; until then it stood at the top of the
+sidebar, and on the rail while the sidebar was hidden, so it moved with the
+sidebar and took the head a second row).
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
 the primary text at 12%, one step over the tray's 6%: the selection role drew
 as the tray itself (1.01:1 in light). With one
-mode enabled the header is a single label and no control. Settings still
+mode enabled it is a single label and no control. Settings still
 offers a dropdown that names the current mode; a host that stored that choice
 keeps it. Code and Work keep separate Project View sets. The
 sidebar keeps Projects as a first-class destination alongside the active mode's
@@ -3628,38 +3641,57 @@ Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
 keeping a snooze's wake time pinned at the end of the top line; a thread's state
-word still ends its row. Every view
-starts with the default three-line arrangement and last-updated age shown (a
-store saved before slot layouts shipped projects its earlier `sidebarRowProperties`
-and provider-icon choices into the slot layout automatically).
+word still ends that line.
+
+**The default row** (maintainer decision, 2026-12-07). A view the person never
+customised draws the default row; a layout they saved, the earlier default
+included, is kept. In Activity & Status it is three lines:
+
+1. Quiet: the Project's mark and name, then at the line's end the state word
+   with its mark and the age (the age alone when there is no state).
+2. The title.
+3. Quiet: the computer the thread runs on, only when it is not this one; the
+   running terminal, agent and issue counts; the pull request; the worktree or
+   branch chip; and the provider's mark at the line's end.
+
+In Projects, whose rows sit under their Project and carry no Project field, the
+default is the title with the state and age at its end, over that same quiet
+line. **Compact** and **Detailed** stay presets of their own, and the live step
+is a field the person adds (Detailed carries it). A store saved before slot
+layouts shipped projects its earlier `sidebarRowProperties` and provider-icon
+choices into the slot layout: a property it turned off stays off, and one it
+never turned off takes the default.
+
 The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
 and carries the full date and time as its tooltip and accessible label. It is
 13px meta ink (at the default interface size), right-aligned in a slot of fixed width, so a title never moves
-as an age changes, and it ends at the same edge on every row, left of the
-provider mark. The end of a row is one fixed order, never changed by hover,
-focus or an open menu: the title, then the slot (the age, or the row's hover
-actions, which fade in over the age inside a slot sized for them), with the
-provider mark at the end of the line beneath, or the thread's state word and
-mark in its place. The provider mark and the title's truncation never move when
-the pointer arrives. The Project tree and the Activity feed draw the same row:
-up to three lines, title first (maintainer decision, 2026-11-28; see [the
-sidebar in DESIGN.md](../../DESIGN.md#lists-and-rows)). The title line carries
-the thread's name, the strongest text in the row, and ends with how the thread
-stands: a short age in the meta ink (how long a turn has run, "9m"; how long
-it has waited on the person, "5m"; the time until a usage limit resets, "2h")
-or, with no state to report, how long ago it moved. The state itself is the
-word and mark that end the second line (Working, Permission, Input, Limited,
-Ready, Waiting, Snooze ended; maintainer decision, 2026-12-04), whose tooltip
-carries the longer words ("Working 9m", "Limited 2h"), and the row's accessible
-name says the state with its age in words ("Working, 9 minutes", "Needs
-attention, Permission, 5 minutes", "Limited, resets in 2 hours", "Ready for
-review"). A quiet second line in the meta
-ink names where the thread lives and what it carries, in a fixed order: the
-Project's 12px mark and name, the branch in the mono face, the counted marks,
-and the provider's mark at its end. A third line appears only for who started
-the thread, a worker's coordinator, or a running turn's activity. Every Working
-row, while the view shows Status, says on it what the turn is doing, in plain words made from the live step
+as an age changes, and it ends at the same edge on every row. The end of the
+line that carries the state is one fixed order, never changed by hover, focus
+or an open menu: the state word and mark, then the slot (the age, or the row's
+hover actions, which fade in over the age inside a slot sized for them). The
+provider mark ends the last line. The provider mark and the title's truncation
+never move when the pointer arrives. The Project tree and the Activity feed draw
+the same row, up to three lines (see [the sidebar in
+DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
+the row. How the thread stands is said once, at the end of the first line: the
+state's word and mark (Working, Permission, Input, Limited, Ready, Waiting,
+Snooze ended; maintainer decision, 2026-12-04) and after them a short age in
+the meta ink (how long a turn has run, "9m"; how long it has waited on the
+person, "5m"; the time until a usage limit resets, "2h"), or, with no state to
+report, how long ago it moved. The row draws no second mark for the state
+(maintainer decision, 2026-12-07: a word on one line and a mark on another read
+as two states). The tooltip carries the longer words ("Working 9m", "Limited
+2h"), and the row's accessible name says the state with its age in words
+("Working, 9 minutes", "Needs attention, Permission, 5 minutes", "Limited,
+resets in 2 hours", "Ready for review"). The quiet lines in the meta ink name
+where the thread lives and what it carries, in the default row's order above:
+the Project's 12px mark and name on the first, and the remote computer, the
+counted marks, the pull request, the branch in the mono face and the provider's
+mark on the last. Who started the thread and a worker's coordinator are said on
+a line of their own. A layout that carries the live step has
+every Working row, while the view shows Status, say on it what the turn is
+doing, in plain words made from the live step
 the host already sends ("Running bun bench.ts", "Editing
 composerThreadDraft.ts", "Reading notes.md", "Searching for useDraft"), and
 "Thinking" before the turn's first tool or from a host that reports no step;
@@ -3677,24 +3709,31 @@ stood on a small top line above the title and the state was a word, which read
 as a web list rather than a Mac sidebar.
 
 The counted marks let a person scan the list for how much each thread carries
-(maintainer decision, 2026-11-26). Each is a 12px glyph and a number, and each
-has its own tooltip and name:
+(maintainer decision, 2026-11-26). Each is a 16px glyph and a number, and each
+has its own tooltip and name. Every glyph on the quiet line (these, the branch
+or worktree, the computer, who started the thread and its coordinator) draws
+at 16px, so one line never mixes two sizes; the Project's mark and the
+provider's mark keep their own 12px.
 
 - **Pull requests:** the first pull request in the order below, by its state
   glyph and number, in that state's colour, with the rest counted after it
   (#327 +15). Its name says "pull request #327 open and 15 more pull requests".
 - **Stack:** when one of those pull requests stands in a stack, a layers glyph
   and the stack's size (its tooltip says "Layer 2 of 4 of a stack, on #326").
-- **Issue:** the key of the issue the thread belongs to (its Linear key, or #3
-  for GitHub). A thread belongs to an issue when it is linked to exactly one, or,
-  linked to none, when its tool calls wrote to exactly one.
-- **Issues:** how many other issues its tool calls wrote to.
+- **Issues:** one ticket chip, read as the pull request's is: the key of the
+  issue the thread belongs to (its Linear key, or #3 for GitHub), then how many
+  other issues its tool calls wrote to as "+N" (OCT-7 +2; maintainer decision,
+  2026-12-07: two tickets side by side read as two marks of one kind). Its name
+  says both ("issue OCT-7 and 2 issues"), and so does its tooltip. With no key
+  the chip is the ticket and the count. A thread belongs to an issue when it is
+  linked to exactly one, or, linked to none, when its tool calls wrote to
+  exactly one.
 
 The marks come from the navigation entry the host already sends; drawing a row
 asks no forge or tracker anything. The row's **Pull request** property shows or
-hides all four, and the details card below keeps the full lists. In a narrow
-sidebar the issue key truncates first, so the counts after it stay whole; its
-tooltip and name keep the whole key.
+hides all three, and the details card below keeps the full lists. In a narrow
+sidebar the issue key truncates first, so its "+N" and the counts after it stay
+whole; its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar: the title and age, the states in words, then, while the
@@ -3778,12 +3817,19 @@ threads are never hidden behind the primary checkout's Show more. Project View a
 Project Overview are real features, not
 decorative shortcuts.
 
-The sidebar starts under the window row, which holds the window's own controls and
-none of the list's. Its header carries the mode switcher, Search, and New thread (New
-chat in Chat, New thread in Work and Code), the one such control in the list (see above),
-and Home where no rail stands beside it. In the Nightly app the sidebar's
-last row names the app, under the part that scrolls and level with the rail's account
-face; it is not drawn while the sidebar is hidden. Under the header sit four count tiles in a 2×2 grid: Inbox (what
+The sidebar starts under the window row, which holds the window's own controls
+(the mode switch among them) and none of the list's. Its head is one row
+(maintainer decision, 2026-12-07): the Search threads field, then the list's own
+controls (the Project scope and the view-and-filter control), then New thread
+(New chat in Chat, New thread in Work and Code), the one such control in the
+list (see above), and Home where no rail stands beside it. The list ends with
+its own rows: no strip stands under it. The strip that stood there until
+2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
+name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
+Settings page, and Settings leads the account menu.
+
+The Inbox and the Board are places like any other: rows under the head, or
+faces on the rail when the rail stands beside the list. The Inbox counts what
 the Inbox marks new: the threads that need the person, that is an approval, a
 question, a follow-up that is due, or a subagent request waiting on them, plus
 the GitHub and Linear rows that still carry the unseen dot; a finished turn is
@@ -3791,29 +3837,35 @@ not one. The dock badge counts the threads alone. The window reads the assigned
 work once when it starts, so the count is right before the Inbox is opened, and
 seeing a row there lowers it at once; the rail's Inbox icon carries the same
 count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
-page of unseen GitHub rows, maintainer request), Running (threads the host projects as
-executing), To review (finished turns not opened since), and Done today
-(threads settled since local midnight). Each tile is one button whose name
-carries its count ("Running, 2"); Inbox opens the Inbox, Running opens the
-Board (the Activity feed in Chat, which has no board), To review opens the
-Review page, and Done today opens the Settled group (see [Workspace](#thread-visibility-and-completion)). With the tiles on,
-the Inbox and Board rows are left out because their tiles go to the same
-place. Settings › Sidebar › Count tiles turns them off and brings the rows
-back. Tiles show only where the sidebar stands without a rail in a window wider
-than 960px, that is, when Settings › Sidebar › Icon rail is Never, or When
-hidden while the sidebar is open. They are neutral faces under Mono; under
-Colour each takes a palette hue, as a solid face with primary-foreground text in
-the light theme and as a tint with a coloured count in the dark one. At 960px and
-narrower, where no rail shows (the same breakpoint as the rail's own, one
-number), and in the phone drawer, the four destinations are compact rows
-instead: icon, name, and the count at the trailing edge, with no fill, so they
-sit quieter than the thread list under them. The row's icon, like every icon in
-the rail, stays in the sidebar ink in every style, and each count has one mark
-wherever it shows (Inbox, a play circle for Running, an eye for To review, a
-ticked circle for Done today); the name and the count stay in the sidebar ink. Each row keeps its name with its
-count and its destination. The drawer itself paints the opaque sidebar surface
-in every material, since it overlays the page and a transparent drawer let the
-page's text show through it.
+page of unseen GitHub rows (maintainer request). A count is neutral wherever it
+stands, in the list and on the rail: the sidebar ink on a quiet fill, never a
+destination's hue, because a coloured count read as an alarm the state words
+already carry (maintainer decision, 2026-12-07). Four tiles counting the
+Inbox, Running, To review and Done today stood over the list until that day;
+their stored switch is kept so stored settings events decode as before, and is not
+read. The phone drawer paints the opaque sidebar surface in every material,
+since it overlays the page and a transparent drawer let the page's text show
+through it.
+
+**The list's order.** Status, the default arrangement, is one flat run of rows
+with no headings: the rows that wait on the person first, then the pinned ones,
+then the rest by activity, newest first. Working rows stand at the list's foot,
+then Snoozed, then Settled. **Settings › Sidebar › Headings in the thread list**
+groups Status under its headings (Needs you, Idle and the rest, each with its
+count and its fold) for a person who wants them (maintainer decision,
+2026-12-07). Keyboard order, the drop regions a dragged row can reach (Pinned
+and Settled among them, which stand in as slots while a row is dragged) and
+Show more work the same either way, except that in the flat list a pinned row
+has no Pinned group to leave: its drag is any row's, so dropping it back on
+the list, or ending a drag aimed at a pane over the list, never unpins it.
+Unpin stays on the row's menu and in the palette, and a drop on Settled or a
+pane works as for any row. The Activity feed keeps its day headings.
+
+**One selected look.** A selected thread row, a selected destination row, the
+active Project's row, an open row in the foot, a rail face and Navigator's
+face take one look: the neutral selected wash, a hairline edge and the strong
+ink, rows at the small corner and faces on their own shape, under Increased
+contrast too (maintainer decision, 2026-12-07).
 
 Primary sidebar destinations are Board and Pull requests when valid for the
 active mode. The destinations a person placed under Menu
@@ -3828,16 +3880,21 @@ Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
-**Thread search in the sidebar.** The Search threads field is the first
-control of the list's head and is always shown. `thread-search` (Mod+Shift+K
+**Thread search in the sidebar.** Search threads is the first control of
+the list's head: a 28px control at rest, and the head's field while the
+person is using it (a press on it, the thread-search key, or typing in it) or
+it holds text, when the Project scope and the view control step out of the row
+until an empty field loses focus. Focus that arrives by Tab alone leaves it at
+rest, so the keyboard still reaches the scope. `thread-search` (Mod+Shift+K
 by default) focuses it and selects its text; while the sidebar is hidden, in
 Zen, or behind a page that stands in for the shell (Settings, Usage), the key
-opens the full search instead. The empty field names that key at its end. Off
+opens the full search instead. The open, empty field names that key at its
+end where there is room. Off
 the Mac the key reads Ctrl+Shift+K, too wide beside "Search threads" at the
 sidebar's default width, so the placeholder there is "Search"; the field's
 name stays Search threads (maintainer decision, 2026-12-04). Once
 it holds text, a 24px Clear button stands there instead, and the results take
-the place of the count tiles and the list. The list stays drawn underneath,
+the place of the list. The list stays drawn underneath,
 hidden, so each Project's fold and the list's scroll are where the person left
 them when the field is cleared.
 
@@ -3905,21 +3962,24 @@ Project views to filter keeps the choice behind one glyph on that row
 same three as a segmented control above their thread list
 ([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
 all three, with the Project tree's own Projects heading under it, so choosing
-an arrangement moves nothing but the list. Status headings carry their count in
-meta ink after the label ("Needs you 2"), the same face as the feed's folded
-Earlier count. A row whose pull request's checks pass adds a 12px check in the
+an arrangement moves nothing but the list. Status headings, when the person
+turns them on, carry their count in meta ink after the label ("Needs you 2"),
+the same face as the feed's folded Earlier count. A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
 ### Icon rail and window controls
 
-**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back and
-Forward are one group named "Window controls" at the window's top-left corner. The
+**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back,
+Forward and the mode switch are one group named "Window controls" at the
+window's top-left corner. The mode switch stands 8px after Forward and keeps its
+own width; with one mode on it is the single label. The
 window places them, not the sidebar, the rail or the sheet, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
 screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
-thread follow Forward, because the list that offers them is away; nothing before
-them moves. Search there opens the thread search overlay, and New thread starts one
+thread follow the mode switch, because the list that offers them is away; nothing
+before them moves. The group's width is measured, so the sheet's first header
+starts after the whole group whatever the mode switch's presentation. Search there opens the thread search overlay, and New thread starts one
 in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
 item in both sidebar states, announced as "Zen needs recovery.", and nothing
 else in the window repeats it. The group comes before the
@@ -3935,8 +3995,9 @@ over the sheet's first header, which starts after them. A destination page has n
 header there, and starts below the row.
 
 **Icon rail foot.** The rail's destinations scroll, with the same short fade at
-their edges and no scrollbar, above a foot (plan usage, then the account face)
-that stays on screen. One column that scrolled as a whole put Settings out of reach in a short
+their edges and no scrollbar, above a foot that stays on screen: Navigator over
+a divider, then plan usage, then the account face, and nothing more (no Settings
+gear or Help of its own; Settings leads the account menu). One column that scrolled as a whole put Settings out of reach in a short
 window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
@@ -3945,22 +4006,25 @@ sidebar is hidden. It is one rail in both states: as wide (52px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
-with the list, and nothing is drawn round it or between the two; the sheet begins
-at the sidebar's right edge, or at the rail's while the sidebar is hidden.
+with the list; while the list stands beside it one 1px hairline parts the two,
+unbroken from the window's top edge to its bottom edge (maintainer decision,
+2026-12-07). The sheet begins at the sidebar's right edge, or at the rail's
+while the sidebar is hidden.
 From the top the rail holds:
 
 1. Home, then the places.
 2. Under a divider, Projects and More.
 3. Under a divider, a tile for each Project the person pinned, in both states.
-4. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
-   there is none), then the first Projects of the automatic list, up to six tiles
-   with the pinned ones.
+4. Only while the sidebar is hidden: the first Projects of the automatic list,
+   up to six tiles with the pinned ones.
 5. The foot: Navigator over a divider, then plan usage and the account face.
 
-The pinned Projects come before the mode switch because they stand in both states;
-after it they would move each time the sidebar was hidden. New thread and Search are
-not on the rail: they are in the sidebar's header, and among the window's controls
-while it is hidden. A place the person has hidden is hidden on the rail in both
+The pinned Projects come before the automatic ones because they stand in both
+states. The mode switch is not on the rail: it is among the window's controls in
+both states, so it never moves when the sidebar is hidden or shown (until
+2026-12-07 it stood on end here while the sidebar was hidden). New thread and
+Search are not on the rail: they are in the sidebar's head, and among the
+window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
 states, Projects among them.
 
 Navigator, the first bot, stands at the rail's foot
@@ -3979,13 +4043,10 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, the Inbox as an icon with its count (under
-Colour the icon takes the Inbox tile's blue; the hover and current fills and
-the count stay neutral, and under Mono and increased contrast the icon stays
-grey), the Board, which stands for Running, To review and Done today (three
-look-alike count icons made the rail the busiest column in the window; they
-stay as tiles in a sidebar with no rail beside it, maintainer request,
-2026-11-17), and the destination
+The places are Home, the Inbox as an icon with its neutral count, the Board
+(three look-alike count icons for Running, To review and Done today made the
+rail the busiest column in the window, maintainer request, 2026-11-17), and the
+destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
@@ -3993,59 +4054,67 @@ outlined at icon size in the icons' muted ink, on the rail's own 36px squircle f
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
-field and New thread; then the Project scope, the view-and-filter control and the
-mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
-threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 24px drawings shown 1:1 on a 36px squircle face (20px for Project icons),
+maintainer request, 2026-11-25). The sidebar keeps its one-row head (the search
+control, the Project scope and the view-and-filter control, then New thread,
+[DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
+profile row is not drawn beside the rail, whose account face is the same
+control, so nothing is offered twice. Rail icons are 24px drawings shown 1:1 on a 36px squircle face (20px for Project icons),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
-which has a label beside it; the mode tray's faces draw at 16px. Faces sit 8px
+which has a label beside it. Faces sit 8px
 apart for crisp spacing (maintainer request, 2026-12-07). A
 selected place keeps its glyph and takes the
 face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
 upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
-99), in the destination's hue under Colour and the secondary ink under Mono,
-with the digits in the ground's colour, a 2px ring of the ground and no border. It replaces the plain
+99), neutral in every style: a quiet fill with the digits in the strong ink, a
+2px ring of the ground and no border (maintainer decision, 2026-12-07; until
+then it took the destination's hue under Colour). It replaces the plain
 numeral of 2026-11-28, whose two digits were drawn across the glyph's own
 strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
 label that opens beside the rail on hover or keyboard focus. Destinations
-have their own marks: Inbox a tray, Running a play circle, To review an eye,
-Done today a ticked circle, Board a kanban, Issues and Linear the ticket, Pull
-requests the pull-request mark, Projects stacked folders, Agents a bot,
-Automations a calendar clock, Artifacts layers, Image generator images, and
-Plugins a puzzle piece. To-dos is a checked box, so it does not read as the
-ticked circle of Done today ([To-dos](todos.md#the-to-dos-destination)).
+have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
+ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
+bot, Automations a calendar clock, Artifacts layers, Image generator images,
+and Plugins a puzzle piece.
+To-dos is a checked box, so it does not read as the ticked circle a finished
+state draws ([To-dos](todos.md#the-to-dos-destination)).
 
-**Sidebar header width.** The mode tray never shrinks. Where the sidebar header
-(modes, Home when no rail stands beside it, Search and New thread) cannot fit one
-row (at the default interface size it fits at 220px, the narrowest sidebar), the actions wrap to a second row
-under the tray instead of sliding beneath it. The tray's row stays first at the
-top of the sidebar, and the header keeps its full wrapped height however long
-the thread list is, so the list always starts under both rows.
+**Sidebar head width.** The head is one row at every sidebar width. At rest the
+search is a 28px control and the Project scope takes the room the other
+controls leave, its name truncating inside its chip; while the search is in use
+or holds text its field takes the row up to New thread and the scope and view
+control are away. The head keeps its height however
+long the thread list is, so the list always starts under it. The mode tray never
+shrinks: it keeps its width among the window's controls.
 
 **Account face.** The last thing in either rail is one round face: the person's
-picture, else the initials of the name they gave, else a person glyph (24px).
+picture, else the initials of the name they gave on the avatar colour they chose
+in Settings › Profile, else a person glyph (24px). Its accessible name is
+"Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
 side by side offered Settings twice. While its menu is open the face stays
 held, as More does, and its focus ring is the circle it is.
 
-**Plan usage.** Above the face stands one 26px ring for each account that
-reports a plan window, the provider's mark inside it: the arc is what is left
-of the window with the least left, in the meta ink, or the strong ink close to
-its limit; a spent window is an empty ring in the warning ink and says "limit
-reached" in place of a share, whatever the provider left unused, and it comes
-before any window with room. An account with no
-reported figure has no ring, because an empty ring would claim a limit nobody
-reported. Pointing at a ring or focusing it opens a card with every window, its
-share left, its reset, and the reading's age when it is hours old; its
-accessible name says each window's standing, and pressing it opens Settings ›
-Usage. The card scrolls inside the room beside the rail. The rail draws the
-three accounts with the least left, in the person's own account order;
-with more than three, and wherever no rail shows, the account menu carries a
-Plan usage group with every account. The one ring the avatar carried before
-(2026-11-17) showed the tightest window of all accounts without saying whose it
-was, so the menu had to be opened to find out (maintainer request, 2026-11-25).
+**Plan usage.** One ring stands round the account face, in the face's own 36px
+(maintainer decision, 2026-12-07): the rail's foot draws one round control, not
+a ring per account beside it, which with Navigator made five round things that
+read as a row of states. The ring shows the account and window that stop work
+first, across every account: a window at its limit before any with room, else
+the one with the least left. The arc is what is left of it, in the meta ink, or
+the strong ink close to its limit; a spent window is an empty ring in the
+warning ink, whatever the provider left unused. With no account reporting a
+window there is no ring and the face stands alone, because an empty ring would
+claim a limit nobody reported. The standing is the face's description in words
+("Plan usage, Claude Max, 5h 60% left, Week 80% left"), never the ring's ink
+alone. Pointing at the face or focusing it opens the card for the account the
+ring shows: every window, its share left ("limit reached" for a spent one), its
+reset, and the reading's age when it is hours old; the card scrolls inside the
+room beside the rail. Pressing the face opens the account menu, whose Plan usage
+group lists every account with a reading, beside the rail and under a sidebar
+alike: the provider's mark, the account's name and its tightest window's
+standing, each opening Settings › Usage. From 2026-11-25 to 2026-12-07 the rail
+drew a ring per account, up to three; before that the avatar carried one ring
+that did not say whose window it showed, which the card now does.
 The reading is the host's last observation, the one the start screen's composer
 line reads, never a fresh provider call, and it survives a restart.
 
@@ -4069,17 +4138,16 @@ the list as it goes), the focus goes to the window's sidebar control instead of
 being dropped. What is left is the Icon rail choice:
 
 - **Always**: the rail beside the open sidebar, and the rail alone while it is
-  hidden, with the mode switch and the automatic Projects added after More
-  (above).
+  hidden, with the automatic Projects added after More (above).
 - **When hidden**: no rail while the sidebar is open, so the list stands alone from
-  the window's left edge with Home in its header, its own destination rows, count
-  tiles and profile row. Hidden, it is the same rail as Always.
+  the window's left edge with Home in its head, its own destination rows and
+  profile row. Hidden, it is the same rail as Always.
 - **Never**: the open sidebar is the one When hidden draws. Hidden, nothing stands
-  before the sheet, which then keeps its 4px from the window's left edge too. There
-  is no mode switch in that state.
+  before the sheet, which then keeps its 4px from the window's left edge too.
 
 The window's controls are the same in all three, so Show sidebar, Back, Forward,
-Search and New thread are always at hand while the sidebar is hidden. No rail
+the mode switch, Search and New thread are always at hand while the sidebar is
+hidden. No rail
 appears below the narrow-window breakpoint (960px): there the width belongs to
 the page, and below the drawer breakpoint a hidden sidebar is a closed
 drawer.

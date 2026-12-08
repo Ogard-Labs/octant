@@ -100,6 +100,37 @@ describe("WindowControls", () => {
     expect(props.onNewThread).toHaveBeenCalledOnce();
   });
 
+  it("holds the mode switch after Forward in both sidebar states, and it still switches mode", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const modes = {
+      active: "work" as const,
+      enabled: ["chat", "work", "code"] as const,
+      onSelect,
+      presentation: "buttons" as const,
+    };
+    const { rerender } = render(controls({ modes }).element);
+    const modeSwitch = within(cluster()).getByRole("group", { name: "Workspace mode" });
+    expect(within(modeSwitch).getByRole("button", { name: "Work" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
+    expect(onSelect).toHaveBeenCalledWith("code");
+    expect(names()).toEqual(["Hide sidebar", "Back", "Forward", "Work", "Code"]);
+
+    rerender(controls({ modes, sidebarHidden: true }).element);
+    expect(names()).toEqual([
+      "Show sidebar",
+      "Back",
+      "Forward",
+      "Work",
+      "Code",
+      "Search",
+      "New thread",
+    ]);
+  });
+
   it("ends the window's controls with Recover Zen, announced as a status, in both sidebar states", async () => {
     const user = userEvent.setup();
     const onRecoverZen = vi.fn();

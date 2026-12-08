@@ -349,9 +349,13 @@
   background: var(--oct-wash-pressed);
 }
 
-/* The active Project is marked by its label's ink alone: a filled chip would
-   turn the header back into the row the reader keeps mistaking for one. */
+/* Selected has one look across the sidebar, on a thread, a destination and a
+   Project row alike: the neutral selected wash, a hairline edge, the small
+   corner and the strong ink (maintainer decision, 2026-12-07). Three looks for
+   one state read as three different states. */
 .project-row[data-active="true"] {
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
   color: var(--oct-fg);
 }
 
@@ -611,9 +615,11 @@
   margin-top: var(--oct-space-1);
 }
 
-/* Working and Settled stay at the foot of Status and the Activity feed while
-   the list above scrolls. Running threads get subtle card-like elevation so
-   active work stands clearly apart at a glance. */
+/* Working, Snoozed and Settled stay at the foot of Status and the Activity feed while
+   the list above scrolls. The top hairline alone sets the foot off from the
+   list: its rows are the list's rows, plain at rest, washed when pointed at,
+   and in the one selected look when open. A card fill and rim on every foot
+   row read each one as selected. */
 .sidebar-live-dock {
   flex: none;
   max-height: 40%;
@@ -623,23 +629,8 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
-.sidebar-live-dock .sidebar-navigation__thread {
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
-}
-
-.sidebar-live-dock .sidebar-navigation__thread:hover {
-  background: var(--oct-fill-3);
-}
-
-.sidebar-live-dock .sidebar-navigation__thread[aria-current="page"] {
-  background: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
-}
-
-/* Working and Settled are two headings of one foot, so Settled takes the group
-   heading's gaps and weight rather than a shelf's. */
+/* Working, Snoozed and Settled are headings of one foot, so the later ones
+   take the group heading's gaps and weight rather than a shelf's. */
 .sidebar-live-dock > .project-shelf {
   margin-top: var(--oct-space-2);
 }
@@ -1590,11 +1581,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   .project-overview__actions {
     flex-wrap: wrap;
   }
-}
-
-html[data-octant-increased-contrast="true"] .project-row[data-active="true"] {
-  box-shadow: none;
-  background: var(--octant-control-hover);
 }
 
 .projects-page-layer {

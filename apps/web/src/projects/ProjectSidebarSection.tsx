@@ -134,6 +134,7 @@ import {
   readFoldedStatusGroups,
   writeFoldedStatusGroups,
   buildSidebarStatusView,
+  flattenSidebarStatusView,
   readThreadArrangement,
   writeThreadArrangement,
   type SidebarThreadArrangement,
@@ -417,8 +418,8 @@ export interface ProjectSidebarSectionProps {
    */
   readonly onSearchScopeChange?: (projectIds: ReadonlyArray<string> | undefined) => void;
   /**
-   * Asks the list to show a view from outside it: a sidebar tile opening the
-   * Activity feed, or the Settled group. A new sequence repeats the ask.
+   * Asks the list to show a view from outside it: Home's running card opening
+   * the Activity feed, or the Settled group. A new sequence repeats the ask.
    */
   readonly listRequest?: Readonly<{
     readonly view: "activity" | "completed";
@@ -430,6 +431,11 @@ export interface ProjectSidebarSectionProps {
    * count the other mode's Projects; the window already holds that fact.
    */
   readonly otherModeProjectsHint?: OtherModeProjectsHint;
+  /**
+   * Whether Status groups its rows under headings (Settings › Sidebar).
+   * Absent or off, Status is one run of rows.
+   */
+  readonly statusHeadings?: boolean;
 }
 
 export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
@@ -632,20 +638,25 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     viewGrouping === "project"
       ? []
       : groupProjectsForView(projectRows, viewGrouping, props.projectViewEnvironments);
+  const statusHeadings = props.statusHeadings === true;
   const activity = useMemo(() => {
     const projects = visibleProjects.map((project) => ({
       id: String(project.id),
       name: project.name,
     }));
-    return arrangement === "status"
-      ? buildSidebarStatusView({ projects, unfiledLabel, threads: threads ?? [] })
-      : buildSidebarActivityView({
-          ...(props.now === undefined ? {} : { now: props.now }),
-          projects,
-          unfiledLabel,
-          threads: threads ?? [],
-        });
-  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel]);
+    if (arrangement === "status") {
+      const status = buildSidebarStatusView({ projects, unfiledLabel, threads: threads ?? [] });
+      return statusHeadings ? status : flattenSidebarStatusView(status);
+    }
+    return buildSidebarActivityView({
+      ...(props.now === undefined ? {} : { now: props.now }),
+      projects,
+      unfiledLabel,
+      threads: threads ?? [],
+    });
+  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings]);
+  // Status without headings is one run of rows: no group heading, no fold.
+  const listHeadings = arrangement !== "status" || statusHeadings;
   const hasVisibleThreads =
     (threadsByProject !== undefined &&
       (unfiled.length > 0 ||
@@ -888,7 +899,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     onSelectThread !== undefined &&
     nestThreads &&
     activityView &&
-    (activity.working.length > 0 || completedThreads.length > 0);
+    (activity.working.length > 0 || snoozedThreads.length > 0 || completedThreads.length > 0);
   // A row dragged within the sidebar pins, settles, wakes or undoes one of
   // those; a group the list does not show yet stands in as a slot while the
   // row is dragged, so Pinned and Settled can always be reached.
@@ -906,7 +917,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   function renderShelf(shelf: typeof snoozedShelf | typeof settledShelf) {
     const select = onSelectThread;
     if (select === undefined) return null;
-    const inFoot = showLiveDock && shelf.key === "completed";
+    const inFoot = showLiveDock;
     return shelf.threads.length === 0 ? null : (
       <OctantCollapsible
         chevronSize={12}
@@ -1106,6 +1117,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                       actions={props.threadActions ?? {}}
                       pinTarget={pinTarget}
                       counted={arrangement === "status"}
+                      headings={listHeadings}
                       groups={activity.groups}
                       mode={activityMode}
                       lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
@@ -1181,7 +1193,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                 ) : null}
               </>
             )}
-            {onSelectThread === undefined ? null : renderShelf(snoozedShelf)}
+            {onSelectThread === undefined || showLiveDock ? null : renderShelf(snoozedShelf)}
             {showSettleSlot ? <SidebarRowDropSlot label="Settled" zone="completed" /> : null}
             {onSelectThread === undefined || (nestThreads && activityView)
               ? null
@@ -1216,10 +1228,11 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
             ) : null}
           </div>
           {showLiveDock ? (
-            // Running and settled threads sit at the foot of Status and the
-            // Activity feed, where they stay in sight however far the list
-            // above scrolls, and do not move its rows as their turns start and
-            // end. Each thread is listed once: here, or in the list above.
+            // Running, snoozed and settled threads sit at the foot of Status
+            // and the Activity feed, in that order, where they stay in sight
+            // however far the list above scrolls, and do not move its rows as
+            // their turns start and end. Each thread is listed once: here, or
+            // in the list above.
             <div aria-label="Working and settled" className="sidebar-live-dock" role="group">
               {activity.working.length === 0 ? null : (
                 <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.activity}>
@@ -1230,6 +1243,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                         : { activeThreadId: props.activeThreadId })}
                       actions={props.threadActions ?? {}}
                       counted
+                      headings={listHeadings}
                       groups={[{ id: "working", label: "Working", threads: activity.working }]}
                       lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                       mode={activityMode}
@@ -1238,6 +1252,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                   </SidebarRowPropertiesContext.Provider>
                 </SidebarRowLayoutContext.Provider>
               )}
+              {renderShelf(snoozedShelf)}
               {renderShelf(settledShelf)}
             </div>
           ) : null}
@@ -1706,7 +1721,7 @@ function ThreadListViewMenu(props: {
         className="code-project-views__filter project-nav__list-switch window-no-drag"
         title="Thread list view"
       >
-        <current.Icon aria-hidden="true" size={16} />
+        <current.Icon aria-hidden="true" size={20} />
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag" side="bottom">
@@ -1741,6 +1756,8 @@ function ActivityThreadList(props: {
   readonly mode?: SidebarActivityMode;
   /** The Pinned group takes a dragged row to pin it, where the host has list pins. */
   readonly pinTarget?: boolean;
+  /** False draws each group as rows alone, with no heading and no fold. */
+  readonly headings?: boolean;
 }) {
   // Every other group is bounded by its day. "Earlier" is everything older than
   // a week, so it is the one group that only grows, and left open it pushed the
@@ -1790,8 +1807,9 @@ function ActivityThreadList(props: {
   return (
     <div className="activity-nav">
       {props.groups.map((group) => {
-        const statusFold = props.counted === true;
-        const folds = statusFold || group.id === EARLIER_ACTIVITY_GROUP_ID;
+        const headed = props.headings !== false;
+        const statusFold = headed && props.counted === true;
+        const folds = statusFold || (headed && group.id === EARLIER_ACTIVITY_GROUP_ID);
         const shown = statusFold ? !foldedStatusGroups.has(group.id) : earlierShown;
         const threadsId = statusFold ? `${groupThreadsId}-${group.id}` : earlierThreadsId;
         const threads =
@@ -1807,7 +1825,7 @@ function ActivityThreadList(props: {
               ? { "data-sidebar-row-drop": "pinned" }
               : {})}
           >
-            {folds ? (
+            {!headed ? null : folds ? (
               <h2 className="oct-nav-group sidebar-section">
                 <OctantButton
                   aria-controls={threadsId}
@@ -1830,6 +1848,11 @@ function ActivityThreadList(props: {
             <div className="activity-nav__threads" id={folds ? threadsId : undefined}>
               {threads.map((thread) => (
                 <ActivityThreadButton
+                  // Only a row in the Pinned heading leaves Pinned when it is
+                  // dragged out. With no headings a pinned row has no group to
+                  // leave, and a drag aimed at a pane that ended over the list,
+                  // or one dropped back where it started, unpinned it. Unpin
+                  // stays on the row's menu and in the palette.
                   {...(group.id === "pinned" ? { inPinnedGroup: true } : {})}
                   actions={props.actions}
                   isOpen={openThreadSet?.has(thread.navigationId) === true}
@@ -1850,8 +1873,8 @@ function ActivityThreadList(props: {
 
 /**
  * Hands the list's own controls, the Project scope and the view button, up into
- * the second row of the sidebar's head when the list stands in a sidebar that
- * has one, and leaves them at the list's start otherwise (a list drawn alone).
+ * the sidebar's one head row, between the search field and New thread, when the
+ * list stands in a sidebar that has one, and leaves them at the list's start otherwise (a list drawn alone).
  * The slot is looked for before the first paint, so the controls are never seen
  * in one place and then in the other.
  */
@@ -1916,8 +1939,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsStatus = rowLayout === undefined ? shows.status : true;
   const showsLiveStep =
     rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "live-step");
+  // A row names the computer its thread runs on only when that is not this
+  // one: every local row saying "This computer" said nothing.
   const showsEnvironment =
-    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "environment");
+    rowLayout !== undefined &&
+    sidebarRowLayoutHasField(rowLayout, "environment") &&
+    environment.kind === "remote";
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =
@@ -2378,7 +2405,7 @@ function ProjectViewFilterMenu(props: {
           className="code-project-views__filter window-no-drag"
           title={triggerLabel}
         >
-          <Filter aria-hidden="true" size={16} />
+          <Filter aria-hidden="true" size={20} />
         </OctantMenuTrigger>
         {/* The items load when the menu first opens, not with the sidebar. */}
         {wanted ? (

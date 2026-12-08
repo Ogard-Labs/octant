@@ -35,6 +35,7 @@ import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
+import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { SidebarRail } from "../shell/SidebarRail";
 import { WindowControls } from "../shell/WindowControls";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
@@ -42,7 +43,6 @@ import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
-import { RailUsage } from "../usage/RailUsage";
 import { SCENE_LIST, type SceneMeta } from "./sceneList";
 import {
   agentRunClient,
@@ -120,6 +120,15 @@ export interface VisualScene extends SceneMeta {
 type SceneRenderer = Omit<VisualScene, Exclude<keyof SceneMeta, "id">>;
 
 const noop = (): void => undefined;
+
+/** The sidebar's search with nothing typed, as the window always hands it one. */
+const IDLE_SEARCH: SidebarThreadSearchModel = {
+  query: "",
+  onQueryChange: noop,
+  contentStatus: "idle",
+  onOpen: noop,
+  onShowAll: noop,
+};
 
 const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
@@ -481,14 +490,13 @@ function RailScene() {
       <div className="visual-check__rail">
         <SidebarRail
           account={<RailAccount onOpenNavigator={noop} onOpenSettings={noop} profile={PROFILE} />}
-          activeMode="code"
           destinations={[
+            { id: "inbox", label: "Inbox", onSelect: noop, active: false, count: 3 },
             { id: "thread-board", label: "Board", onSelect: noop, active: false },
             { id: "todos", label: "To-dos", onSelect: noop, active: false, count: 2 },
             { id: "pull-requests", label: "Pull requests", onSelect: noop, active: false },
           ]}
           home={{ onOpen: noop, active: true }}
-          modes={["chat", "work", "code"]}
           navigator={{
             activity: { asks: 2, replying: false, failed: false, unread: false },
             onToggle: noop,
@@ -496,15 +504,12 @@ function RailScene() {
           }}
           onOpenProjects={noop}
           onOpenSettings={noop}
-          onSelectMode={noop}
           pinnedProjects={[
             { id: "p1", name: "Octant", active: true, onOpen: noop },
             { id: "p2", name: "Storefront", active: false, onOpen: noop },
           ]}
           placement="collapsed"
           projects={[{ id: "p3", name: "Field notes", active: false, onOpen: noop }]}
-          tiles={[{ id: "inbox", count: 3, onSelect: noop }]}
-          usage={<RailUsage onOpenUsage={noop} />}
         />
       </div>
     </PlanUsageProvider>
@@ -513,7 +518,7 @@ function RailScene() {
 
 /**
  * The rail beside the open sidebar, as the window draws them: plan usage and
- * the person's face at the rail's foot, Working and Settled at the sidebar's.
+ * the person's face at the rail's foot, Working, Snoozed and Settled at the sidebar's.
  */
 function RailBesideScene() {
   const actions = {
@@ -540,7 +545,6 @@ function RailBesideScene() {
             onOpenArchive={noop}
             onOpenNavigator={noop}
             onOpenSettings={noop}
-            onSelectMode={noop}
             projectSection={
               <ProjectSidebarSection
                 activityMode="code"
@@ -554,12 +558,15 @@ function RailBesideScene() {
                 onRestore={noop}
                 onSelectThread={noop}
                 projects={[CODE_PROJECT]}
+                projectViewsEnabled
+                projectViewsMode="code"
                 threads={SIDEBAR_THREADS}
               />
             }
             railBeside
             settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
             settingsShortcut="⌘,"
+            threadSearch={IDLE_SEARCH}
             workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
           />
         }

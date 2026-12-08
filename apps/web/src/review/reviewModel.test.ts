@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import { countSidebarTiles } from "../shell/sidebarTileCounts";
+import { isWaitingForReview } from "../shell/runningNow";
 import { buildReviewEntries, orderReviewEntries, reviewEntryKey } from "./reviewModel";
 
 const thread = (overrides: Partial<ChatThreadNavigationItem>): ChatThreadNavigationItem => ({
@@ -19,7 +19,7 @@ describe("review entries", () => {
     thread({ threadId: "asks", unread: true, activity: "attention" }),
   ];
 
-  it("lists exactly the threads the To review tile counts", () => {
+  it("lists exactly the threads waiting for review", () => {
     const entries = buildReviewEntries({
       threads: rows.map((row) => ({ mode: "code" as const, thread: row })),
       projectNames: new Map([["p1", "Octant"]]),
@@ -27,7 +27,7 @@ describe("review entries", () => {
     });
 
     expect(entries.map((entry) => entry.threadId)).toEqual(["finished", "asks"]);
-    expect(entries.length).toBe(countSidebarTiles(rows, new Date()).toReview);
+    expect(entries.length).toBe(rows.filter(isWaitingForReview).length);
     expect(entries[0]).toMatchObject({ mode: "code", projectName: "Octant" });
     expect(entries[1]).toMatchObject({ projectName: "No Project" });
   });

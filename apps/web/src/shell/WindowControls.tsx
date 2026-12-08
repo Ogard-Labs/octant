@@ -1,10 +1,14 @@
+import type { OctantMode } from "@octant/contracts/modes";
+import type { ModeSwitcherPresentation } from "@octant/contracts/shell";
 import { PanelLeftClose, PanelLeftOpen, Search, SquarePen, TriangleAlert } from "../ui/icons";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { IconButton } from "./IconButton";
+import { ModeSwitcher } from "./ModeSwitcher";
 import { useMeasuredClusterWidth } from "./useMeasuredClusterWidth";
 import type { WindowHistory } from "./windowHistory";
 import { WindowHistoryButtons } from "./WindowHistoryButtons";
+import { visibleModes, type VisibleMode } from "./workKind";
 
 export interface WindowControlsProps {
   readonly sidebarHidden: boolean;
@@ -18,6 +22,16 @@ export interface WindowControlsProps {
   readonly onNewThread: () => void;
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
+  /**
+   * The mode switch, after Forward in both sidebar states. Absent, or with
+   * one mode enabled, there is nothing to switch and nothing is drawn.
+   */
+  readonly modes?: {
+    readonly active: OctantMode;
+    readonly enabled: ReadonlyArray<OctantMode>;
+    readonly presentation: ModeSwitcherPresentation;
+    readonly onSelect: (mode: VisibleMode) => void;
+  };
 }
 
 /**
@@ -28,8 +42,12 @@ export interface WindowControlsProps {
  * its own and the app's name among them there: Back stood at x 110 over an open
  * sidebar and at x 220 beside a hidden one (measured 2026-12-03).
  *
- * Search and New thread stand in the list's own head, so they join the cluster
- * only while the list is hidden, after Forward, and nothing before them moves.
+ * The mode switch follows Forward in both sidebar states. It stood in the
+ * sidebar's head, which took a second row for it, and in the collapsed rail
+ * stood on end, so it moved each time the sidebar was hidden (maintainer
+ * decision, 2026-12-07). Search and New thread stand in the list's own head, so
+ * they join the cluster only while the list is hidden, after the mode switch,
+ * and nothing before them moves.
  *
  * Where the cluster starts is the stylesheet's business: after the window
  * buttons while the page carries their mark, at the window's inset without it.
@@ -48,6 +66,16 @@ export function WindowControls(props: WindowControlsProps) {
         onClick={props.onToggleSidebar}
       />
       <WindowHistoryButtons className="window-chrome__button" history={props.history} />
+      {props.modes === undefined || visibleModes(props.modes.enabled).length < 2 ? null : (
+        <ModeSwitcher
+          activeMode={props.modes.active}
+          modes={props.modes.enabled}
+          onSelectMode={(mode) => {
+            if (mode !== "chat") props.modes?.onSelect(mode);
+          }}
+          presentation={props.modes.presentation}
+        />
+      )}
       {props.sidebarHidden ? (
         <>
           <OctantTooltip label="Search threads" shortcut={searchShortcut}>

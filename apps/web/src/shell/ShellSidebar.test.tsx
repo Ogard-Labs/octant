@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ShellSidebar } from "./ShellSidebar";
 import {
   buildSidebarSearchResults,
@@ -26,70 +26,37 @@ function bandButton(name: string): HTMLElement {
 }
 
 describe("ShellSidebar", () => {
-  it("names the app at the foot of the list", async () => {
+  it("ends the list with its own content, and with no rail beside it still reaches Settings through the account menu", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     const sidebar = (railBeside: boolean) => (
       <ShellSidebar
-        applicationIdentity={{ flavor: "nightly", productName: "Octant Nightly" }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={onOpenSettings}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Project threads">Project threads</nav>}
         railBeside={railBeside}
         settings={defaultShellSettings()}
         workspace={defaultWindowWorkspace(windowId)}
       />
     );
-    const { rerender } = render(sidebar(true));
+    const { container, rerender } = render(sidebar(true));
     const list = screen.getByRole("complementary", { name: "Octant sidebar" });
-    const identity = within(list).getByLabelText("Octant Nightly");
-    expect(identity).toHaveTextContent("Octant");
-    expect(within(identity).getByText("Nightly")).toHaveAttribute("data-variant", "secondary");
-    expect(identity.querySelector("button, a, [tabindex]")).toBeNull();
-    const isLast = (element: HTMLElement) =>
-      element.closest(".sidebar__application-identity")?.nextElementSibling === null &&
-      list.querySelector(".sidebar__primary")?.lastElementChild ===
-        element.closest(".sidebar__application-identity");
-    // Outside the part that scrolls, so a long list never pushes it away.
-    expect(isLast(identity)).toBe(true);
-    expect(list.querySelector(".sidebar__content")).not.toContainElement(identity);
-
-    const footer = identity.closest(".sidebar__application-identity") as HTMLElement;
-    await user.click(within(footer).getByRole("button", { name: "Keyboard shortcuts" }));
-    expect(onOpenSettings).toHaveBeenCalledWith({ section: "keybindings" });
-    await user.click(within(footer).getByRole("button", { name: "Open settings" }));
-    expect(onOpenSettings).toHaveBeenLastCalledWith();
-
-    // With no rail beside it the list ends with the person's own row, and the name still follows.
-    rerender(sidebar(false));
-    const account = screen.getByRole("button", { name: "Account menu, Set your name" });
-    const named = screen.getByLabelText("Octant Nightly");
-    expect(isLast(named)).toBe(true);
-    expect(account.compareDocumentPosition(named)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-
-  it("shows no data label beside the Nightly label when Nightly runs on its own data", () => {
-    render(
-      <ShellSidebar
-        applicationIdentity={{
-          flavor: "nightly",
-          productName: "Octant Nightly",
-          data: "test-data",
-        }}
-        onAddFolder={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projectSection={null}
-        settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
-      />,
+    expect(container.querySelector(".sidebar__application-identity")).toBeNull();
+    expect(container.querySelector(".sidebar__primary")?.lastElementChild).toBe(
+      container.querySelector(".sidebar__content"),
     );
-    const identity = screen.getByLabelText("Octant Nightly");
-    expect(within(identity).queryByText("Test data")).toBeNull();
-    expect(within(identity).getByText("Nightly")).toBeTruthy();
+    for (const name of ["Keyboard shortcuts", "Open settings"]) {
+      expect(within(list).queryByRole("button", { name })).toBeNull();
+    }
+    // With no rail beside it the list ends with the person's own row, which
+    // opens the account menu that holds Settings, where Keyboard shortcuts is
+    // a page of its own.
+    rerender(sidebar(false));
+    expect(container.querySelector(".sidebar__application-identity")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    expect(onOpenSettings).toHaveBeenCalledWith();
   });
 
   it("restores the saved sidebar decoration after workspace coverage ends", () => {
@@ -98,7 +65,6 @@ describe("ShellSidebar", () => {
       onAddFolder: vi.fn(),
       onOpenNavigator: vi.fn(),
       onOpenSettings: vi.fn(),
-      onSelectMode: vi.fn(),
       settings: defaultShellSettings(),
       workspace: defaultWindowWorkspace(windowId),
       backgroundFetcher: vi.fn(),
@@ -126,7 +92,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Project threads">Project threads</nav>}
         projectsDirectory={<nav aria-label="Projects">All Projects</nav>}
         settings={defaultShellSettings()}
@@ -148,9 +113,7 @@ describe("ShellSidebar", () => {
       <ShellSidebar
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
-        onOpenSearch={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={defaultWindowWorkspace(windowId)}
@@ -166,10 +129,8 @@ describe("ShellSidebar", () => {
       container.querySelector(".sidebar__content"),
     );
     expect(container.querySelector(".window-drag-region")).toBeNull();
-    // A release build has no second name to give, so nothing is kept for it.
-    expect(container.querySelector(".sidebar__application-identity")).toBeNull();
-    expect(container.querySelector(".sidebar__head")).toContainElement(
-      screen.getByRole("button", { name: "Search" }),
+    expect(container.querySelector(".sidebar__content")).toContainElement(
+      container.querySelector<HTMLElement>(".sidebar__head"),
     );
   });
 
@@ -188,7 +149,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "work" }}
@@ -224,7 +184,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -257,7 +216,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -277,7 +235,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -305,7 +262,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -340,7 +296,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -367,7 +322,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -388,7 +342,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -415,7 +368,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Nested project threads live here</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -433,11 +385,8 @@ describe("ShellSidebar", () => {
     async (mode) => {
       const user = userEvent.setup();
       const onAddFolder = vi.fn();
-      const onOpenSearch = vi.fn();
       const onOpenSettings = vi.fn();
       const workspace = { ...defaultWindowWorkspace(windowId), activeMode: mode };
-      // Chat and Work are one visible mode, so a Chat thread's sidebar reads Work.
-      const modeLabel = mode === "code" ? "Code" : "Work";
       const { container } = render(
         <ShellSidebar
           {...(mode === "work"
@@ -449,39 +398,27 @@ describe("ShellSidebar", () => {
           {...(mode === "chat" ? { chatNavigation: { actions: { "new-chat": vi.fn() } } } : {})}
           onAddFolder={onAddFolder}
           onOpenNavigator={vi.fn()}
-          onOpenSearch={onOpenSearch}
           onOpenSettings={onOpenSettings}
-          onSelectMode={vi.fn()}
           projectSection={<nav aria-label="Projects">Project navigation</nav>}
           settings={defaultShellSettings()}
           workspace={workspace}
         />,
       );
 
-      const modes = screen.getByRole("group", { name: "Workspace mode" });
-      expect(within(modes).getByRole("button", { name: modeLabel })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      const search = screen.getByRole("button", { name: "Search" });
+      // The mode switch stands in the window's own row, not the list's head.
+      expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
+      const head = container.querySelector<HTMLElement>(".sidebar__head");
       const projects = screen.getByRole("navigation", { name: "Projects" });
       // The foot of the sidebar names the person, and their settings are one
       // of the places their own row leads to.
       const profile = screen.getByRole("button", { name: "Account menu, Set your name" });
 
-      // The head's first row finds and starts; the mode switch ends its second.
-      expect(search.compareDocumentPosition(modes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(modes.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(head?.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(projects.compareDocumentPosition(profile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(container.querySelector(".sidebar__utility--filled")).toBeNull();
-      expect(search).toHaveClass("shell-icon-button");
-      expect(search).not.toHaveTextContent("Search");
-      expect(search).toHaveAttribute("data-navigation-id", "search");
       expect(screen.queryByRole("button", { name: "Add folder" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "New Chat Project" })).not.toBeInTheDocument();
 
-      await user.click(search);
-      expect(onOpenSearch).toHaveBeenCalledOnce();
       await user.click(profile);
       await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
       expect(onOpenSettings).toHaveBeenCalledOnce();
@@ -494,7 +431,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{ ...defaultShellSettings(), chatEnabled: false, workEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -520,7 +456,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Projects</nav>}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "chat" }}
@@ -541,7 +476,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={onOpenSettings}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "chat" }}
@@ -555,7 +489,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("puts Search and New chat on the head's first row and the list's view control on its second", () => {
+  it("puts the search, New chat and the list's view control in the head's one row, and leaves the mode switch to the window", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const { container } = render(
@@ -564,7 +498,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={
           <ProjectSidebarSection
             archivedProjects={[]}
@@ -580,29 +513,37 @@ describe("ShellSidebar", () => {
           />
         }
         settings={defaultShellSettings()}
+        threadSearch={{
+          query: "",
+          onQueryChange: vi.fn(),
+          contentStatus: "idle",
+          onOpen: vi.fn(),
+          onShowAll: vi.fn(),
+        }}
         workspace={defaultWindowWorkspace(windowId)}
       />,
     );
 
     const chrome = container.querySelector(".sidebar__head");
-    const search = screen.getByRole("button", { name: "Search" });
+    const search = screen.getByRole("combobox", { name: "Search threads" });
     const create = bandButton("New chat");
     expect(chrome).toContainElement(search);
     expect(chrome).toContainElement(create);
-    expect(search).toHaveClass("shell-icon-button");
-    expect(search.querySelector("svg")).toHaveAttribute("width", "20");
+    expect(container.querySelector(".sidebar-search__icon")).toHaveAttribute("width", "20");
     // The header's button is the list's one New chat control: no row repeats it.
     expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
     // With no Project views to filter, the arrangement choice sits behind its
-    // own glyph. The list hands it up into the head's second row, before the
-    // mode switch, so the list itself starts with its rows.
+    // own glyph. The list hands it up into the head's one row, so the list
+    // itself starts with its rows.
     const listView = screen.getByRole("button", { name: "Thread list view" });
     expect(container.querySelector(".sidebar__head-scope-slot")).toContainElement(listView);
-    expect(
-      listView.compareDocumentPosition(screen.getByRole("group", { name: "Workspace mode" })),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(1);
+    expect(container.querySelector(".sidebar__head-row")).toContainElement(listView);
+    expect(container.querySelector(".sidebar__head-row")).toContainElement(search);
+    // The window's own row holds the mode switch.
+    expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
   });
 
   it("offers no Projects/Activity switch before there is a Project or thread to arrange", () => {
@@ -613,7 +554,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={
           <ProjectSidebarSection
             archivedProjects={[]}
@@ -636,107 +576,30 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Thread list view" })).not.toBeInTheDocument();
   });
 
-  it("moves Inbox and Board into count tiles, and brings the rows back when tiles are off", async () => {
-    const user = userEvent.setup();
+  it("draws no tiles over the list, whatever an older store says, and keeps Inbox and Board as rows with a neutral count", () => {
+    // The default settings still carry the stored switch the tiles once read
+    // (on), so this is the store of an install that had them.
     const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
-    const onOpenReview = vi.fn();
-    const onOpenDone = vi.fn();
-    const sidebar = (settings: ShellSettings) => (
+    const { container } = render(
       <ShellSidebar
         codeNavigation={{ actions }}
-        countTiles={{ running: 2, toReview: 1, doneToday: 4, onOpenReview, onOpenDone }}
         inboxCount={3}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
-        settings={settings}
+        settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
-      />
+      />,
     );
-    const { rerender } = render(sidebar(defaultShellSettings()));
 
-    const tiles = screen.getByRole("group", { name: "Thread counts" });
-    // A wide window whose rail is off keeps the tiles; rows are for narrow ones.
-    expect(tiles).not.toHaveClass("sidebar-tiles--rows");
-    expect(tiles.querySelector(".sidebar-tile__top")).not.toBeNull();
-    for (const name of ["Inbox, 3", "Running, 2", "To review, 1", "Done today, 4"]) {
-      expect(within(tiles).getByRole("button", { name })).toBeVisible();
-    }
-    expect(screen.getAllByRole("button", { name: /^Inbox/ })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
-    await user.click(within(tiles).getByRole("button", { name: "Inbox, 3" }));
-    await user.click(within(tiles).getByRole("button", { name: "Running, 2" }));
-    await user.click(within(tiles).getByRole("button", { name: "To review, 1" }));
-    await user.click(within(tiles).getByRole("button", { name: "Done today, 4" }));
-    expect(actions.inbox).toHaveBeenCalledOnce();
-    expect(actions["thread-board"]).toHaveBeenCalledOnce();
-    expect(onOpenReview).toHaveBeenCalledOnce();
-    expect(onOpenDone).toHaveBeenCalledOnce();
-
-    rerender(sidebar({ ...defaultShellSettings(), sidebarCountTiles: false }));
-    expect(screen.queryByRole("group", { name: "Thread counts" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Inbox, 3 waiting" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Thread counts" })).toBeNull();
+    expect(container.querySelector("[data-tile]")).toBeNull();
+    const inbox = screen.getByRole("button", { name: "Inbox, 3 waiting" });
+    expect(inbox).toBeVisible();
+    expect(inbox.querySelector(".count")).toHaveTextContent("3");
+    expect(inbox.querySelector(".count")).not.toHaveAttribute("data-tone");
     expect(screen.getByRole("button", { name: "Board" })).toBeVisible();
-  });
-
-  it.each([
-    ["the phone drawer", 600],
-    ["a window at the rail's breakpoint", 960],
-  ])("shows the four destinations as rows with their counts in %s", async (_name, width) => {
-    const user = userEvent.setup();
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn((query: string) => ({
-      matches: Number(/max-width: (\d+)px/.exec(query)?.[1] ?? 0) >= width,
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-    try {
-      const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
-      render(
-        <ShellSidebar
-          codeNavigation={{ actions }}
-          countTiles={{
-            running: 2,
-            toReview: 1,
-            doneToday: 4,
-            onOpenReview: vi.fn(),
-            onOpenDone: vi.fn(),
-          }}
-          inboxCount={3}
-          onAddFolder={vi.fn()}
-          onOpenNavigator={vi.fn()}
-          onOpenSettings={vi.fn()}
-          onSelectMode={vi.fn()}
-          projectSection={<nav aria-label="Projects">Project navigation</nav>}
-          settings={defaultShellSettings()}
-          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
-        />,
-      );
-
-      const group = screen.getByRole("group", { name: "Thread counts" });
-      expect(group).toHaveClass("sidebar-tiles--rows");
-      for (const [name, label, count] of [
-        ["Inbox, 3", "Inbox", "3"],
-        ["Running, 2", "Running", "2"],
-        ["To review, 1", "To review", "1"],
-        ["Done today, 4", "Done today", "4"],
-      ] as const) {
-        const row = within(group).getByRole("button", { name });
-        expect(row).toHaveTextContent(`${label}${count}`);
-        expect(row.querySelector(".sidebar-tile__top")).toBeNull();
-      }
-      await user.click(within(group).getByRole("button", { name: "Inbox, 3" }));
-      expect(actions.inbox).toHaveBeenCalledOnce();
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
   });
 
   it("always shows the thread search at the head, whatever the stored presentation says", () => {
@@ -852,6 +715,130 @@ describe("ShellSidebar", () => {
       expect(await screen.findByText("No threads match")).toBeVisible();
     });
 
+    it("opens into a field that hides the Project scope while it holds text, and gives the row back once empty and left", async () => {
+      const user = userEvent.setup();
+      const { container } = render(
+        <SearchingSidebar
+          projectSection={
+            <ProjectSidebarSection
+              archivedProjects={[]}
+              availabilityByProject={new Map()}
+              onArchive={vi.fn()}
+              onMove={vi.fn()}
+              onProjectOpen={vi.fn()}
+              onReorder={vi.fn()}
+              onRestore={vi.fn()}
+              onSelectThread={vi.fn()}
+              projects={[]}
+              threads={[{ threadId: "thread-one", title: "Planning" }]}
+            />
+          }
+          search={vi.fn(async () => NO_HITS)}
+        />,
+      );
+      const row = container.querySelector(".sidebar__head-row");
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+      // The list's own control stands in the head beside the search at rest.
+      const view = screen.getByRole("button", { name: "Thread list view" });
+      expect(row).toHaveAttribute("data-search-open", "false");
+      expect(view).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+
+      await user.type(field, "plan");
+      expect(row).toHaveAttribute("data-search-open", "true");
+      expect(view).not.toBeVisible();
+      expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
+
+      // Cleared, the field keeps the keyboard and the row; left empty, it
+      // gives the row back to the scope.
+      await user.click(screen.getByRole("button", { name: "Clear search" }));
+      expect(field).toHaveFocus();
+      expect(view).not.toBeVisible();
+      await user.keyboard("{Escape}");
+      expect(field).not.toHaveFocus();
+      expect(row).toHaveAttribute("data-search-open", "false");
+      expect(view).toBeVisible();
+    });
+
+    it("lets Tab pass the search at rest on to the Project scope's control and New chat", async () => {
+      const user = userEvent.setup();
+      const { container } = render(
+        <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
+      );
+      const row = container.querySelector(".sidebar__head-row");
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+      const view = screen.getByRole("button", { name: "Thread list view" });
+
+      // Focus that arrives without a press, a key or typing leaves the row at rest.
+      field.focus();
+      expect(row).toHaveAttribute("data-search-open", "false");
+      expect(view).toBeVisible();
+      await user.tab();
+      expect(view).toHaveFocus();
+      await user.tab();
+      expect(bandButton("New chat")).toHaveFocus();
+      await user.tab({ shift: true });
+      await user.tab({ shift: true });
+      expect(field).toHaveFocus();
+      expect(row).toHaveAttribute("data-search-open", "false");
+
+      // Typing in it is using it.
+      await user.keyboard("p");
+      expect(row).toHaveAttribute("data-search-open", "true");
+      expect(view).not.toBeVisible();
+    });
+
+    it("opens the head's field on a press or the thread-search key", async () => {
+      const user = userEvent.setup();
+      const { container, rerender } = render(
+        <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
+      );
+      const row = container.querySelector(".sidebar__head-row");
+      const field = screen.getByRole("combobox", { name: "Search threads" });
+
+      await user.click(field);
+      expect(field).toHaveValue("");
+      expect(row).toHaveAttribute("data-search-open", "true");
+      await user.keyboard("{Escape}");
+      expect(row).toHaveAttribute("data-search-open", "false");
+
+      rerender(
+        <SearchingSidebar
+          focusRequest={1}
+          projectSection={headSection()}
+          search={vi.fn(async () => NO_HITS)}
+        />,
+      );
+      expect(field).toHaveFocus();
+      expect(row).toHaveAttribute("data-search-open", "true");
+    });
+
+    it("gives the row back when the open field is taken away while it has the keyboard", async () => {
+      const user = userEvent.setup();
+      const sidebar = (searchShown: boolean) => (
+        <SearchingSidebar
+          projectSection={headSection()}
+          search={vi.fn(async () => NO_HITS)}
+          searchShown={searchShown}
+        />
+      );
+      const { container, rerender } = render(sidebar(true));
+      await user.click(screen.getByRole("combobox", { name: "Search threads" }));
+      expect(container.querySelector(".sidebar__head-row")).toHaveAttribute(
+        "data-search-open",
+        "true",
+      );
+
+      // Removed while focused, the field fires no blur.
+      rerender(sidebar(false));
+      rerender(sidebar(true));
+      expect(container.querySelector(".sidebar__head-row")).toHaveAttribute(
+        "data-search-open",
+        "false",
+      );
+      expect(screen.getByRole("button", { name: "Thread list view" })).toBeVisible();
+    });
+
     it("clears on the first Escape and leaves the field on the second", async () => {
       const user = userEvent.setup();
       render(<SearchingSidebar search={vi.fn(async () => NO_HITS)} />);
@@ -915,7 +902,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={defaultWindowWorkspace(windowId)}
@@ -946,7 +932,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={defaultWindowWorkspace(windowId)}
@@ -954,27 +939,6 @@ describe("ShellSidebar", () => {
     );
 
     expect(screen.queryByText("All environments")).not.toBeInTheDocument();
-  });
-
-  it("routes sidebar Search to the App-level overlay", async () => {
-    const user = userEvent.setup();
-    const onOpenSearch = vi.fn();
-    render(
-      <ShellSidebar
-        chatNavigation={{ actions: { "new-chat": vi.fn() } }}
-        onAddFolder={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSearch={onOpenSearch}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projectSection={<nav aria-label="Projects">Project navigation</nav>}
-        settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    expect(onOpenSearch).toHaveBeenCalledOnce();
   });
 
   it("honours the persisted customization: hidden Inbox gone, promoted Automations a row", async () => {
@@ -989,7 +953,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{
           ...defaultShellSettings(),
@@ -1025,7 +988,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{
           ...defaultShellSettings(),
@@ -1056,7 +1018,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -1073,39 +1034,6 @@ describe("ShellSidebar", () => {
     expect(plugins).toHaveBeenCalledOnce();
   });
 
-  it("lights no count tile while the full Board is open, and Inbox only on the Inbox", () => {
-    const sidebar = (activeDestination: "thread-board" | "inbox") => (
-      <ShellSidebar
-        activeDestination={activeDestination}
-        codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() },
-        }}
-        countTiles={{ running: 2, toReview: 1, doneToday: 4 }}
-        inboxCount={3}
-        onAddFolder={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projectSection={null}
-        settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
-      />
-    );
-    const { rerender } = render(sidebar("thread-board"));
-
-    const tiles = screen.getByRole("group", { name: "Thread counts" });
-    expect(within(tiles).getByRole("button", { name: "Running, 2" })).not.toHaveAttribute(
-      "aria-current",
-    );
-    expect(within(tiles).queryAllByRole("button", { current: "page" })).toHaveLength(0);
-
-    rerender(sidebar("inbox"));
-    expect(within(tiles).getByRole("button", { name: "Inbox, 3" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
   it("marks More and its menu item current while a destination it holds is open", async () => {
     const user = userEvent.setup();
     render(
@@ -1117,7 +1045,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -1146,7 +1073,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{
           ...defaultShellSettings(),
@@ -1175,7 +1101,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={onOpenSettings}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={defaultShellSettings()}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -1201,7 +1126,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{ ...defaultShellSettings(), sidebarMoreEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
@@ -1224,7 +1148,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{
           ...defaultShellSettings(),
@@ -1240,9 +1163,8 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "More destinations" })).not.toBeInTheDocument();
   });
 
-  it("collapses to an icon rail that keeps the modes, counts, and Projects in reach", async () => {
+  it("collapses to an icon rail that keeps the places, counts, and Projects in reach, and leaves the modes to the window", async () => {
     const user = userEvent.setup();
-    const onSelectMode = vi.fn();
     const openProject = vi.fn();
     const actions = {
       "new-code-thread": vi.fn(),
@@ -1253,12 +1175,10 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         codeNavigation={{ actions }}
-        countTiles={{ running: 2, toReview: 0, doneToday: 1 }}
         inboxCount={3}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={onSelectMode}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         rail={{
           projects: [{ id: "p1", name: "octant", active: true, onOpen: openProject }],
@@ -1270,19 +1190,20 @@ describe("ShellSidebar", () => {
 
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-    expect(within(rail).getByRole("button", { name: "Code" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await user.click(within(rail).getByRole("button", { name: "Work" }));
-    expect(onSelectMode).toHaveBeenCalledWith("work");
+    // The window's own row holds the mode switch in both sidebar states.
+    expect(within(rail).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
     // The rail lists places: the Board stands for Running, To review and
-    // Done today, which stay as tiles in the open sidebar.
+    // Done today.
     expect(within(rail).queryByRole("button", { name: /^Running/ })).toBeNull();
     expect(within(rail).queryByRole("button", { name: /^Done today/ })).toBeNull();
     await user.click(within(rail).getByRole("button", { name: "Board" }));
     expect(actions["thread-board"]).toHaveBeenCalledOnce();
-    expect(within(rail).getByRole("button", { name: "Inbox, 3" })).toHaveTextContent("3");
+    const inbox = within(rail).getByRole("button", { name: "Inbox, 3 waiting" });
+    expect(inbox).toHaveTextContent("3");
+    // The count is neutral: no destination hue reaches the badge.
+    expect(inbox).not.toHaveAttribute("data-tile");
+    expect(inbox.querySelector(".sidebar-rail__badge")).toHaveTextContent("3");
     await user.click(within(rail).getByRole("button", { name: "octant" }));
     expect(openProject).toHaveBeenCalledOnce();
     // Show sidebar, Back, Forward, Search and New thread stand in the window's
@@ -1310,7 +1231,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         railBeside
         settings={defaultShellSettings()}
@@ -1345,12 +1265,10 @@ describe("ShellSidebar", () => {
     render(
       <ShellSidebar
         codeNavigation={{ actions }}
-        countTiles={{ running: 2, toReview: 0, doneToday: 1 }}
         inboxCount={3}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={<nav aria-label="Projects">Project navigation</nav>}
         railBeside
         settings={defaultShellSettings()}
@@ -1362,7 +1280,7 @@ describe("ShellSidebar", () => {
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
     await user.click(within(rail).getByRole("button", { name: "Pull requests" }));
     expect(actions["pull-requests"]).toHaveBeenCalledOnce();
-    expect(within(rail).getByRole("button", { name: "Inbox, 3" })).toBeInTheDocument();
+    expect(within(rail).getByRole("button", { name: "Inbox, 3 waiting" })).toBeInTheDocument();
     // The rail does not repeat what the sidebar beside it already offers.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
@@ -1387,7 +1305,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         rail={{ projects: [] }}
         settings={defaultShellSettings()}
@@ -1423,7 +1340,6 @@ describe("ShellSidebar", () => {
       onAddFolder: vi.fn(),
       onOpenNavigator: vi.fn(),
       onOpenSettings: vi.fn(),
-      onSelectMode: vi.fn(),
       projectSection: <nav aria-label="Projects">Project navigation</nav>,
       railPins,
       settings: defaultShellSettings(),
@@ -1461,7 +1377,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projectSection={null}
         settings={{
           ...defaultShellSettings(),
@@ -1483,7 +1398,6 @@ describe("ShellSidebar", () => {
       onAddFolder: vi.fn(),
       onOpenNavigator: vi.fn(),
       onOpenSettings: vi.fn(),
-      onSelectMode: vi.fn(),
       projectSection: null,
       settings: defaultShellSettings(),
       whatsNew: {
@@ -1529,6 +1443,24 @@ const BUDGET_HIT: ThreadSearchContentHit = {
   updatedAt: "2026-12-02T10:00:00.000Z",
 };
 
+/** A list that hands its view control up into the head beside the search. */
+function headSection(): ReactNode {
+  return (
+    <ProjectSidebarSection
+      archivedProjects={[]}
+      availabilityByProject={new Map()}
+      onArchive={vi.fn()}
+      onMove={vi.fn()}
+      onProjectOpen={vi.fn()}
+      onReorder={vi.fn()}
+      onRestore={vi.fn()}
+      onSelectThread={vi.fn()}
+      projects={[]}
+      threads={[{ threadId: "thread-one", title: "Planning" }]}
+    />
+  );
+}
+
 /**
  * The sidebar with its search wired as the shell wires it: titles among the
  * listed threads at once, the host's message search after a pause.
@@ -1540,6 +1472,9 @@ function SearchingSidebar(props: {
   readonly focusRequest?: number;
   readonly onOpen?: (row: SidebarSearchRow) => void;
   readonly onShowAll?: (query: string) => void;
+  readonly projectSection?: ReactNode;
+  /** False draws the sidebar without its search, as if it were taken away. */
+  readonly searchShown?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const content = useTranscriptSearch({
@@ -1562,19 +1497,22 @@ function SearchingSidebar(props: {
       onAddFolder={vi.fn()}
       onOpenNavigator={vi.fn()}
       onOpenSettings={vi.fn()}
-      onSelectMode={vi.fn()}
-      projectSection={<nav aria-label="Projects">Project navigation</nav>}
+      projectSection={props.projectSection ?? <nav aria-label="Projects">Project navigation</nav>}
       settings={props.settings ?? defaultShellSettings()}
-      threadSearch={{
-        query,
-        onQueryChange: setQuery,
-        results,
-        contentStatus: content.status,
-        ...(props.openThreadKey === undefined ? {} : { openThreadKey: props.openThreadKey }),
-        onOpen: props.onOpen ?? vi.fn(),
-        onShowAll: props.onShowAll ?? vi.fn(),
-        ...(props.focusRequest === undefined ? {} : { focusRequest: props.focusRequest }),
-      }}
+      {...(props.searchShown === false
+        ? {}
+        : {
+            threadSearch: {
+              query,
+              onQueryChange: setQuery,
+              results,
+              contentStatus: content.status,
+              ...(props.openThreadKey === undefined ? {} : { openThreadKey: props.openThreadKey }),
+              onOpen: props.onOpen ?? vi.fn(),
+              onShowAll: props.onShowAll ?? vi.fn(),
+              ...(props.focusRequest === undefined ? {} : { focusRequest: props.focusRequest }),
+            },
+          })}
       workspace={defaultWindowWorkspace(windowId)}
     />
   );

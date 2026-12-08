@@ -23,7 +23,7 @@ export const NAVIGATOR_MANAGED_SETTINGS = [
   "projectViewSwitcherPresentation",
   "sidebarBackground",
   "sidebarMoreEnabled",
-  "sidebarCountTiles",
+  "sidebarListHeadings",
   "spendCeilingShown",
   "sidebarCollapsedPresentation",
   "environmentPresentationByMode",

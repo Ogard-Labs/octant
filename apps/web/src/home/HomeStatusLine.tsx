@@ -4,7 +4,7 @@ import { Fragment } from "react";
 export interface HomeThreadCounts {
   /** Threads waiting on the person: the rail Inbox's own count of them. */
   readonly needYou: number;
-  /** Threads working now: the count on the sidebar's Running tile. */
+  /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
 }
 

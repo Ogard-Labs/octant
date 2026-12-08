@@ -526,10 +526,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "sidebar more row hidden menu destinations account customize reveal expand",
         },
         {
-          id: settingId("sidebar-count-tiles"),
-          label: "Count tiles",
+          id: settingId("sidebar-list-headings"),
+          label: "Headings in the thread list",
           scope: "app",
-          keywords: "sidebar count tiles inbox running review done today cards counts",
+          keywords:
+            "sidebar headings groups grouped sections needs you idle ready for review waiting flat list status",
         },
         {
           id: settingId("sidebar-collapsed"),

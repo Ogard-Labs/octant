@@ -65,7 +65,7 @@ const STATUS_WORDS: Record<Exclude<CanvasCardStatus, "ready">, string> = {
  * A Canvas the thread wrote, as one row: a live miniature of the document,
  * its title, and one line read off its content (a plan's next task, a
  * chart's series), with a plan's progress under it. The whole row opens it,
- * the way a count tile or a board card opens what it names.
+ * the way a sidebar row or a board card opens what it names.
  */
 export function CanvasThreadReferenceCard({
   card,

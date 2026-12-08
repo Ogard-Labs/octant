@@ -48,7 +48,7 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground",
         link: "h-auto p-0 text-foreground underline-offset-4 hover:underline",
-        // A card-shaped button (a count tile, a rail entry, a live card) whose
+        // A card-shaped button (a rail entry, a live card, a Home tile) whose
         // feature stylesheet owns the paint. It keeps the button's behaviour,
         // focus handling, and disabled state and draws nothing of its own, so
         // the feature never fights a ghost hover fill or a fixed height.

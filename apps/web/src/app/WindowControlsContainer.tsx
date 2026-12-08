@@ -1,12 +1,21 @@
 import type { OctantMode } from "@octant/contracts/modes";
+import type { ModeSwitcherPresentation } from "@octant/contracts/shell";
+import { enabledModes } from "@octant/domain/mode-policy";
 import { memo } from "react";
 import { WindowControls } from "../shell/WindowControls";
 import type { WindowHistory } from "../shell/windowHistory";
 import type { ShellActions } from "./shellActions";
 
 export interface WindowControlsContainerProps {
-  readonly actions: Pick<ShellActions, "openThreadSearch" | "recoverZen" | "startNewThreadDraft">;
+  readonly actions: Pick<
+    ShellActions,
+    "handleSelectVisibleMode" | "openThreadSearch" | "recoverZen" | "startNewThreadDraft"
+  >;
   readonly activeMode: OctantMode;
+  /** Which server modes Settings leaves on; Code always is. */
+  readonly chatEnabled: boolean;
+  readonly workEnabled: boolean;
+  readonly modeSwitcherPresentation: ModeSwitcherPresentation;
   readonly presentedSidebarCollapsed: boolean;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly zenRecoveryNeeded: boolean;
@@ -26,6 +35,12 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
   return (
     <WindowControls
       history={props.windowHistory}
+      modes={{
+        active: activeMode,
+        enabled: enabledModes({ chatEnabled: props.chatEnabled, workEnabled: props.workEnabled }),
+        onSelect: actions.handleSelectVisibleMode,
+        presentation: props.modeSwitcherPresentation,
+      }}
       newThreadLabel={activeMode === "chat" ? "New chat" : "New thread"}
       onNewThread={() => actions.startNewThreadDraft(activeMode)}
       onOpenSearch={actions.openThreadSearch}

@@ -4251,8 +4251,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--oct-wash-pressed);
 }
 
+/* The sidebar's one selected look, the same on a thread row and a Project
+   row: the neutral selected wash, not the theme's selection hue, which read as
+   a different state beside them (maintainer decision, 2026-12-07). */
 .sidebar-item[aria-current="page"] {
-  background: var(--oct-selection);
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
   color: var(--oct-fg);
 }
 .sidebar-item .count {

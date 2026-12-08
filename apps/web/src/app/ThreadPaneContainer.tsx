@@ -242,7 +242,7 @@ export interface ThreadPaneContainerProps {
   readonly hidden: boolean;
   /** How many threads need the person: the rail Inbox's count, for New thread's foot line. */
   readonly threadsNeedingYou: number;
-  /** How many threads are working: the sidebar's Running tile, for New thread's foot line. */
+  /** How many threads are working, for New thread's foot line. */
   readonly threadsWorking: number;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */

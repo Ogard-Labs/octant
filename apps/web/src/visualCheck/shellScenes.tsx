@@ -14,6 +14,10 @@ import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
+import {
+  ServerCodeProjectsContext,
+  type ServerCodeProjects,
+} from "../projects/serverProjectEntries";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
 import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
 import { isDockToolLaunchable } from "../shell/dockToolAvailability";
@@ -67,6 +71,7 @@ import {
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
+  STOREFRONT,
 } from "./shellFixtures";
 import { desktopBehindGlass } from "./groundScenes";
 import {
@@ -124,6 +129,12 @@ interface ShellWindow {
   readonly panelAsked?: boolean;
   /** The pane shows the open Project's own page instead of the thread. */
   readonly projectPage?: boolean;
+  /**
+   * The other Project lives on a server, so its row names that computer on
+   * its third line; with `headings` the Status list is grouped under its
+   * headings, as the Sidebar setting does.
+   */
+  readonly sidebarRows?: "flat" | "headings";
 }
 
 /*
@@ -279,6 +290,29 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     projectPage: true,
   },
   {
+    // The default three-line rows in the one flat Status list: the row that
+    // waits on the person first, then the rest by activity, a row with its
+    // pull requests, a row on another computer, and the working row in the
+    // foot. The mode switch stands after Forward in the window's own row.
+    id: "shell-sidebar-rows",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "flat",
+  },
+  {
+    // The same list with Settings › Sidebar › Headings in the thread list on.
+    id: "shell-sidebar-headings",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "headings",
+  },
+  {
     // Only Environment's card is open and the thread's toggle asked for the
     // side panel: the panel stands beside the card with its bar and its +,
     // over the overview, and the toggle reads "Hide side panel".
@@ -323,6 +357,7 @@ const DESTINATIONS = {
 };
 
 const CHROME_ACTIONS = {
+  handleSelectVisibleMode: noop,
   openThreadSearch: noop,
   recoverZen: async () => undefined,
   startNewThreadDraft: noop,
@@ -402,7 +437,22 @@ const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
 ).map((surface) => ({ id: surface.id, label: surface.label }));
 
 /** The thread list as `SidebarContainer` fills it for Code. */
-function ThreadList(props: { readonly reader: boolean }) {
+/** The storefront Project as one bound to a folder on a server. */
+const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
+  catalog: "ready",
+  projects: [
+    {
+      projectId: STOREFRONT.id,
+      name: "Storefront",
+      location: "studio-linux:~/storefront",
+      serverName: "studio-linux",
+    },
+  ],
+  workProjects: [],
+  refresh: noop,
+};
+
+function ThreadList(props: { readonly reader: boolean; readonly headings?: boolean }) {
   return (
     <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
       <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
@@ -430,6 +480,7 @@ function ThreadList(props: { readonly reader: boolean }) {
           projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
           rowProperties={STORED_SETTINGS.sidebarRowProperties}
           showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
+          statusHeadings={props.headings === true}
           threads={SHELL_THREADS}
           unfiledLabel="No Project"
         />
@@ -545,9 +596,12 @@ function ShellWindowScene(props: {
             <WindowControlsContainer
               actions={CHROME_ACTIONS}
               activeMode="code"
+              chatEnabled={settings.chatEnabled}
+              modeSwitcherPresentation={settings.modeSwitcherPresentation}
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
               windowHistory={SHELL_WINDOW_CONTROLS.history}
+              workEnabled={settings.workEnabled}
               zenRecoveryNeeded={false}
             />
           }
@@ -558,19 +612,9 @@ function ShellWindowScene(props: {
           onSidebarCollapsedChange={noop}
           sidebar={
             <ShellSidebar
-              {...(desktop && SHELL_HOST_BRIDGE.applicationIdentity !== undefined
-                ? { applicationIdentity: SHELL_HOST_BRIDGE.applicationIdentity }
-                : {})}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}
-              countTiles={{
-                running: 1,
-                toReview: 2,
-                doneToday: 1,
-                onOpenDone: noop,
-                onOpenReview: noop,
-              }}
               home={{ onOpen: noop, active: false }}
               inboxCount={inboxItems.length}
               navigatorAvailable
@@ -582,10 +626,16 @@ function ShellWindowScene(props: {
               onAddFolder={noop}
               onOpenArchive={noop}
               onOpenNavigator={noop}
-              onOpenSearch={noop}
               onOpenSettings={noop}
-              onSelectMode={noop}
-              projectSection={<ThreadList reader={reader || projectPage} />}
+              projectSection={
+                props.window.sidebarRows === undefined ? (
+                  <ThreadList reader={reader || projectPage} />
+                ) : (
+                  <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
+                    <ThreadList headings={props.window.sidebarRows === "headings"} reader={false} />
+                  </ServerCodeProjectsContext.Provider>
+                )
+              }
               {...(sidebarRail || sidebarRailBeside
                 ? {
                     railPins: {

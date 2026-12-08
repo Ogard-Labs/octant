@@ -102,11 +102,30 @@ function rowFor(results: SidebarSearchResults, key: string): SidebarSearchRow | 
   );
 }
 
+/** A key that means the person is searching, not passing through on Tab. */
+function opensField(event: KeyboardEvent<HTMLInputElement>): boolean {
+  if (event.key === "Enter" || event.key === "ArrowDown") return true;
+  // Space and every printable character are one-character keys.
+  return event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey;
+}
+
 export function SidebarSearchField(props: {
   readonly search: SidebarThreadSearchModel;
   readonly cursor: SidebarSearchCursor;
+  /**
+   * Whether the person is using the search, which opens the head's field: a
+   * press on it, the thread-search key, or typing, Enter, Space or Down in it.
+   * Focus that arrives by Tab alone does not, so Tab carries on to the Project
+   * scope beside it; leaving the field, or the field going away, closes it.
+   */
+  readonly onOpenChange?: (open: boolean) => void;
 }) {
   const { search, cursor } = props;
+  const onOpenChange = useRef(props.onOpenChange);
+  onOpenChange.current = props.onOpenChange;
+  // A field taken away while it has the keyboard fires no blur, which left the
+  // head open with the Project scope hidden.
+  useEffect(() => () => onOpenChange.current?.(false), []);
   const inputRef = useRef<HTMLInputElement>(null);
   const shortcut = useActionShortcut("thread-search");
   const searching = search.query.trim() !== "";
@@ -120,6 +139,7 @@ export function SidebarSearchField(props: {
   useEffect(() => {
     if (search.focusRequest === handledFocusRequest.current) return;
     handledFocusRequest.current = search.focusRequest;
+    onOpenChange.current?.(true);
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [search.focusRequest]);
@@ -144,6 +164,7 @@ export function SidebarSearchField(props: {
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.nativeEvent.isComposing) return;
+    if (opensField(event)) props.onOpenChange?.(true);
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -163,8 +184,21 @@ export function SidebarSearchField(props: {
   };
 
   return (
-    <div className="sidebar-search" role="search">
-      <Search aria-hidden="true" className="sidebar-search__icon" size={16} />
+    <div
+      className="sidebar-search"
+      onBlur={(event) => {
+        // Moving from the field to its own Clear keeps the field open.
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        )
+          return;
+        props.onOpenChange?.(false);
+      }}
+      onPointerDown={() => props.onOpenChange?.(true)}
+      role="search"
+    >
+      <Search aria-hidden="true" className="sidebar-search__icon" size={20} />
       <OctantListboxInput
         activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
         aria-label="Search threads"
@@ -172,7 +206,10 @@ export function SidebarSearchField(props: {
         className="sidebar-search__field"
         controlsId={RESULTS_ID}
         expanded={searching}
-        onChange={(event) => search.onQueryChange(event.currentTarget.value)}
+        onChange={(event) => {
+          props.onOpenChange?.(true);
+          search.onQueryChange(event.currentTarget.value);
+        }}
         onKeyDown={onKeyDown}
         // Off the Mac the key hint reads "Ctrl+Shift+K", which ran into "Search
         // threads" at the sidebar's default width; the field's name stays whole.

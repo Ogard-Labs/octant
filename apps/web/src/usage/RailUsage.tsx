@@ -1,36 +1,46 @@
 import { lazy, Suspense, type ComponentType } from "react";
-import { railUsageLines, useAccountUsage } from "./accountUsage";
-import type { RailUsageRingsProps } from "./RailUsageRings";
+import type { AccountUsageLine } from "./accountUsage";
+
+interface UsageLineProps {
+  readonly line: AccountUsageLine;
+}
 
 /**
- * The rings load after the window: the figures they draw arrive after it
- * anyway. They import none of the readings, which would split those out of the
- * first bundle and grow it. Rings that cannot load leave the account menu's
- * Usage row: thrown out of render, the failure would take the whole window down
- * for a glance at a figure. Awaited in a try for the reason
- * `importThreadRowInfoCard` is.
+ * The ring and its card load after the window: the figures they draw arrive
+ * after it anyway. A part that cannot load leaves the face alone and the
+ * account menu's Plan usage rows: thrown out of render, the failure would take
+ * the whole window down for a glance at a figure. Awaited in a try for the
+ * reason `importThreadRowInfoCard` is.
  */
-const RailUsageRings = lazy(
-  async (): Promise<{ readonly default: ComponentType<RailUsageRingsProps> }> => {
+function lazyPart(
+  pick: (module: typeof import("./RailUsageRing")) => ComponentType<UsageLineProps>,
+) {
+  return lazy(async (): Promise<{ readonly default: ComponentType<UsageLineProps> }> => {
     try {
-      const module = await import("./RailUsageRings");
-      return { default: module.RailUsageRings };
+      return { default: pick(await import("./RailUsageRing")) };
     } catch {
       return { default: () => null };
     }
-  },
-);
+  });
+}
 
-/**
- * What is left of each account's plan, above the person's face at the foot of
- * the rail. An account that reports no window draws nothing, because an empty
- * ring would claim a limit nobody reported.
- */
-export function RailUsage(props: { readonly onOpenUsage: () => void }) {
-  const lines = railUsageLines(useAccountUsage());
-  return lines.length === 0 ? null : (
+const LazyRing = lazyPart((module) => module.RailUsageRing);
+const LazyCard = lazyPart((module) => module.RailUsageCard);
+
+/** The one ring round the person's face, for the account that stops work first. */
+export function RailUsage(props: UsageLineProps) {
+  return (
     <Suspense fallback={null}>
-      <RailUsageRings lines={lines} onOpenUsage={props.onOpenUsage} />
+      <LazyRing line={props.line} />
+    </Suspense>
+  );
+}
+
+/** That account's windows, in the card the face opens on hover or focus. */
+export function RailUsageDetails(props: UsageLineProps) {
+  return (
+    <Suspense fallback={null}>
+      <LazyCard line={props.line} />
     </Suspense>
   );
 }

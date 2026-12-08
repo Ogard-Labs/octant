@@ -1,5 +1,6 @@
 import {
   DEFAULT_SIDEBAR_ROW_LAYOUTS,
+  DEFAULT_SIDEBAR_ROW_PROPERTIES,
   MAX_SIDEBAR_ROW_ITEMS_PER_LINE,
   SIDEBAR_ROW_LINE_KEYS,
   type SidebarRowFieldId,
@@ -314,16 +315,25 @@ function deriveViewLayoutFromLegacy(
   showThreadProviderIcons: boolean,
 ): SidebarRowLayout {
   const base = resetSidebarRowLayout(view);
+  // Every store holds these flags, decoded to their defaults when the person
+  // never touched them, so a flag that still says what it said by default is
+  // no choice at all and the row is the current default's. Only a flag the
+  // person turned off takes its fields away. Read as choices, the old
+  // defaults (branch and pull request off in Activity) would have stripped
+  // them from the default row of every install that never customised it.
+  const defaults = DEFAULT_SIDEBAR_ROW_PROPERTIES[view];
+  const turnedOff = (key: keyof SidebarRowPropertyVisibility): boolean =>
+    !visibility[key] && defaults[key];
   const omit = new Set<SidebarRowFieldId>();
-  if (!visibility.lastUpdated) omit.add("time-and-status");
-  if (!visibility.status) omit.add("live-step");
+  if (turnedOff("lastUpdated")) omit.add("time-and-status");
+  if (turnedOff("status")) omit.add("live-step");
   if (!showThreadProviderIcons) omit.add("provider");
-  if (view === "activity" && !visibility.project) {
+  if (view === "activity" && turnedOff("project")) {
     omit.add("project-icon");
     omit.add("project-name");
   }
-  if (!visibility.branch) omit.add("branch");
-  if (!visibility.pullRequest) {
+  if (turnedOff("branch")) omit.add("branch");
+  if (turnedOff("pullRequest")) {
     omit.add("pull-request");
     omit.add("linked-issues");
   }
@@ -335,9 +345,12 @@ function deriveViewLayoutFromLegacy(
   // Add fields that were enabled beyond the activity default.
   if (view === "activity") {
     const extras: SidebarRowSlotItem[] = [];
-    if (visibility.branch) extras.push(defaultSidebarRowSlotItem("branch"));
-    if (visibility.pullRequest) {
+    const placed = (field: SidebarRowFieldId) => sidebarRowLayoutHasField(base, field);
+    if (visibility.branch && !placed("branch")) extras.push(defaultSidebarRowSlotItem("branch"));
+    if (visibility.pullRequest && !placed("pull-request")) {
       extras.push(defaultSidebarRowSlotItem("pull-request"));
+    }
+    if (visibility.pullRequest && !placed("linked-issues")) {
       extras.push(defaultSidebarRowSlotItem("linked-issues"));
     }
     if (extras.length > 0) {
@@ -646,18 +659,21 @@ function toggleProviderInLayout(layout: SidebarRowLayout, visible: boolean): Sid
       },
     };
   }
-  const middle = layout.lines.middle;
-  if (middle.length >= MAX_SIDEBAR_ROW_ITEMS_PER_LINE) return layout;
+  // The provider's mark ends the row's last quiet line: the bottom one when a
+  // layout uses it (the default does), else the middle one.
+  const lineKey: SidebarRowLineKey = layout.lines.bottom.length > 0 ? "bottom" : "middle";
+  const line = layout.lines[lineKey];
+  if (line.length >= MAX_SIDEBAR_ROW_ITEMS_PER_LINE) return layout;
   const needsSpacer =
-    middle.length > 0 &&
-    !middle.some((item) => item.kind === "spacer") &&
-    middle.length + 2 <= MAX_SIDEBAR_ROW_ITEMS_PER_LINE;
+    line.length > 0 &&
+    !line.some((item) => item.kind === "spacer") &&
+    line.length + 2 <= MAX_SIDEBAR_ROW_ITEMS_PER_LINE;
   return {
     ...layout,
     lines: {
       ...layout.lines,
-      middle: [
-        ...middle.map((item) => ({ ...item })),
+      [lineKey]: [
+        ...line.map((item) => ({ ...item })),
         ...(needsSpacer ? ([{ kind: "spacer" }] as const) : []),
         { kind: "field", field: "provider" },
       ],

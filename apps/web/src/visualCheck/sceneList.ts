@@ -297,6 +297,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
+  // The sidebar's default three-line rows, flat and with headings on, at both
+  // widths. The usage ring loads after the rows at both, so it is what to
+  // wait for: a capture taken on the rows alone drew the face without it.
+  { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

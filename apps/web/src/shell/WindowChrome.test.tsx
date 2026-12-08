@@ -331,11 +331,58 @@ describe("WindowChrome", () => {
     expect(activeMode).toContain("var(--oct-selection)");
     expect(activeMode).not.toContain("box-shadow");
     expect(activeMode).not.toMatch(/--octant-accent|purple/i);
-    // The Project header is a quiet section label, so its active state is
-    // carried by ink alone rather than a filled chip.
-    expect(cssRule('.project-row[data-active="true"]')).toContain("color: var(--oct-fg);");
-    expect(cssRule('.project-row[data-active="true"]')).not.toMatch(/accent|purple|background/i);
+    // A selected Project row takes the sidebar's one selected look, the same
+    // neutral wash and hairline as a selected thread (2026-12-07), and never
+    // the theme's accent.
+    const activeProject = cssRule('.project-row[data-active="true"]');
+    expect(activeProject).toContain("color: var(--oct-fg);");
+    expect(activeProject).toContain("background: var(--oct-wash-selected);");
+    expect(activeProject).toContain("box-shadow: inset 0 0 0 1px var(--oct-border-faint);");
+    expect(activeProject).not.toMatch(/accent|purple/i);
     expect(styles).not.toMatch(/\.project-row__mark\[data-type=/);
+  });
+
+  it("draws one selected look on a thread row, a destination row, a Project row, a foot row, a rail face and Navigator", () => {
+    const systemStyles = readFileSync(
+      resolve(process.cwd(), "src/styles/octant.css"),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectedRule = (source: string, selector: string): string => {
+      const match = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].find((each) =>
+        selectorList(each[1]).includes(selector),
+      );
+      expect(match, `missing CSS rule for ${selector}`).toBeDefined();
+      return match?.[2] ?? "";
+    };
+    const looks = [
+      selectedRule(styles, '.sidebar-navigation__thread[aria-current="page"]'),
+      selectedRule(systemStyles, '.sidebar-item[aria-current="page"]'),
+      selectedRule(styles, '.project-row[data-active="true"]'),
+      selectedRule(styles, '.sidebar-rail__button[aria-current="page"] .sidebar-rail__face'),
+    ];
+    for (const look of looks) {
+      expect(look).toMatch(/(?:background|--sidebar-rail-fill): var\(--oct-wash-selected\);/);
+      expect(look).toContain("box-shadow: inset 0 0 0 1px var(--oct-border-faint);");
+    }
+    // A foot row (Working, Snoozed, Settled) is a list row: no fill or rim of
+    // its own at rest, which read as selected, and no second selected rule.
+    expect(styles).not.toMatch(/\.sidebar-live-dock \.sidebar-navigation__thread[^{,]*\{/);
+    // Under Increased contrast the Project row keeps the same look as a
+    // thread row; it once dropped the rim for the hover fill.
+    expect(styles).not.toMatch(/increased-contrast="true"\] \.project-row\[data-active/);
+    // Navigator's quiet resting fill never outlasts the selected look: the
+    // face's own rule sets no fill, and the resting fill stands aside while
+    // Navigator is the current place.
+    expect(
+      selectedRule(styles, '.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face'),
+    ).not.toContain("--sidebar-rail-fill");
+    const resting = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].find(
+      (each) =>
+        (each[1] ?? "").includes('[data-rail-item="navigator"]') &&
+        (each[2] ?? "").includes("--sidebar-rail-fill"),
+    );
+    expect(resting?.[1]).toContain('[aria-current="page"]');
+    expect(resting?.[1]).toContain(":not(");
   });
 
   it("draws every control in the window row as one ghost button, New thread among them", () => {
@@ -363,12 +410,16 @@ describe("WindowChrome", () => {
     // the warning tone, and the title is the one name in the row: regular in
     // the reading ink, one step down when the thread is idle, and the strong
     // ink at medium weight on the selected row alone.
-    expect(cssRule('.sidebar-navigation__thread-state[data-activity="working"]')).toContain(
+    expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="working"]')).toContain(
       "var(--oct-in-progress)",
     );
-    expect(cssRule('.sidebar-navigation__thread-state[data-activity="attention"]')).toContain(
+    expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="attention"]')).toContain(
       "var(--octant-warning-text)",
     );
+    // The time beside the word is a time: muted ink, regular weight.
+    const stateTime = cssRule(".sidebar-navigation__thread-state-time");
+    expect(stateTime).toContain("color: var(--oct-meta);");
+    expect(stateTime).toContain("font-weight: var(--oct-weight-regular);");
     expect(cssRule(".sidebar-navigation__thread-title")).toContain("color: var(--oct-fg);");
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
@@ -558,7 +609,6 @@ describe("WindowChrome", () => {
       "--octant-text-muted: var(--octant-text-muted-high-contrast);",
     );
     expect(increasedContrast).toContain("border-color: var(--octant-border-strong);");
-    expect(increasedContrast).toContain("background: var(--octant-control-hover);");
     expect(increasedContrast).not.toContain("box-shadow: inset 0 0 0 1px");
   });
 
@@ -659,9 +709,6 @@ describe("WindowChrome", () => {
     expect(increasedContrastRules()).toContain(".environment-checkout");
     const environmentContrast = increasedContrastRules(environmentStyles);
     expect(environmentContrast).toMatch(/\.environment-card\s+\+\s+\.environment-card/);
-    expect(
-      cssRule('html[data-octant-increased-contrast="true"] .project-row[data-active="true"]'),
-    ).toContain("background: var(--octant-control-hover);");
     expect(cssRule('.workspace-pane[data-active="true"] .workspace-pane__header')).toContain(
       "box-shadow: none;",
     );

@@ -701,8 +701,12 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     rowLayout === undefined
       ? shows.pullRequest
       : sidebarRowLayoutHasField(rowLayout, "linked-issues");
+  // A row names the computer its thread runs on only when that is not this
+  // one: every local row saying "This computer" said nothing.
   const showsEnvironment =
-    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "environment");
+    rowLayout !== undefined &&
+    sidebarRowLayoutHasField(rowLayout, "environment") &&
+    environment.kind === "remote";
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

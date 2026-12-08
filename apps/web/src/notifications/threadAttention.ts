@@ -81,7 +81,7 @@ export interface ThreadAttentionOutcome {
 export const EMPTY_THREAD_ATTENTION: ReadonlySet<string> = new Set<string>();
 
 /**
- * The Inbox, its count tile and the dock badge hold what needs the person. A
+ * The Inbox, its count and the dock badge hold what needs the person. A
  * finished turn is announced once and listed under To review, so it never
  * counts here.
  */

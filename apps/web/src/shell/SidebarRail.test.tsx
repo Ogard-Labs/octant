@@ -8,18 +8,14 @@ describe("SidebarRail", () => {
     const user = userEvent.setup();
     render(
       <SidebarRail
-        activeMode="code"
-        destinations={[]}
-        modes={["chat", "work", "code"]}
+        destinations={[{ id: "thread-board", label: "Board", onSelect: vi.fn(), active: false }]}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projects={[{ id: "p1", name: "octant", active: false, onOpen: vi.fn() }]}
-        tiles={[{ id: "running", count: 1, onSelect: vi.fn() }]}
       />,
     );
 
-    await user.hover(screen.getByRole("button", { name: "Running, 1" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Running, 1");
+    await user.hover(screen.getByRole("button", { name: "Board" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Board");
 
     await user.hover(screen.getByRole("button", { name: "octant" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("octant");
@@ -30,16 +26,12 @@ describe("SidebarRail", () => {
     const quietActivity = { asks: 0, replying: false, failed: false, unread: false };
     const rail = (activity = quietActivity, open = false) => (
       <SidebarRail
-        activeMode="code"
         destinations={[]}
         home={{ onOpen: vi.fn(), active: false }}
-        modes={["chat", "work", "code"]}
         navigator={{ onToggle, open, activity }}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         placement="beside"
         projects={[]}
-        tiles={[]}
       />
     );
     const { rerender } = render(rail());
@@ -75,13 +67,12 @@ describe("SidebarRail", () => {
     });
     const rail = (placement: "collapsed" | "beside") => (
       <SidebarRail
-        activeMode="code"
         destinations={[
+          { id: "inbox", label: "Inbox", onSelect: vi.fn(), active: false, count: 3 },
           { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false },
           { id: "thread-board", label: "Board", onSelect: vi.fn(), active: false },
         ]}
         home={{ onOpen: vi.fn(), active: false }}
-        modes={["chat", "work", "code"]}
         more={<button type="button">More</button>}
         navigator={{
           onToggle: vi.fn(),
@@ -90,11 +81,9 @@ describe("SidebarRail", () => {
         }}
         onOpenProjects={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         pinnedProjects={[place("Harbor")]}
         placement={placement}
         projects={[place("Alpha"), place("Beta")]}
-        tiles={[{ id: "inbox", count: 3, onSelect: vi.fn() }]}
       />
     );
     /** What stands in the scrollable rail from the top, with a rule written as a dash. */
@@ -109,106 +98,75 @@ describe("SidebarRail", () => {
         (item) =>
           item.tagName === "BUTTON" ? (item.getAttribute("aria-label") ?? item.textContent) : "-",
       );
-    const shared = ["Home", "Inbox, 3", "To-dos", "Board", "-", "Projects", "More", "-", "Harbor"];
+    const shared = [
+      "Home",
+      "Inbox, 3 waiting",
+      "To-dos",
+      "Board",
+      "-",
+      "Projects",
+      "More",
+      "-",
+      "Harbor",
+    ];
 
     const { rerender } = render(rail("beside"));
     // New thread and Search are the list's, or the window's while it is hidden.
     expect(column()).toEqual(shared);
     expect(foot()).toEqual(["Navigator", "-", "Settings"]);
     rerender(rail("collapsed"));
-    // Hiding the sidebar moves nothing: the mode switch and the other Projects follow.
-    expect(column()).toEqual([...shared, "Work", "Code", "Alpha", "Beta"]);
+    // Hiding the sidebar moves nothing: the other Projects follow. The mode
+    // switch is the window's, in its own row.
+    expect(column()).toEqual([...shared, "Alpha", "Beta"]);
     expect(foot()).toEqual(["Navigator", "-", "Settings"]);
   });
 
   it("draws no rule where nothing stands on one side of it", () => {
     render(
       <SidebarRail
-        activeMode="code"
         destinations={[]}
         home={{ onOpen: vi.fn(), active: false }}
-        modes={["code"]}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         placement="beside"
         projects={[]}
-        tiles={[]}
       />,
     );
 
     expect(document.querySelector(".sidebar-rail__divider")).toBeNull();
   });
 
-  it("marks only the four count icons with the count they stand for", () => {
+  it("draws a place's count as a neutral badge, with no destination hue", () => {
     render(
       <SidebarRail
-        activeMode="code"
-        destinations={[]}
-        modes={["chat", "work", "code"]}
+        destinations={[{ id: "inbox", label: "Inbox", onSelect: vi.fn(), active: false, count: 3 }]}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projects={[]}
-        tiles={[
-          { id: "inbox", count: 3, onSelect: vi.fn() },
-          { id: "running", count: 1, onSelect: vi.fn() },
-          { id: "review", count: 2, onSelect: vi.fn() },
-          { id: "done", count: 4, onSelect: vi.fn() },
-        ]}
       />,
     );
 
-    const counts = screen
-      .getAllByRole("button")
-      .filter((button) => button.hasAttribute("data-tile"))
-      .map((button) => button.getAttribute("data-tile"));
-    expect(counts).toEqual(["inbox", "running", "review", "done"]);
-    expect(screen.getByRole("button", { name: "Settings" })).not.toHaveAttribute("data-tile");
+    const inbox = screen.getByRole("button", { name: "Inbox, 3 waiting" });
+    expect(inbox.querySelector(".sidebar-rail__badge")).toHaveTextContent("3");
+    expect(document.querySelector("[data-tile]")).toBeNull();
   });
 
   it("shows how many to-dos are open on the To-dos icon", () => {
     render(
       <SidebarRail
-        activeMode="code"
         destinations={[
           { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false, count: 3 },
         ]}
-        modes={["chat", "work", "code"]}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         projects={[]}
-        tiles={[]}
       />,
     );
 
     expect(screen.getByRole("button", { name: "To-dos, 3 open" })).toHaveTextContent("3");
   });
 
-  it("draws Work with the same mark as the sidebar's mode switcher", () => {
-    render(
-      <SidebarRail
-        activeMode="work"
-        destinations={[]}
-        modes={["chat", "work", "code"]}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projects={[]}
-        tiles={[]}
-      />,
-    );
-
-    const work = screen.getByRole("button", { name: "Work" });
-    expect(work.querySelector("svg.octant-icon-message-square")).not.toBeNull();
-    expect(work.querySelector("svg.octant-icon-folder-open")).toBeNull();
-  });
-
   it("draws the selected destination Filled at 24 and the others Regular at 24", () => {
     const props = {
-      activeMode: "code" as const,
-      modes: ["code" as const],
       onOpenSettings: vi.fn(),
-      onSelectMode: vi.fn(),
       projects: [],
-      tiles: [],
     };
     const glyph = (name: string) => {
       const svg = screen.getByRole("button", { name }).querySelector("svg");
@@ -266,16 +224,12 @@ describe("SidebarRail", () => {
       onUnpin?: (id: string) => void;
     }) => (
       <SidebarRail
-        activeMode="code"
         destinations={[]}
-        modes={["chat", "work", "code"]}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         {...(props.onUnpin === undefined ? {} : { onUnpinProject: props.onUnpin })}
         {...(props.placement === undefined ? {} : { placement: props.placement })}
         {...(props.pinned === undefined ? {} : { pinnedProjects: props.pinned })}
         projects={props.projects ?? []}
-        tiles={[]}
       />
     );
 

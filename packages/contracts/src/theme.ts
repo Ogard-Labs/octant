@@ -474,7 +474,7 @@ export const ThemeSettings = Schema.Struct({
   glassTint: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 90 }))),
   /**
    * Absent, "default" and "vivid" draw the colour look: an accent, status
-   * hues, coloured count tiles, board marks, and Project accents. "mono" keeps
+   * hues, board marks, and Project accents. "mono" keeps
    * the chrome grey. Optional so rows written before the choice existed still
    * decode, as the colour look.
    */

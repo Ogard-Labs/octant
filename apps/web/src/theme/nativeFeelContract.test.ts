@@ -75,7 +75,6 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/zen.css .zen-panel .card-head h2", "a panel's heading, 22px"],
   // Large figures.
   ["styles/octant.css .stat .stat-num", "a figure of 56px and up"],
-  ["styles/shell.css .sidebar-tile__count", "a tile's count, 22px"],
   ["styles/canvas.css .canvas-block__metric .cmetric-value", "a metric's figure, 28px"],
   ["styles/canvas.css .canvas-chart__headline-value", "a chart's headline figure, 28px"],
   ["styles/usage.css .usage-total__value", "a usage total, 22px"],

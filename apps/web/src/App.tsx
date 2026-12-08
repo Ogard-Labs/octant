@@ -284,7 +284,7 @@ import "./styles/environment.css";
 import { threadMoveClientForBridge } from "./environment/threadMove/threadMoveClient";
 // The shared component/material layer loads last so its assignments win.
 import "./styles/components.css";
-import { countSidebarTiles } from "./shell/sidebarTileCounts";
+import { countRunningThreads } from "./shell/runningThreadCount";
 import { createFocusedDockTool } from "./shell/dockBarControls";
 import { WorkKindChoiceContext, type WorkKindChoice } from "./shell/WorkKindSwitch";
 import {
@@ -1898,8 +1898,8 @@ function LaunchedShell(
   );
   useSidebarToggleShortcut(toggleSidebarFromKeyboard);
   useHomeShortcut(openHome);
-  // A count tile on the collapsed rail asks for a list the rail cannot show,
-  // so it expands the sidebar first; an open sidebar only switches its list.
+  // Home asks for a list a hidden sidebar cannot show, so it expands the
+  // sidebar first; an open sidebar only switches its list.
   const openSidebarList = useCallback(
     (view: "activity" | "completed") => {
       if (presentedSidebarCollapsed) setSidebarCollapsedPersistent(false);
@@ -7197,9 +7197,9 @@ function LaunchedShell(
     externalHost: props.hostBridge,
   });
 
-  const sidebarTileCounts = useMemo(
+  const runningThreadCount = useMemo(
     () =>
-      countSidebarTiles(
+      countRunningThreads(
         activeMode === "code"
           ? navigationModel.codeProjectThreads
           : // Work counts its Chat and Work threads together, as its list shows them.
@@ -7207,9 +7207,8 @@ function LaunchedShell(
               ...(chatController.status === "ready" ? navigationModel.markedChatNavigation : []),
               ...navigationModel.workProjectThreads,
             ],
-        snoozeClockNow,
       ),
-    [activeMode, chatController.status, snoozeClockNow, navigationModel],
+    [activeMode, chatController.status, navigationModel],
   );
 
   // The start-screen cards read these, so they are held here with the other
@@ -7261,8 +7260,8 @@ function LaunchedShell(
     () => new Map(projectController.projects.map((project) => [String(project.id), project.name])),
     [projectController.projects],
   );
-  // The To review count's own rows: the same threads the tile counted, so the
-  // page and the number cannot disagree.
+  // The threads waiting for review, by the one predicate every count of them
+  // reads, so the page and a number cannot disagree.
   const reviewEntries = useMemo(
     () =>
       buildReviewEntries({
@@ -7811,9 +7810,9 @@ function LaunchedShell(
   const threadCounts = useMemo(
     (): HomeThreadCounts => ({
       needYou: threadsNeedingYouCount,
-      working: sidebarTileCounts.running,
+      working: runningThreadCount,
     }),
-    [sidebarTileCounts.running, threadsNeedingYouCount],
+    [runningThreadCount, threadsNeedingYouCount],
   );
   const homeActiveCodeProjects = useMemo(
     () =>
@@ -9583,8 +9582,8 @@ function LaunchedShell(
     else await controller.openCodeThread(decodeCodeThreadId(threadId), title);
   }
 
-  // The To review tile, the start screen's review card, and the palette all
-  // land on the one page that lists the threads the tile counted.
+  // The start screen's review card and the palette land on the one page that
+  // lists the threads waiting for review.
   function openReview() {
     closeWorkspaceReaders();
     setReviewOpen(true);
@@ -11188,6 +11187,12 @@ function LaunchedShell(
             <WindowControlsContainer
               actions={actions}
               activeMode={activeMode}
+              chatEnabled={(presentedShellSettings ?? controller.settings)?.chatEnabled ?? true}
+              modeSwitcherPresentation={
+                (presentedShellSettings ?? controller.settings)?.modeSwitcherPresentation ??
+                "buttons"
+              }
+              workEnabled={(presentedShellSettings ?? controller.settings)?.workEnabled ?? true}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               windowHistory={windowHistory}
@@ -11287,7 +11292,6 @@ function LaunchedShell(
                   sidebarRail={sidebarRail}
                   sidebarRailBeside={sidebarRailBeside}
                   whatsNew={whatsNew}
-                  sidebarTileCounts={sidebarTileCounts}
                   {...(projectThreadsAccess.errorMessage === undefined
                     ? {}
                     : { threadErrorMessage: projectThreadsAccess.errorMessage })}

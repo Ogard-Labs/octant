@@ -1389,7 +1389,9 @@ describe("SettingsView", () => {
       expect.objectContaining({
         sidebarRowProperties: expect.objectContaining({
           projects: expect.objectContaining({ branch: false, pullRequest: true }),
-          activity: expect.objectContaining({ project: true, branch: false }),
+          // The Activity row carries its branch by default (2026-12-07), and
+          // hiding it on Projects rows does not hide it there.
+          activity: expect.objectContaining({ project: true, branch: true }),
         }),
       }),
     );

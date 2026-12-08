@@ -158,7 +158,7 @@ export function navigationIcon(
     case "inbox":
       return Inbox;
     case "todos":
-      // A checked box, so it does not read as Done today's ticked circle.
+      // A checked box, so it does not read as the ticked circle of a finished state.
       return SquareCheck;
     case "artifact-library":
       return Layers;

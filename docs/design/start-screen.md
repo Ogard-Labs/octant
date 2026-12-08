@@ -196,8 +196,11 @@ images counts as nothing chosen: switching back gives the pane to New thread
 with no Project, while a draft with text stays as it is.
 
 **The foot line.** One line of meta ink with strong-ink count figures: "2
-threads need you · 3 working · Home". The counts are the rail's own (the Inbox's
-waiting threads and the sidebar's Running tile), so nothing is read for them. A
+threads need you · 3 working · Home". The counts are ones the window already
+holds (the Inbox's waiting threads, and every working thread that is not
+snoozed or settled, which counts the pinned ones and coordinators that stand
+in the list and holds in the Projects arrangement, which has no foot), so
+nothing is read for them. A
 count of none is left out, and the line keeps its one height whatever it says.
 **Home** opens [Home](#home) as the rail's Home does. The whole run centres
 symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
@@ -910,7 +913,7 @@ Browser row names its profile and whether a terminal asked), and **Open thread**
 always; on Home these rows follow the requests in the tile's slots, and the
 Inbox files them under their Project and counts them
 under All and Stuck, except a memory or routine proposal, which the person
-decides and Decide lists. Each ask's thread counts once toward the Inbox tile. Code's Board, the command
+decides and Decide lists. Each ask's thread counts once toward the Inbox's count. Code's Board, the command
 palette and the Review page list requests only. What the list includes and leaves out is in
 [Architecture: pending requests across modes](approvals.md#pending-requests-and-turn-decisions).
 With every window closed, the desktop menu bar carries the same waiting threads

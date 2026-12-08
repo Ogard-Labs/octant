@@ -167,9 +167,10 @@ describe("ProjectThreadRows", () => {
       <ProjectThreadRows actions={{}} onSelectThread={vi.fn()} threads={[entry]} />,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
-    expect(within(row).getByTitle("Linear issue OCT-7")).toHaveTextContent(/^OCT-7$/);
-    expect(within(row).getByTitle("Wrote to 1 issue besides OCT-7")).toHaveTextContent(/^1$/);
-    expect(row).toHaveAccessibleName(/issue OCT-7, and 1 issue/);
+    expect(
+      within(row).getByTitle("Linear issue OCT-7 · Wrote to 1 issue besides OCT-7"),
+    ).toHaveTextContent(/^OCT-7\+1$/);
+    expect(row).toHaveAccessibleName(/issue OCT-7 and 1 issue/);
 
     rerender(
       <SidebarRowPropertiesContext.Provider

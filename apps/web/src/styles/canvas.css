@@ -108,9 +108,9 @@
   margin-top: var(--oct-space-1);
 }
 
-/* Consecutive metrics sit side by side as tiles: the face of the sidebar's
-   count tiles (a faint fill inside a faint ring), so a number in a Canvas
-   reads like a number anywhere else in the app. The track is at least a
+/* Consecutive metrics sit side by side as tiles: a faint fill inside a faint
+   ring, the face of Home's tiles, so a number in a Canvas reads like a number
+   anywhere else in the app. The track is at least a
    quarter of the row, so a wide Canvas lays out at most four tiles, and at
    least 9rem, so a narrow one keeps two. */
 

@@ -3631,21 +3631,21 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
-          {isAvailable("sidebar-count-tiles") ? (
+          {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Show Inbox, Running, To review, and Done today as count tiles."
-              more="Off shows plain Inbox and Board rows."
-              focused={focusedSetting === settingId("sidebar-count-tiles")}
-              label="Count tiles"
+              description="Group the Status list under headings such as Needs you and Idle."
+              more="Off lists every thread in one run: what waits on you first, then the rest by activity."
+              focused={focusedSetting === settingId("sidebar-list-headings")}
+              label="Headings in the thread list"
               scope="app"
-              settingId="sidebar-count-tiles"
+              settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarCountTiles}
-                describedBy="sidebar-count-tiles-description"
-                label="Count tiles"
+                checked={props.settings.sidebarListHeadings === true}
+                describedBy="sidebar-list-headings-description"
+                label="Headings in the thread list"
                 onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarCountTiles: checked })
+                  props.onSettingsChange({ sidebarListHeadings: checked })
                 }
               />
             </SettingRow>
