@@ -158,10 +158,9 @@ const QUESTION_SET_WITHHELD_MESSAGE =
  * its state, or by the request its member names. One rule for every `wait`.
  */
 function remoteReadWaitsOnPerson(read: RemoteHelperRead | undefined): boolean {
-  return (
-    read?.status === "in-progress" &&
-    (read.waitingOn !== undefined || read.state === "waiting-for-approval")
-  );
+  // The port names what the helper waits on, a wait it cannot describe as
+  // `person-at-member`, so `waitingOn` is the one rule.
+  return read?.status === "in-progress" && read.waitingOn !== undefined;
 }
 /** One wait covers at most a thread's whole concurrency ceiling. */
 const MAX_WAIT_RUN_IDS = 16;
@@ -918,8 +917,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       case "in-progress": {
         // The member reports its helper waiting on a person there: blocking
         // would only hold this turn, so the wait answers at once.
-        if (!remoteReadWaitsOnPerson(read)) return { kind: "pending" };
-        const waiting = read.waitingOn ?? { kind: "person-at-member" };
+        const waiting = read.waitingOn;
+        if (waiting === undefined) return { kind: "pending" };
         // Words share the answer's budget as a local helper's do, and the
         // parent is marked only for words this answer hands on: a mark for
         // words left out would refuse its next delegation for nothing.
@@ -1254,10 +1253,6 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const remoteRows = (remote?.list?.(options.parentThreadId) ?? [])
           .filter((entry) => input.runId === undefined || entry.requestId === input.runId)
           .map((entry): AgentRunStatusRow<RemoteHelperEntry> => {
-            if (entry.waitingOn === undefined && entry.state === "waiting-for-approval") {
-              const row: RemoteHelperEntry = { ...entry, waitingOn: { kind: "person-at-member" } };
-              return { full: row, bare: row, waiting: true };
-            }
             const waiting = entry.waitingOn;
             if (waiting === undefined) return { full: entry, bare: entry, waiting: false };
             if (waiting.kind !== "question" || "secret" in waiting)

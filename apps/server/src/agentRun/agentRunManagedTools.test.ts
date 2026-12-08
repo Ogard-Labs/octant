@@ -2151,6 +2151,7 @@ describe("a helper waiting on its person", () => {
         status: "in-progress",
         memberId: "member-1",
         state: "waiting-for-approval",
+        waitingOn: { kind: "person-at-member" },
       }),
     };
     const mixed = tool({ runs: [sibling], summary, remote, sleep });
@@ -2549,6 +2550,7 @@ describe("a helper waiting on its person", () => {
           requestId: "remote-1",
           memberId: "member-1",
           state: "waiting-for-approval",
+          waitingOn: { kind: "person-at-member" },
           resultAvailable: false,
         },
       ],
@@ -2636,6 +2638,7 @@ describe("a helper waiting on its person", () => {
           requestId,
           memberId: "00000000-0000-4000-8000-000000000999",
           state: "waiting-for-approval",
+          waitingOn: { kind: "person-at-member" },
           resultAvailable: false,
         })),
     };
@@ -2753,6 +2756,7 @@ describe("a helper waiting on its person", () => {
           requestId: "remote-1",
           memberId: "member-1",
           state: "waiting-for-approval",
+          waitingOn: { kind: "person-at-member" },
           resultAvailable: false,
         },
       ],
@@ -2760,6 +2764,7 @@ describe("a helper waiting on its person", () => {
         status: "in-progress",
         memberId: "member-1",
         state: "waiting-for-approval",
+        waitingOn: { kind: "person-at-member" },
       }),
     };
     const { set } = tool({ remote });
