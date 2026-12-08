@@ -11,6 +11,7 @@ import {
   CODE_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
   MAX_DELEGATION_ANSWER_BODY_BYTES,
+  MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
   MAX_CODE_ATTACHMENT_BYTES,
@@ -868,7 +869,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxResponseBytes: 131_072,
   },
   // The sender's follow-up to a thread it started here: a message of at most
-  // 4,096 characters, which JSON can escape to 24 KiB.
+  // 4,096 characters, which JSON can escape to 24 KiB, plus the ids.
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp,
     match: { kind: "exact", path: "/api/hub/peer/delegations/follow-up" },
@@ -877,7 +878,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: false,
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
-    maxBodyBytes: 32_768,
+    maxBodyBytes: MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
     maxResponseBytes: 4_096,
   },
   // Its answer to that thread's question: at most 16,384 characters, held to

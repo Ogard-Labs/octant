@@ -6,6 +6,10 @@
 // to the peer grant this spoke gave that member. No route here answers an
 // approval, marks a thread Done, or carries a credential.
 
+import {
+  MAX_DELEGATION_ANSWER_BODY_BYTES,
+  MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
+} from "@octant/contracts";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hubLink";
 import { readBody, refused } from "./hubLinkRoutes";
 import type { DelegationRefusal, PeerDelegationService } from "./peerDelegationService";
@@ -87,7 +91,16 @@ export function createPeerDelegationRouteHandler(
       : undefined;
     if (route === undefined) return undefined;
     if (request.method !== "POST" || url.search !== "") return refused(405, "invalid");
-    const body = await readBody(request);
+    // An answer or a follow-up is read up to the bound its sender checks, so
+    // every one a sender takes is read here; the rest stay at the default.
+    const body = await readBody(
+      request,
+      route === PEER_DELEGATION_ROUTES.answer
+        ? MAX_DELEGATION_ANSWER_BODY_BYTES
+        : route === PEER_DELEGATION_ROUTES.followUp
+          ? MAX_DELEGATION_FOLLOW_UP_BODY_BYTES
+          : undefined,
+    );
     if (body === undefined) return refused(413, "invalid");
     const signed = {
       header: request.headers.get(HUB_LINK_HEADER),

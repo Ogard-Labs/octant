@@ -260,7 +260,9 @@ export type RemoteHelperAnswer =
         | "request-not-found"
         | "secret-question-forbidden"
         | "question-set-withheld"
-        | "declined";
+        | "declined"
+        /** The question id is not one the member's route could take. */
+        | "invalid-question-id";
     }
   /** Set when the question is known to be a question set, which takes only its JSON shape. */
   | { readonly status: "invalid-answer"; readonly questionSet?: true }
@@ -268,7 +270,8 @@ export type RemoteHelperAnswer =
   | {
       readonly status: "answer-too-long";
       readonly memberId: string;
-      readonly maxCharacters: number;
+      /** Absent when the member said only that the answer is too large to read. */
+      readonly maxCharacters?: number;
     }
   | { readonly status: "answered"; readonly memberId: string };
 

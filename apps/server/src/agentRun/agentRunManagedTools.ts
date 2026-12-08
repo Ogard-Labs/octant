@@ -153,6 +153,16 @@ const INVALID_QUESTION_SET_ANSWER =
   'This question is a question set. Answer with JSON {"version":1,"answers":[{"questionId":"<id>","selectedOptionIds":["<option id>"]}]}: one entry per question, using the ids status or wait shows, within each question\'s selection limits; add "customAnswer" only where a question allows one.';
 const QUESTION_SET_WITHHELD_MESSAGE =
   "Only the person can answer this question set, on its card: its ids cannot be shown here.";
+/**
+ * Whether a remote helper's read says it waits on a person at its member: by
+ * its state, or by the request its member names. One rule for every `wait`.
+ */
+function remoteReadWaitsOnPerson(read: RemoteHelperRead | undefined): boolean {
+  return (
+    read?.status === "in-progress" &&
+    (read.waitingOn !== undefined || read.state === "waiting-for-approval")
+  );
+}
 /** One wait covers at most a thread's whole concurrency ceiling. */
 const MAX_WAIT_RUN_IDS = 16;
 /** Room kept for a several-child answer's own fields and one entry's metadata. */
@@ -908,8 +918,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       case "in-progress": {
         // The member reports its helper waiting on a person there: blocking
         // would only hold this turn, so the wait answers at once.
-        if (read.waitingOn === undefined && read.state !== "waiting-for-approval")
-          return { kind: "pending" };
+        if (!remoteReadWaitsOnPerson(read)) return { kind: "pending" };
         const waiting = read.waitingOn ?? { kind: "person-at-member" };
         // Words share the answer's budget as a local helper's do, and the
         // parent is marked only for words this answer hands on: a mark for
@@ -1145,6 +1154,11 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         );
       case "question-set-withheld":
         return failure(outcome.status, QUESTION_SET_WITHHELD_MESSAGE);
+      case "invalid-question-id":
+        return failure(
+          "invalid-agents-input",
+          "requestId is not a question id this helper could be waiting on. Use the question id that status or wait shows.",
+        );
       case "answered":
         return answer({
           status: "answered",
@@ -1183,7 +1197,10 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           reason: "answer-too-long",
           runId: requestId,
           memberId: outcome.memberId,
-          message: `The answer is too long for the member running this helper: its build takes at most ${outcome.maxCharacters.toLocaleString("en-US")} characters. Send a shorter answer, or leave the question to the person.`,
+          message:
+            outcome.maxCharacters === undefined
+              ? "The answer is too large for the member running this helper to read. Send a shorter answer, or leave the question to the person."
+              : `The answer is too long for the member running this helper: its build takes at most ${outcome.maxCharacters.toLocaleString("en-US")} characters. Send a shorter answer, or leave the question to the person.`,
         });
     }
   };
@@ -1623,10 +1640,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         };
         // Checked without collecting: a result counts as handed back only in
         // the answer this call returns.
-        const remoteWaitsOnPerson = (runId: string): boolean => {
-          const read = remoteReads.get(runId)?.read;
-          return read?.status === "in-progress" && read.state === "waiting-for-approval";
-        };
+        const remoteWaitsOnPerson = (runId: string): boolean =>
+          remoteReadWaitsOnPerson(remoteReads.get(runId)?.read);
         const remoteSettles = (runId: string): boolean => {
           const read = remoteReads.get(runId)?.read;
           return (

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decodeEventActor, type NativeHarnessSessionView } from "@octant/contracts";
+import {
+  decodeEventActor,
+  MAX_DELEGATION_PENDING_REQUEST_BYTES,
+  type NativeHarnessSessionView,
+} from "@octant/contracts";
 import { createDelegatedThreadRequests } from "./delegatedThreadRequests";
 
 const THREAD = "11111111-1111-4111-8111-111111111111";
@@ -223,6 +227,44 @@ describe("a delegated thread's requests as its sender sees them", () => {
     const answer = JSON.stringify({
       version: 1,
       answers: [{ questionId: "quarter", selectedOptionIds: ["q1"] }],
+    });
+    expect(requests.answer(THREAD, TURN, OWN_QUESTION, answer, SENDER)).toBe(
+      "question-set-withheld",
+    );
+    expect(answers).toEqual([]);
+  });
+
+  it("sends the largest valid question set withheld, within the read route's response bound, and takes no answer to it", () => {
+    const wide = (length: number) => "\u8abf".repeat(length);
+    const largest = {
+      questions: Array.from({ length: 4 }, (_, question) => ({
+        id: `q${String(question)}`,
+        header: wide(64),
+        prompt: wide(1_024),
+        selection: "multiple",
+        options: Array.from({ length: 20 }, (_, option) => ({
+          id: `o${String(option)}`,
+          label: wide(256),
+          description: wide(512),
+        })),
+      })),
+    };
+    // Whole, it would not fit the read route's 131,072-byte response.
+    expect(Buffer.byteLength(JSON.stringify(largest))).toBeGreaterThan(131_072);
+    const { requests, answers } = thread({
+      mode: "code",
+      questions: [{ id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", questionnaire: largest }],
+    });
+
+    const sent = requests.pending(THREAD, TURN);
+
+    expect(sent).toMatchObject({ requestId: OWN_QUESTION, questionSetWithheld: true });
+    expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThanOrEqual(
+      MAX_DELEGATION_PENDING_REQUEST_BYTES,
+    );
+    const answer = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "q0", selectedOptionIds: ["o0"] }],
     });
     expect(requests.answer(THREAD, TURN, OWN_QUESTION, answer, SENDER)).toBe(
       "question-set-withheld",

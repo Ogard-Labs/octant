@@ -563,7 +563,7 @@ export class PeerDelegationService {
         threadId: delegation.delegatedFrom.threadId,
       }),
       admissionCurrent,
-      roomForTurn: () => this.#makeRoom(),
+      roomForTurn: () => this.#makeRoom(String(delegation.requestId)),
     });
     if (continued.status === "refused") return refusal(continued.kind);
     if (continued.status === "steered") {
@@ -790,13 +790,16 @@ export class PeerDelegationService {
    * ended, never one still running or waiting on approval, and says whether
    * another may be admitted. A received entry has no state of its own, so the
    * thread is asked; this runs only when the host already holds a full cap.
+   * The delegation a follow-up continues is never forgotten for its own turn:
+   * its sender reads, cancels and resends that follow-up under its id.
    */
-  async #makeRoom(): Promise<boolean> {
+  async #makeRoom(keep?: string): Promise<boolean> {
     const held = this.#options.state.load().received;
     if (held.length < MAX_REMEMBERED_SETTLED) return true;
     const ended = new Set<string>();
     for (const entry of held) {
       if (held.length - ended.size < MAX_REMEMBERED_SETTLED) break;
+      if (String(entry.requestId) === keep) continue;
       const reading = await this.#options.host.readThread(entry.threadId, entry.turnId);
       if (
         reading !== undefined &&

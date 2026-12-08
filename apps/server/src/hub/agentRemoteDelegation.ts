@@ -7,8 +7,10 @@
 // here: Projects have their own ids on each host, so it is never sent on.
 
 import { validateQuestionnaireAnswer } from "@octant/domain";
+import { Schema } from "effect";
 import {
   decodeDelegationStartCommand,
+  DelegationQuestionAnswer,
   MAX_DELEGATION_ANSWER_BODY_BYTES,
   MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   type DelegationResult,
@@ -28,6 +30,8 @@ import {
   type DelegatingSpokeService,
   type DelegationProgress,
 } from "./delegatingSpokeService";
+
+const isQuestionId = Schema.is(DelegationQuestionAnswer.fields.questionId);
 
 export interface AgentRemoteDelegationOptions {
   readonly delegation: Pick<
@@ -200,6 +204,9 @@ export function createAgentRemoteDelegation(
       const sent = ownSent(parentThreadId, requestId);
       if (sent === undefined) return { status: "not-found" };
       const memberId = String(sent.targetMemberId);
+      // The member decodes the question id with this schema and refuses the
+      // whole body otherwise, which would come back as a refusal of the helper.
+      if (!isQuestionId(questionId)) return { status: "invalid-question-id" };
       // One bound for an answer, local or remote, checked before anyone is asked.
       if (answer.trim().length === 0 || answer.trim().length > MAX_QUESTIONNAIRE_ANSWER_LENGTH)
         return { status: "invalid-answer" };
@@ -251,11 +258,12 @@ export function createAgentRemoteDelegation(
         case "remote-unsupported":
           return { status: outcome.status, memberId };
         case "refused-by-target":
-          // A member on an earlier build reads a longer answer as a malformed
-          // request, or caps the route's body below it.
+          // Too large for the member's route is all a 413 says: no character limit.
+          if (outcome.httpStatus === 413) return { status: "answer-too-long", memberId };
+          // A member on an earlier build reads a longer answer as a malformed request.
           if (
-            (outcome.httpStatus === 413 ||
-              (outcome.httpStatus === 400 && outcome.reason === "invalid")) &&
+            outcome.httpStatus === 400 &&
+            outcome.reason === "invalid" &&
             answer.trim().length > EARLIER_MEMBER_ANSWER_CHARACTERS
           )
             return {

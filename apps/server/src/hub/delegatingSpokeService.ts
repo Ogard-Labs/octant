@@ -244,11 +244,6 @@ export class DelegatingSpokeService {
    * Kept in memory only: the next read after a restart asks the member again.
    */
   readonly #pending = new Map<string, DelegationPendingRequest>();
-  /**
-   * The question the parent was last marked as reading, per open child, so a
-   * question handed on again does not mark the parent again.
-   */
-  readonly #questionRead = new Map<string, string>();
 
   constructor(options: DelegatingSpokeOptions) {
     this.#options = options;
@@ -261,23 +256,22 @@ export class DelegatingSpokeService {
 
   /**
    * Marks the parent as reading a remote helper's question, which is that
-   * member's words, before any of it is handed on.
+   * member's words, before any of it is handed on. Asked on every hand-on: the
+   * host records a question already marked only once, and marks it again
+   * after its person cleared the mark.
    */
   markParentForQuestion(requestId: string): boolean {
     const sent = this.#find(requestId);
     const pending = this.#pending.get(requestId);
     if (sent === undefined || pending === undefined) return false;
-    const questionId = String(pending.requestId);
-    if (this.#questionRead.get(requestId) === questionId) return true;
-    const marked =
+    return (
       this.#options.parent.ingest({
         threadId: sent.parent.threadId,
         sourceLabel: peerSourceLabel(String(sent.targetMemberId)),
-        contentReference: `delegation-question:${questionId}`,
+        contentReference: `delegation-question:${String(pending.requestId)}`,
         correlationId: (this.#options.uuid ?? randomUUID)(),
-      }) !== "refused";
-    if (marked) this.#questionRead.set(requestId, questionId);
-    return marked;
+      }) !== "refused"
+    );
   }
 
   /** Every delegation this host sent for a parent thread, newest last. */
@@ -588,7 +582,6 @@ export class DelegatingSpokeService {
     }
     if (status.pending === undefined) {
       this.#pending.delete(String(sent.requestId));
-      this.#questionRead.delete(String(sent.requestId));
     } else this.#pending.set(String(sent.requestId), status.pending);
     if (status.state !== "completed" || status.result === undefined) {
       this.#update(sent.requestId, { state: status.state });
@@ -781,7 +774,17 @@ export class DelegatingSpokeService {
       retried?.requestId ?? decodeRequestId((this.#options.uuid ?? randomUUID)());
     if (retried !== undefined) this.#update(followUpRequestId, { sentAt });
     else {
-      if (openSentCount(current) >= MAX_OPEN_DELEGATIONS)
+      // A follow-up to a helper that still runs is steered into its turn and
+      // adds no delegation, so the cap does not refuse it; one pending such
+      // follow-up per helper keeps what this host holds bounded by the cap.
+      const steersOnly =
+        (sent.state === "running" || sent.state === "waiting-for-approval") &&
+        !current.sent.some(
+          (entry) =>
+            entry.state === "awaiting-acceptance" &&
+            String(entry.followUpOf) === String(sent.requestId),
+        );
+      if (!steersOnly && openSentCount(current) >= MAX_OPEN_DELEGATIONS)
         return { status: "too-many-open-delegations" };
       this.#options.state.save({
         ...current,
@@ -951,7 +954,6 @@ export class DelegatingSpokeService {
   /** Drops what this host remembers in memory about one child. */
   #forget(requestId: string): void {
     this.#pending.delete(requestId);
-    this.#questionRead.delete(requestId);
   }
 
   #find(requestId: string): SentDelegation | undefined {

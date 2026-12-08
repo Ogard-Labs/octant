@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import {
   decodeDelegationPendingRequest,
   DelegationPendingRequest,
+  MAX_DELEGATION_PENDING_REQUEST_BYTES,
   type EventActor,
   type NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -90,18 +91,16 @@ export function createDelegatedThreadRequests(sources: {
           }),
       ].sort((left, right) => left.askedAt.localeCompare(right.askedAt));
       if (waits.length === 0) return undefined;
-      // A request this member cannot describe within the wire bounds gives
-      // way to the next one that fits; when none fits the sender still learns
-      // a person is waited on, with nothing to answer.
+      // A request this member cannot describe within the wire bounds, its
+      // schema or its encoded size, gives way to the next one that fits; when
+      // none fits the sender still learns a person is waited on, with nothing
+      // to answer.
       for (const wait of waits) {
         for (const request of wait.fallback === undefined
           ? [wait.request]
           : [wait.request, wait.fallback]) {
-          try {
-            return decodeDelegationPendingRequest(request);
-          } catch {
-            continue;
-          }
+          if (!fitsWire(request)) continue;
+          return decodeDelegationPendingRequest(request);
         }
       }
       return "undescribed";
@@ -134,7 +133,11 @@ export function createDelegatedThreadRequests(sources: {
         questionId,
         item,
       );
-      const setShown = isPendingRequest(described.request) && "questionnaire" in described.request;
+      const setShown =
+        fitsWire(described.request) &&
+        typeof described.request === "object" &&
+        described.request !== null &&
+        "questionnaire" in described.request;
       if (item.questionnaire !== undefined && !setShown) return "question-set-withheld";
       const outcome = sources.questions.answer(threadId, questionId, answer, actor);
       return outcome === "answered" || outcome === "invalid-answer" ? outcome : "request-not-found";
@@ -143,6 +146,14 @@ export function createDelegatedThreadRequests(sources: {
 }
 
 const isPendingRequest = Schema.is(DelegationPendingRequest);
+
+/** Whether a description decodes and fits the read route's response once encoded. */
+function fitsWire(request: unknown): boolean {
+  return (
+    isPendingRequest(request) &&
+    Buffer.byteLength(JSON.stringify(request), "utf8") <= MAX_DELEGATION_PENDING_REQUEST_BYTES
+  );
+}
 
 type OwnQuestion = NonNullable<NativeHarnessSessionView["questions"]>[number];
 

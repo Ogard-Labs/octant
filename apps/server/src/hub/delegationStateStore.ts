@@ -196,6 +196,10 @@ export function delegationAcceptingSwitch(state: DelegationStatePort): {
   };
 }
 
+function unreadableState(path: string): Error {
+  return new Error(`Octant cannot read its delegation state at ${path}; it is left as it is.`);
+}
+
 export function createDelegationStateStore(
   dataDirectory: string,
   nativeFile?: WindowsAuthorityStateFile,
@@ -210,30 +214,29 @@ export function createDelegationStateStore(
   if (native !== undefined) return native;
   const directory = join(dataDirectory, SUBDIR);
   const path = join(directory, FILE);
+  // As the Windows store above (nativeAuthorityState): only a file that is not
+  // there reads as no state. One this build cannot read or decode may name
+  // children still running elsewhere and cancels still owed, so the call fails
+  // and a save never replaces it.
+  const load = (): DelegationState => {
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return EMPTY_DELEGATION_STATE;
+      throw unreadableState(path);
+    }
+    try {
+      return decodeState(JSON.parse(text));
+    } catch {
+      throw unreadableState(path);
+    }
+  };
   return {
-    load: () => {
-      let text: string;
-      try {
-        text = readFileSync(path, "utf8");
-      } catch {
-        return EMPTY_DELEGATION_STATE;
-      }
-      try {
-        return decodeState(JSON.parse(text));
-      } catch {
-        // Read as no state, but never overwritten by the next save: the file
-        // may name children still running elsewhere and cancels still owed,
-        // so it is kept beside the new one for the person to recover. No
-        // surface shows delegation records, so the log names where it went.
-        const setAside = `${path}.unreadable-${Date.now()}`;
-        renameSync(path, setAside);
-        console.warn(
-          `Octant could not read its delegation state and set the file aside as ${setAside}.`,
-        );
-        return EMPTY_DELEGATION_STATE;
-      }
-    },
+    load,
     save: (state) => {
+      load();
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       chmodSync(directory, 0o700);
       const staging = `${path}.${process.pid}.tmp`;

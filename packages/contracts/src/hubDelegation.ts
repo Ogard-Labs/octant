@@ -160,6 +160,17 @@ export type DelegationQuestionAnswer = typeof DelegationQuestionAnswer.Type;
  */
 export const MAX_DELEGATION_ANSWER_BODY_BYTES = MAX_QUESTIONNAIRE_ANSWER_LENGTH * 6 + 4_096;
 
+/**
+ * The most a member's description of what its delegated thread waits on may
+ * take once encoded. A question set within its own limits can pass 200 KB in
+ * three-byte characters, past the read route's 131,072-byte response; half of
+ * that response leaves room for the state and ids beside it.
+ */
+export const MAX_DELEGATION_PENDING_REQUEST_BYTES = 65_536;
+
+/** The largest follow-up body a member reads, by the same measure as an answer's. */
+export const MAX_DELEGATION_FOLLOW_UP_BODY_BYTES = MAX_DELEGATION_FOLLOW_UP_CHARACTERS * 6 + 4_096;
+
 export const DelegationQuestionAnswered = Schema.Struct({
   status: Schema.Literal("answered"),
   requestId: DelegationRequestId,

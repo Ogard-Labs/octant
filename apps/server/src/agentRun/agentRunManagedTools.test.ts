@@ -1724,6 +1724,33 @@ describe("helpers on another member", () => {
     expect(JSON.stringify([alone.result, together.result])).not.toContain("three questions");
   });
 
+  it("answers a several-run wait at once when only the member's named request says its helper waits on a person", async () => {
+    const { set } = tool({
+      runs: [queuedRun({ lifecycleStatus: "running" })],
+      remote: remotePort({
+        [remoteRequest]: {
+          status: "in-progress",
+          memberId: ids.member,
+          state: "running",
+          waitingOn: { kind: "approval", requestId: "00000000-0000-4000-8000-0000000000c1" },
+        },
+      }),
+      mode: "work",
+    });
+
+    const outcome = await call(set, {
+      operation: "wait",
+      runIds: [ids.run, remoteRequest],
+      timeoutMs: 0,
+    });
+
+    expect(outcome.result).toMatchObject({
+      status: "waiting-on-person",
+      settled: [{ runId: remoteRequest, status: "waiting-on-person" }],
+      pending: [ids.run],
+    });
+  });
+
   it("waits on a local child and a remote helper together, and reports a failed remote helper's state", async () => {
     const { set } = tool({
       runs: [queuedRun({ lifecycleStatus: "completed", result: { text: "x" } as never })],
@@ -3641,6 +3668,26 @@ describe("following up and answering a helper on another member", () => {
       ["follow-up", String(ids.thread), REQUEST, "Also run the linter", String(ids.window)],
       ["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"],
     ]);
+  });
+
+  it("names a question id the member could never take as invalid", async () => {
+    const { remote } = remoteControls(
+      { status: "steered", memberId: ids.member },
+      { status: "invalid-question-id" },
+    );
+    const { set } = tool({ remote, mode: "work" });
+
+    const result = await call(set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: "quarter",
+      answer: "Q2",
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      result: { error: "invalid-agents-input", message: expect.stringContaining("question id") },
+    });
   });
 
   it("says what was wrong with a remote answer for the kind of question it was", async () => {
