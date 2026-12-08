@@ -31,6 +31,7 @@ import {
   type VideoRequestInputs,
 } from "@octant/provider-sdk/video-generation";
 import type { ImageJobService } from "../image/imageJobService";
+import { savesUnaskedOutsideStrict } from "../image/imageAgentTools";
 import type { KeptImageGenerationChoices } from "../image/keptImageGenerationChoices";
 import {
   describeImageSources,
@@ -77,6 +78,8 @@ export interface VideoAgentToolPort {
   readonly asksAgain: () => boolean;
   readonly forget: () => void | Promise<void>;
   readonly fullAccess?: () => boolean;
+  /** Whether the thread runs under Strict, read at each call; absent reads as Strict. */
+  readonly strict?: () => boolean;
   /** The video profile Settings names for Full access, read at each call; absent is none. */
   readonly defaultProfileInstanceId?: () => string | undefined;
   readonly unattended?: boolean;
@@ -336,15 +339,31 @@ async function generateVideo(
   const withImages = offerImages(images).length > 0;
   if (signal?.aborted) return { status: "cancelled", reason: "aborted" };
 
-  // A kept model is not permission to share these particular images.
+  // A kept model is not permission to share these particular images under
+  // Strict; outside Strict nothing asks, so it stands as it does without them.
+  const outsideStrict = port.strict?.() === false;
   const unasked = imageGenerationWithoutAsking({
     profiles: asChoiceProfiles(ready),
-    kept: withImages ? undefined : port.remembered(),
+    kept: withImages && !outsideStrict ? undefined : port.remembered(),
     fullAccess: !withImages && port.fullAccess?.() === true,
     askAgain: port.asksAgain(),
     defaultProfileInstanceId: port.defaultProfileInstanceId?.(),
+    outsideStrict,
+    requested: {
+      profileInstanceId:
+        request.profileInstanceId === undefined ? undefined : String(request.profileInstanceId),
+      modelId: request.modelId === undefined ? undefined : String(request.modelId),
+    },
   });
-  if (unasked.kind === "ask" && unasked.keptUnavailable) await port.forget();
+  if (unasked.kind === "choose") {
+    return {
+      status: "refused",
+      error: `Several video profiles are ready and none is chosen for this Project. Name one with profileInstanceId: ${ready
+        .map(({ instance }) => `${String(instance.id)} (${instance.displayName})`)
+        .join(", ")}.`,
+    };
+  }
+  if (unasked.keptUnavailable === true) await port.forget();
 
   const suggestedProfile =
     request.profileInstanceId === undefined
@@ -621,6 +640,8 @@ export function createThreadVideoAgentTools(input: {
   readonly recordExternalContentIngestion: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
   readonly unattended?: boolean;
   readonly fullAccess?: () => boolean;
+  /** Whether the thread runs under Strict; absent reads as Strict. */
+  readonly strict?: () => boolean;
   readonly defaultProfileInstanceId?: () => string | undefined;
   readonly refusal?: () => string | undefined;
   readonly imageSources?: ThreadImageSources;
@@ -655,6 +676,7 @@ export function createThreadVideoAgentTools(input: {
       asksAgain: () => input.kept.asksAgain(scope),
       forget: () => input.kept.forget(scope),
       ...(input.fullAccess === undefined ? {} : { fullAccess: input.fullAccess }),
+      ...(input.strict === undefined ? {} : { strict: input.strict }),
       ...(input.defaultProfileInstanceId === undefined
         ? {}
         : { defaultProfileInstanceId: input.defaultProfileInstanceId }),
@@ -666,7 +688,7 @@ export function createThreadVideoAgentTools(input: {
         : { generatedImage: generatedImageOf(input.imageJobs, scope) }),
       ...(input.save === undefined || scope.threadKind === "chat-thread"
         ? {}
-        : { save: input.save }),
+        : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
     },
   });
 }

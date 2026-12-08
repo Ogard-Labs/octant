@@ -1729,6 +1729,7 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
               jobs: imageJobService,
               admitsOutsideImageDriver: (instance) => imageJobService.admitsOutsideDriver(instance),
               imageSources: workImageSources,
@@ -1774,6 +1775,7 @@ export function wireWork(deps: WorkDependencies) {
               kept: keptVideoChoices,
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
               jobs: videoJobService,
               recordExternalContentIngestion: (input) =>
                 externalContentIngestionStore.record(input),

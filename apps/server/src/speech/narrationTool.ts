@@ -78,6 +78,13 @@ export class ThreadNarration {
       readonly gates: SpeechGates;
       readonly endpoint: () => SpeechEndpointResolution;
       readonly adapter: (ready: ReadySynthesis) => Pick<SpeechAdapter, "synthesize">;
+      /**
+       * Whether the thread runs under Strict, read at each call; absent reads
+       * as Strict. Outside Strict the narration and its new file run with no
+       * card at every level but Plan: Octant's own tools show no card outside
+       * Strict (maintainer decision, 2026-12-07).
+       */
+      readonly strict?: () => boolean;
     },
   ): AppManagedToolSet | undefined {
     const profileAllows = () =>
@@ -138,7 +145,7 @@ export class ThreadNarration {
               folder === root &&
               rootStillSame() &&
               allowed() &&
-              (cardApproved || input.posture() === "allow") &&
+              (cardApproved || input.posture() === "allow" || input.strict?.() === false) &&
               now !== undefined &&
               destination(now) === target
             );
@@ -163,7 +170,7 @@ export class ThreadNarration {
           const canRemember = posture === "allow";
           // At Ask first (and Work Auto) the card is also the file-write confirmation,
           // so a remembered thread skips it only at Accept edits and Full access.
-          if (posture === "ask" || !remembered) {
+          if (input.strict?.() !== false && (posture === "ask" || !remembered)) {
             const answer = await input.offers.wait({
               windowId: input.windowId,
               ...(signal === undefined ? {} : { signal }),
@@ -266,7 +273,9 @@ export class ThreadNarration {
               bytes: result.bytes,
               expectedRootIdentity: precheck.rootIdentity,
               current: () =>
-                rootStillSame() && allowed() && (cardApproved || input.posture() === "allow"),
+                rootStillSame() &&
+                allowed() &&
+                (cardApproved || input.posture() === "allow" || input.strict?.() === false),
             });
             if (saved.status !== "saved") {
               return saved.status === "refused"

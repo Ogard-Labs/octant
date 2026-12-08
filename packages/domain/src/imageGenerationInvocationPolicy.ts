@@ -214,7 +214,14 @@ export function listEligibleImageProfiles(
  * model, not whichever is left. With nothing kept, Full access generates on
  * the profile Settings names, else the first ready one, on that profile's
  * default model: the agent's own model suggestion is not a person's choice.
- * Plan is refused before this is reached.
+ * Below Full access outside Strict nothing asks either, because Octant's own
+ * tools show no card outside Strict (maintainer decision, 2026-12-07, which
+ * also approved who is asked before money is spent): the agent's named ready
+ * profile, else the kept choice, else the profile Settings names, else the
+ * one ready profile; with several ready and none of those, the call is
+ * refused with the list so the agent names one. A kept choice that cannot
+ * run is dropped there too, not asked about. Plan is refused before this is
+ * reached, and the spend ceiling still bounds what runs.
  */
 export function imageGenerationWithoutAsking(input: {
   /** Video profiles pass the same three facts, so both media skip the card by one rule. */
@@ -227,17 +234,62 @@ export function imageGenerationWithoutAsking(input: {
   readonly askAgain?: boolean | undefined;
   /** The image profile Settings names for Full access; absent means the first ready one. */
   readonly defaultProfileInstanceId?: string | undefined;
+  /** The thread runs outside Strict; absent reads as Strict. */
+  readonly outsideStrict?: boolean;
+  /** The profile and model the agent named, used outside Strict below Full access. */
+  readonly requested?: {
+    readonly profileInstanceId?: string | undefined;
+    readonly modelId?: string | undefined;
+  };
 }):
-  | { readonly kind: "generate"; readonly choice: ProjectImageGenerationChoice }
-  | { readonly kind: "ask"; readonly keptUnavailable: boolean } {
+  | {
+      readonly kind: "generate";
+      readonly choice: ProjectImageGenerationChoice;
+      readonly keptUnavailable?: true;
+    }
+  | { readonly kind: "ask"; readonly keptUnavailable: boolean }
+  | { readonly kind: "choose"; readonly profileInstanceIds: ReadonlyArray<string> } {
   const { kept, profiles } = input;
+  const decidesUnasked =
+    input.outsideStrict === true && !input.fullAccess && input.askAgain !== true;
+  const profileNamed = (id: string | undefined) =>
+    id === undefined ? undefined : profiles.find((profile) => String(profile.instanceId) === id);
+  const requested = decidesUnasked ? profileNamed(input.requested?.profileInstanceId) : undefined;
+  if (requested !== undefined) {
+    const modelId = requested.modelAllowlist.find((id) => String(id) === input.requested?.modelId);
+    return {
+      kind: "generate",
+      choice: {
+        profileInstanceId: requested.instanceId,
+        modelId: modelId ?? requested.defaultModel,
+      },
+    };
+  }
+  let keptUnavailable = false;
   if (kept !== undefined) {
     const runnable = profiles.some(
       (profile) =>
         String(profile.instanceId) === String(kept.profileInstanceId) &&
         profile.modelAllowlist.some((id) => String(id) === String(kept.modelId)),
     );
-    return runnable ? { kind: "generate", choice: kept } : { kind: "ask", keptUnavailable: true };
+    if (runnable) return { kind: "generate", choice: kept };
+    if (!decidesUnasked) return { kind: "ask", keptUnavailable: true };
+    keptUnavailable = true;
+  }
+  if (decidesUnasked) {
+    const chosen =
+      profileNamed(input.defaultProfileInstanceId) ??
+      (profiles.length === 1 ? profiles[0] : undefined);
+    if (chosen === undefined)
+      return {
+        kind: "choose",
+        profileInstanceIds: profiles.map((profile) => String(profile.instanceId)),
+      };
+    return {
+      kind: "generate",
+      choice: { profileInstanceId: chosen.instanceId, modelId: chosen.defaultModel },
+      ...(keptUnavailable ? { keptUnavailable: true as const } : {}),
+    };
   }
   // At Full access the card is skipped: the profile the person named in
   // Settings when it is ready, else the first ready one, on its default model

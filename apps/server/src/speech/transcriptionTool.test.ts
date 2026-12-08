@@ -45,6 +45,7 @@ function fixture(
   const settings = {
     allowed: true,
     inPlan: false,
+    strict: undefined as boolean | undefined,
     ready: true,
     root: folder,
     address: "http://127.0.0.1:7401/v1",
@@ -68,6 +69,7 @@ function fixture(
       scopeId: thread,
       ...(kind === "code-thread" ? { toolConstraints: () => toolConstraints } : {}),
       inPlan: () => settings.inPlan,
+      ...(settings.strict === undefined ? {} : { strict: () => settings.strict === true }),
       offers,
       gates,
       allowed: () => settings.allowed,
@@ -360,6 +362,21 @@ it("evicts the oldest of eight transcripts and never charges for a missing conti
   await writeFile(join(folder, path), audio);
   expect((await f.call({ offset: 32_000 })).result).toMatchObject({ status: "refused" });
   expect(f.fetch).toHaveBeenCalledTimes(9);
+});
+
+it("transcribes with no card at Ask first when Strict is off, and asks under Strict", async () => {
+  const f = fixture("work-thread", "short transcript");
+  f.settings.strict = false;
+  expect((await f.call()).result).toMatchObject({ status: "transcribed" });
+  expect(f.offers.listForWindow(f.windowId)).toEqual([]);
+  expect(f.fetch).toHaveBeenCalledOnce();
+
+  const strict = fixture("work-thread", "short transcript");
+  strict.settings.strict = true;
+  const pending = strict.call();
+  expect(await strict.waiting()).toMatchObject({ kind: "transcribe" });
+  await strict.answer();
+  expect((await pending).result).toMatchObject({ status: "transcribed" });
 });
 
 it("asks the provider again when the Voice dictionary changes instead of reusing the old transcript", async () => {

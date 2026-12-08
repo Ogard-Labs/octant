@@ -1084,6 +1084,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         offers: imageGenerationOffers,
         kept: keptImageChoices,
         fullAccess: () => level() === "full-access",
+        strict: () => resolveThreadStrict(String(thread.id)),
         jobs: imageJobService,
         admitsOutsideImageDriver: (instance) => imageJobService.admitsOutsideDriver(instance),
         imageSources: codeImageSources,
@@ -1130,6 +1131,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         offers: videoOffers,
         kept: keptVideoChoices,
         fullAccess: () => level() === "full-access",
+        strict: () => resolveThreadStrict(String(thread.id)),
         jobs: videoJobService,
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         defaultProfileInstanceId: () =>

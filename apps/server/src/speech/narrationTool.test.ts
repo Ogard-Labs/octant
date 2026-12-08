@@ -77,6 +77,7 @@ function fixture(
   });
   const settings: {
     allowed: boolean;
+    strict: boolean | undefined;
     posture: NarrationPosture;
     ready: boolean;
     voice: SpeechSynthesisVoice | undefined;
@@ -85,6 +86,7 @@ function fixture(
     model: string;
   } = {
     allowed: true,
+    strict: undefined,
     posture: options.posture ?? "allow",
     ready: true,
     voice: "alloy",
@@ -110,6 +112,7 @@ function fixture(
       scopeId: thread,
       ...(kind === "code-thread" ? { toolConstraints: () => toolConstraints } : {}),
       posture: () => settings.posture,
+      ...(settings.strict === undefined ? {} : { strict: () => settings.strict === true }),
       offers,
       gates,
       allowed: () => settings.allowed,
@@ -483,6 +486,23 @@ it("withholds narration when synthesis is unconfigured, lacks a voice, is in Pla
   await f.answer(true);
   expect((await pending).isError).toBe(true);
   expect(f.fetch).not.toHaveBeenCalled();
+});
+
+it("narrates into a new file with no card at Ask first when Strict is off, and asks under Strict", async () => {
+  const f = fixture("work-thread", { posture: "ask" });
+  f.settings.strict = false;
+  expect(await f.call({ relativePath: "free.mp3" })).toEqual({
+    result: { status: "saved", relativePath: "free.mp3", bytes: mp3Bytes.byteLength },
+  });
+  expect(f.offers.listForWindow(f.windowId)).toEqual([]);
+
+  f.settings.strict = true;
+  const asked = f.call({ relativePath: "strict.mp3" });
+  expect(await f.waiting()).toMatchObject({ kind: "narrate", relativePath: "strict.mp3" });
+  await f.answer(true);
+  expect(await asked).toEqual({
+    result: { status: "saved", relativePath: "strict.mp3", bytes: mp3Bytes.byteLength },
+  });
 });
 
 it("skips the card for a remembered thread at Accept edits or Full access, but always asks at Ask first", async () => {

@@ -799,6 +799,7 @@ export function startOctantServer(
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
         ...turn,
+        strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
         endpoint: () =>
@@ -815,6 +816,7 @@ export function startOctantServer(
     const transcriptionForTurn: TranscriptionForTurn = (turn) =>
       threadTranscription.forTurn({
         ...turn,
+        strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
         uuid: randomUUID,

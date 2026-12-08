@@ -49,7 +49,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
         <SettingsSection title="At Full access">
           <div className="setgroup">
             <SettingRow
-              description="A thread at Full access whose Project keeps no choice makes clips with this profile without asking."
+              description="A thread at Full access, or outside Strict, whose Project keeps no choice makes clips with this profile without asking."
               more={`It uses this profile's first model. First ready profile is ${firstReady ?? "the first one listed"} now. Below Full access the thread still asks.`}
               label="Video profile at Full access"
               scope="host"

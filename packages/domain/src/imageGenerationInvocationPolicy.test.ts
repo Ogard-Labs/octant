@@ -255,6 +255,68 @@ describe("an agent's image generation before anyone is asked", () => {
     }
   });
 
+  it("chooses with no card below Full access outside Strict: the named profile, the kept choice, Settings' profile, else the one ready", () => {
+    const outside = { fullAccess: false, outsideStrict: true } as const;
+    expect(
+      imageGenerationWithoutAsking({
+        ...outside,
+        profiles: two,
+        kept,
+        requested: { profileInstanceId: String(geminiImage().id) },
+      }),
+    ).toEqual({
+      kind: "generate",
+      choice: { profileInstanceId: geminiImage().id, modelId: "gemini-3.1-flash-image" },
+    });
+    expect(imageGenerationWithoutAsking({ ...outside, profiles: two, kept })).toEqual({
+      kind: "generate",
+      choice: kept,
+    });
+    expect(
+      imageGenerationWithoutAsking({
+        ...outside,
+        profiles: two,
+        kept: undefined,
+        defaultProfileInstanceId: String(geminiImage().id),
+      }),
+    ).toEqual({
+      kind: "generate",
+      choice: { profileInstanceId: geminiImage().id, modelId: "gemini-3.1-flash-image" },
+    });
+    const gone = { profileInstanceId: geminiImage().id, modelId: "retired-model" } as never;
+    expect(imageGenerationWithoutAsking({ ...outside, profiles: one, kept: gone })).toEqual({
+      kind: "generate",
+      choice: { profileInstanceId: openAiImage().id, modelId: "gpt-image-2" },
+      keptUnavailable: true,
+    });
+  });
+
+  it("refuses with the list when several profiles are ready and none is named or kept outside Strict, and asks under Strict", () => {
+    expect(
+      imageGenerationWithoutAsking({
+        profiles: two,
+        kept: undefined,
+        fullAccess: false,
+        outsideStrict: true,
+      }),
+    ).toEqual({
+      kind: "choose",
+      profileInstanceIds: [String(openAiImage().id), String(geminiImage().id)],
+    });
+    expect(
+      imageGenerationWithoutAsking({ profiles: one, kept: undefined, fullAccess: false }),
+    ).toEqual({ kind: "ask", keptUnavailable: false });
+    expect(
+      imageGenerationWithoutAsking({
+        profiles: one,
+        kept: undefined,
+        fullAccess: false,
+        outsideStrict: true,
+        askAgain: true,
+      }),
+    ).toEqual({ kind: "ask", keptUnavailable: false });
+  });
+
   it("drops a kept choice the host can no longer run and asks, never swapping in another model", () => {
     const gone = { profileInstanceId: openAiImage().id, modelId: "retired-model" } as never;
     expect(imageGenerationWithoutAsking({ profiles: two, kept: gone, fullAccess: false })).toEqual({
