@@ -2558,7 +2558,7 @@ describe.skipIf(chrome === undefined)(
       }
     });
 
-    it("names a React component and the line that created the element, running the page's stack hook at most once", async () => {
+    it("names a React component and runs the page's stack hook at most once per fiber", async () => {
       const f = await surface("/feedback-react");
       try {
         f.host.attach(

@@ -180,8 +180,9 @@ export async function captureBrowserFeedbackPoint(
         if (reads >= budget.propertyReads || step.depth > budget.depth) return undefined;
         reads += 1;
         if (step.kind === "read-creation-stack") {
-          // The debugger hands back the stack V8 recorded as structured frames;
-          // unlike reading `error.stack`, it runs no page code to format it.
+          // The debugger hands back the stack V8 recorded as structured frames,
+          // so no stack text is parsed. Listing the fiber that holds this error
+          // already let the page's own stack hook format it, at most once.
           const details = record(
             record(
               await send("Runtime.getExceptionDetails", { errorObjectId: step.handle }, session),

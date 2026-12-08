@@ -408,18 +408,23 @@ description exists only in the composer's draft.
   Vue 3 and Svelte (maintainer decision, 2026-12-07). The host evaluates no
   code of its own in the page's world: it resolves the node there by its
   backend id (`DOM.resolveNode` with no execution context) and lists own
-  properties (`Runtime.getProperties`), never calling a getter. Rationale:
-  evaluating in the page's world would run beside page scripts that can
-  replace any global the expression touched, and listing properties runs
-  none. What it follows:
+  properties (`Runtime.getProperties`), never calling a getter or a proxy
+  trap. Rationale: the host runs no code in the page's world. What it
+  follows:
   - **React.** The node's `__reactFiber$…` field, the fiber's `_debugOwner`
     and its `type`'s `displayName` or `name`. The source is React 17 and 18's
     `_debugSource` (file, line, column), or React 19's `_debugStack`, an
     `Error` whose stack is read as structured frames
     (`Runtime.getExceptionDetails`, one read against the budget): the first
     frame whose script address differs from the first frame's, which lies in
-    React's own runtime. Reading the stack this way runs no page code; a
-    stack wholly in React's runtime gives the name alone.
+    React's own runtime; no stack text is parsed. A stack wholly in React's
+    runtime gives the name alone. Listing a fiber whose `_debugStack` is not
+    yet formatted makes the debugger format it, which runs the page's own
+    `Error.prepareStackTrace` if the page set one: a React read may let that
+    page function run, at most once per fiber listed, and the page can tell
+    a read happened. Rationale: without it the pick loses the component and
+    file it exists to give on the most common framework, and a page's own
+    code running in its own page crosses no hard line.
   - **Vue 3.** `__vueParentComponent.type`'s `name` or `__name`, and `__file`.
   - **Svelte.** `__svelte_meta.loc`'s file, line and column.
 
