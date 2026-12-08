@@ -12,6 +12,10 @@ export interface LinkedPrompt {
 }
 
 const EMOJI = /\p{Extended_Pictographic}/u;
+const SKIN_TONE = /\p{Emoji_Modifier}/u;
+// Digits, `#` and `*` are emoji bases too: a variation selector after them
+// draws a keycap.
+const EMOJI_BASE = /\p{Emoji}/u;
 const VARIATION_SELECTOR = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
 const ZERO_WIDTH_JOINER = "\u200D";
 const LINE_SEPARATOR = "\u2028";
@@ -29,28 +33,34 @@ export function cleanLinkedPrompt(input: string): LinkedPrompt {
   const characters = Array.from(input);
   let text = "";
   let removed = 0;
-  // Whether the text kept so far ends in an emoji (with its variation selector).
+  // Whether a joiner may follow what was kept: an emoji, a skin tone or a
+  // variation selector after either.
   let afterEmoji = false;
+  // Whether a variation selector may follow what was kept.
+  let afterBase = false;
   for (let index = 0; index < characters.length; index += 1) {
     const character = characters[index] ?? "";
     if (character === LINE_SEPARATOR || character === PARAGRAPH_SEPARATOR) {
       text += "\n";
       afterEmoji = false;
+      afterBase = false;
       continue;
     }
     if (character === ZERO_WIDTH_JOINER) {
       // A joiner between two emoji draws one emoji (a family, a profession).
       if (afterEmoji && EMOJI.test(characters[index + 1] ?? "")) {
         text += character;
-        afterEmoji = false;
       } else {
         removed += 1;
       }
+      afterEmoji = false;
+      afterBase = false;
       continue;
     }
     if (VARIATION_SELECTOR.test(character)) {
-      if (afterEmoji) text += character;
+      if (afterBase) text += character;
       else removed += 1;
+      afterBase = false;
       continue;
     }
     if (HIDDEN.test(character)) {
@@ -58,7 +68,8 @@ export function cleanLinkedPrompt(input: string): LinkedPrompt {
       continue;
     }
     text += character;
-    afterEmoji = EMOJI.test(character);
+    afterEmoji = EMOJI.test(character) || (afterEmoji && SKIN_TONE.test(character));
+    afterBase = EMOJI_BASE.test(character);
   }
   return { text, removed };
 }

@@ -12,9 +12,10 @@ import {
 import { buildModelPickerGroups } from "@octant/domain";
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useDraftModelOptions } from "./useDraftModelOptions";
 import {
+  holdBackLinkedModel,
   rememberModelChoice,
   readRememberedModelOptions,
   readLastModelChoice,
@@ -526,6 +527,29 @@ describe("ComposerModelPicker", () => {
     ).toEqual({ thought_level: "high", speed: "fast" });
     await user.click(screen.getByRole("switch", { name: "Fast mode" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("speed", "standard");
+  });
+
+  it("does not remember an option set on the provider and model a link chose for its draft", async () => {
+    const configured = fusionGroups();
+    const onModelOptionChange = vi.fn();
+    const user = userEvent.setup();
+    const selection = { providerInstanceId: providerA, modelId: decodeProviderModelId("pair-a") };
+    holdBackLinkedModel(selection);
+    onTestFinished(() => holdBackLinkedModel(undefined));
+    render(
+      <ComposerModelPicker
+        groups={configured}
+        selectedProviderInstanceId={providerA}
+        selectedModelId={decodeProviderModelId("pair-a")}
+        onSelect={vi.fn()}
+        onModelOptionChange={onModelOptionChange}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    await user.click(screen.getByRole("switch", { name: "Fast mode" }));
+    expect(onModelOptionChange).toHaveBeenLastCalledWith("speed", "fast");
+    expect(readRememberedModelOptions(configured, selection)).toEqual({});
+    expect(readLastModelChoice()).toBeUndefined();
   });
 
   it.each(["confirmed", "refused"] as const)(

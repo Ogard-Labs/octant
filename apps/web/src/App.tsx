@@ -33,6 +33,7 @@ import {
 import { useMenuBarThread } from "./shell/useMenuBarThread";
 import {
   MODEL_CHOICE_CHANGED,
+  holdBackLinkedModel,
   readLastModelChoice,
   rememberModelChoice,
 } from "./providers/modelChoiceMemory";
@@ -1953,6 +1954,7 @@ function LaunchedShell(
   const [linkedModel, setLinkedModel] = useState<LinkedModelPick>();
   const [linkHost, setLinkHost] = useState(false);
   const linkPick = (mode: OctantMode) => (linkedModel?.mode === mode ? linkedModel : undefined);
+  useEffect(() => holdBackLinkedModel(linkedModel), [linkedModel]);
   const [computerUseSessionRepresentationCounts, setComputerUseSessionRepresentationCounts] =
     useState<ReadonlyMap<string, ReadonlyMap<string, number>>>(new Map());
   const onComputerUseSessionChange = useCallback(

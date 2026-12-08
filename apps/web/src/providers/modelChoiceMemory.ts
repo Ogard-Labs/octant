@@ -64,10 +64,25 @@ export function readRememberedModelOptions(
   );
 }
 
+// The provider and model a link chose hold for its draft only, so an option the
+// person sets on them is not remembered either.
+let linkedSelection: ModelPickerSelection | undefined;
+
+export function holdBackLinkedModel(selection: ModelPickerSelection | undefined): void {
+  linkedSelection = selection;
+}
+
 export function rememberModelChoice(
   selection: ModelPickerSelection,
   option?: { readonly id: string; readonly value: string | undefined },
 ): void {
+  if (
+    option !== undefined &&
+    linkedSelection?.providerInstanceId === selection.providerInstanceId &&
+    linkedSelection.modelId === selection.modelId
+  ) {
+    return;
+  }
   const memory = readMemory();
   const key = modelFavoriteKey(selection.providerInstanceId, selection.modelId);
   const values = { ...memory.options[key] };

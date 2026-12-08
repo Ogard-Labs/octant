@@ -85,6 +85,8 @@ interface Fill {
 interface Held {
   readonly repo: LinkedRepository;
   readonly fill: Omit<Fill, "projectId">;
+  /** A pull request link's number, so its pull request opens once a Project appears. */
+  readonly pullRequestNumber?: number;
 }
 
 const NOTICE_LEAVES_AFTER_MS = 6_000;
@@ -109,11 +111,18 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   const dismiss = (key: string) =>
     setNotices((current) => current.filter((item) => item.key !== key));
 
-  const linkNotices = (removed: number, among?: ReadonlyArray<ProjectId>) => {
+  const linkNotices = (
+    removed: number,
+    among?: ReadonlyArray<ProjectId>,
+    prompt: "prompt" | "no-prompt" = "prompt",
+  ) => {
     notify({
       key: "link",
-      title: "Prompt from a link",
-      detail: "Read it before you send.",
+      title: prompt === "prompt" ? "Prompt from a link" : "Opened from a link",
+      detail:
+        prompt === "prompt"
+          ? "Read it before you send."
+          : "More than one Project uses this repository.",
       leavesAfterMs: NOTICE_LEAVES_AFTER_MS,
       ...(among === undefined
         ? {}
@@ -172,6 +181,9 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         }
       });
       if (fill.prompt !== undefined) linkNotices(fill.removed, fill.switchAmong);
+      // Without a prompt, a repository more than one Project uses still offers
+      // the switch.
+      else if (fill.switchAmong !== undefined) linkNotices(0, fill.switchAmong, "no-prompt");
     });
   };
 
@@ -315,7 +327,15 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     const [project] = projectsFor(held.repo);
     if (project === undefined) return;
     setHeld(undefined);
-    openDraft({ ...held.fill, projectId: project.id });
+    const identity =
+      held.pullRequestNumber === undefined
+        ? undefined
+        : pullRequestIdentity(project.id, held.repo, held.pullRequestNumber);
+    if (held.fill.prompt === undefined && identity !== undefined) {
+      latest.current.actions.selectProjectPullRequestIdentity(identity);
+      return;
+    }
+    openDraft({ ...held.fill, projectId: project.id, pullRequest: identity });
   }, [held, projects]);
 
   useEffect(() => {
@@ -328,9 +348,11 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       // An unknown thread leaves the link waiting, as a thread link always has.
       if (thread === undefined) return;
       onTaken();
-      openThread(latest.current.actions, thread);
+      // A prompt of hidden characters only opens nothing, as its notice says.
       const cleaned = cleanPrompt(link.prompt);
-      if (cleaned?.prompt !== undefined) {
+      if (cleaned === undefined) return;
+      openThread(latest.current.actions, thread);
+      if (cleaned.prompt !== undefined) {
         fillThread(link.mode, link.threadId, cleaned.prompt, cleaned.removed);
       }
       return;
@@ -376,7 +398,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       const matches = projectsFor(link.repo);
       const [project] = matches;
       if (project === undefined) {
-        setHeld({ repo: link.repo, fill });
+        setHeld({ repo: link.repo, fill, pullRequestNumber: link.number });
         return;
       }
       // Nothing is checked out: the pull request opens beside the draft.

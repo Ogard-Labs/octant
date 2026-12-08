@@ -1551,14 +1551,15 @@ and reads are specified in [Start screen](start-screen.md).
   2026-12-07). `octant://<mode>/new?prompt=…` (mode `code`, `work` or `chat`)
   opens New thread holding the prompt; it may add `projectId`, or for Code
   `repo=owner/name` (or `host/owner/name`), `branch` and `checkoutId`, and
-  `provider` with an optional `model`. The provider and model apply to that
+  `provider`, `model` or both. The provider and model apply to that
   draft only and are never remembered; one the window does not offer leaves the
   mode's usual choice and says so. A repository that more than one Project uses
   opens the one with the latest activity and offers Switch Project; one no
   Project uses offers Clone and Start without a Project. `octant://<mode>/thread/<id>?prompt=…`
-  fills that thread's composer, and `octant://code/pull/owner/name/<number>?prompt=…`
+  fills that thread's composer, and `octant://code/pull?repo=owner/name&number=<n>&prompt=…`
   fills the composer of a thread linked to that pull request, or opens a Code
-  draft holding the prompt and the pull request's address. Replacing an open
+  draft holding the prompt and the pull request's address; without a prompt
+  it opens the pull request in the Side panel. Replacing an open
   draft or words in a composer asks first, and the replaced draft stays in
   Drafts. Octant removes hidden characters from a linked prompt and says how
   many it removed; a link longer than the desktop launch bound (16,384

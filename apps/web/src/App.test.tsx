@@ -10761,6 +10761,21 @@ describe("prompt links", () => {
     expect(await firstMessage()).toHaveValue("Fix it");
   });
 
+  it("lets the person switch Project when a link without a prompt names a repository two Projects use", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }) });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+    });
+
+    expect(await screen.findByText("More than one Project uses this repository.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Switch Project/ })).toBeVisible();
+  });
+
   it("offers Clone and Start without a Project when no Project uses the link's repository, and keeps the prompt for both", async () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
@@ -11037,6 +11052,34 @@ describe("prompt links", () => {
     expect(writeText).toHaveBeenCalledWith("octant://chat/new?prompt=Share%20me");
   });
 
+  it("says the prompt is too long when only the link with Project and model would be too long", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+    await act(async () => vi.dynamicImportSettled());
+    // "octant://chat/new?prompt=" and these words make exactly the longest link.
+    const words = "a".repeat(16_384 - "octant://chat/new?prompt=".length);
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: words,
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue(words));
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+    await user.click(await screen.findByRole("button", { name: "Draft actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copy prompt link with Project and model" }),
+    );
+
+    expect(await screen.findByText("This prompt is too long for a link.")).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it("puts a linked prompt into a Code, Work or Chat thread's composer, asks before replacing its words, and sends nothing", async () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
@@ -11078,6 +11121,63 @@ describe("prompt links", () => {
     expect(codeApi.execute.mock.calls.some(([command]) => command.kind.startsWith("send"))).toBe(
       false,
     );
+  });
+
+  it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const workThread = decodeWorkThread({
+      id: workThreadId,
+      projectId: workProjectId,
+      title: "Draft brief",
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+      modelId: "gpt-5" as never,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+      workingDirectory: "." as never,
+      version: 1,
+      createdAt: "2026-07-26T09:30:00.000Z" as never,
+      updatedAt: "2026-07-26T09:30:00.000Z" as never,
+    });
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread] })),
+      execute: vi.fn(),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi.fn(),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+        hostBridge={hostBridge}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workShellBootstrap())}
+      />,
+    );
+    await waitFor(() => expect(workThreadClient.bootstrap).toHaveBeenCalled());
+
+    await send({
+      kind: "thread",
+      mode: "work",
+      threadId: String(workThreadId),
+      prompt: "Work follow-up",
+    });
+
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("work", String(workThreadId))?.text).toBe("Work follow-up"),
+    );
+    expect(await screen.findByText("Read it before you send.")).toBeInTheDocument();
+    expect(workThreadClient.execute).not.toHaveBeenCalled();
+    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("opens the thread that links a pull request with the linked prompt in its composer", async () => {

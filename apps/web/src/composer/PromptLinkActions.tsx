@@ -22,7 +22,8 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
   readonly withProject: ReturnType<typeof action>;
 } {
   const { projects, instances } = useContext(PromptLinkScopeContext);
-  const [tooLong, setTooLong] = useState(false);
+  // Which Copy action last found the prompt too long for its link.
+  const [tooLong, setTooLong] = useState<"alone" | "with-project">();
   const { location } = binding.target;
   const mode = location.mode;
   const words = binding.draft.text;
@@ -52,28 +53,33 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
     provider,
     model: binding.link?.modelId,
   });
-  const copy = (result: PromptLinkResult) => {
-    if (result.status === "too-long") setTooLong(true);
+  const copy = (which: "alone" | "with-project", result: PromptLinkResult) => {
+    if (result.status === "too-long") setTooLong(which);
     else if (result.status === "built") {
-      setTooLong(false);
+      setTooLong(undefined);
       void copyText(result.url);
     }
   };
-  function action(label: string, result: PromptLinkResult) {
+  function action(label: string, which: "alone" | "with-project", result: PromptLinkResult) {
     return {
       label,
       icon: <Link size={14} />,
       disabled: result.status === "empty",
-      onSelect: () => copy(result),
+      onSelect: () => copy(which, result),
     };
   }
-  const aloneAction = action("Copy prompt link", alone);
-  const withProjectAction = action("Copy prompt link with Project and model", withProject);
+  const aloneAction = action("Copy prompt link", "alone", alone);
+  const withProjectAction = action(
+    "Copy prompt link with Project and model",
+    "with-project",
+    withProject,
+  );
   useRegisterComposerMenuAction("composer-prompt-link", aloneAction);
   useRegisterComposerMenuAction("composer-prompt-link-with-project", withProjectAction);
   useComposerNoticeSink(
     "composer-prompt-link",
-    tooLong && alone.status === "too-long"
+    (tooLong === "alone" ? alone : tooLong === "with-project" ? withProject : undefined)?.status ===
+      "too-long"
       ? {
           key: "composer-prompt-link",
           text: "This prompt is too long for a link.",
