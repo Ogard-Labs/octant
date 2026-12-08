@@ -1860,9 +1860,9 @@ child with `octant_agents` `cancel` and the request id, over the same cancel
 route; another thread's id answers as not found and nothing is sent, and a B
 that cannot be reached, or does not yet know a request still awaiting its
 acceptance, leaves the cancel owed for the poll to send (`cancel-pending`): the
-helper will be cancelled, and may start and run briefly first. A start whose
-cancel was asked is never resent, so the same `delegate` again is a new
-request. Only the member that sent a delegation may cancel it; a cancel that
+helper will be cancelled, and may start and run briefly first. A start or
+follow-up whose cancel was asked is never resent, so the same `delegate` or
+follow-up again is a new request. Only the member that sent a delegation may cancel it; a cancel that
 reaches B while the child is still starting waits for the start, and a cancel
 B already carried out, sent again after a lost answer, answers `cancelled`
 again and interrupts nothing more. A's agent

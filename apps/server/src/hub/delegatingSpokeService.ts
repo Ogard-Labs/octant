@@ -761,9 +761,12 @@ export class DelegatingSpokeService {
     if (!delegationPostureWithin(sent.authority.posture, parent.ceiling))
       return { status: "refused", kind: "authority-above-parent" };
     const current = this.#options.state.load();
+    // A pending follow-up whose cancel was asked is never resent: the next
+    // poll would cancel the turn it starts, though the tool said it started.
     const retried = current.sent.find(
       (entry) =>
         entry.state === "awaiting-acceptance" &&
+        entry.cancelRequested !== true &&
         entry.task === message &&
         String(entry.followUpOf) === String(sent.requestId) &&
         entry.parent.threadId === sent.parent.threadId &&

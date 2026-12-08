@@ -4,8 +4,9 @@ import { nativeAuthorityState } from "./nativeAuthorityState";
 // (which thread each became here) and the ones it sent (where each child runs
 // and whether its result is recorded). The journal records every change with
 // its principal; this file is what a restart reads. It sits beside the hub
-// state in the Octant data folder where only the person's account reads it, and
-// a file that cannot be read back exactly is set aside and treated as no state.
+// state in the Octant data folder where only the person's account reads it. Only
+// a missing file reads as no state; one that cannot be read back exactly fails
+// the call and is left as it is.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

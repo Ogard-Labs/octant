@@ -992,6 +992,42 @@ describe("a delegation whose answer never reached the delegating spoke", () => {
     expect(child.started).toHaveLength(1);
   });
 
+  it("never resends a follow-up whose cancel was asked, so the same words again are a new turn the next poll leaves running", async () => {
+    const down = { now: false };
+    const unreachable: Parameters<typeof startHubTestHost>[0]["delegatingTransport"] = (inner) => {
+      return (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          if (down.now) throw new Error("connection reset");
+          return send(url, init);
+        };
+      };
+    };
+    const { a, b, child } = await threeHosts({ aTransport: unreachable });
+    const started = await a.delegating.delegate(startCommand(b), { windowId: "window-a" });
+    if (started.status !== "delegated") throw new Error(JSON.stringify(started));
+    child.finish("First pass.");
+    await a.delegating.trackOpen();
+    down.now = true;
+    const lost = await a.delegating.followUp(String(started.requestId), "Now April.", {
+      windowId: "window-a",
+    });
+    expect(lost).toMatchObject({ status: "target-unreachable" });
+    const pending = a.delegationState.load().sent.find((entry) => entry.followUpOf !== undefined);
+    if (pending === undefined) throw new Error("No pending follow-up.");
+    await a.delegating.cancel(String(pending.requestId));
+    down.now = false;
+
+    const again = await a.delegating.followUp(String(started.requestId), "Now April.", {
+      windowId: "window-a",
+    });
+
+    if (again.status !== "started") throw new Error(JSON.stringify(again));
+    expect(String(again.requestId)).not.toBe(String(pending.requestId));
+    await a.delegating.trackOpen();
+    expect(child.interrupted).toEqual([]);
+  });
+
   it("sends no extra requests when the background poll runs again before the last pass finished", async () => {
     const gate = { hold: false, release: () => {}, statusReads: 0 };
     const slowStatus: Parameters<typeof startHubTestHost>[0]["delegatingTransport"] = (inner) => {
