@@ -527,6 +527,7 @@ export function webhookReplayKey(template: string, request: WebhookRequest): str
 
 /** A string kept whole however large the delivery: cutting less would say nothing useful. */
 const KEPT_CHARACTERS = 64;
+const LEFT_OUT_MARKER = "[value left out]";
 /** Room the list of cut paths takes beside the data. */
 const CUT_LIST_ROOM = 10_000;
 const CUT_LIST_MAX = 32;
@@ -710,7 +711,13 @@ const WHOLE_PLACEHOLDERS = ["body", "headers", "query", "request"] as const;
 
 type TaskSlot =
   | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "value"; readonly name: string; value: string | undefined };
+  | {
+      readonly kind: "value";
+      readonly name: string;
+      value: string | undefined;
+      /** Left out whole, marked, when cutting every value still passes the limit. */
+      leftOut: boolean;
+    };
 
 function requestText(request: WebhookRequest): string {
   const query = new URLSearchParams(Object.entries(request.query)).toString();
@@ -752,7 +759,8 @@ function placeholderValue(
  * read as the person's words; a sentence after the task says so. A value the
  * delivery lacks fills empty and is named after the task, and text in braces
  * that is no placeholder is left as written. A text longer than `max` loses
- * the end of its longest values first, each marked. The same task and data
+ * the end of its longest values first, each marked, and then whole values
+ * from the last, each replaced by a marker. The same task and data
  * give the same text, so a run's recorded digest still matches on recovery.
  */
 export function fillWebhookPlaceholders(
@@ -770,7 +778,7 @@ export function fillWebhookPlaceholders(
       readWebhookExpression(name) !== undefined;
     if (!known) continue;
     if (match.index > at) slots.push({ kind: "text", text: task.slice(at, match.index) });
-    slots.push({ kind: "value", name, value: undefined });
+    slots.push({ kind: "value", name, value: undefined, leftOut: false });
     at = match.index + match[0].length;
   }
   if (!slots.some((slot) => slot.kind === "value")) return undefined;
@@ -795,7 +803,13 @@ export function fillWebhookPlaceholders(
   const compose = () =>
     `${slots
       .map((slot) =>
-        slot.kind === "text" ? slot.text : slot.value === undefined ? "" : frame(slot.value),
+        slot.kind === "text"
+          ? slot.text
+          : slot.leftOut
+            ? LEFT_OUT_MARKER
+            : slot.value === undefined
+              ? ""
+              : frame(slot.value),
       )
       .join("")}\n\n${after}`;
   let text = compose();
@@ -809,5 +823,14 @@ export function fillWebhookPlaceholders(
     longest.value = cutMarker(longest.value, keep);
     text = compose();
   }
-  return text.length <= max ? text : text.slice(0, max);
+  // Many placeholders can pass the limit even at their shortest. Leave whole
+  // values out from the end, so no frame is cut open and the closing sentence
+  // stays.
+  for (let index = values.length - 1; text.length > max && index >= 0; index -= 1) {
+    const slot = values[index];
+    if (slot === undefined || slot.value === undefined) continue;
+    slot.leftOut = true;
+    text = compose();
+  }
+  return text;
 }

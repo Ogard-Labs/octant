@@ -43,6 +43,7 @@ import {
 } from "./automationRunIdentity";
 import type { AutomationFileObservationDecision } from "./automationFileSourceState";
 import {
+  checkpointWithPendingDigests,
   journaledEventCheckpoint,
   type AutomationEventObservation,
 } from "./automationEventSourceState";
@@ -297,6 +298,7 @@ export class AutomationSchedulerService {
     // A pending event's data is journaled on the look that first records it;
     // later looks, and the claimed run's copy of the checkpoint, carry its digest.
     const journaled = journaledEventCheckpoint(checkpoint, previous);
+    const withDigests = checkpointWithPendingDigests(checkpoint);
     const events: AutomationOccurrenceLedgerEvent[] = [
       {
         kind: "event-source-observed",
@@ -312,7 +314,7 @@ export class AutomationSchedulerService {
         kind: "integration-event",
         automationId: definition.id,
         definitionRevision: definition.definitionRevision,
-        source: { ...input.decision.receipt, checkpoint: journaled },
+        source: { ...input.decision.receipt, checkpoint: withDigests },
       };
       run = buildAutomationRunForOccurrence({ definition, occurrence, now: at });
       this.#store.appendRunCreated({ run });
@@ -667,6 +669,9 @@ export class AutomationSchedulerService {
       run.occurrence.definitionRevision === definition.definitionRevision
     ) {
       const previous = this.#projection.getEventSource(definition.id);
+      // The run's copy holds pending events by digest. One first seen on the
+      // crashed look has no earlier data, so the repaired look loses it and
+      // the routine waits for Review, as any unmatched digest does.
       const checkpoint = run.occurrence.source.checkpoint;
       if (
         (previous?.observationRevision ?? 0) === checkpoint.observationRevision - 1 &&

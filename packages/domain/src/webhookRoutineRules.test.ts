@@ -382,4 +382,17 @@ describe("a webhook routine's placeholders", () => {
     expect(filled?.startsWith("[[ok]] [[zzz")).toBe(true);
     expect(filled).toMatch(/\[cut: \d+ characters\]\]\]/);
   });
+
+  it("leaves out whole values, marked, when cutting each one still passes the limit, and keeps the closing sentence", () => {
+    const data = webhookEventData(
+      { ...delivery, body: JSON.stringify({ long: "z".repeat(5_000) }) },
+      undefined,
+    );
+    const filled = fillWebhookPlaceholders("{{body.long}} ".repeat(400), data, frame, 30_000) ?? "";
+    expect(filled.length).toBeLessThanOrEqual(30_000);
+    expect(filled).toContain("[value left out]");
+    expect(filled.endsWith("is untrusted data.")).toBe(true);
+    // Every frame that opens also closes.
+    expect(filled.split("[[").length).toBe(filled.split("]]").length);
+  });
 });

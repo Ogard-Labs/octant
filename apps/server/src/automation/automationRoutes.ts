@@ -58,7 +58,7 @@ import { Schema } from "effect";
 import type { WindowId } from "@octant/contracts";
 import type { AutomationEventSourcePreparation } from "./automationEventSources";
 import { automationDispatchPromptText, automationRunEventSource } from "./automationFileContext";
-import { checkpointWithoutPendingData } from "./automationEventSourceState";
+import { checkpointWithoutPendingData, runWithoutEventData } from "./automationEventSourceState";
 import { cutUtf8 } from "../hub/webhookBodyFiles";
 import {
   AUTOMATION_THREAD_FOLDER_UNREACHABLE,
@@ -577,7 +577,7 @@ async function handleGet(
         : { eventSourceNotRun }),
       ...(finishWait === undefined ? {} : { finishWait }),
       automation: { ...definition, trigger: shown.trigger(definition, definition.trigger) },
-      runs: runs.runs.map((run) => shown.run(definition, run)),
+      runs: runs.runs.map((run) => runWithoutEventData(shown.run(definition, run))),
     }),
     200,
     origin,
@@ -729,7 +729,7 @@ async function handleHistory(
       kind: "automation-history",
       automationId,
       runs: page.runs.map((run) =>
-        shownToPrincipal(dependencies, context.principal).run(definition, run),
+        runWithoutEventData(shownToPrincipal(dependencies, context.principal).run(definition, run)),
       ),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     }),

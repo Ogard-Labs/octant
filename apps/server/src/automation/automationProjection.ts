@@ -618,7 +618,8 @@ export class AutomationProjection implements Projection {
         ? {}
         : {
             latestEventRun: {
-              event: eventReceipt.event,
+              // Named, not carried: the data stays with the run.
+              event: { ...eventReceipt.event, data: "" },
               runId: latestEventRun.id,
               lifecycle: latestEventRun.lifecycle,
             },

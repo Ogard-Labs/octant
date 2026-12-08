@@ -238,8 +238,9 @@ export class HubWebhookService {
     if (decision.status === "refused") return { status: "refused" };
     if (decision.status === "duplicate") return { status: "duplicate" };
     const heldBytes = forEndpoint.reduce((total, entry) => total + entry.bytes, 0);
-    // Counted from the body itself, not from what the standby says it weighs.
-    const bytes = body.length;
+    // Counted from the delivery itself, not from what the standby says it weighs.
+    const envelope = withoutCredentialQuery(queued.envelope);
+    const bytes = queuedBytes(envelope, body.length);
     if (
       forEndpoint.length >= WEBHOOK_QUEUE_MAX_DELIVERIES ||
       heldBytes + bytes > WEBHOOK_QUEUE_MAX_BYTES
@@ -248,7 +249,10 @@ export class HubWebhookService {
     }
     this.#options.state.save({
       ...state,
-      webhookHub: { ...hub, queue: [...hub.queue, { ...queued, bytes, keys: [...keys] }] },
+      webhookHub: {
+        ...hub,
+        queue: [...hub.queue, { ...queued, envelope, bytes, keys: [...keys] }],
+      },
     });
     this.#options.record({
       change: "webhook-deliveries-handed-back",
@@ -399,10 +403,23 @@ export class HubWebhookService {
     const forEndpoint = hub.queue.filter(
       (queued) => String(queued.envelope.endpointId) === endpointId,
     );
+    const query =
+      request.query.length > WEBHOOK_QUERY_MAX_CHARS ? "" : queryWithoutCredentials(request.query);
+    const envelope: WebhookDeliveryEnvelope = {
+      endpointId: endpoint.endpointId,
+      deliveryId: verified.deliveryId,
+      receivedAt: now,
+      headers,
+      ...(query === "" ? {} : { query }),
+      ...(request.method === "POST" ? {} : { method: webhookMethodOf(request.method) }),
+      ...(signature === undefined || endpoint.scheme !== "hmac-sha256" ? {} : { signature }),
+      body: body.bytes.toString("base64"),
+    };
+    const bytes = queuedBytes(envelope, body.bytes.length);
     const heldBytes = forEndpoint.reduce((total, queued) => total + queued.bytes, 0);
     if (
       forEndpoint.length >= WEBHOOK_QUEUE_MAX_DELIVERIES ||
-      heldBytes + body.bytes.length > WEBHOOK_QUEUE_MAX_BYTES
+      heldBytes + bytes > WEBHOOK_QUEUE_MAX_BYTES
     ) {
       this.#count("refused");
       return answer(503, { error: "queue-full" }, { "retry-after": "60" });
@@ -410,19 +427,8 @@ export class HubWebhookService {
     const queued: HubWebhookQueued = {
       spokeMemberId: endpoint.spokeMemberId,
       keys: [...keys],
-      bytes: body.bytes.length,
-      envelope: {
-        endpointId: endpoint.endpointId,
-        deliveryId: verified.deliveryId,
-        receivedAt: now,
-        headers,
-        ...(request.query === "" || request.query.length > WEBHOOK_QUERY_MAX_CHARS
-          ? {}
-          : { query: request.query }),
-        ...(request.method === "POST" ? {} : { method: webhookMethodOf(request.method) }),
-        ...(signature === undefined || endpoint.scheme !== "hmac-sha256" ? {} : { signature }),
-        body: body.bytes.toString("base64"),
-      },
+      bytes,
+      envelope,
     };
     const latest = this.#options.state.load();
     this.#options.state.save({
@@ -674,4 +680,40 @@ function webhookMethodOf(method: string): WebhookMethod {
   return (WEBHOOK_METHODS as ReadonlyArray<string>).includes(method)
     ? (method as WebhookMethod)
     : "POST";
+}
+
+/**
+ * The query without the values whose name marks a credential, which the hub
+ * never queues or forwards (hard line: Octant never journals a secret value).
+ * Kept parts stay as the sender wrote them.
+ */
+function queryWithoutCredentials(query: string): string {
+  return query
+    .split("&")
+    .filter((part) => {
+      const [name] = new URLSearchParams(part).keys();
+      return name === undefined || !webhookNameMarksCredential(name);
+    })
+    .join("&");
+}
+
+function withoutCredentialQuery(envelope: WebhookDeliveryEnvelope): WebhookDeliveryEnvelope {
+  if (envelope.query === undefined) return envelope;
+  const { query: _query, ...rest } = envelope;
+  const query = queryWithoutCredentials(envelope.query);
+  return query === "" ? rest : { ...rest, query };
+}
+
+/**
+ * What a queued delivery weighs against the queue's bound: its body plus what
+ * travels beside it, so forwarded headers cannot fill the hub's state file
+ * past the bound a body alone respects.
+ */
+function queuedBytes(envelope: WebhookDeliveryEnvelope, bodyBytes: number): number {
+  return (
+    bodyBytes +
+    Buffer.byteLength(JSON.stringify(envelope.headers)) +
+    Buffer.byteLength(envelope.query ?? "") +
+    Buffer.byteLength(envelope.signature ?? "")
+  );
 }

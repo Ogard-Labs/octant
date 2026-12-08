@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Schema } from "effect";
 import {
   AutomationEventSourceCheckpoint,
+  type AutomationRun,
   type AutomationIntegrationEvent,
   type AutomationEventSourceWindow,
   type AutomationIntegrationEventReceipt,
@@ -38,6 +39,24 @@ export function journaledEventCheckpoint(
 }
 
 /**
+ * The checkpoint a claimed run keeps: every pending event by its digest, since
+ * the look's own journaled checkpoint already holds the data of those it first
+ * records, and the run reads only the event it claimed.
+ */
+export function checkpointWithPendingDigests(
+  checkpoint: AutomationEventSourceCheckpoint,
+): AutomationEventSourceCheckpoint {
+  return {
+    ...checkpoint,
+    pending: checkpoint.pending.map((event) =>
+      event.dataDigest !== undefined || event.data === ""
+        ? event
+        : { ...event, data: "", dataDigest: dataDigest(event.data) },
+    ),
+  };
+}
+
+/**
  * A checkpoint as a window sees it: pending events by label, without their
  * data, which only the run that claims one reads.
  */
@@ -55,6 +74,29 @@ export function checkpointWithoutPendingData(
       routineOutput: event.routineOutput,
     })),
   };
+}
+
+/**
+ * A run as a routine's detail and history send it: its event named, without
+ * the data, which can reach 120,000 characters per run and which only the
+ * run's own turn and the delivery detail read.
+ */
+export function runWithoutEventData(run: AutomationRun): AutomationRun {
+  const receipt = (
+    source: AutomationIntegrationEventReceipt,
+  ): AutomationIntegrationEventReceipt => ({
+    ...source,
+    event: { ...source.event, data: "" },
+    checkpoint: checkpointWithoutPendingData(source.checkpoint),
+  });
+  if (run.occurrence.kind === "integration-event")
+    return { ...run, occurrence: { ...run.occurrence, source: receipt(run.occurrence.source) } };
+  if (run.occurrence.kind === "manual" && run.occurrence.eventSource !== undefined)
+    return {
+      ...run,
+      occurrence: { ...run.occurrence, eventSource: receipt(run.occurrence.eventSource) },
+    };
+  return run;
 }
 
 /**

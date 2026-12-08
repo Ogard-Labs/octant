@@ -372,6 +372,37 @@ describe("durable routine integration polling", () => {
     );
     f.sources.stop();
   });
+  it("journals a delivery first seen on the look that claims a run once, and rebuilds it on replay", async () => {
+    const f = await fixture();
+    await f.poll([]);
+    const large = (id: string) => ({
+      ...event(id),
+      data: JSON.stringify({ body: `${id}-${"x".repeat(5_000)}` }),
+    });
+    await f.poll([large("first"), large("second")]);
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      1,
+    );
+    const pending = f.projection.getEventSource(f.definition.id)?.pending ?? [];
+    expect(pending).toHaveLength(1);
+    const waiting = pending[0];
+    if (waiting === undefined) throw new Error("Expected a pending delivery");
+    const replay = f.store.replayAll();
+    if (replay.status !== "ok") throw new Error(replay.status);
+    const journal = JSON.stringify(replay.events);
+    expect(journal.split(`${waiting.id}-${"x".repeat(5_000)}`).length - 1).toBe(1);
+    expect(hydrateAutomationProjection({ store: f.store, projection: f.projection })).toBe("ok");
+    expect(f.projection.getEventSource(f.definition.id)?.pending).toEqual([waiting]);
+    // A summary names the run's event; its data stays with the run.
+    const summary = f.projection.listSummaries({
+      hostId: f.definition.hostId,
+      mode: "all",
+      limit: 10,
+    }).items[0];
+    expect(summary?.latestEventRun?.event.label).toBeDefined();
+    expect(summary?.latestEventRun?.event.data).toBe("");
+    f.sources.stop();
+  });
   it("does not commit a late observation after source authority is revoked or the owner stops", async () => {
     const f = await fixture();
     await f.poll([]);

@@ -3366,8 +3366,9 @@ Its rules:
   stable address across failover. With Funnel alone, a URL names one machine
   ([The public entrance during failover](#the-public-entrance-during-failover)).
 - **Limits.** Each webhook endpoint takes 60 requests a minute and a body of
-  at most 1 MiB (the largest common senders send; the queue's 32 MiB, not
-  this bound, keeps the hub's memory and state file in check), and holds at most 500 queued deliveries or 32 MiB for at
+  at most 1 MiB (the largest common senders send; the queue's 32 MiB, which counts the
+  headers and query beside each body, keeps the hub's memory and state file in
+  check), and holds at most 500 queued deliveries or 32 MiB for at
   most 24 hours while its spoke is away. A visitor link expires after 24
   hours by default and 7 days at most, and is bound to the first browser that
   opens it with its secret, which the spoke itself checks before it binds
@@ -3552,12 +3553,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   and counts it as expired, and journals counts, never a payload. It hands the
   spoke the original bytes, the scheme's signing headers, the sender's other
   headers (at most 64, each value at most 4,096 characters) and the query
-  string (at most 4,096 characters). A header whose name marks a credential
+  string (at most 4,096 characters), bounds past what common senders send
+  that keep what travels beside a body small. A header whose name marks a credential
   (`set-cookie`, or a name containing `token`, `secret`, `password`,
   `credential`, `auth`, `key`, `jwt`, `hmac`, `assertion`, `signature` or
   `cookie`) is never forwarded except as a scheme's own signing header, and
-  the spoke drops a query value with such a name before it stores anything
-  (hard line: Octant never journals a secret value). A member's entrance
+  the hub drops a query value with such a name before it queues the delivery,
+  as the spoke does again before it stores anything (hard line: Octant never
+  journals a secret value). A member's entrance
   forwards the query to the acting hub with the request. The hub, standbys
   and spokes are updated together: an older spoke refuses a delivery that
   carries a query or another header. The spoke checks them again with its

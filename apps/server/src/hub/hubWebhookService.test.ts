@@ -53,8 +53,9 @@ function setup(
   const envelopes: WebhookDeliveryEnvelope[] = [];
   const woken: string[] = [];
   const identity = hubIdentity();
+  const state = memoryState();
   const service = new HubWebhookService({
-    state: memoryState(),
+    state,
     identity: () => identity,
     hubMemberId: () => HUB,
     serving: () => true,
@@ -116,7 +117,7 @@ function setup(
         ],
       })),
     });
-  return { service, secret, clock, forwarded, envelopes, woken, handEndpoints };
+  return { service, secret, clock, forwarded, envelopes, woken, handEndpoints, state };
 }
 
 function delivery(input: {
@@ -312,8 +313,20 @@ describe("webhook receipt on the hub", () => {
     expect(service.status().queued).toBe(1);
   });
 
+  it("counts forwarded headers and the query against the queue's bytes, not only the body", async () => {
+    const { service, secret, state } = setup({ forward: "unreachable" });
+    const headers = Object.fromEntries(
+      Array.from({ length: 60 }, (_, index) => [`x-extra-${index}`, "h".repeat(4000)]),
+    );
+    const answer = await service.handle(
+      delivery({ secret, id: "heavy", timestampMs: NOW, body: "{}", headers, query: "q=1" }),
+    );
+    expect(answer.status).toBe(202);
+    expect(state.load().webhookHub?.queue[0]?.bytes).toBeGreaterThan(60 * 4000);
+  });
+
   it("forwards the query and ordinary headers, never a cookie or a credential-named header", async () => {
-    const { service, secret, envelopes } = setup({ forward: "accepted" });
+    const { service, secret, envelopes, state } = setup({ forward: "accepted" });
     const answer = await service.handle(
       delivery({
         secret,
@@ -331,9 +344,10 @@ describe("webhook receipt on the hub", () => {
       }),
     );
     expect(answer.status).toBe(202);
+    expect(JSON.stringify(state.load().webhookHub?.queue)).not.toContain("never");
     await service.tick();
     const sent = envelopes.at(-1);
-    expect(sent?.query).toBe("source=ci&token=never-forwarded");
+    expect(sent?.query).toBe("source=ci");
     expect(sent?.headers).toMatchObject({
       "user-agent": "Sender/1",
       "x-request-source": "nightly",
