@@ -2574,4 +2574,33 @@ describe("routines an agent repeats in its own thread", () => {
     expect(h.projection.getDefinition(routine.id)?.originThreadId).toBe(THREAD);
     expect(elsewhere.result).toMatchObject({ status: "updated" });
   });
+
+  it("saves a one-time routine set to skip missed runs as a follow-up that runs once when an agent moves it into its thread", async () => {
+    const h = harness();
+    const once = await propose(
+      h,
+      { ...hourly, trigger: "once", at: "2026-11-02T08:00:00.000Z", missedRuns: "skip" },
+      "full-access",
+    );
+    expect(once.result).toMatchObject({ status: "created" });
+    const routineId = firstRoutine(h)?.id;
+    if (routineId === undefined) throw new Error("routine not created");
+    expect(h.projection.getDefinition(routineId)).toMatchObject({
+      targetPolicy: "new-thread",
+      missedRunPolicy: "skip",
+    });
+    const tools = h.routines({ posture: "full-access", strict: false });
+    const movedIn = await routinesCall(tools, {
+      operation: "update",
+      routineId: String(routineId),
+      inThread: true,
+    });
+    expect(movedIn.result).toMatchObject({ status: "updated" });
+    expect(h.projection.getDefinition(routineId)).toMatchObject({
+      targetPolicy: "same-thread",
+      originThreadId: THREAD,
+      trigger: { kind: "once" },
+      missedRunPolicy: "run-once",
+    });
+  });
 });

@@ -241,6 +241,9 @@ export function createRoutineManagementOperations(
               authorityProfile: current.authorityProfile,
               deliveryTarget: current.deliveryTarget,
               trigger: nextTrigger,
+              // A one-time routine moved in may still say "skip" here. A
+              // command's draft is not held to the follow-up rule; the command
+              // service saves the move as a follow-up that runs once.
               missedRunPolicy: current.missedRunPolicy,
               targetPolicy:
                 inThread === undefined
