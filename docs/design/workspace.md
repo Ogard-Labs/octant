@@ -914,7 +914,10 @@ they're done**, `putAwayThreadsWhenDone`, on by default; maintainer request,
 without a second click. The agent settles its own thread: when a Work or Code
 lead's `octant_report_finished` passes, the host settles the thread, as the
 `system` actor, once the turn that filed the report completes, since a thread
-cannot settle while its turn runs. It acts on that completion, and again only as
+cannot settle while its turn runs. An agent may also settle a thread with
+`octant_threads` `organize` `settle`
+([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)),
+which runs a person's Settle command under the same refusals. It acts on that completion, and again only as
 described under open follow-up suggestions below, and only
 when the completed turn is the one the thread's latest finished report names
 (the Work turn id or the Code operation id) and that report is still fresh (a

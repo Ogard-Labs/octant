@@ -389,6 +389,11 @@ export function threadsToolOperations(input: {
    */
   readonly extendedLifecycleOffered?: boolean;
   /**
+   * Whether the host searches and pages threads for this turn without the
+   * extended lifecycle: `search` alone, which reads only what `read` admits.
+   */
+  readonly searchOffered?: boolean;
+  /**
    * Whether the turn is Navigator's own conversation, the one Chat thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
    */
@@ -400,9 +405,14 @@ export function threadsToolOperations(input: {
   if (input.mode !== "work" && input.mode !== "code") return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
-  if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
+  if (
+    input.profileAllowsRead &&
+    (input.extendedLifecycleOffered === true || input.searchOffered === true)
+  ) {
     operations.push("search");
-    if (input.mode === "code") operations.push("worktree-status", "worktree-list");
+  }
+  if (input.profileAllowsRead && input.extendedLifecycleOffered === true && input.mode === "code") {
+    operations.push("worktree-status", "worktree-list");
   }
   const writingLevel = input.coordinatorLevel ?? input.posture;
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
