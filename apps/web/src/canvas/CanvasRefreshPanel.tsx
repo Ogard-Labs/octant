@@ -240,7 +240,7 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
             void refresh();
           }}
         >
-          {running ? <OctantSpinner size={14} /> : <RefreshCw aria-hidden="true" size={14} />}
+          {running ? <OctantSpinner size={16} /> : <RefreshCw aria-hidden="true" size={16} />}
           <span>Refresh canvas</span>
         </OctantButton>
         {running && props.onCancel !== undefined ? (
@@ -285,11 +285,11 @@ function RefreshStatus(props: { readonly run: RefreshRun }) {
       aria-live="polite"
     >
       {run.kind === "refreshed" ? (
-        <Check aria-hidden="true" size={14} />
+        <Check aria-hidden="true" size={16} />
       ) : isError ? (
-        <Ban aria-hidden="true" size={14} />
+        <Ban aria-hidden="true" size={16} />
       ) : run.kind === "partial" ? (
-        <TriangleAlert aria-hidden="true" size={14} />
+        <TriangleAlert aria-hidden="true" size={16} />
       ) : null}
       <span>{text}</span>
     </p>

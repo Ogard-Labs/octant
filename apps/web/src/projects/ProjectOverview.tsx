@@ -553,7 +553,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
             {props.onNewThread === undefined || archived || connectionStale ? null : (
               <OctantButton onClick={props.onNewThread} size="sm" type="button" variant="solid">
-                <SquarePen aria-hidden="true" size={14} />
+                <SquarePen aria-hidden="true" size={16} />
                 {props.project.type === "chat" ? "New chat" : "New thread"}
               </OctantButton>
             )}

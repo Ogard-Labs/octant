@@ -81,7 +81,7 @@ function BarControl(props: {
         type="button"
         variant="ghost"
       >
-        <Icon aria-hidden="true" size={16} />
+        <Icon aria-hidden="true" size={20} />
       </OctantButton>
     </OctantTooltip>
   );

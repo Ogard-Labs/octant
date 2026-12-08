@@ -6,7 +6,7 @@ import {
   formatDateTime,
   type TimestampFormatPreference,
 } from "../theme/timestampFormat";
-import { Ban, Circle, CircleAlert, CircleX, Clock3, Copy, GitBranch, RotateCcw } from "../ui/icons";
+import { Ban, Circle, CircleAlert, CircleX, Clock, Copy, GitFork, RotateCcw } from "../ui/icons";
 
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -80,7 +80,7 @@ function outcomeIcon(outcome: TurnHeaderOutcome) {
       // The header draws the spinner itself; see TurnHeader.
       return undefined;
     case "waiting":
-      return Clock3;
+      return Clock;
     case "interrupted":
       return CircleAlert;
     case "failed":
@@ -124,9 +124,9 @@ export function TurnHeader(props: TurnHeaderProps) {
               : {})}
           >
             {props.outcome === "streaming" || props.outcome === "running" ? (
-              <OctantSpinner size={12} />
+              <OctantSpinner size={16} />
             ) : Icon === undefined ? null : (
-              <Icon aria-hidden="true" size={12} />
+              <Icon aria-hidden="true" size={16} />
             )}
             <span>{props.label ?? OUTCOME_LABELS[props.outcome]}</span>
           </span>
@@ -179,7 +179,7 @@ function LiveTurnStatus(props: { readonly startedAt: string; readonly step: stri
   return (
     <div className="turn-header" data-outcome="running">
       <span className="turn-header__status turn-header__status--live">
-        <OctantSpinner size={12} />
+        <OctantSpinner size={16} />
         <span>Working</span>
         {seconds === undefined ? null : (
           <>
@@ -245,7 +245,7 @@ export function TurnTime(props: {
           size="icon-sm"
           variant="ghost"
         >
-          <Copy aria-hidden="true" size={14} />
+          <Copy aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {props.linkMode === undefined || !props.copyValue ? null : (
@@ -263,7 +263,7 @@ export function TurnTime(props: {
           size="icon-sm"
           variant="ghost"
         >
-          <GitBranch aria-hidden="true" size={14} />
+          <GitFork aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {props.onRegenerate === undefined ? null : (
@@ -273,7 +273,7 @@ export function TurnTime(props: {
           size="icon-sm"
           variant="ghost"
         >
-          <RotateCcw aria-hidden="true" size={14} />
+          <RotateCcw aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {label === undefined ? null : (

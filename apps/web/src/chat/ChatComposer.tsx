@@ -18,7 +18,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Globe2, Slash, SlidersHorizontal, X } from "../ui/icons";
+import { Globe, Slash, SlidersHorizontal, X } from "../ui/icons";
 import type { ChatAttachmentId } from "@octant/contracts/chat";
 import type { ProjectId } from "@octant/contracts";
 import { clipboardHasImage, collectPastedImages } from "./composerImagePaste";
@@ -777,7 +777,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     size="sm"
                     variant={index === activeCommandIndex ? "secondary" : "ghost"}
                   >
-                    <Slash aria-hidden="true" size={12} />
+                    <Slash aria-hidden="true" size={16} />
                     <span>{command.title}</span>
                     <span className="chat-composer__command-meta">
                       {command.detail === undefined
@@ -844,7 +844,7 @@ export function ChatComposer(props: ChatComposerProps) {
           type="button"
           variant={props.research.enabled ? "secondary" : "ghost"}
         >
-          <Globe2 aria-hidden="true" size={16} />
+          <Globe aria-hidden="true" size={16} />
         </OctantButton>
         {props.research.enabled ? (
           <label htmlFor={researchRoutingId}>

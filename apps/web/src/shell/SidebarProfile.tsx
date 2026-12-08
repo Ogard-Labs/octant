@@ -2,7 +2,7 @@ import type { SettingsDeepLink } from "@octant/contracts";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
-  Blocks,
+  Puzzle,
   Bot,
   CalendarClock,
   ChartNoAxesColumn,
@@ -17,7 +17,6 @@ import {
   Sparkles,
   type IconComponent,
 } from "../ui/icons";
-import type { ComponentType } from "react";
 import { UserAvatar } from "../profile/UserAvatar";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -70,7 +69,7 @@ export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> =
   automations: CalendarClock,
   "artifact-library": Layers,
   "image-library": Images,
-  plugins: Blocks,
+  plugins: Puzzle,
 };
 
 /**
@@ -96,7 +95,7 @@ export function SidebarProfile(props: SidebarProfileProps) {
         >
           <UserAvatar profile={props.profile} size={20} />
           <span className="oct-nav-name sidebar-label">{label}</span>
-          <ChevronUp aria-hidden="true" className="sidebar-profile__chevron" size={14} />
+          <ChevronUp aria-hidden="true" className="sidebar-profile__chevron" size={16} />
         </OctantMenuTrigger>
         <AccountMenuPopup {...props} side="top" />
       </OctantMenuRoot>
@@ -245,11 +244,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
 }
 
 function ProfileAction(props: {
-  readonly icon: ComponentType<{
-    readonly "aria-hidden": true;
-    readonly className: string;
-    readonly size: number;
-  }>;
+  readonly icon: IconComponent<16>;
   readonly label: string;
   readonly onClick: () => void;
   /** The key that does the same, as a quiet key cap at the row's end. */

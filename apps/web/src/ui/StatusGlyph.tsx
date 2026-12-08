@@ -52,7 +52,8 @@ export const STATUS_GLYPH_ICONS: Readonly<Record<StatusGlyphName, IconComponent>
  */
 export function StatusGlyph(props: {
   readonly glyph: StatusGlyphName;
-  readonly size: 12 | 14 | 16;
+  /** 16 beside a row's text or in a chip; 20 in a header. Not every state glyph is drawn at 12. */
+  readonly size: 16 | 20;
 }) {
   if (props.glyph === "spinner") return <OctantSpinner size={props.size} />;
   const Icon = STATUS_GLYPH_ICONS[props.glyph];

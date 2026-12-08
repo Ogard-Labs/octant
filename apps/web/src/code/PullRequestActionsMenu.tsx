@@ -23,15 +23,7 @@ import {
   OctantMenuSeparator,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
-import {
-  AppWindow,
-  ExternalLink,
-  Globe2,
-  Link2,
-  MoreHorizontal,
-  PanelRight,
-  Unplug,
-} from "../ui/icons";
+import { AppWindow, ExternalLink, Globe, Link, Ellipsis, PanelRight, Unplug } from "../ui/icons";
 import type { CodeThreadRestOutcome } from "./useCodeController";
 
 /**
@@ -110,7 +102,7 @@ export function buildPullRequestMenuSections(
     primary.push({
       value: "side-panel",
       label: "Open in side panel",
-      icon: <PanelRight aria-hidden="true" size={14} />,
+      icon: <PanelRight aria-hidden="true" size={16} />,
       onSelect: () => actions.openInSidePanel(pullRequest, title),
     });
   }
@@ -118,14 +110,14 @@ export function buildPullRequestMenuSections(
     primary.push({
       value: "tab",
       label: "Open as a tab",
-      icon: <AppWindow aria-hidden="true" size={14} />,
+      icon: <AppWindow aria-hidden="true" size={16} />,
       onSelect: () => actions.openAsTab(pullRequest, title, threadId),
     });
   }
   primary.push({
     value: "browser",
     label: "Open in Browser",
-    icon: <Globe2 aria-hidden="true" size={14} />,
+    icon: <Globe aria-hidden="true" size={16} />,
     disabled: browserDisabled || !hasUrl,
     onSelect: () => {
       if (!browserDisabled && hasUrl) actions.openInBrowser?.(pullRequest, threadId);
@@ -134,7 +126,7 @@ export function buildPullRequestMenuSections(
   primary.push({
     value: "system-browser",
     label: "Open in system browser",
-    icon: <ExternalLink aria-hidden="true" size={14} />,
+    icon: <ExternalLink aria-hidden="true" size={16} />,
     disabled: !hasUrl,
     onSelect: () => {
       if (hasUrl) actions.openInSystemBrowser(pullRequest);
@@ -145,7 +137,7 @@ export function buildPullRequestMenuSections(
     {
       value: "copy",
       label: "Copy link",
-      icon: <Link2 aria-hidden="true" size={14} />,
+      icon: <Link aria-hidden="true" size={16} />,
       disabled: !hasUrl,
       onSelect: () => {
         if (hasUrl) actions.copyLink(pullRequest);
@@ -159,7 +151,7 @@ export function buildPullRequestMenuSections(
     secondary.push({
       value: "unlink",
       label: "Unlink from thread",
-      icon: <Unplug aria-hidden="true" size={14} />,
+      icon: <Unplug aria-hidden="true" size={16} />,
       onSelect: () => {
         const promise =
           explicitUnlink !== undefined
@@ -229,7 +221,7 @@ export function PullRequestContextMenu(props: PullRequestContextMenuProps) {
           >
             <span
               aria-hidden="true"
-              className="inline-flex size-4 shrink-0 items-center justify-center"
+              className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
             >
               {item.icon}
             </span>
@@ -249,7 +241,7 @@ export function PullRequestContextMenu(props: PullRequestContextMenuProps) {
           >
             <span
               aria-hidden="true"
-              className="inline-flex size-4 shrink-0 items-center justify-center"
+              className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
             >
               {item.icon}
             </span>
@@ -287,7 +279,7 @@ export function PullRequestMoreMenu(props: PullRequestMoreMenuProps) {
             : `${props.triggerClassName} window-no-drag`
         }
       >
-        {props.trigger ?? <MoreHorizontal aria-hidden="true" size={16} />}
+        {props.trigger ?? <Ellipsis aria-hidden="true" size={16} />}
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end">
@@ -302,7 +294,7 @@ export function PullRequestMoreMenu(props: PullRequestMoreMenuProps) {
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex size-4 shrink-0 items-center justify-center"
+                  className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
                 >
                   {item.icon}
                 </span>
@@ -320,7 +312,7 @@ export function PullRequestMoreMenu(props: PullRequestMoreMenuProps) {
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex size-4 shrink-0 items-center justify-center"
+                  className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
                 >
                   {item.icon}
                 </span>

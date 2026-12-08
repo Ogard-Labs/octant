@@ -1,5 +1,5 @@
 import type { CodeEnvironmentObservation } from "@octant/contracts";
-import { FileDiff, Files, GitBranch, Plus, TriangleAlert } from "../ui/icons";
+import { ReviewDiff, Files, GitBranch, Plus, TriangleAlert } from "../ui/icons";
 import type { Ref } from "react";
 import type { CodeEnvironmentControllerStatus } from "./useCodeEnvironmentController";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -31,7 +31,7 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
   if (props.status === "loading") {
     return (
       <div className="environment-git-group__state" role="status">
-        <EnvironmentRow icon={FileDiff} label="Loading repository…" muted />
+        <EnvironmentRow icon={ReviewDiff} label="Loading repository…" muted />
       </div>
     );
   }
@@ -68,7 +68,7 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
         ? {}
         : { ariaLabel: "View changes", onClick: props.onOpenChanges })}
       detail={<ChangeCount observation={observation} />}
-      icon={FileDiff}
+      icon={ReviewDiff}
       label={changesLabel}
     />
   );

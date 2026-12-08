@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { File } from "../ui/icons";
 
-const fileGlyph = <File className="shrink-0" size={12} />;
+const fileGlyph = <File className="shrink-0" size={16} />;
 const FileTypeGlyph = lazy(() =>
   import("./ComposerAttachmentGlyph").catch(() => ({ default: () => fileGlyph })),
 );

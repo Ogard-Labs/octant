@@ -1,7 +1,7 @@
 import "../styles/thread-plan.css";
 import { useState } from "react";
 import { PaneBar } from "../shell/PaneBar";
-import { AlertTriangle, CloudOff, ListChecks, Loader, ShieldAlert } from "../ui/icons";
+import { TriangleAlert, CloudOff, ListChecks, LoaderCircle, ShieldAlert } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -68,7 +68,7 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
     return (
       <section aria-label="Plan" className="thread-plan">
         <p className="thread-plan__empty" role="note">
-          <ListChecks aria-hidden="true" size={14} />
+          <ListChecks aria-hidden="true" size={16} />
           <span>This thread has no current plan artifact.</span>
         </p>
       </section>
@@ -199,7 +199,7 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
       {controller.commandMessage === undefined ? null : (
         /* ui-boundary-exception: inline-field-error */
         <p className="thread-plan__command-error" role="alert">
-          <AlertTriangle aria-hidden="true" size={14} />
+          <TriangleAlert aria-hidden="true" size={16} />
           <span>{controller.commandMessage}</span>
         </p>
       )}
@@ -243,17 +243,17 @@ const STATUS_COPY: Record<Exclude<PlanStatus, "ready">, string> = {
 function StatusNote(props: { readonly status: Exclude<PlanStatus, "ready"> }) {
   const Icon =
     props.status === "loading"
-      ? Loader
+      ? LoaderCircle
       : props.status === "unauthorized"
         ? ShieldAlert
         : props.status === "unavailable"
           ? CloudOff
           : props.status === "failure"
-            ? AlertTriangle
+            ? TriangleAlert
             : ListChecks;
   return (
     <p className="thread-plan__status" data-status={props.status} role="status">
-      <Icon aria-hidden="true" size={14} />
+      <Icon aria-hidden="true" size={16} />
       <span>{STATUS_COPY[props.status]}</span>
     </p>
   );

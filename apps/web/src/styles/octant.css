@@ -348,14 +348,16 @@
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
 
+  /* The four sizes the icon family draws each glyph at, so an icon is only
+     ever shown at its own drawing (maintainer decision, 2026-12-07): 12 a mark
+     drawn at 12, 16 rows, menus and buttons, 20 toolbars and headers, 24 the
+     rail's destinations in their 36px faces. */
   --oct-icon-xs: 12px;
+  /* Not an icon step: the box of a checkbox and the ask cards' radio and
+     check marks, which are drawn in CSS. */
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  /* The icon rail's alone: an 18px glyph rendered 1:1 inside a 36px face gives
-     crisp geometry and 9px breathing room on every side, larger than a 16px
-     labelled row icon without looking crowded or soft (maintainer request,
-     2026-12-06). */
-  --oct-icon-rail: 18px;
+  --oct-icon-rail: 24px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first
@@ -583,6 +585,13 @@ svg,
 canvas {
   display: block;
   max-width: 100%;
+}
+/* An icon is its drawing's size: a flex row never squeezes it and a narrow box
+   never caps it. (The model picker's 16px search glyph drew 14.86px wide in
+   its crowded field, and a squeezed tab's glyph 13.28px.) */
+svg[class*="octant-icon-"] {
+  flex-shrink: 0;
+  max-width: none;
 }
 a {
   color: inherit;
@@ -2088,28 +2097,21 @@ input.switch:checked::after {
 }
 
 /* ─── icons ───────────────────────────────────────────────────────────
-   One sprite, referenced externally:
-
-     <svg class="icon" aria-hidden="true"><use href="icons.svg#i-terminal" /></svg>
-
-   Colour follows currentColor, so an icon inside a button, a link, or a
-   danger callout takes that context's colour with no extra rule. Give it a
-   size class, never a width in a component rule. An icon that carries
-   meaning on its own needs a label; a decorative one needs aria-hidden. */
+   Icons come from the icon module (src/ui/icons), each drawn at the size its
+   `size` prop names and carrying that size as its width and height. Colour
+   follows currentColor, so an icon inside a button, a link, or a danger
+   callout takes that context's colour with no extra rule. A CSS width on an
+   icon scales its drawing and softens its line, so `.icon` sizes only an svg
+   that has no width of its own. An icon that carries meaning on its own needs
+   a label; a decorative one needs aria-hidden. */
 .icon {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
   flex: 0 0 auto;
   display: inline-block;
   vertical-align: -0.2em;
 }
-.icon-sm {
-  width: var(--oct-icon-sm);
-  height: var(--oct-icon-sm);
-}
-.icon-lg {
-  width: var(--oct-icon-lg);
-  height: var(--oct-icon-lg);
+.icon:not([width]) {
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
 }
 /* A quiet alignment slot for standalone marks. The icon carries identity;
    a decorative tile around every mark would add another card layer. */
@@ -3481,8 +3483,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   white-space: nowrap;
 }
 .board-card-facts .fact .icon {
-  width: 12px;
-  height: 12px;
   flex: 0 0 auto;
 }
 .board-card-facts .fact.ok {
@@ -6469,10 +6469,6 @@ html[data-octant-reduced-motion="true"] .callout {
   background: var(--oct-fg-soft);
   color: var(--oct-fg-2);
 }
-.cblock-grip .icon {
-  width: 14px;
-  height: 14px;
-}
 .cblock-body {
   min-width: 0;
 }
@@ -6577,10 +6573,6 @@ html[data-octant-reduced-motion="true"] .callout {
 }
 .cmetric-delta.flat {
   color: var(--oct-meta);
-}
-.cmetric-delta .icon {
-  width: 12px;
-  height: 12px;
 }
 
 /* key-value — a fact table, aligned on the colon */

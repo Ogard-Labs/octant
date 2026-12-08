@@ -1,7 +1,7 @@
 import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { decodeBrowserProfileChoice } from "@octant/contracts/project-browser";
 import type { BrowserProfileChoice } from "@octant/contracts/project-browser";
-import { EyeOff, FolderOpen, LogOut, UserRound } from "../ui/icons";
+import { EyeOff, Folder, LogOut, User, type IconComponent } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -42,10 +42,10 @@ export interface BrowserProfileControlProps {
 }
 
 const ICONS = {
-  private: <EyeOff aria-hidden="true" size={14} />,
-  project: <FolderOpen aria-hidden="true" size={14} />,
-  personal: <UserRound aria-hidden="true" size={14} />,
-} as const;
+  private: EyeOff,
+  project: Folder,
+  personal: User,
+} as const satisfies Readonly<Record<string, IconComponent>>;
 
 type MenuInputs = Pick<
   BrowserProfileControlProps,
@@ -61,10 +61,14 @@ const choicesOf = (inputs: MenuInputs): ReadonlyArray<BrowserProfileChoice> => [
     .map((entry) => profileChoiceOf(entry.profile)),
 ];
 
-const iconOf = (choice: BrowserProfileChoice) =>
-  choice === "private" || choice === "project" || choice === "personal"
-    ? ICONS[choice]
-    : ICONS.personal;
+/** 16 in a menu row; 20 on the Browser toolbar, whose controls are 28px. */
+const iconOf = (choice: BrowserProfileChoice, size: 16 | 20 = 16) => {
+  const Icon =
+    choice === "private" || choice === "project" || choice === "personal"
+      ? ICONS[choice]
+      : ICONS.personal;
+  return <Icon aria-hidden="true" size={size} />;
+};
 
 function unavailableReason(inputs: MenuInputs, choice: BrowserProfileChoice): string | undefined {
   if (choice === "private") return undefined;
@@ -118,7 +122,7 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
             stored && props.onSignOut !== undefined
               ? [
                   {
-                    icon: <LogOut aria-hidden="true" size={14} />,
+                    icon: <LogOut aria-hidden="true" size={16} />,
                     label: "Sign out of this profile…",
                     onSelect: () => setConfirmingSignOut(true),
                   },
@@ -134,11 +138,11 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
               stored ? (
                 // A page that runs as the person's own sign-in says so at rest.
                 <>
-                  {iconOf(props.profile)}
+                  {iconOf(props.profile, 20)}
                   <span className="browser-workspace__profile-name">{label(props.profile)}</span>
                 </>
               ) : (
-                iconOf(props.profile)
+                iconOf(props.profile, 20)
               )
             ) : (
               <>

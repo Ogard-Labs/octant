@@ -97,7 +97,7 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
   const look = props.look ?? "chip";
   const mark: ReactNode =
     reference?.projectName === undefined || reference.thread.projectId === undefined ? (
-      <Hash aria-hidden="true" size={12} />
+      <Hash aria-hidden="true" size={16} />
     ) : (
       <ProjectMark name={reference.projectName} projectId={reference.thread.projectId} />
     );
@@ -130,7 +130,7 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
                 data-glyph={state.glyph}
                 data-tone={state.tone}
               >
-                <StatusGlyph glyph={state.glyph} size={12} />
+                <StatusGlyph glyph={state.glyph} size={16} />
               </span>
             )}
           </>

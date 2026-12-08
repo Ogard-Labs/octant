@@ -1,6 +1,6 @@
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { avatarInitials } from "@octant/domain";
-import { UserRound } from "../ui/icons";
+import { User } from "../ui/icons";
 import "./profile.css";
 
 export interface UserAvatarProps {
@@ -15,15 +15,13 @@ export interface UserAvatarProps {
 }
 
 /**
- * The glyph is about half the avatar, on the icon scale: half of the
- * 56px profile avatar drew a 28px glyph and half of the 20px sidebar avatar a
- * 10px one, neither a size the icon scale has.
+ * The glyph sits on the icon scale at a step the person glyph is drawn at: 20
+ * in an avatar from 36px up (the 56px profile avatar), 16 below that. Half the
+ * avatar drew a 28px glyph in the profile and a 10px one in the sidebar,
+ * neither a size the family draws.
  */
-function glyphSize(avatar: number): 12 | 16 | 20 | 24 {
-  if (avatar >= 48) return 24;
-  if (avatar >= 36) return 20;
-  if (avatar >= 28) return 16;
-  return 12;
+function glyphSize(avatar: number): 16 | 20 {
+  return avatar >= 36 ? 20 : 16;
 }
 
 /**
@@ -69,7 +67,7 @@ export function UserAvatar(props: UserAvatarProps) {
       }}
       {...accessibility}
     >
-      {initials === "" ? <UserRound size={glyphSize(size)} /> : initials}
+      {initials === "" ? <User size={glyphSize(size)} /> : initials}
     </span>
   );
 }

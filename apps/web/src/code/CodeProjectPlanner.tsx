@@ -93,7 +93,7 @@ export function CodeProjectPlannerSection({
           type="button"
           variant="ghost"
         >
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
         </OctantButton>
       </header>
       {/* The one-line help sits in the card; the full rule is its tooltip and

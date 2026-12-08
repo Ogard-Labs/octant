@@ -207,14 +207,13 @@ slider) and is never a button's fill or decoration; status colours always travel
 shape. Normal text holds 4.5:1, large text and non-text marks 3:1
 ([Accessibility](../../DESIGN.md#accessibility)).
 
-**Icons.** Five sizes: `--oct-icon-xs` (12: disclosure chevrons and status
-marks), `--oct-icon-sm` (14: inside a small control, inline in text),
-`--oct-icon-md` (16: the default), `--oct-icon-rail` (18: the icon rail alone) and
-`--oct-icon-lg` (20: an empty state, a dialog header). One stroke, 1.5, set once by the app's icon defaults
-(`apps/web/src/ui/IconDefaults.tsx`) and taking `currentColor`
-([Icons](../../DESIGN.md#icons)).
-The stroke is a TypeScript constant there, not a custom property, so it is not
-in the export; the recipes write `1.5` for it.
+**Icons.** Four sizes, each a drawing of its own and never a scaled one:
+`--oct-icon-xs` (12: disclosure chevrons and status marks), `--oct-icon-md`
+(16: the default), `--oct-icon-lg` (20: a header control, an empty state, a
+dialog header) and `--oct-icon-rail` (24: the icon rail alone). Icons are filled
+shapes in `currentColor`, with no stroke to set
+([Icons](../../DESIGN.md#icons)). `--oct-icon-sm` (14) is not an icon size: it
+is the box of a checkbox and the marks the ask cards draw in CSS.
 
 ## The app feel
 
@@ -436,9 +435,6 @@ regression.
     (`apps/web/src/styles.css:4835`);
   - at 680px and narrower the hero title's size is replaced by `--oct-text-2xl`
     (`apps/web/src/styles/surface.css:665`).
-- The icon stroke (1.5) is a TypeScript constant in
-  `apps/web/src/ui/IconDefaults.tsx`, not a custom property, so it is not in the
-  export; the recipes write `1.5`.
 - `apps/share` declares its own hand-written radius and type set for an embedded
   frame (`apps/share/src/frames.ts`), with its own values (4 and 8px radii,
   rem sizes) for a sandboxed document that loads nothing. It does not consume the

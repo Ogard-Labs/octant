@@ -20,7 +20,7 @@ export function ThreadStatsMenu(props: { readonly onOpenDetail: () => void }) {
         variant="ghost"
       >
         <span>Turn details</span>
-        <ChevronRight aria-hidden="true" size={14} />
+        <ChevronRight aria-hidden="true" size={16} />
       </OctantButton>
     </div>
   );

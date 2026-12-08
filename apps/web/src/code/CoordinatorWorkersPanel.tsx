@@ -35,7 +35,7 @@ export function CoordinatorDoneWhenButton(props: {
       type="button"
       variant="ghost"
     >
-      <ListChecks aria-hidden="true" size={14} />
+      <ListChecks aria-hidden="true" size={16} />
       Done when
       {props.count === 0 ? null : (
         <span className="coordinator-workers-toggle__count">{props.count}</span>
@@ -67,7 +67,7 @@ export function CoordinatorWorkersToggle(props: {
       type="button"
       variant="ghost"
     >
-      <Network aria-hidden="true" size={14} />
+      <Network aria-hidden="true" size={16} />
       Workers
       {props.workerCount === 0 ? null : (
         <span className="coordinator-workers-toggle__count">{props.workerCount}</span>
@@ -91,7 +91,7 @@ export function WorkerOfStrip(props: {
 }) {
   return (
     <span className="worker-of-strip window-no-drag">
-      <WorkerMark coordinatorName={props.coordinatorTitle} size={14} />
+      <WorkerMark coordinatorName={props.coordinatorTitle} size={16} />
       <span className="worker-of-strip__label" title={`Worker of ${props.coordinatorTitle}`}>
         {`Worker of ${props.coordinatorTitle}`}
       </span>
@@ -136,7 +136,7 @@ export function CoordinatorWorkerCards(props: {
             type="button"
             variant="bare"
           >
-            <WorkerMark size={14} />
+            <WorkerMark size={16} />
             <span className="coordinator-worker-card__title" title={row.title}>
               {row.title}
             </span>

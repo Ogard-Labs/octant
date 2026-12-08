@@ -3997,9 +3997,10 @@ maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
 field and New thread; then the Project scope, the view-and-filter control and the
 mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 18px on a 36px squircle face (20px for Project icons),
-larger than the 16px of a row's icon, which has a label beside it, with 8px
-between faces for crisp spacing (maintainer request, 2026-12-07). A
+the same control, so nothing is offered twice. Rail icons are 24px drawings shown 1:1 on a 36px squircle face (20px for Project icons),
+Regular at rest and Filled when selected, larger than the 16px of a row's icon,
+which has a label beside it; the mode tray's faces draw at 16px. Faces sit 8px
+apart for crisp spacing (maintainer request, 2026-12-07). A
 selected place keeps its glyph and takes the
 face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
 upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past

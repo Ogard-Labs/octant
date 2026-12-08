@@ -5,7 +5,7 @@ import type {
   ThreadExternalContentState,
 } from "@octant/contracts/content-provenance";
 import { describeSource } from "@octant/domain";
-import { Globe } from "../ui/icons";
+import { Globe, Terminal, type IconComponent } from "../ui/icons";
 import { useId, useRef, useState } from "react";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -13,6 +13,16 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { OutsideContentThread } from "./OutsideContentNotice";
 import "./outside-content-dialog.css";
+
+/**
+ * A source's own mark. The globe means a web page, so a command's output wears
+ * the terminal glyph; every other source keeps the outside mark's globe.
+ */
+const TERMINAL_SOURCES: ReadonlySet<string> = new Set(["bash", "octant_terminal"]);
+
+function sourceIcon(sourceLabel: string): IconComponent<16> {
+  return TERMINAL_SOURCES.has(sourceLabel) ? Terminal : Globe;
+}
 
 export function ReviewOutsideContentDialog(
   props: OutsideContentThread & {
@@ -105,10 +115,15 @@ export function ReviewOutsideContentDialog(
           <ul aria-label="Outside content this thread read" className="outside-content-sources">
             {shown.sources.map((source) => {
               const timestamp = describeReadTimes(source);
+              const SourceIcon = sourceIcon(source.sourceLabel);
               return (
                 <li className="outside-content-sources__row" key={source.sourceLabel}>
                   <div className="outside-content-sources__left">
-                    <Globe aria-hidden="true" className="outside-content-sources__icon" size={14} />
+                    <SourceIcon
+                      aria-hidden="true"
+                      className="outside-content-sources__icon"
+                      size={16}
+                    />
                     <div className="outside-content-sources__copy">
                       <span className="outside-content-sources__name">
                         {describeSource(source.sourceLabel)}

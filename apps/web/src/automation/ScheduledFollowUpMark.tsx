@@ -9,7 +9,7 @@ import { AlarmClock } from "../ui/icons";
 export function ScheduledFollowUpMark() {
   return (
     <p className="turn-scheduled-mark">
-      <AlarmClock aria-hidden="true" size={12} />
+      <AlarmClock aria-hidden="true" size={16} />
       <span>Scheduled follow-up</span>
     </p>
   );

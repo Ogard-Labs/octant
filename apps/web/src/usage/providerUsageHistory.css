@@ -184,7 +184,7 @@
   font-size: var(--oct-text-base);
 }
 /* Only the plot: the disclosure's chevron is an svg inside the same figure and
-   must keep its own 14px size instead of stretching to 240px. */
+   must keep its own drawn size instead of stretching to 240px. */
 .provider-history__chart > svg {
   width: 100%;
   height: 240px;

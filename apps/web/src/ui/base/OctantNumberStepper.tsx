@@ -101,7 +101,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
         type="button"
         variant="ghost"
       >
-        <Minus aria-hidden="true" size={14} />
+        <Minus aria-hidden="true" size={16} />
       </OctantButton>
       <OctantInput
         aria-label={props.label}
@@ -137,7 +137,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
         type="button"
         variant="ghost"
       >
-        <Plus aria-hidden="true" size={14} />
+        <Plus aria-hidden="true" size={16} />
       </OctantButton>
     </span>
   );

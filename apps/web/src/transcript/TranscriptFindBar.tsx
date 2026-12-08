@@ -67,7 +67,7 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
           type="button"
           variant="ghost"
         >
-          <ChevronUp size={14} />
+          <ChevronUp size={16} />
         </OctantButton>
         <OctantButton
           aria-label="Next match"
@@ -77,7 +77,7 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
           type="button"
           variant="ghost"
         >
-          <ChevronDown size={14} />
+          <ChevronDown size={16} />
         </OctantButton>
         <OctantButton
           aria-label="Close find"
@@ -86,7 +86,7 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
           type="button"
           variant="ghost"
         >
-          <X size={14} />
+          <X size={16} />
         </OctantButton>
       </div>
     );

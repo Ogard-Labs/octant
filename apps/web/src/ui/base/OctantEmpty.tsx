@@ -1,9 +1,9 @@
 import {
   Compass,
   LoaderCircle,
-  RefreshCcw,
+  RefreshCw,
   TriangleAlert,
-  WifiOff,
+  Unplug,
   type IconComponent,
 } from "../icons";
 import { useId, type ReactNode } from "react";
@@ -32,10 +32,19 @@ export {
 export type OctantEmptyState = "disconnected" | "loading" | "neutral" | "warning";
 
 const stateIcons: Record<OctantEmptyState, IconComponent> = {
-  disconnected: WifiOff,
+  disconnected: Unplug,
   loading: LoaderCircle,
   neutral: Compass,
   warning: TriangleAlert,
+};
+
+/**
+ * The page mark's glyphs, drawn Filled at 24 so the dots have a solid shape
+ * to fill. A loading state is never a page, and the warning is drawn by hand.
+ */
+const pageMarkIcons: Record<"disconnected" | "neutral", IconComponent<24>> = {
+  disconnected: Unplug,
+  neutral: Compass,
 };
 
 /** The card layout with caller-drawn mark and action. */
@@ -156,9 +165,9 @@ function StateEmpty(props: OctantEmptyStateProps) {
         <EmptyContent>
           <OctantButton onClick={props.action.onClick} type="button" variant="secondary">
             {props.action.glyph === undefined ? (
-              <RefreshCcw aria-hidden="true" size={14} />
+              <RefreshCw aria-hidden="true" size={16} />
             ) : (
-              <props.action.glyph aria-hidden="true" size={14} />
+              <props.action.glyph aria-hidden="true" size={16} />
             )}
             <span>{props.action.label}</span>
           </OctantButton>
@@ -203,14 +212,15 @@ function PageEmpty(props: OctantEmptyStateProps) {
 /**
  * The state's glyph as dots: a dot grid shown only where the glyph is. A
  * warning is a filled triangle with its mark cut out of it; every other state
- * is its icon's own strokes, thickened so the dots can fill them.
+ * is its icon's Filled drawing, a solid shape the dots can fill.
  */
 function DottedMark(props: { readonly state: OctantEmptyState }) {
   // useId yields characters a url(#…) reference cannot carry.
   const id = `shell-state-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const pattern = `${id}-dots`;
   const mask = `${id}-shape`;
-  const StateIcon = stateIcons[props.state];
+  const MarkIcon =
+    props.state === "disconnected" ? pageMarkIcons.disconnected : pageMarkIcons.neutral;
   return (
     <svg aria-hidden="true" className="shell-state__mark" viewBox="0 0 24 24">
       <defs>
@@ -227,7 +237,7 @@ function DottedMark(props: { readonly state: OctantEmptyState }) {
               <rect fill="black" height="2.2" rx="0.6" width="2.2" x="10.9" y="17" />
             </>
           ) : (
-            <StateIcon color="white" height={24} strokeWidth={3} width={24} />
+            <MarkIcon color="white" size={24} weight="fill" />
           )}
         </mask>
       </defs>

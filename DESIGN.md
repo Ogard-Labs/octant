@@ -676,8 +676,8 @@ weight for its label (Weights, below); the large title keeps 700, and the body's
 set, is drawn as set. No rule lifts a weight under smoothing. _Why:_ smoothing
 thins a stroke, and from 2026-11-15 each weight was lifted with it (to 450, 520
 and 620), because smoothed plain weights read weak at the 13px default of the
-time beside icons stroked at 2. The default is now 14px and the stroke 1.5 (see
-Icons), and at those the plain weights are the chosen look (maintainer decision,
+time beside icons stroked at 2. The default is now 14px and icons draw a 1px
+line at 16px (see Icons), and at those the plain weights are the chosen look (maintainer decision,
 2026-12-02). Geist is a choice on Settings › Text, and its Smooth text switch
 (on by default, hidden off a Mac, `fontSmoothing` in the theme settings,
 default `"on"`; a stored `"off"` stays off) switches smoothing and nothing
@@ -723,8 +723,8 @@ on a click (see Focus), icons and links do not drag, and scroll areas draw the
 system's overlay scrollbars. The desktop app already withholds the browser's
 context menu and offers only the editing menu. Anything that sits on a device
 pixel stays on one: a dragged pane width is saved whole and drawn rounded,
-hairlines are 1px, and icons are 16px in even boxes so no stroke is centred on a
-half pixel.
+hairlines are 1px, and icons are drawn at their own size in even boxes so no
+line is centred on a half pixel.
 
 **A window that is not in front.** In the desktop app a window steps back while
 another window or app has the keyboard, as a Mac window does: the toolbar's ink
@@ -880,50 +880,83 @@ compact field heights; a new desktop control takes a recipe height.
 
 ### Icons
 
-One family: Lucide line icons, imported only through the app's icon module
-(`apps/web/src/ui/icons`), which keeps the names call sites use (maintainer
-decision, 2026-11-17: Lucide everywhere, for consistency). Every icon is drawn at
-stroke 1.5 at every size, in the control's own ink: a 16px glyph then draws a
-1px line, the weight of the label beside it. At Lucide's own 2 the same glyph
-drew 1.33px and the icons read heavier than their labels (maintainer request,
-2026-11-30). A call site never names a stroke; the module chooses it:
+One family: Fluent System Icons (MIT; the licence ships in
+`apps/web/public/ICONS-LICENSE.txt`), imported only through the app's icon
+module (`apps/web/src/ui/icons`). Only that module loads the package, and only
+through its unstyled per-glyph modules (`@fluentui/react-icons/headless/svg/…`):
+the package root brings a styling runtime, and its stylesheet is unlayered, so
+its `display: inline` would beat the app's layered `svg { display: block }`
+(maintainer decision, 2026-12-07, replacing the 2026-11-17 decision for Lucide).
 
-| State                                               | Stroke | Ink                        |
-| --------------------------------------------------- | ------ | -------------------------- |
-| Every size (12, 14, 16, 18, 20, 24px)               | 1.5    | the control's own ink      |
-| A selected or pressed glyph (`weight="fill"`)       | 2      | primary ink; muted at rest |
-| A tick inside a small filled mark (`weight="bold"`) | 2.5    | the mark's own ink         |
+The family draws each glyph separately at each size, with a 1px line at 12, 16
+and 20 and a 1.5px line at 24, so a drawing is **never scaled**: a 16px drawing
+shown at 14px gets a 0.875px line and reads soft. An icon is asked for only at
+a size it is drawn at, and asking for another is a type error, not a fallback.
+No CSS rule gives an icon a width other than its own; a recipe sizes only an
+`svg` that carries no width of its own.
 
-An outline is never filled to show a state: `weight="fill"` asks for the heavier
-stroke, and only a glyph that is a solid shape by design (a stop square, a
-selected star) passes `fill="currentColor"`. A few glyphs have no exact match (a
-folder's git badge, a plus on a branch or an image) and draw the plain glyph.
+| Size | Token             | Where                                                                                      |
+| ---- | ----------------- | ------------------------------------------------------------------------------------------ |
+| 12   | `--oct-icon-xs`   | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark |
+| 16   | `--oct-icon-md`   | The default: rows, menus, buttons, chips, tool buttons, a sidebar row's destination        |
+| 20   | `--oct-icon-lg`   | Toolbars and headers, an empty state's mark, a dialog header                               |
+| 24   | `--oct-icon-rail` | The rail's destinations alone, rendered 1:1 in a 36px face with no label beside them       |
 
-Each destination or tool has its own silhouette. Pairs that read alike at 16px
-were split:
+A 20px-high control holds a 12px mark only when the glyph is drawn at 12;
+otherwise it holds the 16px drawing. `--oct-icon-sm` (14) is not an icon step:
+it is the box of a checkbox and the ask cards' check and radio marks, drawn in CSS.
 
+Each icon is drawn in **Regular**, and in **Filled** where a surface needs a
+solid shape: the selected or open rail destination, a stop square, a chosen
+star, a tick inside a filled mark. A call site asks with `weight="fill"`;
+Filled never says a state on its own, a word or the place's selection does.
+The family is filled paths, not strokes, so a call site never passes
+`strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
+hide it.
+
+**Own drawings.** Five gaps have no drawing in the family at a size a surface
+needs, and only these are drawn here, in `ui/icons/ownDrawings.tsx`, on the
+family's grid and line weight: the terminal at 12 and 16 (the family draws it
+at 20 only), the pull request at 24 for the rail, Regular and Filled (16 and
+20 only), the commit at 16 and 20 (none), the key at 12 for the sign-in
+card's kind mark (16 and up only), and the power mark at 16 for a menu row
+(20 and up only). A new own drawing is a design decision, and the icon
+contract test names each one.
+
+**One glyph per meaning.** Each export of the module is a meaning, and no two
+exports register the same drawing:
+
+- Issues, GitHub's and Linear's alike: the ticket (`Ticket`). An issue's state
+  keeps its own status glyph.
+- The globe (`Globe`) is the web: the Browser, a web page, content that came
+  from one, and a Canvas's access to the network. It is never a remote
+  computer, a public link or a language.
+- The tower (`HostTower`) for the computer a thread runs on; a desktop, tablet
+  or phone glyph is a kind of device or a viewport. A local server that is
+  listening draws the live mark (`Radio`), not the tower.
+- Review and changes to review: a plus-and-minus diff (`ReviewDiff`), not a Git
+  glyph.
+- A worktree the host made for a thread: a linked folder (`Worktree`), not a
+  Git glyph. A branch, and a folder that is a Git repository, draw the branch
+  (`GitBranch`).
+- A thread handed off to another computer or agent: the forward arrow
+  (`Forward`), on the menu item and on Home alike.
+- One warning triangle (`TriangleAlert`) and one settings gear (`Settings`):
+  whatever opens Settings draws the gear; tuning options draw sliders
+  (`SlidersHorizontal`).
+- Edit: a pencil (`Pencil`). Rename: a text field with its cursor (`Rename`).
+  Compose and New thread: a pen on a square (`SquarePen`). The pen (`PenLine`)
+  is the tool that draws on a page or a block.
+- Plugins: a puzzle piece (`Puzzle`). Pull requests: `GitPullRequest`.
 - To-dos: a tick in a square (`SquareCheck`), apart from Done today's tick in a
   circle.
-- Linear issues: bulleted list (`ListTodo`), apart from the plan's tick list.
-- File tree toggle: indented tree list (`ListTree`, filled while the tree
+- File tree toggle: indented tree list (`ListTree`, Filled while the tree
   shows), apart from the panel glyphs beside it.
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
   icon: they are the tab's context menu.
-- Goal: crosshair (`Target`), apart from the concentric issue dot.
-- Environment dock tool: a tower (`HostTower`, the computer the thread runs
-  on), apart from the sliders of Settings and the composer's options.
+- Goal: crosshair (`Target`), apart from the open issue's dot in a ring.
+- The spinner is one open arc (`LoaderCircle`) at 16 or 20, turned by CSS.
 
-| Size | Token             | Where                                                                             |
-| ---- | ----------------- | --------------------------------------------------------------------------------- |
-| 12   | `--oct-icon-xs`   | Disclosure chevrons, marks inside a chip, 20px buttons                            |
-| 14   | `--oct-icon-sm`   | Inside a 24px control, inline in 13px text, a tab's leading icon                  |
-| 16   | `--oct-icon-md`   | The default: buttons, menu rows, navigation rows, tool buttons                    |
-| 18   | `--oct-icon-rail` | The icon rail alone: a glyph rendered 1:1 in a 32px face, with no label beside it |
-| 20   | `--oct-icon-lg`   | An empty state, a dialog header, a page's empty mark                              |
-
-A tick inside a filled mark asks for `MARK_TICK_STROKE_WIDTH` (2.5), which the
-module draws as the bold weight at any size; a selected glyph's stroke is
-`SELECTED_GLYPH_STROKE_WIDTH` (2). In a button pass the glyph with `data-icon` and let the recipe size it.
 Provider marks are bundled, licensed artwork from `ProviderGlyph`, never
 fetched, never emoji.
 
@@ -1336,10 +1369,10 @@ by its empty run too. Test the row's controls in the packaged app.
 
 **Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
 fill and no outer line (a subtle inset hairline `--oct-border-faint` separates it from the open list). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
-18px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 8px apart (the button's `rail` variant), so the first
+24px glyphs rendered 1:1 (`--oct-icon-rail`) in `--oct-fg-2`, 8px apart (the button's `rail` variant), so the first
 stands at y 38 and every face has 8px lateral clearance inside the 52px rail (maintainer decision, 2026-12-07). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
-`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the selected stroke weight (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
+`--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
 A control whose menu is open keeps the active face treatment. A count is a 14px badge
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. The mode tray a
 hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
@@ -1393,7 +1426,7 @@ stands outside the part that scrolls, and is not drawn while the sidebar is hidd
 Rows are 32px (`--oct-nav-row-h`) on a 12px
 inset (`--oct-nav-inset`), the account row 44px. Every row sits on one grid in
 a column of that width: its leading icon (16px, centred on the column, so the
-account's 20px avatar and the folder's 14px glyph share the centre) starts at
+account's 20px avatar shares the centre) starts at
 the inset, its label 8px after the icon, and its trailing things (a shortcut, a
 count, an age, a provider mark, the filter row's last glyph) end on the inset at
 the right. A group heading's text starts at the icon column and its count ends
@@ -1547,7 +1580,7 @@ float follows [Translucency](#translucency).
   `icon-sm` 24, `icon` 28. `OctantIconButton` takes a required `label` and is
   the 28px ghost icon.
 - **Tokens.** `--oct-radius-sm`; 8px inline padding (4px beside a `data-icon`
-  glyph), 4px gap; label 14/500 (12px on `xs`, `sm`, `chip`); glyph 12, 14 or 16
+  glyph), 4px gap; label 14/500 (12px on `xs`, `sm`, `chip`); glyph 12 or 16
   by height.
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
@@ -1634,9 +1667,9 @@ float follows [Translucency](#translucency).
 heading, or several lines), `summaryClassName`, `summaryProps` (native summary
 attributes such as `id` or `aria-label`), `chevron` (`start`, the default, or
 `end` for a row whose label spans it, such as a section heading),
-`chevronSize` (12, 14, or 16), `children`, and every native `<details>` prop
+`chevronSize` (12 or 16), `children`, and every native `<details>` prop
 (`open`, `onToggle`, `className`).
-**Sizes and tokens.** A 14px chevron by default, 8px from the summary, inheriting
+**Sizes and tokens.** A 16px chevron by default, 8px from the summary, inheriting
 the row's ink unless the caller's summary rule colours it; the user-agent
 triangle is hidden. The chevron points right when closed and down when open,
 turning on its own disclosure only, so a closed disclosure inside an open one
@@ -1687,7 +1720,7 @@ is costly to render mounts only while open.
   `triggerClassName`; compound Root, Trigger, Content, Group, Label, Item,
   CheckboxItem, Separator, Sub, SubTrigger, SubContent.
 - **Tokens.** At least 12rem wide, `--oct-radius-lg`, 4px padding, the float
-  and `--octant-shadow-pop`, at `--oct-z-popup`; check and submenu chevron 14px.
+  and `--octant-shadow-pop`, at `--oct-z-popup`; check and submenu chevron 16px.
 - **Accessibility.** `aria-haspopup="menu"` and `aria-expanded` on the trigger;
   an item's description is `aria-describedby`. It is Octant's own menu in the
   desktop app too (see [Native menus](#native-menus)). Right click is never the
@@ -1837,7 +1870,7 @@ is costly to render mounts only while open.
   Settings row uses it.
 - **Anatomy.** `label`, `value`, `min`, `max`, `step`, `suffix`, `onChange`.
 - **Tokens.** 28px with the field paint, `--oct-radius-sm`, one border; ghost
-  end buttons with 14px glyphs; the middle input `unstyled`, 14px, centred, the
+  end buttons with 16px glyphs; the middle input `unstyled`, 14px, centred, the
   suffix 12px muted in the same column.
 - **States.** Takes the control hover fill while focus is inside; a button is
   disabled at its bound; blur commits and clamps.
@@ -1917,8 +1950,8 @@ is costly to render mounts only while open.
 
 - **Purpose.** Every "this is running" mark: a loading state, a running turn,
   tool row, task or thread, a busy button.
-- **Anatomy.** The open ring (`LoaderCircle`) at `size` 12, 14, 16 (the
-  default) or 20, in the ink of the control it stands in. It is decoration
+- **Anatomy.** The open ring (`LoaderCircle`) at `size` 16 (the default) or 20,
+  in the ink of the control it stands in. It is decoration
   beside a word that says what is running; `label` names the wait where
   nothing beside it does.
 - **Tokens.** One turn per `--oct-motion-spin`, from the one keyframe
@@ -1991,7 +2024,7 @@ is costly to render mounts only while open.
   `action`, `onDismiss`.
 - **Tokens.** 12px padding, 8px gap, `--oct-radius-lg`, the float and
   `--octant-shadow-pop`; a 16px semantic mark; title 14/500 on a 24px line; detail 13px muted;
-  Dismiss a 24px icon button with a 14px glyph. The stack (`.toast-stack`) is
+  Dismiss a 24px icon button with a 16px glyph. The stack (`.toast-stack`) is
   fixed 56px under the window's top edge and 16px from the trailing edge, at most 380px
   wide, at `--oct-z-toast`.
 - **States.** Long text wraps. Glass: dense float. A notice that only reports
@@ -2248,7 +2281,7 @@ right-click menu stays the system's.
 **Composer popups.** Every popup the composer opens (Project, base branch,
 checkout, Create from…, access, model) is the float at `--oct-radius-lg` with
 `--octant-shadow-pop`. A search field (`.octant-popover-search`) is a filled 32px
-field with a 14px leading glyph and no border; rows (`.octant-popover-option`)
+field with a 16px leading glyph and no border; rows (`.octant-popover-option`)
 are the 28px menu row with trailing detail in meta ink; group headings
 (`.octant-popover-group`) 12px medium meta; status lines
 `.octant-popover-empty`. A popup is capped to the room on its side and only its
@@ -2797,7 +2830,7 @@ of its rows is here.
   its code chip, its text in the link colour.
 - **A reference in reading text** (a pull request, a GitHub or Linear issue, a
   thread) is one recipe, `InlineReferenceFace` with `.inline-reference`:
-  unboxed (no border, fill or ring at rest), a glyph at `1em`, the label in the
+  unboxed (no border, fill or ring at rest), a 16px glyph, the label in the
   ink at weight 500, on the text's baseline so it sits in the sentence. A state
   colours the glyph alone (`--oct-pr-*` for a pull request); a tracker tag adds
   its state's word in the meta ink, and a listed thread its state's glyph in
@@ -2979,7 +3012,7 @@ but never repaint a shared control.
 | `theme/alignmentContract.test.ts`                                                    | The window row and the sheet's headers, rail faces, dock bar, Settings rhythm, the one hairline                                                                                                                                                                                                                                                           |
 | `theme/composerColumnsContract.test.ts`, `theme/interfaceTypographyContract.test.ts` | Composer columns; interface typography reach                                                                                                                                                                                                                                                                                                              |
 | `ui/smallMarksContract.test.ts`                                                      | One spin keyframe and one rule that turns it; no `kbd` outside `OctantKbd` and no hint's ink, face or box in a feature stylesheet; the migrated state dots only placed, never redrawn                                                                                                                                                                     |
-| `ui/iconScaleContract.test.ts`, `ui/focusOwnershipContract.test.ts`                  | Icon sizes and stroke; focus ownership                                                                                                                                                                                                                                                                                                                    |
+| `ui/iconScaleContract.test.ts`, `ui/focusOwnershipContract.test.ts`                  | Icon sizes and drawings; focus ownership                                                                                                                                                                                                                                                                                                                  |
 | `theme/translucencyContract.test.ts`                                                 | One coat on the shell, one veil on the sheet and clear panes under glass; nothing painted over the sheet; dense float with no backdrop filter under host glass; no backdrop filter on a surface inside a translucent shell; opaque under reduced transparency and increased contrast; the coat floors computed from the role colours                      |
 | `theme/plainWordsContract.test.ts`                                                   | No sentence a person can read says "target", "authoritative" or a type's name from the code; a loading state carries no message                                                                                                                                                                                                                           |
 | `shell/nativeTitlebarHitTesting.test.ts`                                             | One drag layer over the window row; no control under it loses its click; no wide container is no-drag                                                                                                                                                                                                                                                     |

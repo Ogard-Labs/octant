@@ -190,14 +190,14 @@ export function CreateFromIssuePicker(props: CreateFromIssuePickerProps) {
               type="button"
               variant="ghost"
             >
-              <ChevronLeft aria-hidden="true" size={14} />
+              <ChevronLeft aria-hidden="true" size={16} />
               <span className="oct-menu-option">
                 {repository.owner}/{repository.name}
               </span>
             </OctantButton>
           </div>
           <label className="octant-popover-search">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <OctantInput
               aria-label="Search issues"
               disabled={props.disabled}
@@ -253,7 +253,7 @@ export function CreateFromIssuePicker(props: CreateFromIssuePickerProps) {
                           aria-hidden="true"
                           className="create-from__state"
                           data-state={row.state}
-                          size={14}
+                          size={16}
                         />
                         <span className="create-from__copy">
                           <span className="create-from__title">{row.title}</span>
@@ -265,7 +265,7 @@ export function CreateFromIssuePicker(props: CreateFromIssuePickerProps) {
                           <Check
                             aria-hidden="true"
                             className="octant-popover-option__check"
-                            size={14}
+                            size={16}
                           />
                         ) : null}
                       </OctantButton>

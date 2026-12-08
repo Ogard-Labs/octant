@@ -269,7 +269,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <p className="code-pr-review__meta">
             <PullRequestStatePill state={detail.pullRequestState} />
             <span className="code-pr-review__meta-item">
-              <GitBranch aria-hidden="true" size={14} />
+              <GitBranch aria-hidden="true" size={16} />
               <code className="code-pr-review__branch">{detail.headBranch}</code>
               <span aria-hidden="true">→</span>
               <span className="sr-only">into</span>
@@ -289,7 +289,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             </span>
           </p>
           <p className="code-project-pull-requests__status code-pr-review__freshness" role="status">
-            <Activity aria-hidden="true" size={14} />
+            <Activity aria-hidden="true" size={16} />
             {freshnessCopy(props.freshness)}
           </p>
         </div>
@@ -301,7 +301,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               type="button"
               variant="secondary"
             >
-              <MessageSquare aria-hidden="true" size={14} />
+              <MessageSquare aria-hidden="true" size={16} />
               Open chat
             </OctantButton>
           )}
@@ -360,7 +360,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               type="button"
               variant="ghost"
             >
-              <RefreshCw aria-hidden="true" size={14} />
+              <RefreshCw aria-hidden="true" size={16} />
               Refresh detail
             </OctantButton>
           )}

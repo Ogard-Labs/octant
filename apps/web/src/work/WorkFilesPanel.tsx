@@ -11,7 +11,7 @@ import type {
 } from "@octant/contracts";
 import type { WorkFileListingClient } from "@octant/client-runtime";
 import { createWorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
-import { FolderOpen, RefreshCw } from "../ui/icons";
+import { Folder, RefreshCw } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { FileName, pathBasename, pathParent } from "../lib/fileName";
@@ -182,7 +182,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
         onClick={refresh}
         type="button"
       >
-        <RefreshCw aria-hidden="true" size={14} />
+        <RefreshCw aria-hidden="true" size={20} />
       </OctantIconButton>
     );
 
@@ -218,7 +218,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
       {status === "ready" && entries.length === 0 ? (
         <p className="work-files-panel__status" role="status">
-          <FolderOpen aria-hidden="true" size={16} />
+          <Folder aria-hidden="true" size={16} />
           This folder is empty.
         </p>
       ) : null}

@@ -146,14 +146,14 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
                   actions={[
                     {
                       label: "Discard draft",
-                      icon: <Trash2 size={14} />,
+                      icon: <Trash2 size={16} />,
                       onSelect: () => setDiscarding(row),
                     },
                   ]}
                   items={[]}
                   onValueChange={() => {}}
                   selectionMode="action"
-                  trigger={<Ellipsis size={14} />}
+                  trigger={<Ellipsis size={16} />}
                   triggerLabel={`More for ${name}`}
                   triggerTitle="More"
                   value=""

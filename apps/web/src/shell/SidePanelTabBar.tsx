@@ -418,6 +418,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
             <IconButton
               className="side-panel-bar__add window-no-drag"
               icon={Plus}
+              iconSize={20}
               label={label}
               title=""
               type="button"
@@ -496,7 +497,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
                         reference.onOpen();
                       }}
                     >
-                      <GitPullRequest aria-hidden="true" size={14} />
+                      <GitPullRequest aria-hidden="true" size={16} />
                       <span className="dock-utility-launcher__reference">
                         <span>{reference.label}</span>
                         {reference.detail === undefined ? null : (

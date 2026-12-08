@@ -132,7 +132,7 @@ describe("choosing a scaffold to start a project from", () => {
     const web = within(menu).getByRole("menuitem", { name: "Web app" });
     const native = within(menu).getByRole("menuitem", { name: "Native Swift package" });
     expect(web.querySelector(".octant-icon-globe")).not.toBeNull();
-    expect(native.querySelector(".octant-icon-code2")).not.toBeNull();
+    expect(native.querySelector(".octant-icon-code")).not.toBeNull();
     expect(web).toHaveAccessibleDescription("A browser app with a dev server and a build.");
   });
 

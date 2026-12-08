@@ -12,9 +12,9 @@ import {
   Clock,
   ExternalLink,
   GitBranch,
-  Link2,
+  Link,
   MessageSquare,
-  MoreHorizontal,
+  Ellipsis,
   Unplug,
   RefreshCw,
   TriangleAlert,
@@ -140,7 +140,7 @@ function mergeStatusLine(detail: CodeProjectPullRequestDetailObserved): {
 }
 
 function CheckIcon(props: { readonly state: CheckState }) {
-  const common = { "aria-hidden": true, size: 14 } as const;
+  const common = { "aria-hidden": true, size: 16 } as const;
   if (props.state === "success") return <CircleCheck {...common} data-tone="good" />;
   if (props.state === "failure") return <CircleX {...common} data-tone="bad" />;
   if (props.state === "pending") return <Clock {...common} data-tone="wait" />;
@@ -281,7 +281,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <ExternalLink aria-hidden="true" size={14} />
+                  <ExternalLink aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             ) : linkActions !== undefined ? (
@@ -293,7 +293,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <ExternalLink aria-hidden="true" size={14} />
+                  <ExternalLink aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             ) : (
@@ -305,7 +305,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   rel="noreferrer"
                   target="_blank"
                 >
-                  <ExternalLink aria-hidden="true" size={14} />
+                  <ExternalLink aria-hidden="true" size={16} />
                 </a>
               </OctantTooltip>
             )}
@@ -318,7 +318,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <Link2 aria-hidden="true" size={14} />
+                  <Link aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -331,7 +331,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <RefreshCw aria-hidden="true" size={14} />
+                  <RefreshCw aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -342,7 +342,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 type="button"
                 variant="secondary"
               >
-                <MessageSquare aria-hidden="true" size={14} />
+                <MessageSquare aria-hidden="true" size={16} />
                 Open chat
               </OctantButton>
             )}
@@ -369,7 +369,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
                     disabled={!merge.available || merge.pending}
                   >
-                    <ChevronDown aria-hidden="true" size={14} />
+                    <ChevronDown aria-hidden="true" size={16} />
                   </OctantMenuTrigger>
                   <OctantMenuPortal>
                     <OctantMenuPositioner align="end">
@@ -422,7 +422,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     })}
                 pullRequest={guideTarget}
                 title={title}
-                trigger={<MoreHorizontal aria-hidden="true" size={14} />}
+                trigger={<Ellipsis aria-hidden="true" size={16} />}
                 triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                 triggerLabel="More actions"
               />
@@ -433,7 +433,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     aria-label="More actions"
                     className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                   >
-                    <MoreHorizontal aria-hidden="true" size={14} />
+                    <Ellipsis aria-hidden="true" size={16} />
                   </OctantMenuTrigger>
                 </OctantTooltip>
                 <OctantMenuPortal>
@@ -441,7 +441,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     <OctantMenuPopup aria-label="More actions" className="min-w-[13rem]">
                       {props.onUnlinkFromThread === undefined ? null : (
                         <OctantMenuItem onClick={() => void unlinkFromThread()}>
-                          <Unplug aria-hidden="true" size={14} />
+                          <Unplug aria-hidden="true" size={16} />
                           Unlink from this thread
                         </OctantMenuItem>
                       )}
@@ -548,7 +548,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               )}
               {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
                 <span className="pr-detail__meta-fact pr-detail__branches">
-                  <GitBranch aria-hidden="true" size={12} />
+                  <GitBranch aria-hidden="true" size={16} />
                   {detail.headBranch} → {detail.baseBranch}
                 </span>
               )}
@@ -572,7 +572,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               <section aria-label="Branch" className="pr-detail__group">
                 <h2 className="oct-nav-group">Branch</h2>
                 <p className="pr-detail__line pr-detail__branches">
-                  <GitBranch aria-hidden="true" size={12} />
+                  <GitBranch aria-hidden="true" size={16} />
                   {detail.headBranch} → {detail.baseBranch}
                 </p>
               </section>
@@ -581,11 +581,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               <h2 className="oct-nav-group">Merge status</h2>
               <p className="pr-detail__line" data-tone={status.tone}>
                 {status.tone === "bad" ? (
-                  <TriangleAlert aria-hidden="true" size={14} />
+                  <TriangleAlert aria-hidden="true" size={16} />
                 ) : status.tone === "good" ? (
-                  <CircleCheck aria-hidden="true" size={14} />
+                  <CircleCheck aria-hidden="true" size={16} />
                 ) : (
-                  <Circle aria-hidden="true" size={14} />
+                  <Circle aria-hidden="true" size={16} />
                 )}
                 {status.text}
               </p>

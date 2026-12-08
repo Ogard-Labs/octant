@@ -19,10 +19,10 @@ describe("the Environment list's edges", () => {
     const slot = rule(
       ".environment-row:not(:has(> .environment-row__trailing, > .environment-row__action))::after",
     );
-    expect(slot).toMatch(/width:\s*var\(--oct-icon-sm\)/);
+    expect(slot).toMatch(/width:\s*var\(--oct-icon-md\)/);
     expect(slot).toMatch(/flex:\s*none/);
     expect(rule(".environment-group__chevron,\n.environment-row__trailing")).toMatch(
-      /width:\s*var\(--oct-icon-sm\)/,
+      /width:\s*var\(--oct-icon-md\)/,
     );
   });
 

@@ -1,7 +1,7 @@
 import "../styles/surface-table.css";
 import { useId } from "react";
 import { artifactEditedAgo } from "@octant/domain";
-import { Link2, Lock } from "../ui/icons";
+import { Link, Lock } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { KIND_LABEL } from "./ArtifactCard";
@@ -76,7 +76,7 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
       <span className="artifact-table-row__share" id={`${rowId}-share`}>
         {entry.shared ? (
           <>
-            <Link2 aria-hidden="true" size={12} />
+            <Link aria-hidden="true" size={12} />
             Shared
           </>
         ) : (

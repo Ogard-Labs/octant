@@ -108,7 +108,7 @@ function chipGlyph(
 ): ReactNode {
   if (resolution.kind === "pull-request") {
     const { Icon } = pullRequestStateMark(resolution.state);
-    return <Icon size={12} />;
+    return <Icon size={16} />;
   }
   return (
     <TrackerMentionIcon

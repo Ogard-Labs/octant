@@ -346,7 +346,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".window-chrome__button")).toContain("border: 1px solid transparent;");
     expect(cssRule(".window-controls .window-chrome__button")).toContain("color: var(--oct-fg-2);");
     expect(cssRule(".window-controls .window-chrome__button")).not.toMatch(/background|border/);
-    expect(cssRule(".workspace-pane__provider")).toContain("width: 14px;");
+    expect(cssRule(".workspace-pane__provider")).toContain("width: 16px;");
   });
 
   it("names a Project in the primary ink and reserves status ink for active work", () => {

@@ -88,7 +88,7 @@ export function ContextMenuCheckboxItem({
     >
       {children}
       <ContextMenuPrimitive.CheckboxItemIndicator className="ml-auto text-foreground">
-        <Check aria-hidden="true" size={14} />
+        <Check aria-hidden="true" size={16} />
       </ContextMenuPrimitive.CheckboxItemIndicator>
     </ContextMenuPrimitive.CheckboxItem>
   );
@@ -110,7 +110,7 @@ export function ContextMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRight aria-hidden="true" className="ml-auto size-(--oct-icon-sm)" />
+      <ChevronRight aria-hidden="true" className="ml-auto" size={16} />
     </ContextMenuPrimitive.SubmenuTrigger>
   );
 }

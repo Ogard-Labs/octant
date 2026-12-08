@@ -43,7 +43,7 @@ export function InfoTip(props: { readonly text: string }) {
       open={open}
       openOnHover
       title="Information"
-      trigger={<Info aria-hidden="true" size={14} />}
+      trigger={<Info aria-hidden="true" size={16} />}
       triggerClassName="info-tip"
       triggerLabel={props.text}
       triggerVariant="ghost-icon"

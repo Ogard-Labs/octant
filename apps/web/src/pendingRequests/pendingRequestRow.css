@@ -24,7 +24,7 @@
   color: var(--oct-fg-2);
 }
 
-/* The worker mark is 14px inside the row's 16px mark slot. */
+/* The worker mark fills the row's 16px mark slot. */
 .pending-request__mark--worker {
   display: inline-flex;
   align-items: center;

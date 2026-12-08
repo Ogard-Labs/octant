@@ -489,7 +489,7 @@ function PaneProviderMark(props: { readonly provider: ThreadProviderIdentity | u
       <ProviderGlyph
         displayName={provider.displayName}
         driverKind={provider.driverKind}
-        size={14}
+        size={16}
       />
     </span>
   );
@@ -718,7 +718,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     ) : showTabs ? (
       // Tabs carry the titles, so a surface with no environment would leave
       // this handle empty and the pane with nothing to drag it by.
-      <GripVertical aria-hidden="true" size={14} />
+      <GripVertical aria-hidden="true" size={16} />
     ) : null;
   let codePaneThreadId: CodeThreadId | undefined;
   if (
@@ -953,7 +953,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                             title={titleOf(entry)}
                           >
                             {tabState(entry, props) === "running" ? (
-                              <OctantSpinner size={14} />
+                              <OctantSpinner size={16} />
                             ) : props.showProviderIcons === false ||
                               !["chat-thread", "work-thread", "code-overview"].includes(
                                 entry.kind,
@@ -1054,7 +1054,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   onClick={() => props.onClosePane(pane.paneId)}
                   type="button"
                 >
-                  <X aria-hidden="true" size={14} />
+                  <X aria-hidden="true" size={16} />
                 </OctantIconButton>
               )}
             </OctantContextMenuTrigger>

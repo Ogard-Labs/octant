@@ -1,5 +1,5 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
-import { Mic, Square, X } from "../ui/icons";
+import { Mic, Stop, X } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useComposerNoticeSink } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -165,7 +165,7 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
             type="button"
             variant="ghost"
           >
-            <X aria-hidden="true" size={14} />
+            <X aria-hidden="true" size={16} />
           </OctantButton>
           <span aria-live="off" className="composer-voice__timer">
             {formatRecordingDuration(recorder.elapsedMs)}
@@ -193,7 +193,7 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
         {busy ? (
           <OctantSpinner />
         ) : recording ? (
-          <Square aria-hidden="true" fill="currentColor" size={12} />
+          <Stop aria-hidden="true" size={16} weight="fill" />
         ) : (
           <Mic aria-hidden="true" size={16} />
         )}

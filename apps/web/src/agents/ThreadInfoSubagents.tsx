@@ -95,7 +95,7 @@ function SubagentInfoRow(props: {
       variant="ghost"
     >
       {content}
-      <ChevronRight aria-hidden="true" size={14} />
+      <ChevronRight aria-hidden="true" size={16} />
     </OctantButton>
   );
 }

@@ -10,7 +10,7 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Layers, PenLine, Plus, Search } from "../ui/icons";
+import { Layers, Plus, Search, SquarePen } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -145,7 +145,7 @@ export function ArtifactLibraryHeader(
                     type="button"
                     variant="outline"
                   >
-                    <PenLine aria-hidden="true" size={12} />
+                    <SquarePen aria-hidden="true" size={16} />
                     Design Studio
                   </OctantButton>
                 )}
@@ -167,7 +167,7 @@ export function ArtifactLibraryHeader(
                     type="button"
                     variant="secondary"
                   >
-                    <Plus aria-hidden="true" size={12} />
+                    <Plus aria-hidden="true" size={16} />
                     New artifact
                   </OctantButton>
                 )}
@@ -269,7 +269,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           <div className="surface-toolbar surface-toolbar--table">
             <label className="surface-toolbar__search">
               <span className="sr-only">Search artifacts</span>
-              <Search aria-hidden="true" size={14} />
+              <Search aria-hidden="true" size={16} />
               <OctantInput
                 onChange={(event) => change({ query: event.target.value })}
                 placeholder="Search artifacts"

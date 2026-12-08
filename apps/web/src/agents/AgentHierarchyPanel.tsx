@@ -295,7 +295,7 @@ function WorkerRow(props: {
             className="agent-hierarchy__worker-mark"
             driverKind={worker.provider.driverKind}
             providerName={worker.provider.displayName}
-            size={14}
+            size={16}
           />
         )}
         <span className="agent-hierarchy__row-text">
@@ -480,7 +480,7 @@ function ManagedRow(props: {
         className="agent-hierarchy__worker-mark"
         driverKind={row.driverKind}
         providerName={row.providerName}
-        size={14}
+        size={16}
       />
       <span className="agent-hierarchy__row-text">
         <span className="agent-hierarchy__task">{row.task}</span>

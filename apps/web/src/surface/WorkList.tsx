@@ -198,7 +198,7 @@ export function WorkListSortMenu<T extends string>(props: {
   return (
     <OctantMenuRoot>
       <WorkListMenuTrigger label={props.label} tooltip="Sort and group">
-        <ArrowUpDown aria-hidden="true" size={16} />
+        <ArrowUpDown aria-hidden="true" size={20} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">
@@ -270,7 +270,7 @@ export function WorkListRepositoryMenu(props: {
         data-active={selected.length > 0 ? "true" : undefined}
       >
         <span className="work-list__repository-words">{words}</span>
-        <ChevronDown aria-hidden="true" size={14} />
+        <ChevronDown aria-hidden="true" size={16} />
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end">

@@ -25,7 +25,7 @@ import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "../transcript/CodeBlock";
-import { AppWindow, ExternalLink, Link2 } from "../ui/icons";
+import { AppWindow, ExternalLink, Link } from "../ui/icons";
 import { READING_LINK_CLASS } from "../ui/InlineReference";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -544,7 +544,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
             aria-hidden="true"
             className="flex size-(--oct-icon-md) items-center justify-center"
           >
-            <AppWindow size={14} />
+            <AppWindow size={16} />
           </span>
           <span className="flex min-w-0 flex-1">Open in Octant</span>
         </OctantContextMenuItem>
@@ -553,7 +553,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
             aria-hidden="true"
             className="flex size-(--oct-icon-md) items-center justify-center"
           >
-            <ExternalLink size={14} />
+            <ExternalLink size={16} />
           </span>
           <span className="flex min-w-0 flex-1">Open in external browser</span>
         </OctantContextMenuItem>
@@ -562,7 +562,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
             aria-hidden="true"
             className="flex size-(--oct-icon-md) items-center justify-center"
           >
-            <Link2 size={14} />
+            <Link size={16} />
           </span>
           <span className="flex min-w-0 flex-1">Copy URL</span>
         </OctantContextMenuItem>

@@ -39,7 +39,7 @@ export function ProjectMark(props: { readonly name: string; readonly projectId?:
   const initials = projectMarkInitials(props.name);
   const neutral = (
     <span aria-hidden="true" className="project-mark" data-neutral="true">
-      <Folder aria-hidden="true" size={12} />
+      <Folder aria-hidden="true" size={16} />
     </span>
   );
   if (props.projectId === undefined || initials === "") return neutral;

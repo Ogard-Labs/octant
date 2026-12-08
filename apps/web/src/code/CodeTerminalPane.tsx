@@ -9,7 +9,7 @@ import type {
   TerminalBrowserGrantOutcome,
   TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts/terminal-browser-grants";
-import { MoreHorizontal } from "../ui/icons";
+import { Ellipsis } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { useTerminalEditor } from "./terminalEditor";
@@ -926,7 +926,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             kind: "menu",
             id: "actions",
             label: "More terminal actions",
-            icon: MoreHorizontal,
+            icon: Ellipsis,
             items: actions.map((action) => ({ id: action.value, label: action.label })),
             onSelect: selectAction,
           },
@@ -941,7 +941,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             items={actions}
             onValueChange={selectAction}
             selectionMode="action"
-            trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="code-terminal-pane__actions-trigger"
             triggerLabel="More terminal actions"
             value={actions[0]?.value ?? ""}

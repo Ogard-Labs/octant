@@ -4,6 +4,7 @@ import type {
 } from "@octant/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
@@ -175,7 +176,8 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                       type="button"
                       variant="secondary"
                     >
-                      {label} ×
+                      {label}
+                      <X aria-hidden="true" size={16} />
                     </OctantButton>
                   </li>
                 ))}

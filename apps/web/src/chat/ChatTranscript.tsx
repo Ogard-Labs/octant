@@ -1449,7 +1449,7 @@ function AnsweredQuestionRow(props: { readonly question: ChatAttemptAnsweredQues
     );
   return (
     <div aria-label="Answered question" className="approval-row approval-row--request" role="group">
-      <CircleCheck aria-hidden="true" size={14} />
+      <CircleCheck aria-hidden="true" size={16} />
       <span className="approval-row__text">
         {props.question.prompt}
         <span className="approval-row__detail">

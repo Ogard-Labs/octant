@@ -253,7 +253,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const mark =
     props.coordinatorTitle !== undefined ? (
       <span className="pending-request__mark pending-request__mark--worker">
-        <WorkerMark coordinatorName={props.coordinatorTitle} size={14} />
+        <WorkerMark coordinatorName={props.coordinatorTitle} size={16} />
       </span>
     ) : props.provider === undefined ? (
       <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />

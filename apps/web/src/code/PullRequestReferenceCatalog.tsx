@@ -280,7 +280,7 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
         variant="bare"
       >
         <InlineReferenceFace
-          glyph={<mark.Icon size={12} />}
+          glyph={<mark.Icon size={16} />}
           label={props.label}
           pullRequestState={mark.tone}
         />

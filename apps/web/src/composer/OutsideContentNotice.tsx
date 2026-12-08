@@ -198,7 +198,7 @@ export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolea
         type="button"
         variant="bare"
       >
-        <Globe aria-hidden="true" className="outside-content-mark__icon" size={14} />
+        <Globe aria-hidden="true" className="outside-content-mark__icon" size={16} />
         <span className="outside-content-mark__label">Outside</span>
       </OctantButton>
     </OctantTooltip>
@@ -219,7 +219,7 @@ export function OutsideContentRow() {
       className="outside-content-row"
       data-effective={mark.effective ? "true" : "false"}
     >
-      <Globe aria-hidden="true" className="outside-content-row__icon" size={14} />
+      <Globe aria-hidden="true" className="outside-content-row__icon" size={16} />
       <span className="outside-content-row__text">
         Outside content · read {mark.reads === 1 ? "once" : `${String(mark.reads)} times`}
       </span>

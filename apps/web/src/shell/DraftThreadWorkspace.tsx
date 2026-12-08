@@ -80,7 +80,7 @@ import {
   type CreateHostViewScope,
   type PickerGroup,
 } from "@octant/domain";
-import { FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
+import { Folder, FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -1444,7 +1444,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}
@@ -1688,19 +1688,19 @@ function DraftContextStrip(props: {
       />
       {props.mode !== "chat" && props.projectName !== undefined ? (
         <span className="draft-thread__context-item" title={props.projectRoot}>
-          <FolderOpen aria-hidden="true" size={12} />
+          <Folder aria-hidden="true" size={16} />
           <span>{props.projectName}</span>
         </span>
       ) : null}
       {props.mode === "code" && props.branchName !== undefined ? (
         <span className="draft-thread__context-item">
-          <GitBranch aria-hidden="true" size={12} />
+          <GitBranch aria-hidden="true" size={16} />
           <span>{props.branchName}</span>
         </span>
       ) : null}
       {props.approvalLabel !== undefined ? (
         <span className="draft-thread__context-item">
-          <ShieldCheck aria-hidden="true" size={12} />
+          <ShieldCheck aria-hidden="true" size={16} />
           <span>{props.approvalLabel}</span>
         </span>
       ) : null}

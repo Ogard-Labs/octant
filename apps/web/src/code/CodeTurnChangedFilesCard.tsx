@@ -80,7 +80,7 @@ export function CodeTurnChangedFilesCard(props: {
     const rowKey = file.repository === undefined ? file.path : `${file.repository}:${file.path}`;
     return (
       <li className="code-turn-files__row" key={rowKey} title={file.path}>
-        <FileText aria-hidden="true" size={14} />
+        <FileText aria-hidden="true" size={16} />
         {props.onReviewFile === undefined ? (
           <span className="code-turn-files__path">
             {slash === -1 ? null : (

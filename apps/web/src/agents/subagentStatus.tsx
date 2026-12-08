@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleCheck, PauseCircle } from "../ui/icons";
+import { TriangleAlert, CircleCheck, CirclePause } from "../ui/icons";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import {
   isActiveAgentHierarchyStatus,
@@ -70,8 +70,8 @@ export function subagentElapsedLabel(since: string, now: number): string {
 export function SubagentStatusIcon(props: { readonly lifecycleStatus: string }) {
   const phase = subagentPhase(props.lifecycleStatus);
   if (phase === "working") {
-    return <OctantSpinner className="subagent-status-icon" size={14} />;
+    return <OctantSpinner className="subagent-status-icon" size={16} />;
   }
-  const Icon = phase === "waiting" ? PauseCircle : phase === "done" ? CircleCheck : AlertTriangle;
-  return <Icon aria-hidden="true" className="subagent-status-icon" size={14} />;
+  const Icon = phase === "waiting" ? CirclePause : phase === "done" ? CircleCheck : TriangleAlert;
+  return <Icon aria-hidden="true" className="subagent-status-icon" size={16} />;
 }

@@ -40,7 +40,7 @@
      on the sheet. */
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-rail-pad-end) var(--browser-row-inset);
   --browser-row-inset: calc(
-    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
   );
   border-bottom: 1px solid var(--octant-pane-line, var(--oct-border-soft));
   background: transparent;
@@ -514,7 +514,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: var(--oct-pane-header-h);
   box-sizing: border-box;
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-rail-pad-end)
-    calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
+    calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2);
   border-bottom: 1px solid var(--octant-pane-line, var(--oct-border-soft));
   background: var(--oct-surface);
 }

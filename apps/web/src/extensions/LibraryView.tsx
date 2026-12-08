@@ -8,7 +8,7 @@ import type {
   ExtensionCommandFailure,
   ExtensionPackagePreview,
 } from "@octant/contracts/extension-rpc";
-import { BookOpen, Check, Puzzle, Search, Server, X } from "../ui/icons";
+import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
 import {
   useEffect,
   useId,
@@ -54,7 +54,6 @@ import {
   type LibraryKind,
   type LibrarySteps,
 } from "./libraryModel";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
 
 const KINDS: ReadonlyArray<LibraryKind> = ["connector", "plugin", "skill", "mcp-server"];
 const STATE_FILTERS = [
@@ -681,6 +680,8 @@ function logoInkStyle(connectorId: string): CSSProperties {
 
 export function LibraryMark(props: { readonly item: LibraryItem; readonly large?: boolean }) {
   const { item } = props;
+  // Logos fill the tile at the size they were drawn for; the kind glyphs are
+  // interface icons, which the family draws at 20 and never scales up to 24.
   const size = props.large === true ? 24 : 20;
   const logo = item.connectorId === undefined ? undefined : CONNECTOR_LOGOS[item.connectorId];
   let mark: ReactNode;
@@ -707,11 +708,11 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
       </span>
     );
   } else if (item.kind === "skill") {
-    mark = <BookOpen aria-hidden="true" size={size} />;
+    mark = <BookOpen aria-hidden="true" size={20} />;
   } else if (item.kind === "mcp-server") {
-    mark = <Server aria-hidden="true" size={size} />;
+    mark = <HostTower aria-hidden="true" size={20} />;
   } else {
-    mark = <Puzzle aria-hidden="true" size={size} />;
+    mark = <Puzzle aria-hidden="true" size={20} />;
   }
   return (
     <span
@@ -758,11 +759,7 @@ function StepLadder(props: { readonly steps: LibrarySteps }) {
       {STEP_LABEL.map(([key, label], index) => (
         <li className="library__step" data-step={props.steps[key]} key={key}>
           <span aria-hidden="true" className="library__step-mark">
-            {props.steps[key] === "done" ? (
-              <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
-            ) : (
-              index + 1
-            )}
+            {props.steps[key] === "done" ? <Check size={12} weight="fill" /> : index + 1}
           </span>
           <span>{label}</span>
           <span className="sr-only">

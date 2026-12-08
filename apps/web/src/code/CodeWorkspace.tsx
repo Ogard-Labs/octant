@@ -43,7 +43,7 @@ import { TerminalTabCloseContext } from "./terminalTabClose";
 import { TerminalSplitView } from "./TerminalSplitView";
 import { DockTerminalProgramKeyContext } from "./terminalRunningPrograms";
 import { publishRunningProgram } from "./terminalShellPrograms";
-import { FolderGit2, TriangleAlert } from "../ui/icons";
+import { Folder, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
 import {
   lazy,
@@ -1893,7 +1893,7 @@ function TerminalWorkspaceSurface(
         action={{
           label: "Use the Project's checkout",
           onClick: () => void rebindCheckout(),
-          glyph: FolderGit2,
+          glyph: Folder,
         }}
         // The same state, in the same words, as Files draws for this checkout:
         // the paragraph that used to stand here ran past the bottom panel's

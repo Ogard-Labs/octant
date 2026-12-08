@@ -1,4 +1,4 @@
-import { Cloud, Laptop } from "../ui/icons";
+import { HostTower } from "../ui/icons";
 
 export interface EnvironmentMarkProps {
   readonly kind: "local" | "remote";
@@ -14,10 +14,9 @@ export interface EnvironmentMarkProps {
 export function EnvironmentMark(props: EnvironmentMarkProps) {
   const name =
     props.kind === "local" ? "Runs on this computer" : `Runs on ${props.label ?? "a remote host"}`;
-  const Glyph = props.kind === "local" ? Laptop : Cloud;
   return (
     <span aria-label={name} className="environment-mark" role="img" title={name}>
-      <Glyph aria-hidden="true" size={14} />
+      <HostTower aria-hidden="true" size={16} />
     </span>
   );
 }

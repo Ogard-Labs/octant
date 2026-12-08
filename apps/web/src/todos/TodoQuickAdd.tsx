@@ -115,7 +115,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
         <ul aria-label="Added with this to-do" className="todo-chips">
           {draft.projects.map((link) => (
             <li className="todo-chip" key={projectKey(link)}>
-              <Folder aria-hidden="true" size={12} />
+              <Folder aria-hidden="true" size={16} />
               <span>{link.name}</span>
               <OctantButton
                 aria-label={`Remove ${link.name}`}
@@ -132,7 +132,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           ))}
           {draft.tags.map((tag) => (
             <li className="todo-chip" key={`tag:${tag}`}>
-              <Hash aria-hidden="true" size={12} />
+              <Hash aria-hidden="true" size={16} />
               <span>{tag}</span>
               <OctantButton
                 aria-label={`Remove tag ${tag}`}

@@ -173,7 +173,7 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
             type="button"
             variant="ghost"
           >
-            <X aria-hidden="true" size={14} />
+            <X aria-hidden="true" size={16} />
           </OctantButton>
           {props.project.type !== "code" ? null : (
             <label className="project-actions__preparation">
@@ -235,7 +235,7 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
               type="button"
               variant="ghost"
             >
-              <Plus aria-hidden="true" size={14} />
+              <Plus aria-hidden="true" size={16} />
               {suggestion.name}
               <span className="project-actions__source">
                 {suggestion.command} · {suggestion.source}

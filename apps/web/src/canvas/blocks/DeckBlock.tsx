@@ -66,7 +66,7 @@ export function DeckBlock(props: {
           type="button"
           variant="secondary"
         >
-          <Play aria-hidden="true" size={12} />
+          <Play aria-hidden="true" size={16} />
           Present
         </OctantButton>
       </header>

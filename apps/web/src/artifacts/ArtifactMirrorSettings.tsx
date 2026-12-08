@@ -82,9 +82,9 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
             variant="ghost"
           >
             {open ? (
-              <ChevronUp aria-hidden="true" size={14} />
+              <ChevronUp aria-hidden="true" size={16} />
             ) : (
-              <ChevronDown aria-hidden="true" size={14} />
+              <ChevronDown aria-hidden="true" size={16} />
             )}
             {open ? "Hide" : "Configure"}
           </OctantButton>

@@ -25,7 +25,6 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { usePluginGrounds } from "../theme/pluginGrounds";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
 
 /** The host's shared background image library, read through the window's authority. */
 export interface BackgroundImageLibrary {
@@ -529,7 +528,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                       </span>
                       {selectedPresetId === preset.id ? (
                         <span aria-hidden="true" className="settings-app-background__preset-mark">
-                          <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
+                          <Check size={12} weight="fill" />
                         </span>
                       ) : null}
                     </OctantRadioGroupItem>
@@ -567,7 +566,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 type="button"
                 variant="ghost"
               >
-                <Upload aria-hidden="true" size={14} />
+                <Upload aria-hidden="true" size={16} />
               </OctantIconButton>
             </div>
           </SettingRow>

@@ -33,7 +33,7 @@
 
 .active-work__row.active-work__row {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   justify-content: stretch;
   width: 100%;

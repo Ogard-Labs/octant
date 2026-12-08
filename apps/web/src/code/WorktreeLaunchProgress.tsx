@@ -4,7 +4,7 @@ import type { WorktreePreparation } from "@octant/contracts/project-terminals";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { Check, Circle, GitFork, LoaderCircle, Minus, X } from "../ui/icons";
+import { Check, Circle, LoaderCircle, Minus, Worktree, X, type IconComponent } from "../ui/icons";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
 
 export function trackWorktreeLaunch(
@@ -57,7 +57,7 @@ const STEP_ICON = {
   Interrupted: X,
   Failed: X,
   Unavailable: Minus,
-} satisfies Record<StepStatus, typeof Circle>;
+} satisfies Record<StepStatus, IconComponent<16>>;
 
 function Step(props: {
   readonly label: string;
@@ -67,7 +67,7 @@ function Step(props: {
   const Icon = STEP_ICON[props.status];
   return (
     <li className="worktree-launch__step" data-state={props.status.toLowerCase()}>
-      <Icon size={14} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" />
       <span>{props.label}</span>
       <span className="worktree-launch__state">
         {props.ms === undefined
@@ -236,7 +236,7 @@ export function WorktreeLaunchProgress(props: {
       summaryClassName="worktree-launch__summary"
       summary={
         <>
-          <GitFork aria-hidden="true" size={16} />
+          <Worktree aria-hidden="true" size={16} />
           <span role="status">{heading}</span>
         </>
       }
