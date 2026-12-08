@@ -78,6 +78,15 @@ const AGE_UNITS: Readonly<Record<string, string>> = {
   y: "year",
 };
 
+/**
+ * How long until a usage limit resets, in the words the row's accessible name
+ * uses ("2 hours"). Nothing when the host named no reset or it has passed.
+ */
+export function limitResetsInWords(resetsAt: string | undefined, now: number): string | undefined {
+  const age = limitedAge(resetsAt, now);
+  return age === undefined ? undefined : spokenAge(age);
+}
+
 /** "5m" as "5 minutes", for a name read aloud; anything else is kept as it is. */
 function spokenAge(age: string): string {
   const match = /^(\d+)([mhdwy])$/.exec(age);

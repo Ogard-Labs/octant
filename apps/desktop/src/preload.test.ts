@@ -1210,11 +1210,18 @@ describe("desktop preload bridge", () => {
 
     await bridge.notifyAttention({ reason: "turn-finished", threadTitle: "Diff pane" });
     await bridge.notifyAttention({ reason: "follow-up-due", threadTitle: "Renewal prep" });
+    await bridge.notifyAttention({ reason: "turn-failed", threadTitle: "Parser" });
+    await bridge.notifyAttention({ reason: "usage-limited", threadTitle: "Parser", silent: true });
     await bridge.setAttentionBadge(3);
 
     expect(invoke.mock.calls).toEqual([
       [IPC_CHANNELS.attentionNotify, { reason: "turn-finished", threadTitle: "Diff pane" }],
       [IPC_CHANNELS.attentionNotify, { reason: "follow-up-due", threadTitle: "Renewal prep" }],
+      [IPC_CHANNELS.attentionNotify, { reason: "turn-failed", threadTitle: "Parser" }],
+      [
+        IPC_CHANNELS.attentionNotify,
+        { reason: "usage-limited", threadTitle: "Parser", silent: true },
+      ],
       [IPC_CHANNELS.attentionBadge, 3],
     ]);
 
@@ -1224,6 +1231,13 @@ describe("desktop preload bridge", () => {
     ).rejects.toThrow(TypeError);
     await expect(
       bridge.notifyAttention({ reason: "turn-finished", threadTitle: " " }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      bridge.notifyAttention({
+        reason: "turn-failed",
+        threadTitle: "Parser",
+        silent: false as never,
+      }),
     ).rejects.toThrow(TypeError);
     await expect(bridge.setAttentionBadge(Number.NaN)).rejects.toThrow(TypeError);
     expect(invoke).not.toHaveBeenCalled();

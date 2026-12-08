@@ -167,6 +167,7 @@ import { RemoteSetupGuide } from "../settings/RemoteSetupGuide";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import { AutomationNotificationSettings } from "../host/AutomationNotificationSettings";
 import { PhoneNotificationSettings } from "../host/PhoneNotificationSettings";
+import { DesktopNotificationSettings } from "../settings/DesktopNotificationSettings";
 import { FederatedHostsLifecyclePanel } from "../host/FederatedHostsLifecyclePanel";
 import {
   type SettingsNativeCapabilities,
@@ -2960,6 +2961,10 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
         </div>
       </SettingsSection>
+      <DesktopNotificationSettings
+        desktopApp={props.hostBridge?.notifyAttention !== undefined}
+        focusedSetting={focusedSetting}
+      />
       <PhoneNotificationSettings
         focusedSetting={focusedSetting}
         hub={hubAdministrationOf(props.hostBridge)}

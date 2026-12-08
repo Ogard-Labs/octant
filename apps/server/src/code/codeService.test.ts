@@ -8605,7 +8605,11 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const parked = await fixture.service.navigation(ids.window);
-    expect(parked.runtime[0]).toMatchObject({ executing: false, limited: { resetsAt } });
+    expect(parked.runtime[0]).toMatchObject({
+      executing: false,
+      limited: { resetsAt },
+      stoppedTurnId: operationId,
+    });
     expect(parked.runtime[0]).not.toHaveProperty("awaitingInput");
 
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
@@ -8623,6 +8627,72 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     ]);
     const resumed = await fixture.service.navigation(ids.window);
     expect(resumed.runtime[0]).not.toHaveProperty("limited");
+  });
+
+  it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {
+    const providerTurn = (index: number, state: string) => ({
+      work: decodeCodeRuntimeWork({
+        id: testUuid(3110 + index),
+        threadId: ids.thread,
+        kind: "provider-turn",
+        state,
+        updatedAt: now,
+      }),
+      firstSequence: index + 1,
+    });
+    const fixture = serviceFixture({ threads: [thread()] });
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([providerTurn(0, "failed")]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
+      latestTurnFailed: true,
+      stoppedTurnId: testUuid(3110),
+    });
+    // A later turn that fails again is a new stop, named by its own turn.
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+      providerTurn(0, "failed"),
+      providerTurn(1, "failed"),
+    ]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
+      latestTurnFailed: true,
+      stoppedTurnId: testUuid(3111),
+    });
+
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+      providerTurn(0, "failed"),
+      providerTurn(1, "running"),
+    ]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "latestTurnFailed",
+    );
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "stoppedTurnId",
+    );
+  });
+
+  it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", async () => {
+    const fixture = serviceFixture({ threads: [thread()] });
+    for (const state of ["interrupted", "completed"]) {
+      fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+        {
+          work: decodeCodeRuntimeWork({
+            id: testUuid(3120),
+            threadId: ids.thread,
+            kind: "provider-turn",
+            state,
+            updatedAt: now,
+          }),
+          firstSequence: 1,
+        },
+      ]);
+      expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+        "latestTurnFailed",
+      );
+    }
+    // A fork copies the source's conversation into provider context, never its
+    // works, so a forked thread has no failed turn of its own to report.
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "latestTurnFailed",
+    );
   });
 
   it("marks the navigation row Limited when a running turn stops at a usage limit", async () => {

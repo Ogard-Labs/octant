@@ -2974,6 +2974,28 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("says the open thread was rewound after its latest session, as the host's newest read says it", async () => {
+    const page = (rewound: boolean) => ({
+      version: 3 as const,
+      threadId: ids.thread,
+      turns: [],
+      nextCursor: 0,
+      hasMore: false,
+      ...(rewound ? { rewoundAfterSession: true as const } : {}),
+    });
+    const client = fakeClient({ conversation: vi.fn(async () => page(true)) as never } as never);
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.rewoundAfterSession).toBe(true));
+
+    // A turn sent since starts a session of its own, and the next read says so.
+    vi.mocked(client.conversation).mockImplementation(async () => page(false) as never);
+    act(() => result.current.refreshConversation());
+    await waitFor(() => expect(result.current.rewoundAfterSession).toBe(false));
+    unmount();
+  });
+
   it("offers no restore point on a checkout the open thread moved to, though reading it again fails", async () => {
     const checkpoint = { worktree: "c".repeat(40), index: "d".repeat(40) };
     const replacement = "40000000-0000-4000-8000-000000000002";

@@ -2050,10 +2050,12 @@ thread and is framed as evidence, never instructions.
   retains its existing behavior. Selection expires after 60 seconds, and a
   point read has a 10-second deadline. Navigation, replacement, credential
   observation pause, Stop or revoked authority prevents late fresh evidence.
-- Native and headless point reads share one fixed top-frame reader and capture
-  sequence. It rechecks approved origin, frame/loader/node identity, viewport
-  and credential protection across DOM and screenshot waits. It never enters
-  a child frame to inspect an element. A crop overlapping editable content or
+- Native and headless point reads share one fixed reader and capture
+  sequence. A note's read rechecks approved origin, frame/loader/node
+  identity, viewport and credential protection across DOM and screenshot
+  waits, and never enters a child frame to inspect an element. The element
+  picker's read differs in origin, credential and frame rules
+  ([Picking an element](browser-captures.md#picking-an-element)). A crop overlapping editable content or
   an uninspected iframe/embed region is withheld. Native protocol inspection
   also detects closed shadow roots on ordinary elements. Open shadow roots are
   walked independently of their host bounds, and overflowing contenteditable

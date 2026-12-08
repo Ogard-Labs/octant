@@ -707,7 +707,10 @@ export class WorkThreadService {
   #waitingFacts(
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
-  ): Pick<WorkThreadNavigationRuntime, "awaitingInput" | "awaitingKind" | "limited"> {
+  ): Pick<
+    WorkThreadNavigationRuntime,
+    "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
+  > {
     const turn = this.#latestTurn(thread.id);
     const stop = currentUsageLimitStop(
       thread,
@@ -715,23 +718,36 @@ export class WorkThreadService {
         ? undefined
         : { state: turn.status, limit: turn.failure?.usageLimit, turnId: String(turn.turnId) },
     );
-    const limited = stop === undefined ? {} : { limited: limitedThreadFact(stop.limit) };
+    // Names the stopped turn, so a client announces a standing stop once
+    // rather than on every window load.
+    const limited =
+      stop === undefined || turn === undefined
+        ? {}
+        : { limited: limitedThreadFact(stop.limit), stoppedTurnId: turn.turnId };
     // A stop a move released is no longer current, but its turn still reads
     // `waiting` with nothing asked of the person, so it stays out of Needs you.
     const stoppedOnLimit = turn?.status === "waiting" && turn.failure?.usageLimit !== undefined;
     if (stoppedOnLimit && activity.waitsOnTurnAlone === true) return limited;
+    // A turn a restart cut off is journaled failed with the category
+    // `interrupted`, which Chat and Code call interrupted, not failed. A fork's
+    // copy of a source turn failed in the source thread, not in this one.
+    const failed =
+      turn?.status === "failed" &&
+      turn.failure?.category !== "interrupted" &&
+      turn.carriedFrom === undefined;
     return {
       // Carried only when true, so an idle row's payload stays as it was.
       ...(activity.awaitingInput === true ? { awaitingInput: true } : {}),
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
       ...limited,
+      ...(failed ? { latestTurnFailed: true, stoppedTurnId: turn.turnId } : {}),
     };
   }
 
   #waitingSinceFor(
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
-    waitingFacts: Pick<WorkThreadNavigationRuntime, "awaitingInput" | "awaitingKind" | "limited">,
+    waitingFacts: Pick<WorkThreadNavigationRuntime, "awaitingInput">,
     waits: ReadonlyMap<string, string> | undefined,
   ): UtcTimestamp | undefined {
     if (

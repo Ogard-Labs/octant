@@ -322,6 +322,11 @@ export function useChatController(options: ChatControllerOptions) {
   const [limitedByThread, setLimitedByThread] = useState<ReadonlyMap<string, ThreadUsageLimited>>(
     () => new Map(),
   );
+  // Threads whose latest turn failed, as the host reports it.
+  const [failedThreads, setFailedThreads] = useState<ReadonlySet<string>>(() => new Set());
+  const [stopIdByThread, setStopIdByThread] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
   const [liveTurnByThread, setLiveTurnByThread] = useState<ReadonlyMap<string, LiveTurnFacts>>(
     new Map(),
   );
@@ -473,6 +478,33 @@ export function useChatController(options: ChatControllerOptions) {
           continue;
         if (limited === undefined) next.delete(key);
         else next.set(key, limited);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+    setFailedThreads((current) => {
+      let changed = false;
+      const next = new Set(current);
+      for (const thread of threads) {
+        const key = String(thread.id);
+        const failed = thread.latestTurnFailed === true;
+        if (current.has(key) === failed) continue;
+        if (failed) next.add(key);
+        else next.delete(key);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+    setStopIdByThread((current) => {
+      let changed = false;
+      const next = new Map(current);
+      for (const thread of threads) {
+        const key = String(thread.id);
+        const stopId =
+          thread.stoppedAttemptId === undefined ? undefined : String(thread.stoppedAttemptId);
+        if (current.get(key) === stopId) continue;
+        if (stopId === undefined) next.delete(key);
+        else next.set(key, stopId);
         changed = true;
       }
       return changed ? next : current;
@@ -1035,6 +1067,10 @@ export function useChatController(options: ChatControllerOptions) {
           ...(limitedByThread.has(String(thread.id))
             ? { limited: limitedByThread.get(String(thread.id)) }
             : {}),
+          ...(failedThreads.has(String(thread.id)) ? { latestTurnFailed: true as const } : {}),
+          ...(stopIdByThread.get(String(thread.id)) === undefined
+            ? {}
+            : { stopId: stopIdByThread.get(String(thread.id)) }),
           ...(followUpByThread.get(String(thread.id)) === undefined
             ? {}
             : { followUpOpen: followUpByThread.get(String(thread.id))! }),
@@ -1070,6 +1106,8 @@ export function useChatController(options: ChatControllerOptions) {
     awaitingKindByThread,
     bootstrap,
     executingByThread,
+    failedThreads,
+    stopIdByThread,
     followUpByThread,
     limitedByThread,
     liveTurnByThread,

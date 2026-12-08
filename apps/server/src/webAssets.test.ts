@@ -56,6 +56,16 @@ describe("createWebAssetsHandler", () => {
     expect(response?.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
   });
 
+  it("serves the notification sounds as audio", async () => {
+    const h = handler({
+      [`${distPath}/index.html`]: "<html></html>",
+      [`${distPath}/sounds/needs-you.ogg`]: Buffer.from("OggS"),
+    });
+    const response = await h(new Request("http://127.0.0.1:13773/sounds/needs-you.ogg"));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("audio/ogg");
+  });
+
   it("falls back to index.html for an extensionless SPA path", async () => {
     const h = handler({ [`${distPath}/index.html`]: "<html>spa</html>" });
     const response = await h(new Request("http://127.0.0.1:13773/chat/thread/123"));

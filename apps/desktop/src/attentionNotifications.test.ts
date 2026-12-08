@@ -54,6 +54,55 @@ describe("attention notifications", () => {
     });
   });
 
+  it("names a failed turn and a usage-limit stop in the title, quietly", () => {
+    expect(
+      attentionNotificationPresentation({ reason: "turn-failed", threadTitle: "Port the parser" }),
+    ).toEqual({ title: "Turn failed", body: "Port the parser", silent: true });
+    expect(
+      attentionNotificationPresentation({
+        reason: "usage-limited",
+        threadTitle: "Port the parser",
+        detail: "Resets in 2 hours",
+      }),
+    ).toEqual({
+      title: "Usage limit reached",
+      body: "Port the parser — Resets in 2 hours",
+      silent: true,
+    });
+    expect(
+      decodeAttentionNotificationRequest({ reason: "usage-limited", threadTitle: "Parser" }),
+    ).toEqual({ reason: "usage-limited", threadTitle: "Parser" });
+  });
+
+  it("shows any banner silently when asked, and keeps today's sound when not asked", () => {
+    const asked = decodeAttentionNotificationRequest({
+      reason: "approval-required",
+      threadTitle: "Fix the diff pane",
+      silent: true,
+    });
+    expect(asked).toEqual({
+      reason: "approval-required",
+      threadTitle: "Fix the diff pane",
+      silent: true,
+    });
+    expect(attentionNotificationPresentation(asked).silent).toBe(true);
+    expect(
+      attentionNotificationPresentation(
+        decodeAttentionNotificationRequest({
+          reason: "approval-required",
+          threadTitle: "Fix the diff pane",
+        }),
+      ).silent,
+    ).toBe(false);
+    expect(() =>
+      decodeAttentionNotificationRequest({
+        reason: "turn-finished",
+        threadTitle: "Fix the diff pane",
+        silent: false,
+      }),
+    ).toThrow();
+  });
+
   it("clamps an oversized body so the native banner stays readable", () => {
     const body = attentionNotificationPresentation({
       reason: "turn-finished",

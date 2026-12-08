@@ -3,6 +3,7 @@ import {
   decodeProductFeedbackCommand,
   decodeProductFeedbackNote,
   type ProductFeedbackCommand,
+  type ProductFeedbackRefusalReason,
 } from "@octant/contracts/product-feedback";
 import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -51,7 +52,13 @@ function preview() {
 function response(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 }
-function host(options: { timeout?: number; prepare?: () => Promise<Response> } = {}) {
+function host(
+  options: {
+    timeout?: number;
+    prepare?: () => Promise<Response>;
+    pickRefusal?: ProductFeedbackRefusalReason;
+  } = {},
+) {
   let notes = [note()];
   const commands: ProductFeedbackCommand[] = [];
   const transport = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
@@ -61,6 +68,8 @@ function host(options: { timeout?: number; prepare?: () => Promise<Response> } =
     commands.push(command);
     if (command.kind === "prepare-product-feedback")
       return options.prepare?.() ?? response({ kind: "feedback-prepared", preview: preview() });
+    if (command.kind === "pick-browser-element" && options.pickRefusal !== undefined)
+      return response({ kind: "feedback-refused", reason: options.pickRefusal });
     if (command.kind === "cancel-product-feedback-preview")
       return response({ kind: "feedback-preview-cancelled", previewId: command.previewId });
     if (command.kind === "commit-product-feedback") {
@@ -104,6 +113,29 @@ function host(options: { timeout?: number; prepare?: () => Promise<Response> } =
 const point = { contextId, expectedObservationRevision: 7, point: { x: 0.2, y: 0.3 } };
 
 describe("feedback surface through the actual typed host client", () => {
+  it("says why a pick added nothing when a frame or page cannot be read", async () => {
+    const said = async (reason: ProductFeedbackRefusalReason) => {
+      const fixture = host({ pickRefusal: reason });
+      const { result } = renderHook(() =>
+        useProductFeedback({ threadId, mode: "code", client: fixture.client }),
+      );
+      await waitFor(() => expect(result.current.pending).toHaveLength(1));
+      let picked: Awaited<ReturnType<typeof result.current.pick>> | undefined;
+      await act(async () => {
+        picked = await result.current.pick(point);
+      });
+      return picked;
+    };
+    expect(await said("frame-unavailable")).toEqual({
+      status: "refused",
+      message: "That frame cannot be read from this page, so nothing was added.",
+    });
+    expect(await said("surface-unavailable")).toEqual({
+      status: "refused",
+      message:
+        "This computer cannot read this page right now, so nothing was added. Under Strict, a page with a sign-in field is not read.",
+    });
+  });
   it("keeps notes and capture commands available after development effect replay", async () => {
     const fixture = host();
     const { result } = renderHook(

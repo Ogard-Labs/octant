@@ -38,6 +38,16 @@ export const ThreadLimitedFields = {
 } as const;
 
 /**
+ * The latest turn failed and no retry or later turn has replaced it, as a
+ * thread's navigation row reports it. Carried only when true. An interrupted,
+ * cancelled, completed or copied turn reports nothing. Absent from an older
+ * host, whose rows then say nothing of a failure.
+ */
+export const ThreadTurnFailedFields = {
+  latestTurnFailed: Schema.optional(Schema.Literal(true)),
+} as const;
+
+/**
  * The two resting states a Chat, Work, or Code thread can carry beside
  * archive. Both are optional so a journal written before they existed
  * replays as "in play"; absent means the same.
