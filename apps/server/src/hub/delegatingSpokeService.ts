@@ -825,15 +825,65 @@ function frameResult(result: DelegationResult, memberId: string, bodyCharacters?
     origin: "tool-result",
     sourceLabel: peerSourceLabel(memberId),
     section: "subagent-results",
-    body:
-      bodyCharacters === undefined || body.length <= bodyCharacters
-        ? body
-        : `${body.slice(0, Math.max(0, bodyCharacters - CUT_RESULT_SUFFIX.length))}${CUT_RESULT_SUFFIX}`,
+    body: bodyCharacters === undefined ? body : cutResultBody(body, bodyCharacters),
   });
 }
 
-const CUT_RESULT_SUFFIX =
-  "\n(the result was cut to fit the delivery; wait on the request for all of it)";
+/** Room the cut notice takes with the longest offset a kept result can have. */
+const CUT_RESULT_SUFFIX_ROOM = cutResultSuffix(9_999_999).length;
+
+function cutResultSuffix(offset: number): string {
+  return `\n(the result was cut here to fit the delivery; wait on this request with offset ${offset} to read the rest)`;
+}
+
+/**
+ * A result body within `characters`, the cut naming where its rest starts so
+ * `wait` can read it: nothing a member returned is out of reach.
+ */
+function cutResultBody(body: string, characters: number): string {
+  if (body.length <= characters) return body;
+  let kept = Math.max(0, characters - CUT_RESULT_SUFFIX_ROOM);
+  if (kept > 0 && isHighSurrogate(body.charCodeAt(kept - 1))) kept -= 1;
+  return `${body.slice(0, kept)}${cutResultSuffix(kept)}`;
+}
+
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+
+/**
+ * One piece of a kept result for a `wait` that reads a result too large for
+ * one tool answer: its text from `offset`, as far as fits `maxBytes` once
+ * framed and written as JSON, and where the next piece starts. Each piece is
+ * framed on its own, so every one the parent reads is marked outside content.
+ */
+export function framedDelegationResultPiece(
+  result: DelegationResult,
+  memberId: string,
+  offset: number,
+  maxBytes: number,
+): { readonly framedText: string; readonly nextOffset?: number } {
+  const body = delegationResultBody(result);
+  const start = Math.min(Math.max(0, Math.floor(offset)), body.length);
+  const framedTo = (end: number): string =>
+    frameExternalContentForModel({
+      origin: "tool-result",
+      sourceLabel: peerSourceLabel(memberId),
+      section: "subagent-results",
+      body: body.slice(start, end),
+    }).text;
+  const fits = (end: number): boolean =>
+    Buffer.byteLength(JSON.stringify(framedTo(end)), "utf8") <= maxBytes;
+  if (fits(body.length)) return { framedText: framedTo(body.length) };
+  // The largest end that fits; the framed size grows with the piece.
+  let low = start;
+  let high = body.length;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  const end = low > start && isHighSurrogate(body.charCodeAt(low - 1)) ? low - 1 : low;
+  return { framedText: framedTo(end), nextOffset: end };
+}
 
 /**
  * A kept result framed to fit `characters`, frame included. It is cut inside

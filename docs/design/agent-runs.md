@@ -335,7 +335,8 @@ devices once built, the way a routine's does. A child that ends without a reply
 (failed, interrupted, or cancelled)
 reports why on the managed `wait` and `status` answers and in the delivered
 outcome line: its journaled reason, redacted with the diagnostics rules and cut
-to 512 characters.
+to 512 characters. Once `wait` has reported that outcome, it counts as handed
+back, so no delivery turn repeats it.
 
 A helper the thread started on another hub member is not a managed run, but
 `octant_agents` reads it the same way: `status` lists it under `remoteChildren`
@@ -344,16 +345,20 @@ other, and `wait` takes its request id in `runId` or `runIds`. `wait` asks the
 member at most every 5 seconds within its deadline (`timeoutMs` 0 asks once)
 and returns the result framed as outside content, only after the parent was
 marked as having read it; no mark, no text. A failed or cancelled helper
-answers its state, and a member that does not answer reads as still running in
-fixed words. A result larger than one tool answer is kept for its delivery
-turn. Another thread's request id answers `run-not-found` before anything is
+answers its state and, once reported, counts as handed back, so no turn
+repeats it; a member that does not answer reads as still running in fixed
+words. A result larger than one tool answer is read in pieces: `wait` returns
+as much as fits, framed, with `nextOffset`, and a later `wait` with that
+`offset` reads on. It counts as handed back once the last piece is read, and
+every piece stays readable after a delivery turn carried a cut copy. Another thread's request id answers `run-not-found` before anything is
 sent ([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 
 Its result also reaches the parent unasked, as a local helper's does. Once the
 host records a remote result, or hears the helper failed, it starts one
 delivery turn in the thread that sent it, as the host, at the parent's own
 level, with up to 16 results in one turn inside the same 32,768-character
-bound; each result is cut inside its frame. A failed helper delivers a fixed
+bound; each result is cut inside its frame, at a line naming the offset
+`wait` reads the rest from. A failed helper delivers a fixed
 notice with none of the member's words; a cancelled one delivers nothing. The
 turn carries a `delegation-result` mark naming its requests, which only the
 host may claim, and only for requests that thread sent whose result is still
@@ -362,8 +367,13 @@ before any side effect. Admission marks the parent just before the turn is
 journaled and settles each result as delivered once it is, in one step, so a
 result `wait` handed back first is never delivered again, one result never
 starts two turns, and a turn that fails to journal leaves every result owed. A
-parent mid-turn, compacting, marked Done, or in a mode turned off waits,
-retried on its next commit or after 30 seconds; nothing is steered. A turn
+parent mid-turn, compacting, marked Done, in a mode turned off, with its
+delivery history being rebuilt, or refused a turn a person can still allow (a
+provider its Project's policy disallows, an admission no longer current) waits,
+retried on its next commit or after 30 seconds; nothing is steered. The turn
+keeps a person's snooze, as a side task's report does
+([Workspace](workspace.md#thread-visibility-and-completion)), and ends it early only when the
+turn fails. A turn
 refused because `wait` took one of its results meanwhile is offered again at
 once with the rest. A parent that no longer exists, or an admission that
 refuses the mark outright while every result is still owed, settles the

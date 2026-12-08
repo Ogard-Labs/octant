@@ -718,6 +718,15 @@ describe("agents managed tools", () => {
     expect(settlements).toHaveLength(1);
   });
 
+  it("settles a failed child as handed back once wait reports it, so no delivery turn repeats the failure", async () => {
+    const { set, settlements } = tool({ runs: [queuedRun({ lifecycleStatus: "failed" })] });
+    const outcome = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 0 });
+    expect(outcome.result).toMatchObject({ status: "failed", runId: ids.run });
+    expect(settlements).toEqual([
+      expect.objectContaining({ kind: "settle-agent-run-result-delivery", outcome: "consumed" }),
+    ]);
+  });
+
   it("under Strict hands back a reply from a child that read no outside content without marking the parent", async () => {
     const { set, ingested, settlements } = tool({
       strict: true,
@@ -1681,23 +1690,76 @@ describe("helpers on another member", () => {
     });
   });
 
-  it("keeps a remote result too large for one answer for its delivery turn", async () => {
+  it("reads a remote result too large for one answer in pieces, and counts it handed back once the last piece is read", async () => {
+    const collected: string[] = [];
+    const body = "x".repeat(150_000);
+    const asked: Array<{ readonly offset: number; readonly maxBytes: number }> = [];
+    const port = remotePort({}, collected);
+    const { set } = tool({
+      remote: {
+        ...port,
+        read: async (_parentThreadId, _requestId, piece) => {
+          if (piece === undefined)
+            return { status: "completed", memberId: ids.member, framedText: body };
+          asked.push(piece);
+          const end = Math.min(body.length, piece.offset + 50_000);
+          return {
+            status: "completed",
+            memberId: ids.member,
+            framedText: body.slice(piece.offset, end),
+            ...(end < body.length ? { nextOffset: end } : {}),
+          };
+        },
+      },
+      mode: "work",
+    });
+
+    const first = await call(set, { operation: "wait", runId: remoteRequest, timeoutMs: 0 });
+    expect(first.result).toMatchObject({
+      status: "completed",
+      runId: remoteRequest,
+      text: body.slice(0, 50_000),
+      nextOffset: 50_000,
+    });
+    expect(collected).toEqual([]);
+
+    const last = await call(set, {
+      operation: "wait",
+      runId: remoteRequest,
+      offset: 100_000,
+      timeoutMs: 0,
+    });
+    expect(last.result).toMatchObject({ status: "completed", text: body.slice(100_000) });
+    expect(last.result).not.toHaveProperty("nextOffset");
+    expect(collected).toEqual([remoteRequest]);
+    expect(asked.map((piece) => piece.offset)).toEqual([0, 100_000]);
+    expect(asked.every((piece) => piece.maxBytes < MAX_PROVIDER_TOOL_RESULT_BYTES)).toBe(true);
+    // Nothing promises a delivery turn that may already have happened.
+    expect(JSON.stringify([first.result, last.result])).not.toContain("delivered to this thread");
+  });
+
+  it("refuses an offset on a wait for several helpers", async () => {
+    const { set } = tool({ remote: remotePort({}), mode: "work" });
+    const outcome = await call(set, {
+      operation: "wait",
+      runIds: [remoteRequest, ids.run],
+      offset: 10,
+      timeoutMs: 0,
+    });
+    expect(outcome.result).toMatchObject({ error: "invalid-agents-input" });
+  });
+
+  it("counts a failed remote helper handed back once wait reports it, so no delivery turn repeats it", async () => {
     const collected: string[] = [];
     const { set } = tool({
       remote: remotePort(
-        {
-          [remoteRequest]: {
-            status: "completed",
-            memberId: ids.member,
-            framedText: "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES),
-          },
-        },
+        { [remoteRequest]: { status: "ended", memberId: ids.member, state: "failed" } },
         collected,
       ),
       mode: "work",
     });
     const outcome = await call(set, { operation: "wait", runId: remoteRequest, timeoutMs: 0 });
-    expect(outcome.result).toMatchObject({ error: "result-too-large" });
-    expect(collected).toEqual([]);
+    expect(outcome.result).toMatchObject({ status: "failed", runId: remoteRequest });
+    expect(collected).toEqual([remoteRequest]);
   });
 });

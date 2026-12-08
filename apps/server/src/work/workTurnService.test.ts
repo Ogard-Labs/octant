@@ -6967,6 +6967,28 @@ describe("WorkTurnService", () => {
     expect(claim).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a person's snooze when the host delivers a remote helper's result", async () => {
+    const requestId = crypto.randomUUID();
+    const onTurnRequested = vi.fn();
+    const onReportAdmitted = vi.fn();
+    const fixture = serviceFixture({
+      onTurnRequested,
+      onReportAdmitted,
+      delegationResults: { owed: () => true, claim: () => true, delivered: () => undefined },
+    });
+
+    const delivered = await fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+      ...startCommand(),
+      delivery: { kind: "delegation-result", requestIds: [requestId] },
+    });
+
+    expect(delivered.kind).toBe("accepted");
+    // Not the person asking: the rest changes only as an admitted report's does.
+    expect(onTurnRequested).not.toHaveBeenCalled();
+    expect(onReportAdmitted).toHaveBeenCalledTimes(1);
+    await fixture.waitForIdle();
+  });
+
   it("delivers a side-task report after a turn that waited on a usage limit was followed by a completed one", async () => {
     const report = owedSideTaskReport("work");
     let runs = 0;

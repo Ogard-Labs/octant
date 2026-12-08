@@ -161,9 +161,16 @@ export interface RemoteDelegationPort {
   /**
    * Reads one helper this thread started on another member. Another thread's
    * request answers `not-found`. A completed helper's text is framed as outside
-   * content, and only after the parent was marked as having read it.
+   * content, and only after the parent was marked as having read it. With
+   * `piece`, a completed result is read from `piece.offset` only as far as
+   * fits `piece.maxBytes` once framed, so a result larger than one tool
+   * answer can still be read in full.
    */
-  readonly read?: (parentThreadId: string, requestId: string) => Promise<RemoteHelperRead>;
+  readonly read?: (
+    parentThreadId: string,
+    requestId: string,
+    piece?: RemoteResultPiece,
+  ) => Promise<RemoteHelperRead>;
   /**
    * Records that `wait` handed this helper's result back, so no delivery turn
    * carries it again. A result a delivery turn already carried stays as it is.
@@ -192,7 +199,19 @@ export type RemoteHelperRead =
   /** The member did not answer, or the parent could not be marked before the text was handed on. */
   | { readonly status: "unreachable"; readonly memberId: string }
   | { readonly status: "refused-by-target"; readonly memberId: string }
-  | { readonly status: "completed"; readonly memberId: string; readonly framedText: string };
+  | {
+      readonly status: "completed";
+      readonly memberId: string;
+      readonly framedText: string;
+      /** Where the next piece starts, when a piece was asked for and the result goes on. */
+      readonly nextOffset?: number;
+    };
+
+/** Which part of a kept result to read: characters of its text from `offset`, framed within `maxBytes`. */
+export interface RemoteResultPiece {
+  readonly offset: number;
+  readonly maxBytes: number;
+}
 
 export interface AgentRunDelegationRouting {
   readonly router: Pick<NativeHarnessRouter, "resolve">;

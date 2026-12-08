@@ -6,13 +6,22 @@
 // supplies a posture. This host's Project id only identifies the parent's Project
 // here: Projects have their own ids on each host, so it is never sent on.
 
-import { decodeDelegationStartCommand, type Project } from "@octant/contracts";
+import {
+  decodeDelegationStartCommand,
+  type DelegationResult,
+  type Project,
+} from "@octant/contracts";
 import type {
   AgentRunDelegationResult,
   RemoteDelegationPort,
   RemoteHelperRead,
+  RemoteResultPiece,
 } from "../agentRun/agentRunDelegation";
-import type { DelegatingSpokeService, DelegationProgress } from "./delegatingSpokeService";
+import {
+  framedDelegationResultPiece,
+  type DelegatingSpokeService,
+  type DelegationProgress,
+} from "./delegatingSpokeService";
 
 export interface AgentRemoteDelegationOptions {
   readonly delegation: Pick<
@@ -47,7 +56,7 @@ export function createAgentRemoteDelegation(
         state: entry.state,
         resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
       })),
-    read: async (parentThreadId, requestId) => {
+    read: async (parentThreadId, requestId, piece) => {
       // Only the thread that sent a request may read it; another thread's id
       // reads as unknown before anything is sent to the member.
       if (options.delegation.parentThreadOf(requestId) !== parentThreadId) {
@@ -57,7 +66,11 @@ export function createAgentRemoteDelegation(
         .listForParent(parentThreadId)
         .find((entry) => String(entry.requestId) === requestId);
       if (sent === undefined) return { status: "not-found" };
-      return helperRead(await options.delegation.refresh(requestId), String(sent.targetMemberId));
+      return helperRead(
+        await options.delegation.refresh(requestId),
+        String(sent.targetMemberId),
+        piece,
+      );
     },
     collect: (parentThreadId, requestId) => {
       if (options.delegation.parentThreadOf(requestId) !== parentThreadId) return;
@@ -132,7 +145,23 @@ export function createAgentRemoteDelegation(
 }
 
 /** What the delegating service read, in the words `octant_agents` answers with. */
-function helperRead(progress: DelegationProgress, memberId: string): RemoteHelperRead {
+function helperRead(
+  progress: DelegationProgress,
+  memberId: string,
+  piece: RemoteResultPiece | undefined,
+): RemoteHelperRead {
+  // The parent was marked before refresh handed the result on, so a piece
+  // of it is framed from the same kept result.
+  const completed = (result: DelegationResult, framedText: string): RemoteHelperRead => {
+    if (piece === undefined) return { status: "completed", memberId, framedText };
+    const read = framedDelegationResultPiece(result, memberId, piece.offset, piece.maxBytes);
+    return {
+      status: "completed",
+      memberId,
+      framedText: read.framedText,
+      ...(read.nextOffset === undefined ? {} : { nextOffset: read.nextOffset }),
+    };
+  };
   switch (progress.status) {
     case "unknown-request":
       return { status: "not-found" };
@@ -146,10 +175,10 @@ function helperRead(progress: DelegationProgress, memberId: string): RemoteHelpe
     case "ended":
       return { status: "ended", memberId, state: progress.state };
     case "completed":
-      return { status: "completed", memberId, framedText: progress.framedText };
+      return completed(progress.result, progress.framedText);
     case "already-recorded":
-      return progress.framedText === undefined
+      return progress.framedText === undefined || progress.result === undefined
         ? { status: "ended", memberId, state: "completed" }
-        : { status: "completed", memberId, framedText: progress.framedText };
+        : completed(progress.result, progress.framedText);
   }
 }

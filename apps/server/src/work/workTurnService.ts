@@ -619,8 +619,9 @@ export interface WorkTurnServiceDependencies {
    */
   readonly onTurnRequested?: (threadId: WorkThreadId) => void;
   /**
-   * A side task's report was admitted and its turn is about to be journaled.
-   * Not the person asking for a turn, so it ends a settle but no snooze.
+   * A side task's report or a remote helper's result was admitted and its
+   * turn is about to be journaled. Not the person asking for a turn, so it
+   * ends a settle but no snooze.
    */
   readonly onReportAdmitted?: (threadId: WorkThreadId) => void;
   /**
@@ -1974,10 +1975,12 @@ export class WorkTurnService {
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
     // would; the spent limit-owned snooze goes in the settle instead.
-    // A side-task report is not the person re-engaging either, and it is
-    // retried until the parent can take it: it changes the parent's rest only
-    // once it is admitted.
-    const reportsBack = command.delivery?.kind === "side-task-report";
+    // A side-task report or a remote helper's result is not the person
+    // re-engaging either, and it is retried until the parent can take it: it
+    // changes the parent's rest only once it is admitted.
+    const reportsBack =
+      command.delivery?.kind === "side-task-report" ||
+      command.delivery?.kind === "delegation-result";
     if (thread !== undefined && options?.limitRecovery !== true && !reportsBack)
       this.#onTurnRequested?.(thread.id);
     const localProject =

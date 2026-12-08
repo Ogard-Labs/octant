@@ -1819,7 +1819,8 @@ export interface CodeOperationServiceOptions {
    */
   readonly delegationResults?: DelegationResultAdmission;
   /**
-   * A side task's report was admitted and its turn is about to be journaled.
+   * A side task's report or a remote helper's result was admitted and its
+   * turn is about to be journaled.
    * A refused retry never gets here, so it leaves the parent's rest alone.
    */
   readonly onSideTaskReportAdmitted?: (threadId: CodeThreadId) => void;
@@ -2610,7 +2611,10 @@ export class CodeOperationService {
                     "refused",
                   );
                 } else {
-                  if (command.delivery?.kind === "side-task-report")
+                  if (
+                    command.delivery?.kind === "side-task-report" ||
+                    command.delivery?.kind === "delegation-result"
+                  )
                     this.#options.onSideTaskReportAdmitted?.(command.threadId);
                   this.#options.events.append({
                     threadId: command.threadId,

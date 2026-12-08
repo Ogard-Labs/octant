@@ -19,6 +19,7 @@ import {
   followUpAgentRunDelegation,
   boundedAgentRunChildren,
   collectAgentRunResult,
+  recordAgentRunResultConsumption,
   startAgentRunDelegation,
   type AgentRunDelegationRouting,
   type AgentsToolTarget,
@@ -102,8 +103,10 @@ const WAIT_ENTRY_OVERHEAD_BYTES = 512;
 const REMOTE_HELPER_READ_INTERVAL_MS = 5_000;
 const REMOTE_HELPER_SILENT_MESSAGE =
   "The member running this helper did not answer just now; the helper may still be running there. Its result is delivered to this thread when the member reports it.";
-const REMOTE_RESULT_TOO_LARGE_MESSAGE =
-  "This helper's result exceeds the tool response budget. It is kept, and is delivered to this thread as its own turn.";
+const REMOTE_RESULT_CONTINUES_MESSAGE =
+  "This is part of the helper's result. Wait on it again with offset set to nextOffset to read the rest.";
+/** Room a piece of a remote result may take, leaving the answer's other fields their own. */
+const REMOTE_RESULT_PIECE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 2 * WAIT_ENTRY_OVERHEAD_BYTES;
 
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
@@ -226,6 +229,8 @@ export const AGENTS_TOOL_DEFINITION = {
         type: "boolean",
         description: "For wait: also wait for the structured output requested by outputSchema.",
       },
+      // The answer that has more to read names this field and its value.
+      offset: { type: "integer", minimum: 0 },
     },
     additionalProperties: false,
     required: ["operation"],
@@ -265,6 +270,7 @@ interface AgentsToolInput {
   readonly timeoutMs?: number;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
   readonly untilOutput?: boolean;
+  readonly offset?: number;
 }
 
 function failure(reason: AgentsToolFailure, message?: string) {
@@ -399,6 +405,16 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (untilOutput !== undefined && (operation !== "wait" || typeof untilOutput !== "boolean")) {
     return undefined;
   }
+  const offset = record.offset;
+  if (
+    offset !== undefined &&
+    (operation !== "wait" ||
+      runId === undefined ||
+      typeof offset !== "number" ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0)
+  )
+    return undefined;
   return {
     operation,
     ...(task === undefined ? {} : { task: task.trim() }),
@@ -422,6 +438,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
       ? {}
       : { outputSchema: outputSchema as Readonly<Record<string, unknown>> }),
     ...(untilOutput === undefined ? {} : { untilOutput }),
+    ...(offset === undefined ? {} : { offset }),
   };
 }
 
@@ -513,11 +530,14 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           : { result: { ...collected } };
       }
       const reason = agentRunStopReason(run);
+      // Reported here, so no delivery turn carries the same outcome again.
+      const consumed = recordAgentRunResultConsumption(options.persistence, run);
+      const settled = consumed.status === "settled" ? consumed.run : run;
       return {
         result: {
           status: run.lifecycleStatus,
           runId: String(run.id),
-          version: run.version,
+          version: settled.version,
           generation: run.generation ?? 1,
           ...(reason === undefined ? {} : { reason }),
         },
@@ -569,9 +589,10 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     readRemote !== undefined && childRun(runId) === undefined;
   /**
    * What `wait` answers for a helper on another member, given what the member
-   * last reported and the room left in the answer. A result handed back is
-   * recorded as collected, so no delivery turn carries it again; one that does
-   * not fit stays kept for its delivery turn.
+   * last reported and the room left in the answer. A result handed back in
+   * full, or a failure reported, is recorded as collected, so no delivery
+   * turn carries it again; a piece with more to read is not, and a result
+   * that does not fit stays owed.
    */
   const remoteWaitEntry = (
     requestId: string,
@@ -589,6 +610,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       case "not-found":
         return { kind: "settled", ...failure("run-not-found") };
       case "ended":
+        // The failure notice a delivery turn would carry says no more than this.
+        if (read.state === "failed") options.remote?.collect?.(options.parentThreadId, requestId);
         return {
           kind: "settled",
           result: {
@@ -606,13 +629,17 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           runId: requestId,
           memberId: read.memberId,
           text: read.framedText,
+          ...(read.nextOffset === undefined
+            ? {}
+            : { nextOffset: read.nextOffset, message: REMOTE_RESULT_CONTINUES_MESSAGE }),
         };
         if (
           Buffer.byteLength(JSON.stringify(result), "utf8") + WAIT_ENTRY_OVERHEAD_BYTES >
           roomBytes
         )
           return { kind: "withheld" };
-        options.remote?.collect?.(options.parentThreadId, requestId);
+        if (read.nextOffset === undefined)
+          options.remote?.collect?.(options.parentThreadId, requestId);
         return { kind: "settled", result };
       }
       case "in-progress":
@@ -631,19 +658,27 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         ? { memberId: read.memberId, reason: REMOTE_HELPER_SILENT_MESSAGE }
         : {}),
   });
-  /** Reads one helper on another member until it settles or the deadline passes. */
+  /**
+   * Reads one helper on another member until it settles or the deadline
+   * passes. A completed result is read one piece at a time from `offset`, so
+   * one larger than a tool answer is still read in full.
+   */
   const waitRemote = async (
     read: NonNullable<RemoteDelegationPort["read"]>,
     requestId: string,
+    offset: number,
     deadline: number,
     signal: AbortSignal | undefined,
   ) => {
     for (;;) {
       if (signal?.aborted) return failure("tool-interrupted");
-      const current = await read(options.parentThreadId, requestId);
+      const current = await read(options.parentThreadId, requestId, {
+        offset,
+        maxBytes: REMOTE_RESULT_PIECE_BYTES,
+      });
       const entry = remoteWaitEntry(requestId, current, MAX_PROVIDER_TOOL_RESULT_BYTES);
-      if (entry.kind === "withheld")
-        return failure("result-too-large", REMOTE_RESULT_TOO_LARGE_MESSAGE);
+      // A piece is sized to fit, so only a port that ignored the size gets here.
+      if (entry.kind === "withheld") return failure("result-too-large");
       if (entry.kind === "settled")
         return entry.isError === true
           ? { result: entry.result, isError: true }
@@ -856,7 +891,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           // One child keeps its original answer shape.
           const targetRunId = runIds[0] ?? "";
           if (readRemote !== undefined && isRemoteHelper(targetRunId))
-            return await waitRemote(readRemote, targetRunId, deadline, signal);
+            return await waitRemote(readRemote, targetRunId, input.offset ?? 0, deadline, signal);
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
             if (waitSettles(targetRunId)) {
@@ -1027,7 +1062,9 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 : {
                     withheld,
                     message:
-                      "These children finished, but their replies did not fit this response. They remain owed: wait on each alone, or let them be delivered.",
+                      // A remote result a delivery turn already carried is
+                      // delivered again by nothing, so none is promised here.
+                      "These children finished, but their replies did not fit this response. Wait on each alone to read it.",
                   }),
             });
           }

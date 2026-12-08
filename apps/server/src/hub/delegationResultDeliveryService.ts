@@ -298,12 +298,13 @@ const refusalDetail = (error: unknown): string =>
 
 /**
  * An admission that refuses the turn itself (the mark names something this
- * thread is not owed, or the caller may not deliver) settles the result as
- * failed and is not retried. Everything else names a state that passes or a
- * person can change, and waits.
+ * thread is not owed) settles the result as failed and is not retried.
+ * Everything else names a state that passes or a person can change, and
+ * waits: Code and Work answer `unauthorized` for a provider the Project's
+ * policy disallows, an admission that is no longer current, or a gate a
+ * person can open, and none of those may throw the result away.
  */
-const refusesTheTurn = (category: string): boolean =>
-  category === "invalid" || category === "unauthorized";
+const refusesTheTurn = (category: string): boolean => category === "invalid";
 
 /**
  * A Work parent takes the results as one ordinary turn under the host scope.
@@ -369,7 +370,8 @@ export function createWorkDelegationResultDeliveryPort(input: {
 
 /**
  * A Code parent takes the results as one provider turn, staged as evidence.
- * Code being off, a busy parent, or a compaction is waited out.
+ * Code being off, the parent marked Done, a busy parent, a compaction, or a
+ * delivery history being rebuilt is waited out.
  */
 export function createCodeDelegationResultDeliveryPort(input: {
   readonly uuid: () => string;
@@ -379,8 +381,11 @@ export function createCodeDelegationResultDeliveryPort(input: {
   readonly busy: (threadId: CodeThreadId) => boolean;
   /** Whether the thread's session is being compacted, which holds every new turn. */
   readonly compacting?: (threadId: CodeThreadId) => boolean;
-  /** The delivery marks journaled on the thread's conversation turns. */
-  readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
+  /**
+   * The delivery marks journaled on the thread's conversation turns, or
+   * undefined while its history is being rebuilt and cannot say.
+   */
+  readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark> | undefined;
   readonly stageEvidence?: (
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -393,13 +398,19 @@ export function createCodeDelegationResultDeliveryPort(input: {
 }): DelegationResultDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, requestId) =>
-      input.turnDeliveryMarks(parentThreadId).some((mark) => markCovers(mark, requestId)),
+      input.turnDeliveryMarks(parentThreadId)?.some((mark) => markCovers(mark, requestId)) === true,
     dispatch: async (parentThreadId, requestIds, prompt) => {
       if (input.isEnabled?.() === false)
         return { kind: "deferred", detail: "Code is turned off on this host." };
       const thread = input.readThread(decodeCodeThreadId(parentThreadId));
       if (thread === undefined)
         return { kind: "refused", detail: "The parent Code thread is gone." };
+      // A person's Done mark holds the result: a turn started now would
+      // reopen the thread and clear its snooze.
+      if (thread.completedAt !== undefined)
+        return { kind: "deferred", detail: "The parent Code thread is marked Done." };
+      if (input.turnDeliveryMarks(thread.id) === undefined)
+        return { kind: "deferred", detail: "The parent Code thread's history is being rebuilt." };
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||

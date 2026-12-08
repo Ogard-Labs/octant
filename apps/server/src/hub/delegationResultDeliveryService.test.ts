@@ -8,10 +8,15 @@ import {
   type WorkTurnState,
 } from "@octant/contracts";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { DelegatingSpokeService, type DelegatingParentPort } from "./delegatingSpokeService";
+import {
+  DelegatingSpokeService,
+  framedDelegationResultPiece,
+  type DelegatingParentPort,
+} from "./delegatingSpokeService";
 import {
   DelegationResultDeliveryService,
   createCodeDelegationResultDeliveryPort,
+  delegationResultDeliveryPrompt,
   createWorkDelegationResultDeliveryPort,
   type DelegationResultDeliveryModePort,
 } from "./delegationResultDeliveryService";
@@ -366,6 +371,91 @@ describe("a remote helper's result delivered into its parent", () => {
     expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
   });
 
+  /** A Code parent whose admission answers with `answer`, recording each operation it is asked for. */
+  function codeParent(
+    overrides: Partial<Parameters<typeof createCodeDelegationResultDeliveryPort>[0]> = {},
+    answer: (command: CodeOperationCommand) => ReturnType<typeof decodeCodeOperationResult> = (
+      command,
+    ) =>
+      decodeCodeOperationResult({
+        kind: "operation-failed",
+        operationId: command.operationId,
+        failure: { category: "unauthorized", message: "Code turn admission is no longer current." },
+        admission: "refused",
+      }),
+  ) {
+    const operations: CodeOperationCommand[] = [];
+    const port = createCodeDelegationResultDeliveryPort({
+      uuid: () => crypto.randomUUID(),
+      readThread: () => ({ id: PARENT, checkoutId: crypto.randomUUID() }) as never,
+      busy: () => false,
+      turnDeliveryMarks: () => [],
+      stageEvidence: (windowId) => ({ kind: "staged", windowId }) as never,
+      executeOperation: (_windowId, command) => {
+        operations.push(command);
+        return answer(command);
+      },
+      ...overrides,
+    });
+    return { port, operations };
+  }
+
+  it("waits while the Code parent is marked Done, and starts no turn that would reopen it", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST, {}, "code")]);
+    const parent = codeParent({
+      readThread: () =>
+        ({ id: PARENT, checkoutId: crypto.randomUUID(), completedAt: SENT_AT }) as never,
+    });
+
+    service(spoke, { code: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.operations).toEqual([]);
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
+  });
+
+  it("waits, rather than failing, when the Code admission refuses a turn a person can still allow", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST, {}, "code")]);
+    const parent = codeParent();
+
+    service(spoke, { code: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.operations).toHaveLength(1);
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
+  });
+
+  it("waits, rather than failing, when the Work admission refuses a turn a person can still allow", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST)]);
+    const parent = workParent(spoke, [], () => {
+      throw new WorkTurnServiceError({
+        category: "unauthorized",
+        message: "This provider or model is not allowed by this Work Project's provider policy.",
+      });
+    });
+
+    service(spoke, { work: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.started).toHaveLength(1);
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
+  });
+
+  it("waits while the Code parent's delivery history is being rebuilt", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST, {}, "code")]);
+    const parent = codeParent({ turnDeliveryMarks: () => undefined });
+
+    service(spoke, { code: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.operations).toEqual([]);
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
+  });
+
   it("settles a result as failed, without retrying, when the parent thread is gone", async () => {
     const { spoke, delivery } = delegating([sent(REQUEST)]);
     const port = createWorkDelegationResultDeliveryPort({
@@ -382,5 +472,44 @@ describe("a remote helper's result delivered into its parent", () => {
     await settle();
 
     expect(delivery(REQUEST)).toBe("failed");
+  });
+});
+
+describe("a remote result too large for one answer", () => {
+  const finalMessage = "é".repeat(65_536);
+  const result = { ...sent(REQUEST).result, finalMessage } as NonNullable<SentDelegation["result"]>;
+  const body = `Summary:\nDone.\n\nFinal message:\n${finalMessage}`;
+  /** The text between a frame's opening and closing lines. */
+  const unframed = (framed: string) => framed.split("\n").slice(1, -1).join("\n");
+
+  it("reads in pieces that each fit one tool answer and together hold all of it", () => {
+    const bodies: string[] = [];
+    let offset: number | undefined = 0;
+    while (offset !== undefined) {
+      const piece = framedDelegationResultPiece(result, MEMBER, offset, 60_000);
+      expect(Buffer.byteLength(JSON.stringify(piece.framedText), "utf8")).toBeLessThanOrEqual(
+        60_000,
+      );
+      bodies.push(unframed(piece.framedText));
+      offset = piece.nextOffset;
+    }
+    expect(bodies.length).toBeGreaterThan(1);
+    expect(bodies.join("")).toBe(body);
+  });
+
+  it("names, in a delivery that cuts it, the offset where the rest starts", () => {
+    const prompt = delegationResultDeliveryPrompt([
+      {
+        requestId: REQUEST as never,
+        memberId: MEMBER,
+        parent: { mode: "work", threadId: PARENT } as never,
+        outcome: "completed",
+        result,
+      },
+    ]);
+    const offset = Number(/with offset (\d+)/u.exec(prompt)?.[1]);
+    expect(offset).toBeGreaterThan(0);
+    expect(prompt).toContain(body.slice(0, offset));
+    expect(prompt).not.toContain(body.slice(0, offset + 1));
   });
 });

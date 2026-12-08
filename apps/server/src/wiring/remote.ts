@@ -2000,7 +2000,7 @@ export function wireRemote(deps: RemoteDependencies) {
             deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true,
           turnDeliveryMarks: (threadId) => {
             const history = deps.codeBoardEventStore.historyForThread(decodeCodeThreadId(threadId));
-            if (history.status !== "ok") throw new Error("Code delivery history is unavailable.");
+            if (history.status !== "ok") return undefined;
             return history.frames.flatMap(({ event }) =>
               event.kind === "conversation-turn-started" && event.delivery !== undefined
                 ? [event.delivery]
