@@ -1062,6 +1062,13 @@ export type AutomationFollowUpDecision =
  * and a skipped one is silently lost. Every refusal is decided before the
  * wait, so a thread that moved on while it was busy is still told nothing,
  * and the missed window bounds the wait at a day past the scheduled time.
+ *
+ * An in-thread routine (`inThread`) is the person's standing arrangement with
+ * a thread they keep working in, so it follows the thread as it is now: the
+ * person changed the thread's provider, model, or level themselves, and a
+ * run goes on with them. Only a thread that is gone, archived, or done stops
+ * it. Its `scheduledAt` is when the run was claimed, so the limit bounds how
+ * long a run waits for a busy thread, not how late the host claimed it.
  */
 export function decideAutomationFollowUp(input: {
   readonly projectId: string;
@@ -1072,13 +1079,18 @@ export function decideAutomationFollowUp(input: {
   readonly thread: AutomationFollowUpThreadFacts;
   /** Settings' `followUpLatenessLimitHours`; absent is the former fixed day. */
   readonly latenessLimitHours?: number;
+  /** An in-thread routine rather than a follow-up. */
+  readonly inThread?: boolean;
 }): AutomationFollowUpDecision {
   const blocked = (reason: AutomationBlockReason, message: string): AutomationFollowUpDecision => ({
     kind: "blocked",
     reason,
     message,
   });
+  const inThread = input.inThread === true;
+  const subject = inThread ? "the run did not start" : "the follow-up did not run";
   const latenessHours = input.latenessLimitHours;
+  const latenessText = latenessHours === undefined ? "a day" : `${String(latenessHours)} hours`;
   if (
     Date.parse(input.now) - Date.parse(input.scheduledAt) >
     (latenessHours === undefined
@@ -1087,19 +1099,22 @@ export function decideAutomationFollowUp(input: {
   ) {
     return blocked(
       "follow-up-missed",
-      `The follow-up was more than ${latenessHours === undefined ? "a day" : `${String(latenessHours)} hours`} late, so it was recorded as missed and did not run.`,
+      inThread
+        ? `The run waited more than ${latenessText} for its thread, so it was recorded as missed.`
+        : `The follow-up was more than ${latenessText} late, so it was recorded as missed and did not run.`,
     );
   }
   const thread = input.thread;
   if (thread.kind === "missing" || thread.archived || thread.projectId !== input.projectId) {
     return blocked(
       "thread-unavailable",
-      "The thread is gone, archived, or in another Project, so the follow-up did not run.",
+      `The thread is gone, archived, or in another Project, so ${subject}.`,
     );
   }
   if (thread.done) {
-    return blocked("thread-done", "The thread was marked done, so the follow-up did not run.");
+    return blocked("thread-done", `The thread was marked done, so ${subject}.`);
   }
+  if (inThread) return thread.busy ? { kind: "waiting" } : { kind: "ready" };
   if (thread.executionPolicy === "full-access") {
     return blocked(
       "full-access-ineligible",

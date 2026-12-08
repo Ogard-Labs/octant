@@ -1,5 +1,7 @@
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
+  automationIsFollowUp,
+  automationRunsInThread,
   decodeAutomationCancelRunRequestId,
   decodeChatThreadId,
   personalSignInRefusals,
@@ -319,6 +321,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (run === undefined || run.dispatchIntent === undefined) return;
     if (run.cancellationTombstone !== undefined) return;
 
+    // An in-thread run goes on the thread's current provider and model, which
+    // the person may have changed since the routine was saved.
+    const threadProfile = this.#inThreadProfile(run, run.dispatchIntent.threadId);
     // Check capacity before writing a launch claim so a run waiting on capacity
     // does not hold a 5-minute lease while doing no launch work.
     // The ordinary Chat turn path admits its own provider capacity, so a Chat
@@ -328,8 +333,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         ? ({ kind: "admitted", release: () => undefined } as const)
         : this.#capacity.admit({
             reservationId: String(run.firstTurnRequestId),
-            providerInstanceId: String(run.definitionSnapshot.executionProfile.providerInstanceId),
-            modelId: String(run.definitionSnapshot.executionProfile.modelId),
+            providerInstanceId:
+              threadProfile?.providerInstanceId ??
+              String(run.definitionSnapshot.executionProfile.providerInstanceId),
+            modelId:
+              threadProfile?.modelId ?? String(run.definitionSnapshot.executionProfile.modelId),
             subjectThreadId: String(run.dispatchIntent.threadId),
           });
     if (capacity.kind === "waiting") {
@@ -343,7 +351,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
-      const launch = await this.#launchFirstTurn(run, turnScopeId);
+      const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
       if (launch.kind === "waiting-capacity") return;
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
@@ -381,11 +389,30 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
+  /** The provider and model an in-thread run's thread has now; undefined for any other run. */
+  #inThreadProfile(
+    run: AutomationRun,
+    threadId: AutomationThreadId,
+  ): { readonly providerInstanceId: string; readonly modelId: string } | undefined {
+    const snapshot = run.definitionSnapshot;
+    if (!automationRunsInThread(snapshot) || this.#readFollowUpThread === undefined)
+      return undefined;
+    const thread = this.#readFollowUpThread({ mode: snapshot.mode, threadId });
+    return thread.kind === "present"
+      ? { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId }
+      : undefined;
+  }
+
   /**
    * A follow-up creates no thread: it goes back to the one it came from,
    * after that thread passes the follow-up's fire-time checks. A refusal
    * fails the run with its typed reason and the once trigger then ends the
    * routine, so a follow-up never runs twice and never waits paused.
+   *
+   * An in-thread routine goes back to its thread on every run. A run that
+   * waited past the lateness limit fails alone and the routine stays
+   * enabled for its next run; a thread that is gone, archived, or done
+   * pauses the routine with the reason, as any refusal pauses a routine.
    *
    * A busy thread is waited on: the run stays `dispatching` with no intent,
    * which is journaled, and the scheduler offers it again on every pass and
@@ -405,12 +432,16 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     const threadId = definition.originThreadId;
     const snapshot = run.definitionSnapshot;
     const latenessLimitHours = this.#followUpLatenessLimitHours?.();
+    const inThread = automationRunsInThread(snapshot);
     const decision = decideAutomationFollowUp({
       ...(latenessLimitHours === undefined ? {} : { latenessLimitHours }),
+      ...(inThread ? { inThread } : {}),
       projectId: String(snapshot.projectId),
       providerInstanceId: String(snapshot.executionProfile.providerInstanceId),
       modelId: String(snapshot.executionProfile.modelId),
-      scheduledAt: run.scheduledAt ?? run.claimedAt,
+      // An in-thread run counts from its claim, so a run claimed late under
+      // `run-once` still runs; the limit bounds only its wait for the thread.
+      scheduledAt: inThread ? run.claimedAt : (run.scheduledAt ?? run.claimedAt),
       now: this.#now(),
       thread:
         threadId === undefined || this.#readFollowUpThread === undefined
@@ -422,7 +453,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         decision.kind === "blocked"
           ? decision
           : { reason: "thread-unavailable" as const, message: "The follow-up has no thread." };
-      this.#failRun(run, blocked.reason, blocked.message);
+      if (inThread && blocked.reason !== "follow-up-missed")
+        this.#failAndBlock(definition, run, blocked.reason, blocked.message);
+      else this.#failRun(run, blocked.reason, blocked.message);
       return undefined;
     }
     if (decision.kind === "waiting") return undefined;
@@ -562,7 +595,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   async #launchFirstTurn(
     run: AutomationRun,
-    turnScopeId?: WindowId,
+    turnScopeId: WindowId | undefined,
+    threadProfile: { readonly providerInstanceId: string; readonly modelId: string } | undefined,
   ): Promise<
     | {
         readonly kind: "accepted";
@@ -612,6 +646,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       firstTurnRequestId: run.firstTurnRequestId,
       promptDigest: intent.promptDigest,
       scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,
+      ...(threadProfile === undefined ? {} : { threadProfile }),
     });
   }
 
@@ -694,7 +729,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     reason: AutomationBlockReason,
     message: string,
   ): void {
-    if (run.definitionSnapshot.targetPolicy === "same-thread") this.#failRun(run, reason, message);
+    if (automationIsFollowUp(run.definitionSnapshot)) this.#failRun(run, reason, message);
     else this.#failAndBlock(definition, run, reason, message);
   }
 

@@ -2,7 +2,9 @@ import { automationFileContext, automationDispatchPromptText } from "./automatio
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { createHash } from "node:crypto";
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   automationFollowUpTurnPrompt,
+  automationRunsInThread,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   type AutomationRun,
@@ -191,6 +193,7 @@ async function startOrRecover(
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
     readonly scopeId: WindowId;
+    readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
   },
 ): Promise<AutomationFirstTurnLaunchOutcome> {
   const snapshot = input.run.definitionSnapshot;
@@ -232,8 +235,9 @@ async function startOrRecover(
       bindingRevisionId: snapshot.binding.bindingRevisionId,
       workingDirectory,
       confinementPosture: "project-root-confined" as const,
-      providerInstanceId: snapshot.executionProfile.providerInstanceId,
-      modelId: snapshot.executionProfile.modelId,
+      providerInstanceId:
+        input.threadProfile?.providerInstanceId ?? snapshot.executionProfile.providerInstanceId,
+      modelId: input.threadProfile?.modelId ?? snapshot.executionProfile.modelId,
     },
   });
 
@@ -301,13 +305,15 @@ async function startOrRecover(
         ? { accessCeiling: "ask-first" as const }
         : snapshot.projectLevel === "opted-in"
           ? {}
-          : {
-              accessCeiling:
-                snapshot.runLevel ??
-                (input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
-                  ? "auto-accept-edits"
-                  : "ask-first"),
-            }),
+          : automationRunsInThread(snapshot)
+            ? inThreadAccessCeiling(input.run)
+            : {
+                accessCeiling:
+                  snapshot.runLevel ??
+                  (input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
+                    ? "auto-accept-edits"
+                    : "ask-first"),
+              }),
     });
     if (
       fileContext !== undefined &&
@@ -356,6 +362,23 @@ async function startOrRecover(
       message: error instanceof Error ? error.message : "Work provider turn recovery failed.",
     };
   }
+}
+
+/**
+ * An in-thread run with no stored level runs at its thread's current level,
+ * which the person set themselves, so it names no ceiling. A picked level is
+ * the ceiling, as for any routine. A webhook run still asks first at most,
+ * since a webhook routine may hold no level above Ask first.
+ */
+function inThreadAccessCeiling(run: AutomationRun): {
+  readonly accessCeiling?: "ask-first" | "auto-accept-edits" | "auto" | "full-access";
+} {
+  const snapshot = run.definitionSnapshot;
+  if (snapshot.runLevel !== undefined) return { accessCeiling: snapshot.runLevel };
+  return snapshot.trigger.kind === "integration-event" &&
+    snapshot.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+    ? { accessCeiling: "ask-first" }
+    : {};
 }
 
 function matchesFileAcceptance(

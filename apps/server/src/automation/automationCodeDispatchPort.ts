@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   automationFollowUpTurnPrompt,
+  automationIsFollowUp,
+  automationRunsInThread,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeCodeDeliveryTarget,
@@ -219,7 +222,7 @@ async function startOrRecover(
   },
 ): Promise<AutomationFirstTurnLaunchOutcome> {
   const snapshot = input.run.definitionSnapshot;
-  const followUp = snapshot.targetPolicy === "same-thread";
+  const inThisThread = snapshot.targetPolicy === "same-thread";
   if (input.promptDigest !== automationPromptDigest(automationDispatchPromptText(input.run)))
     return {
       kind: "failed",
@@ -232,8 +235,8 @@ async function startOrRecover(
           snapshot.taskPrompt,
           automationThreadFinishedTargetReference(input.run.occurrence),
         )
-      : followUp
-        ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
+      : inThisThread
+        ? automationFollowUpTurnPrompt(automationDispatchPromptText(input.run))
         : automationDispatchPromptText(input.run),
   );
   const operationId = automationCodeOperationId(input.run);
@@ -253,18 +256,7 @@ async function startOrRecover(
     operationId,
     sessionId: sessionId as never,
     prompt,
-    // A follow-up goes into a thread a person may since have widened; its
-    // turn asks first all the same unless the person opted the routine into
-    // the Project's level, and the host only ever narrows a turn.
-    ...(followUp && input.run.definitionSnapshot.projectLevel !== "opted-in"
-      ? {
-          executionPolicy:
-            input.run.definitionSnapshot.runLevel === undefined
-              ? ("approval-gated" as const)
-              : threadAccessOf(permissionModeOfWorkAccess(input.run.definitionSnapshot.runLevel))
-                  .executionPolicy,
-        }
-      : {}),
+    ...turnExecutionPolicy(input.run),
   };
   try {
     // The run this turn is for, handed over here and nowhere else, so only
@@ -307,6 +299,32 @@ async function startOrRecover(
       message: error instanceof Error ? error.message : "Code provider turn recovery failed.",
     };
   }
+}
+
+/**
+ * The level a run's turn in an existing thread asks for; the host only ever
+ * narrows a turn. A follow-up goes into a thread a person may since have
+ * widened, so its turn asks first all the same unless the person opted the
+ * routine into the Project's level or picked one. An in-thread routine with
+ * no stored level runs at its thread's current level, which the person set
+ * themselves, so it names none; a webhook run still asks first at most.
+ */
+function turnExecutionPolicy(run: AutomationRun): {
+  readonly executionPolicy?: ReturnType<typeof threadAccessOf>["executionPolicy"];
+} {
+  const snapshot = run.definitionSnapshot;
+  const inThread = automationRunsInThread(snapshot);
+  if ((!automationIsFollowUp(snapshot) && !inThread) || snapshot.projectLevel === "opted-in")
+    return {};
+  if (snapshot.runLevel !== undefined)
+    return {
+      executionPolicy: threadAccessOf(permissionModeOfWorkAccess(snapshot.runLevel))
+        .executionPolicy,
+    };
+  const webhook =
+    snapshot.trigger.kind === "integration-event" &&
+    snapshot.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID;
+  return inThread && !webhook ? {} : { executionPolicy: "approval-gated" };
 }
 
 /**

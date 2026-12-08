@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import {
+  automationIsFollowUp,
   decodeAutomationCancelRunRequestId,
   decodeAutomationCommand,
   decodeAutomationFinishWaitId,
@@ -560,6 +561,18 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
+    // A follow-up runs once at its time; an edit neither makes it repeat nor
+    // makes a repeating routine in a thread run once.
+    if (
+      current.targetPolicy === "same-thread" &&
+      automationIsFollowUp(current) !== automationIsFollowUp(command.definition)
+    ) {
+      return failure(
+        "invalid",
+        "A follow-up runs once. Set up a routine in the thread to repeat it.",
+        { automationId: command.automationId },
+      );
+    }
     // A thread-finished wait is armed with host-verified target authority and
     // baseline facts at creation time; an edit cannot turn another routine into
     // one, strip its trigger, or mutate its watched target or baseline.
@@ -758,8 +771,9 @@ export class AutomationCommandService {
     if (gate !== undefined) return gate;
     const current = definition as AutomationDefinition;
     // A follow-up's one turn is its scheduled one; running it now would send
-    // a second turn into the person's thread.
-    if (current.targetPolicy === "same-thread") {
+    // a second turn into the person's thread. An in-thread routine recurs,
+    // so running it now is one more of its turns, through the same checks.
+    if (automationIsFollowUp(current)) {
       return failure("unsupported", "A follow-up runs only at its time.", {
         automationId: current.id,
       });

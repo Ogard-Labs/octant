@@ -461,6 +461,54 @@ describe("automation command service", () => {
     });
   });
 
+  it("runs an in-thread routine now and still refuses Run now for a follow-up", () => {
+    const harness = createHarness();
+    const origin = { originThreadId: "00000000-0000-4000-8000-000000000079" as never };
+    const runNow = (id: AutomationId) =>
+      harness.service.execute({
+        kind: "run-now-automation",
+        automationId: id,
+        expectedVersion: 1,
+        principal,
+        origin: interactive,
+        runNowRequestId: AUTOMATION_TEST_IDS.runNowRequest,
+      } as unknown as AutomationCommand);
+
+    const inThreadId = automationId("3071");
+    const inThread = harness.service.execute(
+      createCommand(inThreadId, {
+        definition: automationDefinitionDraftFixture({
+          targetPolicy: "same-thread",
+          trigger: {
+            kind: "interval",
+            anchorAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp,
+            intervalMinutes: 30 as never,
+          },
+        }),
+      }),
+      origin,
+    );
+    expect(inThread.kind).toBe("automation-created");
+    expect(runNow(inThreadId).kind).toBe("automation-run-accepted");
+
+    const followUpId = automationId("3072");
+    const followUp = harness.service.execute(
+      createCommand(followUpId, {
+        definition: automationDefinitionDraftFixture({
+          targetPolicy: "same-thread",
+          missedRunPolicy: "run-once",
+          trigger: { kind: "once", scheduledAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+      origin,
+    );
+    expect(followUp.kind).toBe("automation-created");
+    expect(runNow(followUpId)).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unsupported",
+    });
+  });
+
   it("retries a stopped run once under a new run identity and refuses active or foreign history", () => {
     const harness = createHarness();
     const definition = created(harness, automationId("3062"));

@@ -1390,7 +1390,13 @@ async function handleFollowUp(
     );
   }
   const current = dependencies.projection.getDefinition(request.automationId);
-  if (current === undefined || current.targetPolicy !== "same-thread") {
+  // Only a one-time follow-up has a time to change; an in-thread routine
+  // keeps its schedule, which Automation Center edits.
+  if (
+    current === undefined ||
+    current.targetPolicy !== "same-thread" ||
+    current.trigger.kind !== "once"
+  ) {
     return jsonResponse(
       decodeAutomationCommandResult(commandFailure("not-found", "That follow-up is gone.")),
       200,

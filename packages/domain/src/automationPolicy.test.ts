@@ -695,6 +695,58 @@ describe("follow-up fire-time decision", () => {
     });
   });
 
+  const decideInThread = (
+    overrides: Partial<typeof thread> & { readonly executionPolicy?: string } = {},
+    now = "2026-11-01T09:05:00.000Z",
+  ) =>
+    decideAutomationFollowUp({
+      projectId: "project-a",
+      providerInstanceId: "provider-a",
+      modelId: "model-a",
+      scheduledAt: utc("2026-11-01T09:00:00.000Z"),
+      now: utc(now),
+      thread: { ...thread, ...overrides },
+      inThread: true,
+    });
+
+  it("runs an in-thread routine on the thread's current provider and model after the person changed them", () => {
+    expect(decideInThread({ providerInstanceId: "provider-b", modelId: "model-b" })).toEqual({
+      kind: "ready",
+    });
+  });
+
+  it("runs a person's in-thread routine at its thread's current level, Full access included", () => {
+    expect(decideInThread({ executionPolicy: "full-access" })).toEqual({ kind: "ready" });
+  });
+
+  it("pauses an in-thread routine with the reason, sending nothing, when its thread is archived or done", () => {
+    expect(decideInThread({ archived: true })).toMatchObject({
+      reason: "thread-unavailable",
+      message: "The thread is gone, archived, or in another Project, so the run did not start.",
+    });
+    expect(decideInThread({ done: true })).toMatchObject({
+      reason: "thread-done",
+      message: "The thread was marked done, so the run did not start.",
+    });
+  });
+
+  it("fails only the run when a held run outlasts the lateness limit", () => {
+    expect(decideInThread({ busy: true }, "2026-11-01T20:00:00.000Z")).toEqual({
+      kind: "waiting",
+    });
+    expect(decideInThread({ busy: true }, "2026-11-02T09:01:00.000Z")).toMatchObject({
+      reason: "follow-up-missed",
+      message: "The run waited more than a day for its thread, so it was recorded as missed.",
+    });
+  });
+
+  it("still refuses a follow-up on another model or at Full access", () => {
+    expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
+    expect(decide({ executionPolicy: "full-access" })).toMatchObject({
+      reason: "full-access-ineligible",
+    });
+  });
+
   it("runs a missed follow-up as late as the person's setting allows", () => {
     const late = (now: string) =>
       decideAutomationFollowUp({

@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AutomationRun, WorkThreadId, UtcTimestamp, WindowId } from "@octant/contracts";
+import type {
+  AutomationDefinition,
+  AutomationRun,
+  WorkThreadId,
+  UtcTimestamp,
+  WindowId,
+} from "@octant/contracts";
 import { workExternalInputReceipt } from "../work/workExternalInput";
 import { decodeWorkThreadId } from "@octant/contracts/work-threads";
 import { WorkTurnProjection } from "../work/workTurnProjection";
 import {
+  AUTOMATION_FOLLOW_UP_TURN_HEADING,
   decodeWorkTurnAccepted,
   decodeStartWorkThreadTurnCommand,
   WORK_TURN_CAPABILITIES,
@@ -639,5 +646,183 @@ describe("unavailableAutomationWorkDispatchPort", () => {
         scopeId,
       }),
     ).resolves.toMatchObject({ kind: "failed", reason: "provider-launch-failed" });
+  });
+});
+
+describe("a recurring routine's run in its own Work thread", () => {
+  const origin = {
+    originThreadId: threadId,
+    targetPolicy: "same-thread" as const,
+    trigger: { kind: "interval" as const, anchorAt: now, intervalMinutes: 60 },
+    nextDueAt: now,
+  };
+  const inThreadFixture = (overrides: Record<string, unknown> = {}) =>
+    automationDefinitionFixture({ ...origin, ...overrides } as never);
+
+  async function startInThread(
+    definition: AutomationDefinition,
+    run: AutomationRun = automationRunForDefinition(definition, { at: now }),
+    threadProfile?: { readonly providerInstanceId: string; readonly modelId: string },
+  ) {
+    const turns = createTurns();
+    const context = automationFileContext(run);
+    const accepted = new WorkTurnProjection();
+    if (context !== undefined)
+      vi.mocked(turns.startFirstTurn).mockImplementation(async (_scope, raw) => {
+        const command = decodeStartWorkThreadTurnCommand(raw);
+        accepted.apply(
+          decodeWorkTurnAccepted({
+            ...command,
+            kind: "turn-accepted",
+            projectId: definition.projectId,
+            providerSessionId: command.requestId,
+            capabilities: WORK_TURN_CAPABILITIES,
+            acceptedAt: now,
+            externalInput: workExternalInputReceipt(context),
+          }),
+        );
+        const turn = accepted.lookup(command.requestId);
+        if (turn === undefined) throw new Error("Expected acceptance");
+        return { kind: "accepted", turn };
+      });
+    const port = createAutomationWorkDispatchPort({
+      threads: createThreads({
+        bootstrap: vi.fn(async () => ({ threads: [{ id: threadId, workingDirectory: "notes" }] })),
+      }),
+      turns,
+      clock: () => now,
+      uuid: () => AUTOMATION_TEST_IDS.run,
+      ...(context === undefined
+        ? {}
+        : {
+            readTurn: (requestId) => accepted.lookup(requestId),
+            prepareFileInput: async () => () => true,
+            markFileInput: () => true,
+          }),
+    });
+    const result = await port.startOrRecoverFirstTurn({
+      run,
+      threadId,
+      firstTurnRequestId: run.firstTurnRequestId,
+      promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+      scopeId,
+      ...(threadProfile === undefined ? {} : { threadProfile }),
+    });
+    expect(result).toMatchObject({ kind: "accepted" });
+    const [, command, options] = vi.mocked(turns.startFirstTurn).mock.calls[0] ?? [];
+    return {
+      command: decodeStartWorkThreadTurnCommand(command),
+      options: options as { readonly accessCeiling?: string; readonly externalData?: unknown },
+      context,
+    };
+  }
+
+  it("runs a person's in-thread routine at its thread's current level, Full access included", async () => {
+    const { options, command } = await startInThread(inThreadFixture());
+    expect(options.accessCeiling).toBeUndefined();
+    expect(command.authority.workingDirectory).toBe("notes");
+    expect(command.prompt.startsWith(AUTOMATION_FOLLOW_UP_TURN_HEADING)).toBe(true);
+  });
+
+  it("runs one at the level the person picked", async () => {
+    const { options } = await startInThread(inThreadFixture({ runLevel: "auto-accept-edits" }));
+    expect(options.accessCeiling).toBe("auto-accept-edits");
+  });
+
+  it("runs an agent's in-thread routine at the level of the turn that created it", async () => {
+    // The host stores the creating turn's level as the routine's own level.
+    const { options } = await startInThread(inThreadFixture({ runLevel: "full-access" }));
+    expect(options.accessCeiling).toBe("full-access");
+  });
+
+  it("runs on the thread's current provider and model", async () => {
+    const { command } = await startInThread(inThreadFixture(), undefined, {
+      providerInstanceId: "aa000000-0000-4000-8000-0000000000f9",
+      modelId: "newer-model",
+    });
+    expect(command.authority).toMatchObject({
+      providerInstanceId: "aa000000-0000-4000-8000-0000000000f9",
+      modelId: "newer-model",
+    });
+  });
+
+  it("sends a webhook delivery, a file batch and an event as a turn in its thread", async () => {
+    const webhook = inThreadFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+        sourceIdentity: "a".repeat(64),
+        sourceLabel: "Webhook",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+    });
+    const delivered = await startInThread(webhook);
+    expect(delivered.command.prompt).toBe(
+      `${AUTOMATION_FOLLOW_UP_TURN_HEADING}\n\n${webhook.taskPrompt}`,
+    );
+    // A webhook routine may hold no level above Ask first.
+    expect(delivered.options.accessCeiling).toBe("ask-first");
+
+    const event = inThreadFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.github",
+        sourceId: "pull-requests",
+        filters: {},
+        sourceIdentity: "b".repeat(64),
+        sourceLabel: "Pull requests",
+        pollMinutes: 5,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+    });
+    const evented = await startInThread(event);
+    expect(evented.command.prompt).toBe(
+      `${AUTOMATION_FOLLOW_UP_TURN_HEADING}\n\n${event.taskPrompt}`,
+    );
+    expect(evented.options.accessCeiling).toBeUndefined();
+
+    const files = inThreadFixture({
+      trigger: {
+        kind: "file-arrival",
+        directory: "Inbox",
+        includeExtensions: [],
+        excludeDirectories: [],
+        settleSeconds: 2,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+    });
+    const snapshot = [{ path: "input.txt", digest: "b".repeat(64), size: 1 }];
+    const run = buildAutomationRunForOccurrence({
+      definition: files,
+      now,
+      occurrence: {
+        kind: "file-arrival",
+        automationId: files.id,
+        definitionRevision: files.definitionRevision,
+        source: {
+          checkpoint: {
+            ...initialAutomationFileCheckpoint("a".repeat(64), now),
+            baselineReady: true,
+            automaticStarts: 1,
+            phase: "watching" as const,
+            baseline: snapshot,
+            baselineDigest: automationSourceSnapshotDigest(snapshot),
+          },
+          files: ["input.txt"],
+          automaticStartOrdinal: 1,
+        },
+      },
+    });
+    const batch = await startInThread(files, run);
+    expect(batch.command.prompt).toBe(
+      `${AUTOMATION_FOLLOW_UP_TURN_HEADING}\n\n${files.taskPrompt}`,
+    );
+    expect(batch.options.externalData).toEqual(batch.context);
   });
 });

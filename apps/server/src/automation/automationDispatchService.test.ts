@@ -2197,6 +2197,220 @@ describe("one-time follow-ups into their own thread", () => {
   });
 });
 
+describe("recurring routines in their own thread", () => {
+  const ORIGIN = "aa000000-0000-4000-8000-0000000000f2";
+  const idleThread = {
+    kind: "present" as const,
+    projectId: AUTOMATION_TEST_IDS.project,
+    archived: false,
+    done: false,
+    busy: false,
+    providerInstanceId: AUTOMATION_TEST_IDS.providerInstance,
+    modelId: workDefinition().executionProfile.modelId,
+  };
+
+  function inThreadDefinition(overrides: Partial<AutomationDefinition> = {}) {
+    return workDefinition({
+      missedRunPolicy: "skip",
+      targetPolicy: "same-thread",
+      originThreadId: ORIGIN as never,
+      ...overrides,
+    });
+  }
+
+  function harness(definition: AutomationDefinition = inThreadDefinition()) {
+    const session = openSession();
+    let now = "2026-08-10T13:00:10.000Z";
+    let thread: AutomationFollowUpThreadFacts = idleThread;
+    const create = vi.fn();
+    const launch = vi.fn(
+      async (_input: {
+        readonly threadId: string;
+        readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
+      }) => ({
+        kind: "accepted" as const,
+        runtimeReceipt: "work-turn:in-thread",
+        acceptedAt: now as UtcTimestamp,
+      }),
+    );
+    const admitted: Array<{ readonly providerInstanceId: string; readonly modelId: string }> = [];
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: createCodePort().port,
+      work: {
+        available: true,
+        unavailableReason: undefined,
+        createThread: create,
+        startOrRecoverFirstTurn: launch,
+      },
+      capacity: {
+        admit: (input) => {
+          admitted.push({ providerInstanceId: input.providerInstanceId, modelId: input.modelId });
+          return { kind: "admitted", release: () => undefined };
+        },
+      },
+      resolveFacts: () => matchingFacts(definition),
+      readFollowUpThread: () => thread,
+      now: () => now as UtcTimestamp,
+    });
+    session.store.appendDefinitionCreated({ automation: definition });
+    const pass = () =>
+      new AutomationSchedulerService({
+        store: session.store,
+        projection: session.projection,
+        dispatch: { offer: () => undefined },
+        now: () => now as UtcTimestamp,
+      }).runPass();
+    return {
+      session,
+      definition,
+      dispatcher,
+      create,
+      launch,
+      admitted,
+      pass,
+      setThread: (next: AutomationFollowUpThreadFacts) => {
+        thread = next;
+      },
+      setNow: (next: string) => {
+        now = next;
+      },
+      settle: (runId: AutomationRun["id"]) => {
+        const run = session.projection.getRun(runId);
+        if (run === undefined) throw new Error("expected the run");
+        session.store.appendRunStatusChanged({
+          automationId: run.automationId,
+          runId: run.id,
+          previousLifecycle: run.lifecycle,
+          lifecycle: "completed",
+          version: run.version + 1,
+          expectedVersion: run.version,
+          updatedAt: now as UtcTimestamp,
+        });
+      },
+    };
+  }
+
+  it("sends each occurrence as a new turn in the origin thread and creates no thread", async () => {
+    const h = harness();
+    const first = h.pass().claimedRunIds[0];
+    if (first === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    h.settle(first);
+    h.setNow("2026-08-10T14:00:10.000Z");
+    const second = h.pass().claimedRunIds[0];
+    if (second === undefined) throw new Error("expected the next run");
+    await h.dispatcher.dispatchNow(h.definition.id, second);
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.launch).toHaveBeenCalledTimes(2);
+    for (const call of h.launch.mock.calls) expect(call[0]).toMatchObject({ threadId: ORIGIN });
+    expect(h.session.projection.getRun(second)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("holds a due run behind a running turn and sends it once the thread is free", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("dispatching");
+    h.setThread(idleThread);
+    h.setNow("2026-08-10T13:30:00.000Z");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("claims the next occurrence only after the first run's turn settles", async () => {
+    const h = harness();
+    const first = h.pass().claimedRunIds[0];
+    if (first === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    h.setNow("2026-08-10T14:00:10.000Z");
+    expect(h.pass().claimedRunIds).toEqual([]);
+    h.settle(first);
+    h.setNow("2026-08-10T15:00:10.000Z");
+    expect(h.pass().claimedRunIds).toHaveLength(1);
+    h.session.connection.close();
+  });
+
+  it.each([
+    ["archived", { ...idleThread, archived: true }, "thread-unavailable"],
+    ["marked done", { ...idleThread, done: true }, "thread-done"],
+  ] as const)(
+    "pauses an in-thread routine with the reason, sending nothing, when its thread is %s",
+    async (_label, thread, reason) => {
+      const h = harness();
+      h.setThread(thread);
+      const run = h.pass().claimedRunIds[0];
+      if (run === undefined) throw new Error("expected a claimed run");
+      await h.dispatcher.dispatchNow(h.definition.id, run);
+      expect(h.launch).not.toHaveBeenCalled();
+      expect(h.session.projection.getRun(run)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason },
+      });
+      expect(h.session.projection.getDefinition(h.definition.id)).toMatchObject({
+        lifecycle: "paused",
+        blockedReason: reason,
+      });
+      h.session.connection.close();
+    },
+  );
+
+  it("fails only the run when a held run outlasts the lateness limit", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, busy: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    h.setNow("2026-08-11T13:00:11.000Z");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.failure?.reason).toBe("follow-up-missed");
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
+
+  it("runs an in-thread routine on the thread's current provider and model after the person changed them", async () => {
+    const h = harness();
+    const changed = {
+      ...idleThread,
+      providerInstanceId: "aa000000-0000-4000-8000-0000000000f9",
+      modelId: "the-person's-new-model",
+    };
+    h.setThread(changed);
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.launch.mock.calls[0]?.[0].threadProfile).toEqual({
+      providerInstanceId: changed.providerInstanceId,
+      modelId: changed.modelId,
+    });
+    expect(h.admitted).toEqual([
+      { providerInstanceId: changed.providerInstanceId, modelId: changed.modelId },
+    ]);
+    h.session.connection.close();
+  });
+
+  it("runs a person's in-thread routine at its thread's current level, Full access included", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, executionPolicy: "full-access" });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+});
+
 describe("routines on a Project on a server", () => {
   // A server Project lives in its own catalog, so the local one never names it.
   function serverFacts(

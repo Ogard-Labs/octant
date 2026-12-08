@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { AUTOMATION_FOLLOW_UP_TURN_HEADING } from "@octant/contracts";
 import type {
   AutomationDefinition,
   AutomationRun,
@@ -196,6 +197,70 @@ describe("Code routine threads", () => {
     expect(await start("ask-first")).toBe("approval-gated");
     expect(await start("auto-accept-edits")).toBe("auto-accept-edits");
     expect(await start("full-access")).toBe("full-access");
+  });
+
+  it("runs a person's in-thread routine at its thread's current level, and one at the level the person picked", async () => {
+    const start = async (overrides: Partial<AutomationDefinition>) => {
+      const operations = {
+        execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+      };
+      const put = vi.fn((text: string) => ({ contentId: "c", digest: text, byteLength: 1 }));
+      const dispatch = createAutomationCodeDispatchPort({
+        codeService: {
+          execute: vi.fn() as never,
+          bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+        },
+        operations: operations as never,
+        evidence: { put: put as never },
+        clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+        uuid: () => "aa000000-0000-4000-8000-0000000000fa",
+        projectLevel: () => "ask-first",
+      });
+      const run = codeRun({
+        targetPolicy: "same-thread",
+        originThreadId: threadId as never,
+        trigger: {
+          kind: "interval",
+          anchorAt: "2026-08-10T12:00:00.000Z",
+          intervalMinutes: 60,
+        } as never,
+        nextDueAt: "2026-08-10T12:00:00.000Z" as never,
+        ...overrides,
+      });
+      await dispatch.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+        scopeId,
+      });
+      const command = (
+        operations.execute.mock.calls[0] as unknown as [unknown, { executionPolicy?: string }]
+      )[1];
+      return { executionPolicy: command.executionPolicy, prompt: put.mock.calls[0]?.[0] };
+    };
+
+    const following = await start({});
+    expect(following.executionPolicy).toBeUndefined();
+    expect(following.prompt?.startsWith(AUTOMATION_FOLLOW_UP_TURN_HEADING)).toBe(true);
+    expect((await start({ runLevel: "full-access" })).executionPolicy).toBe("full-access");
+    expect(
+      (
+        await start({
+          trigger: {
+            kind: "integration-event",
+            integrationId: "octant.webhooks",
+            sourceId: "endpoint",
+            filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+            sourceIdentity: "a".repeat(64),
+            sourceLabel: "Webhook",
+            pollMinutes: 1,
+            automaticStartLimit: 8,
+          } as never,
+          nextDueAt: null,
+        })
+      ).executionPolicy,
+    ).toBe("approval-gated");
   });
 
   it("hands the run's identity to the turn it starts beside the command, never inside it", async () => {

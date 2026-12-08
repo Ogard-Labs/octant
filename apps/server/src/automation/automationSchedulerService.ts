@@ -47,6 +47,7 @@ import { automationChatSubmissionId, automationCodeOperationId } from "./automat
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
   automationFollowUpTurnPrompt,
+  automationRunsInThread,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeAutomationFinishWaitRecord,
@@ -512,9 +513,12 @@ export class AutomationSchedulerService {
       String(turn.authority.projectId) !== String(snapshot.projectId) ||
       String(turn.authority.hostId) !== String(snapshot.hostId) ||
       String(turn.authority.bindingRevisionId) !== String(snapshot.binding.bindingRevisionId) ||
-      String(turn.authority.providerInstanceId) !==
-        String(snapshot.executionProfile.providerInstanceId) ||
-      String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)
+      // An in-thread run follows its thread's provider and model, which the
+      // person may have changed since the routine was saved.
+      (!automationRunsInThread(snapshot) &&
+        (String(turn.authority.providerInstanceId) !==
+          String(snapshot.executionProfile.providerInstanceId) ||
+          String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)))
     )
       return;
     const lifecycle =
@@ -551,7 +555,7 @@ export class AutomationSchedulerService {
             automationThreadFinishedTargetReference(run.occurrence),
           )
         : snapshot.targetPolicy === "same-thread"
-          ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
+          ? automationFollowUpTurnPrompt(automationDispatchPromptText(run))
           : automationDispatchPromptText(run);
     if (
       String(thread.id) !== String(run.threadId) ||
@@ -561,8 +565,9 @@ export class AutomationSchedulerService {
       String(turn.checkoutId) !== String(thread.checkoutId) ||
       String(turn.operationId) !== String(automationCodeOperationId(run)) ||
       String(turn.sessionId) !== String(run.firstTurnRequestId) ||
-      String(turn.providerInstanceId) !== String(snapshot.executionProfile.providerInstanceId) ||
-      String(turn.modelId) !== String(snapshot.executionProfile.modelId) ||
+      (!automationRunsInThread(snapshot) &&
+        (String(turn.providerInstanceId) !== String(snapshot.executionProfile.providerInstanceId) ||
+          String(turn.modelId) !== String(snapshot.executionProfile.modelId))) ||
       observed.prompt !== prompt
     )
       return;

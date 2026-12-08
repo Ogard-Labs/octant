@@ -86,6 +86,11 @@ export interface AutomationWorkDispatchPort {
     readonly promptDigest: AutomationDigest;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
+    /**
+     * An in-thread run's thread's provider and model now. The run follows
+     * them, since the person changed them; absent, the routine's own.
+     */
+    readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
   }) => Promise<AutomationFirstTurnLaunchOutcome>;
 }
 
