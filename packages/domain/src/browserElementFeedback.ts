@@ -36,9 +36,15 @@ export function readBrowserFeedbackElement(argument: {
   readonly pageX?: number;
   readonly pageY?: number;
   readonly markup?: boolean;
+  /**
+   * The picker keeps the element in this isolated world, where page scripts
+   * cannot see it, so the host's component read names exactly this node.
+   */
+  readonly keep?: boolean;
 }): BrowserFeedbackElementRead | null {
   const element = document.elementFromPoint(argument.x, argument.y);
   if (element === null || /^(?:iframe|frame)$/i.test(element.tagName)) return null;
+  if (argument.keep === true) Reflect.set(globalThis, "octantPickedElement", element);
   const tag = element.tagName.toLowerCase().slice(0, 64);
   const step = (node: Element): string => {
     const id = node.getAttribute("id");

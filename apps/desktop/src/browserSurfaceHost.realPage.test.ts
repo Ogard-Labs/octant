@@ -42,6 +42,9 @@ const chrome = [
 ].find((candidate) => candidate !== undefined && existsSync(candidate));
 
 const pages: Record<string, string> = {
+  // Development fields set by hand, as Vue 3 and Svelte leave them on a node. A
+  // getter counts any call: the picker lists properties and calls none.
+  "/feedback-component": `<!doctype html><title>Component page</title><button id="vue-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Save</button><span id="svelte-label" style="position:absolute;left:300px;top:100px;width:120px;height:50px;display:block">Label</span><script>window.getterCalls = 0;const type = { __name: "SaveButton", __file: "http://127.0.0.1:5173/src/components/SaveButton.vue?t=1" };Object.defineProperty(type, "name", { get() { window.getterCalls += 1; return "Trap"; } });Object.defineProperty(document.getElementById("vue-save"), "__vueParentComponent", { value: { uid: 1, type } });document.getElementById("svelte-label").__svelte_meta = { loc: { file: "src/routes/+page.svelte", line: 14, column: 2, char: 300 } };</script>`,
   "/feedback-rich": `<!doctype html><title>Feedback editable overflow</title><button id="feedback-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px;margin:8px">Save changes</button><div contenteditable="true" style="position:absolute;left:500px;top:0;width:0;height:0"><span style="position:fixed;left:210px;top:130px">fixture-private-text</span></div>`,
   "/feedback-open": `<!doctype html><title>Feedback open overflow</title><button id="feedback-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px;margin:8px">Save changes</button><div id="shadow-host" style="position:absolute;left:500px;top:0;width:0;height:0"></div><script>document.getElementById('shadow-host').attachShadow({mode:'open'}).innerHTML='<input type="text" value="fixture-private-token" style="position:fixed;left:210px;top:130px;width:30px;height:10px">';</script>`,
   "/feedback-closed": `<!doctype html><title>Feedback closed root</title><div id="feedback-container" style="position:absolute;left:100px;top:100px;width:120px;height:50px"></div><script>document.getElementById('feedback-container').attachShadow({mode:'closed'}).innerHTML='<input type="text" value="fixture-private-token">';</script>`,
@@ -2406,6 +2409,55 @@ describe.skipIf(chrome === undefined)(
         await page.close().catch(() => undefined);
         await rm(root, { recursive: true, force: true });
       });
+    });
+
+    it("names the component and source of a picked element and never calls a page getter", async () => {
+      const f = await surface("/feedback-component");
+      try {
+        f.host.attach(
+          f.contextId,
+          f.owner,
+          {
+            contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+            isDestroyed: () => false,
+            webContents: { send: () => undefined },
+          },
+          { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+        );
+        const pick = async (x: number, y: number) => {
+          f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID());
+          f.personPoint(x, y);
+          const selected = f.host.state(f.contextId).pointSelection;
+          if (selected?.status !== "selected") throw Error("Host point receipt missing");
+          return f.host.describePoint(
+            f.contextId,
+            selected.point,
+            new AbortController().signal,
+            selected.selectionId,
+            true,
+            { propertyReads: 32, depth: 8 },
+          );
+        };
+        expect(await pick(160, 125)).toMatchObject({
+          status: "described",
+          component: {
+            framework: "vue",
+            name: "SaveButton",
+            source: { file: "/src/components/SaveButton.vue" },
+          },
+        });
+        expect(await pick(360, 125)).toMatchObject({
+          status: "described",
+          component: {
+            framework: "svelte",
+            source: { file: "src/routes/+page.svelte", line: 14, column: 3 },
+          },
+        });
+        expect(await f.page.evaluate(() => Reflect.get(window, "getterCalls"))).toBe(0);
+      } finally {
+        await f.host.closeAll();
+        await f.page.close();
+      }
     });
 
     it.each([

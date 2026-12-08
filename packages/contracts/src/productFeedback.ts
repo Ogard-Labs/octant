@@ -111,6 +111,17 @@ export const BrowserElementMarkup = Schema.Struct({
 export type BrowserElementMarkup = typeof BrowserElementMarkup.Type;
 
 /**
+ * How far the picker's component read may go on one picked element: own
+ * property lists asked for, and objects followed from the node. Both are host
+ * settings on Settings › Limits; they protect no hard line, only the time one
+ * pick spends on a page.
+ */
+export const DEFAULT_PICK_COMPONENT_PROPERTY_READS = 32;
+export const MAX_PICK_COMPONENT_PROPERTY_READS_SETTING = 1_024;
+export const DEFAULT_PICK_COMPONENT_DEPTH = 8;
+export const MAX_PICK_COMPONENT_DEPTH_SETTING = 64;
+
+/**
  * The framework component a picked element belongs to, as the page's own
  * development build recorded it on the node. Everything here is reported by
  * the page and passed on as bounded text; the host never resolves the file

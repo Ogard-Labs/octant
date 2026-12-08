@@ -13,6 +13,27 @@ function fixture() {
   let closedShadow = false;
   let zoomed = false;
   let screenshot: (() => Promise<unknown>) | undefined;
+  // What page scripts set on the picked node, by handle: a Vue 3 development build.
+  const pageObjects: Record<string, ReadonlyArray<Record<string, unknown>>> = {
+    "page-node": [
+      { name: "__vueParentComponent", value: { type: "object", objectId: "instance" } },
+      { name: "onclick", value: { type: "object", subtype: "null", value: null } },
+    ],
+    instance: [
+      { name: "type", value: { type: "object", objectId: "type" } },
+      { name: "uid", value: { type: "number", value: 3 } },
+    ],
+    type: [
+      {
+        name: "setup",
+        value: { type: "function", objectId: "setup", description: "function setup() {}" },
+      },
+      { name: "__name", value: { type: "string", value: "SaveButton" } },
+      { name: "__file", value: { type: "string", value: "/repo/src/SaveButton.vue" } },
+      // An accessor is listed without a value and never called.
+      { name: "secret", get: { type: "function", objectId: "getter" } },
+    ],
+  };
   const sensitive = vi.fn(async () => false);
   const send = vi.fn(
     async (method: string, _parameters?: Record<string, unknown>): Promise<unknown> => {
@@ -55,6 +76,17 @@ function fixture() {
         };
       if (method === "DOM.getNodeForLocation") return { frameId: frame, backendNodeId: node };
       if (method === "Page.createIsolatedWorld") return { executionContextId: 7 };
+      if (method === "Runtime.evaluate" && _parameters?.returnByValue === false)
+        return { result: { type: "object", subtype: "node", objectId: "isolated-node" } };
+      if (method === "DOM.describeNode")
+        return _parameters?.objectId === "isolated-node" ? { node: { backendNodeId: node } } : {};
+      if (method === "DOM.resolveNode")
+        return _parameters?.backendNodeId === node && !("executionContextId" in _parameters)
+          ? { object: { type: "object", subtype: "node", objectId: "page-node" } }
+          : {};
+      if (method === "Runtime.getProperties")
+        return { result: pageObjects[String(_parameters?.objectId)] ?? [] };
+      if (method === "Runtime.releaseObjectGroup") return {};
       if (method === "Runtime.evaluate")
         return {
           result: {
@@ -259,5 +291,100 @@ describe("host point capture", () => {
     expect(
       await captureBrowserFeedbackPoint(f.port, { x: 0.3, y: 0.3 }, new AbortController().signal),
     ).toEqual({ status: "unavailable", reason: "page-changed" });
+  });
+
+  const pickedElement = { x: 0.3, y: 0.3 };
+  const listed = (send: ReturnType<typeof fixture>["send"]) =>
+    send.mock.calls.filter(([method]) => method === "Runtime.getProperties").length;
+
+  it("names the picked element's component from its page-world node", async () => {
+    const f = fixture();
+    const result = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 32, depth: 8 },
+    );
+    expect(result).toMatchObject({
+      status: "described",
+      component: {
+        framework: "vue",
+        name: "SaveButton",
+        source: { file: "/repo/src/SaveButton.vue" },
+      },
+    });
+    // Read once, on the second read, and every handle released.
+    expect(listed(f.send)).toBe(3);
+    expect(f.send).toHaveBeenCalledWith("Runtime.releaseObjectGroup", {
+      objectGroup: "octant-element-component",
+    });
+  });
+
+  it("stops after the set number of property reads and still answers the pick", async () => {
+    const f = fixture();
+    const result = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 2, depth: 8 },
+    );
+    expect(result.status).toBe("described");
+    expect(result.status === "described" && result.component).toBeUndefined();
+    expect(listed(f.send)).toBe(2);
+  });
+
+  it("follows objects only as deep as the set depth", async () => {
+    const f = fixture();
+    const shallow = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 32, depth: 1 },
+    );
+    expect(shallow.status).toBe("described");
+    expect(shallow.status === "described" && shallow.component).toBeUndefined();
+    expect(listed(f.send)).toBe(2);
+
+    const deep = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      true,
+      { propertyReads: 32, depth: 2 },
+    );
+    expect(deep.status === "described" && deep.component?.name).toBe("SaveButton");
+  });
+
+  it("a note's read asks for no page-world object", async () => {
+    const f = fixture();
+    const note = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+    );
+    // A budget without the picker's markup read is ignored too.
+    const unmarked = await captureBrowserFeedbackPoint(
+      f.port,
+      pickedElement,
+      new AbortController().signal,
+      false,
+      { propertyReads: 32, depth: 8 },
+    );
+    for (const result of [note, unmarked]) {
+      expect(result.status).toBe("described");
+      expect(result.status === "described" && result.component).toBeUndefined();
+    }
+    const methods = f.send.mock.calls.map(([method]) => method);
+    expect(methods).not.toContain("DOM.resolveNode");
+    expect(methods).not.toContain("Runtime.getProperties");
+    expect(
+      f.send.mock.calls.some(
+        ([method, parameters]) =>
+          method === "Runtime.evaluate" && String(parameters?.expression).includes('"keep":true'),
+      ),
+    ).toBe(false);
   });
 });

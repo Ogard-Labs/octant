@@ -6,7 +6,14 @@ import {
   type BrowserElementMarkup,
   type ProductFeedbackElement,
 } from "@octant/contracts/product-feedback";
-import { redactedBrowserUrl, readBrowserFeedbackElement } from "@octant/domain";
+import {
+  beginComponentWalk,
+  redactedBrowserUrl,
+  readBrowserFeedbackElement,
+  walkComponentProperties,
+  type ComponentWalkStep,
+  type PageObjectProperty,
+} from "@octant/domain";
 
 export type BrowserFeedbackPointObservation =
   | {
@@ -32,6 +39,15 @@ export type BrowserFeedbackPointObservation =
         | "capture-unavailable";
     };
 
+/**
+ * How far the picker's component read may go: own property lists asked for and
+ * objects followed from the node (Settings › Limits). A note never reads one.
+ */
+export interface BrowserComponentReadBudget {
+  readonly propertyReads: number;
+  readonly depth: number;
+}
+
 export interface BrowserFeedbackCapturePort {
   readonly send: (method: string, parameters?: Record<string, unknown>) => Promise<unknown>;
   /** Host-owned context/tab/document/person-input/current-authority proof. */
@@ -53,6 +69,8 @@ export async function captureBrowserFeedbackPoint(
   signal: AbortSignal,
   /** Only the element picker reads markup; a note's read never carries it. */
   withMarkup = false,
+  /** Only the element picker reads a component, and only beside markup. */
+  componentRead?: BrowserComponentReadBudget,
 ): Promise<BrowserFeedbackPointObservation> {
   let refusal: Extract<BrowserFeedbackPointObservation, { status: "unavailable" }>["reason"] =
     "capture-unavailable";
@@ -79,7 +97,64 @@ export async function captureBrowserFeedbackPoint(
       throw new Error("Feedback observation paused.");
     }
   };
-  const read = async () => {
+  /**
+   * The picked node's page-world object, listed with the debugger only. The
+   * host evaluates nothing in the page's world: an isolated-world handle to the
+   * reader's own element names the node, and `DOM.resolveNode` without an
+   * execution context answers the object page scripts set fields on. Past a
+   * bound, on an error, or on a malformed answer, the pick goes without it.
+   */
+  const readComponent = async (contextId: number, budget: BrowserComponentReadBudget) => {
+    const objectGroup = "octant-element-component";
+    try {
+      const kept = record(
+        await send("Runtime.evaluate", {
+          contextId,
+          objectGroup,
+          returnByValue: false,
+          awaitPromise: false,
+          expression: "globalThis.octantPickedElement",
+        }),
+      );
+      const isolated = record(kept?.result)?.objectId;
+      if (typeof isolated !== "string") return undefined;
+      const described = record(
+        record(await send("DOM.describeNode", { objectId: isolated }))?.node,
+      );
+      if (typeof described?.backendNodeId !== "number") return undefined;
+      const resolved = record(
+        record(
+          await send("DOM.resolveNode", { backendNodeId: described.backendNodeId, objectGroup }),
+        )?.object,
+      )?.objectId;
+      if (typeof resolved !== "string") return undefined;
+      let reads = 0;
+      let step: ComponentWalkStep = beginComponentWalk(resolved);
+      while (step.kind === "list") {
+        if (reads >= budget.propertyReads || step.depth > budget.depth) return undefined;
+        reads += 1;
+        const listed = record(
+          await send("Runtime.getProperties", {
+            objectId: step.handle,
+            ownProperties: true,
+            accessorPropertiesOnly: false,
+            generatePreview: false,
+          }),
+        );
+        if (!Array.isArray(listed?.result)) return undefined;
+        step = walkComponentProperties(step, listed.result.flatMap(pageProperty));
+      }
+      return step.component;
+    } catch {
+      return undefined;
+    } finally {
+      // Released even when the page has moved on: the handles are this read's own.
+      await abortable(port.send("Runtime.releaseObjectGroup", { objectGroup }), signal).catch(
+        () => undefined,
+      );
+    }
+  };
+  const read = async (component?: BrowserComponentReadBudget) => {
     const tree = record(await send("Page.getFrameTree"));
     const frame = record(record(tree?.frameTree)?.frame);
     if (
@@ -116,6 +191,7 @@ export async function captureBrowserFeedbackPoint(
       pageX: viewport.pageX,
       pageY: viewport.pageY,
       ...(withMarkup ? { markup: true } : {}),
+      ...(component === undefined ? {} : { keep: true }),
     };
     const hit = record(
       await send("DOM.getNodeForLocation", {
@@ -196,6 +272,10 @@ export async function captureBrowserFeedbackPoint(
     // Closed descendants can overflow an ordinary host's box. A native presence
     // check therefore withholds the whole optional crop, not only the host bounds.
     const opaqueShadow = !(await hasCompleteShadowCoverage(send));
+    const componentFound =
+      component === undefined
+        ? undefined
+        : await readComponent(world.executionContextId, component);
     // The record names the viewport in whole pixels, as the host measured it.
     const decoded = decodeProductFeedbackElement({
       kind: "browser-element",
@@ -240,6 +320,7 @@ export async function captureBrowserFeedbackPoint(
       cropBounds: { x: crop.x, y: crop.y, width: crop.width, height: crop.height },
       ...(markup === undefined ? {} : { markup }),
       ...(typeof result.title === "string" ? { title: result.title.trim().slice(0, 1_024) } : {}),
+      ...(componentFound === undefined ? {} : { component: componentFound }),
     };
   };
   try {
@@ -280,9 +361,13 @@ export async function captureBrowserFeedbackPoint(
       }
     }
     await pause();
-    const after = await read();
+    // The component is read once, on the second read; the element it belongs
+    // to must still match the first read.
+    const after = await read(withMarkup ? componentRead : undefined);
     await pause();
-    if (after === undefined || JSON.stringify(before) !== JSON.stringify(after)) {
+    if (after === undefined) return { status: "unavailable", reason: "page-changed" };
+    const { component, ...rereadElement } = after;
+    if (JSON.stringify(before) !== JSON.stringify(rereadElement)) {
       return { status: "unavailable", reason: "page-changed" };
     }
     check();
@@ -299,12 +384,33 @@ export async function captureBrowserFeedbackPoint(
       element: { ...before.element, context: { ...context, captureId, omissions } },
       ...(cropDataUrl === undefined ? {} : { cropDataUrl }),
       ...(before.markup === undefined ? {} : { markup: before.markup }),
+      ...(component === undefined ? {} : { component }),
       url: redactedBrowserUrl(before.frame.url).slice(0, 4_096),
       ...(before.title === undefined || before.title.length === 0 ? {} : { title: before.title }),
     };
   } catch {
     return { status: "unavailable", reason: signal.aborted ? "page-changed" : refusal };
   }
+}
+
+/** A listed own data property, as its name and a primitive value or handle. Never its description. */
+function pageProperty(entry: unknown): ReadonlyArray<PageObjectProperty> {
+  const listed = record(entry);
+  const value = record(listed?.value);
+  if (typeof listed?.name !== "string" || value === undefined) return [];
+  if (
+    (value.type === "string" && typeof value.value === "string") ||
+    (value.type === "number" && typeof value.value === "number") ||
+    (value.type === "boolean" && typeof value.value === "boolean")
+  )
+    return [{ name: listed.name, value: value.value }];
+  if (
+    (value.type === "object" || value.type === "function") &&
+    value.subtype !== "null" &&
+    typeof value.objectId === "string"
+  )
+    return [{ name: listed.name, handle: value.objectId }];
+  return [];
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

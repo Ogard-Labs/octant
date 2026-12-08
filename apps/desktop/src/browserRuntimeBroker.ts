@@ -15,6 +15,11 @@ import {
   decodeBrowserCredentialNativeResult,
 } from "@octant/contracts/browser-credential-use";
 import { decodeHumanBrowserRequest } from "@octant/contracts/browser-presentation";
+import {
+  MAX_PICK_COMPONENT_DEPTH_SETTING,
+  MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+} from "@octant/contracts/product-feedback";
+import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isAbsolute } from "node:path";
@@ -539,9 +544,14 @@ async function handleBrokerRequest(
       return Response.json(await host.inspectTarget(body.contextId, body.selector));
     }
     if (url.pathname === "/v1/contexts/describe-point") {
+      // Only the element picker's read asks for markup, and only it may carry a
+      // component read budget.
+      const pickKeys = ["markup", "componentRead"].filter((key) => key in body);
       if (
-        Object.keys(body).length !== ("markup" in body ? 4 : 3) ||
+        Object.keys(body).length !== 3 + pickKeys.length ||
         ("markup" in body && body.markup !== true) ||
+        ("componentRead" in body &&
+          (body.markup !== true || !isComponentRead(body.componentRead))) ||
         !isUuid(body.contextId) ||
         !isUuid(body.selectionId) ||
         !isViewportPoint(body.point) ||
@@ -556,6 +566,7 @@ async function handleBrokerRequest(
           signal ?? request.signal,
           body.selectionId,
           body.markup === true,
+          isComponentRead(body.componentRead) ? body.componentRead : undefined,
         ),
       );
     }
@@ -989,6 +1000,21 @@ function isPixelPoint(value: unknown): value is { readonly x: number; readonly y
     Number.isFinite(value.y) &&
     value.y >= 0 &&
     value.y <= 8192
+  );
+}
+
+function isComponentRead(value: unknown): value is BrowserComponentReadBudget {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === 2 &&
+    Number.isInteger(value.propertyReads) &&
+    typeof value.propertyReads === "number" &&
+    value.propertyReads >= 1 &&
+    value.propertyReads <= MAX_PICK_COMPONENT_PROPERTY_READS_SETTING &&
+    Number.isInteger(value.depth) &&
+    typeof value.depth === "number" &&
+    value.depth >= 1 &&
+    value.depth <= MAX_PICK_COMPONENT_DEPTH_SETTING
   );
 }
 

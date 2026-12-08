@@ -31,6 +31,7 @@ import {
   type EventActor,
   type ProjectId,
   type RememberedBrowserTransfer,
+  type ShellSettings,
   type StoredBrowserProfile,
   sameToolActionAuthority,
   type WindowId,
@@ -92,7 +93,10 @@ import {
   workThreadAccessOf,
   type AppToolThreadLevel,
 } from "@octant/domain";
-import { prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
+import {
+  prepareBrowserDownloadHoldRoot,
+  type BrowserComponentReadBudget,
+} from "@octant/host-runtime";
 import { createBrowserDownloadJournal } from "../browser/browserDownloadJournal";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -988,7 +992,14 @@ export function wireBrowser(deps: BrowserDependencies) {
             ...(input.expectedObservationRevision === undefined
               ? {}
               : { expectedObservationRevision: input.expectedObservationRevision }),
-            ...(input.withMarkup === true ? { withMarkup: true } : {}),
+            ...(input.withMarkup === true
+              ? {
+                  withMarkup: true,
+                  componentRead: pickComponentReadBudget(
+                    persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+                  ),
+                }
+              : {}),
             ...(input.current === undefined ? {} : { current: input.current }),
             ...(input.signal === undefined ? {} : { signal: input.signal }),
           })) ?? { status: "unavailable" },
@@ -1257,4 +1268,11 @@ export function createBrowserRememberCallbacks(input: {
   };
 
   return { rememberBrowserOrigin, rememberBrowserProfileSite, rememberBrowserTransfer };
+}
+
+/** The picker's component read, held to the person's Settings › Limits values. */
+function pickComponentReadBudget(
+  settings: Pick<ShellSettings, "pickComponentPropertyReads" | "pickComponentDepth">,
+): BrowserComponentReadBudget {
+  return { propertyReads: settings.pickComponentPropertyReads, depth: settings.pickComponentDepth };
 }

@@ -4,6 +4,7 @@ import {
   normalizeNavigationUrl as normalizeUrl,
   onThisComputerOrNetwork,
   refusesPageNavigation,
+  type BrowserComponentReadBudget,
   type BrowserFeedbackPointObservation,
 } from "@octant/host-runtime";
 import { createPersistentBrowserOwner, type BrowserExecutionOwner } from "./persistentBrowserOwner";
@@ -3464,6 +3465,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       signal: AbortSignal,
       selectionId: string,
       withMarkup = false,
+      componentRead?: BrowserComponentReadBudget,
     ): Promise<BrowserFeedbackPointObservation> => {
       const owned = surface(contextId);
       let checkObservation: () => void;
@@ -3523,6 +3525,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               point,
               captureSignal,
               withMarkup,
+              withMarkup ? componentRead : undefined,
             ),
           );
         } finally {

@@ -1,3 +1,4 @@
+import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import type {
   BrowserDownloadDestination,
   BrowserDownloadSaveDecision,
@@ -3208,6 +3209,8 @@ export class BrowserAutomationService {
     readonly expectedObservationRevision?: number;
     /** The element picker's read; a note's read never carries markup. */
     readonly withMarkup?: boolean;
+    /** The picker's component read; only beside markup. */
+    readonly componentRead?: BrowserComponentReadBudget;
     /** Original host principal/request identity, never provider-supplied. */
     readonly current?: () => boolean;
     readonly signal?: AbortSignal;
@@ -3270,6 +3273,9 @@ export class BrowserAutomationService {
             signal,
             input.selectionId,
             input.withMarkup === true,
+            input.withMarkup === true && input.componentRead !== undefined
+              ? { componentRead: input.componentRead }
+              : undefined,
           ),
           signal,
         );

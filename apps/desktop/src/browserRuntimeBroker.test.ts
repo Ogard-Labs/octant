@@ -63,6 +63,7 @@ function host() {
       (): string | undefined => "/tmp/octant-browser-downloads/desktop/d-1/file",
     ),
     discardDownload: vi.fn(async () => undefined),
+    describePoint: vi.fn(async () => ({ status: "no-element" as const })),
   };
 }
 
@@ -677,6 +678,53 @@ describe("BrowserRuntimeBroker", () => {
         }),
       );
       expect(unknown.status).toBe(400);
+    } finally {
+      await broker.close();
+    }
+  });
+
+  it("refuses a component read budget without markup", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    const point = {
+      contextId,
+      selectionId: "20000000-0000-4000-8000-000000000002",
+      point: { x: 0.5, y: 0.5 },
+    };
+    const describe = (body: unknown) =>
+      broker.fetchForTest(request(broker.url, broker.token, body, "v1/contexts/describe-point"));
+    try {
+      const componentRead = { propertyReads: 32, depth: 8 };
+      expect((await describe({ ...point, componentRead })).status).toBe(400);
+      for (const malformed of [
+        { propertyReads: 0, depth: 8 },
+        { propertyReads: 32, depth: 65 },
+        { propertyReads: 1.5, depth: 8 },
+        { propertyReads: 32, depth: 8, extra: true },
+      ])
+        expect((await describe({ ...point, markup: true, componentRead: malformed })).status).toBe(
+          400,
+        );
+      expect(surface.describePoint).not.toHaveBeenCalled();
+
+      expect((await describe({ ...point, markup: true, componentRead })).status).toBe(200);
+      expect(surface.describePoint).toHaveBeenLastCalledWith(
+        contextId,
+        point.point,
+        expect.any(AbortSignal),
+        point.selectionId,
+        true,
+        componentRead,
+      );
+      expect((await describe(point)).status).toBe(200);
+      expect(surface.describePoint).toHaveBeenLastCalledWith(
+        contextId,
+        point.point,
+        expect.any(AbortSignal),
+        point.selectionId,
+        false,
+        undefined,
+      );
     } finally {
       await broker.close();
     }

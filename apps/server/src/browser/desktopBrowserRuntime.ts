@@ -47,6 +47,7 @@ import {
   type BrowserSecretTypeRequest,
   type BrowserSecretTypeResult,
   type BrowserTargetInspection,
+  type BrowserPickRead,
 } from "./browserRuntimePort";
 
 const TOKEN_HEADER = "x-octant-browser-broker-token";
@@ -390,13 +391,22 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
     signal: AbortSignal,
     selectionId?: string,
     withMarkup?: boolean,
+    pick?: BrowserPickRead,
   ) {
     if (selectionId === undefined)
       return { status: "unavailable" as const, reason: "page-changed" as const };
     return decodeProductFeedbackPointObservation(
       await this.#request(
         "/v1/contexts/describe-point",
-        { contextId, point, selectionId, ...(withMarkup === true ? { markup: true } : {}) },
+        {
+          contextId,
+          point,
+          selectionId,
+          ...(withMarkup === true ? { markup: true } : {}),
+          ...(withMarkup === true && pick?.componentRead !== undefined
+            ? { componentRead: pick.componentRead }
+            : {}),
+        },
         signal,
       ),
     );

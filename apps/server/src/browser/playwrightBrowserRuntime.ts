@@ -83,6 +83,7 @@ import {
   BrowserRecordingUnavailableError,
   BrowserTargetStaleError,
   BrowserWaitTimedOutError,
+  type BrowserPickRead,
   type BrowserPointObservation,
   type BrowserRuntimeRecording,
   type BrowserRuntimeObservation,
@@ -987,6 +988,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     signal: AbortSignal,
     _selectionId?: string,
     withMarkup?: boolean,
+    pick?: BrowserPickRead,
   ): Promise<BrowserPointObservation> {
     const page = await this.#page(contextId, signal);
     const owned = this.#contexts.get(contextId);
@@ -1027,6 +1029,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         point,
         signal,
         withMarkup === true,
+        withMarkup === true ? pick?.componentRead : undefined,
       );
     } finally {
       finished = true;
