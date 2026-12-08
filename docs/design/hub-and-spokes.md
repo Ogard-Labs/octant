@@ -2674,7 +2674,8 @@ always this computer; a pane's host id only marks a thread as elsewhere and
 refuses it, and the federated paired computers a desktop window reads carry
 Running services and resources, not threads. Handing the `octant://` link to
 the system does not help either: the desktop app registers the scheme, but
-its handler takes only `octant://code/` links and ignores every other one.
+its handler takes only Code links and the Work and Chat `new` and `thread`
+links, each of which opens a thread on this computer's host.
 The destination's own page is the one existing view of its threads, so Open
 there uses it; a view of another member's thread inside this window is not
 built.

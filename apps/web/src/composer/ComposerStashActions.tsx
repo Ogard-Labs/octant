@@ -17,6 +17,7 @@ import { planComposerStashRestore } from "./composerStashRestore";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { useComposerNoticeSink } from "./ComposerNotice";
 import { useComposerStash } from "./useComposerStash";
+import { usePromptLinkActions } from "./PromptLinkActions";
 
 import {
   ComposerStashScopeContext,
@@ -123,6 +124,7 @@ function BoundComposerStashActions(
   };
   const usesAttachMenu = useRegisterComposerMenuAction("composer-stash", save);
   useRegisterComposerMenuAction("composer-saved-drafts", browse);
+  const promptLink = usePromptLinkActions(binding);
   const noticeInComposer = useComposerNoticeSink(
     "composer-stash",
     stash.notice === undefined || stash.entries !== undefined
@@ -148,7 +150,13 @@ function BoundComposerStashActions(
       {usesAttachMenu ? null : (
         <div className="composer-field__attach">
           <OctantMenu
-            actions={discard === undefined ? [save, browse] : [save, browse, discard]}
+            actions={[
+              save,
+              browse,
+              promptLink.alone,
+              promptLink.withProject,
+              ...(discard === undefined ? [] : [discard]),
+            ]}
             items={[]}
             onValueChange={() => {}}
             selectionMode="action"

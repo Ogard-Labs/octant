@@ -33,6 +33,7 @@ import {
 import { useMenuBarThread } from "./shell/useMenuBarThread";
 import {
   MODEL_CHOICE_CHANGED,
+  holdBackLinkedModel,
   readLastModelChoice,
   rememberModelChoice,
 } from "./providers/modelChoiceMemory";
@@ -138,6 +139,8 @@ import { NewThreadLoading } from "./shell/NewThreadLoading";
 import { DockModuleBoundary } from "./shell/DockModuleBoundary";
 import { couldNotLoad, LazyPartBoundary, WindowNoticeContext } from "./shell/windowNotice";
 import type { ShellActions, ThreadMoveRequest } from "./app/shellActions";
+import type { LinkedModels } from "./app/PromptLinkHost";
+import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import { threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
@@ -504,6 +507,9 @@ const TodoQuickAddDialog = lazy(() =>
   import("./todos/TodoQuickAddDialog").then((module) => ({
     default: module.TodoQuickAddDialog,
   })),
+);
+const PromptLinkHost = lazy(() =>
+  import("./app/PromptLinkHost").then(({ PromptLinkHost }) => ({ default: PromptLinkHost })),
 );
 const NewThreadProjectList = lazy(() =>
   import("./shell/NewThreadProjectList").then((module) => ({
@@ -1395,6 +1401,7 @@ function LaunchedShell(
       // while its words were still being kept, and landed under them.
       setPendingSavedDraft(takeIn);
       clearCodeDraftState();
+      setLinkedModels((current) => ({ ...current, [mode]: undefined }));
     };
     if (outcome === "keep") {
       if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
@@ -1943,6 +1950,12 @@ function LaunchedShell(
   const [previewContextWidth, setPreviewContextWidth] = useState<number>();
   const [dockWidthChosen, setDockWidthChosen] = useState(false);
   const [pendingCodeDeepLink, setPendingCodeDeepLink] = useState<CodeDeepLink>();
+  // The model a link chose lasts for that mode's draft only: never saved as a
+  // choice. Each mode holds its own, so a link or a pick in another mode leaves
+  // it alone.
+  const [linkedModels, setLinkedModels] = useState<LinkedModels>({});
+  const [linkHost, setLinkHost] = useState(false);
+  useEffect(() => holdBackLinkedModel(linkedModels), [linkedModels]);
   const [computerUseSessionRepresentationCounts, setComputerUseSessionRepresentationCounts] =
     useState<ReadonlyMap<string, ReadonlyMap<string, number>>>(new Map());
   const onComputerUseSessionChange = useCallback(
@@ -4152,7 +4165,10 @@ function LaunchedShell(
   useEffect(() => {
     const subscribe = props.hostBridge?.subscribeCodeDeepLinks;
     if (subscribe === undefined) return;
-    return subscribe((target) => setPendingCodeDeepLink(target));
+    return subscribe((target) => {
+      setPendingCodeDeepLink(target);
+      setLinkHost(true);
+    });
   }, [props.hostBridge]);
   useEffect(() => {
     const subscribe = props.hostBridge?.subscribeStartNewAgent;
@@ -4184,8 +4200,15 @@ function LaunchedShell(
   }, [props.hostBridge?.subscribeOpenSettings]);
   useEffect(() => {
     const target = pendingCodeDeepLink;
-    if (target === undefined || controller.status !== "ready") return;
-    if (target.kind === "project" || target.kind === "new-thread") {
+    if (
+      target === undefined ||
+      controller.status !== "ready" ||
+      target.kind === "new-thread" ||
+      target.kind === "thread" ||
+      target.kind === "pull-request"
+    )
+      return;
+    if (target.kind === "project") {
       const project = projectController.allProjects.find(
         (candidate) => String(candidate.id) === target.projectId && candidate.type === "code",
       );
@@ -4198,11 +4221,6 @@ function LaunchedShell(
       (candidate) => String(candidate.id) === target.threadId,
     );
     if (thread === undefined) return;
-    if (target.kind === "thread") {
-      setPendingCodeDeepLink(undefined);
-      void controller.openCodeThread(thread.id, thread.title, undefined, thread.projectId);
-      return;
-    }
     if ("checkoutId" in target && String(thread.checkoutId) !== target.checkoutId) {
       setPendingCodeDeepLink(undefined);
       return;
@@ -5450,11 +5468,12 @@ function LaunchedShell(
       ),
     [chatProviderGroups],
   );
+  const workSelection = linkedModels.work ?? workComposerSelection;
   const workProviderChoice = resolveWorkDraftChoice({
     choices: workProviderChoices,
     settingsStatus: workSettings.status,
     defaults: workSettings.settings,
-    ...(workComposerSelection === undefined ? {} : { workSelection: workComposerSelection }),
+    ...(workSelection === undefined ? {} : { workSelection }),
     ...(draftProviderInstanceId === undefined || draftModelId === undefined
       ? {}
       : {
@@ -5472,13 +5491,14 @@ function LaunchedShell(
       ? { providerInstanceId: draftProviderInstanceId, modelId: draftModelId }
       : undefined;
   const codeDraftPreferredSelection =
-    codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
+    linkedModels.code ??
+    (codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
       ? { providerInstanceId: codeDraftProviderInstanceId, modelId: codeDraftModelId }
-      : codeController.bootstrap?.settings.defaultModel;
+      : codeController.bootstrap?.settings.defaultModel);
   const rawDraftSelection =
     activeMode === "code" ? codeDraftPreferredSelection : sharedDraftSelection;
   const preferredChatSelection =
-    resolveDraftProviderSelection(chatProviderGroups, sharedDraftSelection) ??
+    resolveDraftProviderSelection(chatProviderGroups, linkedModels.chat ?? sharedDraftSelection) ??
     resolveDraftProviderSelection(chatProviderGroups, firstRunChatDefault) ??
     firstSelectableProviderSelection(chatProviderGroups);
   const visibleDraftSelection =
@@ -5497,6 +5517,7 @@ function LaunchedShell(
     else setDraftProviderInstanceId(selection);
   };
   const setDraftModelIdForMode: typeof setDraftModelId = (selection) => {
+    setLinkedModels((current) => ({ ...current, [activeMode]: undefined }));
     if (activeMode === "code") setCodeDraftModelId(selection);
     else setDraftModelId(selection);
   };
@@ -12020,6 +12041,34 @@ function LaunchedShell(
   const rootNotices = (
     <>
       <div className="toast-stack">
+        {linkHost ? (
+          <LazyPartBoundary what="the link's notices">
+            <Suspense fallback={null}>
+              <PromptLinkHost
+                actions={actions}
+                code={codeController}
+                draftProjects={draftProjectSelection}
+                forProject={providerGroupsForProject}
+                githubOn={githubPluginEffective}
+                groups={{
+                  chat: chatProviderGroups,
+                  work: workProviderGroups,
+                  code: codeProviderGroups,
+                }}
+                link={pendingCodeDeepLink}
+                onLinkedModels={setLinkedModels}
+                onTaken={() => setPendingCodeDeepLink(undefined)}
+                projects={projectController.allProjects}
+                ready={
+                  controller.status === "ready" &&
+                  projectController.status === "ready" &&
+                  providerController.status !== "loading"
+                }
+                threads={restartNoticeThreads}
+              />
+            </Suspense>
+          </LazyPartBoundary>
+        ) : null}
         <LazyPartBoundary what="host notices">
           <Suspense fallback={null}>
             <LazyHostNoticeToasts
@@ -12095,393 +12144,411 @@ function LaunchedShell(
 
   return (
     <WindowNoticeContext.Provider value={setThreadExportNotice}>
-      <AgentThreadAttributionProvider client={launchedClients.agentGrantClient}>
-        <SubagentProvidersProvider
-          instances={providerController.instances}
-          observedByInstance={providerController.observedByInstance}
-          showMarks={controller.settings.showThreadProviderIcons}
-        >
-          <GuardrailDefaultsContext.Provider value={guardrailDefaults}>
-            <FirstPartyPluginsEffectiveContext.Provider value={firstPartyPluginsEffective}>
-              <PluginContributionsProvider
-                grounds={pluginContributions.grounds}
-                homeWidgets={pluginContributions.homeWidgets}
-                themes={pluginThemes}
-              >
-                <ImageJobChangeRevisionContext.Provider value={machineChanges.imageJobs}>
-                  <CanvasChoiceAnswersChangeRevisionContext.Provider
-                    value={machineChanges.canvasChoiceAnswers}
-                  >
-                    <ThreadActivityRevisionsProvider value={threadActivityRevisions}>
-                      <SpeechCapabilityProvider
-                        client={speechClient}
-                        instances={providerController.snapshot?.instances ?? NO_PROVIDER_INSTANCES}
-                        settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
-                      >
-                        <TodoListHostSettingsContext.Provider value={todoListHostSettings}>
-                          <OctantCommandProvider
-                            commands={
-                              zen.active
-                                ? commandsInZen(octantCommands, zen.exitZen)
-                                : octantCommands
-                            }
-                          >
-                            <OctantDialogPresence>
-                              {remoteTodo === undefined ? null : (
-                                <OctantDialog
-                                  label={
-                                    remoteTodo.destination?.project.name ??
-                                    "Thread on paired computer"
-                                  }
-                                  open
-                                  onClose={() => setRemoteTodo(undefined)}
-                                >
-                                  {remoteTodoSlot?.bridge === undefined ? (
-                                    <p>Pair with this computer to open its thread.</p>
-                                  ) : (
-                                    <DockModuleBoundary onClose={() => setRemoteTodo(undefined)}>
-                                      <Suspense fallback={<SurfaceLoading label="Opening to-do" />}>
-                                        <RemoteTodoDraft
-                                          key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.thread?.threadId}`}
-                                          bridge={remoteTodoSlot.bridge}
-                                          hostId={remoteTodo.hostId}
-                                          ownerWindowId={props.launch.windowId}
-                                          hostName={remoteTodoSlot.displayName}
-                                          connected={remoteTodoSlot.state.kind === "ready"}
-                                          {...(remoteTodo.destination === undefined
-                                            ? {}
-                                            : { project: remoteTodo.destination.project })}
-                                          {...(remoteTodo.todo === undefined
-                                            ? {}
-                                            : { todo: remoteTodo.todo })}
-                                          {...(remoteTodo.todoListHostId === undefined
-                                            ? {}
-                                            : { todoListHostId: remoteTodo.todoListHostId })}
-                                          canRestoreTodo={canRestoreTodoSource}
-                                          {...(remoteTodo.thread === undefined
-                                            ? {}
-                                            : { thread: remoteTodo.thread })}
-                                          onCreated={async (link) => {
-                                            if (remoteTodo.todo !== undefined)
-                                              await recordTodoLink(
-                                                String(remoteTodo.todo.id),
-                                                link,
-                                              );
-                                          }}
-                                          onClose={() => setRemoteTodo(undefined)}
-                                        />
-                                      </Suspense>
-                                    </DockModuleBoundary>
-                                  )}
-                                </OctantDialog>
-                              )}
-                            </OctantDialogPresence>
-                            <OctantDialogPresence>
-                              {todoQuickAddOpen ? (
-                                <Suspense fallback={null}>
-                                  <TodoQuickAddDialog
-                                    list={todoList}
-                                    listKey={todoListChoiceKey}
-                                    {...(todoThisHostId === undefined
-                                      ? {}
-                                      : { thisHostId: todoThisHostId })}
-                                    onClose={() => setTodoQuickAddOpen(false)}
+      <PromptLinkScopeContext
+        value={{ projects: projectController.allProjects, instances: providerController.instances }}
+      >
+        <AgentThreadAttributionProvider client={launchedClients.agentGrantClient}>
+          <SubagentProvidersProvider
+            instances={providerController.instances}
+            observedByInstance={providerController.observedByInstance}
+            showMarks={controller.settings.showThreadProviderIcons}
+          >
+            <GuardrailDefaultsContext.Provider value={guardrailDefaults}>
+              <FirstPartyPluginsEffectiveContext.Provider value={firstPartyPluginsEffective}>
+                <PluginContributionsProvider
+                  grounds={pluginContributions.grounds}
+                  homeWidgets={pluginContributions.homeWidgets}
+                  themes={pluginThemes}
+                >
+                  <ImageJobChangeRevisionContext.Provider value={machineChanges.imageJobs}>
+                    <CanvasChoiceAnswersChangeRevisionContext.Provider
+                      value={machineChanges.canvasChoiceAnswers}
+                    >
+                      <ThreadActivityRevisionsProvider value={threadActivityRevisions}>
+                        <SpeechCapabilityProvider
+                          client={speechClient}
+                          instances={
+                            providerController.snapshot?.instances ?? NO_PROVIDER_INSTANCES
+                          }
+                          settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
+                        >
+                          <TodoListHostSettingsContext.Provider value={todoListHostSettings}>
+                            <OctantCommandProvider
+                              commands={
+                                zen.active
+                                  ? commandsInZen(octantCommands, zen.exitZen)
+                                  : octantCommands
+                              }
+                            >
+                              <OctantDialogPresence>
+                                {remoteTodo === undefined ? null : (
+                                  <OctantDialog
+                                    label={
+                                      remoteTodo.destination?.project.name ??
+                                      "Thread on paired computer"
+                                    }
                                     open
-                                    projects={todoProjects}
-                                    readOnly={todoListReadOnly}
-                                  />
-                                </Suspense>
-                              ) : null}
-                            </OctantDialogPresence>
-                            <OctantDialogPresence>
-                              {projectActionRun === undefined ? null : (
-                                <DockModuleBoundary
-                                  onClose={() => setProjectActionRun(undefined)}
-                                  resetKey={`${projectActionRun.open ? "open" : "closed"}:${JSON.stringify(projectActionRun.target)}`}
-                                >
-                                  <Suspense
-                                    fallback={<SurfaceLoading label="Opening Project action" />}
+                                    onClose={() => setRemoteTodo(undefined)}
                                   >
-                                    <ProjectActionRunDialog
-                                      key={JSON.stringify(projectActionRun.target)}
-                                      client={projectTerminalClient}
-                                      target={projectActionRun.target}
-                                      storageKey={`octant.action-run:${props.launch.serverUrl}:${props.launch.windowId}:${JSON.stringify(projectActionRun.target)}`}
-                                      open={projectActionRun.open}
-                                      onClose={() =>
-                                        setProjectActionRun((current) =>
-                                          current === undefined
-                                            ? undefined
-                                            : { ...current, open: false },
-                                        )
-                                      }
-                                      {...(zen.enabled &&
-                                      !serverCodeProjects.workProjects.some(
-                                        (project) =>
-                                          project.projectId === projectActionRun.target.projectId,
-                                      )
-                                        ? {
-                                            onOpenTerminal: (
-                                              terminalId: ReturnType<typeof decodeCodeTerminalId>,
-                                            ) => {
-                                              void (async () => {
-                                                if (!zen.active) await zen.enterZen();
-                                                await zen.pinProjectTerminal({
-                                                  projectId: projectActionRun.target.projectId,
-                                                  terminalId,
-                                                });
-                                              })();
-                                            },
-                                          }
-                                        : {})}
-                                    />
-                                  </Suspense>
-                                </DockModuleBoundary>
-                              )}
-                            </OctantDialogPresence>
-
-                            <OctantDialogPresence>
-                              {preparationTarget === undefined ? null : (
-                                <DockModuleBoundary
-                                  onClose={() => setPreparationTarget(undefined)}
-                                  resetKey={JSON.stringify(preparationTarget)}
-                                >
-                                  <Suspense fallback={null}>
-                                    <WorktreePreparationDialog
-                                      key={JSON.stringify(preparationTarget)}
-                                      client={projectTerminalClient}
-                                      runs={agentRunClient}
-                                      target={preparationTarget}
-                                      onClose={() => setPreparationTarget(undefined)}
-                                    />
-                                  </Suspense>
-                                </DockModuleBoundary>
-                              )}
-                            </OctantDialogPresence>
-                            {actionsProject === undefined ? null : (
-                              <ProjectActionButtons
-                                actions={activeProjectActions}
-                                {...(activeMode === "code" &&
-                                activeCodeThreadView !== undefined &&
-                                activeCodeThreadView.checkout.kind !== "remote-root" &&
-                                String(activeCodeThreadView.thread.projectId) ===
-                                  String(actionsProject.id)
-                                  ? {
-                                      onSetup: () => {
-                                        const view = activeCodeThreadView;
-                                        setPreparationTarget({
-                                          projectId: actionsProject.id,
-                                          thread: {
-                                            threadId: view.thread.id,
-                                            checkoutId: view.checkout.id,
-                                            ...(view.checkout.head.kind === "none"
+                                    {remoteTodoSlot?.bridge === undefined ? (
+                                      <p>Pair with this computer to open its thread.</p>
+                                    ) : (
+                                      <DockModuleBoundary onClose={() => setRemoteTodo(undefined)}>
+                                        <Suspense
+                                          fallback={<SurfaceLoading label="Opening to-do" />}
+                                        >
+                                          <RemoteTodoDraft
+                                            key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.thread?.threadId}`}
+                                            bridge={remoteTodoSlot.bridge}
+                                            hostId={remoteTodo.hostId}
+                                            ownerWindowId={props.launch.windowId}
+                                            hostName={remoteTodoSlot.displayName}
+                                            connected={remoteTodoSlot.state.kind === "ready"}
+                                            {...(remoteTodo.destination === undefined
                                               ? {}
-                                              : { head: view.checkout.head.oid }),
-                                          },
-                                        });
-                                      },
-                                    }
-                                  : {})}
-                                {...(activeMode === "code" &&
-                                activeCodeThreadView !== undefined &&
-                                String(activeCodeThreadView.thread.projectId) ===
-                                  String(actionsProject.id)
-                                  ? { defaultFolderLabel: "Active checkout" }
-                                  : {})}
-                                {...(actionsProject.type === "code"
-                                  ? {
-                                      mainFolder: actionsProject.binding.canonicalRoot,
-                                      extraFolders: (actionsProject.extraFolders ?? []).map(
-                                        (folder) => folder.canonicalRoot,
-                                      ),
-                                    }
-                                  : {})}
-                                onRun={(action, folder) =>
-                                  void runProjectAction(actionsProject.id, action, folder)
-                                }
-                              />
-                            )}
-                            {serverActionsProject === undefined ? null : (
-                              <ProjectActionButtons
-                                actions={serverActionsProject.actions ?? NO_PROJECT_ACTIONS}
-                                {...(serverActionsProject.folder === undefined
-                                  ? {}
-                                  : { mainFolder: serverActionsProject.folder })}
-                                defaultFolderLabel={
-                                  activeMode === "work" ? "Thread folder" : "Active server checkout"
-                                }
-                                onRun={(action, folder) =>
-                                  void runProjectAction(
-                                    serverActionsProject.projectId,
-                                    action,
-                                    folder,
-                                  )
-                                }
-                              />
-                            )}
-                            <NeedsYouProvider source={needsYouSource}>
-                              {/* Held here rather than with any Code pane: a thread's controller has to
+                                              : { project: remoteTodo.destination.project })}
+                                            {...(remoteTodo.todo === undefined
+                                              ? {}
+                                              : { todo: remoteTodo.todo })}
+                                            {...(remoteTodo.todoListHostId === undefined
+                                              ? {}
+                                              : { todoListHostId: remoteTodo.todoListHostId })}
+                                            canRestoreTodo={canRestoreTodoSource}
+                                            {...(remoteTodo.thread === undefined
+                                              ? {}
+                                              : { thread: remoteTodo.thread })}
+                                            onCreated={async (link) => {
+                                              if (remoteTodo.todo !== undefined)
+                                                await recordTodoLink(
+                                                  String(remoteTodo.todo.id),
+                                                  link,
+                                                );
+                                            }}
+                                            onClose={() => setRemoteTodo(undefined)}
+                                          />
+                                        </Suspense>
+                                      </DockModuleBoundary>
+                                    )}
+                                  </OctantDialog>
+                                )}
+                              </OctantDialogPresence>
+                              <OctantDialogPresence>
+                                {todoQuickAddOpen ? (
+                                  <Suspense fallback={null}>
+                                    <TodoQuickAddDialog
+                                      list={todoList}
+                                      listKey={todoListChoiceKey}
+                                      {...(todoThisHostId === undefined
+                                        ? {}
+                                        : { thisHostId: todoThisHostId })}
+                                      onClose={() => setTodoQuickAddOpen(false)}
+                                      open
+                                      projects={todoProjects}
+                                      readOnly={todoListReadOnly}
+                                    />
+                                  </Suspense>
+                                ) : null}
+                              </OctantDialogPresence>
+                              <OctantDialogPresence>
+                                {projectActionRun === undefined ? null : (
+                                  <DockModuleBoundary
+                                    onClose={() => setProjectActionRun(undefined)}
+                                    resetKey={`${projectActionRun.open ? "open" : "closed"}:${JSON.stringify(projectActionRun.target)}`}
+                                  >
+                                    <Suspense
+                                      fallback={<SurfaceLoading label="Opening Project action" />}
+                                    >
+                                      <ProjectActionRunDialog
+                                        key={JSON.stringify(projectActionRun.target)}
+                                        client={projectTerminalClient}
+                                        target={projectActionRun.target}
+                                        storageKey={`octant.action-run:${props.launch.serverUrl}:${props.launch.windowId}:${JSON.stringify(projectActionRun.target)}`}
+                                        open={projectActionRun.open}
+                                        onClose={() =>
+                                          setProjectActionRun((current) =>
+                                            current === undefined
+                                              ? undefined
+                                              : { ...current, open: false },
+                                          )
+                                        }
+                                        {...(zen.enabled &&
+                                        !serverCodeProjects.workProjects.some(
+                                          (project) =>
+                                            project.projectId === projectActionRun.target.projectId,
+                                        )
+                                          ? {
+                                              onOpenTerminal: (
+                                                terminalId: ReturnType<typeof decodeCodeTerminalId>,
+                                              ) => {
+                                                void (async () => {
+                                                  if (!zen.active) await zen.enterZen();
+                                                  await zen.pinProjectTerminal({
+                                                    projectId: projectActionRun.target.projectId,
+                                                    terminalId,
+                                                  });
+                                                })();
+                                              },
+                                            }
+                                          : {})}
+                                      />
+                                    </Suspense>
+                                  </DockModuleBoundary>
+                                )}
+                              </OctantDialogPresence>
+
+                              <OctantDialogPresence>
+                                {preparationTarget === undefined ? null : (
+                                  <DockModuleBoundary
+                                    onClose={() => setPreparationTarget(undefined)}
+                                    resetKey={JSON.stringify(preparationTarget)}
+                                  >
+                                    <Suspense fallback={null}>
+                                      <WorktreePreparationDialog
+                                        key={JSON.stringify(preparationTarget)}
+                                        client={projectTerminalClient}
+                                        runs={agentRunClient}
+                                        target={preparationTarget}
+                                        onClose={() => setPreparationTarget(undefined)}
+                                      />
+                                    </Suspense>
+                                  </DockModuleBoundary>
+                                )}
+                              </OctantDialogPresence>
+                              {actionsProject === undefined ? null : (
+                                <ProjectActionButtons
+                                  actions={activeProjectActions}
+                                  {...(activeMode === "code" &&
+                                  activeCodeThreadView !== undefined &&
+                                  activeCodeThreadView.checkout.kind !== "remote-root" &&
+                                  String(activeCodeThreadView.thread.projectId) ===
+                                    String(actionsProject.id)
+                                    ? {
+                                        onSetup: () => {
+                                          const view = activeCodeThreadView;
+                                          setPreparationTarget({
+                                            projectId: actionsProject.id,
+                                            thread: {
+                                              threadId: view.thread.id,
+                                              checkoutId: view.checkout.id,
+                                              ...(view.checkout.head.kind === "none"
+                                                ? {}
+                                                : { head: view.checkout.head.oid }),
+                                            },
+                                          });
+                                        },
+                                      }
+                                    : {})}
+                                  {...(activeMode === "code" &&
+                                  activeCodeThreadView !== undefined &&
+                                  String(activeCodeThreadView.thread.projectId) ===
+                                    String(actionsProject.id)
+                                    ? { defaultFolderLabel: "Active checkout" }
+                                    : {})}
+                                  {...(actionsProject.type === "code"
+                                    ? {
+                                        mainFolder: actionsProject.binding.canonicalRoot,
+                                        extraFolders: (actionsProject.extraFolders ?? []).map(
+                                          (folder) => folder.canonicalRoot,
+                                        ),
+                                      }
+                                    : {})}
+                                  onRun={(action, folder) =>
+                                    void runProjectAction(actionsProject.id, action, folder)
+                                  }
+                                />
+                              )}
+                              {serverActionsProject === undefined ? null : (
+                                <ProjectActionButtons
+                                  actions={serverActionsProject.actions ?? NO_PROJECT_ACTIONS}
+                                  {...(serverActionsProject.folder === undefined
+                                    ? {}
+                                    : { mainFolder: serverActionsProject.folder })}
+                                  defaultFolderLabel={
+                                    activeMode === "work"
+                                      ? "Thread folder"
+                                      : "Active server checkout"
+                                  }
+                                  onRun={(action, folder) =>
+                                    void runProjectAction(
+                                      serverActionsProject.projectId,
+                                      action,
+                                      folder,
+                                    )
+                                  }
+                                />
+                              )}
+                              <NeedsYouProvider source={needsYouSource}>
+                                {/* Held here rather than with any Code pane: a thread's controller has to
         outlive the surfaces reading it, so closing a diff tab never tears down
         the turn that thread is running. */}
-                              <CodeThreadControllerSlots
-                                client={codeClient}
-                                navigationBootstrap={codeController.bootstrap}
-                                readCursorStore={codeReadCursorStore}
-                                registry={codeThreadControllers}
-                                threadIds={openCodeThreadIds}
-                              />
-                              <TrackerReferenceProvider ports={trackerReferencePorts}>
-                                <SidebarThreadDragContext.Provider value={sidebarThreadDrag}>
-                                  <SidebarThreadTabsContext.Provider value={sidebarThreadTabs}>
-                                    <ProjectIconProvider
-                                      serverUrl={props.launch.serverUrl}
-                                      windowCapability={props.projectWindowCapability}
-                                    >
-                                      <ProjectIconPrefetch projectIds={projectIconIds} />
-                                      <StableProjectThreadsProvider value={projectThreadsAccess}>
-                                        <ThreadReferencesContext.Provider value={threadReferences}>
-                                          <NewTaskDraftsContext.Provider value={newTaskDrafts}>
-                                            <StreamRepliesContext.Provider
-                                              value={controller.settings?.streamReplies !== false}
-                                            >
-                                              <NextMessageSuggestionsContext.Provider
-                                                value={controller.settings?.nextMessageSuggestions}
+                                <CodeThreadControllerSlots
+                                  client={codeClient}
+                                  navigationBootstrap={codeController.bootstrap}
+                                  readCursorStore={codeReadCursorStore}
+                                  registry={codeThreadControllers}
+                                  threadIds={openCodeThreadIds}
+                                />
+                                <TrackerReferenceProvider ports={trackerReferencePorts}>
+                                  <SidebarThreadDragContext.Provider value={sidebarThreadDrag}>
+                                    <SidebarThreadTabsContext.Provider value={sidebarThreadTabs}>
+                                      <ProjectIconProvider
+                                        serverUrl={props.launch.serverUrl}
+                                        windowCapability={props.projectWindowCapability}
+                                      >
+                                        <ProjectIconPrefetch projectIds={projectIconIds} />
+                                        <StableProjectThreadsProvider value={projectThreadsAccess}>
+                                          <ThreadReferencesContext.Provider
+                                            value={threadReferences}
+                                          >
+                                            <NewTaskDraftsContext.Provider value={newTaskDrafts}>
+                                              <StreamRepliesContext.Provider
+                                                value={controller.settings?.streamReplies !== false}
                                               >
-                                                <ReplyDetailSourceContext.Provider
-                                                  value={replyDetailSource}
+                                                <NextMessageSuggestionsContext.Provider
+                                                  value={
+                                                    controller.settings?.nextMessageSuggestions
+                                                  }
                                                 >
-                                                  <ReplyDetailContext.Provider
-                                                    value={replyDetailSource.reading.defaultLevel}
+                                                  <ReplyDetailSourceContext.Provider
+                                                    value={replyDetailSource}
                                                   >
-                                                    {/* The floor for every rendered link: panes that can host a
+                                                    <ReplyDetailContext.Provider
+                                                      value={replyDetailSource.reading.defaultLevel}
+                                                    >
+                                                      {/* The floor for every rendered link: panes that can host a
                     Browser layer their in-app open over this, and surfaces that
                     never can — dock tools, dialogs, Chat — still get the
                     external open and copy rather than a dead anchor. */}
-                                                    <MarkdownLinkActionsContext.Provider
-                                                      value={rootLinkActions}
-                                                    >
-                                                      <PullRequestActionsContext.Provider
-                                                        value={pullRequestActions}
+                                                      <MarkdownLinkActionsContext.Provider
+                                                        value={rootLinkActions}
                                                       >
-                                                        <PullRequestCatalogContext.Provider
-                                                          value={pullRequestCatalog}
+                                                        <PullRequestActionsContext.Provider
+                                                          value={pullRequestActions}
                                                         >
-                                                          <WorkKindChoiceContext.Provider
-                                                            value={workKindChoice}
+                                                          <PullRequestCatalogContext.Provider
+                                                            value={pullRequestCatalog}
                                                           >
-                                                            <ModelToolVerificationContext.Provider
-                                                              value={
-                                                                providerController.verifyModelTools
-                                                              }
+                                                            <WorkKindChoiceContext.Provider
+                                                              value={workKindChoice}
                                                             >
-                                                              <HostFederationStackContext.Provider
-                                                                value={federation}
+                                                              <ModelToolVerificationContext.Provider
+                                                                value={
+                                                                  providerController.verifyModelTools
+                                                                }
                                                               >
-                                                                <PlanUsageProvider
-                                                                  client={
-                                                                    launchedClients.providerUsageLimitsClient
-                                                                  }
-                                                                  instances={
-                                                                    providerController.instances
-                                                                  }
-                                                                  order={
-                                                                    providerController.defaults
-                                                                      .providerOrder
-                                                                  }
+                                                                <HostFederationStackContext.Provider
+                                                                  value={federation}
                                                                 >
-                                                                  <HostPlatformContext.Provider
-                                                                    value={hostPlatform}
+                                                                  <PlanUsageProvider
+                                                                    client={
+                                                                      launchedClients.providerUsageLimitsClient
+                                                                    }
+                                                                    instances={
+                                                                      providerController.instances
+                                                                    }
+                                                                    order={
+                                                                      providerController.defaults
+                                                                        .providerOrder
+                                                                    }
                                                                   >
-                                                                    <HostNetworkNameContext.Provider
-                                                                      value={hostNetworkName}
+                                                                    <HostPlatformContext.Provider
+                                                                      value={hostPlatform}
                                                                     >
-                                                                      <ServerCodeProjectsContext.Provider
-                                                                        value={serverCodeProjects}
+                                                                      <HostNetworkNameContext.Provider
+                                                                        value={hostNetworkName}
                                                                       >
-                                                                        <CodeDebugWindowProvider
-                                                                          origin={
-                                                                            new URL(
-                                                                              props.launch
-                                                                                .serverUrl,
-                                                                            ).origin
-                                                                          }
-                                                                          windowId={String(
-                                                                            props.launch.windowId,
-                                                                          )}
+                                                                        <ServerCodeProjectsContext.Provider
+                                                                          value={serverCodeProjects}
                                                                         >
-                                                                          <QuestionnaireDraftsProvider
-                                                                            serverUrl={
-                                                                              props.launch.serverUrl
+                                                                          <CodeDebugWindowProvider
+                                                                            origin={
+                                                                              new URL(
+                                                                                props.launch
+                                                                                  .serverUrl,
+                                                                              ).origin
                                                                             }
-                                                                            windowId={
-                                                                              props.launch.windowId
-                                                                            }
+                                                                            windowId={String(
+                                                                              props.launch.windowId,
+                                                                            )}
                                                                           >
-                                                                            <PaneDockToolsContext.Provider
-                                                                              value={paneDockTools}
+                                                                            <QuestionnaireDraftsProvider
+                                                                              serverUrl={
+                                                                                props.launch
+                                                                                  .serverUrl
+                                                                              }
+                                                                              windowId={
+                                                                                props.launch
+                                                                                  .windowId
+                                                                              }
                                                                             >
-                                                                              <BenchmarkAdviceContext.Provider
+                                                                              <PaneDockToolsContext.Provider
                                                                                 value={
-                                                                                  benchmarkAdviceValue
+                                                                                  paneDockTools
                                                                                 }
                                                                               >
-                                                                                <TerminalShellContext.Provider
+                                                                                <BenchmarkAdviceContext.Provider
                                                                                   value={
-                                                                                    terminalShell
+                                                                                    benchmarkAdviceValue
                                                                                   }
                                                                                 >
-                                                                                  <CodeTurnAttributionRevealContext.Provider
+                                                                                  <TerminalShellContext.Provider
                                                                                     value={
-                                                                                      codeTurnAttributionReveal
+                                                                                      terminalShell
                                                                                     }
                                                                                   >
-                                                                                    <TerminalOpenerInputsContext
+                                                                                    <CodeTurnAttributionRevealContext.Provider
                                                                                       value={
-                                                                                        terminalOpeners
+                                                                                        codeTurnAttributionReveal
                                                                                       }
                                                                                     >
-                                                                                      {shell}
-                                                                                    </TerminalOpenerInputsContext>
-                                                                                  </CodeTurnAttributionRevealContext.Provider>
-                                                                                  {rootNotices}
-                                                                                </TerminalShellContext.Provider>
-                                                                              </BenchmarkAdviceContext.Provider>
-                                                                            </PaneDockToolsContext.Provider>
-                                                                          </QuestionnaireDraftsProvider>
-                                                                        </CodeDebugWindowProvider>
-                                                                      </ServerCodeProjectsContext.Provider>
-                                                                    </HostNetworkNameContext.Provider>
-                                                                  </HostPlatformContext.Provider>
-                                                                </PlanUsageProvider>
-                                                              </HostFederationStackContext.Provider>
-                                                            </ModelToolVerificationContext.Provider>
-                                                          </WorkKindChoiceContext.Provider>
-                                                        </PullRequestCatalogContext.Provider>
-                                                      </PullRequestActionsContext.Provider>
-                                                    </MarkdownLinkActionsContext.Provider>
-                                                  </ReplyDetailContext.Provider>
-                                                </ReplyDetailSourceContext.Provider>
-                                              </NextMessageSuggestionsContext.Provider>
-                                            </StreamRepliesContext.Provider>
-                                          </NewTaskDraftsContext.Provider>
-                                        </ThreadReferencesContext.Provider>
-                                      </StableProjectThreadsProvider>
-                                    </ProjectIconProvider>
-                                  </SidebarThreadTabsContext.Provider>
-                                </SidebarThreadDragContext.Provider>
-                              </TrackerReferenceProvider>
-                            </NeedsYouProvider>
-                          </OctantCommandProvider>
-                        </TodoListHostSettingsContext.Provider>
-                      </SpeechCapabilityProvider>
-                    </ThreadActivityRevisionsProvider>
-                  </CanvasChoiceAnswersChangeRevisionContext.Provider>
-                </ImageJobChangeRevisionContext.Provider>
-              </PluginContributionsProvider>
-            </FirstPartyPluginsEffectiveContext.Provider>
-          </GuardrailDefaultsContext.Provider>
-        </SubagentProvidersProvider>
-      </AgentThreadAttributionProvider>
+                                                                                      <TerminalOpenerInputsContext
+                                                                                        value={
+                                                                                          terminalOpeners
+                                                                                        }
+                                                                                      >
+                                                                                        {shell}
+                                                                                      </TerminalOpenerInputsContext>
+                                                                                    </CodeTurnAttributionRevealContext.Provider>
+                                                                                    {rootNotices}
+                                                                                  </TerminalShellContext.Provider>
+                                                                                </BenchmarkAdviceContext.Provider>
+                                                                              </PaneDockToolsContext.Provider>
+                                                                            </QuestionnaireDraftsProvider>
+                                                                          </CodeDebugWindowProvider>
+                                                                        </ServerCodeProjectsContext.Provider>
+                                                                      </HostNetworkNameContext.Provider>
+                                                                    </HostPlatformContext.Provider>
+                                                                  </PlanUsageProvider>
+                                                                </HostFederationStackContext.Provider>
+                                                              </ModelToolVerificationContext.Provider>
+                                                            </WorkKindChoiceContext.Provider>
+                                                          </PullRequestCatalogContext.Provider>
+                                                        </PullRequestActionsContext.Provider>
+                                                      </MarkdownLinkActionsContext.Provider>
+                                                    </ReplyDetailContext.Provider>
+                                                  </ReplyDetailSourceContext.Provider>
+                                                </NextMessageSuggestionsContext.Provider>
+                                              </StreamRepliesContext.Provider>
+                                            </NewTaskDraftsContext.Provider>
+                                          </ThreadReferencesContext.Provider>
+                                        </StableProjectThreadsProvider>
+                                      </ProjectIconProvider>
+                                    </SidebarThreadTabsContext.Provider>
+                                  </SidebarThreadDragContext.Provider>
+                                </TrackerReferenceProvider>
+                              </NeedsYouProvider>
+                            </OctantCommandProvider>
+                          </TodoListHostSettingsContext.Provider>
+                        </SpeechCapabilityProvider>
+                      </ThreadActivityRevisionsProvider>
+                    </CanvasChoiceAnswersChangeRevisionContext.Provider>
+                  </ImageJobChangeRevisionContext.Provider>
+                </PluginContributionsProvider>
+              </FirstPartyPluginsEffectiveContext.Provider>
+            </GuardrailDefaultsContext.Provider>
+          </SubagentProvidersProvider>
+        </AgentThreadAttributionProvider>
+      </PromptLinkScopeContext>
     </WindowNoticeContext.Provider>
   );
 }

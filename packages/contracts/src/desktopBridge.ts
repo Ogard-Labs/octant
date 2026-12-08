@@ -165,9 +165,17 @@ export type TerminalPathOpenOutcome =
   | Readonly<{ status: "opened" }>
   | Readonly<{ status: "refused"; reason: "missing" | "outside-folder" }>;
 
+/** A repository a link names; `host` is github.com unless the link said otherwise. */
+export type LinkedRepository = Readonly<{ host: string; owner: string; name: string }>;
+
+/**
+ * A desktop link, decoded by the main process. A link only opens or fills:
+ * the New thread, thread and pull request forms put a prompt in a draft or a
+ * composer and never send it.
+ */
 export type CodeDeepLink =
   | Readonly<{ kind: "project"; projectId: string }>
-  | Readonly<{ kind: "thread"; threadId: string }>
+  | Readonly<{ kind: "thread"; mode: "code" | "work" | "chat"; threadId: string; prompt?: string }>
   | Readonly<{ kind: "diff"; threadId: string; checkoutId: string }>
   | Readonly<{ kind: "test"; threadId: string; testRunId: string }>
   | Readonly<{
@@ -179,7 +187,24 @@ export type CodeDeepLink =
       line: number;
       column: number;
     }>
-  | Readonly<{ kind: "new-thread"; projectId: string; checkoutId: string }>;
+  | Readonly<{
+      kind: "new-thread";
+      mode: "code" | "work" | "chat";
+      projectId?: string;
+      repo?: LinkedRepository;
+      prompt?: string;
+      provider?: string;
+      model?: string;
+      branch?: string;
+    }>
+  | Readonly<{
+      kind: "pull-request";
+      repo: LinkedRepository;
+      number: number;
+      prompt?: string;
+      provider?: string;
+      model?: string;
+    }>;
 
 export type ProjectWindowTarget =
   | Readonly<{ kind: "project"; projectId: string }>

@@ -13,7 +13,9 @@ import {
   chats,
   client,
   codes,
+  credentialHostOperations,
   projectBootstrap,
+  projectId,
   projectWindowCapability,
   projects,
   providers,
@@ -22,6 +24,7 @@ import {
   workShellBootstrap,
 } from "./App.test-fixtures";
 import type { ComposerStashDraft, ComposerStashLocation } from "./composer/composerStashDraft";
+import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 
@@ -954,5 +957,123 @@ describe("New thread's drafts", () => {
     for (const [command] of vi.mocked(shell.execute).mock.calls) {
       expect(command.kind).toBe("apply-workspace-operation");
     }
+  });
+});
+
+describe("a prompt link and an open draft", () => {
+  type DeepLink = Parameters<
+    Parameters<NonNullable<OctantHostBridge["subscribeCodeDeepLinks"]>>[0]
+  >[0];
+
+  async function openDraftThenLink(user: ReturnType<typeof userEvent.setup>) {
+    let deliver: ((link: DeepLink) => void) | undefined;
+    const hostBridge: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      subscribeCodeDeepLinks: vi.fn((listener: (link: DeepLink) => void) => {
+        deliver = listener;
+        return () => undefined;
+      }),
+    };
+    render(
+      <App
+        hostBridge={hostBridge}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New thread");
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(list).getByRole("option", { name: /Octant/ }));
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "My own draft");
+    await waitFor(() => expect(deliver).toBeDefined());
+    const link = () =>
+      act(async () =>
+        deliver?.({
+          kind: "new-thread",
+          mode: "code",
+          projectId: String(projectId),
+          prompt: "Linked prompt",
+        }),
+      );
+    await link();
+    const question = await screen.findByText(
+      "A draft is already open. Open the linked prompt in its place? Your draft stays in Drafts.",
+    );
+    const card = question.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing question");
+    return { composer, card, link };
+  }
+
+  it("asks before a link replaces a draft that holds words, and keeps that draft in Drafts when the person agrees", async () => {
+    const user = userEvent.setup();
+    const { composer, card } = await openDraftThenLink(user);
+    expect(composer).toHaveValue("My own draft");
+
+    await user.click(within(card).getByRole("button", { name: "Replace draft" }));
+
+    await waitFor(async () =>
+      expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+        "Linked prompt",
+      ),
+    );
+    expect(
+      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
+        name: "Draft: My own draft, in Octant",
+      }),
+    ).toBeVisible();
+  });
+
+  it("brings the open draft to the front unchanged, and keeps no second copy, when the same link opens again", async () => {
+    const user = userEvent.setup();
+    const { card, link } = await openDraftThenLink(user);
+    await user.click(within(card).getByRole("button", { name: "Replace draft" }));
+    await waitFor(async () =>
+      expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+        "Linked prompt",
+      ),
+    );
+
+    await link();
+    await act(() => vi.dynamicImportSettled());
+
+    expect(
+      screen.queryByText(
+        "A draft is already open. Open the linked prompt in its place? Your draft stays in Drafts.",
+      ),
+    ).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Linked prompt",
+    );
+    const drafts = await screen.findByRole("region", { name: "Drafts" });
+    expect(
+      await within(drafts).findByRole("button", { name: "Draft: My own draft, in Octant" }),
+    ).toBeVisible();
+    // The open draft is listed once, as any draft with words is.
+    expect(
+      within(drafts).getAllByRole("button", { name: "Draft: Linked prompt, in Octant" }),
+    ).toHaveLength(1);
+  });
+
+  it("leaves the open draft as it is when the person declines", async () => {
+    const user = userEvent.setup();
+    const { composer, card } = await openDraftThenLink(user);
+
+    await user.click(within(card).getByRole("button", { name: "Dismiss notification" }));
+
+    expect(card).not.toBeInTheDocument();
+    expect(composer).toHaveValue("My own draft");
   });
 });

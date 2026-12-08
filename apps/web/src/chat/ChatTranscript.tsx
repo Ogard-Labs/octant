@@ -736,7 +736,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                       />
                       {attachmentList}
                     </div>
-                    <TurnTime at={turn.createdAt} copyValue={userContent?.body} />
+                    <TurnTime at={turn.createdAt} copyValue={userContent?.body} linkMode="chat" />
                     <AgentTurnSender agentName={sentBy} />
                   </>
                 )}

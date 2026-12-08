@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { LazyPartBoundary } from "../shell/windowNotice";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import {
   formatClockTime,
@@ -10,6 +11,12 @@ import { Ban, Circle, CircleAlert, CircleX, Clock3, Copy, GitBranch, RotateCcw }
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { copyText } from "./TurnActionMenu";
+
+const CopyPromptLinkButton = lazy(() =>
+  import("./CopyPromptLinkButton").then(({ CopyPromptLinkButton }) => ({
+    default: CopyPromptLinkButton,
+  })),
+);
 
 /**
  * The state a turn can be read in, across Chat, Work, and Code. Each mode maps
@@ -220,6 +227,8 @@ function formatDuration(seconds: number): string {
 export function TurnTime(props: {
   readonly at?: string | undefined;
   readonly copyValue?: string | undefined;
+  /** The thread's mode, for Copy prompt link beside Copy message. */
+  readonly linkMode?: "code" | "work" | "chat";
   readonly onRegenerate?: (() => void) | undefined;
   readonly onFork?: (() => void) | undefined;
   readonly forkDisabled?: boolean | undefined;
@@ -238,6 +247,13 @@ export function TurnTime(props: {
         >
           <Copy aria-hidden="true" size={14} />
         </OctantIconButton>
+      )}
+      {props.linkMode === undefined || !props.copyValue ? null : (
+        <LazyPartBoundary what="Copy prompt link">
+          <Suspense fallback={null}>
+            <CopyPromptLinkButton mode={props.linkMode} text={props.copyValue} />
+          </Suspense>
+        </LazyPartBoundary>
       )}
       {props.onFork === undefined ? null : (
         <OctantIconButton

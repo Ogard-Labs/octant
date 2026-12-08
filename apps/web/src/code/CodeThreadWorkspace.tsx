@@ -1711,6 +1711,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     String(message.checkoutId) === String(view.checkout.id);
   const stash: ComposerStashBinding = {
     typedScope,
+    link: thread,
     submission: stashSubmission,
     target: {
       location: {
@@ -2961,7 +2962,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 ) : null}
                               </div>
                               {message.at === undefined ? null : (
-                                <TurnTime at={message.at} copyValue={message.text} />
+                                <TurnTime
+                                  at={message.at}
+                                  copyValue={message.text}
+                                  linkMode="code"
+                                />
                               )}
                               <AgentTurnSender agentName={sentBy} />
                             </>

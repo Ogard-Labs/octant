@@ -1287,6 +1287,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const canSubmit = trimmed.length > 0 && !props.creating && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "chat",
+    link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId ?? props.hostId,
     projectId: selectedProjectId,
     prompt,

@@ -1546,6 +1546,34 @@ and reads are specified in [Start screen](start-screen.md).
   a new one; Discard is in a Draft row's menu and the draft's own menu. Nothing
   reaches the host before Send. See
   [Start screen: New thread](start-screen.md#new-thread).
+- **Links** open a draft the person reviews; a link never sends, and the
+  host decides authority at Send as for any draft (maintainer decisions,
+  2026-12-07). `octant://<mode>/new?prompt=…` (mode `code`, `work` or `chat`)
+  opens New thread holding the prompt; it may add `projectId`, or for Code
+  `repo=owner/name` (or `host/owner/name`) and `branch`, and `provider`,
+  `model` or both; a draft cannot pick an existing checkout, so a link cannot
+  name one. The provider and model apply to that
+  draft only and are never remembered; one the window does not offer leaves the
+  mode's usual choice and says so. A repository that more than one Project uses
+  opens the one with the latest activity and offers Switch Project; one no
+  Project uses offers Clone and Start without a Project. `octant://<mode>/thread/<id>?prompt=…`
+  fills that thread's composer, and `octant://code/pull?repo=owner/name&number=<n>&prompt=…`
+  fills the composer of a thread linked to that pull request, or opens a Code
+  draft holding the prompt and the pull request's address; without a prompt
+  it opens the pull request in the Side panel. Replacing an open
+  draft or words in a composer asks first, and the replaced draft stays in
+  Drafts. Octant removes hidden characters from a linked prompt and says how
+  many it removed: what can hide content goes, and what a script needs to be
+  read stays. A presentation selector stays only after an emoji (after a digit,
+  `#` or `*` only when a keycap follows) and every other variation selector
+  goes, since one per digit can carry hidden values; a single joiner or
+  non-joiner stays inside an emoji sequence or between letters of Arabic
+  script or an Indic script, and goes elsewhere or in a run; tag characters
+  all go, so a subdivision flag shows as a plain black flag, because text
+  hidden in tags is the larger risk; and fillers that draw nothing go; a link longer than the desktop launch bound (16,384
+  characters), or with an unknown, repeated or empty key, opens nothing. Copy
+  prompt link and Copy prompt link with Project and model sit in every
+  composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
   and Back returns to the workspace. Chat, Work and Code open the same board. It

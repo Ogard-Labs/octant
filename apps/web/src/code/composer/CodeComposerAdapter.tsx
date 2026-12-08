@@ -774,6 +774,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     serverRefusal === undefined;
   const stash = useNewTaskComposerStash({
     mode: "code",
+    link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId,
     projectId: props.projectId,
     prompt: draftPrompt,

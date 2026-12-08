@@ -55,6 +55,9 @@ import {
   registerFilesCloseEntry,
 } from "./code/filesCloseGuard";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
+import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
+import { readLastModelChoice } from "./providers/modelChoiceMemory";
+import { composerTextWasTyped } from "@octant/client-runtime/typed-composer-text";
 import {
   threadUtilityDockKey,
   writeBottomPanelToolPresentation,
@@ -10569,5 +10572,857 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Navigator" })).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe("prompt links", () => {
+  type DeepLink = Parameters<
+    Parameters<NonNullable<OctantHostBridge["subscribeCodeDeepLinks"]>>[0]
+  >[0];
+
+  function linkBridge() {
+    let deliver: ((link: DeepLink) => void) | undefined;
+    const hostBridge: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      subscribeCodeDeepLinks: vi.fn((listener: (link: DeepLink) => void) => {
+        deliver = listener;
+        return () => undefined;
+      }),
+    };
+    const send = async (link: DeepLink) => {
+      await waitFor(() => expect(deliver).toBeDefined());
+      await act(async () => deliver?.(link));
+    };
+    return { hostBridge, send };
+  }
+
+  function renderCode(hostBridge: OctantHostBridge, codeApi = codesRecordingCreates()) {
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        hostBridge={hostBridge}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectsWithArchivedCodeProject()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    return codeApi;
+  }
+
+  const firstMessage = () => screen.findByRole("textbox", { name: "First message" });
+
+  it("opens a Code draft in the link's Project with the prompt in the composer and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderCode(hostBridge);
+    await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Fix the flaky test",
+    });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix the flaky test"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(
+      codeApi.execute.mock.calls.some(([command]) => command.kind === "create-code-thread"),
+    ).toBe(false);
+  });
+
+  /** Octant and a second Code Project, both using one repository, both available. */
+  function repositoryProjects(options: { readonly second?: boolean } = {}) {
+    const base = projectBootstrap();
+    const octant = base.active[0];
+    if (octant === undefined) throw new Error("Missing Project fixture");
+    const repository = { host: "github.com" as const, owner: "Ogard-Labs", repository: "octant" };
+    const active = [
+      ...(options.second === true
+        ? [{ ...octant, id: otherProjectId, name: "Octant fork", connectedRepository: repository }]
+        : []),
+      { ...octant, connectedRepository: repository },
+    ];
+    return projects({
+      active: active as ProjectBootstrap["active"],
+      archived: [],
+      availability: active.map(
+        (project) =>
+          ({
+            projectId: project.id,
+            status: "available",
+            observedAt: "2026-07-14T09:00:00.000Z",
+          }) as unknown as ProjectBootstrap["availability"][number],
+      ),
+      memory: [],
+    });
+  }
+
+  function renderWith(
+    hostBridge: OctantHostBridge,
+    options: {
+      readonly projectClient?: ProjectClient;
+      readonly codeApi?: ReturnType<typeof codesRecordingCreates>;
+      readonly providerClient?: ReturnType<typeof providers>;
+    } = {},
+  ) {
+    const codeApi = options.codeApi ?? codesRecordingCreates();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        hostBridge={hostBridge}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={options.projectClient ?? projectsWithArchivedCodeProject()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={options.providerClient ?? providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    return codeApi;
+  }
+
+  const codeThreadReady = () =>
+    screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+
+  it("opens Work and Chat drafts from their links and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Plan the offsite" });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Plan the offsite"));
+
+    await send({ kind: "new-thread", mode: "work", prompt: "Draft the memo" });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Draft the memo"));
+    expect(
+      codeApi.execute.mock.calls.some(([command]) => command.kind === "create-code-thread"),
+    ).toBe(false);
+  });
+
+  it("opens the draft in the Project whose repository the link names", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects() });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "ogard-labs", name: "OCTANT" },
+      prompt: "Fix it",
+    });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+  });
+
+  it("opens the draft in the most recently used of two Projects with the link's repository and lets the person switch", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const codeApi = codesRecordingCreates();
+    const codeBootstrap = await codeApi.bootstrap();
+    const activity = [{ threadId: codeThreadId, lastSequence: 40 }];
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, activity } as never);
+    renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }), codeApi });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      prompt: "Fix it",
+    });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    // The thread in Octant is the latest activity, though Octant fork is listed first.
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: /Switch Project/ }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    expect(within(list).queryByRole("option", { name: /No project/ })).toBeNull();
+    await user.click(within(list).getByRole("option", { name: /Octant fork/ }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Project: Octant fork" })).toBeVisible(),
+    );
+    expect(await firstMessage()).toHaveValue("Fix it");
+  });
+
+  it("lets the person switch Project when a link without a prompt names a repository two Projects use", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }) });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+    });
+
+    expect(await screen.findByText("More than one Project uses this repository.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Switch Project/ }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    const other = within(list)
+      .getAllByRole("option")
+      .find((option) => !option.textContent?.includes("Octant fork"));
+    if (other === undefined) throw new Error("Missing the other Project");
+    await user.click(other);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible(),
+    );
+  });
+
+  it("offers Clone and Start without a Project when no Project uses the link's repository, and keeps the prompt for both", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "someone", name: "elsewhere" },
+      prompt: "Read the README",
+    });
+
+    const notice = await screen.findByText(/No Project here uses someone\/elsewhere/);
+    const card = notice.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing notice");
+    expect(within(card).getByRole("button", { name: "Clone" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+    await user.click(within(card).getByRole("button", { name: "Start without a Project" }));
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Read the README"));
+  });
+
+  it("tells the person to read a prompt that came from a link before sending", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Summarise this" });
+
+    const notice = await screen.findByText("Read it before you send.");
+    expect(notice.closest(".toast")).toHaveTextContent("Prompt from a link");
+  });
+
+  it("warns how many hidden characters a linked prompt held", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Fix\u200B it\u{E0041}\u202E" });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(
+      await screen.findByText(
+        "This prompt held 3 hidden characters. Octant removed them. Read the prompt before you send it.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("opens nothing for a prompt made only of hidden characters", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "\u200B\u{E0041}" });
+
+    expect(
+      await screen.findByText(
+        "The link's prompt held only hidden characters, so Octant opened nothing.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+  });
+
+  it("opens nothing for a link to an archived Project", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(otherProjectId),
+      prompt: "Revive it",
+    });
+    await act(async () => vi.dynamicImportSettled());
+
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    expect(screen.queryByText("Prompt from a link")).toBeNull();
+  });
+
+  it("starts the draft as a new worktree from the link's branch", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    paneBoundary.observing = true;
+    try {
+      await send({
+        kind: "new-thread",
+        mode: "code",
+        projectId: String(projectId),
+        prompt: "Fix it",
+        branch: "feature/links",
+      });
+      await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+      expect(paneBoundary.latest?.pendingDraftBranch).toBe("feature/links");
+    } finally {
+      paneBoundary.observing = false;
+    }
+  });
+
+  it("says so when the link's branch name can't be used", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Fix it",
+      branch: "bad..name",
+    });
+
+    expect(
+      await screen.findByText(
+        "The link named a branch Octant can't use, so the draft starts from your usual branch.",
+      ),
+    ).toBeVisible();
+    expect(await firstMessage()).toHaveValue("Fix it");
+  });
+
+  it("does not count a link's prompt as typed by the person until they change it", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    await send({ kind: "new-thread", mode: "chat", prompt: "Linked words" });
+    const composer = await firstMessage();
+    await waitFor(() => expect(composer).toHaveValue("Linked words"));
+    const scope = newTaskTypedScope(newThreadDraftScope("chat"));
+
+    expect(composerTextWasTyped(scope, "Linked words")).toBe(false);
+    await user.type(composer, "!");
+    expect(composerTextWasTyped(scope, "Linked words!")).toBe(true);
+  });
+
+  /** One OpenAI-compatible provider offering two Code models. */
+  function twoModelProvider() {
+    const instance = openAiProvider("90000000-0000-4000-8000-000000000001", "Gateway");
+    const model = (id: string) =>
+      providerModel({ id, displayName: id, toolCalling: "supported", evidence: "supported" });
+    return {
+      bootstrap: vi.fn(async () => ({
+        instances: [instance],
+        defaults: { permissionPersistence: "current-session" as const, version: 0 as never },
+        observedStates: [observedProvider(instance.id, [model("gpt-5"), model("gpt-mini")])],
+      })),
+      execute: vi.fn(),
+      probe: vi.fn(),
+    } as unknown as ReturnType<typeof providers>;
+  }
+
+  it("uses the link's provider and model for that draft only", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Use the small model",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Use the small model"));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ modelId: "gpt-mini" }),
+        }),
+      ),
+    );
+  });
+
+  it("applies the provider and model of a link that launched the app once providers load", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const providerClient = twoModelProvider();
+    const loaded = vi.mocked(providerClient.bootstrap);
+    const load = loaded.getMockImplementation();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loaded.mockImplementation(async () => {
+      await held;
+      if (load === undefined) throw new Error("Missing provider fixture");
+      return load();
+    });
+    const codeApi = renderWith(hostBridge, { providerClient });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Use the small model",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    await act(async () => release());
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Use the small model"));
+    expect(screen.queryByText(/isn't set up here/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ modelId: "gpt-mini" }),
+        }),
+      ),
+    );
+  });
+
+  it("never says no Project uses a link's repository before Projects have loaded", async () => {
+    const { hostBridge, send } = linkBridge();
+    const projectClient = repositoryProjects();
+    const loaded = vi.mocked(projectClient.bootstrap);
+    const load = loaded.getMockImplementation();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loaded.mockImplementation(async () => {
+      await held;
+      if (load === undefined) throw new Error("Missing Project fixture");
+      return load();
+    });
+    renderWith(hostBridge, { projectClient });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      prompt: "Fix it",
+    });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByText(/No Project here uses/)).toBeNull();
+    await act(async () => release());
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(screen.queryByText(/No Project here uses/)).toBeNull();
+  });
+
+  it("says so when the link's provider or model can't be used here, and keeps a usable model", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: "Try it",
+      provider: "not-here",
+      model: "gpt-mini",
+    });
+    expect(
+      await screen.findByText(
+        "The link asked for a provider that isn't set up here, so the draft uses your usual model.",
+      ),
+    ).toBeVisible();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Try it",
+      provider: "openai-compatible",
+      model: "retired",
+    });
+    expect(
+      await screen.findByText(
+        "The link asked for a model this provider doesn't offer here, so the draft uses its first model.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("does not save a link's provider or model as the last model choice or as Code's default model", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+    const savedBefore = readLastModelChoice();
+
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: "Hello",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Hello"));
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Hello",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Hello"));
+
+    expect(readLastModelChoice()).toEqual(savedBefore);
+    expect(JSON.stringify(codeApi.execute.mock.calls)).not.toContain("defaultModel");
+  });
+
+  it("offers both Copy prompt link actions in a New thread draft and in a thread's composer, and disables them while the composer is empty, and says why words of only hidden characters make no link", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    await act(async () => vi.dynamicImportSettled());
+    const openMenu = async () => {
+      await user.click(
+        await screen.findByRole("button", {
+          name: /^(Add attachment or thread action|Draft actions)$/,
+        }),
+      );
+      return [
+        await screen.findByRole("menuitem", { name: "Copy prompt link" }),
+        screen.getByRole("menuitem", { name: "Copy prompt link with Project and model" }),
+      ] as const;
+    };
+
+    // The Code thread's composer, empty.
+    const [alone, withProject] = await openMenu();
+    expect(alone).toHaveAttribute("aria-disabled", "true");
+    expect(withProject).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Share me" });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Share me"));
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const [aloneNow] = await openMenu();
+    expect(aloneNow).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(aloneNow);
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("octant://chat/new?prompt=Share%20me"),
+    );
+
+    // Words of only hidden characters make no link, and Copy says why.
+    writeText.mockClear();
+    const composer = await firstMessage();
+    await user.clear(composer);
+    await user.type(composer, "\u200B");
+    const [aloneHidden] = await openMenu();
+    await user.click(aloneHidden);
+    expect(await screen.findByText("This prompt has only hidden characters.")).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("says the prompt is too long when only the link with Project and model would be too long", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+    await act(async () => vi.dynamicImportSettled());
+    // "octant://chat/new?prompt=" and these words make exactly the longest link.
+    const words = "a".repeat(16_384 - "octant://chat/new?prompt=".length);
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: words,
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue(words));
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+    await user.click(await screen.findByRole("button", { name: "Draft actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copy prompt link with Project and model" }),
+    );
+
+    expect(await screen.findByText("This prompt is too long for a link.")).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("puts a linked prompt into a Code, Work or Chat thread's composer, asks before replacing its words, and sends nothing", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge);
+    await codeThreadReady();
+    composerThreadDrafts.write("code", String(codeThreadId), {
+      text: "My own words",
+      caretIndex: 12,
+      stagedDropped: false,
+    });
+
+    await send({
+      kind: "thread",
+      mode: "code",
+      threadId: String(codeThreadId),
+      prompt: "Linked follow-up",
+    });
+
+    const question = await screen.findByText(
+      "This thread's composer already holds words. Replace them with the linked prompt?",
+    );
+    expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe("My own words");
+    const card = question.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing question");
+    await user.click(within(card).getByRole("button", { name: "Replace" }));
+    expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe("Linked follow-up");
+
+    await send({
+      kind: "thread",
+      mode: "chat",
+      threadId: String(oldChatThreadId),
+      prompt: "Chat follow-up",
+    });
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("chat", String(oldChatThreadId))?.text).toBe(
+        "Chat follow-up",
+      ),
+    );
+    expect(codeApi.execute.mock.calls.some(([command]) => command.kind.startsWith("send"))).toBe(
+      false,
+    );
+  });
+
+  it("keeps a thread composer's staged review findings when a link replaces its words", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    // A staged review finding always arrives with its words, so the stored
+    // draft is never findings alone.
+    const references = [
+      {
+        threadId: String(codeThreadId),
+        checkoutId: "00000000-0000-4000-8000-000000000998",
+        findingId: "00000000-0000-4000-8000-000000000999",
+        version: 1,
+        anchorDigest: "a".repeat(64),
+      },
+    ] as unknown as NonNullable<
+      Parameters<typeof composerThreadDrafts.write>[2]["reviewFindingReferences"]
+    >;
+    composerThreadDrafts.write("code", String(codeThreadId), {
+      text: "Selected review finding",
+      caretIndex: 0,
+      stagedDropped: false,
+      reviewFindingReferences: references,
+    });
+
+    await send({
+      kind: "thread",
+      mode: "code",
+      threadId: String(codeThreadId),
+      prompt: "Fix these",
+    });
+    const question = await screen.findByText(
+      "This thread's composer already holds words. Replace them with the linked prompt?",
+    );
+    const card = question.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing question");
+    await user.click(within(card).getByRole("button", { name: "Replace" }));
+
+    expect(composerThreadDrafts.read("code", String(codeThreadId))).toMatchObject({
+      text: "Fix these",
+      reviewFindingReferences: references,
+    });
+  });
+
+  it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const workThread = decodeWorkThread({
+      id: workThreadId,
+      projectId: workProjectId,
+      title: "Draft brief",
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+      modelId: "gpt-5" as never,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+      workingDirectory: "." as never,
+      version: 1,
+      createdAt: "2026-07-26T09:30:00.000Z" as never,
+      updatedAt: "2026-07-26T09:30:00.000Z" as never,
+    });
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread] })),
+      execute: vi.fn(),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi.fn(),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+        hostBridge={hostBridge}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workShellBootstrap())}
+      />,
+    );
+    await waitFor(() => expect(workThreadClient.bootstrap).toHaveBeenCalled());
+
+    await send({
+      kind: "thread",
+      mode: "work",
+      threadId: String(workThreadId),
+      prompt: "Work follow-up",
+    });
+
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("work", String(workThreadId))?.text).toBe("Work follow-up"),
+    );
+    expect(await screen.findByText("Read it before you send.")).toBeInTheDocument();
+    expect(workThreadClient.execute).not.toHaveBeenCalled();
+    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("opens the thread that links a pull request with the linked prompt in its composer", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = codesRecordingCreates();
+    const codeBootstrap = await codeApi.bootstrap();
+    const runtime = [
+      {
+        threadId: codeThreadId,
+        executing: false,
+        pullRequestSummaries: {
+          items: [
+            decodeThreadBoardPullRequestSummary({
+              identity: {
+                projectId,
+                repositoryOwner: "Ogard-Labs",
+                repositoryName: "octant",
+                number: 12,
+              },
+              title: "Links into threads",
+              state: "open",
+              checks: "failing",
+              review: "pending",
+              mergeability: "mergeable",
+              freshness: "fresh",
+              readyToMerge: false,
+            }),
+          ],
+          hiddenCount: 0,
+        },
+      },
+    ];
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, runtime } as never);
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime } as never);
+    renderWith(hostBridge, { codeApi });
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      number: 12,
+      prompt: "Address the review",
+    });
+
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe(
+        "Address the review",
+      ),
+    );
+  });
+
+  it("opens a Code draft holding the prompt and the pull request's URL when no thread links it", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects() });
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      number: 77,
+      prompt: "Review this",
+    });
+
+    await waitFor(async () =>
+      expect(await firstMessage()).toHaveValue(
+        "Review this\n\nhttps://github.com/Ogard-Labs/octant/pull/77",
+      ),
+    );
+  });
+
+  it("starts a draft holding the pull request's address when no Project uses its repository and the link has no prompt", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "someone", name: "elsewhere" },
+      number: 12,
+    });
+    const notice = await screen.findByText(/No Project here uses someone\/elsewhere/);
+    const card = notice.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing notice");
+    await user.click(within(card).getByRole("button", { name: "Start without a Project" }));
+
+    await waitFor(async () =>
+      expect(await firstMessage()).toHaveValue("https://github.com/someone/elsewhere/pull/12"),
+    );
+  });
+
+  it("opens a linked pull request without a prompt in the side panel beside the open thread", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects() });
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      number: 77,
+    });
+
+    const panel = await screen.findByRole("complementary", { name: "Side panel" });
+    await waitFor(() => expect(panel).toHaveTextContent(/#77/));
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
   });
 });
