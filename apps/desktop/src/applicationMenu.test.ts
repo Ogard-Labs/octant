@@ -90,7 +90,7 @@ describe("native application menu", () => {
       expect(roles).toContain(role);
   });
 
-  it("shows or hides the sidebar, the terminal and Environment from View, with only the sidebar's chord", () => {
+  it("shows or hides the sidebar, the terminal and Environment from View, with the sidebar's and the terminal's chords", () => {
     const onViewCommand = vi.fn();
     for (const template of [
       buildApplicationMenuTemplate({
@@ -112,12 +112,13 @@ describe("native application menu", () => {
       const items = Array.isArray(view?.submenu) ? view.submenu : [];
       expect(items.slice(0, 3).map((item) => [item.label, item.accelerator])).toEqual([
         ["Show or hide the sidebar", "CmdOrCtrl+\\"],
-        ["Show or hide the terminal", undefined],
+        ["Show or hide the terminal", "CmdOrCtrl+J"],
         ["Show or hide Environment", undefined],
       ]);
       // Shown, never registered: the page's listener alone runs the chord, so
       // a menu accelerator on Windows and Linux cannot toggle it a second time.
       expect(items[0]?.registerAccelerator).toBe(false);
+      expect(items[1]?.registerAccelerator).toBe(false);
       for (const item of items.slice(0, 3)) item.click?.({} as never, {} as never, {} as never);
     }
     expect(onViewCommand.mock.calls.map(([command]) => command)).toEqual([
@@ -218,6 +219,7 @@ describe("Windows and Linux menu", () => {
     expect(file.map((entry) => entry.label).filter(Boolean)).toEqual([
       "Settings…",
       "Prepare to shut down…",
+      "Close",
       "Quit Octant",
     ]);
     item("Settings…")?.click?.({} as never, {} as never, {} as never);
@@ -230,5 +232,24 @@ describe("Windows and Linux menu", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
     expect(onPrepareToShutDown).toHaveBeenCalledOnce();
     expect(onQuit).toHaveBeenCalledWith({ viaShortcut: true });
+  });
+
+  it("on Windows and Linux, File › Close registers no Control+W", () => {
+    const template = buildWindowsLinuxMenuTemplate({
+      appName: "Octant",
+      onOpenSettings: vi.fn(),
+      onQuit: vi.fn(),
+      developerTools: false,
+      onViewCommand: vi.fn(),
+    });
+    const file = Array.isArray(template[0]?.submenu) ? template[0].submenu : [];
+    const close = file.find((entry) => entry.label === "Close");
+    // The `close` role would register Ctrl+W, which a shell reads as "delete
+    // the word before the caret".
+    expect(close?.role).toBeUndefined();
+    expect(close?.accelerator).toBeUndefined();
+    const window = { close: vi.fn() };
+    close?.click?.({} as never, window as never, {} as never);
+    expect(window.close).toHaveBeenCalledOnce();
   });
 });

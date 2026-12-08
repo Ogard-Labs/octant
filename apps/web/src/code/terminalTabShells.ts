@@ -1,6 +1,22 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
+import {
+  decodeCodeTerminalId,
+  type CodeCheckoutId,
+  type CodeTerminalId,
+  type CodeThreadId,
+} from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import { stopWorkDockShell, type WorkDockShellPlace } from "../dockModules/workDockShells";
+import {
+  confirmBusyTerminalClose,
+  forgetRunningPrograms,
+  publishRunningProgram,
+} from "./terminalShellPrograms";
+import { readTerminalProgramNow } from "./terminalProgramNow";
+
+export { confirmBusyTerminalClose } from "./terminalShellPrograms";
+import { readTerminalSplits, shellsOf, writeTerminalSplits } from "./terminalSplits";
 
 /** A shell a Terminal tab started. */
 export interface StartedShell {
@@ -30,9 +46,22 @@ const SHELL_HELD_ELSEWHERE = "Terminal belongs to another code thread.";
 /**
  * The shells each Terminal tab started in this window, by the tab's own shell
  * id. A tab can run more than its own: after the thread moves to another
- * checkout the tab cannot reach the shell it had, and follows a new one.
+ * checkout the tab cannot reach the shell it had, and follows a new one, and
+ * each split of the tab runs a shell of its own.
  */
 const shellsByTab = new Map<string, ReadonlyArray<StartedShell>>();
+
+/**
+ * The shells a Terminal tab runs beside the one its identity names: its
+ * splits', and one it started in that shell's place when the host gave the
+ * identity to another thread. A close stops them all, so it asks about all.
+ */
+export function tabShellIds(tabId: string, tabTerminalId: string): ReadonlyArray<string> {
+  const started = (shellsByTab.get(tabTerminalId) ?? []).map((shell) => String(shell.terminalId));
+  return [...new Set([...shellsOf(readTerminalSplits(tabId, tabTerminalId)), ...started])].filter(
+    (shellId) => shellId !== tabTerminalId,
+  );
+}
 
 export function noteShellStarted(tabTerminalId: CodeTerminalId, shell: StartedShell): void {
   const key = String(tabTerminalId);
@@ -119,13 +148,41 @@ export async function stopTabShells(input: {
   readonly threadId: CodeThreadId;
   /** The thread's checkout now. */
   readonly checkoutId: CodeCheckoutId;
+  /**
+   * Leaves the tab's own shell to the caller, which stops it on its own
+   * terms, and ends only the shells the tab's splits started.
+   */
+  readonly onlySplits?: boolean;
+  /**
+   * The workspace tab, whose saved splits name shells this window did not
+   * start in this sitting: a split restored after a reload only reattaches.
+   */
+  readonly tabId?: string;
 }): Promise<TabShellsStop> {
   const key = String(input.tabTerminalId);
+  const restored =
+    input.tabId === undefined
+      ? []
+      : shellsOf(readTerminalSplits(input.tabId, key)).flatMap((terminalId) =>
+          terminalId === key ||
+          (shellsByTab.get(key) ?? []).some((shell) => String(shell.terminalId) === terminalId)
+            ? []
+            : [
+                {
+                  terminalId: decodeCodeTerminalId(terminalId),
+                  started: Promise.resolve(undefined),
+                },
+              ],
+        );
+  if (restored.length > 0) shellsByTab.set(key, [...(shellsByTab.get(key) ?? []), ...restored]);
   const noted = shellsByTab.get(key) ?? [];
   // The tab's own shell may have been started before this window opened.
-  const shells = noted.some((shell) => String(shell.terminalId) === key)
-    ? noted
-    : [...noted, { terminalId: input.tabTerminalId, started: Promise.resolve(undefined) }];
+  const shells =
+    input.onlySplits === true
+      ? noted.filter((shell) => String(shell.terminalId) !== key)
+      : noted.some((shell) => String(shell.terminalId) === key)
+        ? noted
+        : [...noted, { terminalId: input.tabTerminalId, started: Promise.resolve(undefined) }];
   const ended: Array<StartedShell> = [];
   let forNow: string | undefined;
   let outOfReach: string | undefined;
@@ -138,7 +195,152 @@ export async function stopTabShells(input: {
   const left = (shellsByTab.get(key) ?? []).filter((shell) => !ended.includes(shell));
   if (left.length === 0) shellsByTab.delete(key);
   else shellsByTab.set(key, left);
+  // A tab whose splits all ended opens again as one shell.
+  if (input.tabId !== undefined && forNow === undefined && outOfReach === undefined) {
+    writeTerminalSplits(input.tabId, key, { kind: "shell", terminalId: key });
+  }
   if (forNow !== undefined) return { status: "refused-for-now", reason: forNow };
   if (outOfReach !== undefined) return { status: "out-of-reach", reason: outOfReach };
   return { status: "stopped" };
+}
+
+/**
+ * Closes a workspace Terminal tab's shells and says whether the tab may go,
+ * asking first while a program runs in a shell the close stops.
+ *
+ * A tab that carries an identity of its own is the only thing that knows its
+ * shell: the identity was minted for that view and is recorded nowhere else,
+ * so closing the tab would leave the shell running with nothing able to
+ * reach, watch, or stop it for the rest of the session. The stop therefore
+ * has to be confirmed before the tab goes, not after: a transient failure, a
+ * refused operation, or a checkout that will not resolve all mean the tab is
+ * what has to stay. A tab with no identity of its own only views the thread's
+ * own shell, which the thread's own Terminal still reaches, so that shell
+ * runs on, unasked about. Without the thread's checkout no shell can be
+ * stopped, so the tab stays and nothing is asked.
+ */
+export async function closeTerminalTab(input: {
+  readonly client: Pick<CodeClient, "executeOperation" | "watchTerminal">;
+  readonly tab: {
+    readonly id: string;
+    readonly threadId: CodeThreadId;
+    readonly terminalId?: CodeTerminalId | undefined;
+  };
+  /** The thread's checkout when the close goes ahead. */
+  readonly checkoutId: () => CodeCheckoutId | undefined;
+}): Promise<boolean> {
+  const { tab } = input;
+  const tabId = String(tab.id);
+  const tabTerminalId = tab.terminalId ?? decodeCodeTerminalId(String(tab.threadId));
+  const stopping = [
+    ...(tab.terminalId === undefined ? [] : [String(tab.terminalId)]),
+    ...tabShellIds(tabId, String(tabTerminalId)),
+  ];
+  if (stopping.length === 0) {
+    forgetRunningPrograms(tabId);
+    return true;
+  }
+  const checkoutId = input.checkoutId();
+  if (checkoutId === undefined) return false;
+  // Asked about as each shell runs now: a tab behind another stopped hearing
+  // from its shells, and the name it holds may be long out of date.
+  await Promise.all(
+    stopping.map(async (shellId) => {
+      const now = await readTerminalProgramNow(input.client, {
+        threadId: tab.threadId,
+        checkoutId,
+        terminalId: decodeCodeTerminalId(shellId),
+      });
+      if (now.status === "read") publishRunningProgram(tabId, now.program, shellId);
+    }),
+  );
+  if (!(await confirmBusyTerminalClose(tabId, stopping))) return false;
+  if (tab.terminalId !== undefined) {
+    const stopped = await input.client
+      .executeOperation({
+        kind: "stop-terminal",
+        operationId: decodeCodeOperationId(crypto.randomUUID()),
+        terminalId: tab.terminalId,
+        threadId: tab.threadId,
+        checkoutId,
+      })
+      .catch(() => undefined);
+    // A shell the host no longer owns has already stopped (the person pressed
+    // Stop inside it, or it exited), and one another thread holds was never
+    // this tab's to strand, so the close goes on to the shells the tab did
+    // start. Every other answer keeps the tab, the only thing that can retry.
+    const cleaned =
+      stopped?.kind === "terminal-state" ||
+      (stopped?.kind === "operation-failed" &&
+        (stopped.failure.category === "unavailable" ||
+          (stopped.failure.category === "unauthorized" &&
+            stopped.failure.message === SHELL_HELD_ELSEWHERE)));
+    if (!cleaned) return false;
+  }
+  // Each split ran a shell of its own, which only this tab reached; a shell
+  // no close can stop now may run on, as a refused one keeps the tab for the
+  // next close.
+  const splits = await stopTabShells({
+    client: input.client,
+    tabTerminalId,
+    tabId,
+    threadId: tab.threadId,
+    checkoutId,
+    onlySplits: true,
+  });
+  if (splits.status === "refused-for-now") return false;
+  // The tab that named its programs is going, with them.
+  forgetRunningPrograms(tabId);
+  return true;
+}
+
+/**
+ * What closing a panel Terminal tab ends besides the tab. A Terminal the +
+ * added runs a shell of its own that only its tab knows, so closing the tab
+ * ends the shell, or it runs on with nothing able to reach it. A Work
+ * window's Terminal is its Project's own shell, which only the tab reaches.
+ * The thread's own Terminal in Code is the thread's shell, which moves
+ * between the panels and keeps running when its tab closes: it ends nothing.
+ */
+export type DockTerminalEnds =
+  | ({ readonly kind: "added" } & Parameters<typeof stopTabShells>[0])
+  | {
+      readonly kind: "work";
+      readonly client: ProjectTerminalClient;
+      readonly place: WorkDockShellPlace;
+    };
+
+export type DockTerminalClosed =
+  | { readonly status: "stopped" }
+  /** Plan's refusal, or this computer out of reach: a later close gets past it. */
+  | { readonly status: "reopened"; readonly notice: string }
+  /** No close from this window can stop the shell, which may still run. */
+  | { readonly status: "may-run-on"; readonly notice: string };
+
+/** Ends what a closed panel Terminal tab ran, and forgets what it named. */
+export async function closeDockTerminal(input: {
+  readonly programKey: string;
+  readonly ends: DockTerminalEnds | undefined;
+}): Promise<DockTerminalClosed> {
+  forgetRunningPrograms(input.programKey);
+  const ends = input.ends;
+  if (ends === undefined) return { status: "stopped" };
+  if (ends.kind === "work") {
+    stopWorkDockShell(ends.client, ends.place);
+    return { status: "stopped" };
+  }
+  const stop = await stopTabShells(ends);
+  if (stop.status === "stopped") return stop;
+  const reason = stop.reason.replace(/\.$/, "");
+  // A tab that came back on a refusal no close can get past could never be
+  // closed, so only Plan's, or this computer out of reach, brings it back.
+  return stop.status === "out-of-reach"
+    ? {
+        status: "may-run-on",
+        notice: `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
+      }
+    : {
+        status: "reopened",
+        notice: `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
+      };
 }

@@ -222,8 +222,9 @@ export interface BrowserSurfaceShellWindowPort {
 
 /**
  * The window shortcuts a focused page must not swallow, at their default
- * chords: the command palette (⌘K), sidebar (⌘\), the next waiting thread
- * (⌘⇧J), the side panel (⌘⇧B), and focusing the composer (Ctrl+Escape). The
+ * chords: the command palette (⌘K), sidebar (⌘\), the terminal (⌘J), the next
+ * waiting thread (⌘⇧J), the side panel (⌘⇧B), and focusing the composer
+ * (Ctrl+Escape). The
  * page stands in the side panel, so without the side panel's chord a person
  * reading a page could not hide the panel from the keyboard. ⌘ is Ctrl off macOS. Settings (⌘,) is an
  * application-menu accelerator, which already fires while a page has focus.
@@ -254,7 +255,7 @@ export function appShortcutOf(
   const primary = platform === "darwin" ? meta && !control : control && !meta;
   const matches =
     (key === "Escape" && control && !meta && !shift && !alt) ||
-    (primary && !alt && !shift && (key === "k" || key === "\\")) ||
+    (primary && !alt && !shift && (key === "k" || key === "\\" || key === "j")) ||
     (primary && !alt && shift && (key === "j" || key === "b"));
   if (!matches) return undefined;
   return {
@@ -756,23 +757,35 @@ interface SurfaceRecording {
   readonly ended: () => RecordingEnd | undefined;
   /**
    * Note that frame collection stopped, for whatever reason: a bound, another
-   * tab in front, or the call's own stop. The recorded tab's address and title
-   * are read now, so a recording cut short is not labelled with a page the
-   * tab moved to after its last frame. The first end wins.
+   * tab in front, a resize, or the call's own stop. The recorded tab's address
+   * and title are read now, so a recording cut short is not labelled with a
+   * page the tab moved to after its last frame. The first end wins.
    */
-  readonly endCollection: (atMs: number, reason?: "tab-changed") => RecordingEnd;
+  readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly client: BrowserSurfaceViewPort["webContents"]["debugger"];
   readonly frames: BrowserRecordingFrames;
   readonly listener: SurfaceProtocolListener;
   readonly timer: ReturnType<typeof setTimeout>;
   /** Settles once every frame that arrived so far has been looked at. */
   readonly settled: () => Promise<void>;
+  /** Stop waiting for a first frame: the recording is ending. */
+  readonly stopWaiting: () => void;
 }
+
+/** How long starting a recording waits for the page's first frame. */
+const FIRST_FRAME_WAIT_MS = 2_000;
+
+/**
+ * Why the host itself cut a recording short. A resize is one: the frames would
+ * see it only in a frame of the new size, which the page may paint only after
+ * the call moved on to another page, or never before the stop.
+ */
+type RecordingCut = "tab-changed" | "viewport-changed";
 
 interface RecordingEnd extends RecordedTabFacts {
   readonly atMs: number;
   /** A reason only the host can see; a bound's own reason is already in the frames. */
-  readonly reason?: "tab-changed";
+  readonly reason?: RecordingCut;
 }
 
 /**
@@ -2456,7 +2469,13 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     if (view.human !== undefined)
       tab.releasePopups = watchHumanPagePopups(contextId, owned, view, popups);
     owned.tabs.push(tab);
-    view.webContents.on("render-process-gone", () => forgetTab(String(contextId), owned, tab));
+    view.webContents.on("render-process-gone", () => {
+      forgetAppliedViewport(view.webContents);
+      forgetTab(String(contextId), owned, tab);
+    });
+    // Electron's `did-navigate` is a main-frame, cross-document commit; a
+    // change within the page keeps its document, renderer, and emulation.
+    view.webContents.on("did-navigate", () => forgetAppliedViewport(view.webContents));
     view.webContents.on("did-start-navigation", (event, ...details) => {
       scriptGenerations.set(view, (scriptGenerations.get(view) ?? 0) + 1);
       if (!navigationMainFrame(event, details, false)) return;
@@ -3878,7 +3897,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 }
                 break;
               case "resize":
-                await emulateDevice(contentsView(owned), request);
+                // A size change ends the recording before the page takes the
+                // new size, under the page it shows now.
+                await emulateDevice(contentsView(owned), request, () =>
+                  cutRecording(owned, "viewport-changed"),
+                );
                 break;
               case "hover":
                 await hoverTarget(contentsView(owned), owned.policy, request.target);
@@ -3960,7 +3983,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               case "screenshot":
                 break;
               case "record-start":
-                await startRecording(owned, activeTab(owned));
+                await startRecording(owned, activeTab(owned), signal);
                 break;
               case "record-stop":
                 break;
@@ -6258,6 +6281,27 @@ interface DeviceEmulationState {
 }
 const deviceEmulations = new WeakMap<object, DeviceEmulationState>();
 
+/** The size, scale and screen kind a `resize` gave a view, until a restore. */
+interface AppliedViewport {
+  readonly width: number;
+  readonly height: number;
+  readonly deviceScaleFactor: number;
+  readonly mobile: boolean;
+}
+/**
+ * Electron reports no device emulation back, so what was applied is kept per
+ * page; it lives in the view, not the debugger, and outlasts an attachment.
+ * A new document may be drawn by a new renderer, and Electron does not say
+ * the emulation follows it, so after a main-frame navigation or a renderer
+ * that is gone the size is `unknown`: something may still be applied, but
+ * not necessarily what was recorded.
+ */
+const appliedViewports = new WeakMap<object, AppliedViewport | "unknown">();
+
+function forgetAppliedViewport(contents: object): void {
+  if (appliedViewports.has(contents)) appliedViewports.set(contents, "unknown");
+}
+
 /**
  * The emulation a page's debugger holds. The protocol overrides end when the
  * attachment does, whoever ended it (developer tools opening on the view
@@ -6284,25 +6328,29 @@ function emulationOf(
  * person's window, and the protocol sets touch and color scheme for this page
  * alone. A page whose developer tools someone else attached is left alone. Each
  * field changes what it names; a call naming none restores all of them.
+ * `beforeSizeChange` runs once nothing can refuse the call any more and only
+ * when the page's size changes, or may change: a size set on a page this host
+ * has not sized since its last main-frame navigation may be the one it
+ * already has, and that is not known.
  */
 async function emulateDevice(
   view: BrowserSurfaceViewPort,
   request: BrowserSurfaceAction,
+  beforeSizeChange: () => void,
 ): Promise<void> {
   checkExecutionView(view);
   const contents = view.webContents;
   const client = contents.debugger;
-  const restoring =
-    request.viewport === undefined &&
-    request.touch === undefined &&
-    request.colorScheme === undefined;
+  const restoring = emulationRestore(request);
   const state = emulationOf(client);
   const touch = restoring ? false : (request.touch ?? state.touch);
   const colorScheme = restoring ? "default" : (request.colorScheme ?? state.colorScheme);
   const protocolChange = touch !== state.touch || colorScheme !== state.colorScheme;
   // The action's own dialog guard usually holds the attachment already; when
   // it could not, this attaches. A debugger someone else holds is theirs, and
-  // that is found out before the size changes, so a refused call changes nothing.
+  // that is found out before the size changes, so a refused call changes
+  // nothing. A call that fails while it is being applied (the page closing)
+  // may have changed some of it.
   let attachedHere = false;
   if (protocolChange) {
     if (!client.isAttached()) {
@@ -6313,7 +6361,24 @@ async function emulateDevice(
       throw new Error("Browser automation control is already in use.");
     }
   }
+  const applied = appliedViewports.get(contents);
   if (request.viewport !== undefined) {
+    const next: AppliedViewport = {
+      ...request.viewport,
+      deviceScaleFactor: request.deviceScaleFactor ?? 0,
+      mobile: request.mobile === true,
+    };
+    if (
+      applied === undefined ||
+      applied === "unknown" ||
+      applied.width !== next.width ||
+      applied.height !== next.height ||
+      applied.deviceScaleFactor !== next.deviceScaleFactor ||
+      applied.mobile !== next.mobile
+    ) {
+      beforeSizeChange();
+    }
+    appliedViewports.set(contents, next);
     contents.enableDeviceEmulation?.({
       screenPosition: request.mobile === true ? "mobile" : "desktop",
       screenSize: request.viewport,
@@ -6323,7 +6388,10 @@ async function emulateDevice(
       viewSize: request.viewport,
       scale: 1,
     });
-  } else if (restoring) {
+  } else if (restoring && applied !== undefined) {
+    // Only this call sizes a view, so one it never sized has nothing to undo.
+    beforeSizeChange();
+    appliedViewports.delete(contents);
     contents.disableDeviceEmulation?.();
   }
   if (!protocolChange) return;
@@ -6356,6 +6424,15 @@ async function emulateDevice(
     state.held = state.touch || state.colorScheme !== "default";
     if (!state.held && attachedHere) detachAgentDebugger(client);
   }
+}
+
+/** A `resize` naming none of its fields restores the page's own size, touch, and color scheme. */
+function emulationRestore(request: BrowserSurfaceAction): boolean {
+  return (
+    request.viewport === undefined &&
+    request.touch === undefined &&
+    request.colorScheme === undefined
+  );
 }
 
 /** What the page itself reports about its device, read by a fixed script. */
@@ -6567,7 +6644,11 @@ function attachmentHeld(client: BrowserSurfaceViewPort["webContents"]["debugger"
  * that holds a credential field withholds the whole recording, as a
  * screenshot of it would be withheld. A debugger someone else holds is theirs.
  */
-async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void> {
+async function startRecording(
+  owned: OwnedSurface,
+  tab: OwnedTab,
+  signal: AbortSignal | undefined,
+): Promise<void> {
   dropRecording(owned);
   const { view } = tab;
   const client = view.webContents.debugger;
@@ -6588,9 +6669,13 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
   let tail: Promise<void> = Promise.resolve();
   let ended: RecordingEnd | undefined;
   let lastShownFacts: RecordedTabFacts | undefined;
+  let firstFrameLooked = (): void => undefined;
+  const firstFrame = new Promise<void>((resolve) => {
+    firstFrameLooked = resolve;
+  });
   const endCollection = (
     atMs: number,
-    reason?: "tab-changed",
+    reason?: RecordingCut,
     facts?: RecordedTabFacts,
   ): RecordingEnd => {
     ended ??= {
@@ -6640,6 +6725,7 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
       } catch {
         frames.leaveOut();
       } finally {
+        firstFrameLooked();
         // Acknowledged after it was looked at: the page sends the next frame
         // only then, so a busy page cannot queue frames without bound.
         await client
@@ -6681,8 +6767,29 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
     listener,
     timer,
     settled: () => tail,
+    stopWaiting: firstFrameLooked,
   };
   owned.recording = recording;
+  // A page that does not repaint sends one frame at the start. Starting
+  // returns once it was looked at, as on the headless Browser, so the call's
+  // first step (a resize, a click that moves the page on) cannot end the
+  // recording before it holds the page it started on. A page that sends none
+  // does not hold the call beyond the bound, and a cancelled call not at all.
+  let boundTimer: ReturnType<typeof setTimeout> | undefined;
+  signal?.addEventListener("abort", firstFrameLooked, { once: true });
+  if (signal?.aborted === true) firstFrameLooked();
+  try {
+    await Promise.race([
+      firstFrame,
+      new Promise((resolve) => {
+        boundTimer = setTimeout(resolve, FIRST_FRAME_WAIT_MS);
+        boundTimer.unref?.();
+      }),
+    ]);
+  } finally {
+    clearTimeout(boundTimer);
+    signal?.removeEventListener("abort", firstFrameLooked);
+  }
 }
 
 /**
@@ -6693,6 +6800,7 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
  */
 function endScreencast(owned: OwnedSurface, recording: SurfaceRecording): void {
   clearTimeout(recording.timer);
+  recording.stopWaiting();
   const { client } = recording;
   try {
     client.removeListener?.("message", recording.listener);
@@ -6752,11 +6860,18 @@ async function finishRecording(
  * behind the one in front, and the stop saved it under the front tab's address.
  */
 function leaveRecordedTab(owned: OwnedSurface, front: OwnedTab | undefined): void {
+  if (front === owned.recording?.tab) return;
+  cutRecording(owned, "tab-changed");
+}
+
+/**
+ * Stop collecting frames now, under what the recorded tab shows now; the stop
+ * still looks at the frames already received.
+ */
+function cutRecording(owned: OwnedSurface, reason: RecordingCut): void {
   const recording = owned.recording;
-  if (recording === undefined || recording.ended() !== undefined || front === recording.tab) {
-    return;
-  }
-  recording.endCollection(performance.now(), "tab-changed");
+  if (recording === undefined || recording.ended() !== undefined) return;
+  recording.endCollection(performance.now(), reason);
   endScreencast(owned, recording);
 }
 

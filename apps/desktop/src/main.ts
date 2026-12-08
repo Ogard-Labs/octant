@@ -4700,15 +4700,21 @@ function installIpcHandlers(): void {
   });
   ipcMain.handle(IPC_CHANNELS.viewMenuShortcuts, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
-    const sidebar =
-      typeof value === "object" && value !== null
-        ? Reflect.get(value, "toggle-sidebar")
-        : undefined;
+    const chord = (command: "toggle-sidebar" | "toggle-terminal") => {
+      const reported =
+        typeof value === "object" && value !== null ? Reflect.get(value, command) : undefined;
+      return typeof reported === "string" && reported.length <= 64 ? reported : undefined;
+    };
     // A chord the menu cannot show leaves the item without one; nothing else is read.
     const next: ViewMenuShortcuts = {
-      "toggle-sidebar": typeof sidebar === "string" && sidebar.length <= 64 ? sidebar : undefined,
+      "toggle-sidebar": chord("toggle-sidebar"),
+      "toggle-terminal": chord("toggle-terminal"),
     };
-    if (next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"]) return;
+    if (
+      next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"] &&
+      next["toggle-terminal"] === viewMenuShortcuts["toggle-terminal"]
+    )
+      return;
     viewMenuShortcuts = next;
     installApplicationMenu();
   });

@@ -1733,6 +1733,9 @@ function ActiveSectionContent({
           <ServerAccessSettings
             codeProjectId={props.codeProjectId}
             workProjectId={props.workProjectId}
+            {...(props.workSettings?.settings?.defaultStrict === undefined
+              ? {}
+              : { workStrict: props.workSettings.settings.defaultStrict })}
             {...(props.onOpenServerProject === undefined
               ? {}
               : { onOpenServerProject: props.onOpenServerProject })}

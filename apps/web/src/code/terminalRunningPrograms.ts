@@ -10,20 +10,16 @@ import { createContext, useSyncExternalStore } from "react";
 let programs: ReadonlyMap<string, string> = new Map();
 const programListeners = new Set<() => void>();
 
-export function publishRunningProgram(tabId: string, program: string | undefined): void {
+/**
+ * Names the program a tab's shells last said runs, or none. Terminals report
+ * per shell through `terminalShellPrograms`, which loads with the terminal;
+ * the tab strips here only read.
+ */
+export function nameTabProgram(tabId: string, program: string | undefined): void {
   if (programs.get(tabId) === program) return;
   const next = new Map(programs);
   if (program === undefined) next.delete(tabId);
   else next.set(tabId, program);
-  programs = next;
-  for (const listener of [...programListeners]) listener();
-}
-
-/** Forgets every program a closed tab's shells named. */
-export function forgetRunningPrograms(tabId: string): void {
-  if (!programs.has(tabId)) return;
-  const next = new Map(programs);
-  next.delete(tabId);
   programs = next;
   for (const listener of [...programListeners]) listener();
 }
@@ -87,18 +83,17 @@ export function useBusyTerminalQuestionAsked(): boolean {
   );
 }
 
+/** Notes that a close has asked, so the question's dialog mounts. */
+export function noteBusyTerminalQuestion(): void {
+  if (questionAsked) return;
+  questionAsked = true;
+  for (const listener of [...askedListeners]) listener();
+}
+
 /**
- * Whether a close from a tab strip may stop the terminal its tab shows. It
- * asks only while a program runs there and the person kept the question on;
- * a terminal at its prompt closes as before.
+ * What closing a terminal runs: its question and its stops. It loads with the
+ * first close that may stop a shell, or with the terminal, not with the window.
  */
-export async function confirmBusyTerminalClose(tabId: string): Promise<boolean> {
-  const program = programs.get(tabId);
-  if (program === undefined) return true;
-  if (!questionAsked) {
-    questionAsked = true;
-    for (const listener of [...askedListeners]) listener();
-  }
-  const { askBeforeClosing } = await import("./busyTerminalPrompt");
-  return askBeforeClosing(program);
+export function loadTerminalCloses() {
+  return import("./terminalTabShells");
 }

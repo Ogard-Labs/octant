@@ -121,6 +121,15 @@ export type ShellActions = {
   readonly arrangeSideBySide: ShellController["arrangeSideBySide"];
   readonly closeDock: () => void;
   readonly closeDockTab: (tabId: string) => void;
+  /**
+   * Runs a tool's close once what it would lose is settled: a Files tool's
+   * drafts, or a busy shell among the Terminal tabs it names.
+   */
+  readonly closeToolTab: (
+    surface: RightUtilityDockSurfaceId | undefined,
+    close: () => void,
+    tabIds?: ReadonlyArray<string>,
+  ) => void;
   readonly closePane: ShellController["closePane"];
   /** Back from Home, with focus back where it was in the workspace. */
   readonly closeHome: () => void;

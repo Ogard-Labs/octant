@@ -21,11 +21,8 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
-import {
-  confirmBusyTerminalClose,
-  forgetRunningPrograms,
-  publishRunningProgram,
-} from "../code/terminalRunningPrograms";
+import { loadTerminalCloses } from "../code/terminalRunningPrograms";
+import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -975,48 +972,13 @@ export function WorkspaceView(props: WorkspaceViewProps) {
    */
   const stopsOwnShell = useCallback(
     async (surface: WorkspaceTab | undefined): Promise<boolean> => {
-      // A terminal surface that carries an identity of its own is the only
-      // thing that knows it: the identity was minted for that view and is
-      // recorded nowhere else, so closing the pane would leave the shell
-      // running with nothing able to reach, watch, or stop it for the rest of
-      // the session. The shutdown therefore has to be confirmed before the
-      // pane goes, not after — a transient failure, a refused operation, or a
-      // checkout that will not resolve all mean the pane is what has to stay.
-      // A surface with no identity of its own only views the thread's original
-      // terminal, which the thread's own Terminal surface still reaches, so it
-      // is left running.
-      if (surface?.kind !== "code-terminal" || surface.terminalId === undefined) return true;
-      const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
-      if (checkoutId === undefined) return false;
-      // The close stops the shell, so a program at work in it is asked about
-      // first, as it runs now: a tab behind another stopped hearing from it.
-      const { readTerminalProgramNow } = await import("../code/terminalProgramNow");
-      const now = await readTerminalProgramNow(props.codeController.client, {
-        threadId: surface.threadId,
-        checkoutId,
-        terminalId: surface.terminalId,
+      if (surface?.kind !== "code-terminal") return true;
+      const { closeTerminalTab } = await loadTerminalCloses();
+      return closeTerminalTab({
+        client: props.codeController.client,
+        tab: surface,
+        checkoutId: () => resolveCodeTabCheckoutId(surface, props.codeController),
       });
-      if (now.status === "read") publishRunningProgram(String(surface.id), now.program);
-      if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
-      const stopped = await props.codeController.client
-        .executeOperation({
-          kind: "stop-terminal",
-          operationId: globalThis.crypto.randomUUID() as never,
-          terminalId: surface.terminalId,
-          threadId: surface.threadId,
-          checkoutId,
-        })
-        .catch(() => undefined);
-      // A terminal the host no longer owns has already stopped — the user
-      // pressed Stop inside it, or its shell exited on its own — so there is
-      // nothing left to strand and the pane may go. Every other answer keeps
-      // the pane, because the pane is the only thing that can retry.
-      const cleaned =
-        stopped?.kind === "terminal-state" ||
-        (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
-      // The tab that named its program is going, with the program.
-      if (cleaned) forgetRunningPrograms(String(surface.id));
-      return cleaned;
     },
     [props.codeController],
   );
@@ -1252,17 +1214,25 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                   <OutsideContentProvider
                                     thread={outsideContentFor(surface, props.contextClient)}
                                   >
-                                    {onWelcomeGround(
-                                      surface,
-                                      props.welcomeGround === true,
-                                      renderTab(
+                                    <TerminalTabCloseContext
+                                      value={
+                                        surface.kind === "code-terminal"
+                                          ? () => void closePane(paneId)
+                                          : undefined
+                                      }
+                                    >
+                                      {onWelcomeGround(
                                         surface,
-                                        props,
-                                        paneId,
-                                        canvasContext,
-                                        newTaskDrafts,
-                                      ),
-                                    )}
+                                        props.welcomeGround === true,
+                                        renderTab(
+                                          surface,
+                                          props,
+                                          paneId,
+                                          canvasContext,
+                                          newTaskDrafts,
+                                        ),
+                                      )}
+                                    </TerminalTabCloseContext>
                                   </OutsideContentProvider>
                                 </TaskAccessContext>
                               </SurfaceLinkActionsProvider>

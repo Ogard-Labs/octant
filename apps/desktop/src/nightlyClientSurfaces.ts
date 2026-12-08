@@ -15,7 +15,11 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import type { DesktopIdentity } from "@octant/host-runtime";
-import { buildApplicationMenuTemplate } from "./applicationMenu";
+import {
+  buildApplicationMenuTemplate,
+  DEFAULT_VIEW_MENU_SHORTCUTS,
+  type ViewMenuShortcuts,
+} from "./applicationMenu";
 import {
   attentionBadgeLabel,
   attentionNotificationPresentation,
@@ -149,7 +153,7 @@ export function installNightlyClientSurfaces(options: {
     },
     quit: options.quit,
   });
-  let sidebarChord: string | undefined;
+  let viewShortcuts: ViewMenuShortcuts | undefined;
   const installMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -159,21 +163,27 @@ export function installNightlyClientSurfaces(options: {
           onOpenSettings: () => frontWindow()?.webContents.send(DESKTOP_IPC_CHANNELS.openSettings),
           onViewCommand: (command) =>
             frontWindow()?.webContents.send(DESKTOP_IPC_CHANNELS.viewMenuCommand, command),
-          ...(sidebarChord === undefined
-            ? {}
-            : { viewShortcuts: { "toggle-sidebar": sidebarChord } }),
+          ...(viewShortcuts === undefined ? {} : { viewShortcuts }),
           onQuit: (request) => quitShortcut.request(request),
         }),
       ),
     );
   register(DESKTOP_IPC_CHANNELS.viewMenuShortcuts, (_event, value) => {
-    const chord =
-      typeof value === "object" && value !== null
-        ? Reflect.get(value, "toggle-sidebar")
-        : undefined;
-    const next = typeof chord === "string" && chord.length <= 64 ? chord : undefined;
-    if (next === sidebarChord) return;
-    sidebarChord = next;
+    const chord = (command: "toggle-sidebar" | "toggle-terminal") => {
+      const reported =
+        typeof value === "object" && value !== null ? Reflect.get(value, command) : undefined;
+      return typeof reported === "string" && reported.length <= 64 ? reported : undefined;
+    };
+    const next: ViewMenuShortcuts = {
+      "toggle-sidebar": chord("toggle-sidebar") ?? DEFAULT_VIEW_MENU_SHORTCUTS["toggle-sidebar"],
+      "toggle-terminal": chord("toggle-terminal") ?? DEFAULT_VIEW_MENU_SHORTCUTS["toggle-terminal"],
+    };
+    if (
+      next["toggle-sidebar"] === viewShortcuts?.["toggle-sidebar"] &&
+      next["toggle-terminal"] === viewShortcuts?.["toggle-terminal"]
+    )
+      return;
+    viewShortcuts = next;
     if (platform === "darwin") installMenu();
   });
   if (platform === "darwin") installMenu();

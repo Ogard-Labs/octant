@@ -513,15 +513,19 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   their own shell is the approval, as it is for a local Project terminal.
   A Code Project opens it in Zen. A Work Project opens
   **Open terminal** in its Settings → Permissions → Servers row, only while this
-  live local window holds that Work Project and its default-off **Developer
-  tools** choice is on. Another Work Project offers its existing explicit
+  live local window holds that Work Project. Outside Strict it is offered
+  whatever the default-off **Developer tools** choice says; under Strict
+  (Work's default in Settings, since a server Project has no Strict choice of
+  its own) it waits for that choice to be on (maintainer decision,
+  2026-12-08). Another Work Project offers its existing explicit
   **Open Project** transition first. The login user, alias, canonical folder
   and Full remote access are shown before launch. No folder override or Work
   task context is accepted: this person's shell starts at the Project root,
   and grants no task, provider, credential or Browser authority.
   The host checks the window, Work enablement, Project binding, registry
-  login/profile and Developer tools before dispatch and after acquisition.
-  Switching/closing the window, hiding tools, disabling Work or removing or
+  login/profile, and under Strict Developer tools, before dispatch and after
+  acquisition. Switching/closing the window, hiding tools under Strict,
+  turning Strict on while tools are hidden, disabling Work or removing or
   changing that binding/registry retires its owned local SSH session. Stop
   during a pending start cancels only that window's exact Project/session
   and closes any late acquisition. Closing or unmounting the panel does the
@@ -583,10 +587,10 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   `set-server-work-developer-tools` command, from a local window or a paired
   device (maintainer decision, 2026-11-12; built), journals who and when as
   `server-projects.work-developer-tools-changed@1`. It reveals the action editor,
-  saved-action buttons, the person's Project terminal in this Settings row,
-  and active Work header/palette entries. It changes no task authority and
+  saved-action buttons, under Strict the person's Project terminal in this
+  Settings row, and active Work header/palette entries. It changes no task authority and
   enables no general Developer tools pane or other absent server Work surfaces.
-  Hiding it closes the person's SSH session; a person may turn it off while an
+  Hiding it under Strict closes the person's SSH session; a person may turn it off while an
   already admitted command keeps its separate execution authority. Work actions
   have closed standard input, refuse interactive terminal writes, and keep their
   output in the action dialog without a terminal handoff. This is an input/UI
@@ -981,8 +985,9 @@ the person's cloud account.
   ([Hub and spokes, decision H26](hub-and-spokes.md#decisions)).
 - Work file previews and editing, research sources, the status file and due
   dates for a Work Project on a server; its threads and person-operated Project
-  terminal are built. A local Work Project shows its terminal through its
-  Developer tools switch on its overview. A server Work Project uses the
+  terminal are built. A local Work Project shows its terminal whatever its
+  Developer tools switch says, and a server Work Project's terminal needs it
+  only under Strict. A server Work Project uses the
   Settings row above, which also offers a saved-action presentation switch; a
   general Developer tools pane remains absent.
 - Extra folders in a server Project.

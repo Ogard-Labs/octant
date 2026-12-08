@@ -23,6 +23,7 @@ import { OctantMenu } from "../ui/base/OctantMenu";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
+  type TerminalPaneCommand,
   type XtermAdapterRuntime,
 } from "./XtermTerminalAdapter";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -78,6 +79,19 @@ export interface CodeTerminalPaneProps {
   readonly onRunningProgram?: (program: string | undefined) => void;
   /** Opens the thread composer's mode menu when shown in Plan mode. */
   readonly onOpenModeMenu?: () => void;
+  /** Puts a new shell beside (`right`) or below (`down`) this one, in the same tab. */
+  readonly onSplit?: (direction: "right" | "down") => void;
+  /**
+   * Takes this terminal's split away once its shell has stopped. The pane
+   * stops the shell first, asking when a program is at work in it.
+   */
+  readonly onCloseSplit?: () => void;
+  /**
+   * Closes the tab this terminal is the first shell of. The tab's own close
+   * asks about a busy program and stops what it stops. Absent, the close
+   * chord does nothing.
+   */
+  readonly onCloseTab?: () => void;
   /**
    * Pins this terminal to the focus zone. Absent on a card that is already a
    * pinned window onto the shell, which has nothing to pin.
@@ -174,7 +188,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   );
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
   const [confirmingBusy, setConfirmingBusy] = useState<
-    { readonly action: "stop" | "restart"; readonly program: string } | undefined
+    { readonly action: "stop" | "restart" | "close"; readonly program: string } | undefined
   >(undefined);
   /** What the host last said runs in place of the shell; unknown means the prompt. */
   const [runningProgram, setRunningProgram] = useState<string>();
@@ -582,13 +596,24 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     }, 80);
   };
 
-  const control = async (action: "restart" | "stop") => {
+  // The split goes with its shell, and so does the program its tab named.
+  const closeSplit = () => {
+    onRunningProgram.current?.(undefined);
+    props.onCloseSplit?.();
+  };
+
+  const control = async (action: "restart" | "stop" | "close") => {
     const restart = props.restart;
     if (props.executionPolicy === "plan" || (action === "restart" && restart === undefined)) return;
+    // An ended shell has nothing left to stop; its split just goes.
+    if (action === "close" && result.state !== "running") {
+      closeSplit();
+      return;
+    }
     try {
       const operationId = props.createOperationId();
       const command =
-        action === "stop" || restart === undefined
+        action !== "restart" || restart === undefined
           ? ({
               kind: "stop-terminal",
               operationId,
@@ -610,17 +635,31 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       setFailure(undefined);
       setBrowserRefusal(undefined);
       const next = await props.client.executeOperation(command);
+      // A split closes only once its shell is gone, or the host no longer has
+      // it, so no shell runs on with nothing on screen to reach it.
+      if (
+        action === "close" &&
+        (next.kind === "terminal-state" ||
+          (next.kind === "operation-failed" && next.failure.message === "Terminal is unavailable."))
+      ) {
+        closeSplit();
+        return;
+      }
       if (next.kind === "terminal-state" && command.kind === "start-terminal") startedHere(next);
       else if (next.kind === "terminal-state") setResult(next);
       if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
-      setFailure(`Terminal ${action} failed. Reconnect and retry.`);
+      setFailure(
+        action === "close"
+          ? "Terminal close failed. Reconnect and retry."
+          : `Terminal ${action} failed. Reconnect and retry.`,
+      );
     }
   };
 
   // A program at work in the shell is what a stop would cut off, so the
   // person is asked first; a shell at its prompt has nothing to lose.
-  const askThenControl = (action: "stop" | "restart") => {
+  const askThenControl = (action: "stop" | "restart" | "close") => {
     if (
       runningProgram !== undefined &&
       result.state === "running" &&
@@ -630,6 +669,38 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       return;
     }
     void control(action);
+  };
+
+  // The terminal's own chords: a split's close takes the split away, and the
+  // tab's own shell's close takes its tab as the tab's close would. Where
+  // there is no tab to close (a pinned card) the chord does nothing: the
+  // thread's own shell keeps running when the place that shows it goes.
+  /** Carries out a pane chord, and says whether there was anything to do. */
+  const runCommand = (command: TerminalPaneCommand): boolean => {
+    switch (command) {
+      case "terminal-new":
+        if (props.onOpenAnotherTerminal === undefined) return false;
+        props.onOpenAnotherTerminal();
+        return true;
+      case "terminal-split-right":
+      case "terminal-split-down":
+        if (props.executionPolicy === "plan" || props.onSplit === undefined) return false;
+        props.onSplit(command === "terminal-split-right" ? "right" : "down");
+        return true;
+      case "terminal-close":
+        if (props.onCloseSplit !== undefined) {
+          // Plan stops no shell, so a split stays and the chord goes on.
+          if (props.executionPolicy === "plan") return false;
+          askThenControl("close");
+          return true;
+        }
+        if (props.onCloseTab === undefined) return false;
+        props.onCloseTab();
+        return true;
+      default:
+        command satisfies never;
+        return false;
+    }
   };
 
   const restartInFolder = async (folder: string) => {
@@ -798,6 +869,15 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       : [{ value: "add-selection", label: "Add selection to chat" }]),
     ...(props.onPinTerminal === undefined ? [] : [{ value: "pin", label: "Pin to Zen desk" }]),
     ...(props.onOpenAnotherTerminal === undefined ? [] : [{ value: "new", label: "New terminal" }]),
+    ...(props.onSplit === undefined || props.executionPolicy === "plan"
+      ? []
+      : [
+          { value: "split-right", label: "Split right" },
+          { value: "split-down", label: "Split down" },
+        ]),
+    ...(props.onCloseSplit === undefined || props.executionPolicy === "plan"
+      ? []
+      : [{ value: "close-split", label: "Close split" }]),
     ...(props.onOpenProviderTerminal === undefined || props.executionPolicy === "plan"
       ? []
       : [{ value: "provider", label: `Open ${props.onOpenProviderTerminal.name} terminal` }]),
@@ -826,6 +906,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     else if (value === "add-selection") addSelectionToChat();
     else if (value === "pin") props.onPinTerminal?.();
     else if (value === "new") props.onOpenAnotherTerminal?.();
+    else if (value === "split-right") runCommand("terminal-split-right");
+    else if (value === "split-down") runCommand("terminal-split-down");
+    else if (value === "close-split") runCommand("terminal-close");
     else if (value === "provider") props.onOpenProviderTerminal?.open();
     else if (value === "browser-on") setConfirmingBrowser(true);
     else if (value === "browser-off") void switchBrowserOff();
@@ -960,6 +1043,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             ariaLabel="Repository terminal"
             interactive={interactive}
             {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+            onCommand={runCommand}
             onData={(data) => enqueueWrite(data)}
             onOutputSink={(sink) => {
               outputSink.current = sink;

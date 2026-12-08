@@ -6880,4 +6880,18 @@ describe("app shortcuts from a focused page", () => {
     expect(appShortcutOf(key("k", { control: true }), "darwin")).toBeUndefined();
     expect(appShortcutOf({ ...key("k", { meta: true }), type: "keyUp" }, "darwin")).toBeUndefined();
   });
+
+  it("a Browser page hands Mod+J to the window", async () => {
+    const { appShortcutOf } = await import("./browserSurfaceHost");
+    const key = (key: string, modifiers: Record<string, boolean> = {}) => ({
+      type: "keyDown",
+      key,
+      ...modifiers,
+    });
+    expect(appShortcutOf(key("j", { meta: true }), "darwin")?.key).toBe("j");
+    expect(appShortcutOf(key("j", { control: true }), "win32")?.key).toBe("j");
+    expect(appShortcutOf(key("j", { control: true }), "linux")?.key).toBe("j");
+    // Control+J on macOS stays with the page, as Control+K does.
+    expect(appShortcutOf(key("j", { control: true }), "darwin")).toBeUndefined();
+  });
 });

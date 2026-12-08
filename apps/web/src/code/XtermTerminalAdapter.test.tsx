@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { useViewMenuCommands } from "../shell/useViewMenuCommands";
 import { TerminalShellContext, TerminalSlot } from "../shell/terminalSlot";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import {
@@ -15,9 +17,11 @@ vi.mock("../shell/terminalCycle", () => ({ terminalCycleFor: () => shared }));
 
 describe("XtermTerminalAdapter", () => {
   describe("leaving the terminal from the keyboard", () => {
-    async function mountBetweenControls(slot?: string) {
+    async function mountBetweenControls(slot?: string, around?: ReactNode, inPane = true) {
       const mount = vi.fn<XtermAdapterRuntime["mount"]>(() => session());
       const onData = vi.fn();
+      // A pane closes a tab but has none to split: it acts on Close alone.
+      const onCommand = vi.fn((command: string) => command !== "terminal-split-down");
       const loadRuntime = vi.fn(async () => ({ mount }));
       const controls = (
         <>
@@ -26,11 +30,13 @@ describe("XtermTerminalAdapter", () => {
             ariaLabel="Repository terminal"
             interactive
             loadRuntime={loadRuntime}
+            {...(inPane ? { onCommand } : {})}
             onData={onData}
             onResize={vi.fn()}
             output=""
           />
           <button type="button">After</button>
+          {around}
         </>
       );
       render(
@@ -40,7 +46,7 @@ describe("XtermTerminalAdapter", () => {
       );
       await act(async () => void (await loadRuntime.mock.results[0]?.value));
       const interceptKey = mount.mock.calls[0]![1].interceptKey!;
-      return { interceptKey, onData };
+      return { interceptKey, onData, onCommand };
     }
     const press = (key: string, init: KeyboardEventInit = {}) =>
       new KeyboardEvent("keydown", { key, cancelable: true, ...init });
@@ -173,6 +179,116 @@ describe("XtermTerminalAdapter", () => {
       expect(find.defaultPrevented).toBe(true);
       const field = await screen.findByRole("textbox", { name: "Find in terminal" });
       expect(field).toHaveFocus();
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("on Windows, Control+Alt+Shift+D in a focused terminal splits it down", async () => {
+      const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      onCommand.mockImplementation(() => true);
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      // Control+D is the shell's end of input off Apple hardware.
+      expect(interceptKey(press("d", { ctrlKey: true }))).toBe(false);
+      const down = press("D", { ctrlKey: true, altKey: true, shiftKey: true });
+      expect(interceptKey(down)).toBe(true);
+      expect(down.defaultPrevented).toBe(true);
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-down");
+      expect(interceptKey(press("D", { ctrlKey: true, shiftKey: true }))).toBe(true);
+      expect(onCommand).toHaveBeenLastCalledWith("terminal-split-right");
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("splits once for a held chord and claims its repeats, which do nothing", async () => {
+      const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      onCommand.mockImplementation(() => true);
+      screen.getByRole("region", { name: "Repository terminal" }).focus();
+
+      const chord = { ctrlKey: true, shiftKey: true } as const;
+      expect(interceptKey(press("D", chord))).toBe(true);
+      for (let repeat = 0; repeat < 3; repeat += 1) {
+        const again = press("D", { ...chord, repeat: true });
+        expect(interceptKey(again)).toBe(true);
+        expect(again.defaultPrevented).toBe(true);
+      }
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-right");
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("claims the repeats of a chord held down in the terminal it moved focus from", async () => {
+      const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      onCommand.mockImplementation(() => true);
+      screen.getByRole("region", { name: "Repository terminal" }).focus();
+
+      // The split the press opened took focus while the keys were still held.
+      const again = press("D", { ctrlKey: true, shiftKey: true, repeat: true });
+      expect(interceptKey(again)).toBe(true);
+      expect(again.defaultPrevented).toBe(true);
+      expect(onCommand).not.toHaveBeenCalled();
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("leaves a chord its pane cannot act on to the shell, with its keyup", async () => {
+      const { interceptKey, onCommand } = await mountBetweenControls();
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      const down = press("D", { ctrlKey: true, altKey: true, shiftKey: true });
+      expect(interceptKey(down)).toBe(false);
+      expect(down.defaultPrevented).toBe(false);
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-down");
+      expect(
+        interceptKey(
+          new KeyboardEvent("keyup", { key: "D", ctrlKey: true, altKey: true, shiftKey: true }),
+        ),
+      ).toBe(false);
+      const close = press("W", { ctrlKey: true, shiftKey: true });
+      expect(interceptKey(close)).toBe(true);
+      expect(close.defaultPrevented).toBe(true);
+    });
+
+    it("on Windows, a terminal with no tab to close leaves Control+Shift+W unclaimed", async () => {
+      const { interceptKey, onData } = await mountBetweenControls(undefined, undefined, false);
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      // Claiming the chord here would swallow it with nothing to close.
+      const close = press("W", { ctrlKey: true, shiftKey: true });
+      expect(interceptKey(close)).toBe(false);
+      expect(close.defaultPrevented).toBe(false);
+      expect(onData).not.toHaveBeenCalled();
+    });
+
+    it("Control+J in a focused terminal on Windows hides it and sends nothing to the shell", async () => {
+      const toggleTerminal = vi.fn();
+      function ViewMenu() {
+        useViewMenuCommands(undefined, {
+          toggleSidebar: vi.fn(),
+          toggleTerminal,
+          toggleEnvironment: vi.fn(),
+        });
+        return null;
+      }
+      const { interceptKey, onData, onCommand } = await mountBetweenControls(
+        undefined,
+        <ViewMenu />,
+      );
+      const terminal = screen.getByRole("region", { name: "Repository terminal" });
+      terminal.focus();
+
+      const toggle = new KeyboardEvent("keydown", {
+        key: "j",
+        code: "KeyJ",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      // Claimed from the shell, where Control+J runs the typed line, and left
+      // for the window's listener, which runs the toggle once.
+      expect(interceptKey(toggle)).toBe(true);
+      terminal.dispatchEvent(toggle);
+      expect(toggleTerminal).toHaveBeenCalledOnce();
+      expect(onCommand).not.toHaveBeenCalled();
       expect(onData).not.toHaveBeenCalled();
     });
 

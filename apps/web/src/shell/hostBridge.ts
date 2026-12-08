@@ -923,7 +923,10 @@ export interface OctantHostBridge
     listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
   ) => () => void;
   /** Reports the sidebar's chord, so the native View menu shows the one the person set. */
-  readonly setViewMenuShortcuts?: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
+  readonly setViewMenuShortcuts?: (shortcuts: {
+    readonly "toggle-sidebar"?: string;
+    readonly "toggle-terminal"?: string;
+  }) => void;
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 
