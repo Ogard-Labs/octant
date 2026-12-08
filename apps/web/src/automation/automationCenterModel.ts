@@ -317,7 +317,7 @@ export type AutomationTriggerFormValue =
 
 /**
  * "project" follows the Project's level and "thread" the level of the thread
- * a routine runs in, storing none; the rest cap a run, never raise it.
+ * a routine runs in, storing none; the rest set each run's level.
  */
 export type AutomationRunLevelChoice = "project" | "thread" | AutomationRunLevel;
 

@@ -253,6 +253,9 @@ export function createRoutineProposalTools(input: {
         });
         if (decided === "refused-in-plan")
           return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+        // Like any routine an agent sets up, it runs at this turn's level,
+        // read from the turn and never from the agent's input.
+        const webhookRunLevel = automationRunLevelOfPosture(input.readPosture?.());
         let active = decided === "create-active";
         if (decided === "ask-on-card") {
           if (input.askWebhookConfirm === undefined) {
@@ -269,8 +272,8 @@ export function createRoutineProposalTools(input: {
             `Create webhook routine "${parsed.name}"?`,
             endpointSummary,
             parsed.inThread
-              ? "Each incoming delivery is a new turn in this thread, asking first, with outside-content framing."
-              : "Each incoming delivery starts a fresh Ask-first thread with outside-content framing.",
+              ? `Each incoming delivery is a new turn in this thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`
+              : `Each incoming delivery starts a new thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`,
             "Prompt:",
             parsed.prompt,
           ].join("\n");
@@ -319,6 +322,7 @@ export function createRoutineProposalTools(input: {
           ...(parsed.endpointId === undefined ? {} : { endpointId: parsed.endpointId }),
           ...(parsed.inThread ? { inThread: true } : {}),
           ...(parsed.freshSession ? { freshSession: true } : {}),
+          ...(webhookRunLevel === undefined ? {} : { runLevel: webhookRunLevel }),
           active,
           ...(signal === undefined ? {} : { signal }),
         });
@@ -913,6 +917,20 @@ function automationRunLevelOfPosture(
       return "full-access";
     default:
       return undefined;
+  }
+}
+
+/** How a confirmation card names the level a routine's runs take. */
+function runLevelPhrase(level: AutomationRunLevel | undefined): string {
+  switch (level) {
+    case "auto-accept-edits":
+      return "accepting edits";
+    case "auto":
+      return "at Auto";
+    case "full-access":
+      return "at Full access";
+    default:
+      return "asking first";
   }
 }
 

@@ -11,6 +11,7 @@ import {
   type RoutineProposalId,
   type WebhookSignatureScheme,
   type WindowId,
+  type AutomationRunLevel,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
 import type { RoutineManagementOperations, RoutineManagementPort } from "./routineTools";
@@ -82,6 +83,8 @@ export interface WebhookRoutineCreateInput {
   readonly inThread?: boolean;
   /** Each delivery in the thread starts on a clean provider session. */
   readonly freshSession?: boolean;
+  /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
+  readonly runLevel?: AutomationRunLevel;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }

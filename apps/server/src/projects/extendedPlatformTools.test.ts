@@ -131,6 +131,7 @@ describe("extended routine proposals and management", () => {
         name: "Deploy webhook",
         prompt: "Inspect incoming deploy event",
         scheme: "github",
+        runLevel: "full-access",
         active: true,
       }),
     );
@@ -254,6 +255,62 @@ describe("extended routine proposals and management", () => {
     });
     expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
     expect(createWebhook).not.toHaveBeenCalled();
+  });
+
+  it("stores the creating turn's level on an agent's webhook routine in its own thread and names it on the card", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000003",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      endpointId: "CCCCCCCCCCCCCCCCCCCCCC",
+      scheme: "standard-webhooks" as const,
+      webhookPath: "/hooks/CCCCCCCCCCCCCCCCCCCCCC",
+      webhookUrl: "/hooks/CCCCCCCCCCCCCCCCCCCCCC",
+      published: true,
+      endpointCreated: false,
+      paused: false,
+    }));
+    proposals.bindWebhookCreator(createWebhook);
+    const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const toolsAt = (strict: boolean) =>
+      createRoutineProposalTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "work",
+          projectId: String(projectId),
+        },
+        isAutomationOrigin: false,
+        proposals,
+        askWebhookConfirm,
+        readPosture: () => "approval-gated",
+        readStrict: () => strict,
+        readOutsideContent: () => false,
+        now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+      });
+    const inputJson = JSON.stringify({
+      name: "Release hook",
+      prompt: "Summarize the release payload",
+      trigger: "webhook",
+      webhookEndpointId: "CCCCCCCCCCCCCCCCCCCCCC",
+      inThread: true,
+    });
+
+    await expect(
+      toolsAt(false).execute({ name: ROUTINE_PROPOSAL_TOOL_NAME, inputJson }),
+    ).resolves.toMatchObject({ result: { status: "created" } });
+    expect(askWebhookConfirm).not.toHaveBeenCalled();
+    expect(createWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({ inThread: true, runLevel: "ask-first", active: true }),
+    );
+
+    await toolsAt(true).execute({ name: ROUTINE_PROPOSAL_TOOL_NAME, inputJson });
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain(
+      "Each incoming delivery is a new turn in this thread, asking first,",
+    );
   });
 
   it("supports resume, update, delete, and run-now on octant_routines under Strict while enforcing Plan refusal", async () => {

@@ -1037,7 +1037,7 @@
   relayed through it runs its ordinary pinned TLS to the host inside, so the
   hub and the front see only ciphertext, and pairing stays on the private
   network. Visitor text and webhook payloads are outside content, a run a
-  webhook starts never reaches Full access, and Pause remote access closes
+  webhook starts runs at its routine's level as any routine does, and Pause remote access closes
   the entrance.
 
 ## Host trust and platform identity

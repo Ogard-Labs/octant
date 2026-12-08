@@ -1919,6 +1919,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       ...(input.inThread === true && input.freshSession === true
         ? { sessionPolicy: "fresh-each-run" }
         : {}),
+      ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
     });
     if (built.status === "refused") {
       await cleanupEndpoint();
