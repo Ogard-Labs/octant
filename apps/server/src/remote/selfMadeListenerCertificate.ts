@@ -71,8 +71,15 @@ export type SelfMadeListenerCertificate =
     };
 
 export interface SelfMadeListenerCertificateStore {
-  /** Loads or makes the key, renews the certificate when due, and returns both with the pin. */
-  readonly ensure: (hostname: string) => SelfMadeListenerCertificate;
+  /**
+   * Loads or makes the key, renews the certificate when due or when it does
+   * not name every address asked for, and returns both with the pin. The key
+   * never changes here, so naming another address keeps the pin.
+   */
+  readonly ensure: (
+    hostname: string,
+    alsoNames?: ReadonlyArray<string>,
+  ) => SelfMadeListenerCertificate;
   readonly transition: () => ListenerKeyTransition | undefined;
   readonly prepareTransition: (input: {
     readonly hostId: string;
@@ -163,9 +170,16 @@ export function createSelfMadeListenerCertificateStore(
   };
 
   const store: SelfMadeListenerCertificateStore = {
-    ensure: (hostname) => {
+    ensure: (hostname, alsoNames = []) => {
       const address = listenerAddress(hostname);
       if (address === undefined) return { status: "refused", code: "invalid-tls" };
+      const others: string[] = [];
+      for (const name of alsoNames) {
+        const other = listenerAddress(name);
+        if (other === undefined) return { status: "refused", code: "invalid-tls" };
+        if (other !== address && !others.includes(other)) others.push(other);
+      }
+      const names = [address, ...others];
       const files = options.tlsFiles;
       if (
         (files !== undefined && files.dataDirectory !== options.dataDirectory) ||
@@ -233,7 +247,7 @@ export function createSelfMadeListenerCertificateStore(
       let certificate: string | undefined;
       let firstUse = false;
       if (files === undefined)
-        certificate = readUsableCertificate(certificatePath, publicKey, address, at);
+        certificate = readUsableCertificate(certificatePath, publicKey, names, at);
       else {
         const loaded = files.read("certificate");
         if (loaded.status !== "ready" && loaded.status !== "missing")
@@ -242,7 +256,7 @@ export function createSelfMadeListenerCertificateStore(
         if (loaded.status === "ready") {
           try {
             if (loaded.bytes.length > 16384) return { status: "refused", code: "invalid-tls" };
-            certificate = usableCertificate(loaded.bytes.toString("utf8"), publicKey, address, at);
+            certificate = usableCertificate(loaded.bytes.toString("utf8"), publicKey, names, at);
           } finally {
             loaded.bytes.fill(0);
           }
@@ -258,6 +272,7 @@ export function createSelfMadeListenerCertificateStore(
               privateKey,
               publicKey,
               hostname: address,
+              alsoNames: others,
               notBefore,
               notAfter: new Date(notBefore.getTime() + VALIDITY_MS),
             }),
@@ -277,7 +292,7 @@ export function createSelfMadeListenerCertificateStore(
                 const admitted = usableCertificate(
                   saved.bytes.toString("utf8"),
                   publicKey,
-                  address,
+                  names,
                   at,
                 );
                 if (admitted === undefined) return { status: "refused", code: "invalid-tls" };
@@ -486,7 +501,7 @@ function readOwnerOnlyKey(path: string): LoadedKey {
 function readUsableCertificate(
   path: string,
   publicKey: ReturnType<typeof createPublicKey>,
-  address: string,
+  names: ReadonlyArray<string>,
   at: Date,
 ): string | undefined {
   let pem: string;
@@ -500,13 +515,13 @@ function readUsableCertificate(
   } catch {
     return undefined;
   }
-  return usableCertificate(pem, publicKey, address, at);
+  return usableCertificate(pem, publicKey, names, at);
 }
 
 function usableCertificate(
   pem: string,
   publicKey: ReturnType<typeof createPublicKey>,
-  address: string,
+  names: ReadonlyArray<string>,
   at: Date,
 ): string | undefined {
   let certificate: X509Certificate;
@@ -529,10 +544,11 @@ function usableCertificate(
     return undefined;
   }
   try {
-    const covered =
+    const covered = names.every((address) =>
       isIP(address) === 0
         ? certificate.checkHost(address) === address
-        : certificate.checkIP(address) === address;
+        : certificate.checkIP(address) === address,
+    );
     return covered ? pem : undefined;
   } catch {
     return undefined;

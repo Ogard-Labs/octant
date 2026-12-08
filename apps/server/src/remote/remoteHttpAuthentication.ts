@@ -86,6 +86,7 @@ export const REMOTE_AUTH_ROUTE_IDS = {
   pushDeliveries: "remote-auth-push-deliveries",
   liveStatusToken: "remote-auth-live-status-token",
   relayAddress: "remote-relay-address",
+  routes: "remote-routes",
   serverProxySession: "remote-auth-server-proxy-session",
 } as const;
 
@@ -331,6 +332,8 @@ export interface RemoteHttpAuthenticationOptions {
   readonly pairedDeviceKeyFingerprint?: (deviceId: string) => string | undefined;
   /** What this host tells one of its paired devices about reaching it through the hub. */
   readonly relayAddressFor?: (deviceId: string) => RemoteRelayAddressAnswer;
+  /** The origins the host serves now, primary first; it rereads the host's addresses first. */
+  readonly servedOrigins?: () => Promise<ReadonlyArray<string>>;
   readonly signNegotiationMetadata: (payload: string) => string;
   readonly admission?: RemoteAdmissionPort;
   readonly credentialSelfService?: RemoteCredentialSelfServicePort;
@@ -746,6 +749,17 @@ export function createRemoteHttpAuthentication(
           return jsonResponse(200, { status: "unavailable" });
         }
         return jsonResponse(200, options.relayAddressFor(String(principal.deviceId)));
+      }
+
+      if (route?.id === REMOTE_AUTH_ROUTE_IDS.routes) {
+        registryRelease?.();
+        registryRelease = undefined;
+        const origins = (await options.servedOrigins?.()) ?? [];
+        // A session always arrives on a served origin, so the list is never
+        // empty while one is open; the arriving origin stands in if it is.
+        return jsonResponse(200, {
+          origins: origins.length > 0 ? origins : [new URL(request.url).origin],
+        });
       }
 
       if (isPushTokenRoute) {
@@ -1532,6 +1546,12 @@ async function authenticateRequest(
   if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(method)) throw new RemoteHttpAuthFailure(400, "invalid");
   const safe = SAFE_METHODS.has(method);
 
+  // A session stays on the origin it was negotiated on. With one origin per
+  // host this always held; a host that serves several private addresses must
+  // not let a session made on one be used on another.
+  if (new URL(request.url).origin !== sessionFacts.origin) {
+    throw new RemoteHttpAuthFailure(401, "unauthorized");
+  }
   const origin = request.headers.get("origin");
   if (origin !== null && origin !== sessionFacts.origin) {
     throw new RemoteHttpAuthFailure(401, "unauthorized");

@@ -81,6 +81,11 @@ export interface RemoteProtocolServiceOptions {
   readonly hostId: StableHostId;
   readonly displayName: string;
   readonly serverBuildVersion: string;
+  /**
+   * The primary origin: the one the pairing code names and devices register
+   * on. The host may also serve its other private addresses on the same key;
+   * a hello and a negotiation name the origin the request arrived on.
+   */
   readonly remoteOrigin: string;
   readonly supportedProtocolRange: ProtocolRange;
   readonly securityFloor: number;
@@ -189,7 +194,10 @@ export class RemoteProtocolService {
    * request; without one (a client built before client nonces) it is the
    * version 1 hello those clients verify.
    */
-  issueHostHello(request: { readonly clientNonce?: string | undefined } = {}): HostHelloV1 {
+  issueHostHello(
+    request: { readonly clientNonce?: string | undefined } = {},
+    arrivedOrigin: string = this.#remoteOrigin,
+  ): HostHelloV1 {
     const now = this.#now();
     this.#purgeNonces(now);
     if (this.#nonces.size >= MAX_HOST_HELLO_NONCES) {
@@ -208,7 +216,7 @@ export class RemoteProtocolService {
       supportedProtocolRange: this.#supportedProtocolRange,
       authenticationProtocolVersions: [...this.#authenticationProtocolVersions],
       securityFloor: this.#securityFloor,
-      remoteOrigin: this.#remoteOrigin,
+      remoteOrigin: arrivedOrigin,
       nonce,
       ...(request.clientNonce === undefined ? {} : { clientNonce: request.clientNonce }),
       expiresAt: new Date(expiresAt).toISOString(),
@@ -266,6 +274,8 @@ export class RemoteProtocolService {
   negotiate(input: {
     readonly sourceClass: RemoteSourceClass;
     readonly request: unknown;
+    /** The served origin the request arrived on; the session is bound to it. */
+    readonly arrivedOrigin?: string;
   }): NegotiatedProtocolV1 {
     this.#requireTrustedSourceClass(input.sourceClass);
     let request;
@@ -276,7 +286,7 @@ export class RemoteProtocolService {
     }
     const now = this.#now();
     this.#consumeNonce(request.hostHelloNonce);
-    if (request.origin !== this.#remoteOrigin) {
+    if (request.origin !== (input.arrivedOrigin ?? this.#remoteOrigin)) {
       throw new RemoteProtocolError("unauthorized", "Remote protocol request is unauthorized.");
     }
     const challenge = this.#selectChallenge.get(digest(request.challengeId)) as
@@ -296,13 +306,15 @@ export class RemoteProtocolService {
       device === undefined ||
       device.hostId !== this.#hostId ||
       device.state !== "active" ||
-      device.origin !== request.origin ||
+      // A device registers on the primary origin and may sign in on any
+      // origin the host serves.
+      device.origin !== this.#remoteOrigin ||
       device.credentialGeneration !== challenge.credential_generation
     ) {
       throw new RemoteProtocolError(
         "unauthorized",
         "Remote protocol request is unauthorized.",
-        device?.hostId === this.#hostId && device.origin === request.origin
+        device?.hostId === this.#hostId && device.origin === this.#remoteOrigin
           ? device.state === "expired"
             ? "expired"
             : device.state === "revoked"
