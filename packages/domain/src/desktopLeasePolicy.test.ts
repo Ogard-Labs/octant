@@ -386,7 +386,7 @@ describe("desktop lease policy", () => {
     }
   });
 
-  it("sends a file into a desktop on this computer with no card at Ask first when Strict is off, and still confirms one leaving the machine", () => {
+  it("sends a file into a desktop on this computer with no card at Ask first when Strict is off, and still confirms one leaving the machine while that setting is on", () => {
     const outsideStrict = {
       locality: "host-local",
       initiator: "agent",
@@ -417,6 +417,14 @@ describe("desktop lease policy", () => {
         executionPolicy: "approval-gated",
         locality: "cloud",
         confirmBilledDesktops: false,
+      }),
+    ).toEqual({ kind: "proceed" });
+    // Under Strict, or where Strict is not known, it asks.
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        outsideStrict: false,
       }),
     ).toEqual({ kind: "ask", asks: "in-thread" });
   });
