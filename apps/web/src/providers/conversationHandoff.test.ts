@@ -1,6 +1,13 @@
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it } from "vitest";
-import { pendingThreadHandoff, threadHandoffDisclosure } from "./conversationHandoff";
+import {
+  accountMoveContinuesOn,
+  accountMoveCopiesSession,
+  chatSessionTail,
+  pendingThreadHandoff,
+  threadHandoffDisclosure,
+  undeliveredHandoff,
+} from "./conversationHandoff";
 
 const native = "10000000-0000-4000-8000-000000000001";
 const hosted = "10000000-0000-4000-8000-000000000002";
@@ -100,6 +107,264 @@ describe("pendingThreadHandoff", () => {
         modelPool: { candidates: [model(native), model(hosted)] },
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("a handoff that stopped before it finished", () => {
+  const other = "10000000-0000-4000-8000-000000000003";
+  const withOther = [...groups, group(other, "codex", "Codex")];
+  const switched = {
+    reason: "provider-switch",
+    previousProviderInstanceId: hosted,
+    previousModelId: "m",
+  } as never;
+
+  it("is the latest turn's own while that turn did not complete, and never a copied session", () => {
+    expect(undeliveredHandoff({ handoff: switched, completed: false })).toBe(switched);
+    expect(undeliveredHandoff({ handoff: switched, completed: true })).toBeUndefined();
+    expect(
+      undeliveredHandoff({ handoff: { reason: "account-move" }, completed: false }),
+    ).toBeUndefined();
+    expect(undeliveredHandoff({ handoff: undefined, completed: false })).toBeUndefined();
+    expect(undeliveredHandoff(undefined)).toBeUndefined();
+  });
+
+  it("draws the boundary again from the provider the conversation came from, though the thread stayed where the stopped turn ran", () => {
+    // The stopped turn already ran on the selected provider, so without its
+    // record nothing said the next message hands the conversation over again.
+    expect(
+      pendingThreadHandoff({
+        groups: withOther,
+        selected: model(native),
+        latest: model(native),
+        undelivered: switched,
+      }),
+    ).toEqual({
+      kind: "context-handoff",
+      from: model(hosted),
+      to: model(native),
+      pending: true,
+      noSessionCopy: true,
+    });
+    // Moved on to a third provider, it still comes from the first.
+    expect(
+      pendingThreadHandoff({
+        groups: withOther,
+        selected: model(other),
+        latest: model(native),
+        undelivered: switched,
+      }),
+    ).toMatchObject({ kind: "context-handoff", from: model(hosted), to: model(other) });
+  });
+
+  it("draws a branch's or a fork's boundary again after its first turn stopped", () => {
+    for (const reason of ["branch", "fork"] as const) {
+      expect(
+        pendingThreadHandoff({
+          groups: withOther,
+          selected: model(native),
+          latest: model(native),
+          undelivered: { reason } as never,
+        }),
+      ).toEqual({ kind: reason, pending: true });
+    }
+    // On another provider since, the host reads the stopped turn as a switch.
+    expect(
+      pendingThreadHandoff({
+        groups: withOther,
+        selected: model(other),
+        latest: model(native),
+        undelivered: { reason: "branch" } as never,
+      }),
+    ).toEqual({
+      kind: "context-handoff",
+      from: model(native),
+      to: model(other),
+      pending: true,
+      noSessionCopy: true,
+    });
+  });
+
+  it("draws nothing again while the turn that carries the handoff is still going", () => {
+    // Drawn under the reply still streaming, it said the next message starts
+    // a new session, which is false once that reply finishes.
+    for (const undelivered of [switched, { reason: "branch" }, { reason: "fork" }] as never[]) {
+      expect(
+        pendingThreadHandoff({
+          groups: withOther,
+          selected: model(native),
+          latest: model(native),
+          undelivered,
+          turnGoing: true,
+        }),
+      ).toBeUndefined();
+    }
+    // Pointed elsewhere meanwhile, it still promises no copy of a session
+    // that may hold less than the thread.
+    expect(
+      pendingThreadHandoff({
+        groups: withOther,
+        selected: model(other),
+        latest: model(native),
+        undelivered: switched,
+        turnGoing: true,
+      }),
+    ).toEqual({
+      kind: "context-handoff",
+      from: model(native),
+      to: model(other),
+      pending: true,
+      noSessionCopy: true,
+    });
+  });
+
+  it("promises no copied session across a boundary when the latest turn left none to copy", () => {
+    expect(
+      pendingThreadHandoff({
+        groups: withOther,
+        selected: model(other),
+        latest: model(native),
+        noSessionToCopy: true,
+      }),
+    ).toMatchObject({ kind: "context-handoff", noSessionCopy: true });
+  });
+});
+
+describe("the session a Chat thread's next message takes up", () => {
+  const attempt = (providerInstanceId: string, createdAt: string) =>
+    ({ providerInstanceId, modelId: "m", createdAt, outcome: "completed" }) as never;
+  const turn = (id: string, sequence: number, attempts: ReadonlyArray<never>, rewoundAt?: string) =>
+    ({
+      id,
+      sequence,
+      attempts,
+      ...(rewoundAt === undefined ? {} : { rewound: { rewindId: "r", rewoundAt } }),
+    }) as never;
+
+  it("is the latest turn's latest attempt in a thread that was never rewound", () => {
+    const first = attempt(native, "2026-12-01T10:00:00.000Z");
+    const tail = chatSessionTail([turn("a", 1, [first])]);
+    expect(tail).toMatchObject({ attempt: first, rewound: false });
+    expect(chatSessionTail([])).toEqual({ turn: undefined, attempt: undefined, rewound: false });
+  });
+
+  it("is the rewound tail's, marked rewound, until an attempt runs on a kept turn", () => {
+    const kept = attempt(native, "2026-12-01T10:00:00.000Z");
+    const removed = attempt(hosted, "2026-12-01T10:05:00.000Z");
+    const rewound = [turn("a", 1, [kept]), turn("b", 2, [removed], "2026-12-01T10:10:00.000Z")];
+    expect(chatSessionTail(rewound)).toMatchObject({ attempt: removed, rewound: true });
+
+    // A retry of the kept turn after the rewind started a session of its own.
+    const retried = attempt(native, "2026-12-01T10:15:00.000Z");
+    expect(
+      chatSessionTail([
+        turn("a", 1, [kept, retried]),
+        turn("b", 2, [removed], "2026-12-01T10:10:00.000Z"),
+      ]),
+    ).toMatchObject({ attempt: retried, rewound: false });
+  });
+
+  it("is nothing when the rewind kept no turn: the thread starts again as it did at first", () => {
+    const removed = attempt(native, "2026-12-01T10:05:00.000Z");
+    expect(chatSessionTail([turn("a", 1, [removed], "2026-12-01T10:10:00.000Z")])).toEqual({
+      turn: undefined,
+      attempt: undefined,
+      rewound: true,
+    });
+  });
+});
+
+describe("whether the Move to account dialog may promise a copied session", () => {
+  const work = "10000000-0000-4000-8000-000000000011";
+  const personal = "10000000-0000-4000-8000-000000000012";
+  const signedOut = "10000000-0000-4000-8000-000000000013";
+  const accounts = [group(work, "claude", "Work"), group(personal, "claude", "Personal")];
+
+  it("does when the session is held by another account of the target's provider", () => {
+    expect(
+      accountMoveCopiesSession({
+        groups: accounts,
+        accounts: [],
+        sessionAccountId: work,
+        targets: [group(personal, "claude", "Personal")],
+      }),
+    ).toBe(true);
+    // The account that holds it is signed out, so only the computer's own
+    // list still names it; the host copies from it all the same.
+    expect(
+      accountMoveCopiesSession({
+        groups: accounts,
+        accounts: [{ id: signedOut, driverKind: "claude", displayName: "Old" }] as never,
+        sessionAccountId: signedOut,
+        targets: [group(personal, "claude", "Personal")],
+      }),
+    ).toBe(true);
+  });
+
+  it("does not when the last reply ran on another provider, or the thread holds no session to copy", () => {
+    expect(
+      accountMoveCopiesSession({
+        groups: [...accounts, ...groups],
+        accounts: [],
+        sessionAccountId: hosted,
+        targets: [group(personal, "claude", "Personal")],
+      }),
+    ).toBe(false);
+    expect(
+      accountMoveCopiesSession({
+        groups: accounts,
+        accounts: [],
+        sessionAccountId: undefined,
+        targets: [group(personal, "claude", "Personal")],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("the account a move back simply continues on", () => {
+  const work = "10000000-0000-4000-8000-000000000011";
+  const personal = "10000000-0000-4000-8000-000000000012";
+  const session = { providerInstanceId: work, modelId: "m" };
+
+  it("is the listed account that already holds the thread's session", () => {
+    expect(
+      accountMoveContinuesOn({
+        session,
+        modelId: "m",
+        targets: [group(work, "claude", "Work"), group(personal, "claude", "Personal")],
+      }),
+    ).toBe(work);
+  });
+
+  it("is none when the session's account is not listed, or the next message takes no session up", () => {
+    expect(
+      accountMoveContinuesOn({
+        session,
+        modelId: "m",
+        targets: [group(personal, "claude", "Personal")],
+      }),
+    ).toBeUndefined();
+    expect(
+      accountMoveContinuesOn({
+        session: undefined,
+        modelId: "m",
+        targets: [group(work, "claude", "Work")],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("is none on another model the provider cannot carry the session on to", () => {
+    const target = group(work, "claude", "Work");
+    expect(
+      accountMoveContinuesOn({ session, modelId: "other", targets: [target] }),
+    ).toBeUndefined();
+    expect(
+      accountMoveContinuesOn({
+        session,
+        modelId: "other",
+        targets: [{ ...target, modelSwitch: "supported" }],
+      }),
+    ).toBe(work);
   });
 });
 

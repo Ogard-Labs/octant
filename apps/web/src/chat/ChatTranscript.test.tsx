@@ -8,6 +8,7 @@ import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { ChatPendingQuestions, ChatTranscript } from "./ChatTranscript";
+import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { SideTaskProvider } from "../followUps/SideTaskCards";
 
@@ -1769,6 +1770,40 @@ describe("ChatTranscript", () => {
       expect(note).toHaveTextContent(
         "Hidden reasoning, tool activity and the previous session did not transfer.",
       );
+    });
+
+    it("names the account a switch came from in its sentence after that account is signed out", () => {
+      // The picker no longer lists the account, so the sentence read its raw
+      // id under a route that named it.
+      render(
+        <HostProviderAccountsContext.Provider
+          value={[
+            {
+              id: "10000000-0000-4000-8000-000000000001",
+              driverKind: "codex",
+              displayName: "Codex Personal",
+            } as never,
+          ]}
+        >
+          <ChatTranscript
+            providerGroups={[providerGroup("10000000-0000-4000-8000-000000000002", "native")]}
+            view={withHandoff({
+              reason: "provider-switch",
+              previousProviderInstanceId: "10000000-0000-4000-8000-000000000001",
+              previousModelId: "model-a",
+              messages: 6,
+              omissions,
+              externalContentIngested: false,
+              nativeSessionTransferred: false,
+              hiddenReasoningTransferred: false,
+            })}
+          />
+        </HostProviderAccountsContext.Provider>,
+      );
+
+      const note = screen.getByRole("note");
+      expect(note).toHaveTextContent("Handed over 6 recent messages from Codex Personal");
+      expect(note).not.toHaveTextContent("10000000-0000-4000-8000-000000000001");
     });
 
     it("says a branch started its session from the original conversation's messages", () => {

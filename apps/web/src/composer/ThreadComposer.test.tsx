@@ -448,7 +448,7 @@ describe("ThreadComposer", () => {
     expect(prompt.getAttribute("aria-describedby")?.split(" ")).toEqual(["own", region.id]);
   });
 
-  it("says the boundary the next message will cross in the status region that was already there, and hides the drawn one from assistive technology", () => {
+  it("says the boundary the next message will cross in a region of its own that was already there, and hides the drawn one from assistive technology", () => {
     const base = {
       input: <textarea aria-label="Message" className="composer-input" />,
       row: { actions: { kind: "send" as const, send: { ariaLabel: "Send", onSend: vi.fn() } } },
@@ -466,19 +466,20 @@ describe("ThreadComposer", () => {
       }),
       providerGroups: [group("a", "First", "One"), group("b", "Second", "Two")],
     };
+    const sentence =
+      "Context handoff from First — One to Second — Two. Your next message starts a new session.";
 
     const { container, rerender } = render(<ThreadComposer {...base} />);
-    // A screen reader announces a change to a status that is already in the
-    // page; one mounted together with its text is not announced by all.
-    const region = container.querySelector(".composer-progress") as HTMLElement;
-    expect(region).toHaveAttribute("role", "status");
-    expect(region).toHaveTextContent("");
+    // A screen reader announces a change to a live region that is already in
+    // the page; one mounted together with its text is not announced by all.
+    const said = container.querySelector(".composer-handoff-said") as HTMLElement;
+    const status = container.querySelector(".composer-progress") as HTMLElement;
+    expect(said).toHaveAttribute("aria-live", "polite");
+    expect(said).toHaveTextContent("");
 
     rerender(<ThreadComposer {...base} pendingHandoff={pendingHandoff} />);
-    expect(container.querySelector(".composer-progress")).toBe(region);
-    expect(region).toHaveTextContent(
-      "Context handoff from First — One to Second — Two. Your next message starts a new session.",
-    );
+    expect(container.querySelector(".composer-handoff-said")).toBe(said);
+    expect(said).toHaveTextContent(sentence);
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription(
       /Context handoff from First — One to Second — Two\. Your next message starts a new session\./,
     );
@@ -486,7 +487,24 @@ describe("ThreadComposer", () => {
     const drawn = container.querySelector(".composer-handoff") as HTMLElement;
     expect(drawn).toHaveAttribute("aria-hidden", "true");
     expect(drawn).toHaveTextContent("Your next message starts a new session.");
-    expect(screen.getAllByRole("status")).toEqual([region]);
+
+    // The prompt's own status is read whole on every change. The sentence is
+    // not part of it, so typing ("Ready to send.") does not say it again.
+    expect(status).toHaveTextContent("");
+    rerender(
+      <ThreadComposer {...base} description="Ready to send." pendingHandoff={pendingHandoff} />,
+    );
+    expect(status).toHaveTextContent("Ready to send.");
+    expect(status).not.toHaveTextContent("Context handoff");
+    expect(said).toHaveTextContent(sentence);
+    expect(screen.getAllByRole("status")).toEqual([status]);
+
+    // Once nothing is pending the prompt stops naming the region.
+    rerender(<ThreadComposer {...base} description="Ready to send." />);
+    expect(said).toHaveTextContent("");
+    expect(screen.getByRole("textbox", { name: "Message" }).getAttribute("aria-describedby")).toBe(
+      status.id,
+    );
   });
 
   it("draws a notice's action at the card's trailing edge, after its words, and keeps the box clear", async () => {
@@ -587,18 +605,21 @@ describe("ThreadComposer", () => {
     expect(frame?.children).toHaveLength(1);
     const inner = frame?.children[0];
     expect(inner).toHaveClass("composer-frame");
-    // The always-mounted status region comes first; it takes no layout room.
-    expect(inner?.children).toHaveLength(4);
+    // The always-mounted status region comes first, then the region a pending
+    // handoff is said in; neither takes layout room.
+    expect(inner?.children).toHaveLength(5);
     expect(inner?.children[0]).toBe(container.querySelector(".composer-progress"));
-    expect(inner?.children[1]).toBe(container.querySelector(".composer-notices"));
+    expect(inner?.children[1]).toBe(container.querySelector(".composer-handoff-said"));
     expect(inner?.children[1]).toBeEmptyDOMElement();
-    expect(inner?.children[2]).toBe(container.querySelector(".thread-composer__surface"));
-    expect(inner?.children[2]).toContainElement(screen.getByRole("textbox", { name: "Message" }));
-    expect(inner?.children[2]).toContainElement(
+    expect(inner?.children[2]).toBe(container.querySelector(".composer-notices"));
+    expect(inner?.children[2]).toBeEmptyDOMElement();
+    expect(inner?.children[3]).toBe(container.querySelector(".thread-composer__surface"));
+    expect(inner?.children[3]).toContainElement(screen.getByRole("textbox", { name: "Message" }));
+    expect(inner?.children[3]).toContainElement(
       container.querySelector(".composer-row") as HTMLElement,
     );
-    expect(inner?.children[3]).toBe(container.querySelector(".composer-under"));
-    expect(inner?.children[3]).toBeEmptyDOMElement();
+    expect(inner?.children[4]).toBe(container.querySelector(".composer-under"));
+    expect(inner?.children[4]).toBeEmptyDOMElement();
   });
 
   it("keeps the thread's queued messages on the page above the box, never inside it", () => {

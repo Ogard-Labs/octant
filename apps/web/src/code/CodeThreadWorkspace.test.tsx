@@ -4241,6 +4241,108 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByText(/starts a new session/)).not.toBeInTheDocument();
   });
 
+  it("promises a copied session on another account only to a thread that holds one here: not to a fork that has run no turn of its own, one rewound since its last session, or one moved into its own worktree", async () => {
+    const user = userEvent.setup();
+    const base = controller();
+    const view = base.activeView!;
+    // Both accounts list both models, as two accounts of one provider do.
+    const models = [providerGroup(), alternateProviderGroup()].flatMap(
+      (group) => group.sections[0]?.models ?? [],
+    );
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({
+        ...group,
+        instance: { ...group.instance, driverKind: "claude", displayName, enabled: true },
+        sections: [{ ...group.sections[0], models }],
+      }) as never;
+    const workspace = (
+      reply: Partial<CodeController["conversation"][number]>,
+      state: Partial<CodeController>,
+    ) => (
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          ...state,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+              ...reply,
+            },
+          ],
+        }}
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadId={threadId}
+      />
+    );
+    const dialogSentence = async () => {
+      await chooseFromAddMenu(user, "Thread info");
+      await user.click(await screen.findByRole("button", { name: "This thread's account" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+      return screen.findByText(/handed over as text/);
+    };
+
+    // The reply shown is the source's: its session stays with the source, and
+    // the host starts the fork's first session from text, as Forked context.
+    const fork = render(workspace({ sourceThreadId: "source-thread" as never }, {}));
+    const forked = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(
+      within(forked as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: "Forked context from Claude Personal — Model One to Claude Work — Model Two",
+      }),
+    ).toBeInTheDocument();
+    expect(forked).toHaveTextContent("The forked conversation goes as text");
+    expect(forked).not.toHaveTextContent("copied");
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+    fork.unmount();
+
+    // The thread's own reply, on the checkout it is still on, left a session
+    // the host can copy.
+    const own = render(workspace({ checkoutId: view.thread.checkoutId }, {}));
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      "The provider's own session is copied there when it can be",
+    );
+    own.unmount();
+
+    // A rewound thread's session still holds the removed turns, so the host
+    // neither resumes nor copies it.
+    const rewind = render(workspace({}, { rewoundAfterSession: true }));
+    const rewound = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(rewound).toHaveTextContent("Your next message starts a new session");
+    expect(rewound).not.toHaveTextContent("copied");
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+    rewind.unmount();
+
+    // Moved into its own worktree, the thread left its session with the
+    // folder it ran in: the host starts a new one from text on any account,
+    // also on the one that reply ran on.
+    render(workspace({ checkoutId: "another-checkout" as never }, {}));
+    const moved = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(moved).toHaveTextContent("Your next message starts a new session");
+    expect(moved).not.toHaveTextContent("copied");
+    const text = await dialogSentence();
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
+  });
+
   it("warns before sending that a thread switched to a model its provider cannot carry the session onto starts a new session", () => {
     const base = controller();
     const view = base.activeView!;

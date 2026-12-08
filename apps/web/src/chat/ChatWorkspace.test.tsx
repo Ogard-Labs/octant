@@ -140,6 +140,8 @@ function viewWithAttempt(
             threadId,
             providerInstanceId: providerId,
             providerSessionId: "20000000-0000-4000-8000-000000000001",
+            // Recorded when the provider's session starts, before any reply.
+            resumeCursor: { driverKind: "claude", value: "session-1" },
             modelId: "model-a",
             contextManifestId: "30000000-0000-4000-8000-000000000001",
             outcome,
@@ -1185,6 +1187,218 @@ describe("ChatWorkspace", () => {
     );
   });
 
+  it("takes the boundary away once the message that crosses it is on its way", async () => {
+    const user = userEvent.setup();
+    const completed = viewWithAttempt("completed");
+    const view = decodeChatThreadView({
+      ...completed,
+      turns: completed.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) => ({
+          ...attempt,
+          providerInstanceId: "10000000-0000-4000-8000-000000000002",
+          modelId: "model-z",
+        })),
+      })),
+    });
+    let accept: (sent: boolean) => void = () => undefined;
+    const sendTurn = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          accept = resolve;
+        }),
+    );
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({ activeView: view, pendingDraft: "Carry on", sendTurn })}
+        providerGroups={[
+          {
+            driverLabel: "OpenCode",
+            endpointHost: "local",
+            executionHost: "local",
+            instance: { id: providerId, displayName: "Local OpenCode", driverKind: "opencode" },
+            readiness: "ready",
+            appManagedTools: "supported",
+            sections: [
+              { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
+            ],
+          } as never,
+        ]}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+
+    expect(document.querySelector(".composer-handoff")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    // The sent message is drawn above the composer before the host has a turn
+    // for it; under it the line still said "your next message".
+    await waitFor(() => expect(sendTurn).toHaveBeenCalled());
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    expect(document.querySelector(".composer-input")).not.toHaveAccessibleDescription(
+      /Context handoff/,
+    );
+    accept(true);
+    await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
+  });
+
+  it("draws no boundary under the reply that is still crossing it, and draws it again once that reply stopped", () => {
+    // The host records the handoff on the attempt when it creates the turn, so
+    // a reply still streaming already carries it.
+    const crossing = (outcome: "streaming" | "waiting" | "failed") => {
+      const base = viewWithAttempt(outcome);
+      return decodeChatThreadView({
+        ...base,
+        turns: base.turns.map((turn) => ({
+          ...turn,
+          attempts: turn.attempts.map((attempt) => ({
+            ...attempt,
+            handoff: {
+              reason: "provider-switch",
+              previousProviderInstanceId: "10000000-0000-4000-8000-000000000002",
+              previousModelId: "model-z",
+              messages: 2,
+              omissions: {
+                earlierMessages: 0,
+                unfinishedReplies: 0,
+                missingBodies: 0,
+                oversizedBodies: 0,
+                emptyBodies: 0,
+                attachments: 0,
+                truncatedMessages: 0,
+                truncatedCharacters: 0,
+                sourceTruncatedMessages: 0,
+              },
+              externalContentIngested: false,
+              nativeSessionTransferred: false,
+              hiddenReasoningTransferred: false,
+            },
+          })),
+        })),
+      });
+    };
+    const groups = [
+      {
+        driverLabel: "OpenCode",
+        endpointHost: "local",
+        executionHost: "local",
+        instance: { id: providerId, displayName: "Local OpenCode", driverKind: "opencode" },
+        readiness: "ready",
+        appManagedTools: "supported",
+        sections: [
+          { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
+        ],
+      } as never,
+    ];
+    const workspace = (outcome: "streaming" | "waiting" | "failed") => (
+      <ChatWorkspace
+        controller={controllerFixture({ activeView: crossing(outcome) })}
+        providerGroups={groups}
+        providerSnapshot={providerSnapshot()}
+      />
+    );
+
+    const view = render(workspace("streaming"));
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    // Parked on a question, the turn still holds the thread and may finish.
+    view.rerender(workspace("waiting"));
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    // Stopped, it may never have delivered the handoff: the next message
+    // makes it again.
+    view.rerender(workspace("failed"));
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      "Your next message starts a new session",
+    );
+  });
+
+  it("promises only a text handoff on another account once the thread was rewound, or when its last reply ran on another provider", async () => {
+    const user = userEvent.setup();
+    const completed = viewWithAttempt("completed");
+    const codexId = "10000000-0000-4000-8000-000000000003";
+    const account = (id: string, displayName: string, driverKind = "claude") =>
+      ({
+        driverLabel: driverKind,
+        endpointHost: "local",
+        executionHost: "local",
+        instance: { id, displayName, driverKind, enabled: true },
+        readiness: "ready",
+        appManagedTools: "supported",
+        sections: [
+          { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
+        ],
+      }) as never;
+    const accounts = [
+      account(providerId, "Claude Personal"),
+      account("10000000-0000-4000-8000-000000000002", "Claude Work"),
+      account(codexId, "Codex", "codex"),
+    ];
+    const dialogCopy = async () => {
+      await user.click(screen.getByRole("button", { name: "Thread actions" }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+      return screen.findByText(/handed over as text/);
+    };
+    const [turn] = completed.turns;
+    if (turn === undefined) throw new Error("The view fixture holds no turn.");
+
+    // The person rewound to before the second turn. The session it ran in
+    // still holds it, so the host never takes that session up or copies it.
+    const rewound = render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: decodeChatThreadView({
+            ...completed,
+            turns: [
+              turn,
+              {
+                ...turn,
+                id: "00000000-0000-4000-8000-000000000941",
+                sequence: 2,
+                attempts: turn.attempts.map((attempt) => ({
+                  ...attempt,
+                  id: "00000000-0000-4000-8000-000000000942",
+                  turnId: "00000000-0000-4000-8000-000000000941",
+                })),
+                rewound: {
+                  rewindId: "00000000-0000-4000-8000-000000000943",
+                  rewoundAt: "2026-07-20T09:00:00.000Z",
+                },
+              },
+            ],
+          }),
+        })}
+        providerGroups={accounts}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+    expect(await dialogCopy()).not.toHaveTextContent("copied");
+    rewound.unmount();
+
+    // The last reply ran on Codex and the person then picked Claude Personal:
+    // no Claude Code session exists to take to Claude Work.
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: decodeChatThreadView({
+            ...completed,
+            turns: completed.turns.map((entry) => ({
+              ...entry,
+              attempts: entry.attempts.map((attempt) => ({
+                ...attempt,
+                providerInstanceId: codexId,
+              })),
+            })),
+          }),
+        })}
+        providerGroups={accounts}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+    const text = await dialogCopy();
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
+  });
+
   it("draws no boundary ahead of a pooled thread's next message, whose provider the pool picks on send", () => {
     const completed = viewWithAttempt("completed");
     const view = decodeChatThreadView({
@@ -1306,6 +1520,95 @@ describe("ChatWorkspace", () => {
     expect(await dialogCopy()).toHaveTextContent(
       "The provider's own session is copied there when it can be",
     );
+  });
+
+  it("promises no copied session when the last reply stopped before its session started", async () => {
+    // A sign-in or launch failure is a common reason to move, and leaves no
+    // session on the account the move would copy from.
+    const user = userEvent.setup();
+    const failed = viewWithAttempt("failed");
+    const account = (id: string, displayName: string) =>
+      ({
+        driverLabel: "Claude Code",
+        endpointHost: "local",
+        executionHost: "local",
+        instance: { id, displayName, driverKind: "claude", enabled: true },
+        readiness: "ready",
+        appManagedTools: "supported",
+        sections: [
+          { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
+        ],
+      }) as never;
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: decodeChatThreadView({
+            ...failed,
+            turns: failed.turns.map((turn) => ({
+              ...turn,
+              attempts: turn.attempts.map(({ resumeCursor: _never, ...attempt }) => attempt),
+            })),
+          }),
+        })}
+        providerGroups={[
+          account(providerId, "Claude Personal"),
+          account("10000000-0000-4000-8000-000000000002", "Claude Work"),
+        ]}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    const text = await screen.findByText(/handed over as text/);
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
+  });
+
+  it("says a move back to the account that holds the session continues it", async () => {
+    // The last reply ran on Claude Work and the thread was then put on Claude
+    // Personal: the way back is not a new session started from text.
+    const user = userEvent.setup();
+    const completed = viewWithAttempt("completed");
+    const workId = "10000000-0000-4000-8000-000000000002";
+    const account = (id: string, displayName: string) =>
+      ({
+        driverLabel: "Claude Code",
+        endpointHost: "local",
+        executionHost: "local",
+        instance: { id, displayName, driverKind: "claude", enabled: true },
+        readiness: "ready",
+        appManagedTools: "supported",
+        sections: [
+          { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
+        ],
+      }) as never;
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({
+          activeView: decodeChatThreadView({
+            ...completed,
+            turns: completed.turns.map((turn) => ({
+              ...turn,
+              attempts: turn.attempts.map((attempt) => ({
+                ...attempt,
+                providerInstanceId: workId,
+              })),
+            })),
+          }),
+        })}
+        providerGroups={[account(providerId, "Claude Personal"), account(workId, "Claude Work")]}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to account" });
+    expect(dialog).toHaveTextContent(
+      "Your next message continues on Claude Work, in the session this conversation already has there. Nothing is handed over.",
+    );
+    expect(dialog).not.toHaveTextContent("starts a new session");
   });
 
   it("sends a draft that names @computer as plain text, with no selection", async () => {

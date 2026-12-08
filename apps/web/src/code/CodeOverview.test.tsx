@@ -1098,6 +1098,7 @@ function controller(): CodeController {
     sendPullRequestLineNotes: vi.fn(async () => ({ status: "sent" }) as const),
     threadUsage: { inputTokens: 0, outputTokens: 0, limits: [] },
     restoreUndo: undefined,
+    rewoundAfterSession: false,
     noteRestoreUndo: vi.fn(),
     forkThread: vi.fn(async () => undefined),
     mergeForkContext: vi.fn(async () => undefined),

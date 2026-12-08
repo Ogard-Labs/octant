@@ -3257,6 +3257,9 @@ export class WorkTurnService {
       liveCursor: this.#liveUpdates.head(threadId),
       hasEarlier: start > 0,
       hasLater: end < all.length,
+      ...(request.before === undefined && this.#projection.rewoundSinceLatest(threadId)
+        ? { rewoundSinceLatestTurn: true }
+        : {}),
     });
   }
 

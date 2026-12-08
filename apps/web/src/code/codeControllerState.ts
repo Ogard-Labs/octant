@@ -150,6 +150,32 @@ export interface CodeConversationMessage {
   readonly steeredMessages?: CodeConversationTurn["steeredMessages"];
 }
 
+/**
+ * Whether a reply that ran in a session of its own follows `messageId`, the
+ * message that was newest when the host said the conversation was rewound
+ * after its latest session. Until one does, the rewind still stands: a turn
+ * that stopped before its session started left the old session holding the
+ * removed turns, and a mark dropped at the first message sent promised a
+ * copied session the host then did not make. A completed reply ran in a
+ * session, and a handoff is journaled only once its new session is ready.
+ */
+export function sessionStartedAfter(
+  conversation: ReadonlyArray<Pick<CodeConversationMessage, "id" | "role" | "status" | "handoff">>,
+  messageId: string,
+): boolean {
+  const marked =
+    messageId === "" ? -1 : conversation.findIndex((message) => message.id === messageId);
+  // Only a read replaces the conversation, and that read sets the mark again.
+  if (messageId !== "" && marked === -1) return false;
+  return conversation
+    .slice(marked + 1)
+    .some(
+      (message) =>
+        message.role === "assistant" &&
+        (message.status === "completed" || message.handoff !== undefined),
+    );
+}
+
 function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderRequest | undefined {
   if (event.kind === "approval-requested") {
     return {

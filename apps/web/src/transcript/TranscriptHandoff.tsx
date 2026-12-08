@@ -1,5 +1,9 @@
 import type { ProviderInstance } from "@octant/contracts";
-import { providerCopiesSessionBetweenAccounts, type PickerGroup } from "@octant/domain";
+import {
+  providerCopiesSessionBetweenAccounts,
+  providerInstancesAreAccounts,
+  type PickerGroup,
+} from "@octant/domain";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
@@ -49,9 +53,12 @@ export interface TranscriptHandoffEntry {
   readonly pending?: true;
   /**
    * The host copies no session across this pending boundary whichever
-   * accounts stand at its ends, so the note never says one might come along:
-   * a thread in a Project on a server keeps its session there, out of reach
-   * of the copy between this computer's account folders.
+   * accounts stand at its ends, so the note never says one might come along.
+   * The thread holds no session of its own that could be copied: a fork that
+   * has run no turn, a thread rewound since its last turn, one whose last
+   * turn may never have received its own handoff, or a thread in a Project on
+   * a server, whose session is out of reach of this computer's account
+   * folders.
    */
   readonly noSessionCopy?: true;
 }
@@ -173,7 +180,7 @@ export function pendingTranscriptHandoff(input: {
   };
 }
 
-type HandoffAccount = Pick<ProviderInstance, "id" | "driverKind" | "displayName">;
+export type HandoffAccount = Pick<ProviderInstance, "id" | "driverKind" | "displayName">;
 
 interface ResolvedEndpoint {
   /** The account this end ran on, while the window still knows it. */
@@ -182,6 +189,69 @@ interface ResolvedEndpoint {
   readonly fullLabel: string;
   /** The label names the account beside the model, so it needs room for both. */
   readonly namesAccount: boolean;
+}
+
+/**
+ * The account one end of a handoff ran on. The picker lists only accounts
+ * that can answer now. One that is signed out or turned off is read from the
+ * computer's full account list: the host decides from every account set up,
+ * so a move off such an account still copies its session, and the boundary
+ * would otherwise wear its raw id.
+ */
+export function handoffAccountOf(
+  groups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
+  providerInstanceId: unknown,
+): HandoffAccount | undefined {
+  const id = String(providerInstanceId);
+  return (
+    groups.find((candidate) => String(candidate.instance.id) === id)?.instance ??
+    accounts.find((candidate) => String(candidate.id) === id)
+  );
+}
+
+/**
+ * The model at one end of a handoff. An end the picker leaves out has no
+ * model name there. Accounts of one provider list the same models, so another
+ * account of its kind names it: a move off a signed-out account read "Claude
+ * Personal · claude-sonnet-4". Two endpoints or added agents that merely
+ * share a driver are unrelated services, so one never names the other's
+ * model. A model nobody names keeps its id, as the turn's own header shows it.
+ */
+function handoffModelNameOf(
+  groups: ReadonlyArray<PickerGroup>,
+  selection: TranscriptProviderSelection,
+  account: HandoffAccount | undefined,
+): string {
+  const instanceId = String(selection.providerInstanceId);
+  const modelId = String(selection.modelId);
+  const nameAmong = (candidates: ReadonlyArray<PickerGroup>) =>
+    candidates
+      .flatMap((group) => group.sections)
+      .flatMap((section) => section.models)
+      .find((candidate) => String(candidate.model.id) === modelId)?.model.displayName;
+  return (
+    nameAmong(groups.filter((group) => String(group.instance.id) === instanceId)) ??
+    (account === undefined || !providerInstancesAreAccounts(account.driverKind)
+      ? undefined
+      : nameAmong(groups.filter((group) => group.instance.driverKind === account.driverKind))) ??
+    modelId
+  );
+}
+
+/**
+ * One end of a handoff as `Account — Model`, named the way its route names
+ * it. The sentence under a recorded boundary uses this, so it says the same
+ * account the route draws above it, also once that account is signed out and
+ * the picker no longer lists it.
+ */
+export function handoffEndpointLabel(
+  groups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
+  selection: TranscriptProviderSelection,
+): string {
+  const account = handoffAccountOf(groups, accounts, selection.providerInstanceId);
+  return `${account?.displayName ?? String(selection.providerInstanceId)} — ${handoffModelNameOf(groups, selection, account)}`;
 }
 
 function resolveRoute(
@@ -196,44 +266,10 @@ function resolveRoute(
   /** The host tries to copy the provider's own session across this boundary. */
   readonly sessionMayBeCopied: boolean;
 } {
-  // The picker lists only accounts that can answer now. One that is signed
-  // out or turned off is read from the computer's full account list: the host
-  // decides from every account set up, so a move off such an account still
-  // copies its session, and the route would otherwise wear its raw id.
-  const accountOf = (selection: TranscriptProviderSelection): HandoffAccount | undefined => {
-    const id = String(selection.providerInstanceId);
-    return (
-      groups.find((candidate) => String(candidate.instance.id) === id)?.instance ??
-      accounts.find((candidate) => String(candidate.id) === id)
-    );
-  };
-  // An end the picker leaves out has no model name there. Accounts of one
-  // provider list the same models, so another account of its kind names it:
-  // a move off a signed-out account read "Claude Personal · claude-sonnet-4".
-  // A model nobody names keeps its id, as the turn's own header shows it.
-  const modelNameOf = (
-    selection: TranscriptProviderSelection,
-    account: HandoffAccount | undefined,
-  ): string => {
-    const instanceId = String(selection.providerInstanceId);
-    const modelId = String(selection.modelId);
-    const nameAmong = (candidates: ReadonlyArray<PickerGroup>) =>
-      candidates
-        .flatMap((group) => group.sections)
-        .flatMap((section) => section.models)
-        .find((candidate) => String(candidate.model.id) === modelId)?.model.displayName;
-    return (
-      nameAmong(groups.filter((group) => String(group.instance.id) === instanceId)) ??
-      (account === undefined
-        ? undefined
-        : nameAmong(groups.filter((group) => group.instance.driverKind === account.driverKind))) ??
-      modelId
-    );
-  };
-  const fromAccount = accountOf(from);
-  const toAccount = accountOf(to);
-  const fromModel = modelNameOf(from, fromAccount);
-  const toModel = modelNameOf(to, toAccount);
+  const fromAccount = handoffAccountOf(groups, accounts, from.providerInstanceId);
+  const toAccount = handoffAccountOf(groups, accounts, to.providerInstanceId);
+  const fromModel = handoffModelNameOf(groups, from, fromAccount);
+  const toModel = handoffModelNameOf(groups, to, toAccount);
   const differentInstance = String(from.providerInstanceId) !== String(to.providerInstanceId);
   const sharedDriverKind =
     differentInstance &&

@@ -278,6 +278,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const compactingNoteId = useId();
   const regionFallbackId = useId();
   const regionId = props.statusId ?? regionFallbackId;
+  const handoffRegionId = useId();
+  const handoffPending = props.pendingHandoff !== undefined;
   const noticeIdPrefix = useId();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const activeDropKey = useActiveComposerThreadDropKey();
@@ -339,7 +341,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     const own = (prompt.getAttribute("aria-describedby") ?? "")
       .split(" ")
       .filter((token) => token !== "" && !managed.has(token));
-    const added = [regionId, ...alertIds].filter((id) => !own.includes(id));
+    const added = [regionId, ...(handoffPending ? [handoffRegionId] : []), ...alertIds].filter(
+      (id) => !own.includes(id),
+    );
     const nextValue = [...own, ...added].join(" ");
     const nextManaged = added.join(" ");
     if (prompt.getAttribute("aria-describedby") !== nextValue) {
@@ -348,7 +352,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     if (prompt.dataset["composerDescribed"] !== nextManaged) {
       prompt.dataset["composerDescribed"] = nextManaged;
     }
-  }, [regionId, alertIdsKey]);
+  }, [regionId, handoffRegionId, handoffPending, alertIdsKey]);
   // A typeahead floats over the page rather than growing the box. It opens
   // above the box, over the transcript, unless the box stands in the upper half
   // of the window (a start screen with its cards below), where it opens below.
@@ -514,17 +518,28 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
               </span>
             )}
             <span className="sr-only">
-              {props.pendingHandoff === undefined ? null : (
-                <>
-                  <PendingHandoffAnnouncement {...props.pendingHandoff} />{" "}
-                </>
-              )}
               {props.description}
               {spoken.map((card) => (
                 <Fragment key={card.key}> {card.text}</Fragment>
               ))}
             </span>
           </div>
+        )}
+        {/*
+          The boundary the next message will cross, said in a region of its
+          own that is in the page before the boundary appears. The status
+          region above is read whole on every change, so the sentence said
+          there was heard again each time the prompt's own line changed
+          ("Enter a message before sending." to "Ready to send."). The prompt
+          names this region too while a handoff is pending, so it is heard on
+          focus.
+        */}
+        {held ? null : (
+          <span aria-live="polite" className="composer-handoff-said sr-only" id={handoffRegionId}>
+            {props.pendingHandoff === undefined ? null : (
+              <PendingHandoffAnnouncement {...props.pendingHandoff} />
+            )}
+          </span>
         )}
         {held || props.pendingHandoff === undefined ? null : (
           <div aria-hidden="true" className="composer-handoff">

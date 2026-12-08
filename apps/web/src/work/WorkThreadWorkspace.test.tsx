@@ -1477,6 +1477,188 @@ describe("WorkThreadWorkspace", () => {
     expect(note.closest(".composer-notice")).toBeNull();
   });
 
+  it("draws the boundary again when the turn that was to hand the conversation over stopped before it finished", async () => {
+    // The stopped turn already ran on the selected provider, so only its
+    // record says the host hands the conversation over again on the next one.
+    const stopped = workTurn({
+      status: "cancelled",
+      handoff: {
+        reason: "provider-switch",
+        previousProviderInstanceId: alternateProviderId,
+        previousModelId: alternateModelId,
+        messages: 4,
+        omissions: {
+          earlierMessages: 0,
+          unfinishedReplies: 0,
+          missingBodies: 0,
+          oversizedBodies: 0,
+          emptyBodies: 0,
+          attachments: 0,
+          truncatedMessages: 0,
+          truncatedCharacters: 0,
+          sourceTruncatedMessages: 0,
+        },
+        externalContentIngested: false,
+        nativeSessionTransferred: false,
+        hiddenReasoningTransferred: false,
+      },
+    });
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = {
+      transcript: vi.fn(async () => ({ threadId, turns: [stopped], liveCursor: 0 })),
+    };
+
+    render(
+      <WorkThreadWorkspace
+        providerGroups={[providerGroup(), alternateProviderGroup()]}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
+    const boundary = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(
+      within(boundary as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: /^Context handoff from Remote Provider — Model Two to .* — Model One$/,
+      }),
+    ).toBeInTheDocument();
+    expect(boundary).toHaveTextContent("Your next message starts a new session");
+  });
+
+  it("promises a copied session on another account of the provider only where the host would copy one", async () => {
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({ ...group, instance: { ...group.instance, driverKind: "claude", displayName } }) as never;
+    // The latest turn as it stands once its provider session has started.
+    const session = {
+      providerSessionId: "20000000-0000-4000-8000-000000000201",
+      resumeCursor: { driverKind: "claude", value: "session-1" },
+    };
+    const workspace = (input: {
+      readonly turn?: Record<string, unknown>;
+      readonly rewound?: boolean;
+      readonly thread?: Record<string, unknown>;
+    }) => (
+      <WorkThreadWorkspace
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadClient={
+          {
+            bootstrap: vi.fn(async () => ({
+              threads: [
+                workThread({
+                  providerInstanceId: alternateProviderId,
+                  modelId: alternateModelId,
+                  ...input.thread,
+                }),
+              ],
+            })),
+            execute: vi.fn(),
+          } as unknown as WorkThreadClient
+        }
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={
+          {
+            // The host says on the newest page whether the thread was rewound
+            // with no turn accepted since.
+            transcriptWindow: vi.fn(async () => ({
+              version: 1,
+              threadId,
+              turns: [workTurn({ ...session, ...input.turn })],
+              liveCursor: 0,
+              hasEarlier: false,
+              hasLater: false,
+              ...(input.rewound === true ? { rewoundSinceLatestTurn: true } : {}),
+            })),
+          } as never
+        }
+      />
+    );
+    const boundaryOf = async (input: Parameters<typeof workspace>[0]) => {
+      const view = render(workspace(input));
+      await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
+      const text = document.querySelector(".composer-handoff")?.textContent ?? "";
+      view.unmount();
+      return text;
+    };
+
+    expect(await boundaryOf({})).toContain(
+      "The provider's own session is copied there when it can be",
+    );
+    for (const input of [
+      // The session of the last kept turn still holds the removed turns, so
+      // the host neither resumes it nor copies it to the new account.
+      { rewound: true },
+      // The turn stopped before its session started: there is none to copy.
+      { turn: { status: "failed", providerSessionId: undefined, resumeCursor: undefined } },
+      // The session ran in another folder than the next turn will.
+      { thread: { workingDirectory: "research/other" } },
+    ]) {
+      const text = await boundaryOf(input);
+      expect(text).toContain("Your next message starts a new session");
+      expect(text).not.toContain("copied");
+    }
+  });
+
+  it("takes the boundary away once the message that crosses it is on its way", async () => {
+    const user = userEvent.setup();
+    const sent = deferred<{ kind: "accepted"; turn: ReturnType<typeof workTurn> }>();
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({
+        threads: [
+          workThread({ providerInstanceId: alternateProviderId, modelId: alternateModelId }),
+        ],
+      })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = {
+      transcript: vi.fn(async () => ({ threadId, turns: [workTurn()], liveCursor: 0 })),
+      startFirstTurn: vi.fn(() => sent.promise),
+    };
+
+    render(
+      <WorkThreadWorkspace
+        hostId={"local" as never}
+        providerGroups={[providerGroup(), alternateProviderGroup()]}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
+    await user.type(await screen.findByLabelText("Work prompt"), "Carry on");
+    await user.click(screen.getByRole("button", { name: "Send follow-up" }));
+    // The sent message is drawn above the composer before the host has a turn
+    // for it; under it the line still said "your next message".
+    await waitFor(() => expect(turnClient.startFirstTurn).toHaveBeenCalled());
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    sent.resolve({
+      kind: "accepted",
+      turn: workTurn({
+        requestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        status: "accepted",
+        prompt: "Carry on",
+        authority: {
+          ...workTurn().authority,
+          providerInstanceId: alternateProviderId,
+          modelId: alternateModelId,
+        },
+      }),
+    });
+    await waitFor(() => expect(document.querySelector(".composer-handoff")).toBeNull());
+  });
+
   it("tells the person before sending that a fork which has run no turn of its own starts from its source's messages", async () => {
     // Every turn of a new fork is a copy of one that ran in its source, so the
     // host starts the fork's first turn on a new session from text and records

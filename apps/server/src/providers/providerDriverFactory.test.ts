@@ -1,5 +1,6 @@
 import {
   decodeProviderInstance,
+  ProviderDriverKind,
   decodeProviderInstanceId,
   type ProviderInstance,
 } from "@octant/contracts";
@@ -718,16 +719,25 @@ describe("makeProviderDriver", () => {
     },
   );
 
-  it.each(["opencode", "codex", "claude", "pi", "kilo", "devin", "ollama"] as const)(
-    "agrees with the shared rule on whether a %s session can be copied to another account",
-    (kind) => {
-      // The window reads providerCopiesSessionBetweenAccounts to say, before a
-      // thread moved to another account sends, whether its session may come
-      // along; it must say what the driver the host actually builds can do.
-      // The Claude driver offers its sessions only where the SDK can list them.
-      const unused = () =>
-        Effect.fail({ category: "unavailable" as const, message: "Not used here." });
-      const driver = makeProviderDriver(provider(kind), {
+  it("builds a driver that can bring a session over for every provider the shared rule says copies one between accounts", () => {
+    // The window reads providerCopiesSessionBetweenAccounts to say, before a
+    // thread moved to another account sends, whether its session may come
+    // along. The host's carrier keeps the text handoff for every kind the rule
+    // does not name, so the rule only has to hold for the kinds it names:
+    // each must build a driver that can carry. A kind added to the rule
+    // without a fixture here fails until one is written.
+    const fixtures: Partial<Record<ProviderDriverKind, ProviderInstance>> = {
+      claude: provider("claude"),
+    };
+    // The Claude driver offers its sessions only where the SDK can list them.
+    const unused = () =>
+      Effect.fail({ category: "unavailable" as const, message: "Not used here." });
+    const named = ProviderDriverKind.literals.filter(providerCopiesSessionBetweenAccounts);
+    expect(named).toContain("claude");
+    for (const kind of named) {
+      const instance = fixtures[kind];
+      if (instance === undefined) throw new Error(`Add a ${kind} account fixture to this test.`);
+      const driver = makeProviderDriver(instance, {
         ...factoryFixture().options,
         claudeSdk: {
           openQuery: unused,
@@ -735,11 +745,9 @@ describe("makeProviderDriver", () => {
           listSessions: () => Effect.succeed([]),
         },
       });
-      expect(driver.nativeSessions?.carry !== undefined).toBe(
-        providerCopiesSessionBetweenAccounts(kind),
-      );
-    },
-  );
+      expect(driver.nativeSessions?.carry, kind).toBeDefined();
+    }
+  });
 
   it("fails closed for an impossible provider kind", () => {
     const fixture = factoryFixture();

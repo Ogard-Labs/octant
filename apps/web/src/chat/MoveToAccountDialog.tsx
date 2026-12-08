@@ -18,6 +18,12 @@ export interface MoveToAccountDialogProps {
    * and the move is a text handoff like a provider change.
    */
   readonly copiesSession: boolean;
+  /**
+   * The listed account that already holds this conversation's session
+   * (`accountMoveContinuesOn`). A move there continues it: nothing is copied
+   * and nothing is handed over, so the dialog says so for that account.
+   */
+  readonly continuesOn?: ProviderInstanceId | undefined;
   /** Moves the thread; resolves to the host's refusal, or undefined when it moved. */
   readonly onMove: (providerInstanceId: ProviderInstanceId) => Promise<string | undefined>;
   readonly onClose: () => void;
@@ -58,6 +64,11 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
     if (!busy) props.onClose();
   }
 
+  const holder =
+    props.continuesOn === undefined
+      ? undefined
+      : props.accounts.find((account) => String(account.id) === String(props.continuesOn));
+
   return (
     <OctantDialog
       className="project-dialog"
@@ -72,9 +83,17 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
         <h1 id={titleId}>Move to account</h1>
       </div>
       <p id={descriptionId}>
-        {props.copiesSession
-          ? "Your next message continues on the account you pick. The provider's own session is copied there when it can be; otherwise this conversation is handed over as text, and hidden reasoning, tool activity and the current session stay behind. The transcript marks the move either way."
-          : "Your next message starts a new session on the account you pick, with this conversation handed over as text. Hidden reasoning, tool activity and the current session stay behind, and the transcript marks the handoff."}
+        {holder !== undefined && props.accounts.length === 1
+          ? `Your next message continues on ${holder.name}, in the session this conversation already has there. Nothing is handed over.`
+          : `${
+              props.copiesSession
+                ? "Your next message continues on the account you pick. The provider's own session is copied there when it can be; otherwise this conversation is handed over as text, and hidden reasoning, tool activity and the current session stay behind. The transcript marks the move either way."
+                : "Your next message starts a new session on the account you pick, with this conversation handed over as text. Hidden reasoning, tool activity and the current session stay behind, and the transcript marks the handoff."
+            }${
+              holder === undefined
+                ? ""
+                : ` ${holder.name} already holds this conversation's session: your next message continues it there, and nothing is handed over.`
+            }`}
       </p>
       <ul aria-label="Accounts" className="move-to-project__list">
         {props.accounts.map((account) => (

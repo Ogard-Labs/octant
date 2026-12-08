@@ -92,7 +92,10 @@ Chat turn's retry onto another provider or model, it sits ahead of that
 attempt. Whenever the host recorded a handoff, its disclosure sentence sits
 centred in meta ink (`role="note"`, no card or banner) directly beneath the
 hairline, naming what carried over, every omission, any outside-content mark,
-and what stayed behind. The phone draws the same boundary and disclosure across
+and what stayed behind. Where that sentence names an account it names it as
+the route above it does (`handoffEndpointLabel`), from every account set up on
+the computer and not only the ones the picker offers: under a route that named
+a signed-out account, the sentence read that account's raw id. The phone draws the same boundary and disclosure across
 Chat, Work, and Code (`TranscriptHandoffDivider` in `apps/mobile/src/ui/`). An
 end that names its account is drawn there as two names, the account and then
 the model, and takes a row of its own when it must, so a long account name is
@@ -100,7 +103,10 @@ cut before the model: cut as one line at the width of a model name, a move
 between two accounts on different models read the same at both ends and hid
 the model change. An end the picker leaves out takes its model's name from
 another account of the same provider, which lists the same models; a model
-nobody names keeps its id, as the turn's own header shows it.
+nobody names keeps its id, as the turn's own header shows it. Two endpoints
+or added ACP agents that only share a driver are not accounts of one provider
+(`providerInstancesAreAccounts` in `packages/domain`), so one never names the
+other's model: the same model id there is a different model.
 
 Before a message that will start a new session
 ([Provider sessions: Stop reasons](provider-sessions.md#stop-reasons) says
@@ -108,7 +114,10 @@ when), the composer draws the same boundary at the head of its frame, at the
 foot of the conversation where the recorded one will stand once the message is
 sent: the hairline, **Context handoff** (**Branched context** for a Chat branch
 and **Forked context** for a Work fork that has run no turn of its own, the
-label the host then records) and, when the provider or model differs, the route
+label the host then records; a Code fork that has run none draws **Forked
+context** when it is pointed at another provider, account or model than its
+source's last reply, since the reply it shows ran in the source's session)
+and, when the provider or model differs, the route
 from where the conversation is held to the selection. One sentence sits under
 it in meta ink: "Your next message starts a new session.
 Recent messages go as text; hidden reasoning and the previous session do not
@@ -132,27 +141,57 @@ since the host has nothing to copy from it; between two accounts of any other
 provider, or two agents that only share a driver, since the host never tries a
 copy there (said of Codex, the sentence promised one the host does not make);
 for a branch or fork that has run no turn of its own, which has no session
-to copy; and for a Code thread in a Project on a server, whose session is
+to copy; for a thread rewound since its last turn, whose session still holds
+the removed turns and is neither resumed nor copied (Chat reads the rewound
+tail turn; the Work and Code hosts say it on the newest page they answer,
+`rewoundSinceLatestTurn` and `rewoundAfterSession`); for a Chat or Work thread
+whose last turn was itself to hand the conversation over and stopped, since
+its session may hold less than the thread, or stopped before its session
+started, as after a failed sign-in; for a Work thread whose last turn ran in
+another folder or binding than the next will, and a Code thread moved into
+its own worktree, whose session stays with the folder it ran in; and for a
+Code thread in a Project on a server, whose session is
 there and out of reach of the copy between this computer's account folders.
 The Move to account dialog draws the same line
-([Provider registry: Move to account](provider-registry.md#driver-policy-catalog-and-accounts)).
+([Provider registry: Move to account](provider-registry.md#driver-policy-catalog-and-accounts)),
+and promises a copy only when the session is held by another account of the
+target's provider: after a reply that ran on Codex, a thread pointed at one
+Claude Code account has no Claude Code session to take to the next. Where a
+listed account already holds the session the next message would take up (the
+thread was pointed elsewhere and has run no turn since), the dialog names it
+and says the next message continues there with nothing handed over: called a
+new session started from text, the way back from a move made by mistake read
+as one that loses the session.
 The route names
 both ends, so the sentence does not repeat them. It is not a notice card: a card
 read as a warning about a choice the person had just made on purpose
-(maintainer request, 2026-12-07). The composer's status region, which is in
-the page before the boundary appears and describes the prompt, says the route
+(maintainer request, 2026-12-07). A polite live region of the composer's own,
+which is in the page before the boundary appears and describes the prompt
+while one is pending, says the route
 and the sentence, so assistive technology hears them when the boundary appears
 and again when the prompt takes focus; the drawn boundary is hidden from it,
-so nothing is read twice. (As a `role="status"` of its own, mounted together
-with its text, the sentence was not announced by every screen reader.) It
+so nothing is read twice. (As a `role="status"` mounted together
+with its text, the sentence was not announced by every screen reader; said
+inside the prompt's own status region, which is read whole on every change, it
+was heard again each time that region's line changed, as from "Enter a message
+before sending." to "Ready to send.".) It
 stands above the composer's queue and notice cards, 16px clear of what
 follows. It goes when the next turn is recorded on the new session, or when
 the selection returns to the session's provider. Code hides it while the
-provider change is being saved and while a turn runs, and Work while a turn
-runs or the task is locked as Done: the message above it is then the one
+provider change is being saved and while a turn runs, Work while a turn
+runs, a message is being sent or the task is locked as Done, and Chat while
+the message just sent has no turn yet: the message above it is then the one
 crossing the boundary, not the next one. In Code the session's provider moves
 only once the switching turn's handoff is journaled, so the boundary returns
-if that turn stops before its session started. A Chat thread that routes its
+if that turn stops before its session started. In Chat and Work the stopped
+turn already ran on the selected provider, so its recorded handoff brings the
+boundary back: the session may never have received that handoff, the host
+makes it again on the next message, and the boundary is drawn from the
+recorded source of a switch, or as **Branched context** or **Forked context**
+again for a branch's or fork's first turn. It is not drawn again while that
+turn is still going (queued, streaming, or parked and holding the thread): the
+host records the handoff when it creates the turn, and under a reply still
+streaming the sentence would be false as soon as the reply finishes. A Chat thread that routes its
 turns through a model pool draws none: the pool picks each turn's provider
 when the message is sent and leaves the thread's own unchanged, so nothing
 says beforehand whether the next turn changes hands; the recorded boundary

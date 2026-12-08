@@ -412,9 +412,16 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   say the session is copied when it can be and the conversation goes as text
   otherwise, for a provider whose driver can copy one (Claude Code); for every
   other provider, and for a thread that holds no session the host could copy
-  (a branch or fork that has run no turn of its own, a Code thread in a
-  Project on a server), they say a new session starts from text, which is all
-  the host does there. A move between two accounts of the same provider
+  (a branch or fork that has run no turn of its own, a thread rewound since
+  its last turn, one whose last turn stopped before its session started or
+  before its own handoff finished, one whose session ran in another folder
+  (a Code thread moved into its own worktree), a Code thread in a Project on
+  a server, or
+  a thread whose last reply ran on another provider than the account it is on
+  now), they say a new session starts from text, which is all the host does
+  there. A listed account that already holds the session the next message
+  would take up is named in the dialog as the one it continues on, with
+  nothing handed over. A move between two accounts of the same provider
   keeps the provider's own session (maintainer decision, 2026-11-17, which
   reversed the text-only rule for these moves: the person moving between
   their own accounts expects the conversation to go on as it was, with its

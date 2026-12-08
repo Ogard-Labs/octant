@@ -291,14 +291,26 @@ export function providerKeepsConversation(driverKind: ProviderDriverKind): boole
 
 /**
  * Whether the provider's own session can be copied to another account of the
- * same provider, so a thread moved between the two may keep it. Mirrors which
- * drivers offer `nativeSessions.carry`, which the server's driver factory test
- * pins. Every other provider hands a moved thread over as text, and a window
- * that told the person their session might come along promised a copy the
+ * same provider, so a thread moved between the two may keep it. The host's
+ * account session carrier keeps the text handoff for every provider this does
+ * not name, and the server's driver factory test pins that each one it names
+ * builds a driver that can carry a session. A window that told the person
+ * their session might come along for any other provider promised a copy the
  * host never tries.
  */
 export function providerCopiesSessionBetweenAccounts(driverKind: ProviderDriverKind): boolean {
   return driverKind === "claude";
+}
+
+/**
+ * Whether two instances of this driver are accounts of one provider, which
+ * list the same models under the same names. An endpoint driver
+ * (`openai-compatible` and its kind) and an added ACP agent share only the
+ * driver: each instance is a service of its own, and a model id one of them
+ * names says nothing about the same id on another.
+ */
+export function providerInstancesAreAccounts(driverKind: ProviderDriverKind): boolean {
+  return providerKeepsConversation(driverKind) && driverKind !== "acp-agent";
 }
 
 function nextVersion(version: AggregateVersion): AggregateVersion {

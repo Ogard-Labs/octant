@@ -8,6 +8,7 @@ import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
   PendingHandoffAnnouncement,
   TranscriptHandoff,
+  handoffEndpointLabel,
   pendingTranscriptHandoff,
   resolveTranscriptHandoff,
 } from "./TranscriptHandoff";
@@ -345,6 +346,60 @@ describe("TranscriptHandoff", () => {
     expect(separator).toHaveTextContent("Local · GLM");
     expect(separator).toHaveTextContent("Gateway · Kimi");
     expect(screen.getByRole("note")).toHaveTextContent("Recent messages go as text");
+  });
+
+  it("never names an endpoint's model from another endpoint that merely shares its driver", () => {
+    // Two endpoints of one driver are unrelated services. The one the
+    // conversation is held on is turned off, so the picker lists only the
+    // other, which names the same model id for a different model.
+    const offId = "10000000-0000-4000-8000-000000000007";
+    const gatewayId = "10000000-0000-4000-8000-000000000008";
+    const turnedOff = {
+      id: offId,
+      driverKind: "openai-compatible",
+      displayName: "Local",
+      enabled: false,
+    } as unknown as ProviderInstance;
+
+    render(
+      <PlanUsageProvider instances={[turnedOff]}>
+        <TranscriptHandoff
+          entry={pendingTranscriptHandoff({
+            kind: "context-handoff",
+            from: { providerInstanceId: offId, modelId: "default" },
+            to: { providerInstanceId: gatewayId, modelId: "default" },
+          })}
+          providerGroups={[
+            group(gatewayId, "openai-compatible", "Gateway", [
+              { id: "default", displayName: "Kimi K2" },
+            ]),
+          ]}
+        />
+      </PlanUsageProvider>,
+    );
+
+    const separator = screen.getByRole("separator", {
+      name: "Context handoff from Local — default to Gateway — Kimi K2",
+    });
+    expect(separator).toHaveTextContent("Local · default");
+    expect(separator).toHaveTextContent("Gateway · Kimi K2");
+  });
+
+  it("names one end for the sentence under a recorded boundary the way the route names it, also once its account is signed out", () => {
+    const signedOut = {
+      id: claudeId,
+      driverKind: "claude",
+      displayName: "Claude Personal",
+    } as unknown as ProviderInstance;
+    const offered = groups.filter((candidate) => String(candidate.instance.id) !== claudeId);
+    const end = { providerInstanceId: claudeId, modelId: "claude-sonnet-4" };
+
+    expect(handoffEndpointLabel(groups, [], end)).toBe("Claude Personal — Sonnet 4");
+    // The picker no longer lists the account: the computer's own list names
+    // it, and another account of its provider names the model.
+    expect(handoffEndpointLabel(offered, [signedOut], end)).toBe("Claude Personal — Sonnet 4");
+    // An account nobody knows any more keeps its id, as before.
+    expect(handoffEndpointLabel(offered, [], end)).toBe(`${claudeId} — claude-sonnet-4`);
   });
 
   it("draws a branch that has not run yet as branched context, with a route only onto another model", () => {

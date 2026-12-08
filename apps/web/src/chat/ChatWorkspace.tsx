@@ -63,7 +63,6 @@ import {
   parkedStopReleased,
   currentUsageLimitStop,
   providerAccountMoveTargets,
-  providerCopiesSessionBetweenAccounts,
   startedConversationPickerGroups,
   type PickerGroup,
 } from "@octant/domain";
@@ -73,7 +72,14 @@ import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { ComposerPoolControl } from "../providers/ComposerPoolControl";
-import { pendingThreadHandoff } from "../providers/conversationHandoff";
+import {
+  accountMoveContinuesOn,
+  accountMoveCopiesSession,
+  chatSessionTail,
+  pendingThreadHandoff,
+  undeliveredHandoff,
+} from "../providers/conversationHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import {
   ChatComposer,
   type ChatComposerAttachmentCapability,
@@ -329,23 +335,63 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   // text when the selected provider keeps its own session and the conversation
   // so far is not in one of its sessions; the person sees that boundary above
   // the composer before sending.
-  const latestTurn = view?.turns.at(-1);
+  const sessionTail = chatSessionTail(view?.turns ?? []);
   // A branch whose turns are all copies of its original's has no session of
   // its own: its first message starts one from text, and no move copies one.
   const branchWithoutOwnTurn =
     view?.thread.branchedFrom !== undefined &&
-    latestTurn !== undefined &&
-    latestTurn.sequence <= view.thread.branchedFrom.carriedTurnCount;
+    sessionTail.turn !== undefined &&
+    sessionTail.turn.sequence <= view.thread.branchedFrom.carriedTurnCount;
+  const sessionAttempt = sessionTail.attempt;
+  const undelivered = undeliveredHandoff(
+    sessionAttempt && {
+      handoff: sessionAttempt.handoff,
+      completed: sessionAttempt.outcome === "completed",
+    },
+  );
+  // The session the next message would take up, which is also the one a move
+  // to another account could copy: the latest attempt's own, started, whole,
+  // and not one a rewind left holding removed turns.
+  const continuableSession =
+    sessionAttempt === undefined ||
+    sessionAttempt.resumeCursor === undefined ||
+    branchWithoutOwnTurn ||
+    sessionTail.rewound ||
+    undelivered !== undefined
+      ? undefined
+      : sessionAttempt;
   const pendingHandoff =
     view === undefined || props.providerGroups === undefined
       ? undefined
       : pendingThreadHandoff({
           groups: props.providerGroups,
           selected: view.thread,
-          latest: latestTurn?.attempts.at(-1),
+          latest: sessionAttempt,
           copyWithoutSession: branchWithoutOwnTurn ? "branch" : undefined,
+          undelivered,
+          // Queued, streaming, or parked and still holding the thread.
+          turnGoing:
+            sessionAttempt !== undefined &&
+            (sessionAttempt.outcome === "queued" ||
+              sessionAttempt.outcome === "streaming" ||
+              (sessionAttempt.outcome === "waiting" &&
+                !parkedStopReleased(view.thread, String(sessionAttempt.id)))),
+          noSessionToCopy: continuableSession === undefined,
           modelPool: view.thread.multiModelPool,
         });
+  const hostAccounts = useHostProviderAccounts();
+  // The dialog promises a copied session only where the host will try one.
+  const moveCopiesSession = accountMoveCopiesSession({
+    groups: props.providerGroups ?? [],
+    accounts: hostAccounts,
+    sessionAccountId: continuableSession?.providerInstanceId,
+    targets: accountMoveTargets,
+  });
+  const moveContinuesOn = accountMoveContinuesOn({
+    session: continuableSession,
+    modelId: view?.thread.modelId,
+    targets: accountMoveTargets,
+  });
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
   const [browserApprovals, setBrowserApprovals] = useState<ReadonlyArray<BrowserToolApproval>>([]);
   const [toolApprovalBusy, setToolApprovalBusy] = useState(false);
@@ -377,6 +423,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     readonly text: string;
     readonly lastTurnIdAtSend: string;
   }>();
+  // The message the person just sent is drawn before the host has a turn for it.
+  const messageCrossing =
+    pendingUserMessage !== undefined &&
+    view !== undefined &&
+    pendingUserMessage.threadId === String(view.thread.id) &&
+    String(view.turns.at(-1)?.id ?? "") === pendingUserMessage.lastTurnIdAtSend;
   // Every upload still in flight, so the composer's busy state describes the
   // whole batch a multi-image paste starts. Releasing Send when the first one
   // lands would let a later arrival join the pending list after the turn was
@@ -1721,12 +1773,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                           id: group.instance.id,
                           name: group.instance.displayName,
                         })),
-                        // Every target is an account of the thread's own provider.
-                        copiesSession:
-                          !branchWithoutOwnTurn &&
-                          accountMoveTargets.some((group) =>
-                            providerCopiesSessionBetweenAccounts(group.instance.driverKind),
-                          ),
+                        copiesSession: moveCopiesSession,
+                        continuesOn: moveContinuesOn,
                         onMove: async (providerInstanceId: ProviderInstanceId) => {
                           const result = await props.controller.execute({
                             kind: "move-chat-thread-account",
@@ -1946,9 +1994,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                     ),
                   })}
               busy={isSending || branchPending}
-              {...(pendingUserMessage !== undefined &&
-              pendingUserMessage.threadId === String(view.thread.id) &&
-              String(view.turns.at(-1)?.id ?? "") === pendingUserMessage.lastTurnIdAtSend
+              {...(pendingUserMessage !== undefined && messageCrossing
                 ? { pendingUserMessage: pendingUserMessage.text }
                 : {})}
               {...(readOnly || activeAttempt === undefined
@@ -2650,7 +2696,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 pool={view.thread.multiModelPool}
               />
             }
-            {...(pendingHandoff === undefined || !providerState.selectionReady
+            // A message already on its way is crossing the boundary: drawn
+            // under it, the line still said "your next message".
+            {...(pendingHandoff === undefined || !providerState.selectionReady || messageCrossing
               ? {}
               : {
                   pendingHandoff: {

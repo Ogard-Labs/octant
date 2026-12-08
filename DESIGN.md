@@ -2331,8 +2331,8 @@ narrowest pane's width.
 - **The boundary the next message will cross** (a new session on another
   provider, or a branch's or fork's first) is the transcript's hairline
   boundary, not a card: it leads the frame, above the queue and the notices,
-  16px clear of what follows. The status region says it, so the drawn boundary
-  is hidden from assistive technology
+  16px clear of what follows. A live region of its own says it, so the drawn
+  boundary is hidden from assistive technology
   ([Thread view: Context handoffs](docs/design/thread-view.md#context-handoffs)).
 - What each control says and does is in
   [Thread view](docs/design/thread-view.md).
