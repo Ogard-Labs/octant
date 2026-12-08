@@ -541,7 +541,7 @@ describe("automation routes", () => {
       kind: "automation-command-failed",
       reason: "blocked",
       message:
-        "A file routine watches a folder on this computer, so it cannot run in a Project on a server.",
+        "A file automation watches a folder on this computer, so it cannot run in a Project on a server.",
     });
     expect(prepared).toBe(0);
     expect(projection.getDefinition(automationId("6204"))).toBeUndefined();

@@ -633,7 +633,7 @@ export class AutomationSchedulerService {
           ? {
               failure: {
                 reason: "runtime-failed",
-                message: `The routine's ${mode} turn failed. Open its thread for details.`,
+                message: `The automation's ${mode} turn failed. Open its thread for details.`,
               },
             }
           : {}),

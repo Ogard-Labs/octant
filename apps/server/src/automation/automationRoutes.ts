@@ -661,7 +661,7 @@ async function handleCommand(
       decodeAutomationCommandResult({
         kind: "automation-command-failed",
         reason: "unauthorized",
-        message: "A routine's level is chosen in the Octant window on this host.",
+        message: "An automation's level is chosen in the Octant window on this host.",
       }),
       200,
       origin,
@@ -680,7 +680,7 @@ async function handleCommand(
         kind: "automation-command-failed",
         reason: "unauthorized",
         message:
-          "Letting a routine merge its pull requests is chosen in the Octant window on this host.",
+          "Letting an automation merge its pull requests is chosen in the Octant window on this host.",
       }),
       200,
       origin,
@@ -695,7 +695,7 @@ async function handleCommand(
     return jsonResponse(
       commandFailure(
         "unauthorized",
-        "Change a file routine's activity history from an Octant window on this host or a device you paired there.",
+        "Change a file automation's activity history from an Octant window on this host or a device you paired there.",
       ),
       200,
       origin,
@@ -744,14 +744,18 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure an event routine from a window on this host or a device you paired there.",
+          "Configure an event automation from a window on this host or a device you paired there.",
         ),
         200,
         origin,
       );
     const checked = decodeAutomationCommand(command);
     if (checked.kind !== "create-automation" && checked.kind !== "update-automation")
-      return jsonResponse(commandFailure("invalid", "The event routine is invalid."), 200, origin);
+      return jsonResponse(
+        commandFailure("invalid", "The event automation is invalid."),
+        200,
+        origin,
+      );
     const current = () =>
       !signal.aborted &&
       context.abortSignal?.aborted !== true &&
@@ -793,7 +797,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Re-arm this file routine from an Octant window on this host or a device you paired there.",
+          "Re-arm this file automation from an Octant window on this host or a device you paired there.",
         ),
         200,
         origin,
@@ -860,7 +864,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure a file routine from an Octant window on this host or a device you paired there.",
+          "Configure a file automation from an Octant window on this host or a device you paired there.",
         ),
         200,
         origin,
@@ -873,7 +877,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "blocked",
-          "A file routine watches a folder on this computer, so it cannot run in a Project on a server.",
+          "A file automation watches a folder on this computer, so it cannot run in a Project on a server.",
         ),
         200,
         origin,
@@ -882,10 +886,18 @@ async function handleCommand(
     try {
       checked = decodeAutomationCommand(command);
     } catch {
-      return jsonResponse(commandFailure("invalid", "The file routine is invalid."), 200, origin);
+      return jsonResponse(
+        commandFailure("invalid", "The file automation is invalid."),
+        200,
+        origin,
+      );
     }
     if (checked.kind !== "create-automation" && checked.kind !== "update-automation")
-      return jsonResponse(commandFailure("invalid", "The file routine is invalid."), 200, origin);
+      return jsonResponse(
+        commandFailure("invalid", "The file automation is invalid."),
+        200,
+        origin,
+      );
     const current = () =>
       !signal.aborted &&
       context.abortSignal?.aborted !== true &&
@@ -914,7 +926,7 @@ async function handleCommand(
         return jsonResponse(
           commandFailure(
             "unauthorized",
-            "The file routine's Project or window authority changed. Review it and try again.",
+            "The file automation's Project or window authority changed. Review it and try again.",
           ),
           200,
           origin,
@@ -952,7 +964,7 @@ async function handleCommand(
       checked = decodeAutomationCommand(command);
     } catch {
       return jsonResponse(
-        commandFailure("invalid", "The thread-finished routine is invalid."),
+        commandFailure("invalid", "The thread-finished automation is invalid."),
         200,
         origin,
       );
@@ -962,7 +974,7 @@ async function handleCommand(
       checked.definition.trigger.kind !== "thread-finished"
     ) {
       return jsonResponse(
-        commandFailure("invalid", "The thread-finished routine is invalid."),
+        commandFailure("invalid", "The thread-finished automation is invalid."),
         200,
         origin,
       );
@@ -1166,7 +1178,7 @@ async function handleProposalDecision(
   try {
     decision = decodeRoutineProposalDecision(body);
   } catch {
-    return failureResponse("Routine proposal decision is invalid.", 400, origin);
+    return failureResponse("Automation proposal decision is invalid.", 400, origin);
   }
   const claimed = proposals?.service.claim(context.scopeId, decision.proposalId);
   if (proposals === undefined || claimed === undefined) {
@@ -1231,7 +1243,7 @@ async function handleProposalDecision(
         return refuse(
           changed.kind === "automation-command-failed"
             ? changed
-            : commandFailure("invalid", "The routine was not changed."),
+            : commandFailure("invalid", "The automation was not changed."),
         );
       }
       claimed.settle({ status: "confirmed", automationId: changed.automation.id });
@@ -1251,7 +1263,7 @@ async function handleProposalDecision(
       return refuse(
         result.kind === "automation-command-failed"
           ? result
-          : commandFailure("invalid", "The routine was not created."),
+          : commandFailure("invalid", "The automation was not created."),
       );
     }
     claimed.settle({ status: "confirmed", automationId: result.automation.id });
@@ -1267,7 +1279,7 @@ async function handleProposalDecision(
     // A claimed request is off the waiting list and has no expiry, so a
     // command that threw would leave its tool call waiting for good. Settling
     // twice is a no-op, so this only acts when nothing above settled it.
-    claimed.settle({ status: "not-created", message: "The routine was not changed." });
+    claimed.settle({ status: "not-created", message: "The automation was not changed." });
   }
 }
 
@@ -1290,7 +1302,7 @@ async function createThreadRoutine(
     );
   }
   if (dependencies.proposals === undefined) {
-    return commandFailure("unsupported", "Routines from a thread are unavailable on this host.");
+    return commandFailure("unsupported", "Automations from a thread are unavailable on this host.");
   }
   const proposals = dependencies.proposals;
   // The draft reads the thread, so it is built only once the Project the
@@ -1385,7 +1397,7 @@ async function handleThreadRoutine(
   try {
     request = decodeAutomationThreadRoutineRequest(body);
   } catch {
-    return failureResponse("Routine request is invalid.", 400, origin);
+    return failureResponse("Automation request is invalid.", 400, origin);
   }
   // A one-time turn in the thread is a follow-up, which has its own way in.
   if (request.targetPolicy === "same-thread" && request.trigger.kind === "once") {
@@ -1447,13 +1459,13 @@ async function checkRoutineThreadTarget(
   try {
     checked = decodeAutomationCommand(command);
   } catch {
-    return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
+    return { kind: "refused", failure: commandFailure("invalid", "The automation is invalid.") };
   }
   if (
     (checked.kind !== "create-automation" && checked.kind !== "update-automation") ||
     checked.targetThreadId === undefined
   )
-    return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
+    return { kind: "refused", failure: commandFailure("invalid", "The automation is invalid.") };
   const definition = checked.definition;
   // A thread is named only for a routine that runs in one, so the route and
   // the command service read where it lands the same way.
@@ -1863,11 +1875,14 @@ async function confirmFinishWaitProposal(
   const nowMs = (dependencies.now ?? Date.now)();
   if (proposal.action === "run-routine") {
     if (proposal.targetRoutineId === undefined) {
-      return commandFailure("invalid", "Routine finish-wait proposal is missing targetRoutineId.");
+      return commandFailure(
+        "invalid",
+        "Automation finish-wait proposal is missing targetRoutineId.",
+      );
     }
     const existing = dependencies.projection.getDefinition(proposal.targetRoutineId);
     if (existing === undefined) {
-      return commandFailure("not-found", "The target routine no longer exists.");
+      return commandFailure("not-found", "The target automation no longer exists.");
     }
     return armRoutineFinishWait(
       dependencies,

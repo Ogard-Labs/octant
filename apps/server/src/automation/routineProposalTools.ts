@@ -284,7 +284,7 @@ export function createRoutineProposalTools(input: {
               ? `Existing webhook endpoint: ${parsed.endpointId}`
               : `New webhook endpoint (${parsed.scheme ?? "standard-webhooks"})`;
           const summary = [
-            `Create webhook routine "${parsed.name}"?`,
+            `Create webhook automation "${parsed.name}"?`,
             endpointSummary,
             parsed.inThread
               ? `Each incoming delivery is a new turn in this thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`

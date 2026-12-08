@@ -96,7 +96,7 @@ export function buildThreadRoutineDraft(
   // A Chat routine from the thread runs in it; a Chat routine that starts a
   // new thread per run is made in Automation Center.
   if (mode === "chat" && !inThisThread) {
-    return refused("A Chat thread can only set up a routine that runs in it here.");
+    return refused("A Chat thread can only set up an automation that runs in it here.");
   }
   const thread = deps.readThread(mode, String(proposal.threadId));
   if (
@@ -131,7 +131,7 @@ export function buildThreadRoutineDraft(
   const profile = chooseProfile(deps.profiles(), mode, thread);
   if (profile === undefined) {
     return refused(
-      "No profile that asks before effects fits this thread's model. Create the routine in Automation Center instead.",
+      "No profile that asks before effects fits this thread's model. Create the automation in Automation Center instead.",
     );
   }
   const sessionOnly =
@@ -217,7 +217,7 @@ export function buildThreadRoutineDraft(
             ? `One follow-up turn in the ${modeName(mode)} thread it was set up from, in ${project.name}.`
             : inThisThread
               ? `A new turn in the ${modeName(mode)} thread it was set up in, in ${project.name}, for each run.`
-              : `A new ${modeName(mode)} thread in ${project.name} for each run, from a routine proposed in one of its threads.`,
+              : `A new ${modeName(mode)} thread in ${project.name} for each run, from an automation proposed in one of its threads.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,
@@ -232,7 +232,7 @@ export function buildThreadRoutineDraft(
       }),
     };
   } catch {
-    return refused("The routine did not pass the host's routine rules.");
+    return refused("The automation did not pass the host's automation rules.");
   }
 }
 

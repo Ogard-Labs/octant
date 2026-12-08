@@ -219,7 +219,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "recovery-failed",
-      message: "The retained Code routine input does not match its dispatch intent.",
+      message: "The retained Code automation input does not match its dispatch intent.",
       sentNothing: true,
     };
   const prompt = options.evidence.put(

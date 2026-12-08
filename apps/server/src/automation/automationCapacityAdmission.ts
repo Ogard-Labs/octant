@@ -85,7 +85,7 @@ export function createAutomationCapacityAdmission(options: {
       if (holding.has(run)) {
         return {
           kind: "waiting",
-          message: "This routine run already holds provider capacity for its launch.",
+          message: "This automation run already holds provider capacity for its launch.",
         };
       }
       let reservationId: CapacityReservationId;
