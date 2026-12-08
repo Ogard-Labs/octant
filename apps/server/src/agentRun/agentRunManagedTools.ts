@@ -117,9 +117,15 @@ const WAIT_ENTRY_OVERHEAD_BYTES = 512;
  * question set) go into a tool answer. A questionnaire within its own limits
  * can pass 64 KiB, which would turn the whole answer into a cut preview and
  * lose the other helpers' request ids; past this bound the question is named
- * without its words.
+ * without its words. A quarter of the provider's tool-result limit, so it
+ * bounds one answer, not the helper: the person's card shows every word.
  */
-const QUESTION_WORDS_BYTES = 16_384;
+const QUESTION_WORDS_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES / 4;
+/**
+ * A waiting helper's task in `status` when even the bare rows overflow: a
+ * thread's whole ceiling of helpers, each with the longest task, fits.
+ */
+const LEAST_TASK_CHARACTERS = 200;
 const QUESTION_WORDS_WITHHELD_MESSAGE =
   "This question is too long to hand on in a tool answer. The person answers it on its card.";
 /**
@@ -912,8 +918,25 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               ...row,
               waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES),
             };
-            const bare: typeof child = { ...row, waitingOn: waitingWords(waiting, 0) };
-            return { full, bare, waiting: true };
+            const bareWords = waitingWords(waiting, 0);
+            const bare: typeof child = { ...row, waitingOn: bareWords };
+            const least: typeof child = {
+              runId: row.runId,
+              role: row.role,
+              task: Array.from(row.task).slice(0, LEAST_TASK_CHARACTERS).join(""),
+              lifecycleStatus: row.lifecycleStatus,
+              resultAvailable: row.resultAvailable,
+              // Ids only: a routing reason may run to 1,024 characters.
+              route: {
+                requestedProviderInstanceId: row.route.requestedProviderInstanceId,
+                requestedModelId: row.route.requestedModelId,
+                executionProviderInstanceId: row.route.executionProviderInstanceId,
+                executionModelId: row.route.executionModelId,
+                poolDerived: row.route.poolDerived,
+              },
+              waitingOn: bareWords,
+            };
+            return { full, bare, waiting: true, least };
           }),
           { status: "ok" },
         );
@@ -1217,19 +1240,30 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               const outputBytes = hasOutput
                 ? Buffer.byteLength(JSON.stringify(stored.output), "utf8")
                 : 0;
-              if (
-                (text !== undefined || hasOutput) &&
+              const overflows =
                 answerBytes + textBytes + outputBytes + WAIT_ENTRY_OVERHEAD_BYTES >
-                  MAX_PROVIDER_TOOL_RESULT_BYTES
-              ) {
+                MAX_PROVIDER_TOOL_RESULT_BYTES;
+              // A helper waiting on its person is always named with its request
+              // id; an output it submitted earlier comes with it only if it fits,
+              // and is read once the helper settles.
+              const onItsPerson = waitsOnPerson(runId);
+              if ((text !== undefined || hasOutput) && overflows && !onItsPerson) {
                 withheld.push(runId);
                 continue;
               }
-              const settledEntry = settleWait(runId, MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes);
+              const carriesOutput = !(onItsPerson && overflows);
+              const settledEntry = settleWait(
+                runId,
+                MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - (carriesOutput ? outputBytes : 0),
+              );
               const admittedEntry =
                 settledEntry === undefined
                   ? undefined
-                  : attachAdmittedStructuredOutput(run, settledEntry, stored);
+                  : attachAdmittedStructuredOutput(
+                      run,
+                      settledEntry,
+                      carriesOutput ? stored : undefined,
+                    );
               const entry = {
                 runId,
                 ...admittedEntry?.result,

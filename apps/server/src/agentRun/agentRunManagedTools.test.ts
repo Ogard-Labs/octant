@@ -124,10 +124,12 @@ function tool(
   const ingested: string[] = [];
   const settlements: AgentRunCommand[] = [];
   const admitted: Array<{ readonly liveAuthority?: AgentRunAuthority }> = [];
+  const decisions: string[] = [];
   const runs = [...(options.runs ?? [])];
   return {
     calls,
     admitted,
+    decisions,
     settlements,
     ingested,
     currentRuns: () => runs,
@@ -240,7 +242,9 @@ function tool(
                     },
                   }) as never,
               },
-              recordDecision: () => undefined,
+              recordDecision: (_parent, decision) => {
+                decisions.push(decision.kind);
+              },
             },
           }),
       authorizeCancel: options.authorizeCancel ?? (() => true),
@@ -1965,6 +1969,53 @@ describe("a helper waiting on its person", () => {
     expect(reports.has(report)).toBe(false);
   });
 
+  it("names a helper waiting on its person in a several-run wait, though its earlier output does not fit", async () => {
+    const second = "00000000-0000-4000-8000-0000000000a2";
+    const schema = {
+      type: "object",
+      required: ["summary"],
+      properties: { summary: { type: "string" } },
+    };
+    const store = new StructuredOutputStore();
+    store.expect(second, schema);
+    store.expect(ids.run, schema);
+    store.submit(second, JSON.stringify({ summary: "a".repeat(40_000) }));
+    store.submit(ids.run, JSON.stringify({ summary: "b".repeat(40_000) }));
+    const { set } = tool({
+      runs: [
+        queuedRun({
+          id: second as never,
+          lifecycleStatus: "completed",
+          result: { text: "ok" } as never,
+        }),
+        running,
+      ],
+      resultTexts: { [second]: "ok" },
+      structuredOutputs: store,
+      waitReads: waiting({ kind: "question" }),
+    });
+
+    const waited = await call(set, {
+      operation: "wait",
+      runIds: [second, ids.run],
+      timeoutMs: 0,
+    });
+
+    expect(waited.result).toMatchObject({
+      status: "waiting-on-person",
+      settled: [
+        { runId: second, status: "completed" },
+        {
+          runId: ids.run,
+          status: "waiting-on-person",
+          waitingOn: { kind: "question", requestId: QUESTION },
+        },
+      ],
+    });
+    expect((waited.result as { withheld?: unknown }).withheld).toBeUndefined();
+    expect(Buffer.byteLength(JSON.stringify(waited.result), "utf8")).toBeLessThanOrEqual(65_536);
+  });
+
   it("tells the parent a helper needs an approval without its text", async () => {
     const reports = new ChildQuestionReports();
     const { set, ingested } = tool({
@@ -2205,6 +2256,75 @@ describe("a helper waiting on its person", () => {
     expect(wire.children.some((child) => child.waitingOn?.wordsWithheld === true)).toBe(true);
   });
 
+  it("keeps every waiting helper's run and request id within the answer's bound, however long their tasks", async () => {
+    // A thread's whole concurrency ceiling, each helper waiting on its person
+    // with the longest task a helper takes, written in three-byte characters.
+    const helpers = Array.from({ length: 16 }, (_, index) =>
+      queuedRun({
+        id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+        lifecycleStatus: "running",
+        routingReceipt: { mode: "code" },
+      } as Partial<AgentRun>),
+    );
+    const questionIds = helpers.map(
+      (_, index) => `00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
+    );
+    const view = {
+      questions: helpers.map((helper, index) => ({
+        id: questionIds[index],
+        prompt: `Question ${String(index)}`,
+        options: [],
+        status: "pending",
+        source: { ...source, runId: helper.id },
+        askedAt: "2026-10-17T10:00:00.000Z",
+      })),
+    };
+    const task = "調".repeat(8_190) + "\u{1f600}";
+    const { set } = tool({
+      runs: helpers,
+      summary: helpers.map((helper) => ({
+        runId: helper.id,
+        parentThreadId: helper.parentThreadId,
+        role: "research",
+        task,
+        lifecycleStatus: "running",
+        executionKind: "octant-managed",
+        route: {
+          requestedProviderInstanceId: "codex",
+          requestedModelId: "gpt",
+          executionProviderInstanceId: "codex",
+          executionModelId: "gpt",
+          poolDerived: false,
+          routingReason: "\u8abf".repeat(1_024),
+        },
+        resultAcknowledgement: { required: false, acknowledged: false },
+        version: helper.version,
+        updatedAt: "2026-10-17T10:00:00.000Z",
+      })) as never,
+      waitReads: {
+        approvals: { waiting: () => [] },
+        questions: {
+          waiting: () =>
+            questionIds.map((questionId) => ({ threadId: String(ids.thread), questionId })),
+        },
+        readSession: (threadId) => (threadId === String(ids.thread) ? (view as never) : undefined),
+      },
+    });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      children: ReadonlyArray<{ runId: string; task: string; waitingOn?: { requestId?: string } }>;
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThanOrEqual(65_536);
+    expect(wire.children.map((child) => child.runId)).toEqual(helpers.map((helper) => helper.id));
+    expect(wire.children.map((child) => child.waitingOn?.requestId)).toEqual(questionIds);
+    for (const child of wire.children) {
+      expect(task.startsWith(child.task)).toBe(true);
+      expect(child.task.isWellFormed()).toBe(true);
+    }
+  });
+
   it("answers wait at once while a helper on another member waits on a person there", async () => {
     const remote: RemoteDelegationPort = {
       start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
@@ -2432,6 +2552,8 @@ describe("a helper started at a chosen level", () => {
 
     expect(auto.result).toMatchObject({ status: "refused", reason: "reviewer-unavailable" });
     expect(underFull.calls).not.toContain("start");
+    // Refused before anything is journaled, the route decision included.
+    expect(underFull.decisions).toEqual([]);
   });
 
   it("follows up a helper at Accept edits under its Auto parent, and refuses it once the parent drops to Ask first", async () => {
