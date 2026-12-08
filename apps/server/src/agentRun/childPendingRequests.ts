@@ -403,6 +403,7 @@ export async function answerChildQuestionAsAgent(
   | "secret-question-forbidden"
   | "question-set-withheld"
   | "invalid-answer"
+  | "answer-unavailable"
   | "declined"
 > {
   const question = childQuestion(sources, input.run, input.requestId);
@@ -420,7 +421,7 @@ export async function answerChildQuestionAsAgent(
   // Resolved before the Strict ask, so the person is never asked to allow an
   // answer that could not then be sent.
   const providerInstanceId = sources.providerInstanceId(input.run);
-  if (providerInstanceId === undefined) return "request-not-found";
+  if (providerInstanceId === undefined) return "answer-unavailable";
   if (sources.strict()) {
     const allowed = await sources.ask?.(
       "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",

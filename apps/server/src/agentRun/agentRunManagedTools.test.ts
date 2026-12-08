@@ -3082,7 +3082,7 @@ describe("a parent agent answering its helper's question", () => {
     return { answers, asks, answerChildQuestion };
   }
 
-  it("answers its helper's question with no ask, recorded as the agent", async () => {
+  it("answers its helper's question with no ask, recorded as the agent with no space around it", async () => {
     const session = parentSession({ kind: "question" });
     const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
 
@@ -3090,7 +3090,7 @@ describe("a parent agent answering its helper's question", () => {
       operation: "answer",
       runId: String(running.id),
       requestId: QUESTION,
-      answer: "main",
+      answer: " main\n",
     });
 
     expect(answered.result).toMatchObject({ status: "answered", requestId: QUESTION });
@@ -3287,7 +3287,11 @@ describe("a parent agent answering its helper's question", () => {
       requestId: QUESTION,
       answer: "main",
     });
-    expect(outcome.result).toMatchObject({ error: "request-not-found" });
+    // The question still waits: the agent is told that, not that none exists.
+    expect(outcome.result).toMatchObject({
+      error: "answer-unavailable",
+      message: expect.stringContaining("still waits"),
+    });
     expect(session.asks).toEqual([]);
     expect(session.answers).toEqual([]);
   });

@@ -21,6 +21,7 @@ import {
   helperQuestionNote,
   turnTakesHelperQuestion,
   type HelperQuestionDeliveryModePort,
+  type HelperQuestionDeliveryServiceOptions,
   type HelperQuestionDispatch,
   type HelperQuestionEntry,
 } from "./helperQuestionDeliveryService";
@@ -113,6 +114,7 @@ function fixture(
     readonly reported?: (entry: HelperQuestionEntry, turnKey: string) => boolean;
     readonly steer?: () => Promise<"steered" | "not-steered">;
     readonly alreadyTold?: (parentThreadId: string, requestId: string) => boolean;
+    readonly note?: () => ReturnType<HelperQuestionDeliveryServiceOptions["note"]>;
   } = {},
 ) {
   const run = runningRun();
@@ -135,7 +137,9 @@ function fixture(
   const service = new HelperQuestionDeliveryService({
     getRun: (runId: AgentRunId) => (String(runId) === String(run.id) ? run : undefined),
     pending: (threadId, requestId) => threadId === PARENT && state.pending.has(requestId),
-    note: () => ({ kind: "question", prompt: "Which branch?", options: ["main", "release"] }),
+    note:
+      options.note ??
+      (() => ({ kind: "question", prompt: "Which branch?", options: ["main", "release"] })),
     markParent,
     steerableTurn: () => state.turn,
     reportedInTurn: options.reported ?? (() => false),
@@ -392,6 +396,38 @@ describe("a helper's question reaching its parent agent", () => {
     expect(note.startsWith("From the host, not the person:")).toBe(true);
     // A cut question says so, and where to read it whole.
     expect(note).toContain(`status with runId ${String(run.id)}`);
+  });
+
+  it.each([
+    ["a secret question", { kind: "secret" as const }],
+    [
+      "a question set the agent cannot see",
+      {
+        kind: "question" as const,
+        prompt: "Which layout?",
+        options: [],
+        questionSetWithheld: true,
+      },
+    ],
+  ])("starts no wake turn when only the person can answer %s", async (_name, note) => {
+    const parent = fixture({ note: () => note as never });
+
+    await parent.ask(QUESTION);
+    await parent.endTurn();
+
+    expect(parent.dispatches).toEqual([]);
+  });
+
+  it("cuts a helper's long task at a whole character in the note", () => {
+    const task = `${"a".repeat(198)}\u{1f600}${"b".repeat(20)}`;
+    const note = helperQuestionNote([
+      {
+        run: runningRun({ task }),
+        requestId: QUESTION,
+        note: { kind: "question", prompt: "Fine?", options: [] },
+      },
+    ]);
+    expect(note.isWellFormed()).toBe(true);
   });
 
   it("redacts a Work helper's task as its card does, and leaves a Code helper's as written", () => {

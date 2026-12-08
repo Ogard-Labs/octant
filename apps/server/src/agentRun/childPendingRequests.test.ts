@@ -28,6 +28,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
+  answerChildQuestionAsAgent,
   listChildPendingRequests,
   windowMayListChildParent,
   windowMayListChildThread,
@@ -269,6 +270,29 @@ describe("subagent pending requests", () => {
       expect(request).not.toHaveProperty("answer");
       expect(request).not.toHaveProperty("options");
     }
+  });
+
+  it("refuses an agent's answer with space around it and leaves the helper still waiting, answerable", async () => {
+    const { questions, sessions, askQuestion } = fixture();
+    const asked = askQuestion();
+    const waiting = questions.waiting();
+    const questionId = waiting[0]?.questionId ?? "";
+    const answerAs = (answer: string) =>
+      answerChildQuestionAsAgent(
+        {
+          questions,
+          readSession: (threadId) => sessions.read(threadId),
+          strict: () => false,
+          providerInstanceId: () => String(lead.providerInstanceId),
+          uuid: () => "00000000-0000-4000-8000-0000000000d2",
+        },
+        { run: childRun, requestId: questionId, answer },
+      );
+
+    expect(await answerAs(" a\n")).toBe("invalid-answer");
+    expect(questions.waiting()).toEqual(waiting);
+    expect(await answerAs("a")).toBe("answered");
+    await expect(asked).resolves.toMatchObject({ status: "answered", answer: "a" });
   });
 
   it("does not list the lead's own approval", async () => {

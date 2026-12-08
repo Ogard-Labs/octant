@@ -92,7 +92,10 @@ import {
   HelperQuestionDeliveryService,
   turnTakesHelperQuestion,
 } from "../agentRun/helperQuestionDeliveryService";
-import { journalHelperQuestionSteered } from "../agentRun/helperQuestionSteeredRecord";
+import {
+  journalHelperQuestionSteered,
+  steeredRecordTurnKey,
+} from "../agentRun/helperQuestionSteeredRecord";
 import type { WorkspaceWiring } from "./workspace";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { ChatWiring } from "./chat";
@@ -487,7 +490,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       },
       reportedInTurn: (entry, turnKey) =>
         deps.helperQuestions.reportedInTurn(entry.run, entry.requestId, turnKey),
-      steer: async (entry, _turnKey, message) => {
+      steer: async (entry, turnKey, message) => {
         const threadId = String(entry.run.parentThreadId);
         const live = deps.liveTurns.connection(threadId);
         const steer = live?.connection.steer;
@@ -500,7 +503,16 @@ export function wireContinuation(deps: ContinuationDependencies) {
           ),
         );
         if (outcome !== "steered") return "not-steered";
-        const recordKey = newestTurnKey(entry.run.workspaceReceipt.mode, threadId);
+        const recordKey = steeredRecordTurnKey(
+          entry.run.workspaceReceipt.mode,
+          turnKey,
+          entry.run.workspaceReceipt.mode === "work"
+            ? workTurnProjection.listForThread(decodeWorkThreadId(threadId)).map((turn) => ({
+                turnId: String(turn.turnId),
+                requestId: String(turn.requestId),
+              }))
+            : [],
+        );
         if (recordKey === undefined) return "steered";
         try {
           const record = journalHelperQuestionSteered(persistence.journal, {

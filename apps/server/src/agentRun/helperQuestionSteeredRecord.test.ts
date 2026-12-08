@@ -22,6 +22,7 @@ import {
   helperQuestionsSteeredInto,
   journalHelperQuestionSteered,
   readHelperQuestionsSteered,
+  steeredRecordTurnKey,
 } from "./helperQuestionSteeredRecord";
 
 const now = "2026-12-08T12:00:00.000Z";
@@ -135,5 +136,22 @@ describe("a helper's question steered into its parent's running turn", () => {
       expected,
     );
     connection.close();
+  });
+});
+
+describe("the turn a steered question is filed under", () => {
+  const turns = [
+    { turnId: "turn-1", requestId: "request-1" },
+    { turnId: "turn-2", requestId: "request-2" },
+  ];
+
+  it("files a note under the turn it was steered into, though a newer turn started meanwhile", () => {
+    expect(steeredRecordTurnKey("work", "turn-1", turns)).toBe("request-1");
+    expect(steeredRecordTurnKey("code", "operation-1", turns)).toBe("operation-1");
+    expect(steeredRecordTurnKey("chat", "chat-turn-1", turns)).toBe("chat-turn-1");
+  });
+
+  it("files nothing for a Work turn it no longer finds", () => {
+    expect(steeredRecordTurnKey("work", "turn-9", turns)).toBeUndefined();
   });
 });
