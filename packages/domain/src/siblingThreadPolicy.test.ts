@@ -544,33 +544,38 @@ describe("sibling thread policy", () => {
         mode: "code",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
       const otherWork = sibling(3, {
         projectId: projectB,
         mode: "work",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
       const chat = sibling(4, {
         projectId: projectB,
         mode: "chat",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
       const policyBlocked = sibling(5, {
         projectId: projectB,
         mode: "code",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: false,
+        crossProjectThreadReadsEnabled: true,
       });
       const unreachableProject = sibling(6, {
         projectId: projectB,
         mode: "code",
         windowCanReachProject: false,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
 
-      // Without widerView (routines, wakes, delegated work, outside agents), another Project stays unseen.
+      // Without widerView (outside agents), another Project stays unseen.
       expect(siblingThreadAccessible(caller, otherCode, "status")).toBe(false);
       // With widerView, open Work and Code threads in reachable, policy-admitted Projects show up for status.
       expect(siblingThreadAccessible(widerCaller, otherCode, "status")).toBe(true);
@@ -580,7 +585,7 @@ describe("sibling thread policy", () => {
       expect(siblingThreadAccessible(widerCaller, unreachableProject, "status")).toBe(false);
     });
 
-    it("requires the target Project switch for cross-Project transcript reads while allowing same-Project reads", () => {
+    it("requires the target Project switch for cross-Project status and transcript reads while allowing same-Project reads", () => {
       const otherOff = sibling(2, {
         projectId: projectB,
         windowCanReachProject: true,
@@ -590,8 +595,9 @@ describe("sibling thread policy", () => {
       const otherOn = { ...otherOff, crossProjectThreadReadsEnabled: true };
       const sameProject = sibling(3, { providerRuleAdmitsCaller: true });
 
-      expect(siblingThreadAccessible(widerCaller, otherOff, "status")).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, otherOff, "status")).toBe(false);
       expect(siblingThreadAccessible(widerCaller, otherOff, "text")).toBe(false);
+      expect(siblingThreadAccessible(widerCaller, otherOn, "status")).toBe(true);
       expect(siblingThreadAccessible(widerCaller, otherOn, "text")).toBe(true);
       expect(
         siblingThreadAccessible(

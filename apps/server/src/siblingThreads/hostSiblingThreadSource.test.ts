@@ -271,7 +271,7 @@ function fixture(options: {
 
 describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
   it("lists open Work and Code threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {
-    const { service, source } = fixture({ widerView: true });
+    const { service, source } = fixture({ widerView: true, crossProjectReadB: "enabled" });
     const outcome = await service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
       source,
@@ -384,7 +384,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
   });
 
   it("gates cross-Project transcript reads behind the per-Project switch and enforces the target Project's provider rule", async () => {
-    // Switch turned off -> read refused uniformly, wait allowed.
+    // Switch turned off -> read and wait refused uniformly.
     const off = fixture({ widerView: true, crossProjectReadB: "disabled" });
     const refusedRead = await off.service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
@@ -396,12 +396,16 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       reason: "unauthorized",
       message: SIBLING_THREAD_UNREACHABLE,
     });
-    const allowedWait = await off.service.answer({
+    const refusedWait = await off.service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
       source: off.source,
       call: { operation: "wait", reference: `${String(threadBCode)}@${String(projectB)}` },
     });
-    expect(allowedWait.answer.status).toBe("waited");
+    expect(refusedWait.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
 
     // Switch enabled -> cross-Project read succeeds for both Code and Work threads.
     const on = fixture({ widerView: true, crossProjectReadB: "enabled" });

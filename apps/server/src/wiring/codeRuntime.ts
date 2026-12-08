@@ -218,8 +218,9 @@ import {
   enabledModes,
   isNativeHarnessDriverKind,
   projectExtraFolderRoots,
+  permissionModeOf,
   resolveWorktreeSettingsForProject,
-  workAccessOfPosture,
+  workThreadAccessOfMode,
 } from "@octant/domain";
 import { createActiveWorkProjects } from "../activeWork/activeWorkProjects";
 import { toSummary as projectSummary } from "../projectService";
@@ -2821,18 +2822,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ...(lifecycle === undefined
               ? {}
               : {
+                  // A turn nobody can be asked on still acts; an action
+                  // that would ask is refused as not approved.
                   otherModeLifecycle: () =>
-                    askPerson === undefined
-                      ? undefined
-                      : deps.workThreadActionsSlot?.current?.actions({
-                          windowId,
-                          callerProviderInstanceId: thread.providerInstanceId,
-                          askApproval: askPerson,
-                          outsideCaller: {
-                            threadId: String(thread.id),
-                            projectId: String(thread.projectId),
-                          },
-                        }),
+                    deps.workThreadActionsSlot?.current?.actions({
+                      windowId,
+                      callerProviderInstanceId: thread.providerInstanceId,
+                      askApproval: askPerson ?? (async () => "unavailable" as const),
+                      outsideCaller: {
+                        threadId: String(thread.id),
+                        projectId: String(thread.projectId),
+                      },
+                    }),
                   launchAcross: async (launch, signal) => {
                     const host = deps.workThreadActionsSlot?.current?.launchHost;
                     if (host === undefined) {
@@ -2848,7 +2849,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                     return await createCrossProjectLaunch({
                       uuid: randomUUID,
                       clock: () => new Date().toISOString(),
-                      callerLevel: () => workAccessOfPosture(readPosture()),
+                      callerLevel: () =>
+                        workThreadAccessOfMode(
+                          permissionModeOf({
+                            executionPolicy: readPosture(),
+                            autoApprove:
+                              persistence.readCodeThread(thread.id)?.autoApprove ??
+                              thread.autoApprove,
+                          }),
+                        ),
                       ...host,
                       recordExternalContentIngestion: (mark) =>
                         externalContentIngestionStore.record(mark),

@@ -133,8 +133,9 @@ export function crossProjectThreadsOpen(project: {
  * - Same Project: allowed when the Project's provider rule does not refuse.
  * - Another Project: allowed only when the caller has the wider view, its
  *   window can reach the target Project, the target Project's provider rule
- *   admits the caller's model, and — for `text` (`read`) — the target Project's
- *   person explicitly enabled cross-Project thread reads.
+ *   admits the caller's model, and that Project's switch is on
+ *   ({@link crossProjectThreadsOpen}), at both depths: a Project its person
+ *   turned off shows agents in other Projects nothing.
  * - Navigator's conversation: every thread its window can reach whose Project's
  *   provider rule admits its model, text included. The per-Project switch
  *   answers for agents working in another Project; Navigator works in none, so
@@ -143,7 +144,8 @@ export function crossProjectThreadsOpen(project: {
 export function siblingThreadAccessible(
   caller: SiblingThreadCaller,
   target: SiblingThreadFacts,
-  depth: SiblingThreadReadDepth,
+  // Both depths decide alike now; callers still name the depth they read at.
+  _depth: SiblingThreadReadDepth,
 ): boolean {
   if (target.mode !== "work" && target.mode !== "code") return false;
   if (target.projectId === undefined || target.closed) return false;
@@ -168,8 +170,7 @@ export function siblingThreadAccessible(
   if (caller.widerView !== true) return false;
   if (target.windowCanReachProject !== true) return false;
   if (target.providerRuleAdmitsCaller !== true) return false;
-  if (depth === "text") return target.crossProjectThreadReadsEnabled === true;
-  return true;
+  return target.crossProjectThreadReadsEnabled === true;
 }
 
 /**
@@ -207,8 +208,9 @@ export function siblingThreadActionable(
 }
 
 /**
- * A Code level in the Work vocabulary the launch rules compare in. A Code
- * thread has no Auto, so approval-gated reads as Ask first.
+ * A bare Code posture in the Work vocabulary the launch rules compare in.
+ * Approval-gated reads as Ask first, the lower of the two levels it can stand
+ * for; a caller that knows its thread's Auto passes that instead.
  */
 export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAccess {
   return posture === "approval-gated" ? "ask-first" : posture;

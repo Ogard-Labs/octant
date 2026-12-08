@@ -416,13 +416,12 @@ worker thread under the rules in
 
 - **Who may see whom (amended 2026-11-29 and 2026-12-08).** The caller is a
   Work or Code thread's turn. Every running turn on this host, routine runs,
-  message wakes and launched threads included, `list`s and `wait`s on every
-  open Work and Code thread the turn's window can reach on this host whose
-  target Project's provider rule admits the reading thread's model; `read`
-  and `search` reach same-Project threads as before and reach another Project
-  on this host where its per-Project switch **"Agents in other Projects may
-  read and work with threads here"** is on and its provider rule admits the
-  reading thread's model (maintainer decisions, 2026-12-07; approved
+  message wakes and launched threads included, reads (`list`, `wait`, `read`
+  and `search`) its own Project's threads as before and the open Work and
+  Code threads of another Project on this host where the turn's window
+  reaches that Project, its provider rule admits the reading thread's model,
+  and its per-Project switch **"Agents in other Projects may read and work
+  with threads here"** is on (maintainer decisions, 2026-12-07; approved
   2026-12-08). The switch covers reads and every thread action. Never set, it
   reads as on, in old journals too, except on a Project that carries a
   provider rule: that Project stays withheld until its person turns the

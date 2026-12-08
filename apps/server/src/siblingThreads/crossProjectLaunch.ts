@@ -64,8 +64,12 @@ export interface CrossProjectLaunchDeps {
   readonly clock: () => string;
   /** The calling turn's level now, in the Work vocabulary the launch rules compare in. */
   readonly callerLevel: () => WorkAccess;
-  /** The level New thread gives in that Project, or `undefined` when it cannot start one. */
-  readonly newThreadLevel: (projectId: string) => WorkAccess | undefined;
+  /**
+   * The level New thread gives in that Project, or `undefined` when this
+   * window cannot start a thread there, so nothing asks for a launch that
+   * could never run.
+   */
+  readonly newThreadLevel: (windowId: WindowId, projectId: string) => WorkAccess | undefined;
   /** Creates the thread as the window at the level the host decided. */
   readonly start: (
     windowId: WindowId,
@@ -102,7 +106,7 @@ export interface CrossProjectLaunchDeps {
  */
 export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossProjectLaunch {
   return async (input, signal) => {
-    const newThread = deps.newThreadLevel(input.projectId);
+    const newThread = deps.newThreadLevel(input.windowId, input.projectId);
     if (newThread === undefined) {
       return fail("project-unavailable", "No thread can be started in that Project now.");
     }

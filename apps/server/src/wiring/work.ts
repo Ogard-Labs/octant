@@ -177,6 +177,7 @@ import {
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
   defaultPermissionModeFor,
+  effectiveProjectProviderPolicy,
   permissionModeOfWorkAccess,
   workThreadAccessOf,
   workThreadAccessOfMode,
@@ -2973,7 +2974,7 @@ export function wireWork(deps: WorkDependencies) {
      * host decided, and the framed first message once the thread is marked.
      */
     const crossProjectLaunchHost: CrossProjectLaunchHost = {
-      newThreadLevel: (projectId) => {
+      newThreadLevel: (windowId, projectId) => {
         let project: ReturnType<typeof persistence.readProject>;
         try {
           project = persistence.readProject(decodeProjectId(projectId));
@@ -2982,10 +2983,13 @@ export function wireWork(deps: WorkDependencies) {
         }
         if (project === undefined || project.lifecycle !== "active") return undefined;
         if (project.type === "code") {
-          const settings = persistence.readCodeSettings()?.settings;
-          return settings === undefined
-            ? undefined
-            : workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
+          // Code starts no thread for a routine's window (see
+          // `CodeService.startProjectThread`).
+          if (isRoutineHostScope(windowId)) return undefined;
+          const settings = persistence.readCodeSettings()?.settings ?? {
+            defaultExecutionPolicy: "approval-gated" as const,
+          };
+          return workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
         }
         if (project.type !== "work") return undefined;
         return project.defaultPermissionMode === undefined
@@ -2993,6 +2997,21 @@ export function wireWork(deps: WorkDependencies) {
           : workThreadAccessOfMode(project.defaultPermissionMode);
       },
       start: async (windowId, input) => {
+        // A named model must be one the Project's provider rule admits; a
+        // Project with a rule takes New thread's model.
+        const project = persistence.readProject(decodeProjectId(input.projectId));
+        if (
+          (input.modelId !== undefined || input.providerInstanceId !== undefined) &&
+          project !== undefined &&
+          project.type !== "chat" &&
+          effectiveProjectProviderPolicy(project).mode !== "all"
+        ) {
+          return {
+            status: "not-started",
+            message:
+              "That Project's provider rule chooses its model; start the thread without one.",
+          };
+        }
         const started = await startProjectThread({ windowId: String(windowId), ...input });
         return started.status === "started"
           ? { status: "started", mode: started.mode, threadId: started.threadId }

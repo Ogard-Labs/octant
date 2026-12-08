@@ -1076,7 +1076,9 @@ export function createCodeThreadLifecyclePort(
           "The source thread this fork originated from is unavailable.",
         );
       }
-      if (String(sourceThread.projectId) !== String(caller.projectId)) {
+      // A fork's source stands in the fork's own Project, which may be
+      // another Project than the caller's.
+      if (String(sourceThread.projectId) !== String(target.projectId)) {
         return fail(
           "cross-project-refused",
           "A thread can only merge context back inside its own Project.",
