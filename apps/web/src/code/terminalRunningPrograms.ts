@@ -38,6 +38,7 @@ export function publishRunningProgram(
 
 /** Forgets every program a closed tab's shells named. */
 export function forgetRunningPrograms(tabId: string): void {
+  programsByShell.delete(tabId);
   if (!programs.has(tabId)) return;
   const next = new Map(programs);
   next.delete(tabId);
@@ -107,10 +108,21 @@ export function useBusyTerminalQuestionAsked(): boolean {
 /**
  * Whether a close from a tab strip may stop the terminal its tab shows. It
  * asks only while a program runs there and the person kept the question on;
- * a terminal at its prompt closes as before.
+ * a terminal at its prompt closes as before. `shellIds` names the shells the
+ * close stops where it stops only some of the tab's: closing the thread's own
+ * Terminal stops its splits and leaves the thread's shell running, so a
+ * program there is not asked about.
  */
-export async function confirmBusyTerminalClose(tabId: string): Promise<boolean> {
-  const program = programs.get(tabId);
+export async function confirmBusyTerminalClose(
+  tabId: string,
+  shellIds?: ReadonlyArray<string>,
+): Promise<boolean> {
+  const program =
+    shellIds === undefined
+      ? programs.get(tabId)
+      : [...(programsByShell.get(tabId) ?? new Map<string, string>())]
+          .filter(([shellId]) => shellIds.includes(shellId))
+          .at(-1)?.[1];
   if (program === undefined) return true;
   if (!questionAsked) {
     questionAsked = true;

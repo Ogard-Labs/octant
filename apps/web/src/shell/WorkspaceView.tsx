@@ -986,13 +986,14 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       const tabTerminalId = surface.terminalId ?? decodeCodeTerminalId(String(surface.threadId));
       // The split layouts load with the terminal, not with the window.
       const tabShells = await import("../code/terminalTabShells");
-      const splitShells = tabShells.splitShellCount(String(surface.id), String(tabTerminalId));
       // The close stops the tab's own shell, or its splits' shells, so a
-      // program at work in one is asked about first.
-      if (
-        (surface.terminalId !== undefined || splitShells > 0) &&
-        !(await confirmBusyTerminalClose(String(surface.id)))
-      ) {
+      // program at work in one is asked about first; the thread's own shell,
+      // which a tab without an identity only views, runs on unasked.
+      const stopping = [
+        ...(surface.terminalId === undefined ? [] : [String(surface.terminalId)]),
+        ...tabShells.splitShellIds(String(surface.id), String(tabTerminalId)),
+      ];
+      if (stopping.length > 0 && !(await confirmBusyTerminalClose(String(surface.id), stopping))) {
         return false;
       }
       const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);

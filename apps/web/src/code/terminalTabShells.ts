@@ -41,9 +41,11 @@ const SHELL_HELD_ELSEWHERE = "Terminal belongs to another code thread.";
  */
 const shellsByTab = new Map<string, ReadonlyArray<StartedShell>>();
 
-/** How many shells a Terminal tab's splits run beside the tab's own. */
-export function splitShellCount(tabId: string, tabTerminalId: string): number {
-  return shellsOf(readTerminalSplits(tabId, tabTerminalId)).length - 1;
+/** The shells a Terminal tab's splits run beside the tab's own. */
+export function splitShellIds(tabId: string, tabTerminalId: string): ReadonlyArray<string> {
+  return shellsOf(readTerminalSplits(tabId, tabTerminalId)).filter(
+    (shellId) => shellId !== tabTerminalId,
+  );
 }
 
 export function noteShellStarted(tabTerminalId: CodeTerminalId, shell: StartedShell): void {
