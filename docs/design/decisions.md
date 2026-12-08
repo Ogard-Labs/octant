@@ -1585,6 +1585,7 @@ Status: Partly built. Detail: [Architecture: Persistence](thread-data.md#untrust
 Reset, remove, delete-host, retention and purge are explicit, reported per scope, and never implicit. A retention window never deletes by itself.
 
 - Only a confirmed purge erases a thread's content; a tombstone stops a rebuild from restoring it.
+- Purge never deletes through a mirror folder that now opens through a link; once its removals have run, its report names each file still on disk behind such a link, including one whose removal a link refused (`keptFiles`, at most 50, with `keptFileCount` counting all of them), with paths sent to a local window only. A folder that no longer exists is not reported.
 - A host-person-paired device sets retention and purges as a local window does; a hub, peer host or agent grant cannot. (maintainer decision, 2026-11-12)
 - Startup journal compaction and the completed-thread archive sweep are the only self-applying exceptions.
 - Exports carry no secrets, filesystem paths or raw provider payloads, and name what they omit.
@@ -3698,6 +3699,7 @@ At Full access an agent's download is saved into `downloads/` of the thread's wo
 - A page origin grants no download provenance; an unproved source reads as unverified.
 - Programs, installers and scripts are refused only below Full access. A symbolic link is refused. A terminal grant and Plan cannot save. A Full device saves as a window does; a hub-introduced device is refused (maintainer decision, 2026-11-12).
 - A download the person starts in the Browser pane saves to the Downloads folder at every level.
+- A download a link becomes, in the same tab or a new one, is held and reported by that click's own answer, even when the browser reports it after the page went quiet; the headless runtime waits at most two seconds for the link's navigation to become a page or a download.
 - A save creates only an exclusive name in a verified directory, so a swap cannot redirect it. A routine's recurring download needs the person's separate manifest; restart restores no grant.
 
 Not built yet:
