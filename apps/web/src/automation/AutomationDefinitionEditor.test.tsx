@@ -614,7 +614,7 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
-  it("never offers Full access profiles and names the boundary", async () => {
+  it("offers Full access profiles, since a routine runs at the level it was given", async () => {
     const fullAccessExecution = {
       ...workDraft.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.otherAutomation,
@@ -635,10 +635,8 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await userEvent.click(screen.getByLabelText("Execution profile"));
     expect(await screen.findByRole("option", { name: "Work default" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Full access" })).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Automations cannot use Full access. Pick a profile that asks first."),
-    ).toBeVisible();
+    expect(screen.getByRole("option", { name: "Full access" })).toBeInTheDocument();
+    expect(screen.queryByText(/Automations cannot use Full access/)).not.toBeInTheDocument();
   });
 
   it("filters Projects by mode and resets stale selections when the mode changes", async () => {

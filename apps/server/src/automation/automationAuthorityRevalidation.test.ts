@@ -143,37 +143,9 @@ describe("revalidateAutomationAuthority", () => {
     ).toMatchObject({ kind: "ok" });
   });
 
-  it("rejects Full access snapshots", () => {
-    const definition = automationDefinitionFixture({
-      authorityProfile: {
-        profileId: AUTOMATION_TEST_IDS.authorityProfile,
-        profileVersion: 1,
-        requested: {
-          filesystem: true,
-          shell: false,
-          git: false,
-          network: false,
-          tools: true,
-          subagents: false,
-          executionPolicy: "full-access",
-          permissionPersistence: "current-session",
-        },
-        effective: {
-          filesystem: true,
-          shell: false,
-          git: false,
-          network: false,
-          tools: true,
-          subagents: false,
-          executionPolicy: "full-access",
-          permissionPersistence: "current-session",
-        },
-        effectiveAuthorityDigest: "automation-authority-digest",
-      },
-    } as never);
-    // Full-access definitions fail contract decode; assert via mutated run snapshot.
+  it("saves and runs a routine with a Full access profile", () => {
     const run = automationRunForDefinition(automationDefinitionFixture());
-    const poisoned = {
+    const full = {
       ...run,
       authoritySnapshot: {
         ...run.authoritySnapshot,
@@ -184,34 +156,12 @@ describe("revalidateAutomationAuthority", () => {
     expect(
       revalidateAutomationAuthority({
         definition: automationDefinitionFixture(),
-        run: poisoned as never,
+        run: full as never,
         facts: facts(),
-      }),
-    ).toMatchObject({ kind: "blocked", reason: "full-access-ineligible" });
-    void definition;
-  });
-
-  it("keeps an Antigravity routine's sources watched, leaving its runs to be refused at dispatch", () => {
-    const definition = automationDefinitionFixture();
-    const run = automationRunForDefinition(definition);
-    // Source polling and file arming read the same revalidation; refusing
-    // here would stop them silently, with no run to say why.
-    expect(
-      revalidateAutomationAuthority({
-        definition,
-        run,
-        facts: facts({
-          providerInstance: {
-            id: AUTOMATION_TEST_IDS.providerInstance,
-            enabled: true,
-            driverKind: "antigravity",
-          } as never,
-        }),
       }),
     ).toEqual({ kind: "ok" });
   });
-
-  it("blocks an occurrence of a webhook routine whose stored definition reaches above Ask first", () => {
+  it("runs a thread-finished and a webhook routine at the level they were given", () => {
     const definition = automationDefinitionFixture();
     const run = automationRunForDefinition(definition);
     const webhook = {
@@ -222,17 +172,40 @@ describe("revalidateAutomationAuthority", () => {
       pollMinutes: 1,
       automaticStartLimit: 8,
     };
-    for (const levels of [{ projectLevel: "opted-in" }, { runLevel: "auto" }]) {
-      // Such a definition fails contract decode; this is the stored copy a
-      // run carries, checked again before every occurrence.
-      const poisoned = {
+    for (const levels of [
+      { projectLevel: "opted-in" },
+      { runLevel: "auto" },
+      { runLevel: "full-access" },
+    ]) {
+      const given = {
         ...run,
         definitionSnapshot: { ...run.definitionSnapshot, trigger: webhook, ...levels },
       };
       expect(
-        revalidateAutomationAuthority({ definition, run: poisoned as never, facts: facts() }),
-      ).toMatchObject({ kind: "blocked", reason: "full-access-ineligible" });
+        revalidateAutomationAuthority({ definition, run: given as never, facts: facts() }),
+      ).toEqual({ kind: "ok" });
+      const finished = {
+        ...run,
+        occurrence: { kind: "thread-finished" },
+        definitionSnapshot: { ...run.definitionSnapshot, ...levels },
+      };
+      expect(
+        revalidateAutomationAuthority({ definition, run: finished as never, facts: facts() }),
+      ).toEqual({ kind: "ok" });
     }
+  });
+  it("does not refuse a Full access run under Strict, whose turn still asks", () => {
+    // Revalidation reads no Strict: the run starts, and Strict asks in its turn
+    // as it does in any Full access turn.
+    const definition = automationDefinitionFixture();
+    const run = automationRunForDefinition(definition);
+    const full = {
+      ...run,
+      definitionSnapshot: { ...run.definitionSnapshot, runLevel: "full-access" },
+    };
+    expect(
+      revalidateAutomationAuthority({ definition, run: full as never, facts: facts() }),
+    ).toEqual({ kind: "ok" });
   });
 
   it("digests the task prompt stably", () => {

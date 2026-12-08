@@ -2,9 +2,7 @@ import { automationFileContext, automationDispatchPromptText } from "./automatio
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { createHash } from "node:crypto";
 import {
-  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   automationFollowUpTurnPrompt,
-  automationRunsInThread,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   type AutomationRun,
@@ -53,7 +51,7 @@ export interface AutomationWorkTurnService {
     command: unknown,
     options?: Pick<
       WorkTurnStartOptions,
-      "accessCeiling" | "externalData" | "admissionCurrent" | "routineRun"
+      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun"
     >,
   ) => Promise<{
     readonly kind: string;
@@ -275,12 +273,6 @@ async function startOrRecover(
         reason: "provider-launch-failed",
         message: "File input delivery is unavailable or its retained admission changed.",
       };
-    // A routine thread takes its access from the host's Work default, the
-    // level a Work Project's new threads start at. Nobody is present for this
-    // turn, so it runs ask-first unless the routine's captured authority
-    // itself is auto-accept-edits, or the person opted this routine into the
-    // Project's level, Full access included, or picked a level on the routine,
-    // which is the ceiling; the ceiling only narrows.
     if (
       fileContext !== undefined &&
       options.markFileInput?.({
@@ -304,18 +296,21 @@ async function startOrRecover(
             externalData: fileContext,
             admissionCurrent: () => fileCurrent?.() === true,
           }),
-      ...(input.run.occurrence.kind === "thread-finished"
-        ? { accessCeiling: "ask-first" as const }
-        : snapshot.projectLevel === "opted-in"
-          ? {}
-          : automationRunsInThread(snapshot)
-            ? inThreadAccessCeiling(input.run)
+      // A routine runs at the level it was given, above its thread's own
+      // included. With none, a run in an existing thread takes that thread's
+      // level, which the person set themselves, and a new thread asks first
+      // unless the routine's captured authority itself accepts edits.
+      ...(snapshot.projectLevel === "opted-in"
+        ? {}
+        : snapshot.runLevel !== undefined
+          ? { runLevel: snapshot.runLevel }
+          : snapshot.targetPolicy === "same-thread"
+            ? {}
             : {
                 accessCeiling:
-                  snapshot.runLevel ??
-                  (input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
-                    ? "auto-accept-edits"
-                    : "ask-first"),
+                  input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
+                    ? ("auto-accept-edits" as const)
+                    : ("ask-first" as const),
               }),
     });
     if (
@@ -365,23 +360,6 @@ async function startOrRecover(
       message: error instanceof Error ? error.message : "Work provider turn recovery failed.",
     };
   }
-}
-
-/**
- * An in-thread run with no stored level runs at its thread's current level,
- * which the person set themselves, so it names no ceiling. A picked level is
- * the ceiling, as for any routine. A webhook run still asks first at most,
- * since a webhook routine may hold no level above Ask first.
- */
-function inThreadAccessCeiling(run: AutomationRun): {
-  readonly accessCeiling?: "ask-first" | "auto-accept-edits" | "auto" | "full-access";
-} {
-  const snapshot = run.definitionSnapshot;
-  if (snapshot.runLevel !== undefined) return { accessCeiling: snapshot.runLevel };
-  return snapshot.trigger.kind === "integration-event" &&
-    snapshot.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
-    ? { accessCeiling: "ask-first" }
-    : {};
 }
 
 function matchesFileAcceptance(

@@ -722,10 +722,9 @@ export interface IntersectAutomationAuthorityInput {
 }
 
 /**
- * Intersect all authority ceilings. The operation never grants a capability,
- * never inherits Full access, and never replaces a rejected profile with a
- * hidden fallback. Full-access automation profiles are rejected before the
- * boolean intersection is returned.
+ * Intersect all authority ceilings. The operation never grants a capability
+ * and never replaces a rejected profile with a hidden fallback. A Full access
+ * profile is kept: a routine runs at the level it was given.
  */
 export function intersectAutomationAuthority(
   input: IntersectAutomationAuthorityInput,
@@ -738,13 +737,6 @@ export function intersectAutomationAuthority(
   if (input.mode !== "work" && input.mode !== "code") {
     return reject("unsupported-mode", "Automation authority requires Work or Code mode.");
   }
-  if (requested.executionPolicy === "full-access" || saved.executionPolicy === "full-access") {
-    return reject(
-      "full-access-ineligible",
-      "Automation-origin work cannot use a Full access execution profile.",
-    );
-  }
-
   const ceilings = [host, modeProject, saved, provider];
   const capabilityKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;
   const effective: AgentRunAuthority = {
@@ -1115,12 +1107,6 @@ export function decideAutomationFollowUp(input: {
     return blocked("thread-done", `The thread was marked done, so ${subject}.`);
   }
   if (inThread) return thread.busy ? { kind: "waiting" } : { kind: "ready" };
-  if (thread.executionPolicy === "full-access") {
-    return blocked(
-      "full-access-ineligible",
-      "The thread now has Full access, which a follow-up never runs under.",
-    );
-  }
   if (thread.providerInstanceId !== input.providerInstanceId || thread.modelId !== input.modelId) {
     return blocked(
       "execution-profile-mismatch",
@@ -1199,16 +1185,6 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
       definition.trigger.kind === "once"
         ? "Enabled once automations must retain their configured due instant."
         : "Enabled recurring automations must retain a due occurrence.",
-    );
-  }
-  if (
-    definition.executionProfile.executionPolicy === "full-access" ||
-    definition.authorityProfile.requested.executionPolicy === "full-access" ||
-    definition.authorityProfile.effective.executionPolicy === "full-access"
-  ) {
-    return reject(
-      "full-access-ineligible",
-      "Automation definitions cannot persist Full access authority.",
     );
   }
   if (

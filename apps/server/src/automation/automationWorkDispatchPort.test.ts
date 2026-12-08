@@ -430,7 +430,7 @@ describe("createAutomationWorkDispatchPort", () => {
     );
   });
 
-  it("preserves omitted-level defaults and holds an explicit Ask first below captured auto-accept-edits", async () => {
+  it("preserves omitted-level defaults and runs an explicit Ask first below captured auto-accept-edits", async () => {
     const turns = createTurns();
     const port = createAutomationWorkDispatchPort({
       threads: createThreads(),
@@ -461,8 +461,11 @@ describe("createAutomationWorkDispatchPort", () => {
       });
     }
 
-    const holds = vi.mocked(turns.startFirstTurn).mock.calls.map((call) => call[2]?.accessCeiling);
-    expect(holds).toEqual(["ask-first", "auto-accept-edits", "ask-first"]);
+    const levels = vi
+      .mocked(turns.startFirstTurn)
+      .mock.calls.map((call) => call[2]?.accessCeiling ?? call[2]?.runLevel);
+    expect(levels).toEqual(["ask-first", "auto-accept-edits", "ask-first"]);
+    expect(vi.mocked(turns.startFirstTurn).mock.calls[2]?.[2]?.runLevel).toBe("ask-first");
   });
 
   it("runs a routine the person opted into its Project's level at the thread's own level, Full access included", async () => {
@@ -494,7 +497,7 @@ describe("createAutomationWorkDispatchPort", () => {
     });
   });
 
-  it("caps a run at the level picked on the routine", async () => {
+  it("runs a routine at the level it was given above its Project's and its thread's level", async () => {
     const turns = createTurns();
     const port = createAutomationWorkDispatchPort({
       threads: createThreads(),
@@ -516,9 +519,9 @@ describe("createAutomationWorkDispatchPort", () => {
       scopeId,
     });
 
-    // The turn still runs at the thread's own level when that is lower.
+    // The turn runs at the pick, whatever the thread's own level.
     expect(vi.mocked(turns.startFirstTurn).mock.calls[0]?.[2]).toEqual({
-      accessCeiling: "auto",
+      runLevel: "auto",
       routineRun: { automationId: picked.automationId, runId: picked.id },
     });
   });
@@ -712,7 +715,11 @@ describe("a recurring routine's run in its own Work thread", () => {
     const [, command, options] = vi.mocked(turns.startFirstTurn).mock.calls[0] ?? [];
     return {
       command: decodeStartWorkThreadTurnCommand(command),
-      options: options as { readonly accessCeiling?: string; readonly externalData?: unknown },
+      options: options as {
+        readonly accessCeiling?: string;
+        readonly runLevel?: string;
+        readonly externalData?: unknown;
+      },
       context,
     };
   }
@@ -726,13 +733,14 @@ describe("a recurring routine's run in its own Work thread", () => {
 
   it("runs one at the level the person picked", async () => {
     const { options } = await startInThread(inThreadFixture({ runLevel: "auto-accept-edits" }));
-    expect(options.accessCeiling).toBe("auto-accept-edits");
+    expect(options.runLevel).toBe("auto-accept-edits");
+    expect(options.accessCeiling).toBeUndefined();
   });
 
   it("runs an agent's in-thread routine at the level of the turn that created it", async () => {
     // The host stores the creating turn's level as the routine's own level.
     const { options } = await startInThread(inThreadFixture({ runLevel: "full-access" }));
-    expect(options.accessCeiling).toBe("full-access");
+    expect(options.runLevel).toBe("full-access");
   });
 
   it("starts a fresh-session Work run on a clean provider session with no handoff", async () => {
@@ -773,8 +781,8 @@ describe("a recurring routine's run in its own Work thread", () => {
     expect(delivered.command.prompt).toBe(
       `${AUTOMATION_FOLLOW_UP_TURN_HEADING}\n\n${webhook.taskPrompt}`,
     );
-    // A webhook routine may hold no level above Ask first.
-    expect(delivered.options.accessCeiling).toBe("ask-first");
+    // With no level of its own, a webhook run takes its thread's level.
+    expect(delivered.options.accessCeiling).toBeUndefined();
 
     const event = inThreadFixture({
       trigger: {

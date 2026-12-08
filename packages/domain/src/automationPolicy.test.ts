@@ -260,7 +260,7 @@ describe("automation identity and authority policy", () => {
     );
   });
 
-  it("intersects every authority ceiling and rejects Full access instead of downgrading", () => {
+  it("intersects every authority ceiling and keeps a Full access profile's level", () => {
     expect(
       intersectAutomationAuthority({
         requested: approval,
@@ -271,16 +271,17 @@ describe("automation identity and authority policy", () => {
         mode: "code",
       }),
     ).toEqual(approval);
-    expect(() =>
+    const full = { ...approval, executionPolicy: "full-access" as const };
+    expect(
       intersectAutomationAuthority({
-        requested: { ...approval, executionPolicy: "full-access" },
-        hostCapability: approval,
-        modeProjectCeiling: approval,
-        savedProfile: { ...approval, executionPolicy: "full-access" },
-        providerCapability: approval,
+        requested: full,
+        hostCapability: full,
+        modeProjectCeiling: full,
+        savedProfile: full,
+        providerCapability: full,
         mode: "code",
-      }),
-    ).toThrowError(AutomationPolicyRejected);
+      }).executionPolicy,
+    ).toBe("full-access");
   });
 
   it("lets a Work routine capture the shell and Git its ceilings grant, as a Code routine does", () => {
@@ -343,10 +344,10 @@ describe("automation identity and authority policy", () => {
 });
 
 describe("automation fail-closed revision policy", () => {
-  it("rejects a Full access execution profile even with bounded authority receipts", () => {
-    expect(() => validateAutomationDefinition(fullExecutionProfileDefinition)).toThrowError(
-      AutomationPolicyRejected,
-    );
+  it("saves and runs a routine with a Full access profile", () => {
+    expect(
+      validateAutomationDefinition(fullExecutionProfileDefinition).executionProfile.executionPolicy,
+    ).toBe("full-access");
   });
 
   it("keeps authority within the selected execution profile ceiling", () => {
@@ -681,11 +682,8 @@ describe("follow-up fire-time decision", () => {
     });
   });
 
-  it("refuses when the thread's provider, model, or posture no longer matches", () => {
+  it("refuses when the thread's provider or model no longer matches", () => {
     expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
-    expect(decide({ executionPolicy: "full-access" })).toMatchObject({
-      reason: "full-access-ineligible",
-    });
   });
 
   it("runs a missed follow-up within a day and records it missed after that", () => {
@@ -740,11 +738,12 @@ describe("follow-up fire-time decision", () => {
     });
   });
 
-  it("still refuses a follow-up on another model or at Full access", () => {
+  it("still refuses a follow-up on another model", () => {
     expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
-    expect(decide({ executionPolicy: "full-access" })).toMatchObject({
-      reason: "full-access-ineligible",
-    });
+  });
+
+  it("sends a follow-up into a Full access Code thread at the thread's level", () => {
+    expect(decide({ executionPolicy: "full-access" })).toEqual({ kind: "ready" });
   });
 
   it("runs a missed follow-up as late as the person's setting allows", () => {

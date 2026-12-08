@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  automationRunLevelOptionsFor,
   automationAuthoritySummary,
   automationBlockReasonLabel,
   automationLifecycleLabel,
@@ -275,21 +274,25 @@ describe("buildAutomationDraft", () => {
     expect(result.issues).toContain("Choose an authority profile.");
   });
 
-  it("rejects a full-access authority profile instead of downgrading it", () => {
+  it("saves a routine with a Full access profile as it is, never downgraded", () => {
+    const input = validFormInput();
     const fullAccess = {
       ...definition.authorityProfile,
       requested: { ...definition.authorityProfile.requested, executionPolicy: "full-access" },
       effective: { ...definition.authorityProfile.effective, executionPolicy: "full-access" },
     };
     const result = buildAutomationDraft({
-      ...validFormInput(),
+      ...input,
+      executionProfile: { ...input.executionProfile, executionPolicy: "full-access" } as never,
       authorityProfile: fullAccess as never,
     });
-    expect(result.kind).toBe("invalid");
-    if (result.kind !== "invalid") return;
-    expect(result.issues).toContain(
-      "Automations cannot use Full access. Pick a profile that asks first.",
-    );
+    expect(result).toMatchObject({
+      kind: "valid",
+      draft: {
+        executionProfile: { executionPolicy: "full-access" },
+        authorityProfile: { effective: { executionPolicy: "full-access" } },
+      },
+    });
   });
 
   it("accepts a repeat interval of one minute", () => {
@@ -343,20 +346,6 @@ describe("buildAutomationDraft", () => {
     if (result.kind !== "invalid") return;
     expect(result.issues).toContain(
       "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.",
-    );
-  });
-});
-
-describe("the modes a routine's trigger allows", () => {
-  it("offers a webhook routine only Ask first, and every other trigger the full list", () => {
-    expect(
-      automationRunLevelOptionsFor({
-        kind: "integration-event",
-        integrationId: "octant.webhooks",
-      }).map((option) => option.id),
-    ).toEqual(["ask-first"]);
-    expect(automationRunLevelOptionsFor({ kind: "interval" }).map((option) => option.id)).toContain(
-      "full-access",
     );
   });
 });

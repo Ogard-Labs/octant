@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import {
-  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   automationFollowUpTurnPrompt,
   automationIsFollowUp,
   automationRunsInThread,
@@ -8,7 +7,6 @@ import {
   automationThreadFinishedTurnPrompt,
   decodeCodeDeliveryTarget,
   type AutomationRun,
-  type AutomationRunLevel,
   type CodeEvidenceContentId,
   type CodeEvidenceReference,
   type CodeOperationCommand,
@@ -19,12 +17,7 @@ import {
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
-import {
-  clampWorkAccess,
-  permissionModeOfWorkAccess,
-  threadAccessOf,
-  workAccessOfPermissionMode,
-} from "@octant/domain";
+import { permissionModeOfWorkAccess, threadAccessOf } from "@octant/domain";
 import type {
   AutomationCodeDispatchPort,
   AutomationFirstTurnLaunchOutcome,
@@ -169,13 +162,12 @@ async function createManagedThread(
       providerInstanceId: snapshot.executionProfile.providerInstanceId,
       modelId: snapshot.executionProfile.modelId,
       // Asks first unless the person opted this routine into the level the
-      // Project's new threads start at, Full access included.
+      // Project's new threads start at, or gave it a level, Full access
+      // included: a routine runs at the level it was given.
       ...(options.projectLevel !== undefined && snapshot.projectLevel === "opted-in"
         ? threadAccessOf(options.projectLevel(snapshot.projectId))
-        : options.projectLevel !== undefined && snapshot.runLevel !== undefined
-          ? threadAccessOf(
-              runLevelMode(options.projectLevel(snapshot.projectId), snapshot.runLevel),
-            )
+        : snapshot.runLevel !== undefined
+          ? threadAccessOf(permissionModeOfWorkAccess(snapshot.runLevel))
           : { executionPolicy: "approval-gated" as const }),
       permissionPersistence: snapshot.executionProfile.permissionPersistence,
       deliveryTarget,
@@ -306,43 +298,24 @@ async function startOrRecover(
 }
 
 /**
- * The level a run's turn in an existing thread asks for; the host only ever
- * narrows a turn. A follow-up goes into a thread a person may since have
- * widened, so its turn asks first all the same unless the person opted the
- * routine into the Project's level or picked one. An in-thread routine with
- * no stored level runs at its thread's current level, which the person set
- * themselves, so it names none; a webhook run still asks first at most.
+ * The level a run's turn in an existing thread asks for: the level the
+ * routine was given, when it has one. A follow-up or an in-thread routine
+ * with no stored level runs at its thread's current level, which the person
+ * set themselves, so it names none.
  */
 function turnExecutionPolicy(run: AutomationRun): {
   readonly executionPolicy?: ReturnType<typeof threadAccessOf>["executionPolicy"];
 } {
   const snapshot = run.definitionSnapshot;
-  const inThread = automationRunsInThread(snapshot);
-  if ((!automationIsFollowUp(snapshot) && !inThread) || snapshot.projectLevel === "opted-in")
+  if (
+    (!automationIsFollowUp(snapshot) && !automationRunsInThread(snapshot)) ||
+    snapshot.projectLevel === "opted-in" ||
+    snapshot.runLevel === undefined
+  )
     return {};
-  if (snapshot.runLevel !== undefined)
-    return {
-      executionPolicy: threadAccessOf(permissionModeOfWorkAccess(snapshot.runLevel))
-        .executionPolicy,
-    };
-  const webhook =
-    snapshot.trigger.kind === "integration-event" &&
-    snapshot.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID;
-  return inThread && !webhook ? {} : { executionPolicy: "approval-gated" };
-}
-
-/**
- * The mode a run uses when the person picked a level on the routine: the lower
- * of that and the mode the Project's new threads start in, so a pick lowers a
- * run and never raises it. Plan holds no level here and asks first.
- */
-function runLevelMode(projectMode: PermissionMode, picked: AutomationRunLevel): PermissionMode {
-  return permissionModeOfWorkAccess(
-    clampWorkAccess(
-      projectMode === "plan" ? "ask-first" : workAccessOfPermissionMode(projectMode),
-      picked,
-    ),
-  );
+  return {
+    executionPolicy: threadAccessOf(permissionModeOfWorkAccess(snapshot.runLevel)).executionPolicy,
+  };
 }
 
 async function resolveCheckoutId(

@@ -7,7 +7,6 @@ import type {
   Project,
   ProviderInstance,
 } from "@octant/contracts";
-import { automationLevelFitsTrigger } from "@octant/contracts";
 
 /**
  * Live host facts the dispatcher revalidates against the immutable definition
@@ -46,7 +45,7 @@ export type AutomationAuthorityRevalidationResult =
 /**
  * Revalidate every due-occurrence authority fact server-side before thread
  * creation (design §4.2). A stale definition never silently adopts replacement
- * authority; Full access remains ineligible.
+ * authority. A routine runs at the level it was given, Full access included.
  */
 export function revalidateAutomationAuthority(input: {
   readonly definition: Pick<AutomationDefinition, "hostId">;
@@ -66,26 +65,6 @@ export function revalidateAutomationAuthority(input: {
     return blocked(
       "authority-mismatch",
       "The device that armed this routine is no longer authorized on this host.",
-    );
-  }
-  if (
-    snapshot.executionProfile.executionPolicy === "full-access" ||
-    snapshot.authorityProfile.requested.executionPolicy === "full-access" ||
-    snapshot.authorityProfile.effective.executionPolicy === "full-access" ||
-    input.run.authoritySnapshot.effective.executionPolicy === "full-access" ||
-    input.run.authoritySnapshot.requested.executionPolicy === "full-access" ||
-    !automationLevelFitsTrigger(snapshot) ||
-    (input.run.occurrence?.kind === "thread-finished" &&
-      (snapshot.projectLevel !== undefined ||
-        (snapshot.runLevel !== undefined && snapshot.runLevel !== "ask-first") ||
-        (snapshot.mode === "work" &&
-          snapshot.runLevel === undefined &&
-          (snapshot.authorityProfile.effective.executionPolicy === "auto-accept-edits" ||
-            input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"))))
-  ) {
-    return blocked(
-      "full-access-ineligible",
-      "Full access profiles are ineligible for Automation dispatch.",
     );
   }
   const server = input.facts.serverProject;

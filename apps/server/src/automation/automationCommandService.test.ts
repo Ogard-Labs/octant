@@ -241,7 +241,7 @@ describe("automation command service", () => {
     expect(projection.getDefinition(automationId("3021"))).toBeUndefined();
   });
 
-  it("rejects a Full access execution profile draft as invalid", () => {
+  it("saves a routine with a Full access execution profile", () => {
     const { service } = createHarness();
     const draft = automationDefinitionDraftFixture();
     const result = service.execute(
@@ -252,7 +252,10 @@ describe("automation command service", () => {
         },
       }),
     );
-    expect(result).toMatchObject({ kind: "automation-command-failed", reason: "invalid" });
+    expect(result).toMatchObject({
+      kind: "automation-created",
+      automation: { executionProfile: { executionPolicy: "full-access" } },
+    });
   });
 
   it("updates with expected version, bumps revision, and rejects stale versions", () => {

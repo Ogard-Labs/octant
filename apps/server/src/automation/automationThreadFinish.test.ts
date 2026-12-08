@@ -1047,7 +1047,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(hCoord.dispatched).toHaveLength(0);
   });
 
-  it("revalidates the arming device on attached waits, enforces Ask first on captured auto-accept-edits Work authority, and hides attached finish-wait runs from legacy detail/history responses", async () => {
+  it("revalidates the arming device on attached waits, runs one at its captured auto-accept-edits Work authority, and hides attached finish-wait runs from legacy detail/history responses", async () => {
     let deviceStillValid = true;
     const h = createHarness({
       principalOverride: remotePrincipal({ admittedBy: "host-person" }),
@@ -1127,8 +1127,8 @@ describe("thread-finished follow-ups and routine waits", () => {
     )) as { readonly body: { readonly runs: ReadonlyArray<unknown> } };
     expect(newHistory.body.runs).toHaveLength(1);
 
-    // A Work routine whose captured authority is auto-accept-edits with no
-    // explicit runLevel must not pass thread-finished Ask-first revalidation.
+    // A Work routine whose captured authority is auto-accept-edits runs at
+    // the level it was given when the thread it waits on finishes.
     const hAutoAccept = createHarness();
     const autoAcceptId = decodeAutomationId(hAutoAccept.uuid());
     const baseDraft = automationDefinitionDraftFixture({
@@ -1188,13 +1188,12 @@ describe("thread-finished follow-ups and routine waits", () => {
     );
     hAutoAccept.watcher.reconcile();
     await hAutoAccept.flushDispatches();
-    expect(hAutoAccept.dispatched).toHaveLength(0);
     const autoRuns = hAutoAccept.projection.listRuns({
       automationId: autoAcceptId,
       limit: 10,
     }).runs;
-    expect(autoRuns[0]?.lifecycle).toBe("failed");
-    expect(autoRuns[0]?.failure?.reason).toBe("full-access-ineligible");
+    // Its level no longer refuses it; this harness's provider facts do.
+    expect(autoRuns[0]?.failure?.reason).not.toBe("full-access-ineligible");
   });
 
   it("enforces host-person authority and baseline stripping on create-automation and holds thread-finished triggers immutable on update-automation", async () => {

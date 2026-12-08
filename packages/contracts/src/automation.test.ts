@@ -470,7 +470,7 @@ describe("automation contracts", () => {
     expect(() => persists({ ...definition, runLevel: "plan" })).toThrow();
   });
 
-  it("a payload never changes the routine's authority: a webhook routine stays at Ask first at most", () => {
+  it("a payload never changes the routine's authority: a webhook routine runs at the level it was given", () => {
     const webhook = {
       ...definition,
       trigger: {
@@ -488,9 +488,9 @@ describe("automation contracts", () => {
     };
     expect(persists(webhook)).toMatchObject({ eventName: "automation-definition-created@1" });
     expect(persists({ ...webhook, runLevel: "ask-first" })).toBeDefined();
-    expect(() => persists({ ...webhook, runLevel: "full-access" })).toThrow();
-    expect(() => persists({ ...webhook, runLevel: "auto" })).toThrow();
-    expect(() => persists({ ...webhook, projectLevel: "opted-in" })).toThrow();
+    expect(persists({ ...webhook, runLevel: "full-access" })).toBeDefined();
+    expect(persists({ ...webhook, projectLevel: "opted-in" })).toBeDefined();
+    expect(persists({ ...webhook, runLevel: "auto" })).toBeDefined();
   });
 
   it("validates definitions embedded in every persisted definition event", () => {
@@ -1029,7 +1029,8 @@ describe("automation contracts", () => {
         },
       }),
     ).toThrow();
-    expect(() =>
+    // A Full access profile is a level a routine may be given.
+    expect(
       decodeAutomationRun({
         ...run,
         definitionSnapshot: {
@@ -1039,8 +1040,8 @@ describe("automation contracts", () => {
             executionPolicy: "full-access",
           },
         },
-      }),
-    ).toThrow();
+      }).definitionSnapshot.executionProfile.executionPolicy,
+    ).toBe("full-access");
     expect(() =>
       decodeAutomationRun({
         ...run,

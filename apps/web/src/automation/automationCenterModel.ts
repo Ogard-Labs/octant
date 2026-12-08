@@ -1,5 +1,4 @@
 import {
-  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
   decodeAutomationDefinitionDraft,
@@ -98,7 +97,8 @@ const blockReasonLabels: Record<AutomationBlockReason, string> = {
   "authority-mismatch": "The authority profile no longer matches. Edit and resume to revalidate.",
   "delivery-target-invalid":
     "The confirmed delivery is no longer valid. Edit and confirm it again.",
-  "full-access-ineligible": "Automations cannot use Full access. Pick a profile that asks first.",
+  "full-access-ineligible":
+    "An earlier rule kept automations from Full access, so this run did not start.",
   "unsupported-mode": "This mode is not supported for automations.",
   "automation-recursion": "Automation-created work cannot manage automations.",
   "thread-unavailable":
@@ -338,22 +338,6 @@ export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   { id: "project", label: "The Project's mode" },
 ];
 
-/**
- * The modes a routine may pick for its trigger. A webhook is started by
- * someone outside, so its runs always ask first, and the server refuses any
- * other mode; the editor offers only that one.
- */
-export function automationRunLevelOptionsFor(trigger: {
-  readonly kind: string;
-  readonly integrationId?: string;
-}): typeof AUTOMATION_RUN_LEVEL_OPTIONS {
-  return trigger.kind === "thread-finished" ||
-    (trigger.kind === "integration-event" &&
-      trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
-    ? AUTOMATION_RUN_LEVEL_OPTIONS.filter((option) => option.id === "ask-first")
-    : AUTOMATION_RUN_LEVEL_OPTIONS;
-}
-
 export interface AutomationDraftFormInput {
   readonly displayName: string;
   readonly taskPrompt: string;
@@ -368,8 +352,8 @@ export interface AutomationDraftFormInput {
   readonly deliveryTargetConfirmed: boolean;
   /**
    * What the person chose for the level of each run: the level the Project's
-   * new threads start at, Full access included, or the highest level a run may
-   * use. Absent asks first. A Chat routine has none.
+   * new threads start at, or a level of its own, Full access included. Absent
+   * asks first. A Chat routine has none.
    */
   readonly runLevel?: AutomationRunLevelChoice;
   /**
@@ -396,7 +380,6 @@ export const MAX_AUTOMATION_NAME_LENGTH = 255;
 export const MAX_AUTOMATION_PROMPT_LENGTH = 8_192;
 export const MAX_AUTOMATION_TARGET_LENGTH = 2_048;
 
-const FULL_ACCESS_ISSUE = "Automations cannot use Full access. Pick a profile that asks first.";
 const CONTRACT_ISSUE =
   "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.";
 
@@ -495,19 +478,8 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
     issues.push(`Keep the task under ${MAX_AUTOMATION_PROMPT_LENGTH} characters.`);
   }
   if (input.project === undefined) issues.push("Choose the exact Project.");
-  if (input.executionProfile === undefined) {
-    issues.push("Choose an execution profile.");
-  } else if (input.executionProfile.executionPolicy === "full-access") {
-    issues.push(FULL_ACCESS_ISSUE);
-  }
-  if (input.authorityProfile === undefined) {
-    issues.push("Choose an authority profile.");
-  } else if (
-    input.authorityProfile.requested.executionPolicy === "full-access" ||
-    input.authorityProfile.effective.executionPolicy === "full-access"
-  ) {
-    issues.push(FULL_ACCESS_ISSUE);
-  }
+  if (input.executionProfile === undefined) issues.push("Choose an execution profile.");
+  if (input.authorityProfile === undefined) issues.push("Choose an authority profile.");
   issues.push(...crossConsistencyIssues(input));
   issues.push(...automationTriggerIssues(input.trigger));
   if (input.trigger.kind === "file-arrival" && input.mode === "chat")

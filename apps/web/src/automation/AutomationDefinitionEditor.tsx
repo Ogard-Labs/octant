@@ -15,7 +15,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   AUTOMATION_FOLLOW_THREAD_OPTION,
-  automationRunLevelOptionsFor,
+  AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
   automationModeLabel,
   buildAutomationDraft,
@@ -63,7 +63,6 @@ export interface AutomationDefinitionEditorProps {
   readonly generateId?: () => string;
 }
 
-const FULL_ACCESS_NOTE = "Automations cannot use Full access. Pick a profile that asks first.";
 const SERVER_FILE_TRIGGER_NOTE =
   "A file automation watches a folder on this computer, so a Project on a server offers no file trigger.";
 
@@ -76,7 +75,6 @@ function executionProfileEligible(
   projectId: string,
 ): boolean {
   return (
-    option.receipt.executionPolicy !== "full-access" &&
     String(option.receipt.hostId) === hostId &&
     option.receipt.mode === mode &&
     (projectId === "" || String(option.receipt.projectId) === projectId)
@@ -87,10 +85,7 @@ function authorityProfileEligible(
   option: AutomationAuthorityProfileOption,
   mode: AutomationMode,
 ): boolean {
-  const { requested, effective } = option.receipt;
-  if (requested.executionPolicy === "full-access" || effective.executionPolicy === "full-access") {
-    return false;
-  }
+  const { effective } = option.receipt;
   // Every Work turn holds the shell and Git, so a Work routine runs only under
   // a profile that grants them; one without them would never run. A Chat
   // routine keeps Chat's authority, so a profile that grants a folder, a
@@ -244,19 +239,6 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     return eligible;
   }, [catalog.authorityProfiles, initial, mode]);
 
-  const anyFullAccessExcluded = useMemo(
-    () =>
-      catalog.executionProfiles.some(
-        (option) => option.receipt.executionPolicy === "full-access",
-      ) ||
-      catalog.authorityProfiles.some(
-        (option) =>
-          option.receipt.requested.executionPolicy === "full-access" ||
-          option.receipt.effective.executionPolicy === "full-access",
-      ),
-    [catalog.authorityProfiles, catalog.executionProfiles],
-  );
-
   const selectedProject = projectOptions.find((project) => String(project.projectId) === projectId);
   const onServer = selectedProject?.serverLocation !== undefined;
   const selectedExecution = executionOptions.find(
@@ -287,8 +269,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     (thread) => thread.mode === mode && thread.projectId === projectId,
   );
   const runLevelOptions = inThread
-    ? [AUTOMATION_FOLLOW_THREAD_OPTION, ...automationRunLevelOptionsFor(trigger)]
-    : automationRunLevelOptionsFor(trigger);
+    ? [AUTOMATION_FOLLOW_THREAD_OPTION, ...AUTOMATION_RUN_LEVEL_OPTIONS]
+    : AUTOMATION_RUN_LEVEL_OPTIONS;
   const runLevelDefault: AutomationRunLevelChoice = inThread ? "thread" : "ask-first";
   const runLevelShown =
     runLevel !== undefined && runLevelOptions.some((option) => option.id === runLevel)
@@ -524,9 +506,6 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             No access profiles fit this choice.
           </p>
         ) : null}
-        {anyFullAccessExcluded ? (
-          <p className="automation-editor__note">{FULL_ACCESS_NOTE}</p>
-        ) : null}
       </div>
 
       <RoutineScheduleFields
@@ -635,9 +614,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             {inThread
               ? "Follow the thread runs each turn at its thread's level when it runs. "
               : null}
-            A run never uses a higher mode than the Project&apos;s new threads start in. Full access
-            means no sandbox and no prompts, so a run may change files and run commands with nobody
-            asked. Ask first, every run asks.
+            A run uses the mode picked here, even above the Project&apos;s or its thread&apos;s.
+            Full access means no sandbox and no prompts, so a run may change files and run commands
+            with nobody asked. Ask first, every run asks.
           </p>
         </div>
       )}

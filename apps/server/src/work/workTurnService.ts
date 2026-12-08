@@ -331,6 +331,13 @@ export interface WorkTurnStartOptions {
    */
   readonly accessCeiling?: WorkAccess;
   /**
+   * The level a routine's run was given: the turn runs at it, whatever the
+   * thread's own level, since a routine runs at the level it was given.
+   * Set only by the routine dispatcher from the run's snapshot. Host-only:
+   * the wire command cannot carry it.
+   */
+  readonly runLevel?: WorkAccess;
+  /**
    * Set by the host's own usage-limit recovery when it dispatches the
    * authorized continuation: the send is not the person re-engaging, so it
    * must not wake a snooze or reopen a completion. Host-only: the wire
@@ -1774,13 +1781,15 @@ export class WorkTurnService {
       throw this.#failure("stale", THREAD_MOVING_REFUSAL);
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
-    // The level this turn runs at, fixed at admission: the thread's own,
-    // clamped to the caller's ceiling. It is journaled with the turn and is
-    // what the provider session starts with.
+    // The level this turn runs at, fixed at admission: a routine run's own
+    // level, otherwise the thread's, clamped to the caller's ceiling. It is
+    // journaled with the turn and is what the provider session starts with.
     const turnAccess =
-      options?.accessCeiling === undefined
-        ? (thread?.access ?? DEFAULT_WORK_ACCESS)
-        : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+      options?.runLevel !== undefined
+        ? options.runLevel
+        : options?.accessCeiling === undefined
+          ? (thread?.access ?? DEFAULT_WORK_ACCESS)
+          : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
     // Judged at that level, not only the thread's stored one, before anything
     // is journaled or started: on a host without Octant's sandbox a turn below
     // Full access runs with the provider's own approvals, and only Strict and
@@ -2455,7 +2464,8 @@ export class WorkTurnService {
         server !== undefined ||
         command.delivery !== undefined ||
         options?.limitRecovery === true ||
-        options?.accessCeiling !== undefined
+        options?.accessCeiling !== undefined ||
+        options?.runLevel !== undefined
           ? undefined
           : this.#prepareProductFeedbackForTurn?.({
               windowId: authenticatedWindowId,

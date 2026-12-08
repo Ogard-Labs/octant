@@ -269,7 +269,7 @@ describe("Code routine threads", () => {
           nextDueAt: null,
         })
       ).executionPolicy,
-    ).toBe("approval-gated");
+    ).toBeUndefined();
   });
 
   it("starts each fresh-session run on a clean provider session", async () => {
@@ -317,7 +317,7 @@ describe("Code routine threads", () => {
     expect(operations.execute).toHaveBeenCalledOnce();
   });
 
-  it("creates a run at the level picked on the routine, never above the Project's", async () => {
+  it("runs a routine at the level it was given above its Project's and its thread's level", async () => {
     const created = async (
       projectLevel: PermissionMode,
       runLevel: "ask-first" | "auto-accept-edits" | "full-access",
@@ -343,10 +343,9 @@ describe("Code routine threads", () => {
       executionPolicy: "approval-gated",
       autoApprove: false,
     });
-    // A Project that starts at Ask first caps a pick of Full access.
+    // A Project that starts at Ask first does not lower a pick of Full access.
     expect(await created("ask-first", "full-access")).toMatchObject({
-      executionPolicy: "approval-gated",
-      autoApprove: false,
+      executionPolicy: "full-access",
     });
   });
 });
