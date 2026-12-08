@@ -424,8 +424,8 @@ text steps up to an ink the coat holds rather than falling under the floor
   ink was (4.31:1) before the quiet steps, and it leans on the material's own
   tint; in the quiet steps' own inks it would be 3.12:1. The figures are the
   floors the contract test pins. The composer's notices read their second line
-  and meta in the text ink for the same reason; a card that asks is a float and
-  reads them in the float's reading ink.
+  and meta in the text ink for the same reason; a card that asks keeps the
+  float fill and reads them in the float's reading ink.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
   a black desktop: that primary, secondary and muted text hold 4.5:1 over the
@@ -534,10 +534,10 @@ under the fill).
   dense float (96%, over the reading keep of 94%), so the pattern never runs
   through its text. With Glass off it stays the dense float too: behind it is
   only the pane's own colour, and a thinner fill would just grey it. A browser
-  keeps its frosted float. A card that asks is not see-through: it is a
-  floating panel in the Environment card's material, the dense float
-  everywhere, so it reads as a panel over the foot of the conversation and not
-  as a part of the composer (maintainer decision, 2026-12-04).
+  keeps its frosted float. A card that asks is not see-through: it is drawn as
+  the composer's box is (maintainer decision, 2026-12-08) and keeps the dense
+  float fill everywhere, so no desktop and no pattern runs through its reason
+  and meta lines.
 - **Text never sits on a fill that only a blur makes readable.** The desktop
   app's window is transparent on macOS and its renderer draws no backdrop filter
   there, with Glass on or off and in full screen
@@ -803,8 +803,8 @@ token.
 | Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                         |
 | -------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners |
-| `--oct-radius-md`    | 12px   | A container: a card, a Settings group, a dock card, an Environment card, a card that asks, a callout and composer notice card, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                                              |
-| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card, palette, toast, the guided tour's card, composer popups; and the composer once it grows past one row                                                                                                                       |
+| `--oct-radius-md`    | 12px   | A container: a card, a Settings group, a dock card, an Environment card, a card that asks on a Canvas page, a callout and composer notice card, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                             |
+| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card, palette, toast, the guided tour's card, composer popups; and the composer's box with a card that asks above it                                                                                                             |
 | `--oct-radius-xl`    | 20px   | A dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                           |
 | `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                  |
 | `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                 |
@@ -897,14 +897,14 @@ fetched, never emoji.
 
 ### Lines
 
-| Token                    | Value                                                                                                                                                                           | Where it lives                                                                                                                                                                   |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline, the notch's included, and every pane divider on the sheet                                                                                                   |
-| `--oct-hairline`         | ink 10% (oklab)                                                                                                                                                                 | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state and the composer's box, and the rule under the head of a card that asks |
-| `--oct-hairline-strong`  | ink 14% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble)                                                                                                     |
-| `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                                                                              |
-| `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, an outline button, a hovered divider, the rule beside reasoning                                                                                                |
-| `--octant-float-line`    | float 88% toward the ink                                                                                                                                                        | A rule inside a floating surface                                                                                                                                                 |
+| Token                    | Value                                                                                                                                                                           | Where it lives                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline, the notch's included, and every pane divider on the sheet                                                                             |
+| `--oct-hairline`         | ink 10% (oklab)                                                                                                                                                                 | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state, the composer's box and a card that asks above it |
+| `--oct-hairline-strong`  | ink 14% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble)                                                                               |
+| `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                                                        |
+| `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, an outline button, a hovered divider, the rule beside reasoning                                                                          |
+| `--octant-float-line`    | float 88% toward the ink                                                                                                                                                        | A rule inside a floating surface                                                                                                                           |
 
 - Lines are 1px and drawn where they cost no layout: an `outline` with a
   negative offset on a card or the composer, a `border` on the sheet's
@@ -917,14 +917,14 @@ fetched, never emoji.
 
 ### Depth
 
-| Level      | What                                                                                                                  | Fill                                                       | Edge and shadow                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                                                          | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel                                                | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page                                                 | card or wash                                               | one hairline; no shadow                           |
-| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                                                            | control fill or wash                                       | none; an outline button or a field has one border |
-| 3 Well     | A segmented track, a history capsule, a command block, a stepper                                                      | `--octant-well` or the field paint                         | one hairline at most                              |
-| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card, the Environment card, a card that asks | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
+| Level      | What                                                                                                | Fill                                                       | Edge and shadow                                   |
+| ---------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| 0 Ground   | The rail and the thread list                                                                        | the window's ground (the Glass ground under Glass)         | none                                              |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel                              | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
+| 2 Card     | A card, a Settings group, a bubble, the composer's box, a card that asks                            | card or wash                                               | one hairline; no shadow                           |
+| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                                          | control fill or wash                                       | none; an outline button or a field has one border |
+| 3 Well     | A segmented track, a history capsule, a command block, a stepper                                    | `--octant-well` or the field paint                         | one hairline at most                              |
+| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card, the Environment card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
 
 | Shadow token               | Dark                                                                                            | Light                                                                                           | Use                                                                                                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -2039,18 +2039,18 @@ is costly to render mounts only while open.
 - **Purpose.** The one card every ask is drawn on: a permission, a question,
   an input, a sign-in or a proposal, standing in the
   [stack above the composer](#cards-above-the-composer).
-- **Anatomy.** An elevated sheet whose only edge is the float's own ring; its
-  elevation, its footer strip and the gap above the composer set it apart from
-  the composer below it (maintainer request, 2026-12-07). It carries no
-  coloured rail, no tinted ring and no fill behind the kind (maintainer
-  decision, 2026-12-08, withdrawing the rail and tinted badge drawn the day
-  before). `kind` names the ask in the head, its glyph and word in the waiting
-  colour for every kind (the strong ink in Mono), beside its quiet
+- **Anatomy.** The composer's own card: its fill, its 16px corner and its
+  standard hairline, with no shadow, so the stack and the composer read as one
+  family (maintainer decision, 2026-12-08: "I essentially want all cards to
+  look the same"). It carries no coloured rail, no tinted ring, no fill behind
+  the kind, no status or accent colour and no banded footer; the look is
+  [locked](#cards-above-the-composer). `kind` names the ask in the head, its
+  glyph and word in the meta ink for every kind, beside its quiet
   right-aligned stack place; `summary` (the question) stacks cleanly above `detail` (why it is
   asked, derived from the thread's mode for provider approvals); `context`
   renders in a recessed terminal well (`--octant-well` with a `--oct-hairline`
-  edge); `children` carry structured choice rows or forms; and a separated
-  footer strip (`border-top: 1px solid var(--oct-border-faint)`) holds `where`
+  edge); `children` carry structured choice rows or forms; and the foot, on
+  the same surface with no rule above it, holds `where`
   at its start and `actions` (`AskAnswer`) at its end, followed by any `error`.
   `label` names the group. A card whose root is its own form or
   section (a question set, a sign-in) draws the same parts, `AskCardHead`,
@@ -2065,10 +2065,10 @@ is costly to render mounts only while open.
   a harness approval reads Deny, Allow for this session (secondary, on the lead's
   own unless it is single-use), then Allow. No answer is bare text, and none has a keyboard shortcut:
   Enter never grants access.
-- **States.** The stack's: the dense float with the pop shadow, its rim lit
-  under Glass, the opaque float under reduced transparency and increased
-  contrast, the strong border under increased contrast. A card never takes
-  focus when it appears.
+- **States.** The stack's: the dense float fill with the standard hairline,
+  the opaque float under reduced transparency and increased contrast, the
+  strong border under increased contrast. A card never takes focus when it
+  appears.
 - **Accessibility.** `role="group"` named by `label`; the head's glyph is
   hidden from assistive technology; the well comes before the answers in
   reading and focus order; a failure is `alert`. The host decides whether an
@@ -2499,18 +2499,31 @@ Every card that asks the person something stands in one stack above the
 composer in Chat, Work and Code: a permission, a question or questionnaire, an
 input, a sign-in and a proposal or offer are one family, drawn on
 `OctantApprovalCard` or its parts, in one stack (`PendingRequests` on
-`AskStack`). Each card is a floating panel over the foot of the conversation,
-apart from the composer and not a part of it (maintainer decision,
-2026-12-04). No card and no dialog is ever drawn inside the composer
+`AskStack`). Each card is drawn as the composer's box is, so the cards and the
+composer read as one family, and stands above the composer, never as a part of
+it (maintainer decisions, 2026-12-04 and 2026-12-08). No card and no dialog is
+ever drawn inside the composer
 (maintainer decision, 2026-12-03); what the composer keeps (the Agents tray, a
 harness lead's steering notes and its restart notice) asks nothing. The
 composer's notices (`OctantAlert`) stand above the box with it, outside the
 stack, because a notice asks nothing either.
 
-- **Stack.** Its cards align flush 1:1 with the composer's sides and stand 16px
-  above its box (maintainer decision, 2026-12-06), 12px apart. The stack widens
-  by 8px on each side (bounded by the pane width) and pads 8px horizontally
-  inside the scroll area so a card's ring and floating shadow are never clipped.
+**The look is locked** (maintainer decisions, 2026-12-08: "I essentially want
+all cards to look the same", then "make sure they dont get overwritten by any
+agent who want to change it without my approval"). The card's fill, edge,
+corner, the ink of its kind, its foot and its distance above the composer
+change only when the maintainer asks for that change. A wider polish pass or
+redesign does not carry it, and a change that fails the contract test holding
+it (`visualLanguageContract.test.ts`) stops and asks, as
+[AGENTS.md](AGENTS.md#building-within-the-product-rules) says. The lock covers
+how the card is drawn, not its words, its answers or which cards exist.
+
+- **Stack.** Its cards align flush 1:1 with the composer's sides (maintainer
+  decision, 2026-12-06) and stand 24px above its box (maintainer decision,
+  2026-12-08), 12px apart. The stack widens by 8px on each side (bounded by the
+  pane width) and pads 8px horizontally inside the scroll area so a card's edge
+  is never clipped. It ends 12px above the composer's box and fades over its
+  last 12px, so a card sliced by a scrolling stack never touches the box.
   The stack is at most 60% of the pane tall and scrolls inside itself, so a tall
   questionnaire never pushes its answers or the composer out of a short or split
   pane. It draws nothing while nothing asks. The cards keep one order, whichever
@@ -2518,11 +2531,14 @@ stack, because a notice asks nothing either.
   Browser asks, sign-ins, tool approvals, proposals and offers, then what the
   pane adds (a harness lead's approval and question, a coordinator's workers'
   requests, the thread's children's requests).
-- **Material.** The Environment card's: the float fill and its frost
+- **Material.** The composer's: the float fill and its frost
   (`--octant-float-glass` with the backdrop token, so 96% with no blur in the
-  desktop app, Glass on or off), `--oct-radius-md`, and `--octant-shadow-pop`,
-  whose 1px ring is the card's only edge and whose rim lights the top edge
-  under Glass. It takes the floats' roles, so an outline answer rests clear on
+  desktop app, Glass on or off), `--oct-radius-lg`, the standard hairline
+  (`--oct-hairline`) inside its edge, and no shadow. A pop shadow on a 12px
+  corner (2026-12-04), then a coloured rail and a tinted badge (2026-12-07),
+  each made the card a different object from the composer under it. Where the
+  composer turns see-through (window glass, an application ground) the card
+  keeps the dense fill. It takes the floats' roles, so an outline answer rests clear on
   it and its meta reads in the float's reading ink. It enters with a fade and
   a 4px rise over `--oct-motion-base`, none under reduced motion. Reduced
   transparency and increased contrast make it the opaque float; increased
@@ -2531,11 +2547,13 @@ stack, because a notice asks nothing either.
   panel (the card fill, one hairline, `--oct-radius-md`, at most 72ch). A
   dialog that asks (Canvas export) draws the head, the question and the
   answers on its own surface, with no floating material and no place.
-- **Head.** A row of `--oct-pane-header-h`, as Environment's head is, with a
-  hairline under it: the kind's 14px glyph and its name in the waiting colour
-  (`--oct-warn-fg`) at the detail size and medium weight, **Permission** (a
+- **Head.** The card's first line, 16px from its top and 20px from its sides,
+  with no rule under it: the kind's 12px glyph and its name in the meta ink
+  (`--oct-meta`) at 11px and medium weight, **Permission** (a
   shield), **Question** (a question mark), **Input** (a speech bubble),
-  **Sign-in** (a key) or **Proposal** (sparkles). When several cards wait, each
+  **Sign-in** (a key) or **Proposal** (sparkles). No kind has a colour of its
+  own, and none is drawn in a status or accent colour: the words say what
+  waits. When several cards wait, each
   says its place at the head's trailing edge, "1 of 3", in the meta ink with
   tabular figures, in the order the cards stand on the page; a card waiting
   alone says nothing of its place. A screen reader hears the place as ", 1 of
@@ -2545,7 +2563,8 @@ stack, because a notice asks nothing either.
   shows one per pane. The head names the kind before the card says the
   question, so a person who sees only the stack knows what each card waits
   on.
-- **Question.** 12px by 16px inside and 12px between parts. The question in
+- **Question.** 20px from the card's sides, 12px under the head and 12px
+  between parts. The question in
   the strong ink at 500; why it is asked in the meta ink at the detail size,
   at the question's end while both fit and on its own line under it when not.
   Then what it is asked about: a well, fields or options. No accent-coloured
@@ -2557,8 +2576,10 @@ stack, because a notice asks nothing either.
   used: in dark it is black at 34%, and the command outweighed the question. A
   command longer than three lines folds there and offers Show all (Show less
   once open).
-- **Foot.** One row, 12px by 16px: where the ask applies at its start, in the
-  meta ink at the detail size, and the answers at its end. Where it applies is
+- **Foot.** One row on the card's own surface, with no rule above it and no
+  band behind it, 12px under the question and 16px from the card's foot: where
+  the ask applies at its start, in the meta ink at 12px, and the answers at its
+  end. Where it applies is
   only what the request itself carries: a child's run, connection and folder;
   a worker's name with Open worker; a sign-in's privacy line with its Keep for
   choice; that a secret answer goes only to the agent. A card never names a

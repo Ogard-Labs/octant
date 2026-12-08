@@ -735,12 +735,13 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("draws every card that asks as one elevated prompt sheet with no coloured rail or filled badge: the kind in the waiting colour, a stacked question, a recessed terminal well, and a separated footer", () => {
+  it("draws every card that asks as the composer's own card: the same corner and hairline, no shadow, rail or status colour, the kind in the quiet ink, and no banded footer, 24px above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
     const cards = readFileSync(join(webRoot, "styles/ask-cards.css"), "utf8");
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    const stack = readFileSync(join(webRoot, "transcript/pending-requests.css"), "utf8");
     const block = (css: string, selector: string) =>
       css.match(
         new RegExp(
@@ -749,30 +750,58 @@ describe("the public-block visual language", () => {
         ),
       )?.[0] ?? "";
     expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
-    // A coloured rail down the leading edge and a tint behind the kind made
-    // the card read as a warning callout (rejected, 2026-12-08). The waiting
-    // colour is the kind's ink and nothing else, and the card's only edge is
-    // the float's own ring.
+    // LOCKED (maintainer decision, 2026-12-08: "I essentially want all cards
+    // to look the same. and I don't like that yellow accent"). The assertions
+    // from here to the answers are that lock. A wider redesign that touches
+    // the card does not get to change them: stop and ask the maintainer. In
+    // one day the card had been given a coloured rail and a tinted badge
+    // inside an app-wide polish pass, and the maintainer first saw it in a
+    // screenshot.
+    //
+    // The card's surface is the composer's, declaration for declaration.
+    const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1] ?? "";
+    const composer = system.match(/^\.thread-composer__surface \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
+    for (const declaration of [
+      "background: var(--octant-float-glass);",
+      "backdrop-filter: var(--octant-float-blur);",
+      "border-radius: var(--oct-radius-lg);",
+      "box-shadow: none;",
+      "outline: 1px solid var(--oct-hairline);",
+      "outline-offset: -1px;",
+    ]) {
+      expect(panel, `the card: ${declaration}`).toContain(declaration);
+      expect(composer, `the composer: ${declaration}`).toContain(declaration);
+    }
+    expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
+    // No rail, no tint and no colour per kind: every kind is one card.
     expect(cards).not.toContain(".ask-card:not(.canvas-choice *)::before");
-    expect(block(components, ".ask-card:not(.canvas-choice *)")).toContain(
-      "box-shadow: var(--octant-shadow-pop);",
-    );
-    // The head pairs the kind with the card's place at the trailing edge
-    // instead of a boxed pane-header bar.
+    expect(cards).not.toContain("--ask-card-");
+    expect(cards).not.toMatch(/\.ask-card[^{]*\[data-ask-kind/);
+    // The kind and its glyph are the quiet ink, never a status or accent hue,
+    // with the card's place at the trailing edge.
     const head = block(cards, ".ask-card__head");
     expect(head).not.toContain("border-bottom");
-    expect(head).toContain("color: var(--oct-warn-fg)");
-    expect(block(cards, ".ask-card__badge")).not.toContain("background");
+    expect(head).toContain("color: var(--oct-meta)");
+    expect(cards).not.toMatch(/\.ask-card__head[^{]*\{[^}]*(warn|warning|accent)/);
+    expect(cards).not.toMatch(/--oct-warn|--octant-warning/);
+    expect(block(cards, ".ask-card__badge")).not.toMatch(/background|color:/);
     expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
     // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
     expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");
     expect(block(cards, ".ask-card__question")).toMatch(/display:\s*grid/);
-    // The foot sits behind a faint top hairline, with where it applies at the
-    // start and the answers from the trailing edge, each at least 72px wide.
-    expect(block(cards, ".ask-card__foot")).toContain(
-      "border-top: 1px solid var(--oct-border-faint)",
+    // The foot is part of the one surface: no rule above it and no band.
+    expect(block(cards, ".ask-card__foot")).not.toMatch(/border-top|background/);
+    // The stack ends 12px above the composer's box and pads 12px under its
+    // last card: 24px from the card to the composer.
+    expect(block(stack, ".ask-stack.thread-pending-requests")).toContain(
+      "padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-3);",
     );
+    expect(
+      block(stack, ".ask-stack.thread-pending-requests:has(+ .composer.thread-composer)"),
+    ).toContain("margin-bottom: calc(-1 * var(--oct-space-3));");
+    expect(block(system, ".composer.thread-composer")).toContain("margin: 24px auto 12px;");
+    // The answers stand from the trailing edge, each at least 72px wide.
     const answers = block(cards, ".ask-card__answers");
     expect(answers).toMatch(/justify-content:\s*flex-end/);
     expect(answers).toMatch(/margin-inline-start:\s*auto/);
@@ -789,15 +818,6 @@ describe("the public-block visual language", () => {
     expect(code).toContain("font-family: var(--oct-font-mono)");
     expect(code).toMatch(/overflow-wrap:\s*anywhere/);
     expect(code).toMatch(/-webkit-line-clamp:\s*3/);
-    // The material is the float fill and its frost, the 12px corner, a subtle
-    // semantic hairline ring plus the pop shadow, and a short rise.
-    const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1];
-    expect(panel).toContain("background: var(--octant-float-glass)");
-    expect(panel).toContain("backdrop-filter: var(--octant-float-blur)");
-    expect(panel).toContain("border-radius: var(--oct-radius-md)");
-    expect(panel).toContain("var(--octant-shadow-pop)");
-    expect(panel).not.toMatch(/outline/);
-    expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     // A card takes the floats' own roles, so an answer with an edge rests clear
     // on it and its lines are the float's.
     const flat = components.replace(/\s+/g, " ");

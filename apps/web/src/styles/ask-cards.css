@@ -5,14 +5,13 @@
 
 /* ─── the cards that ask ───────────────────────────────────────────────
    The card every ask is drawn on (`OctantApprovalCard`, and the question
-   cards that keep their own form or section root): an elevated prompt sheet
-   with the kind and its glyph in the waiting colour, the stacked question and
-   rationale, a recessed context well, and a quiet separated action footer, so
-   it stands apart from the composer below it (maintainer request, 2026-12-07).
-   The waiting colour is ink only. A 3px coloured rail down the leading edge
-   and a tinted badge behind the kind were drawn for a day, read as a warning
-   callout, and the maintainer rejected both on sight (2026-12-08). Its
-   floating material is in components.css. */
+   cards that keep their own form or section root): the kind and its glyph in
+   the quiet ink, the stacked question and rationale, a recessed context well,
+   and the answers at the trailing edge. LOCKED (maintainer decision,
+   2026-12-08): no card carries a status colour, a rail, a tinted badge or a
+   banded footer, and every kind looks the same. A 3px coloured rail, a tinted
+   badge and then the kind in the waiting colour were each drawn and rejected
+   on sight that day. Its surface is in components.css. */
 .ask-card {
   display: grid;
   min-width: 0;
@@ -26,23 +25,17 @@
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
-/* The kind and its glyph in the waiting colour instead of a boxed header bar,
-   with the card's place in the stack quiet at the trailing edge. Every ask
-   waits on the person, so every kind takes the one waiting colour; the accent
-   is the person's own swatch and never names a state. */
+/* The kind and its glyph in the quiet ink, with the card's place in the stack
+   at the trailing edge. The words say what waits; no colour does. */
 .ask-card__head {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-4) var(--oct-space-5) 0;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
   font-size: var(--oct-text-2xs);
-  font-weight: var(--oct-weight-strong);
-}
-/* Mono draws no status hue, so the kind reads in the strong ink there. */
-:root[data-octant-style="mono"] .ask-card__head {
-  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 .ask-card__badge {
   display: inline-flex;
@@ -96,10 +89,9 @@
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
-  margin-top: var(--oct-space-4);
-  padding: var(--oct-space-3) var(--oct-space-5);
-  border-top: 1px solid var(--oct-border-faint);
-  background: color-mix(in oklab, var(--octant-text-strong) 2%, transparent);
+  /* No rule and no band: a banded footer made the card two surfaces. */
+  margin-top: var(--oct-space-3);
+  padding: 0 var(--oct-space-5) var(--oct-space-4);
 }
 .ask-card__where {
   display: flex;

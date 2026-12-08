@@ -5396,9 +5396,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   -webkit-backdrop-filter: var(--octant-float-blur);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  /* Flat on the sheet, with the standard hairline and no shadow: a card that
-     asks floats over it with the floating shadow, and two lifted surfaces one
-     on the other read as one (maintainer decision, 2026-12-04). */
+  /* Flat on the sheet, with the standard hairline and no shadow. The cards
+     that ask above it are drawn the same way (maintainer decision,
+     2026-12-08); the recipe there in components.css follows this one. */
   box-shadow: none;
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
