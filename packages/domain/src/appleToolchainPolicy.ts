@@ -28,6 +28,30 @@ export interface AppleExecutionScope {
    * ever learns of the grant, and cannot make one.
    */
   readonly inputGranted?: boolean;
+  /**
+   * The thread runs outside Strict, where booting, shutting down, recording
+   * and rotating a Simulator need no one-use approval at any level but Plan.
+   */
+  readonly outsideStrict?: boolean;
+}
+
+const LIFECYCLE_KINDS: ReadonlySet<string> = new Set([
+  "boot",
+  "shutdown",
+  "start-recording",
+  "rotate",
+]);
+
+/**
+ * Whether a device effect only starts, stops, records or turns a Simulator
+ * or emulator. Outside Strict these show no card at any level but Plan:
+ * they change no file and run none of the project's code, and Octant's own
+ * tools show no card outside Strict. What builds, installs, runs or types
+ * into the device still follows the thread's level, as a shell command does
+ * (maintainer decision, 2026-12-08).
+ */
+export function isDeviceLifecycleKind(kind: string): boolean {
+  return LIFECYCLE_KINDS.has(kind);
 }
 
 // Repair input rides the same grant as a tap: it is input to the device a
@@ -128,7 +152,8 @@ export function evaluateAppleSimulatorRequest(
     request,
     scope,
     !readOnly,
-    isAppleSimulatorInputKind(request.kind) && scope.inputGranted === true,
+    (isAppleSimulatorInputKind(request.kind) && scope.inputGranted === true) ||
+      (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true),
   );
   if (scoped.kind === "denied") return scoped;
   if (

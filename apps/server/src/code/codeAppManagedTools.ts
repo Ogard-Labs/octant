@@ -108,6 +108,7 @@ import {
   decidesCodeEffectsByApproval,
   isAndroidEmulatorInputKind,
   isAppleSimulatorInputKind,
+  isDeviceLifecycleKind,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
 import type { AppleDiscoveryResult } from "../apple/appleToolchainService";
@@ -5093,7 +5094,13 @@ async function deviceEffectApproval(
   if (posture === "plan") {
     return { kind: "refused", reason: "plan-mode-read-only", message: postureRefusal("plan") };
   }
-  if (!decidesCodeEffectsByApproval(posture) || coveredByInputGrant()) {
+  // Outside Strict booting, shutting down, recording and rotating a device
+  // show no card; the host reads Strict again before the effect.
+  if (
+    !decidesCodeEffectsByApproval(posture) ||
+    coveredByInputGrant() ||
+    (options.strict?.() === false && isDeviceLifecycleKind(effect.request.kind))
+  ) {
     return { kind: "allowed", approval: NOT_REQUIRED };
   }
   return await askPersonForDevice(options, effect, true, signal);

@@ -3134,6 +3134,7 @@ describe("the Apple capability as an agent tool", () => {
     apple: Partial<Parameters<typeof createCodeAppManagedTools>[0]["apple"]> = {},
     threadOverrides: Partial<CodeThread> = {},
     deviceApproval?: Parameters<typeof createCodeAppManagedTools>[0]["deviceApproval"],
+    strict?: boolean,
   ) {
     const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => appleEvidence());
     const snapshot = vi.fn(async () => appleSnapshot());
@@ -3162,6 +3163,7 @@ describe("the Apple capability as an agent tool", () => {
         terminal: { read: async () => ({}) as never },
         apple: port,
         ...(deviceApproval === undefined ? {} : { deviceApproval }),
+        ...(strict === undefined ? {} : { strict: () => strict }),
       }),
     };
   }
@@ -3416,6 +3418,35 @@ describe("the Apple capability as an agent tool", () => {
       kind: "screenshot",
       approval: { kind: "not-required" },
     });
+  });
+
+  it("boots and opens a Simulator with no card at Ask first when Strict is off, and still asks before typing into it", async () => {
+    const request = vi.fn(async () => ({ status: "denied" as const }));
+    const { execute, tools } = appleTools(
+      {},
+      { executionPolicy: "approval-gated" } as never,
+      { request },
+      false,
+    );
+
+    const booted = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "boot", simulatorId }),
+    });
+    expect(booted.isError).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(execute.mock.calls[0]?.[1]).toMatchObject({
+      kind: "boot",
+      approval: { kind: "not-required" },
+    });
+
+    const tapped = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "tap", simulatorId, x: 10, y: 20 }),
+    });
+    expect(tapped.isError).toBe(true);
+    expect(request).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledOnce();
   });
 
   it("holds an approval-gated boot until the person answers, and refuses it when they deny", async () => {

@@ -46,6 +46,7 @@ import {
   decidesCodeEffectsByApproval,
   isAndroidEmulatorInputKind,
   isAppleSimulatorInputKind,
+  isDeviceLifecycleKind,
 } from "@octant/domain";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -125,7 +126,10 @@ export type DevicesDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<WorkspaceWiring, "projectService"> &
   Pick<CodeWiring, "roots"> &
-  Pick<ProvidersWiring, "providerDataDirectory">;
+  Pick<ProvidersWiring, "providerDataDirectory"> & {
+    /** The thread's Strict; outside it a device's lifecycle needs no one-use approval. */
+    readonly resolveThreadStrict: (threadId: string) => boolean;
+  };
 
 export function wireDevices(deps: DevicesDependencies) {
   const {
@@ -137,6 +141,7 @@ export function wireDevices(deps: DevicesDependencies) {
     roots,
     simulatorInputGrants,
     windowAuthorityStore,
+    resolveThreadStrict,
   } = deps;
   return Effect.gen(function* () {
     const appleRuntimeStore = new AppleRuntimeStore(join(providerDataDirectory, "apple-runtime"));
@@ -327,10 +332,19 @@ export function wireDevices(deps: DevicesDependencies) {
             : undefined;
         let approvalValid: boolean;
         let inputGranted = false;
+        // Outside Strict a lifecycle effect needs no one-use approval; read
+        // here, at the effect, so Strict turning on is honoured at once.
+        const lifecycleOutsideStrict =
+          action !== undefined &&
+          isDeviceLifecycleKind(action.kind) &&
+          decidesCodeEffectsByApproval(effectiveThread.executionPolicy) &&
+          !resolveThreadStrict(String(thread.id));
         if (action === undefined || effectiveThread.executionPolicy === "full-access") {
           approvalValid = true;
         } else if (!decidesCodeEffectsByApproval(effectiveThread.executionPolicy)) {
           approvalValid = false;
+        } else if (lifecycleOutsideStrict) {
+          approvalValid = true;
         } else if (
           inputSimulatorId !== undefined &&
           simulatorInputGrants.isOpen({
@@ -365,6 +379,7 @@ export function wireDevices(deps: DevicesDependencies) {
           executionPolicy: effectiveThread.executionPolicy,
           approvalValid,
           ...(inputGranted ? { inputGranted } : {}),
+          ...(lifecycleOutsideStrict ? { outsideStrict: true } : {}),
         };
       };
       const appleToolchainRoutes = createAppleToolchainRouteHandler({
@@ -462,10 +477,19 @@ export function wireDevices(deps: DevicesDependencies) {
             : undefined;
         let approvalValid: boolean;
         let inputGranted = false;
+        // Outside Strict a lifecycle effect needs no one-use approval; read
+        // here, at the effect, so Strict turning on is honoured at once.
+        const lifecycleOutsideStrict =
+          action !== undefined &&
+          isDeviceLifecycleKind(action.kind) &&
+          decidesCodeEffectsByApproval(effectiveThread.executionPolicy) &&
+          !resolveThreadStrict(String(thread.id));
         if (action === undefined || effectiveThread.executionPolicy === "full-access") {
           approvalValid = true;
         } else if (!decidesCodeEffectsByApproval(effectiveThread.executionPolicy)) {
           approvalValid = false;
+        } else if (lifecycleOutsideStrict) {
+          approvalValid = true;
         } else if (
           inputEmulatorId !== undefined &&
           androidInputGrants.isOpen({
@@ -495,6 +519,7 @@ export function wireDevices(deps: DevicesDependencies) {
           executionPolicy: effectiveThread.executionPolicy,
           approvalValid,
           ...(inputGranted ? { inputGranted } : {}),
+          ...(lifecycleOutsideStrict ? { outsideStrict: true } : {}),
         };
       };
       const androidToolchainRoutes = createAndroidToolchainRouteHandler({

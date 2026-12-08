@@ -1211,6 +1211,7 @@ export function startOctantServer(
       roots,
       simulatorInputGrants,
       windowAuthorityStore,
+      resolveThreadStrict,
     });
     let threadWaitsService: ThreadWaitsService | undefined;
     const projectHookJournal = createProjectHookJournal(
