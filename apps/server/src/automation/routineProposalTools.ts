@@ -89,25 +89,36 @@ export const routineProposalDefinition: ProviderToolDefinition = {
 };
 
 /**
- * A Chat thread's proposal: only a follow-up in the thread itself. Chat has no
- * folder to give a routine that starts new threads, and a follow-up always
- * waits on the person's card, so there is no requested or missed-run choice.
+ * A Chat thread's routine: one that runs in the thread itself, as a
+ * follow-up or on a schedule. Chat has no folder to give a routine that
+ * starts new threads, and no level to pick, so there is no requested or level
+ * choice; a follow-up always waits on the person's card.
  */
 export const chatRoutineProposalDefinition: ProviderToolDefinition = {
   name: ROUTINE_PROPOSAL_TOOL_NAME,
   description: [
-    'Propose a follow-up: once, at `at` (an ISO time with Z or an offset), the prompt is sent as a new turn in this same Chat thread, so you will have this conversation then (for example "check whether the reply arrived and summarise").',
-    "The person sees a card with exactly what will be sent and when, and only their confirmation creates it; this call waits for that answer and reports confirmed (with the routine id), declined, or why the host refused.",
-    "The follow-up runs with this thread's Chat access and nothing more. It does not run if the thread is busy, archived, or changed by then.",
-    "Only a follow-up in this thread can be proposed from Chat; mention any other schedule in your reply instead.",
+    "Set up a routine that runs in this Chat thread with a fixed prompt; each run is a new turn here, with this conversation and Chat's access only.",
+    '"interval" runs every `everyMinutes` (1–43200), first at `startAt` or one interval from now; "weekly" runs on `weekdays` (1=Mon…7=Sun) at `localTime` (HH:MM) in `timeZone` (IANA). Created at once outside Strict, unless the person\'s Settings ask for a card.',
+    '"follow-up" proposes the prompt once at `at` (ISO time with Z or offset); it does not run if the thread is busy, archived, or changed by then.',
+    "On a card, only the person's confirmation creates it; the call waits and reports confirmed (with the routine id), declined, or why the host refused. Chat cannot start new threads per run.",
   ].join(" "),
   inputSchema: {
     type: "object",
     properties: {
       name: { type: "string", maxLength: MAX_AUTOMATION_DISPLAY_NAME_LENGTH },
       prompt: { type: "string", maxLength: MAX_AUTOMATION_TASK_PROMPT_LENGTH },
-      trigger: { type: "string", enum: ["follow-up", "thread-finished"] },
+      trigger: { type: "string", enum: ["follow-up", "interval", "weekly", "thread-finished"] },
       at: { type: "string" },
+      everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
+      startAt: { type: "string" },
+      weekdays: {
+        type: "array",
+        items: { type: "integer", minimum: 1, maximum: 7 },
+        minItems: 1,
+        maxItems: 7,
+      },
+      localTime: { type: "string" },
+      timeZone: { type: "string" },
       targetThreadId: { type: "string" },
       targetMode: { type: "string", enum: ["chat", "work", "code"] },
       targetProjectId: { type: "string" },
@@ -128,9 +139,10 @@ function refused(reason: string, message: string) {
  * their confirmation through the ordinary Automation create path, never by
  * this tool. Plan mode may propose, as it may offer a side task: recording a
  * proposal changes nothing, and the routine the person confirms takes none of
- * the thread's posture. A Chat thread in a Chat Project may propose only a
- * follow-up in itself (maintainer decision, 2026-11-21), which always waits on
- * the card. A routine's own unattended turn is refused it, because
+ * the thread's posture. A Chat thread in a Chat Project may set up only a
+ * routine that runs in itself: a follow-up, which always waits on the card,
+ * or an interval or weekly routine. A routine's own unattended turn is
+ * refused it, because
  * automation-origin execution cannot author a routine.
  */
 export function createRoutineProposalTools(input: {
@@ -206,7 +218,7 @@ export function createRoutineProposalTools(input: {
       if (parsed.kind === "webhook") {
         if (mode === "chat") {
           return refused(
-            "chat-follow-up-only",
+            "chat-in-thread-only",
             "A Chat thread cannot create a webhook routine; use Work or Code mode.",
           );
         }
@@ -341,7 +353,7 @@ export function createRoutineProposalTools(input: {
       if (parsed.kind === "finish-wait") {
         if (mode === "chat" && parsed.action !== "same-thread") {
           return refused(
-            "chat-follow-up-only",
+            "chat-in-thread-only",
             "A Chat thread can only propose a follow-up in this same thread.",
           );
         }
@@ -403,12 +415,12 @@ export function createRoutineProposalTools(input: {
             );
         }
       }
-      // The schema offers Chat only a follow-up, but a model may send what it
-      // likes; the draft refuses it again when the person confirms.
-      if (mode === "chat" && !parsed.followUp) {
+      // The schema offers Chat only routines in this thread, but a model may
+      // send what it likes; the draft refuses it again when it is built.
+      if (mode === "chat" && !parsed.followUp && !parsed.inThread) {
         return refused(
-          "chat-follow-up-only",
-          "A Chat thread can only propose a follow-up in this same thread. Mention any other schedule in your reply instead.",
+          "chat-in-thread-only",
+          "A Chat thread can only set up a routine that runs in this same thread. Mention any other schedule in your reply instead.",
         );
       }
       if (parsed.freshSession && mode !== "code") {

@@ -36,18 +36,22 @@ function localTimeZone(): string {
  * A new routine set up from the thread: what the Automation Center's editor
  * asks for a schedule, with the parts that carry authority left out. The host
  * takes this thread's Project, mode, binding, and an approval-gated profile
- * from the thread itself, so the form cannot name anything wider.
+ * from the thread itself, so the form cannot name anything wider. A Chat
+ * thread's routine runs in that thread: one that starts a new Chat thread per
+ * run is made in Automations.
  */
 export function EnvironmentRoutineForm(props: {
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "work" | "code";
+  readonly mode: "chat" | "work" | "code";
   readonly busy: boolean;
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;
 }) {
   const ids = { name: useId(), prompt: useId(), target: useId(), fresh: useId() };
-  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>("new-thread");
+  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>(
+    props.mode === "chat" ? "same-thread" : "new-thread",
+  );
   const [freshEachRun, setFreshEachRun] = useState(false);
   // A clean session per run is a Code thread's choice for a routine that runs in it.
   const offersFreshSession = props.mode === "code" && targetPolicy === "same-thread";
@@ -142,7 +146,14 @@ export function EnvironmentRoutineForm(props: {
           id={ids.target}
           onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
           options={[
-            { id: "new-thread", label: "Starts a new thread" },
+            props.mode === "chat"
+              ? {
+                  id: "new-thread",
+                  label: "Starts a new thread",
+                  disabled: true,
+                  disabledReason: "A Chat routine that starts new threads is made in Automations.",
+                }
+              : { id: "new-thread", label: "Starts a new thread" },
             { id: "same-thread", label: "Continues in this thread" },
           ]}
           value={targetPolicy}
@@ -176,7 +187,9 @@ export function EnvironmentRoutineForm(props: {
         {targetPolicy === "same-thread"
           ? offersFreshSession && freshEachRun
             ? "Each run is a new turn in this thread on a fresh session, at this thread's level when it runs. Your next message continues from the latest run."
-            : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
+            : props.mode === "chat"
+              ? "Each run is a new turn in this thread with this task."
+              : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
           : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, with this thread's access at most, and asks before it changes anything.`}
       </p>
       <div className="environment-routine__actions">

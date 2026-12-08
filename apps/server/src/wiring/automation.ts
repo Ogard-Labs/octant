@@ -1583,9 +1583,10 @@ export function wireAutomation(deps: AutomationDependencies) {
   // routine records alone, so a server thread is offered the same proposal
   // and routine tools, with the same asks and refusals, as a local one.
   contributeServerCodeTools(routineToolsForCodeTurn);
-  // A Chat thread in a Chat Project may propose a follow-up in itself, and
-  // nothing else; one outside a Project has nowhere for a routine to live.
-  // Its answer is the host's own receipt, so it does not mark the thread.
+  // A Chat thread in a Chat Project may set up a routine that runs in
+  // itself, and nothing else; one outside a Project has nowhere for a routine
+  // to live. Chat has no level, so Strict and the person's setting decide the
+  // card. Its answer is the host's own receipt, so it does not mark the thread.
   contributeChatTools(
     (windowId, thread) =>
       thread.projectId === undefined
@@ -1595,6 +1596,10 @@ export function wireAutomation(deps: AutomationDependencies) {
             thread: { id: String(thread.id), mode: "chat", projectId: String(thread.projectId) },
             isAutomationOrigin: isRoutineHostScope(windowId),
             proposals: routineProposalService,
+            inThreadWaitsForCard: () =>
+              (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+                .agentInThreadRoutinesWaitForCard,
+            readStrict: () => resolveThreadStrict(String(thread.id)),
             now: Date.now,
           }),
     { results: "host-answers" },

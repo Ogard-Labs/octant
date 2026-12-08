@@ -843,8 +843,6 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     ((definition.trigger.kind === "file-arrival" ||
       definition.trigger.kind === "integration-event") &&
       definition.mode === "chat") ||
-    // Not built yet in Chat: a recurring routine in a Chat thread.
-    (definition.mode === "chat" && automationRunsInThread(definition)) ||
     (definition.trigger.kind === "thread-finished" &&
       definition.targetPolicy === "new-thread" &&
       definition.mode === "chat") ||
@@ -1829,14 +1827,16 @@ export const AutomationFollowUpRequest = Schema.Union([
 export type AutomationFollowUpRequest = typeof AutomationFollowUpRequest.Type;
 
 /**
- * A person creating a routine from a Work or Code thread's Environment. Like
- * a confirmed proposal, the host builds it from the thread's own facts; the
- * body names only the thread and what the person chose.
+ * A person creating a routine from a thread's Environment. Like a confirmed
+ * proposal, the host builds it from the thread's own facts; the body names
+ * only the thread and what the person chose. A Chat thread's routine runs in
+ * that thread: a Chat routine that starts a new thread per run is made in
+ * Automation Center.
  */
 export const AutomationThreadRoutineRequest = Schema.Struct({
   kind: Schema.Literal("create-thread-routine"),
   threadId: AutomationThreadId,
-  mode: AutomationThreadMode,
+  mode: AutomationMode,
   projectId: ProjectId,
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
   taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
@@ -1845,7 +1845,12 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
   /** `same-thread` runs each occurrence as a turn in this thread; absent starts a new thread per run. */
   targetPolicy: Schema.optional(AutomationTargetPolicy),
   sessionPolicy: Schema.optional(AutomationSessionPolicy),
-});
+}).check(
+  Schema.makeFilter(
+    (request) => request.mode !== "chat" || request.targetPolicy === "same-thread",
+    { message: "A Chat thread's routine runs in that thread." },
+  ),
+);
 export type AutomationThreadRoutineRequest = typeof AutomationThreadRoutineRequest.Type;
 
 export const AutomationQuery = Schema.Union([

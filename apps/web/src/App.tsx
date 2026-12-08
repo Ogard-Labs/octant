@@ -5569,6 +5569,7 @@ function LaunchedShell(
   // The threads a routine may run in come from the rows the sidebar lists,
   // keyed by content so the catalog keeps its identity between refreshes.
   const automationThreadChoices = automationThreadOptions({
+    chat: chatController.navigation,
     work: workNavigation.navigation,
     code: codeController.navigation,
   });

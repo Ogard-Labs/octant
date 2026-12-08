@@ -98,15 +98,16 @@ interface ListedThread {
 }
 
 /**
- * The open Work and Code threads a routine may be moved into, from the rows
- * this window already lists. The host checks the thread again when the
- * routine is saved, so a row that went stale is refused there, not trusted.
+ * The open threads a routine may be moved into, from the rows this window
+ * already lists. The host checks the thread again when the routine is saved,
+ * so a row that went stale is refused there, not trusted.
  */
 export function automationThreadOptions(threads: {
+  readonly chat?: ReadonlyArray<ListedThread>;
   readonly work: ReadonlyArray<ListedThread>;
   readonly code: ReadonlyArray<ListedThread>;
 }): ReadonlyArray<AutomationThreadOption> {
-  const open = (mode: "work" | "code", rows: ReadonlyArray<ListedThread>) =>
+  const open = (mode: "chat" | "work" | "code", rows: ReadonlyArray<ListedThread>) =>
     rows.flatMap((row) =>
       row.projectId === undefined ||
       row.completedAt !== undefined ||
@@ -115,7 +116,11 @@ export function automationThreadOptions(threads: {
         ? []
         : [{ threadId: row.threadId, projectId: row.projectId, mode, title: row.title }],
     );
-  return [...open("work", threads.work), ...open("code", threads.code)];
+  return [
+    ...open("chat", threads.chat ?? []),
+    ...open("work", threads.work),
+    ...open("code", threads.code),
+  ];
 }
 
 /**

@@ -561,22 +561,20 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </p>
       </div>
 
-      {mode === "chat" ? null : (
-        <div className="automation-editor__field">
-          <label htmlFor={ids.eachRun}>Each run</label>
-          <OctantSelectField
-            className="select"
-            id={ids.eachRun}
-            onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
-            options={[
-              { id: "new-thread", label: "Starts a new thread" },
-              { id: "same-thread", label: "Continues in a thread" },
-            ]}
-            value={targetPolicy}
-          />
-        </div>
-      )}
-      {mode !== "chat" && inThread ? (
+      <div className="automation-editor__field">
+        <label htmlFor={ids.eachRun}>Each run</label>
+        <OctantSelectField
+          className="select"
+          id={ids.eachRun}
+          onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
+          options={[
+            { id: "new-thread", label: "Starts a new thread" },
+            { id: "same-thread", label: "Continues in a thread" },
+          ]}
+          value={targetPolicy}
+        />
+      </div>
+      {inThread ? (
         <div className="automation-editor__field">
           <label htmlFor={ids.thread}>Thread</label>
           <OctantSelectField

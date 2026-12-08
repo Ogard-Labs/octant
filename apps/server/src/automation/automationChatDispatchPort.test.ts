@@ -209,6 +209,35 @@ describe("createAutomationChatDispatchPort", () => {
     expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true });
   });
 
+  it("accepts and runs a recurring routine in a Chat thread", async () => {
+    const { service, execute } = chatService({ existing: true, model: "the-thread-model" });
+    const port = createAutomationChatDispatchPort({ chat: service, clock: () => now });
+    const run = chatRun({
+      targetPolicy: "same-thread",
+      originThreadId: threadId,
+      trigger: { kind: "interval", anchorAt: now, intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+    } as never);
+
+    expect(
+      await port.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: "unused" as never,
+      }),
+    ).toMatchObject({ kind: "accepted" });
+
+    // Each run is a turn in the person's own thread, on the model they chose.
+    const sent = execute.mock.calls.map(([command]) => command as Record<string, unknown>);
+    expect(sent.map((command) => command.kind)).toEqual(["send-chat-turn"]);
+    expect(sent[0]).toMatchObject({
+      threadId,
+      prompt: automationFollowUpTurnPrompt(run.definitionSnapshot.taskPrompt),
+    });
+    expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true });
+  });
+
   it("leaves a model the person chose after the first send alone on a retry", async () => {
     const { service, execute } = chatService();
     const port = createAutomationChatDispatchPort({ chat: service, clock: () => now });

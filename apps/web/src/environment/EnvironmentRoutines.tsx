@@ -131,11 +131,11 @@ function dueOrder(summary: AutomationSummary): number {
  * from the thread what already runs in its folder: this thread's own
  * follow-ups first, then the routines it created, then the rest. Each one can
  * be paused, resumed, or opened in Automations from its "…" menu, and a follow-up here
- * moved or cancelled. The row is always offered in a Work or Code thread,
- * because both ways to create one start here: Follow up later, and New
- * routine, which the host builds from this thread's Project and mode. A Chat
- * thread in a Chat Project offers Follow up later only; a Chat routine that
- * starts a new thread per run is made in Automations.
+ * moved or cancelled. The row is always offered, because both ways to
+ * create one start here: Follow up later, and New automation, which the host
+ * builds from this thread's Project and mode. A Chat thread's new automation
+ * runs in that thread; a Chat routine that starts a new thread per run is
+ * made in Automations.
  *
  * The read lives outside the collapsible group because the group mounts its
  * body only while open, and a closed row could otherwise never show its count.
@@ -288,9 +288,7 @@ export function EnvironmentRoutines(props: {
           items={[
             { value: "follow-up", label: "Follow up later", disabled: busy },
             { value: "finish-wait", label: "Follow up when a thread finishes", disabled: busy },
-            ...(mode === "chat"
-              ? []
-              : [{ value: "routine", label: "New automation", disabled: busy }]),
+            { value: "routine", label: "New automation", disabled: busy },
             ...(props.onSetGoal === undefined ? [] : [{ value: "goal", label: "Set a goal…" }]),
           ]}
           onValueChange={(value) =>
@@ -344,7 +342,7 @@ export function EnvironmentRoutines(props: {
           />
         </Suspense>
       ) : null}
-      {opened?.kind === "new" && mode !== "chat" ? (
+      {opened?.kind === "new" ? (
         <EnvironmentRoutineForm
           busy={busy}
           mode={mode}

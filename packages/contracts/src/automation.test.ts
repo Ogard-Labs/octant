@@ -12,6 +12,7 @@ import {
   decodeAutomationQueryResponse,
   decodeAutomationRun,
   decodeAutomationRunReportedResult,
+  decodeAutomationThreadRoutineRequest,
   decodeAutomationTrigger,
   decodeRoutineChangeRequest,
   decodeRoutineProposalList,
@@ -386,6 +387,69 @@ describe("automation contracts", () => {
         ).toThrow();
       }
     }
+  });
+
+  it("accepts and runs a recurring routine in a Chat thread", () => {
+    const chatAuthority = {
+      ...approvalAuthority,
+      filesystem: false,
+      shell: false,
+      git: false,
+      subagents: false,
+    };
+    const chat = {
+      ...definition,
+      mode: "chat" as const,
+      binding: {
+        kind: "chat" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+      },
+      executionProfile: { ...definition.executionProfile, mode: "chat" as const },
+      authorityProfile: {
+        ...definition.authorityProfile,
+        requested: chatAuthority,
+        effective: chatAuthority,
+      },
+      deliveryTarget: { ...target, mode: "chat" as const },
+      targetPolicy: "same-thread" as const,
+      originThreadId: ids.run,
+    };
+    for (const missedRunPolicy of ["skip", "run-once"] as const) {
+      expect(persists({ ...chat, missedRunPolicy })).toMatchObject({
+        eventName: "automation-definition-created@1",
+      });
+      expect(
+        persists({
+          ...chat,
+          missedRunPolicy,
+          trigger: { kind: "interval", intervalMinutes: 30, anchorAt: at },
+          nextDueAt: at,
+          nextDueResolution: undefined,
+        }),
+      ).toMatchObject({ eventName: "automation-definition-created@1" });
+    }
+    // Still no level in Chat, in a thread or not.
+    expect(() => persists({ ...chat, runLevel: "ask-first" })).toThrow();
+    // A person sets one up from the Chat thread, and only to run there.
+    const request = {
+      kind: "create-thread-routine",
+      threadId: ids.run,
+      mode: "chat",
+      projectId: ids.project,
+      displayName: "Morning notes",
+      taskPrompt: "Summarise what changed overnight.",
+      trigger,
+      missedRunPolicy: "skip",
+    };
+    expect(
+      decodeAutomationThreadRoutineRequest({ ...request, targetPolicy: "same-thread" }),
+    ).toMatchObject({ mode: "chat", targetPolicy: "same-thread" });
+    expect(() => decodeAutomationThreadRoutineRequest(request)).toThrow();
+    expect(() =>
+      decodeAutomationThreadRoutineRequest({ ...request, targetPolicy: "new-thread" }),
+    ).toThrow();
   });
 
   it("takes one level choice on a Work or Code routine: the Project's, or a named one", () => {

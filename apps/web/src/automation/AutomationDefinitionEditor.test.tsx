@@ -478,6 +478,8 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Chat" }));
     expect(screen.queryByLabelText("Mode for each run")).toBeNull();
     expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
+    // A Chat routine may also continue in a Chat thread of its Project.
+    expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
     await userEvent.type(screen.getByLabelText("Name"), "Morning briefing");
     await userEvent.type(screen.getByLabelText("Task for each run"), "Brief me on the day.");
     await chooseLabeledOption("Project", "Briefings");

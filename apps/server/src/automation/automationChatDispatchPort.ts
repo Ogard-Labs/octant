@@ -129,12 +129,13 @@ async function startOrRecover(
       };
     }
     const { providerInstanceId, modelId } = snapshot.executionProfile;
-    const followUp = snapshot.targetPolicy === "same-thread";
+    const inItsThread = snapshot.targetPolicy === "same-thread";
     // Only a thread with no turn yet is put on the routine's model, so a
-    // retry never undoes a model the person chose after the first send. A
-    // follow-up's thread is the person's own and keeps its model.
+    // retry never undoes a model the person chose after the first send. The
+    // thread of a follow-up or an in-thread routine is the person's own and
+    // keeps its model.
     if (
-      !followUp &&
+      !inItsThread &&
       thread.turns.length === 0 &&
       (String(thread.providerInstanceId) !== String(providerInstanceId) ||
         String(thread.modelId) !== String(modelId))
@@ -166,7 +167,7 @@ async function startOrRecover(
                 snapshot.taskPrompt,
                 automationThreadFinishedTargetReference(input.run.occurrence),
               )
-            : followUp
+            : inItsThread
               ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
               : snapshot.taskPrompt,
         submissionId: automationChatSubmissionId(input.run),

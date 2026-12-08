@@ -948,19 +948,21 @@ describe("one-time follow-ups in the same thread", () => {
     });
   });
 
-  it("offers a Chat agent only a follow-up and refuses any other routine without showing the person a card", async () => {
+  it("offers a Chat agent only routines in its own thread and refuses any other without showing the person a card", async () => {
     const h = harness({ mode: "chat" });
     const chat = h.tools();
     expect(chat.definitions.map((definition) => definition.inputSchema)).toMatchObject([
-      { properties: { trigger: { enum: ["follow-up", "thread-finished"] } } },
+      { properties: { trigger: { enum: ["follow-up", "interval", "weekly", "thread-finished"] } } },
     ]);
     const once = JSON.stringify({ ...JSON.parse(followUpInput), trigger: "once" });
-    // Saying the person asked does not open another kind of routine to Chat.
+    // A weekly routine that starts new threads is refused; saying the person
+    // asked does not open it to Chat.
     const requested = JSON.stringify({ ...JSON.parse(weeklyInput), requestedByPerson: true });
-    for (const inputJson of [weeklyInput, once, requested]) {
+    const webhook = JSON.stringify({ name: "Hook", prompt: "Triage it.", trigger: "webhook" });
+    for (const inputJson of [weeklyInput, once, requested, webhook]) {
       expect(await chat.execute({ name: "octant_propose_routine", inputJson })).toMatchObject({
         isError: true,
-        result: { reason: "chat-follow-up-only" },
+        result: { reason: "chat-in-thread-only" },
       });
     }
     expect(await listed(h.handler)).toEqual([]);
@@ -1291,7 +1293,7 @@ describe("routines a person creates from a thread's Environment", () => {
     });
   });
 
-  it("refuses a routine for a Project the thread is not in, and for Chat", async () => {
+  it("refuses a routine for a Project the thread is not in, and a Chat one that starts new threads", async () => {
     const h = harness();
     const elsewhere = await threadRoutines(h.handler, {
       ...manualRoutine,
@@ -1926,6 +1928,57 @@ describe("routines an agent repeats in its own thread", () => {
     expect(card).not.toHaveProperty("runLevel");
     await decide(h.handler, String(card?.proposalId), "confirm");
     await call;
+    expect(firstRoutine(h)?.runLevel).toBeUndefined();
+  });
+
+  it("creates a Chat agent's in-thread routine with no card outside Strict", async () => {
+    const h = harness({ mode: "chat" });
+    const result = await propose(h, hourly);
+    expect(result.result).toMatchObject({ status: "created", paused: false });
+    expect(await listed(h.handler)).toEqual([]);
+    expect(created(h)).toMatchObject([
+      { mode: "chat", targetPolicy: "same-thread", originThreadId: THREAD, lifecycle: "enabled" },
+    ]);
+    expect(firstRoutine(h)?.runLevel).toBeUndefined();
+    // Under Strict, and when the person's setting asks, it waits on the card.
+    for (const facts of [
+      { strict: true, readOutsideContent: false },
+      { strict: false, readOutsideContent: false, inThreadWaitsForCard: true },
+    ]) {
+      const carded = harness({ mode: "chat" });
+      const call = propose(carded, hourly, undefined, facts);
+      const [card] = await cardAppears(carded.handler);
+      expect(card).toMatchObject({ mode: "chat", targetPolicy: "same-thread" });
+      expect(card).not.toHaveProperty("runLevel");
+      expect(created(carded)).toEqual([]);
+      await decide(carded.handler, String(card?.proposalId), "confirm");
+      expect((await call).result).toMatchObject({ status: "confirmed" });
+      expect(created(carded)).toMatchObject([{ mode: "chat", targetPolicy: "same-thread" }]);
+    }
+    // A Chat routine cannot ask for a fresh session yet.
+    expect(
+      (await propose(harness({ mode: "chat" }), { ...hourly, freshSession: true })).result,
+    ).toMatchObject({ status: "refused", reason: "invalid-routine-input" });
+  });
+
+  it("accepts and runs a recurring routine in a Chat thread", async () => {
+    const h = harness({ mode: "chat" });
+    const response = await threadRoutines(h.handler, {
+      ...manualRoutine,
+      mode: "chat",
+      targetPolicy: "same-thread",
+    });
+    expect(response.body).toMatchObject({ kind: "automation-created" });
+    expect(firstRoutine(h)).toMatchObject({
+      mode: "chat",
+      targetPolicy: "same-thread",
+      originThreadId: THREAD,
+      trigger: { kind: "weekly-local" },
+      binding: { kind: "chat" },
+      authorityProfile: {
+        effective: { filesystem: false, shell: false, git: false, subagents: false },
+      },
+    });
     expect(firstRoutine(h)?.runLevel).toBeUndefined();
   });
 
