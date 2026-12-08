@@ -554,6 +554,27 @@ describe("Code routine threads", () => {
     expect(stopPlaybookRun).not.toHaveBeenCalled();
   });
 
+  it("fills a webhook task's placeholders in its thread, leaving none raw", async () => {
+    const { prompt } = await startInThread({
+      taskPrompt: "Review pull request {{body.number}}.",
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+        sourceIdentity: "a".repeat(64),
+        sourceLabel: "Webhook",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      } as never,
+      nextDueAt: null,
+    });
+    // A run with no delivery fills nothing, and says so after the task.
+    expect(prompt).toBe(
+      `${AUTOMATION_FOLLOW_UP_TURN_HEADING}\n\nReview pull request .\n\nThis run was started by hand, with no webhook delivery, so these placeholders have no value: {{body.number}}.`,
+    );
+  });
+
   it("starts each fresh-session run on a clean provider session", async () => {
     expect((await startInThread({ sessionPolicy: "fresh-each-run" })).freshContext).toBe(true);
     expect((await startInThread({})).freshContext).toBeUndefined();
