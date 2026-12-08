@@ -247,9 +247,9 @@ describe("Routine proposal on the phone", () => {
     expect(container.textContent).toContain("Morning triage");
     expect(container.textContent).toContain("Triage new issues.");
     expect(container.textContent).toContain("Every hour");
-    expect(choices(container)).toEqual(["Create routine", "Decline"]);
+    expect(choices(container)).toEqual(["Create automation", "Decline"]);
 
-    await press(container, "Create routine");
+    await press(container, "Create automation");
 
     expect(answers).toEqual([
       {
@@ -292,7 +292,7 @@ describe("Routine proposal on the phone", () => {
       }),
     );
 
-    await press(container, "Create routine");
+    await press(container, "Create automation");
 
     expect(answers.map((entry) => entry.body)).toEqual([{ proposalId, decision: "confirm" }]);
     expect(container.querySelector('[data-testid="mobile-routine-proposal"]')).toBeNull();
@@ -351,13 +351,13 @@ describe("Routine proposal on the phone", () => {
       }),
     );
 
-    await press(container, "Create routine");
+    await press(container, "Create automation");
 
     expect(
       container.querySelector('[data-testid="mobile-routine-proposal-failed"]')?.textContent,
     ).toContain("The answer could not be saved; nothing was changed. Try again.");
     expect(container.querySelector('[data-testid="mobile-routine-proposal"]')).not.toBeNull();
-    expect(choices(container)).toEqual(["Dismiss", "Create routine", "Decline"]);
+    expect(choices(container)).toEqual(["Dismiss", "Create automation", "Decline"]);
 
     await press(container, "Decline");
 
@@ -391,7 +391,7 @@ describe("Routine proposal on the phone", () => {
 
     expect(container.textContent).toContain("Each run is a new turn in this thread");
     expect(container.textContent).not.toContain("follow-up");
-    expect(choices(container)).toEqual(["Create routine", "Decline"]);
+    expect(choices(container)).toEqual(["Create automation", "Decline"]);
   });
 
   it("names the level a Work proposal's runs take instead of saying they ask first", async () => {
@@ -481,7 +481,7 @@ describe("Routine proposal on the phone", () => {
 
     expect(container.textContent).toContain("Nightly build");
     expect(container.textContent).toContain("The build is red until the fix lands.");
-    expect(choices(container)).toEqual(["Pause routine", "Keep it"]);
+    expect(choices(container)).toEqual(["Pause automation", "Keep it"]);
 
     await press(container, "Keep it");
 
