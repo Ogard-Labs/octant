@@ -1743,6 +1743,9 @@ describe("octant hub webhook", () => {
       body: { endpointId: "AAAAAAAAAAAAAAAAAAAAAA", secret: "whsec_fromStripe0123456789" },
     });
     expect(host.text()).not.toContain("whsec_fromStripe0123456789");
+    // The same command sets an hmac-sha256 endpoint's secret, so it names no one sender.
+    expect(host.text()).toContain("The endpoint checks its deliveries with this secret now.");
+    expect(host.text()).not.toContain("Stripe");
     const empty = await fixture(() => ok({ status: "set", published: true }));
     expect(
       await empty.run(

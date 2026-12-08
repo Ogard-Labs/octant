@@ -865,7 +865,7 @@ async function runWebhookSecret(input: Input, endpointId: string, secret: string
   }
   input.stdout.write(
     field(response.body, "published") === true
-      ? "The endpoint takes Stripe's deliveries now.\n"
+      ? "The endpoint checks its deliveries with this secret now.\n"
       : "The secret is kept; the hub has not taken it yet, and this computer tries again shortly.\n",
   );
   return 0;
