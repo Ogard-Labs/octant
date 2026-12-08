@@ -293,7 +293,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(closed.events[1]?.data).toBe('{"number":7,"step":3}');
   });
 
-  it("keeps an open group when the routine's maximum age or replay key changes", async () => {
+  it("starts new groups when the routine's maximum age or replay key changes", async () => {
     const { service, created, send, clock } = await pullRequests();
     const fold = { "fold-seconds": "60", "fold-by": "body.number" };
     send("first", { number: 7, step: 1 });
@@ -304,8 +304,44 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     clock.now += 60_000;
     const edited = { ...fold, "max-age-minutes": "60", "replay-key": "{{body.step}}" };
     const closed = await readEvents(service, created.endpointId, edited);
-    expect(closed.events.map((event) => event.label)).toEqual([
-      "GitHub push delivery (latest of 2)",
+    // The edited rules hold only the delivery still waiting, in a group of its own.
+    expect(closed.events.map((event) => event.label)).toEqual(["GitHub push delivery"]);
+  });
+
+  it("a routine with a replay key still runs when another routine folds the same deliveries without one", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const shared = { "when-1": "body.action is opened", "fold-seconds": "60" };
+    const keyed = { ...shared, "replay-key": "{{body.id}}" };
+    send("a", { action: "opened", id: 1 });
+    clock.now += 10_000;
+    send("b", { action: "opened", id: 1, step: 2 });
+    await readEvents(service, created.endpointId, shared);
+    await readEvents(service, created.endpointId, keyed);
+    clock.now += 60_000;
+    const plain = await readEvents(service, created.endpointId, shared);
+    expect(plain.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:b`, "GitHub push delivery (latest of 2)"],
+    ]);
+    // B repeats A's replay key, so this routine's group is A alone.
+    const replayed = await readEvents(service, created.endpointId, keyed);
+    expect(replayed.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:a`, "GitHub push delivery"],
+    ]);
+  });
+
+  it("a routine with a maximum age counts only its own group when another routine folds the same deliveries without one", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const shared = { "when-1": "body.action is opened", "fold-seconds": "60" };
+    const aged = { ...shared, "max-age-minutes": "2" };
+    send("a", { action: "opened", id: 1 });
+    clock.now += 30_000;
+    send("b", { action: "opened", id: 1, step: 2 });
+    await readEvents(service, created.endpointId, shared);
+    clock.now += 95_000;
+    // A is past two minutes, so this routine's group is B alone.
+    const recent = await readEvents(service, created.endpointId, aged);
+    expect(recent.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:b`, "GitHub push delivery"],
     ]);
   });
 

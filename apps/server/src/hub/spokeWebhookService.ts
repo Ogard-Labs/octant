@@ -1140,9 +1140,11 @@ function digestOf(text: string): string {
 
 /**
  * The keys that decide a routine's groups, in a fixed order: its conditions,
- * which choose the members, and its folding. Two routines with the same ones
- * share one record of their groups, and so give the same answer; an edit of
- * any other key, such as the maximum age, keeps an open group.
+ * maximum age and replay key, which choose the members, and its folding. Two
+ * routines with the same ones share one record of their groups, and so give
+ * the same answer. Leaving one out let a routine whose replay key dropped a
+ * later delivery read a group whose latest member it never had, so it ran
+ * nothing; an edit of any of them starts new groups.
  */
 function foldRulesText(filters: Readonly<Record<string, string>>): string {
   return JSON.stringify(
@@ -1151,7 +1153,9 @@ function foldRulesText(filters: Readonly<Record<string, string>>): string {
         ([key, value]) =>
           (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX) ||
             key === AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER ||
-            key === AUTOMATION_WEBHOOK_FOLD_BY_FILTER) &&
+            key === AUTOMATION_WEBHOOK_FOLD_BY_FILTER ||
+            key === AUTOMATION_WEBHOOK_MAX_AGE_FILTER ||
+            key === AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER) &&
           value.trim() !== "",
       )
       .map(([key, value]) => [key, value.trim()])

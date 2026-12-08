@@ -183,7 +183,10 @@ Chat still take no app-managed tools.
   holds one unread place however long the burst; once the window has passed,
   the group's latest delivery is the event, labelled "latest of N". The
   spoke records each group's members among its seven-day claims, so the
-  count survives the earlier ones being read. A group still open at a
+  count survives the earlier ones being read. Those records belong to the
+  routine's conditions, folding, maximum age and replay key together, so an
+  edit of the replay key or maximum age, like one of the conditions or
+  folding, starts new groups. A group still open at a
   routine's first look was already there, so it never starts that routine's
   run; the source names such held-back deliveries apart from its events and
   window. Runs are fewer and later by up
