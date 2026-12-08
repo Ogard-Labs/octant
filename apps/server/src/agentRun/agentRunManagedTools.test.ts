@@ -15,7 +15,7 @@ import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import type { RemoteDelegationPort, RemoteHelperRead } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
-import { childWaitsOnPerson } from "./childPendingRequests";
+import { answerChildQuestionAsAgent, childWaitsOnPerson } from "./childPendingRequests";
 import { ChildQuestionReports } from "./childQuestionReports";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
@@ -118,6 +118,7 @@ function tool(
     shieldReviewsHelpers?:
       | boolean
       | ((target: { readonly providerInstanceId: string; readonly modelId: string }) => boolean);
+    answerChildQuestion?: Parameters<typeof createAgentsManagedTools>[0]["answerChildQuestion"];
   } = {},
 ) {
   const calls: string[] = [];
@@ -273,6 +274,9 @@ function tool(
         ? {}
         : { childQuestionReports: options.questionReports }),
       ...(options.parentTurnId === undefined ? {} : { parentTurnId: options.parentTurnId }),
+      ...(options.answerChildQuestion === undefined
+        ? {}
+        : { answerChildQuestion: options.answerChildQuestion }),
     }),
   };
 }
@@ -2988,5 +2992,179 @@ describe("a helper started at a chosen level", () => {
     expect(followedUp.result).toMatchObject({ status: "refused" });
     expect(judgedAt).toContain("auto-accept-edits");
     expect(resumed).toEqual([]);
+  });
+});
+
+describe("a parent agent answering its helper's question", () => {
+  const QUESTION = "00000000-0000-4000-8000-0000000000a2";
+  const APPROVAL = "00000000-0000-4000-8000-0000000000b2";
+  const source = { runId: ids.run, providerInstanceId: ids.provider, modelId: "gpt-4o" };
+  const running = queuedRun({
+    lifecycleStatus: "running",
+    routingReceipt: { mode: "code" },
+  } as Partial<AgentRun>);
+
+  /** A parent session whose helper waits on one question (or approval), and who answered it. */
+  function parentSession(
+    item: { readonly kind: "question"; readonly secret?: true } | { readonly kind: "approval" },
+    options: { readonly strict?: boolean; readonly asked?: "approved" | "denied" } = {},
+  ) {
+    const answers: Array<{ readonly answer: string; readonly actor: unknown }> = [];
+    const asks: string[] = [];
+    const view = {
+      questions:
+        item.kind === "question"
+          ? [
+              {
+                id: QUESTION,
+                prompt: "Which branch should I rebase onto?",
+                options: ["main", "release"],
+                status: "pending",
+                source,
+                askedAt: "2026-10-17T10:00:00.000Z",
+                ...(item.secret === true ? { secret: true } : {}),
+              },
+            ]
+          : [],
+      approvals:
+        item.kind === "approval"
+          ? [
+              {
+                id: APPROVAL,
+                summary: "Push to the shared remote",
+                status: "pending",
+                source,
+                askedAt: "2026-10-17T10:00:00.000Z",
+              },
+            ]
+          : [],
+    };
+    const answerChildQuestion: Parameters<
+      typeof createAgentsManagedTools
+    >[0]["answerChildQuestion"] = (question, signal) =>
+      answerChildQuestionAsAgent(
+        {
+          questions: {
+            waiting: () =>
+              item.kind === "question"
+                ? [{ threadId: String(ids.thread), questionId: QUESTION }]
+                : [],
+            answer: (_threadId, _questionId, answer, actor) => {
+              answers.push({ answer, actor });
+              return "answered";
+            },
+          },
+          readSession: (threadId) =>
+            threadId === String(ids.thread) ? (view as never) : undefined,
+          strict: () => options.strict === true,
+          ask: async (summary) => {
+            asks.push(summary);
+            return options.asked ?? "denied";
+          },
+          providerInstanceId: () => String(ids.provider),
+          uuid: () => "00000000-0000-4000-8000-0000000000d2",
+        },
+        question,
+        signal,
+      );
+    return { answers, asks, answerChildQuestion };
+  }
+
+  it("answers its helper's question with no ask, recorded as the agent", async () => {
+    const session = parentSession({ kind: "question" });
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const answered = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+
+    expect(answered.result).toMatchObject({ status: "answered", requestId: QUESTION });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([
+      {
+        answer: "main",
+        actor: expect.objectContaining({
+          kind: "agent",
+          providerInstanceId: String(ids.provider),
+          threadId: String(ids.thread),
+        }),
+      },
+    ]);
+  });
+
+  it("refuses to answer a secret question", async () => {
+    const session = parentSession({ kind: "question", secret: true });
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "hunter2",
+    });
+
+    expect(refused.result).toMatchObject({ error: "secret-question-forbidden" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("finds no approval to answer", async () => {
+    const session = parentSession({ kind: "approval" });
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: APPROVAL,
+      answer: "approve",
+    });
+
+    expect(refused.result).toMatchObject({ error: "request-not-found" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("answers run-not-found for another thread's helper", async () => {
+    const session = parentSession({ kind: "question" });
+    const elsewhere = queuedRun({
+      parentThreadId: "00000000-0000-4000-8000-0000000000f9",
+    } as Partial<AgentRun>);
+    const { set } = tool({ runs: [elsewhere], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(elsewhere.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+
+    expect(refused.result).toMatchObject({ error: "run-not-found" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("asks the person before answering under Strict", async () => {
+    const declined = parentSession({ kind: "question" }, { strict: true, asked: "denied" });
+    const first = tool({ runs: [running], answerChildQuestion: declined.answerChildQuestion });
+    const refused = await call(first.set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(refused.result).toMatchObject({ error: "answer-declined" });
+    expect(declined.asks).toHaveLength(1);
+    expect(declined.answers).toEqual([]);
+
+    const allowed = parentSession({ kind: "question" }, { strict: true, asked: "approved" });
+    const second = tool({ runs: [running], answerChildQuestion: allowed.answerChildQuestion });
+    const answered = await call(second.set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(answered.result).toMatchObject({ status: "answered" });
+    expect(allowed.answers).toHaveLength(1);
   });
 });

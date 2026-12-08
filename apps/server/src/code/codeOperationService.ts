@@ -61,6 +61,11 @@ import {
   DELEGATION_RESULT_MARK_REFUSAL,
   type DelegationResultAdmission,
 } from "../hub/delegationResultAdmission";
+import {
+  hostOnlyDelivery,
+  markCarries,
+  type HelperQuestionAdmission,
+} from "../agentRun/hostOnlyDelivery";
 import type { SelectedExtensionResolver } from "../extensions/selectedExtensions";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -1837,6 +1842,12 @@ export interface CodeOperationServiceOptions {
    */
   readonly delegationResults?: DelegationResultAdmission;
   /**
+   * Helpers' waiting questions. A turn that wakes the thread for them is
+   * admitted only for the host and only while each still waits; absent means
+   * such claims are refused.
+   */
+  readonly helperQuestions?: HelperQuestionAdmission;
+  /**
    * A side task's report or a remote helper's result was admitted and its
    * turn is about to be journaled.
    * A refused retry never gets here, so it leaves the parent's rest alone.
@@ -2236,7 +2247,7 @@ export class CodeOperationService {
       const delivery =
         this.#agentResultDelivery(command) ??
         this.#sideTaskReportDelivery(command, windowId) ??
-        this.#delegationResultDelivery(command, windowId);
+        this.#hostOnlyDelivery(command, windowId);
       if (delivery !== undefined) return delivery;
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
@@ -2606,7 +2617,7 @@ export class CodeOperationService {
                 const afterCheckpoint =
                   this.#agentResultDelivery(command) ??
                   this.#sideTaskReportDelivery(command, windowId) ??
-                  this.#delegationResultDelivery(command, windowId);
+                  this.#hostOnlyDelivery(command, windowId);
                 if (afterCheckpoint !== undefined) {
                   // The delivery's own result stands, unless a Stop already
                   // journaled this start; then a Stop has nothing more to journal.
@@ -8613,23 +8624,26 @@ export class CodeOperationService {
   }
 
   /**
-   * The remote results a start-provider-turn claims to carry: only the host
-   * delivers them, a turn already carrying the mark answers a retry, an active
-   * turn holds the parent busy, and a request this thread did not send, or
-   * whose result is no longer owed, is refused before anything journals.
+   * The remote results a start-provider-turn claims to carry, or the helpers'
+   * questions it wakes the thread for: only the host delivers them, a turn
+   * already carrying the mark answers a retry, an active turn holds the
+   * parent busy, and an item no longer owed to this thread is refused before
+   * anything journals.
    */
-  #delegationResultDelivery(
+  #hostOnlyDelivery(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
     windowId: WindowId,
   ): CodeOperationResult | undefined {
-    const mark = command.delivery;
-    if (mark?.kind !== "delegation-result") return undefined;
-    // A window naming a request would mint a turn the host never scheduled.
+    const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
+      delegationResults: this.#options.delegationResults,
+      helperQuestions: this.#options.helperQuestions,
+    });
+    if (delivery === undefined) return undefined;
     if (!isRoutineHostScope(windowId)) {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "Only the host may deliver a remote helper's result into a Code thread.",
+        `Only the host may deliver a ${delivery.noun} into a Code thread.`,
       );
     }
     const history = this.#options.events.historyForThread(command.threadId);
@@ -8642,25 +8656,14 @@ export class CodeOperationService {
     const existing = history.frames.find(
       (frame) =>
         frame.event.kind === "conversation-turn-started" &&
-        frame.event.delivery?.kind === "delegation-result" &&
-        mark.requestIds.every(
-          (requestId) =>
-            frame.event.kind === "conversation-turn-started" &&
-            frame.event.delivery?.kind === "delegation-result" &&
-            frame.event.delivery.requestIds.some((id) => String(id) === String(requestId)),
-        ),
+        markCarries(frame.event.delivery, delivery),
     );
     if (existing === undefined) {
-      if (
-        this.#options.delegationResults?.owed(
-          String(command.threadId),
-          mark.requestIds.map(String),
-        ) !== true
-      )
+      if (!delivery.owed())
         return this.#failed(
           command.operationId,
           "invalid",
-          "A named remote helper's result is not owed to this thread.",
+          `A named ${delivery.noun} is not owed to this thread.`,
         );
       if (
         history.frames.some(
@@ -8672,7 +8675,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "invalid",
-          "Provider turn identity does not match the requested remote results.",
+          "Provider turn identity does not match the requested delivery.",
         );
       const latestStart = history.frames.findLast(
         (frame) => frame.event.kind === "conversation-turn-started",

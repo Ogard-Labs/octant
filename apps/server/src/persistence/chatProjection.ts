@@ -71,6 +71,12 @@ import {
   agentResultSteeredFrom,
   withAgentResultSteered,
 } from "../agentRun/agentResultSteeredRecord";
+import {
+  HELPER_QUESTION_STEERED,
+  HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
+  helperQuestionSteeredFrom,
+  withHelperQuestionSteered,
+} from "../agentRun/helperQuestionSteeredRecord";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
 import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
 import { purgeContextSubjectContent } from "./contextProjection";
@@ -120,6 +126,7 @@ const chatEventNames = new Set([
   "chat.deletion-requested@1",
   "chat.deleted@1",
   AGENT_RESULT_STEERED,
+  HELPER_QUESTION_STEERED,
 ]);
 
 export class ChatProjection implements Projection {
@@ -206,6 +213,9 @@ export class ChatProjection implements Projection {
       case AGENT_RESULT_STEERED:
         this.#applyAgentResultSteered(connection, event);
         return;
+      case HELPER_QUESTION_STEERED:
+        this.#applyHelperQuestionSteered(connection, event);
+        return;
     }
   }
 
@@ -215,6 +225,30 @@ export class ChatProjection implements Projection {
    * without its version moving; a record for another mode's thread names no
    * Chat turn and changes nothing, and replay finds the delivery already shown.
    */
+  /** A helper's question steered into a running Chat turn, kept as a steered result is. */
+  #applyHelperQuestionSteered(connection: SqliteConnection, event: EventEnvelope): void {
+    assertEnvelope(event.aggregateType === HELPER_QUESTION_STEERING_AGGREGATE_TYPE);
+    const record = helperQuestionSteeredFrom(event);
+    if (record === undefined) return;
+    const row = connection
+      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
+    if (row === undefined) return;
+    const turn = decodeChatTurn(JSON.parse(row.turn_json));
+    const steeredQuestions = withHelperQuestionSteered(turn.steeredQuestions, record);
+    if (steeredQuestions === turn.steeredQuestions) return;
+    connection
+      .prepare(
+        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+      )
+      .run(
+        JSON.stringify({ ...turn, steeredQuestions }),
+        event.globalSequence,
+        record.turnKey,
+        String(record.threadId),
+      );
+  }
+
   #applyAgentResultSteered(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === AGENT_RESULT_STEERING_AGGREGATE_TYPE);
     const record = agentResultSteeredFrom(event);

@@ -461,6 +461,7 @@ export function startOctantServer(
       sideTaskReports,
       sideTaskReportAdmission,
       delegationResultAdmission,
+      helperQuestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
       hostStartedAt,
@@ -1420,6 +1421,7 @@ export function startOctantServer(
       sideTasks,
       sideTaskReportAdmission,
       delegationResultAdmission,
+      helperQuestions,
       finishedReceipts,
       gitObservationPort,
       goalService,
@@ -1607,6 +1609,7 @@ export function startOctantServer(
       shellService,
       sideTasks,
       sideTaskReportAdmission,
+      helperQuestions,
       skillDiscoveryService,
       spendCeiling,
       threadOutsideContentMarks,
@@ -1926,6 +1929,7 @@ export function startOctantServer(
       sideTasks,
       sideTaskReportAdmission,
       delegationResultAdmission,
+      helperQuestions,
       finishedReceipts,
       gitObservationPort,
       nativeHarnessApprovals,
@@ -2067,6 +2071,10 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const { restartRecovery } = yield* wireContinuation({
+      helperQuestions,
+      nativeHarnessQuestions,
+      onHarnessQuestionAsked,
+      onHarnessQuestionSettled,
       threadUnfinishedWorkHost,
       codeService,
       workThreadService,

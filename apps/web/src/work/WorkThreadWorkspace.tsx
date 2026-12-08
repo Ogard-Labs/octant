@@ -219,6 +219,7 @@ import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
+import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import {
@@ -362,6 +363,7 @@ type WorkTranscriptRow =
       readonly kind: "steered";
       readonly key: string;
       readonly steered: NonNullable<WorkTurnState["steeredResults"]>;
+      readonly questions: NonNullable<WorkTurnState["steeredQuestions"]>;
     }
   | {
       readonly kind: "steered-messages";
@@ -2128,11 +2130,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
       }
       if (!headPlaced) rows.push(head);
-      if (turn.steeredResults !== undefined && turn.steeredResults.length > 0) {
+      if (
+        (turn.steeredResults !== undefined && turn.steeredResults.length > 0) ||
+        (turn.steeredQuestions !== undefined && turn.steeredQuestions.length > 0)
+      ) {
         rows.push({
           kind: "steered",
           key: `${String(turn.requestId)}-steered`,
-          steered: turn.steeredResults,
+          steered: turn.steeredResults ?? [],
+          questions: turn.steeredQuestions ?? [],
         });
       }
       if (turn.steeredMessages !== undefined && turn.steeredMessages.length > 0) {
@@ -3627,6 +3633,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     if (row.delivered === true) {
                       const reportDelivery = row.turn.delivery?.kind === "side-task-report";
                       const remoteDelivery = row.turn.delivery?.kind === "delegation-result";
+                      const questionDelivery = row.turn.delivery?.kind === "helper-question";
                       return withRowHandoff(
                         row.handoff,
                         <article
@@ -3635,7 +3642,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                               ? "Report from side task"
                               : remoteDelivery
                                 ? "Results from agents on other members"
-                                : "Agent results"
+                                : questionDelivery
+                                  ? "Questions from agents"
+                                  : "Agent results"
                           }
                           className="turn-child-result"
                         >
@@ -3643,6 +3652,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             <SideTaskReportCards text={row.entry.text} />
                           ) : remoteDelivery ? (
                             <RemoteHelperResultCards text={row.entry.text} />
+                          ) : questionDelivery ? (
+                            <HelperQuestionCards text={row.entry.text} />
                           ) : (
                             <ChildResultCards
                               rowKey={row.key}
@@ -3882,11 +3893,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 }
                 if (row.kind === "steered") {
                   return (
-                    <SteeredChildResults
-                      rowKey={row.key}
-                      providerGroups={props.providerGroups}
-                      steered={row.steered}
-                    />
+                    <>
+                      <SteeredChildResults
+                        rowKey={row.key}
+                        providerGroups={props.providerGroups}
+                        steered={row.steered}
+                      />
+                      <SteeredHelperQuestions steered={row.questions} />
+                    </>
                   );
                 }
                 if (row.kind === "tasks") {

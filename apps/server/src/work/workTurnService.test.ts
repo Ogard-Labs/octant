@@ -6998,6 +6998,45 @@ describe("WorkTurnService", () => {
     expect(owed).not.toHaveBeenCalled();
   });
 
+  it("refuses a window's turn that claims a helper question", async () => {
+    const ownQuestion = crypto.randomUUID();
+    const pending = vi.fn(
+      (parentThreadId: string, requests: ReadonlyArray<{ readonly requestId: string }>) =>
+        parentThreadId === String(ids.thread) &&
+        requests.every((request) => String(request.requestId) === ownQuestion),
+    );
+    const fixture = serviceFixture({ helperQuestions: { pending } });
+    const mark = (requestId: string) => ({
+      kind: "helper-question" as const,
+      requests: [{ runId: crypto.randomUUID(), requestId }],
+    });
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        delivery: mark(ownQuestion),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(pending).not.toHaveBeenCalled();
+
+    // The host may wake the thread only for a question still waiting on it.
+    await expect(
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: mark(crypto.randomUUID()),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+    await expect(
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: mark(ownQuestion),
+      }),
+    ).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { delivery: { kind: "helper-question" } },
+    });
+  });
+
   it("refuses a mark naming another thread's request", async () => {
     const ownRequest = crypto.randomUUID();
     const otherThreadsRequest = crypto.randomUUID();
@@ -7802,6 +7841,7 @@ function serviceFixture(
     readonly agentRuns?: WorkTurnServiceDependencies["agentRuns"];
     readonly sideTaskReports?: WorkTurnServiceDependencies["sideTaskReports"];
     readonly delegationResults?: WorkTurnServiceDependencies["delegationResults"];
+    readonly helperQuestions?: WorkTurnServiceDependencies["helperQuestions"];
     readonly runningAccess?: RunningWorkTurnAccess;
     readonly toolStepSettings?: WorkTurnServiceDependencies["toolStepSettings"];
     /** Read on every thread read, so a test can mark and reactivate between turns. */
@@ -8084,6 +8124,7 @@ function serviceFixture(
     ...(options.delegationResults === undefined
       ? {}
       : { delegationResults: options.delegationResults }),
+    ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.runningAccess === undefined ? {} : { runningAccess: options.runningAccess }),
     ...(options.toolStepSettings === undefined
       ? {}
