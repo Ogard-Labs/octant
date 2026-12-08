@@ -691,6 +691,24 @@ it("writes nothing when access or posture is lost while synthesis is in flight",
   expect(existsSync(join(folder, "downgraded.mp3"))).toBe(false);
 });
 
+it("writes nothing when the turn enters Plan while synthesis runs with no card outside Strict", async () => {
+  const f = fixture("work-thread", { posture: "ask" });
+  f.settings.strict = false;
+  f.fetch.mockImplementationOnce(async () => {
+    f.settings.posture = "refuse";
+    return new Response(Uint8Array.from(mp3Bytes), {
+      status: 200,
+      headers: { "content-type": "audio/mpeg" },
+    });
+  });
+  expect(await f.call({ relativePath: "planned.mp3" })).toMatchObject({
+    isError: true,
+    result: { status: "refused" },
+  });
+  expect(existsSync(join(folder, "planned.mp3"))).toBe(false);
+  expect(f.offers.listForWindow(f.windowId)).toEqual([]);
+});
+
 it("shares the synthesis concurrency gate, leaves a slot for local read-aloud, and reports provider failures", async () => {
   const f = fixture();
   const shared = f.gates.synthesis.tryAcquire("shared");
