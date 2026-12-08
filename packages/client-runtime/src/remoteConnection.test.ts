@@ -696,7 +696,7 @@ describe("RemoteConnection over another of the host's routes", () => {
     await connection.authenticatedFetch({ method: "GET", path: "/api/chat/threads" });
     const call = vi.mocked(server.fetch).mock.calls[sent];
     expect(String(call?.[0])).toBe(`${SECOND}/api/chat/threads`);
-    expect((call?.[1]?.headers as Record<string, string>)["origin"]).toBe(SECOND);
+    expect(new Headers(call?.[1]?.headers).get("origin")).toBe(SECOND);
     expect(server.productProofVerified()).toBe(true);
   });
 

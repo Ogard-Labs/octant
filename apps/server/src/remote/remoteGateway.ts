@@ -542,7 +542,8 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
   };
 
   const stopRoutes = async (keep: ReadonlySet<string>): Promise<void> => {
-    for (const [origin, route] of [...routeListeners]) {
+    // Deleting the entry being visited is safe while iterating a Map.
+    for (const [origin, route] of routeListeners) {
       if (keep.has(origin)) continue;
       try {
         await route.stop();
