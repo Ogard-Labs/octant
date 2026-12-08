@@ -534,6 +534,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
             ).includes("work"),
           readThread: (threadId) => workThreadProjection.read(threadId),
           startFirstTurn: (windowId, input) => workTurnService.startFirstTurn(windowId, input),
+          turnDeliveryMarks: (threadId) =>
+            workTurnProjection
+              .listForThread(decodeWorkThreadId(threadId))
+              .flatMap((turn) => (turn.delivery === undefined ? [] : [turn.delivery])),
         }),
         code: createCodeHelperQuestionDeliveryPort({
           uuid: randomUUID,

@@ -15,6 +15,7 @@ import {
   AGENT_RESULT_STEERED,
   AGENT_RESULT_STEERING_AGGREGATE_TYPE,
 } from "../agentRun/agentResultSteeredRecord";
+import { journalHelperQuestionSteered } from "../agentRun/helperQuestionSteeredRecord";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -638,6 +639,106 @@ describe("ChatProjection", () => {
 
     expect(
       readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredResults,
+    ).toEqual(expected);
+    connection.close();
+  });
+
+  it("shows a helper's question steered into a running turn, journaled through the host's own event registry", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const { projection } = chatRuntime();
+    const runId = "82000000-0000-4000-8000-000000000060";
+    const requestId = "82000000-0000-4000-8000-000000000061";
+    let next = 0;
+    const steer = () =>
+      journalHelperQuestionSteered(store, {
+        threadId: ids.thread as never,
+        turnKey: ids.turn,
+        runId: runId as never,
+        requestId,
+        steeredAt: now,
+        uuid: () => `82000000-0000-4000-8000-0000000001${String(next++).padStart(2, "0")}`,
+        actorId: ids.actor,
+      });
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      expectedVersion: 0,
+      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+    });
+    const attempt = {
+      id: ids.attempt,
+      turnId: ids.turn,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      modelId: "model-a",
+      contextManifestId: ids.manifest,
+      outcome: "streaming",
+      responseRefs: [],
+      citationIds: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.append(
+      {
+        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        expectedVersion: 1,
+        events: [
+          pending("chat.turn-created@1", {
+            kind: "turn-created",
+            turn: {
+              id: ids.turn,
+              threadId: ids.thread,
+              sequence: 1,
+              userMessageRef: {
+                contentId: ids.content,
+                digest: digest("delegate it"),
+                byteLength: "delegate it".length,
+              },
+              attachmentIds: [],
+              attempts: [attempt],
+              createdAt: now,
+            },
+          }),
+        ],
+      },
+      {
+        beforeEvents(inner) {
+          writeChatContent(inner, {
+            contentId: ids.content,
+            threadId: ids.thread,
+            role: "user",
+            body: "delegate it",
+            digest: digest("delegate it"),
+            byteLength: "delegate it".length,
+          });
+        },
+      },
+    );
+    steer();
+    // The turn ends after the result entered it; the card stays.
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      expectedVersion: 2,
+      events: [
+        pending("chat.attempt-updated@1", {
+          kind: "attempt-updated",
+          attempt: { ...attempt, outcome: "completed" },
+        }),
+      ],
+    });
+    // The same delivery read again shows once.
+    steer();
+
+    const expected = [{ runId, requestId, steeredAt: now }];
+    expect(
+      readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredQuestions,
+    ).toEqual(expected);
+
+    rebuildProjection({ connection, journal: store, projection, clock: () => now });
+
+    expect(
+      readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredQuestions,
     ).toEqual(expected);
     connection.close();
   });

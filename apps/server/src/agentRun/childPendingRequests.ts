@@ -417,6 +417,10 @@ export async function answerChildQuestionAsAgent(
     validateQuestionnaireAnswer(question.questionnaire, input.answer).status === "invalid"
   )
     return "invalid-answer";
+  // Resolved before the Strict ask, so the person is never asked to allow an
+  // answer that could not then be sent.
+  const providerInstanceId = sources.providerInstanceId(input.run);
+  if (providerInstanceId === undefined) return "request-not-found";
   if (sources.strict()) {
     const allowed = await sources.ask?.(
       "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",
@@ -424,8 +428,6 @@ export async function answerChildQuestionAsAgent(
     );
     if (allowed !== "approved") return "declined";
   }
-  const providerInstanceId = sources.providerInstanceId(input.run);
-  if (providerInstanceId === undefined) return "request-not-found";
   const parentThreadId = String(input.run.parentThreadId);
   const outcome = sources.questions.answer(
     parentThreadId,

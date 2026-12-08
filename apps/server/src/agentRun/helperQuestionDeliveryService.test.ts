@@ -11,10 +11,12 @@ import {
   type EventEnvelope,
   type HelperQuestionDeliveryMark,
   type ThreadDeliveryMark,
+  type WorkThread,
 } from "@octant/contracts";
 import {
   createChatHelperQuestionDeliveryPort,
   createCodeHelperQuestionDeliveryPort,
+  createWorkHelperQuestionDeliveryPort,
   HelperQuestionDeliveryService,
   helperQuestionNote,
   turnTakesHelperQuestion,
@@ -386,8 +388,52 @@ describe("a helper's question reaching its parent agent", () => {
     ]);
     expect(note.match(/<\/helper-question>/g)).toHaveLength(1);
     expect(note.length).toBeLessThan(8_700);
+    // Labelled as the host's relay, as side-task reports are, never as the person's words.
+    expect(note.startsWith("From the host, not the person:")).toBe(true);
     // A cut question says so, and where to read it whole.
     expect(note).toContain(`status with runId ${String(run.id)}`);
+  });
+
+  it("redacts a Work helper's task as its card does, and leaves a Code helper's as written", () => {
+    const task = "Read /Users/someone/notes.md and https://intranet.example/a";
+    const noteFor = (mode: "work" | "code") => {
+      const run = runningRun({ task });
+      return helperQuestionNote([
+        {
+          run: { ...run, routingReceipt: { ...run.routingReceipt, mode } } as AgentRun,
+          requestId: QUESTION,
+          note: { kind: "question", prompt: "Fine?", options: [] },
+        },
+      ]);
+    };
+    expect(noteFor("work")).not.toContain("/Users/someone");
+    expect(noteFor("work")).not.toContain("intranet.example");
+    expect(noteFor("work")).toContain("[redacted path]");
+    expect(noteFor("code")).toContain(task);
+  });
+
+  it("escapes the ampersand too, so the card can show the helper's words exactly as written", () => {
+    const note = helperQuestionNote([
+      {
+        run: runningRun(),
+        requestId: QUESTION,
+        note: { kind: "question", prompt: "Return Array<string> & keep &lt; as typed?", options: [] },
+      },
+    ]);
+    expect(note).toContain("Return Array&lt;string&gt; &amp; keep &amp;lt; as typed?");
+  });
+
+  it.each([
+    ["an escaped bracket", `${"x".repeat(7_998)}<tail`],
+    ["a surrogate pair", `${"x".repeat(7_998)}\u{1F600}tail`],
+  ])("cuts a long question at a whole character, never inside %s", (_name, prompt) => {
+    const note = helperQuestionNote([
+      { run: runningRun(), requestId: QUESTION, note: { kind: "question", prompt, options: [] } },
+    ]);
+    const shown = note.slice(note.indexOf("<helper-question>\n") + 18, note.indexOf("…"));
+    expect(shown).not.toMatch(/&[a-z]*$/);
+    expect(shown).not.toMatch(/[\uD800-\uDBFF]$/);
+    expect(note).toContain(`status with runId ${String(runningRun().id)}`);
   });
 
   it.each([
@@ -464,7 +510,11 @@ describe("a helper's question reaching its parent agent", () => {
   });
 
   it("counts a Code wake told once its turn journaled the mark, whatever that turn's end, and never wakes twice", async () => {
-    const thread = { id: PARENT, checkoutId: "checkout-1" } as unknown as CodeThread;
+    const thread = {
+      id: PARENT,
+      lifecycle: "active",
+      checkoutId: "checkout-1",
+    } as unknown as CodeThread;
     const mark: HelperQuestionDeliveryMark = {
       kind: "helper-question",
       requests: [{ runId: runningRun().id, requestId: QUESTION }],
@@ -522,7 +572,8 @@ describe("a helper's question reaching its parent agent", () => {
     const code = createCodeHelperQuestionDeliveryPort({
       uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
       isEnabled: () => true,
-      readThread: () => ({ id: PARENT, completedAt: now }) as unknown as CodeThread,
+      readThread: () =>
+        ({ id: PARENT, lifecycle: "active", completedAt: now }) as unknown as CodeThread,
       busy: () => false,
       turnDeliveryMarks: () => [],
       stageEvidence: () => ({}) as CodeEvidenceReference,
@@ -543,6 +594,76 @@ describe("a helper's question reaching its parent agent", () => {
     });
     await expect(chat.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "deferred" });
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("never tells a question again in Chat or Work that a journaled wake already carried", async () => {
+    const told = {
+      kind: "helper-question",
+      requests: [{ runId: runningRun().id, requestId: QUESTION }],
+    } as HelperQuestionDeliveryMark;
+
+    const execute = vi.fn();
+    const chat = createChatHelperQuestionDeliveryPort({
+      readThread: () => ({ id: PARENT, lifecycle: "active" }) as unknown as ChatThread,
+      chat: {
+        read: () => ({ thread: { id: PARENT, version: 3 }, turns: [{ delivery: told }] }),
+        execute,
+      } as never,
+    });
+    expect(chat.alreadyTold?.(PARENT, QUESTION)).toBe(true);
+    expect(chat.alreadyTold?.(PARENT, SECOND)).toBe(false);
+    await expect(chat.dispatch(PARENT, told, "note")).resolves.toEqual({ kind: "dispatched" });
+    expect(execute).not.toHaveBeenCalled();
+
+    const startFirstTurn = vi.fn();
+    const work = createWorkHelperQuestionDeliveryPort({
+      uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
+      isEnabled: () => true,
+      readThread: () =>
+        ({ id: PARENT, lifecycle: "active", bindingRevisionId: "binding-1" }) as unknown as WorkThread,
+      startFirstTurn,
+      turnDeliveryMarks: () => [told],
+    });
+    expect(work.alreadyTold?.(PARENT, QUESTION)).toBe(true);
+    expect(work.alreadyTold?.(PARENT, SECOND)).toBe(false);
+    await expect(work.dispatch(PARENT, told, "note")).resolves.toEqual({ kind: "dispatched" });
+    expect(startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("holds a Work wake while the parent is marked Done, and a Code wake while it is archived", async () => {
+    const mark = {
+      kind: "helper-question",
+      requests: [{ runId: runningRun().id, requestId: QUESTION }],
+    } as HelperQuestionDeliveryMark;
+    const startFirstTurn = vi.fn();
+    const work = createWorkHelperQuestionDeliveryPort({
+      uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
+      isEnabled: () => true,
+      readThread: () =>
+        ({
+          id: PARENT,
+          lifecycle: "active",
+          bindingRevisionId: "binding-1",
+          completionConfirmed: true,
+        }) as unknown as WorkThread,
+      startFirstTurn,
+      turnDeliveryMarks: () => [],
+    });
+    await expect(work.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "deferred" });
+    expect(startFirstTurn).not.toHaveBeenCalled();
+
+    const executeOperation = vi.fn();
+    const code = createCodeHelperQuestionDeliveryPort({
+      uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
+      isEnabled: () => true,
+      readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as CodeThread,
+      busy: () => false,
+      turnDeliveryMarks: () => [],
+      stageEvidence: () => ({}) as CodeEvidenceReference,
+      executeOperation,
+    });
+    await expect(code.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "deferred" });
+    expect(executeOperation).not.toHaveBeenCalled();
   });
 
   it("never steers a Code turn under the provider's own reviewer", () => {
