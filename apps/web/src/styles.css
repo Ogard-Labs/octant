@@ -2417,7 +2417,7 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 .environment-pull-requests__stale {
-  color: var(--oct-warning-text, var(--oct-muted));
+  color: var(--oct-meta);
 }
 
 .environment-pull-requests__meta {
@@ -2967,7 +2967,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__rail-item--favorites.composer-model-picker__rail-item--active,
 .composer-model-picker__star--on {
-  color: var(--octant-warning-text);
+  color: var(--oct-fg-strong);
 }
 
 .composer-model-picker__rail-status {
@@ -4682,7 +4682,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   width: 6px;
   height: 6px;
   margin-left: var(--oct-space-1);
-  background: var(--oct-warn-fg);
+  background: var(--octant-warning-text);
   border-radius: var(--oct-radius-pill);
 }
 /* A terminal tab whose shell is running a program, which a close would stop. */

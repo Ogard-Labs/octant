@@ -636,7 +636,7 @@
   padding: var(--oct-space-1) var(--oct-space-2);
   margin: 0;
   overflow: hidden;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -671,7 +671,7 @@
 }
 
 .thread-work-shelf__current-items li[data-status="blocked"] .thread-work-shelf__item-copy > span {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .thread-work-shelf__item-copy strong {

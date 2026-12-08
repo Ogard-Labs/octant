@@ -32,7 +32,7 @@
 }
 
 .thread-reference-dot[data-status="attention"] {
-  background: var(--oct-warn-fg);
+  background: var(--octant-warning-text);
 }
 
 /* The bare name of a thread in a sentence: the text's own weight, underlined

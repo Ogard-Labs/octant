@@ -21,7 +21,7 @@ const RESOURCE_POLL_MS = 10_000;
  */
 const RESOURCE_READ_TIMEOUT_MS = 5_000;
 
-const TONE = { connected: "positive", reconnecting: "warning", offline: "neutral" } as const;
+const TONE = { connected: "positive", reconnecting: "progress", offline: "neutral" } as const;
 
 /**
  * The computers this window is connected to, each on one row: how it is

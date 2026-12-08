@@ -489,7 +489,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .window-controls__zen > .window-chrome__button {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .shell.shell-frame.shell--sidebar-collapsed {
@@ -772,11 +772,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .rail-account__left[data-level="near"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 
 .rail-account__left[data-level="spent"] {
-  color: var(--oct-danger-fg);
+  color: var(--octant-warning-text);
 }
 
 /* A Project letter is drawn at icon size, as an outline in the icons' muted
@@ -1985,14 +1985,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 .sidebar-navigation__thread-state[data-activity="working"],
 .sidebar-navigation__thread-word[data-activity="working"] {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 .sidebar-navigation__thread-state[data-activity="attention"],
 .sidebar-navigation__thread-state[data-activity="limited"],
 .sidebar-navigation__thread-word[data-activity="attention"],
 .sidebar-navigation__thread-word[data-activity="limited"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .sidebar-navigation__thread-state[data-activity="unread"],
@@ -4085,7 +4085,7 @@ form > .work-composer-adapter__attachments {
 }
 
 .sidebar-navigation__thread-pr-checks[data-checks="pending"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-in-progress);
 }
 
 /* A stack's layers and a thread's issues: a muted glyph and a number in the

@@ -39,10 +39,7 @@ import { useEffect, useId, useState, type DragEvent, type RefObject } from "reac
 import {
   Activity,
   Bot,
-  CircleCheck,
   CircleDot,
-  CircleHelp,
-  Clock,
   Clock3,
   Cpu,
   Folder,
@@ -51,7 +48,6 @@ import {
   GripVertical,
   Laptop,
   Plus,
-  Shield,
   Square,
   Terminal,
   Type,
@@ -184,7 +180,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     runningSubagentCount: 2,
     provider: { displayName: "Claude", driverKind: "claude-code" },
     age: { label: "4m" },
-    state: { status: "working", text: "Working 4m", word: "Working" },
+    state: {
+      status: "working",
+      text: "Working 4m",
+      word: "Working",
+      tone: "progress",
+      glyph: "spinner",
+    },
     activity: "Running bun run test",
   },
   {
@@ -196,7 +198,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
     provider: { displayName: "Codex", driverKind: "codex-cli" },
     age: { label: "2m" },
-    state: { status: "attention", text: "Input", word: "Input", icon: CircleHelp },
+    state: { status: "attention", text: "Input", word: "Input", tone: "held", glyph: "question" },
   },
   {
     id: "unread",
@@ -207,7 +209,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
     provider: { displayName: "Claude", driverKind: "claude-code" },
     age: { label: "12m", title: "12 minutes ago" },
-    state: { status: "unread", text: "Ready", word: "Ready", icon: CircleCheck },
+    state: {
+      status: "unread",
+      text: "Ready",
+      word: "Ready",
+      tone: "positive",
+      glyph: "check-circle",
+    },
   },
   {
     id: "approval",
@@ -222,7 +230,8 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
       status: "attention",
       text: "Permission",
       word: "Permission",
-      icon: Shield,
+      tone: "held",
+      glyph: "shield",
     },
   },
   {
@@ -232,7 +241,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     environment: { label: "Studio Mac", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
     provider: { displayName: "Claude", driverKind: "claude-code" },
-    state: { status: "woke", text: "Snooze ended", word: "Snooze ended", icon: Clock },
+    state: {
+      status: "woke",
+      text: "Snooze ended",
+      word: "Snooze ended",
+      tone: "neutral",
+      glyph: "clock",
+    },
   },
 ];
 

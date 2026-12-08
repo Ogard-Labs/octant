@@ -682,20 +682,21 @@ one. While a screen reader runs, every message shows its row. Each glyph is a
 
 A Code, Chat, or Work tool row whose result was outside content carries an
 "Outside content" tag, followed by what Octant Shield's Watcher found in it in
-the warning role, and a Code thread's board card a small mark; at Full access
+the strong ink, and a Code thread's board card a small mark; at Full access
 the tag stays quiet. A call Octant refused because it named a protected secret
 file carries the same tag, naming that finding.
 Neither prompts.
 
 The thread itself says it is marked in two places, with no popover (a
 maintainer's choice, 2026-11-14). The Environment panel carries a calm row,
-"Outside content · read N times", with Review; its globe is in the warning ink
+"Outside content · read N times", with Review; its globe is in the strong ink
 only while the mark has effect, which is below Full access. In the composer's
-trailing control cluster a quiet warning-bordered **Outside** pill with a globe
+trailing control cluster a quiet neutral **Outside** pill (a hairline, the chip
+fill and no amber: it is a standing note, not a wait on the person) with a globe
 icon sits beside the context gauge, only below Full access, named "This thread
 read outside content, so risky actions ask first. See Environment."; it appears
 and goes with the mode or a clear, never while the person types. Both open one
-dialog, "Outside content in this thread": a warning globe badge beside the title
+dialog, "Outside content in this thread": a neutral globe badge beside the title
 and single-sentence lead ("Risky actions ask you first while this thread holds
 content read from outside Octant."), structured source cards naming each source
 with its recorded timestamps and a read-count pill (`1 read`, `2 reads`), a
@@ -1395,7 +1396,7 @@ accepting another edit, so the next configuration choice uses the confirmed pair
 The mode control in the composer bar always pairs its semantic icon with the
 current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
 `Plan`, `Full access`, plus `· Strict` when Strict is active); Full access takes
-the danger ink (or warning ink when sandboxed). Its name and tooltip say the
+the danger ink (or the strong ink when sandboxed). Its name and tooltip say the
 mode and what it does, and that a wider mode applies from the next message
 while a running turn keeps a narrower one. Its menu is a compact 332px float
 opening above the button at the foot of a thread (aligned to the trigger's
@@ -1404,7 +1405,7 @@ wider than the composer. The menu reads, from the top
 ([DESIGN.md: Menus](../../DESIGN.md#menus)):
 
 - An **Approvals** caption, then one two-line choice card per mode in picker
-  order, each with a leading semantic icon (warning amber bolt on **Full
+  order, each with a leading semantic icon (a bolt in the danger ink on **Full
   access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
   when supported), wrapped description beneath, subtle active fill, and a
   trailing check on the chosen one: **Auto** ("The provider's reviewer approves
@@ -1446,7 +1447,7 @@ The context meter is a compact composer control, not a dock tab: a 14px
 circular gauge with a full track and a 2px round-capped arc filled clockwise
 from twelve o'clock by the used share, paired with the rounded tabular
 percentage (`21%`) whenever a window share is known. While healthy (`< 80%`)
-the ring stays calm monochrome meta ink; warning alerts step it to warning ink,
+the ring stays calm monochrome meta ink; warning alerts step it to the strong ink,
 and from 80% used or exhausted it turns danger red. It
 opens an opaque 320px popover: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free

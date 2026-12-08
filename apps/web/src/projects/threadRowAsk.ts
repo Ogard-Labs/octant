@@ -1,3 +1,4 @@
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { createContext } from "react";
 import type { SidebarThreadAsk } from "./sidebarPendingRequests";
 
@@ -24,7 +25,7 @@ export const ThreadRowAskContext = createContext<ThreadRowAsk | undefined>(undef
  * what is asked is an older one, which only ever reported an approval.
  */
 export function threadRowAwaitsWord(kind: "approval" | "user-input" | undefined): string {
-  return kind === "user-input" ? "Input" : "Permission";
+  return ASK_PRESENTATION[kind ?? "approval"].label;
 }
 
 /**

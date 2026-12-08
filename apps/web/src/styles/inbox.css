@@ -188,7 +188,7 @@
    group head's count also carries .oct-meta, which would otherwise paint it grey. */
 .inbox-view__urgent,
 .inbox-view__urgent.oct-meta {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .inbox-group__head {

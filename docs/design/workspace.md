@@ -2019,7 +2019,7 @@ line (author, age, head → base) and, on Summary, the description as markdown a
 files and the diff (with clickable line numbers and window-local line notes sent
 to a linked Code thread). In a local window each changed file has a Viewed
 checkbox that reads and writes GitHub's own viewed state for the person, a file
-GitHub reset after a new push shows "Changed" in warning ink, and the list opens
+GitHub reset after a new push shows "Changed" in the strong ink, and the list opens
 with "n of m viewed"; on a paired device the list stays plain. A mark made
 after a push moved the head is refused and asks the person to refresh and
 look again. Guide lists the
@@ -2489,8 +2489,8 @@ asks". **Pause automation** or **Archive automation** (**Cancel follow-up** for
 a follow-up) does it as the person; **Keep** leaves the routine
 as it was and the agent is told so. In Automation Center's run
 history, a run whose agent reported a result shows "Agent reported:" with the
-outcome and summary beside the run's own status, in the warning colour for
-Needs attention and Did not succeed; the latest-run line carries the outcome.
+outcome and summary beside the run's own status, in the warning ink for
+Needs attention and the danger ink for Did not succeed; the latest-run line carries the outcome.
 
 ### Subagents
 
@@ -4029,8 +4029,8 @@ held, as More does, and its focus ring is the circle it is.
 
 **Plan usage.** Above the face stands one 26px ring for each account that
 reports a plan window, the provider's mark inside it: the arc is what is left
-of the window with the least left, in the meta ink, or the warning ink close to
-its limit; a spent window is an empty ring in the danger ink and says "limit
+of the window with the least left, in the meta ink, or the strong ink close to
+its limit; a spent window is an empty ring in the warning ink and says "limit
 reached" in place of a share, whatever the provider left unused, and it comes
 before any window with room. An account with no
 reported figure has no ring, because an empty ring would claim a limit nobody
@@ -4595,7 +4595,7 @@ number and the state in the meta ink, with "Ready to merge" and a stale or
 unavailable reading said in words, then the pull request's added and removed
 lines as "+A −D" in the two inks of the changes row. An open pull request that
 is on its way in says so instead of "Open": "Merging" while it sits in the
-repository's merge queue (with the merge glyph in the pending tone), "Merges
+repository's merge queue (its glyph stays the open one, since it is still open), "Merges
 when ready" while auto-merge is switched on. An open or draft pull request ends
 with a small dot for its checks (passing, failing, pending), preceded by
 "passed/total" in tabular digits (19/26) until every counted check has passed;
@@ -4978,8 +4978,8 @@ closed inks with tabular figures; Merge is the one filled button. The descriptio
 come first and the person's own actions (labels, comment, review) last; the
 labels a repository offers stay folded under "Add a label" until asked for,
 because thirty of them in the open buried the request's text. Passing checks
-use the success ink, failing checks the danger ink, pending checks the
-warning ink. In the Mono style open, merged and links fall back to greys and keep
+use the request's open green, failing checks its closed red, pending checks the
+in-progress blue, so the page shows one green and one red. In the Mono style open, merged and links fall back to greys and keep
 their glyphs; closed and failures keep red. The snapshot holds no label, so no
 surface draws one.
 

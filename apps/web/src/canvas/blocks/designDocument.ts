@@ -15,6 +15,7 @@ import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export
 import { getDefaultToken } from "@octant/theme";
 import {
   DESIGN_FRAME_KIT,
+  DESIGN_FRAME_THEME_TOKEN_SOURCES,
   DESIGN_FRAME_THEME_TOKENS,
   designBrandDeclarations,
   designFrameTokenValueIsSafe,
@@ -124,14 +125,15 @@ export function designFrameDimensions(
 /**
  * The workspace theme as `element` sees it. Each token is copied as its
  * computed value, which already holds the person's theme, contrast, and style,
- * so the frame needs none of Octant's own stylesheets. A value that could end
+ * so the frame needs none of Octant's own stylesheets. A token the app keeps
+ * under another name is read from that app role. A value that could end
  * its declaration or rule is left out rather than written into the page.
  */
 export function readWorkspaceFrameTheme(element: Element): DesignFrameThemeValues {
   const style = getComputedStyle(element);
   const tokens: Array<readonly [string, string]> = [];
   for (const name of DESIGN_FRAME_THEME_TOKENS) {
-    const value = style.getPropertyValue(name).trim();
+    const value = style.getPropertyValue(DESIGN_FRAME_THEME_TOKEN_SOURCES.get(name) ?? name).trim();
     if (designFrameTokenValueIsSafe(value)) {
       tokens.push([name, value]);
     }

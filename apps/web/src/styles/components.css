@@ -1447,7 +1447,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__outside[data-found="true"][data-quiet="false"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 
 .turn-activity__outside > svg {

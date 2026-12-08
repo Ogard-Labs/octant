@@ -168,7 +168,7 @@
 }
 
 .github-bulk__item--error {
-  border-color: var(--oct-warn);
+  border-color: var(--oct-danger-fg);
 }
 
 .github-bulk__item-repo {

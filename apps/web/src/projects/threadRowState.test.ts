@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { CircleAlert, CircleCheck, CircleHelp, Shield } from "../ui/icons";
 import { threadRowState } from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
@@ -12,7 +11,7 @@ describe("a sidebar row stopped on a usage limit", () => {
       limited: { resetsAt: "2026-07-19T13:00:00.000Z" as never },
     });
     expect(state).toMatchObject({ status: "limited", text: "Limited 2h" });
-    expect(state?.icon).toBeDefined();
+    expect(state).toMatchObject({ tone: "held", glyph: "alert" });
     expect(label).toBe("Limited, resets in 2 hours");
   });
 
@@ -32,11 +31,12 @@ describe("a sidebar row stopped on a usage limit", () => {
       status: "attention",
       text: "Input",
       word: "Input",
-      icon: CircleHelp,
+      tone: "held",
+      glyph: "question",
     });
     expect(
       threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
-    ).toMatchObject({ text: "Permission", word: "Permission", icon: Shield });
+    ).toMatchObject({ text: "Permission", word: "Permission", tone: "held", glyph: "shield" });
   });
 
   it("says Permission first when the thread also waits on the person, and when the host named no kind", () => {
@@ -51,7 +51,8 @@ describe("a sidebar row stopped on a usage limit", () => {
       status: "unread",
       text: "Ready",
       word: "Ready",
-      icon: CircleCheck,
+      tone: "positive",
+      glyph: "check-circle",
     });
     expect(reading.state?.age).toBeUndefined();
     expect(reading.label).toBe("Ready for review");
@@ -66,7 +67,7 @@ describe("a sidebar row's short age beside its status mark", () => {
       updatedAt: "2026-07-19T10:55:00.000Z",
     });
     expect(state).toMatchObject({ status: "attention", text: "Permission", age: "5m" });
-    expect(state?.icon).toBe(Shield);
+    expect(state?.glyph).toBe("shield");
   });
 
   it("gives a running row the time its turn has run, and none in its first minute", () => {
@@ -85,7 +86,7 @@ describe("a sidebar row's short age beside its status mark", () => {
       limited: { resetsAt: "2026-07-19T13:00:00.000Z" as never },
     });
     expect(state).toMatchObject({ text: "Limited 2h", age: "2h" });
-    expect(state?.icon).toBe(CircleAlert);
+    expect(state?.glyph).toBe("alert");
   });
 });
 

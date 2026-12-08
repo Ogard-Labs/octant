@@ -53,11 +53,12 @@
      theme carries its own foreground, darkened for light and lifted for
      dark until it clears AA on that theme's ground. */
   --oct-success: #1f8a65;
-  --oct-warn: #eab308;
   --oct-danger: #cf2d56;
   --oct-success-fg: light-dark(#0f6144, color-mix(in oklab, var(--oct-success), white 34%));
-  --oct-warn-fg: light-dark(#6f5300, color-mix(in oklab, var(--oct-warn), white 12%));
   --oct-danger-fg: light-dark(#a8102f, color-mix(in oklab, var(--oct-danger), white 38%));
+  /* Work under way: a running turn, checks still running, a busy device. One
+     fixed blue, so the accent swatch never recolours a state. */
+  --oct-in-progress: light-dark(#1e5fae, #74b0f3);
 
   /* ── pull requests ──
      The host's own colours: open green, merged purple, closed red, draft grey,
@@ -87,10 +88,6 @@
   --oct-success-soft: light-dark(
     color-mix(in oklab, var(--oct-success) 24%, transparent),
     color-mix(in oklab, var(--oct-success) 18%, transparent)
-  );
-  --oct-warn-soft: light-dark(
-    color-mix(in oklab, var(--oct-warn) 30%, transparent),
-    color-mix(in oklab, var(--oct-warn) 15%, transparent)
   );
   --oct-danger-soft: light-dark(
     color-mix(in oklab, var(--oct-danger) 22%, transparent),
@@ -1143,8 +1140,8 @@ html {
   border-color: color-mix(in oklab, var(--oct-success-fg) 30%, transparent);
 }
 .badge-warn {
-  color: var(--oct-warn-fg);
-  border-color: color-mix(in oklab, var(--oct-warn-fg) 30%, transparent);
+  color: var(--octant-warning-text);
+  border-color: var(--oct-hairline);
 }
 .badge-danger {
   color: var(--oct-danger-fg);
@@ -1225,7 +1222,7 @@ html {
 }
 .callout-warn,
 .callout[data-tone="warning"] {
-  --callout-tone: var(--oct-warn-fg);
+  --callout-tone: var(--oct-fg-strong);
 }
 .callout-danger,
 .callout[data-tone="danger"] {
@@ -1787,8 +1784,8 @@ input.switch:checked::after {
   gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
@@ -2257,7 +2254,7 @@ input.switch:checked::after {
 }
 
 .octant-status-dot[data-tone="warning"] {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .octant-status-dot[data-tone="danger"] {
@@ -2522,7 +2519,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-success-fg);
 }
 .toast[data-tone="warning"] .toast__icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .toast[data-tone="danger"] .toast__icon {
   color: var(--oct-danger-fg);
@@ -2935,11 +2932,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: var(--oct-warn-fg);
+  background: var(--oct-meta);
 }
 .approval-row > svg {
   flex: 0 0 auto;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 .approval-row__text {
   flex: 1 1 240px;
@@ -3503,7 +3500,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-success-fg);
 }
 .board-card-facts .fact.warn {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .board-card-facts .fact.bad {
   color: var(--oct-danger-fg);
@@ -3529,10 +3526,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 100%;
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid color-mix(in oklab, var(--oct-warn-fg) 32%, transparent);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-text-xs);
   line-height: 1.3;
@@ -3724,7 +3721,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-danger-fg);
 }
 .check-row.is-pending .icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-in-progress);
 }
 .check-row.is-unknown .icon {
   color: var(--oct-meta);
@@ -3782,8 +3779,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-danger-fg);
 }
 .sev-med {
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
 }
 .sev-low {
   background: var(--oct-fg-soft);
@@ -5213,7 +5210,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .composer-row
   .code-composer-choice__trigger[data-mode="full-access"]
   .code-composer-choice__word[data-sandboxed="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .composer-row .code-composer-choice__trigger[data-mode="full-access"] > svg {
   color: var(--oct-danger-fg);
@@ -5593,7 +5590,7 @@ html[data-octant-reduced-motion="true"] .callout {
   flex: 0 0 auto;
 }
 .thread-info__attention {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 /* The panel is the menu every other control in the line opens: the same
    edge, corner, inset and row. As a padded card of loose text links it read
@@ -7062,7 +7059,7 @@ html[data-octant-reduced-motion="true"] .callout {
   color: var(--oct-fg);
 }
 .zen-timer[data-status="running"] .zen-timer-clock {
-  color: var(--oct-accent-fg);
+  color: var(--oct-in-progress);
 }
 .zen-timer[data-status="completed"] .zen-timer-clock {
   color: var(--oct-success-fg);
@@ -7449,7 +7446,7 @@ html[data-octant-desktop-window="true"]
    to a run — the model that answered was not the model that was asked
    for — so it is marked, not merely recorded */
 .run-route.is-fallback {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 /* pinned to the first row so a recovery note underneath cannot push the
    status badge out of line with the task it belongs to */
@@ -7469,8 +7466,8 @@ html[data-octant-desktop-window="true"]
   gap: var(--oct-space-1);
   padding: 2px var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
@@ -7486,7 +7483,7 @@ html[data-octant-desktop-window="true"]
 }
 /* Tint stale rows while the stream is re-establishing. */
 .runtree.is-reconnecting {
-  background: var(--oct-warn-soft);
+  background: var(--oct-fg-soft);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -7777,7 +7774,7 @@ html[data-octant-desktop-window="true"]
 /* an action that is waiting on the user. It stops the log visually,
    which is the point: nothing after it has happened yet. */
 .actlog li.is-blocked {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 .actlog li.is-blocked .actlog-act {
   color: inherit;
@@ -7872,7 +7869,7 @@ html[data-octant-desktop-window="true"]
   height: 12px;
 }
 .gitgroup .is-dirty {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 /* provider discovery. Each row is a candidate the app found, not one the
@@ -8014,7 +8011,7 @@ html[data-octant-desktop-window="true"]
    scope of what is being granted is stated in words next to the choice,
    since "allow" alone does not say for how long. */
 .approval {
-  border: 1px solid var(--oct-warn-fg);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
   overflow: hidden;
@@ -8024,8 +8021,8 @@ html[data-octant-desktop-window="true"]
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
 }
@@ -8074,13 +8071,13 @@ html[data-octant-desktop-window="true"]
    put the accent — the thing the eye lands on — on the irreversible
    choice. */
 .approval-allow {
-  border-color: var(--oct-warn-fg);
-  color: var(--oct-warn-fg);
+  border-color: var(--octant-border-strong);
+  color: var(--oct-fg-strong);
 }
 .approval-allow:hover {
-  background: var(--oct-warn-soft);
-  border-color: var(--oct-warn-fg);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  border-color: var(--octant-border-strong);
+  color: var(--oct-fg-strong);
 }
 /* what happened, once it is decided */
 .approval[data-decision] {
@@ -8143,7 +8140,7 @@ html[data-octant-desktop-window="true"]
 }
 .ctxbar[data-health="watch"] .ctxbar-health,
 .ctxbar[data-health="optimizing"] .ctxbar-health {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .ctxbar[data-health="action-needed"] .ctxbar-health,
 .ctxbar[data-health="blocked"] .ctxbar-health,
@@ -8215,7 +8212,7 @@ html[data-octant-desktop-window="true"]
 /* an entry the app could not measure. Shown rather than assumed to be
    zero, because an unmeasured entry is exactly what overruns a budget. */
 .ctxlist .ctx-tokens.is-unknown {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 /* state is a posture, not an error: summarized and referenced are the
    system working, so they sit at meta weight and do not raise alarm */
@@ -8837,10 +8834,10 @@ html[data-octant-desktop-window="true"]
   opacity: 1;
 }
 .prov-state[data-tone="warn"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 .prov-state[data-tone="warn"]::before {
-  background: var(--oct-warn-fg);
+  background: var(--octant-warning-text);
   opacity: 0.9;
 }
 .prov-state[data-tone="danger"] {
@@ -9019,7 +9016,7 @@ html[data-octant-desktop-window="true"]
   border-color: var(--oct-muted);
 }
 .goal[data-status="budget-limited"] {
-  border-color: var(--oct-warn-fg);
+  border-color: var(--octant-border-strong);
 }
 .goal[data-status="complete"] {
   border-color: var(--oct-success-fg);
@@ -9145,7 +9142,7 @@ html[data-octant-desktop-window="true"]
   font-size: var(--oct-text-sm);
 }
 .limit[data-health="warn"] .limit-value {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .limit[data-health="over"] .limit-value {
   color: var(--oct-danger-fg);
@@ -9650,10 +9647,10 @@ html[data-octant-desktop-window="true"]
   background: var(--oct-meta);
 }
 .mrow[data-status="waiting"] .mrow-dot {
-  background: var(--oct-warn-fg);
+  background: var(--oct-meta);
 }
 .mrow[data-status="running"] .mrow-dot {
-  background: var(--oct-accent);
+  background: var(--oct-in-progress);
 }
 .mrow-body {
   flex: 1;
@@ -10110,7 +10107,7 @@ html[data-octant-desktop-window="true"]
   font-size: var(--oct-text-base);
 }
 .deferral-head > .icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 .deferral-body {
   margin: 0 0 var(--oct-space-3);

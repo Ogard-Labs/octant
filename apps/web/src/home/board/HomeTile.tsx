@@ -6,11 +6,21 @@ import type {
   HomeWidgetView,
 } from "@octant/contracts/home-widgets";
 import { HOME_TILE_GEOMETRY } from "@octant/domain/home-board";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from "react";
+import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from "react";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { OctantBadge, type OctantBadgeProps } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { StatusGlyph } from "../../ui/StatusGlyph";
 import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
@@ -30,7 +40,6 @@ import {
   GitBranch,
   GitBranchPlus,
   GitPullRequest,
-  GitPullRequestDraft,
   History,
   List,
   MessageSquare,
@@ -47,6 +56,7 @@ import {
   HOME_COUNT_CAPTIONS,
   holdRows,
   type HeldRow,
+  type HomeBoardKindGlyph,
   type HomeBoardRow,
   type HomeBoardRowGlyph,
   type HomeChart,
@@ -77,12 +87,9 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
   pin: Pin,
 };
 
-const ROW_GLYPHS: { readonly [Glyph in HomeBoardRowGlyph]: IconComponent } = {
+const KIND_GLYPHS: { readonly [Glyph in HomeBoardKindGlyph]: IconComponent } = {
   ask: BellRing,
-  running: Activity,
   thread: MessageSquare,
-  "pull-request": GitPullRequest,
-  "pull-request-draft": GitPullRequestDraft,
   issue: CircleDot,
   service: Server,
   computer: Monitor,
@@ -94,16 +101,20 @@ const ROW_GLYPHS: { readonly [Glyph in HomeBoardRowGlyph]: IconComponent } = {
   pin: Pin,
 };
 
+function isKindGlyph(glyph: HomeBoardRowGlyph): glyph is HomeBoardKindGlyph {
+  return Object.hasOwn(KIND_GLYPHS, glyph);
+}
+
 /**
- * The chip a row's state wears at its end, in the tones the Pull requests
- * page's chips use. Running and a state with no tone of its own take the
- * quiet chip: the row's glyph already carries running in the accent.
+ * The chip a row's state wears at its end. Only a pass or a failure takes a
+ * toned chip; a running or waiting word is a quiet chip, so amber and blue
+ * stay on the glyphs that mean them and a row of chips does not shout.
  */
 const CHIPS: { readonly [Tone in HomeListTone]: NonNullable<OctantBadgeProps["variant"]> } = {
   positive: "success",
-  warning: "warning",
   negative: "destructive",
-  running: "secondary",
+  held: "secondary",
+  progress: "secondary",
   neutral: "secondary",
 };
 
@@ -240,13 +251,6 @@ export function HomeTile(props: HomeTileProps) {
             reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
               ? "true"
               : undefined
-          }
-          data-tone={
-            props.glyph === "request"
-              ? "warning"
-              : props.glyph === "running"
-                ? "running"
-                : undefined
           }
           hidden={arrange !== undefined}
         >
@@ -756,12 +760,31 @@ export function HomeWholeList(props: {
 function HomeTileRow(props: { readonly row: HomeBoardRow }) {
   const { row } = props;
   const pullRequestActions = usePullRequestActions();
-  const Glyph = ROW_GLYPHS[row.glyph];
   const meta = homeListMetaLine(row.meta);
+  // A pull request's glyph is coloured by its own state alone; its checks and
+  // review are in the row's word.
+  const glyphTone =
+    row.pullRequestState === undefined
+      ? row.tone
+      : PULL_REQUEST_PRESENTATION[row.pullRequestState].tone;
+  let glyph: ReactNode;
+  if (isKindGlyph(row.glyph)) {
+    const KindGlyph = KIND_GLYPHS[row.glyph];
+    glyph = <KindGlyph aria-hidden="true" size={16} />;
+  } else {
+    glyph = <StatusGlyph glyph={row.glyph} size={16} />;
+  }
   const face = (
     <>
-      <span aria-label={row.label} className="home-tile__row-glyph" data-tone={row.tone} role="img">
-        <Glyph aria-hidden="true" size={16} />
+      <span
+        aria-label={row.label}
+        className="home-tile__row-glyph"
+        data-glyph={row.glyph}
+        data-pr-state={row.pullRequestState}
+        data-tone={glyphTone}
+        role="img"
+      >
+        {glyph}
       </span>
       <span className="home-tile__text">
         <span className="home-tile__row-title" title={row.title}>

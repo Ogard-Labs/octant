@@ -1,3 +1,4 @@
+import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { useMemo } from "react";
 import { compactRelativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
@@ -129,18 +130,20 @@ function pinnedThreadState(entry: PinnedCodeThreadEntry): {
   readonly label: string;
 } {
   if (entry.awaitingInput === true || entry.awaitingKind !== undefined) {
+    const question = entry.awaitingKind === "user-input";
+    const ask = ASK_PRESENTATION[question ? "user-input" : "approval"];
+    // A pinned row shows no state word, so the glyph's name is the only
+    // statement of the wait: it says it in full rather than in the
+    // sidebar's one word beside its visible word.
     return {
-      glyph: "ask",
-      tone: "warning",
-      label:
-        entry.awaitingKind === "user-input" ? "Waiting for your answer" : "Waiting for approval",
+      tone: ask.tone,
+      glyph: ask.glyph,
+      label: question ? "Waiting for your answer" : "Waiting for approval",
     };
   }
-  if (entry.executing === true) {
-    return { glyph: "running", tone: "running", label: "Working" };
-  }
+  if (entry.executing === true) return THREAD_STATUS_PRESENTATION.working;
   if (entry.markedDone === true || entry.completedAt !== undefined) {
-    return { glyph: "thread", tone: "positive", label: "Done" };
+    return THREAD_STATUS_PRESENTATION.done;
   }
   return { glyph: "thread", tone: "neutral", label: "Pinned thread" };
 }

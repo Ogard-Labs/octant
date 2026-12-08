@@ -137,7 +137,7 @@
    Paired with .oct-meta, which loads later and would otherwise paint it grey. */
 .pending-request__urgent.oct-meta {
   flex: 0 0 auto;
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .pending-request__actions {
@@ -260,5 +260,5 @@
    Paired with .oct-meta, which loads later and would otherwise paint it grey. */
 .pending-request__differs.oct-meta {
   flex: 0 0 auto;
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }

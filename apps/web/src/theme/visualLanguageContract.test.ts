@@ -973,15 +973,16 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(/\.thread-composer__surface > \.composer-row\s*\{/);
   });
 
-  it("draws the outside-content mark as a bordered warning pill in the row and a meta row in Environment, with the warning ink only while it has effect", () => {
+  it("draws the outside-content mark as a neutral bordered pill in the row and a meta row in Environment, with the strong ink only while it has effect and no amber", () => {
     const css = readFileSync(join(webRoot, "composer/outside-content-notice.css"), "utf8");
-    expect(css).toMatch(/\.outside-content-mark__icon\s*\{[^}]*color:\s*var\(--oct-warn-fg\)/);
+    expect(css).toMatch(/\.outside-content-mark__icon\s*\{[^}]*color:\s*var\(--oct-fg-strong\)/);
     expect(css).toMatch(
-      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{[^}]*border:\s*1px solid color-mix\(in oklab, var\(--oct-warn-fg\)/,
+      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{[^}]*border:\s*1px solid var\(--oct-hairline\)/,
     );
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
+    expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(
-      /\.outside-content-row\[data-effective="true"\] \.outside-content-row__icon\s*\{[^}]*color:\s*var\(--oct-warn-fg\)/,
+      /\.outside-content-row\[data-effective="true"\] \.outside-content-row__icon\s*\{[^}]*color:\s*var\(--oct-fg-strong\)/,
     );
   });
 
@@ -1685,12 +1686,12 @@ describe("the public-block visual language", () => {
       }
     });
 
-    it("keeps the context ring monochrome while healthy, amber on warning, and red when nearly full or exhausted", () => {
+    it("keeps the context ring monochrome while healthy, the strong ink on warning, and red when nearly full or exhausted", () => {
       expect(css).toMatch(
         /\.composer-context-meter \{\s*--composer-context-meter-ink: var\(--oct-meta\)/,
       );
       expect(css).toMatch(
-        /\.composer-context-meter\[data-limit-alert="warning"\] \{\s*--composer-context-meter-ink: var\(--oct-warn-fg\)/,
+        /\.composer-context-meter\[data-limit-alert="warning"\] \{\s*--composer-context-meter-ink: var\(--oct-fg-strong\)/,
       );
       expect(css).toMatch(
         /\.composer-context-meter\[data-fill="high"\],\s*\.composer-context-meter\[data-limit-alert="exhausted"\] \{\s*--composer-context-meter-ink: var\(--oct-danger-fg\)/,

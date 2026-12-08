@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DESIGN_FRAME_THEME_TOKEN_SOURCES,
   DESIGN_FRAME_THEME_TOKENS,
   defaultWorkspaceFrameTheme,
   designBrandDeclarations,
@@ -21,6 +22,16 @@ describe("brand declarations", () => {
     expect(css).toContain("--oct-radius-md: 14px;");
     // The base value of a role the brand names is replaced, not repeated.
     expect(css.match(/--oct-accent:/g)).toHaveLength(1);
+  });
+
+  it("reads each renamed frame token from an app role, under the frame's own name", () => {
+    for (const [name, source] of DESIGN_FRAME_THEME_TOKEN_SOURCES) {
+      expect(DESIGN_FRAME_THEME_TOKENS).toContain(name);
+      expect(source).toMatch(/^--octant-/);
+    }
+    expect(DESIGN_FRAME_THEME_TOKEN_SOURCES.get("--oct-warn-soft")).toBe(
+      "--octant-warning-surface",
+    );
   });
 
   it("gives every kit role a value even when the brand names none", () => {

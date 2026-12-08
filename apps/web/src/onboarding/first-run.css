@@ -261,7 +261,7 @@
 }
 
 .first-run__summary[data-overall="action-required"] .first-run__summary-icon {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .first-run__summary[data-overall="authority-unavailable"] .first-run__summary-icon {

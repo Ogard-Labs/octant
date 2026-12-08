@@ -1068,8 +1068,8 @@ reset ("5h · 100% left · resets in 4h 59m", "Week · 66% left · resets in 2d
 "Week", "Month"); two windows that share one (a weekly window per model) each
 take their full name ("7-day window, opus"). Healthy windows stay neutral
 monochrome even when a provider emits an early soft warning flag; a window takes
-the warning tint only once utilization reaches 80% (`<= 20%` left), and one that
-is spent takes the danger tint and reads "5h · limit reached · resets in 2h
+the strong ink on a neutral fill only once utilization reaches 80% (`<= 20%` left), and one that
+is spent takes the warning ink on its 10% wash and reads "5h · limit reached · resets in 2h
 26m", so the standing is never colour alone; each pill's tooltip and accessible
 name give the window and its standing in words ("5-hour window, codex: 8% left,
 close to its limit, resets in 3h 17m"). No telemetry floats on the composer's

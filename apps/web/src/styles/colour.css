@@ -12,7 +12,7 @@
 :root[data-octant-style="colour"] {
   --oct-colour-accent: var(--octant-palette-purple, currentColor);
   --oct-colour-inbox: var(--octant-palette-blue, currentColor);
-  --oct-colour-running: var(--octant-palette-orange, currentColor);
+  --oct-colour-running: var(--oct-in-progress, currentColor);
   --oct-colour-review: var(--octant-palette-purple, currentColor);
   --oct-colour-done: var(--octant-palette-green, currentColor);
   /* Provider state dots in Settings: ready is green, setup or sign-in orange. */

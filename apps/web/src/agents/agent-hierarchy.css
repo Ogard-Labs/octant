@@ -174,7 +174,7 @@
 /* The edge colour repeats the state; the icon and the word beside it carry it
    for the Mono theme, where these roles are grey. */
 .agent-run-graph__card[data-phase="working"] {
-  border-inline-start-color: var(--oct-accent);
+  border-inline-start-color: var(--oct-in-progress);
 }
 
 .agent-run-graph__card[data-phase="done"] {

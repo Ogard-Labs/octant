@@ -115,7 +115,7 @@ describe("WindowControls", () => {
     await user.click(screen.getByRole("button", { name: "Recover Zen" }));
     expect(onRecoverZen).toHaveBeenCalledOnce();
     expect(cssRule(shellStyles, ".window-controls__zen > .window-chrome__button")).toContain(
-      "color: var(--oct-warn-fg);",
+      "color: var(--octant-warning-text);",
     );
 
     rerender(controls().element);

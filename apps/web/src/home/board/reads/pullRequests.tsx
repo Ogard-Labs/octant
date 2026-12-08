@@ -38,15 +38,17 @@ export function usePullRequestsReading(
     const model = buildPullRequestCard({ rows: view.rows, viewerLogin });
     const rows: ReadonlyArray<HomeBoardRow> = [
       ...model.everyWaiting.map((row): HomeBoardRow => {
-        const base = boardRowOf(
-          pullRequestListRow(row, now, () => onOpenRow(row)),
-          REVIEW_REQUESTED_CHIP,
-        );
+        const listRow = pullRequestListRow(row, now, () => onOpenRow(row));
+        // The chip says in words what its colour means. A failure (failing
+        // checks, changes requested) says that word in the negative chip;
+        // otherwise the pull request waits on the person's review, a held state
+        // in a quiet chip. A red "Waiting on your review" told the failure by
+        // colour alone, under words that meant something else.
+        const failed = listRow.tone === "negative";
+        const base = boardRowOf(listRow, failed ? listRow.label : REVIEW_REQUESTED_CHIP);
         return {
           ...base,
-          // A pull request waiting on your review asks for action, so its chip
-          // reads as waiting (amber) rather than green "Passed" when checks pass.
-          tone: base.tone === "negative" ? "negative" : "warning",
+          tone: failed ? "negative" : "held",
           pullRequest: {
             identity: {
               projectId: row.projectId,

@@ -129,8 +129,8 @@
 }
 
 .usage-workspace__coverage li[data-quality="unavailable"] {
-  color: var(--oct-warn-fg);
-  border-color: color-mix(in oklab, var(--oct-warn) 45%, transparent);
+  color: var(--oct-meta);
+  border-color: var(--oct-hairline);
 }
 
 .usage-workspace__coverage-count {
@@ -149,7 +149,7 @@
 
 .usage-workspace__hosts li[data-status="stale"] {
   border-style: dotted;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 .usage-workspace__host-id {
@@ -157,12 +157,12 @@
 }
 
 .usage-workspace__excluded {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 .usage-workspace__stale {
   margin: 0;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -323,8 +323,8 @@
 
 .usage-heatmap__cell[data-state="unavailable"],
 .usage-heatmap__glyph[data-state="unavailable"] {
-  color: var(--oct-warn-fg);
-  border-color: color-mix(in oklab, var(--oct-warn) 45%, transparent);
+  color: var(--oct-meta);
+  border-color: var(--oct-hairline);
   border-style: dotted;
 }
 
@@ -468,9 +468,9 @@
   font-size: var(--oct-text-xs);
 }
 
-/* A refused Set, repeated inside the open sheet in the warning ink. */
+/* A refused Set, repeated inside the open sheet in the reading ink. */
 .thread-usage__ceiling-problem {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 /* A floor rather than a complete total is a caveat on every number below it,

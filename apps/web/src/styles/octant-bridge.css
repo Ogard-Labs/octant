@@ -158,18 +158,22 @@
      danger surface, so danger-soft is derived at the strength the
      design system uses. */
   --oct-success-fg: var(--octant-success-text);
-  --oct-warn-fg: var(--octant-warning-text);
   --oct-danger-fg: var(--octant-danger-text);
+  /* In progress reads the palette's blue and never the accent, so choosing
+     an accent swatch leaves a working thread's colour alone. */
+  --oct-in-progress: var(--octant-palette-blue);
+  /* Held until the person acts (an ask, an approval, a reached limit) is the
+     warning role's ink, read from the theme directly. Where it needs a ground,
+     this is the whole of it: a tint of at most 10% and no amber border. */
+  --oct-held-wash: color-mix(in oklab, var(--octant-warning-text) 10%, transparent);
 
   --oct-success-soft: var(--octant-success-surface);
-  --oct-warn-soft: var(--octant-warning-surface);
   --oct-danger-soft: color-mix(in oklab, var(--octant-danger-text) 20%, transparent);
 
   /* The saturated bases, used for fills and status dots rather than
      text. The app has no separate base, so they follow the text roles —
      which is what the design system does in dark mode anyway. */
   --oct-success: var(--octant-success-text);
-  --oct-warn: var(--octant-warning-text);
   --oct-danger: var(--octant-danger-text);
 
   /* ─── depth ─────────────────────────────────────────────────────────
@@ -280,7 +284,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      theme's page. Keep `--input` on `--octant-border-strong` so form fields
      keep their contrast edge on translucent glass. */
   --oct-success-soft: color-mix(in oklab, var(--oct-success-fg) 14%, transparent);
-  --oct-warn-soft: color-mix(in oklab, var(--oct-warn-fg) 14%, transparent);
   --oct-accent-soft: color-mix(in oklab, var(--oct-accent-fg) 14%, transparent);
 
   /* The composer and the person's messages: a light veil of the page colour

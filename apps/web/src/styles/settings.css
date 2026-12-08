@@ -2691,7 +2691,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .github-settings__capability-state--unavailable {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 @media (max-width: 720px) {
@@ -4489,7 +4489,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .worktree-location__status--warning {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 .worktree-location__status--error {
@@ -4797,7 +4797,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .crow[data-attention="true"] .crow__meta {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .crow__control {

@@ -368,7 +368,7 @@
 .environment-routine-form__issues {
   margin: 0;
   padding-inline-start: 1.1rem;
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
 
@@ -426,11 +426,6 @@
 
 .environment-thread-pr__state[data-pr-state="closed"] {
   color: var(--oct-pr-closed);
-}
-
-/* Queued: on its way in, so the pending tone the checks dot uses. */
-.environment-thread-pr__state[data-pr-state="queued"] {
-  color: var(--octant-warning-text);
 }
 
 .environment-thread-pr__state[data-pr-state="draft"],
@@ -508,16 +503,17 @@
   background: var(--oct-meta);
 }
 
-.environment-thread-pr__meta-dot[data-checks="passing"] {
-  background: var(--octant-success-text);
+.environment-thread-pr__meta-dot[data-tone="positive"] {
+  background: var(--oct-success-fg);
 }
 
-.environment-thread-pr__meta-dot[data-checks="failing"] {
-  background: var(--octant-danger-text);
+.environment-thread-pr__meta-dot[data-tone="negative"] {
+  background: var(--oct-danger-fg);
 }
 
-.environment-thread-pr__meta-dot[data-checks="pending"] {
-  background: var(--octant-warning-text);
+/* Checks running are work under way: the one progress blue, not amber. */
+.environment-thread-pr__meta-dot[data-tone="progress"] {
+  background: var(--oct-in-progress);
 }
 
 /* A stacked child is indented under its parent pull request. */
@@ -644,16 +640,17 @@
   background: var(--oct-meta);
 }
 
-.environment-thread-pr__checks[data-checks="passing"] {
-  background: var(--octant-success-text);
+.environment-thread-pr__checks[data-tone="positive"] {
+  background: var(--oct-success-fg);
 }
 
-.environment-thread-pr__checks[data-checks="failing"] {
-  background: var(--octant-danger-text);
+.environment-thread-pr__checks[data-tone="negative"] {
+  background: var(--oct-danger-fg);
 }
 
-.environment-thread-pr__checks[data-checks="pending"] {
-  background: var(--octant-warning-text);
+/* Checks running are work under way: the one progress blue, not amber. */
+.environment-thread-pr__checks[data-tone="progress"] {
+  background: var(--oct-in-progress);
 }
 
 /* The "…" keeps its room always and shows on row hover or focus, and while its

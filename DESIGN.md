@@ -243,6 +243,27 @@ Routine waiting and idle states are neutral. A state, empty or error message
 draws its mark in neutral ink whatever went wrong; warning colour is for an
 actionable warning only.
 
+**One colour per meaning.** A state's tone, glyph and word come from one table
+(`statusPresentation.ts` in the theme package), so the same state reads the
+same in the sidebar, on Home and in Environment. The phone app can import the
+table and does not read it yet. There are five tones:
+
+| Tone        | Means                                                                                   | Ink                                                                       |
+| ----------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Held        | Something waits until the person acts: an ask, an approval, a question, a reached limit | `--octant-warning-text`; `--oct-held-wash` (10%) where it needs a ground  |
+| In progress | A running turn, running checks, a busy device                                           | `--oct-in-progress`, the palette's blue; the accent swatch never moves it |
+| Positive    | Open, passed, approved, added, ready                                                    | `--oct-success-fg`                                                        |
+| Negative    | Closed, failed, changes requested, removed, cannot run                                  | `--oct-danger-fg`                                                         |
+| Neutral     | Everything else: idle, queued, draft, modified, renamed, stale, close to a limit        | The text inks                                                             |
+
+Amber is the held tone and nothing else. Running, queued, modified, favourite
+and remaining capacity are never amber, and nothing takes an amber border. No
+card, notice or chip carries amber: a notice's warning mark is the strong ink,
+and a word chip that says Running or Waiting is neutral. A pull request's glyph
+takes the host's state colours (`--oct-pr-*`) for its state alone; its checks
+and its review say theirs in a word or a mark of their own (maintainer
+decisions, 2026-12-07 and 2026-12-08).
+
 **Palette roles.** Eight categorical hues (`--octant-palette-red`, `-orange`,
 `-yellow`, `-green`, `-teal`, `-blue`, `-purple`, `-pink`; read through
 `--oct-colour-*` in `styles/colour.css`) name Projects, Canvas kinds, chart
@@ -1313,8 +1334,8 @@ hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
 16px glyphs (ink 6%, the mode that is on ink 12%, as the sidebar's). The foot is
 one 26px usage ring per
 account (a 2px arc in ink 50% on an ink 12% track, the provider's mark at
-14px inside it, `--oct-warn-fg` close to a limit, an empty
-`--oct-danger-fg` track once spent) above the person's account face: a round
+14px inside it, the strong ink close to a limit, an empty
+track in the warning ink once spent) above the person's account face: a round
 face holding their 24px avatar
 ([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)).
 What the rail holds, in which order and in which state, is in the same section.
@@ -1401,7 +1422,7 @@ The sizes of its lines are drawn pixels at the 14px default interface size
   mark and one word, in the state's colour and the medium weight, where the
   provider's mark otherwise stands: Permission (a shield) or Input (a question
   mark) for a thread that waits on the person, and Limited and a usage limit's
-  alert mark, in the warning tone; Working and the spinner in the accent;
+  alert mark, in the warning tone; Working and the spinner in the in-progress blue;
   Ready (a check mark) for a finished turn nobody has looked at, in the
   passing colour; Waiting (a fading clock) and Snooze ended (a clock) in the
   muted ink. A thread with no state has no word. A row with no second line
@@ -1882,7 +1903,7 @@ is costly to render mounts only while open.
   while the thing it marks is going on.
 - **Tokens.** Neutral is the ink at 22% and active at 45%, so the dot lands at
   the same weight on any fill and on glass; a status takes `--oct-success`,
-  `--oct-warn`, `--oct-danger` or `--oct-accent`. The pulse is
+  `--octant-warning-text`, `--oct-danger` or `--oct-accent`. The pulse is
   `--oct-motion-pulse`, and holds still under reduced motion.
 - **Accessibility.** Always hidden from a screen reader: colour never carries a
   state alone, so the word beside the dot is what is read.

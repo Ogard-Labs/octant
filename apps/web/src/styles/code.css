@@ -559,9 +559,9 @@ html:not([data-octant-reduced-transparency="true"])
 
 .code-editor-pane__warning {
   padding: var(--oct-space-3) var(--oct-space-4);
-  color: var(--oct-warn-fg);
-  background: var(--oct-warn-soft);
-  border-bottom: 1px solid color-mix(in oklab, var(--oct-warn) 45%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-editor-pane__warning p {
@@ -979,8 +979,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-thread-workspace__error {
   margin: 0;
   padding: var(--oct-space-3) clamp(20px, 4vw, 48px);
-  color: var(--oct-warn-fg);
-  background: var(--oct-warn-soft);
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
   border-bottom: 1px solid var(--oct-border);
   font-size: var(--oct-text-sm);
 }
@@ -1010,7 +1010,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-pull-requests__status[data-state="stale"] {
-  color: var(--oct-warning-text, var(--oct-muted));
+  color: var(--oct-meta);
 }
 
 .code-project-pull-requests__search input {
@@ -1566,7 +1566,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-diff-pane__file-status[data-change="modified"],
 .code-diff-pane__file-status[data-change="renamed"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 /* The path as one left-to-right run, isolated from the box that cuts it. */

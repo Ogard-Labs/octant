@@ -725,16 +725,16 @@
 
 .pr-detail__line[data-tone="good"] svg,
 .pr-detail__list [data-tone="good"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-detail__line[data-tone="bad"] svg,
 .pr-detail__list [data-tone="bad"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-detail__list [data-tone="wait"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-in-progress);
 }
 
 .pr-detail__line[data-tone="quiet"] svg,
@@ -781,11 +781,11 @@
 }
 
 .pr-detail__state[data-state="approved"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-detail__state[data-state="changes-requested"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-detail__link {
