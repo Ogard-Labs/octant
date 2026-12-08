@@ -134,11 +134,8 @@
   white-space: nowrap;
 }
 
-.agents-center-row__state[data-lifecycle="running"] {
-  background: var(--oct-accent-soft);
-  color: var(--oct-accent-fg);
-}
-
+/* Running keeps the neutral pill: the accent is the person's swatch and
+   never names a state. */
 .agents-center-row__state[data-lifecycle="completed"] {
   background: var(--oct-success-soft);
   color: var(--oct-success-fg);

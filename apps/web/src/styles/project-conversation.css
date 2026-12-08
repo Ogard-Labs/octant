@@ -60,6 +60,9 @@
   color: var(--oct-fg-2);
 }
 .project-surface-bar__name {
+  /* A heading in a Project's conversation, drawn as the crumb it sits in. */
+  margin: 0;
+  font: inherit;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

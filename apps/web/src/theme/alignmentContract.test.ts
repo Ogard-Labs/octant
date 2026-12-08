@@ -402,7 +402,7 @@ describe("the shell's edges and gaps", () => {
     expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph 1:1 at 18px in the 32px face, and a mode's at 16px in the tray", () => {
+  it("draws a rail glyph 1:1 at 18px in the 36px face, and a mode's at 16px in the tray", () => {
     expect(octant).toMatch(/--oct-icon-rail:\s*18px;/);
     const glyph = rule(shell, ".sidebar-rail__face > svg");
     expect(glyph).toContain("width: var(--oct-icon-rail);");

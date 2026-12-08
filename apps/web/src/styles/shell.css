@@ -683,7 +683,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
    drew the rail's icons at 13px; the rail renders its icons 1:1 at 18px inside
-   the 32px face with geometricPrecision so strokes stay crisp and uncrowded
+   the 36px face with geometricPrecision so strokes stay crisp and uncrowded
    (maintainer request, 2026-12-06). */
 .sidebar-rail__face > svg {
   width: var(--oct-icon-rail);

@@ -949,7 +949,7 @@ describe("the public-block visual language", () => {
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
-    // The box keeps the standard 10% hairline in both schemes, not the 5% one
+    // The box keeps the standard hairline in both schemes, not the 5% one
     // that all but vanishes against a dark pane.
     expect(/^\.thread-composer__surface \{[^}]*\}/m.exec(css)?.[0]).toMatch(
       /outline:\s*1px solid var\(--oct-hairline\)/,

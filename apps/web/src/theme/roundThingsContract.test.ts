@@ -98,7 +98,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".thread-reference-dot",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",
-  '.workspace-pane__status[data-status="waiting"]::before',
   ".settings-transparency__dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',

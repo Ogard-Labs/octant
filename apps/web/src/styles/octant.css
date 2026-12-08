@@ -346,8 +346,8 @@
   --oct-icon-xs: 12px;
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  /* The icon rail's alone: an 18px glyph rendered 1:1 inside a 32px face gives
-     crisp geometry and 7px breathing room on every side, larger than a 16px
+  /* The icon rail's alone: an 18px glyph rendered 1:1 inside a 36px face gives
+     crisp geometry and 9px breathing room on every side, larger than a 16px
      labelled row icon without looking crowded or soft (maintainer request,
      2026-12-06). */
   --oct-icon-rail: 18px;

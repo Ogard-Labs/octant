@@ -6716,8 +6716,10 @@ describe("App", () => {
       // The initial Code thread composer loads on demand and takes focus on mount.
       // Let it settle before moving keyboard focus to the sidebar rail pin so it
       // cannot steal focus between `pin.focus()` and `Enter` under CI load.
+      // Run on its own, the composer's chunk is cold and took longer than the
+      // default second to load in two runs of four.
       await act(() => vi.dynamicImportSettled());
-      await screen.findByRole("textbox", { name: "Follow-up message" });
+      await screen.findByRole("textbox", { name: "Follow-up message" }, { timeout: 5_000 });
       pin.focus();
       await user.keyboard("{Enter}");
       await waitFor(() =>
@@ -6735,6 +6737,9 @@ describe("App", () => {
           "page",
         ),
       );
+      // The Project's name heads its conversation, in a group that says where it is.
+      const location = screen.getByRole("group", { name: "Project location" });
+      expect(within(location).getByRole("heading", { level: 2, name: "Octant" })).toBeVisible();
       expect(
         await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
@@ -9372,6 +9377,8 @@ describe("App", () => {
     expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
     const expandedToggle = paneHeaderButton("Hide side panel");
     expect(expandedToggle).toHaveAccessibleName("Hide side panel");
+    // The press unmounted the header's toggle; focus follows it to the bar.
+    await waitFor(() => expect(expandedToggle).toHaveFocus());
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 

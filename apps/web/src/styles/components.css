@@ -267,7 +267,9 @@ html[data-octant-increased-contrast="true"]
 /* The cards that ask (an approval, a question, a sign-in, a proposal), in the
    stack above the composer: each is the composer's own card, with the same
    fill and frost, the same large corner and the same standard hairline, and no
-   shadow, rail, ring or colour of its own. LOCKED (maintainer decision,
+   shadow, rail, ring or colour of its own. Where the composer turns
+   see-through (window glass, an application ground) the card keeps this dense
+   fill, so nothing runs through its reason and meta lines. LOCKED (maintainer decision,
    2026-12-08: "I essentially want all cards to look the same"); it changes
    only when the maintainer asks for that change, and
    visualLanguageContract.test.ts holds it. A pop shadow on a 12px corner
@@ -399,6 +401,7 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
 }
 .oct-field:focus-visible {
   border-color: var(--input);
+  background: var(--accent);
 }
 
 /* Input and secret ask cards use deeper recessed fields with crisp accent
@@ -421,6 +424,18 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
 :root[data-octant-style="mono"] .ask-card .oct-field:focus-visible {
   border-color: var(--oct-fg-strong);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--oct-fg-strong) 18%, transparent);
+}
+/* A refused value keeps its danger edge in every state. The rules above sit
+   outside a cascade layer, so they outrank the utilities a field carries
+   (`aria-invalid:border-destructive`, `focus-visible:bg-accent`): a bad email
+   in the profile editor kept the resting hairline. The edge is restated here,
+   after every state it has to outrank. */
+.oct-field[aria-invalid="true"],
+.oct-field[aria-invalid="true"]:is(:hover, :focus, :focus-visible),
+:root[data-octant-style="mono"]
+  .ask-card
+  .oct-field[aria-invalid="true"]:is(:focus, :focus-visible) {
+  border-color: var(--destructive);
 }
 
 /* Edges that do not depend on a shadow. The rim is a shadow, and forced colours

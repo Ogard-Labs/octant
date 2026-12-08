@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   setNativeSurfaceEnvironmentCard,
@@ -28,6 +28,37 @@ function writeEnvironmentPinned(pinned: boolean): void {
   }
 }
 
+/**
+ * The narrowest pane that takes the pinned column, the width the stylesheet
+ * asks of the window. The pin is one choice for every pane, and a split's
+ * 480px pane was left about 170px of thread beside the 308px column.
+ */
+const PINNED_COLUMN_MIN_PANE_WIDTH = 681;
+
+/** Whether the pane that hosts the card is wide enough for the pinned column. */
+function usePaneFitsPinnedColumn(host: HTMLElement | null): boolean {
+  const [fits, setFits] = useState(true);
+  // Measured before the first paint, so a pinned card in a narrow pane is
+  // never drawn docked for a frame.
+  useLayoutEffect(() => {
+    const pane = host?.closest(".workspace-pane") ?? null;
+    if (pane === null || typeof ResizeObserver === "undefined") {
+      setFits(true);
+      return;
+    }
+    const measure = () => {
+      const width = pane.getBoundingClientRect().width;
+      // A pane with no box (hidden, or not laid out yet) says nothing about fit.
+      setFits(width === 0 || width >= PINNED_COLUMN_MIN_PANE_WIDTH);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [host]);
+  return fits;
+}
+
 export interface FloatingEnvironmentProps {
   /** What the card holds: Environment's panel. */
   readonly children: ReactNode;
@@ -48,8 +79,12 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const [pinned, setPinned] = useState<boolean>(readEnvironmentPinned);
   // Only a thread pane host (`.workspace-pane__environment`) can dock the
   // pinned column; a fallback stage host keeps the floating presentation.
-  const dockedInPane =
+  const pinnedHere =
     pinned && host !== null && host.classList.contains("workspace-pane__environment");
+  // The pin is kept while the pane is too narrow for the column: the card
+  // floats there and docks again when the pane widens.
+  const paneFits = usePaneFitsPinnedColumn(host);
+  const dockedInPane = pinnedHere && paneFits;
   // A native Browser page cannot be covered by DOM, so it gives way while
   // Environment floats; when pinned inside the thread pane it takes grid space
   // instead of overlapping the Browser, and still signals layout changes.
@@ -75,7 +110,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     };
   }, [host, dockedInPane]);
 
-  const pinLabel = dockedInPane ? "Unpin Environment" : "Pin Environment to thread";
+  const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const card = (
     <section
       aria-labelledby={titleId}
@@ -100,9 +135,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           {host === null || !host.classList.contains("workspace-pane__environment") ? null : (
             <OctantTooltip label={pinLabel}>
               <IconButton
-                aria-pressed={dockedInPane}
+                aria-pressed={pinnedHere}
                 className="dock-tile__control text-muted-foreground"
-                icon={dockedInPane ? PinOff : Pin}
+                icon={pinnedHere ? PinOff : Pin}
                 label={pinLabel}
                 onClick={() => {
                   setPinned((current) => {

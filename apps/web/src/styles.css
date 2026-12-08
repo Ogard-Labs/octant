@@ -1431,7 +1431,9 @@ strong {
    column along the trailing inside edge of the thread pane so it shares the
    canvas calmly without floating over prose or bouncing the sidebar
    (maintainer decision, 2026-12-07). Narrow windows keep floating so the
-   308px column never crushes the thread. */
+   308px column never crushes the thread, and FloatingEnvironment marks the
+   card pinned only in a pane at least this wide, since a split's pane is
+   narrower than its window. */
 @media (min-width: 681px) {
   .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1726,9 +1728,8 @@ html[data-octant-native-host="true"]
 }
 
 /* A turn is executing or waiting on the person. The pill keeps its width while
-   the title shrinks, so the state stays readable in a narrow pane. Waiting
-   uses the ask card's amber cue and running uses the subtle accent cue; Mono
-   keeps both neutral. */
+   the title shrinks, so the state stays readable in a narrow pane. Both
+   states are the neutral pill. */
 .workspace-pane__status {
   display: inline-flex;
   flex: 0 0 auto;
@@ -1746,30 +1747,10 @@ html[data-octant-native-host="true"]
   white-space: nowrap;
 }
 
+/* Needs you is told by its words and the strong ink, never by a hue: an amber
+   pill with a dot here, and Running in the person's accent, broke the rules
+   that waiting is neutral and that an accent never recolours status. */
 .workspace-pane__status[data-status="waiting"] {
-  background: var(--oct-warn-soft);
-  border-color: color-mix(in oklab, var(--oct-warn-fg) 26%, var(--oct-hairline));
-  color: var(--oct-warn-fg);
-}
-
-.workspace-pane__status[data-status="waiting"]::before {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-  content: "";
-}
-
-.workspace-pane__status[data-status="running"] {
-  background: var(--oct-accent-soft);
-  border-color: color-mix(in oklab, var(--octant-accent) 26%, var(--oct-hairline));
-  color: var(--oct-accent-fg);
-}
-
-:root[data-octant-style="mono"] .workspace-pane__status {
-  background: var(--oct-fill-3);
-  border-color: var(--oct-hairline);
   color: var(--oct-fg-strong);
 }
 

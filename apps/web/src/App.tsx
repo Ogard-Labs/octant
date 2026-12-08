@@ -1723,6 +1723,20 @@ function LaunchedShell(
   const [previewBottomPanelHeight, setPreviewBottomPanelHeight] = useState<number>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const navigatorOpener = useRef<HTMLElement | null>(null);
+  const navigatorReturnsFocus = useRef(false);
+  // Focus goes back once the commit that hides Navigator has shown the pane it
+  // covered again. Navigator covers the workspace, and a control in a hidden
+  // pane does not take focus: handed back before the commit, focus from the
+  // Navigator chord pressed in the composer fell to the document body.
+  useLayoutEffect(() => {
+    if (navigatorOpen || !navigatorReturnsFocus.current) return;
+    navigatorReturnsFocus.current = false;
+    const opener = navigatorOpener.current;
+    (opener !== null && opener.isConnected && opener.closest("[hidden]") === null
+      ? opener
+      : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
+    )?.focus();
+  }, [navigatorOpen]);
   const navigatorActivity = useNavigatorActivity(navigatorOpen);
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
@@ -1929,6 +1943,7 @@ function LaunchedShell(
   >(new Map());
   const dockOpener = useRef<InspectorOpener | undefined>(undefined);
   const pendingDockFocus = useRef<InspectorOpener | undefined>(undefined);
+  const dockToggleHeldFocus = useRef(false);
   const previousActiveDraftKey = useRef<string | undefined>(undefined);
   const previousProjectLifecycle = useRef<
     | {
@@ -6452,6 +6467,9 @@ function LaunchedShell(
   });
   function toggleDock(opener: HTMLElement) {
     dockOpener.current = { element: opener, logicalTarget: "dock" };
+    // Set before every return below: the panel's column can open without the
+    // dock's own state changing, as when only Environment's card was up.
+    dockToggleHeldFocus.current = document.activeElement === opener;
     // The toggle asks for the dock as it is, empty or not.
     if (emptyDockDismissed) {
       setEmptyDockDismissed(false);
@@ -6957,13 +6975,13 @@ function LaunchedShell(
         : {
             controller: navigatorAssistant,
             ...(navigatorConversation === undefined ? {} : { conversation: navigatorConversation }),
-            onActivity: navigatorActivity.note,
+            onActivity: navigatorActivity.noteSecondView,
             onChooseModel: chooseNavigatorModel,
             onOpenSettings: openNavigatorSettings,
           },
     [
       chooseNavigatorModel,
-      navigatorActivity.note,
+      navigatorActivity.noteSecondView,
       navigatorAssistant,
       navigatorAvailable,
       navigatorConversation,
@@ -7726,6 +7744,17 @@ function LaunchedShell(
   const dockColumnOpen =
     dockPresentedOpen &&
     !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0 && !emptyPanelAsked);
+  // Showing the side panel's column on a wide window unmounts the header toggle
+  // that was pressed: both toggles move to the panel's bar. Focus follows the
+  // toggle there; without this the press left it on the document body. It is
+  // the column that moves the toggles, so the column is what this follows.
+  useEffect(() => {
+    const held = dockToggleHeldFocus.current;
+    dockToggleHeldFocus.current = false;
+    if (!dockColumnOpen || !held) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>('.side-panel-bar [data-panel-toggle="side"]')?.focus();
+  }, [dockColumnOpen]);
   // The bottom panel steps aside for the same reason, and it had not been:
   // a terminal opened on a thread kept a quarter of the viewport on Board,
   // Inbox, and the pull request list, pages that are about many threads and
@@ -9211,15 +9240,10 @@ function LaunchedShell(
     setNavigatorOpen(true);
   }
   function closeNavigator() {
-    // Navigator stays mounted while hidden, so hand focus back before hiding
-    // so keyboard focus never drops to document.body.
-    if (document.activeElement?.closest(".navigator-workspace-layer") != null) {
-      const opener = navigatorOpener.current;
-      (opener?.isConnected === true
-        ? opener
-        : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
-      )?.focus();
-    }
+    // Navigator stays mounted while hidden, so focus inside it is handed back
+    // (above, after the commit) and never drops to document.body.
+    navigatorReturnsFocus.current =
+      document.activeElement?.closest(".navigator-workspace-layer") != null;
     setNavigatorOpen(false);
   }
   function renameCodeThread(threadId: string, title: string): void {

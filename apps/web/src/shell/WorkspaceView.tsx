@@ -1864,14 +1864,21 @@ function projectDestinations(
   const viewLabel = current === "conversation" ? "Conversation" : "Overview";
   return (
     <header className="project-surface-bar">
-      <div aria-label="Project location" className="project-surface-bar__crumbs">
+      {/* A group, so the name it carries is announced: on a bare div it was
+          not. The Project's name heads its conversation; Overview has its own
+          heading, and a second one there would name the page twice. */}
+      <div aria-label="Project location" className="project-surface-bar__crumbs" role="group">
         <span className="project-surface-bar__root">Projects</span>
         <span aria-hidden="true" className="project-surface-bar__sep">
           /
         </span>
         <span className="project-surface-bar__project">
           <ProjectMark name={project.name} projectId={String(project.id)} />
-          <span className="project-surface-bar__name">{project.name}</span>
+          {current === "conversation" ? (
+            <h2 className="project-surface-bar__name">{project.name}</h2>
+          ) : (
+            <span className="project-surface-bar__name">{project.name}</span>
+          )}
         </span>
         <span aria-hidden="true" className="project-surface-bar__sep">
           /
