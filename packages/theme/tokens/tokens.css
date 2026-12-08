@@ -112,9 +112,6 @@
   --oct-success: var(--octant-success-text);
   --oct-success-fg: var(--octant-success-text);
   --oct-success-soft: var(--octant-success-surface);
-  --oct-warn: var(--octant-warning-text);
-  --oct-warn-fg: var(--octant-warning-text);
-  --oct-warn-soft: var(--octant-warning-surface);
   --octant-addition-text: #6bb299;
   --octant-danger-text: #e17d96;
   --octant-deletion-text: #e17d96;
@@ -211,7 +208,7 @@
   --oct-role-meta-mono-family: var(--oct-font-mono);
   --oct-role-meta-mono-size: var(--oct-text-2xs);
   --oct-role-meta-mono-tracking: 0;
-  --oct-role-meta-size: var(--oct-text-xs);
+  --oct-role-meta-size: var(--oct-type-meta);
   --oct-role-page-title-family: var(--oct-font-display);
   --oct-role-page-title-leading: 1.2;
   --oct-role-page-title-size: var(--oct-text-xl);
@@ -220,7 +217,7 @@
   --oct-role-row-detail-leading: var(--oct-leading-detail);
   --oct-role-row-detail-size: var(--oct-text-detail);
   --oct-role-row-label-leading: var(--oct-line-chrome);
-  --oct-role-row-label-size: var(--oct-text-sm);
+  --oct-role-row-label-size: var(--oct-type-row-label);
   --oct-role-row-label-weight: var(--oct-weight-regular);
   --oct-role-section-label-family: var(--oct-font-display);
   --oct-role-section-label-leading: var(--oct-line-chrome);
@@ -380,6 +377,8 @@
   /* ── Support: tokens an exported value reads ── */
   --oct-contrast-scale: 1;
   --oct-line-chrome: round(calc(1.23 * 1em), 1px);
+  --oct-type-meta: var(--oct-text-xs);
+  --oct-type-row-label: var(--oct-text-detail);
   --octant-float-rim: 0 0 transparent;
 }
 

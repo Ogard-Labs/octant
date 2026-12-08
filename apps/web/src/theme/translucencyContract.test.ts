@@ -87,10 +87,16 @@ describe("window glass", () => {
       expect(css).not.toContain("--octant-frost");
       expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*(backdrop-filter|box-shadow)/);
     }
-    // The tile's edge is a hairline that takes no room.
-    expect(surface).toMatch(
-      /\.home-tile \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
+    // The tile is the one in-page card, whose edge is a hairline that takes
+    // no room and which draws no frost of its own.
+    expect(read("home/board/HomeTile.tsx")).toContain('className="home-tile octant-card"');
+    const card = read("styles/components.css")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+    expect(card).toMatch(
+      /\.octant-card \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
     );
+    expect(card).not.toMatch(/\.octant-card[^{]*\{[^}]*(backdrop-filter|box-shadow: var)/);
     // New thread's suggestions are the plain chips of every start screen,
     // flat on the sheet.
     expect(shell).not.toContain("code-home__suggestions");

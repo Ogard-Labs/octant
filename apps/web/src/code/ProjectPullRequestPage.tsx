@@ -461,7 +461,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
         {merge.confirmationOpen ? (
           <div
             aria-label="Confirm pull-request merge"
-            className="code-pr-review__merge-confirmation pr-detail__notice"
+            className="code-pr-review__merge-confirmation octant-card pr-detail__notice"
             role="region"
             onKeyDown={(event) => {
               if (event.key === "Escape" && !merge.pending) {
@@ -531,7 +531,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
         <div className="pr-detail__body" data-tab={tab}>
           <header className="pr-detail__head">
             <p className="pr-detail__kicker">
-              <PullRequestStatePill solid state={detail.pullRequestState} />
+              <PullRequestStatePill state={detail.pullRequestState} />
               <span className="oct-meta">
                 {detail.baseRepository} #{detail.number}
               </span>
@@ -539,21 +539,44 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             <h1 className="oct-page-title pr-detail__title" ref={merge.headingRef} tabIndex={-1}>
               {title}
             </h1>
+            {/* Folded under the title, the status column shows on Summary
+                alone; the head carries the author and the branch on the other
+                tabs there, or a narrow pane's Changes tab would name neither. */}
             <p className="pr-detail__meta">
-              {detail.author.length === 0 ? null : <span>{detail.author}</span>}
-              {props.updatedAt === undefined ? null : (
-                <span>{relativeTimeLabel(props.updatedAt)}</span>
+              {detail.author.length === 0 ? null : (
+                <span className="pr-detail__meta-fact">{detail.author}</span>
               )}
               {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
-                <span className="pr-detail__branches">
+                <span className="pr-detail__meta-fact pr-detail__branches">
                   <GitBranch aria-hidden="true" size={12} />
                   {detail.headBranch} → {detail.baseBranch}
                 </span>
               )}
+              {props.updatedAt === undefined ? null : (
+                <span>{relativeTimeLabel(props.updatedAt)}</span>
+              )}
             </p>
           </header>
 
+          {/* The facts are one grid: a label column and a value column, so
+              every value starts at one edge. As stacked groups the author and
+              branch sat in a dotted line under the title, apart from the rest. */}
           <aside aria-label="Pull request status" className="pr-detail__status">
+            {detail.author.length === 0 ? null : (
+              <section aria-label="Author" className="pr-detail__group">
+                <h2 className="oct-nav-group">Author</h2>
+                <p className="pr-detail__line">{detail.author}</p>
+              </section>
+            )}
+            {detail.headBranch.length === 0 && detail.baseBranch.length === 0 ? null : (
+              <section aria-label="Branch" className="pr-detail__group">
+                <h2 className="oct-nav-group">Branch</h2>
+                <p className="pr-detail__line pr-detail__branches">
+                  <GitBranch aria-hidden="true" size={12} />
+                  {detail.headBranch} → {detail.baseBranch}
+                </p>
+              </section>
+            )}
             <section aria-label="Merge status" className="pr-detail__group">
               <h2 className="oct-nav-group">Merge status</h2>
               <p className="pr-detail__line" data-tone={status.tone}>
@@ -599,7 +622,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               )}
               {checks.length > CHECKS_SHOWN ? (
                 <OctantButton
-                  variant="bare"
+                  variant="link"
+                  size="sm"
                   className="pr-detail__link"
                   onClick={() => setAllChecks((all) => !all)}
                   type="button"
@@ -638,7 +662,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 Comments {stale("comments") ? <StaleTag section="comments" /> : null}
               </h2>
               <OctantButton
-                variant="bare"
+                variant="link"
+                size="sm"
                 className="pr-detail__link"
                 onClick={() => setTab("timeline")}
                 type="button"
@@ -657,7 +682,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         <span className="pr-detail__name">{thread.title}</span>
                       ) : (
                         <OctantButton
-                          variant="bare"
+                          variant="link"
+                          size="sm"
                           className="pr-detail__link pr-detail__name"
                           onClick={() => props.onOpenLinkedThread?.(thread)}
                           title="Open linked thread"

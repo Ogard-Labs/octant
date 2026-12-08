@@ -28,7 +28,9 @@ import { ClipboardCheck, MessageCircle } from "../ui/icons";
 import { Markdown } from "../markdown/Markdown";
 import "./project-pull-request-review.css";
 import { useState } from "react";
-import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
+import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -43,16 +45,13 @@ const REVIEW_STATE_LABELS: Record<CodePullRequestReviewOpinion["state"], string>
   unknown: "Unknown state",
 };
 
-const REVIEW_STATE_VARIANTS: Record<
-  CodePullRequestReviewOpinion["state"],
-  NonNullable<OctantBadgeProps["variant"]>
-> = {
-  approved: "success",
-  "changes-requested": "destructive",
-  commented: "secondary",
-  dismissed: "outline",
-  pending: "warning",
-  unknown: "secondary",
+const REVIEW_STATE_TONES: Record<CodePullRequestReviewOpinion["state"], StatusTone> = {
+  approved: "positive",
+  "changes-requested": "negative",
+  commented: "neutral",
+  dismissed: "neutral",
+  pending: "neutral",
+  unknown: "neutral",
 };
 
 export interface PullRequestConversationProps {
@@ -91,9 +90,9 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
             {props.reviews.map((review, index) => (
               <li key={`${review.author}-${index}`}>
                 <strong>{review.author.length === 0 ? "Unknown reviewer" : review.author}</strong>
-                <OctantBadge variant={REVIEW_STATE_VARIANTS[review.state]}>
+                <OctantStatusChip tone={REVIEW_STATE_TONES[review.state]}>
                   {REVIEW_STATE_LABELS[review.state]}
-                </OctantBadge>
+                </OctantStatusChip>
                 {review.body.length === 0 ? null : (
                   <Markdown body={review.body} className="code-pr-review__prose" />
                 )}
@@ -176,12 +175,10 @@ const FINDING_SEVERITY_LABELS: Readonly<Record<CodeReviewFinding["severity"], st
   note: "Note",
 };
 
-const FINDING_SEVERITY_VARIANTS: Readonly<
-  Record<CodeReviewFinding["severity"], NonNullable<OctantBadgeProps["variant"]>>
-> = {
-  error: "destructive",
-  warning: "warning",
-  note: "secondary",
+const FINDING_SEVERITY_TONES: Readonly<Record<CodeReviewFinding["severity"], StatusTone>> = {
+  error: "negative",
+  warning: "neutral",
+  note: "neutral",
 };
 
 function findingProvenanceText(finding: CodeReviewFinding): string | undefined {
@@ -330,13 +327,15 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                   </label>
                 ) : null}
                 <div className="pr-reviewer-finding__badges">
-                  <OctantBadge variant={FINDING_SEVERITY_VARIANTS[finding.severity]}>
+                  <OctantStatusChip tone={FINDING_SEVERITY_TONES[finding.severity]}>
                     {FINDING_SEVERITY_LABELS[finding.severity]}
-                  </OctantBadge>
+                  </OctantStatusChip>
                   {finding.author.kind === "agent" ? (
                     <OctantBadge variant="secondary">Agent review</OctantBadge>
                   ) : null}
-                  {staleAnchor ? <OctantBadge variant="warning">Stale anchor</OctantBadge> : null}
+                  {staleAnchor ? (
+                    <OctantStatusChip tone="neutral">Stale anchor</OctantStatusChip>
+                  ) : null}
                 </div>
                 <strong>{finding.summary}</strong>
                 {provenanceText === undefined ? null : (

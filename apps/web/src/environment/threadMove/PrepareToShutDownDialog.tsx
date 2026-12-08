@@ -27,7 +27,7 @@ import {
 } from "@octant/domain";
 import { Briefcase, CircleCheck, MessageSquare, SquareCode } from "../../ui/icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { OctantBadge } from "../../ui/base/OctantBadge";
+import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -871,7 +871,7 @@ function ShutdownRow(props: {
       )}
       {props.phase === "running" && props.notStarted !== undefined ? (
         <span className="shutdown-row__reason">
-          <OctantBadge variant="secondary">{props.notStarted}</OctantBadge>
+          <OctantStatusChip tone="neutral">{props.notStarted}</OctantStatusChip>
         </span>
       ) : null}
       {props.phase === "running" ? (
@@ -892,9 +892,9 @@ function ShutdownRow(props: {
         <>
           {start.reason === undefined || named !== undefined ? null : (
             <span className="shutdown-row__reason">
-              <OctantBadge variant="secondary">
+              <OctantStatusChip tone="negative">
                 {REASON_WORDS[start.reason] ?? "Can't move"}
-              </OctantBadge>
+              </OctantStatusChip>
             </span>
           )}
           <OctantSelectField

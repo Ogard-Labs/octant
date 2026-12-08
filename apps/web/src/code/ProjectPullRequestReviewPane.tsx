@@ -15,7 +15,7 @@ import {
 } from "@octant/contracts";
 import { Activity, GitBranch, MessageSquare, RefreshCw } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
@@ -27,7 +27,7 @@ import { PullRequestConversation } from "./CodeReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   CHECK_STATE_LABELS,
-  CHECK_STATE_VARIANTS,
+  CHECK_STATE_TONES,
   PullRequestSwitches,
   StaleTag,
   freshnessCopy,
@@ -267,7 +267,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             <span className="code-pr-review__number">#{detail.number}</span>
           </h1>
           <p className="code-pr-review__meta">
-            <PullRequestStatePill solid state={detail.pullRequestState} />
+            <PullRequestStatePill state={detail.pullRequestState} />
             <span className="code-pr-review__meta-item">
               <GitBranch aria-hidden="true" size={14} />
               <code className="code-pr-review__branch">{detail.headBranch}</code>
@@ -370,7 +370,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
       {mergeConfirmationOpen ? (
         <div
           aria-label="Confirm pull-request merge"
-          className="code-pr-review__merge-confirmation"
+          className="code-pr-review__merge-confirmation octant-card"
           role="region"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !mergePending) {
@@ -560,9 +560,9 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             {detail.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
                 <span>{check.name}</span>
-                <OctantBadge variant={CHECK_STATE_VARIANTS[check.state]}>
+                <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
                   {CHECK_STATE_LABELS[check.state]}
-                </OctantBadge>
+                </OctantStatusChip>
               </li>
             ))}
           </ul>

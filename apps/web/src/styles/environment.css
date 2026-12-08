@@ -88,7 +88,7 @@
   margin: 0;
   padding: 0 var(--environment-row-inset);
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-snug);
 }
 
@@ -143,8 +143,8 @@
   gap: var(--oct-space-2);
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-section-head);
   font-weight: var(--oct-weight-medium);
   /* A whole-pixel line: the inherited 1.5 gave 19.5px and a 27.5px caption. */
   line-height: var(--oct-line-meta);
@@ -162,7 +162,7 @@
   margin-inline-start: auto;
   padding-inline-end: var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -219,7 +219,7 @@
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-snug);
 }
 
@@ -308,7 +308,7 @@
   border-radius: 0;
   box-shadow: none;
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   letter-spacing: normal;
   text-align: left;
@@ -339,7 +339,7 @@ button.environment-link:active {
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -353,7 +353,7 @@ button.environment-link:active {
   min-width: 0;
   margin-inline-start: auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -579,7 +579,7 @@ button.environment-link:hover .environment-row__trailing {
   overflow: hidden;
   color: var(--oct-fg-2);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -588,7 +588,7 @@ button.environment-link:hover .environment-row__trailing {
 .environment-subagents__empty {
   margin: 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-body);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -637,7 +637,7 @@ html[data-octant-increased-contrast="true"]
 
 .environment-open-in__action {
   gap: var(--oct-space-2);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
 }
 
 .environment-open-in__label {
@@ -679,15 +679,11 @@ html[data-octant-reduced-motion="true"] .environment-move__bar > span {
   margin: var(--oct-space-6) auto var(--oct-space-3);
 }
 
+/* The in-page card (`.octant-card`); this lays it out. */
 .thread-move-frozen__surface {
   display: grid;
   gap: var(--oct-space-3);
   padding: var(--oct-space-4);
-  background: var(--octant-card);
-  border-radius: var(--oct-radius-lg);
-  box-shadow: none;
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
 }
 
 .thread-move-frozen__progress {

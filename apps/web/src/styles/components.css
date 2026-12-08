@@ -29,17 +29,41 @@
   box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
 }
 
-/* Raised opaque card for in-flow containers. */
+/* The one in-page card: a card that sits in the page, not a float, wears
+   the composer's own surface, edge and corner (Home's tiles, a notice, the
+   merge confirmation, OctantCard, a frozen thread's move card). No shadow, no
+   coloured rail, no tinted ring and no filled badge: those made each card a
+   different object from the next one (a 2% wash on Home, a 12px corner on a
+   pull request, a tinted icon dot on a notice). A feature sheet lays a card
+   out but never repaints it. Floats (menus, popovers, dialogs, tooltips, the
+   floating Environment card) keep the float recipe below. A card in the page
+   is never frosted: Home's tiles lie flat on the sheet (maintainer decision,
+   2026-12-03), so the card draws no blur of its own. The cards that ask above
+   the composer have this look by their own locked rule, not this one. */
 .octant-card {
-  background: var(--octant-card);
+  background: var(--octant-float-glass);
   border: 0;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
+  box-shadow: none;
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-.octant-card--flat {
-  box-shadow: none;
+html[data-octant-increased-contrast="true"] .octant-card {
+  outline-color: var(--octant-border-strong);
+}
+
+/* Reduced transparency and increased contrast take the dense float fill, as
+   the floats below do. */
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .octant-card {
+  background: var(--octant-float);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .octant-card {
+    background: var(--octant-float);
+  }
 }
 
 /* Compact chip. */
@@ -71,6 +95,41 @@
   color: var(--oct-fg);
   background: var(--oct-selection);
   box-shadow: var(--octant-shadow-hairline);
+}
+
+/* The one status chip (OctantStatusChip): 20px tall, the small corner, a
+   quiet fill and no edge, the word at the meta size. Only a positive or a
+   negative state colours its ink; held, in progress and neutral are the
+   neutral ink, so a chip that says Running or Waiting never reads as an
+   alarm. Amber belongs to the mark of a wait on the person, never to a chip.
+   The round badge is for a count or a tag; it is not drawn here. */
+.octant-status-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 20px;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.octant-status-chip[data-tone="positive"] {
+  color: var(--oct-success-fg);
+}
+
+.octant-status-chip[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+.octant-status-chip > svg {
+  flex: 0 0 auto;
 }
 
 /* ── Floating surfaces ─────────────────────────────────────────────── */

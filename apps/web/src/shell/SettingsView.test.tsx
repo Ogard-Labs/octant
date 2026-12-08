@@ -1566,7 +1566,7 @@ describe("SettingsView", () => {
     // navigation-name role rather than from a size of their own.
     expect(styles).not.toMatch(/\.settings-view__back\s*\{[^}]*font-size/);
     expect(readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8")).toMatch(
-      /\.oct-nav-name\s*\{[^}]*font-size:\s*var\(--oct-text-detail\)/,
+      /\.oct-nav-name\s*\{[^}]*font-size:\s*var\(--oct-type-row-label\)/,
     );
     expect(styles).not.toContain("--octant-ui-font-family");
   });

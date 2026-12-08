@@ -149,14 +149,12 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The in-page card (`.octant-card`); this lays it out. */
 .code-pr-review__merge-confirmation {
   display: grid;
   gap: 8px;
   margin: 12px 0;
   padding: 12px;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
 }
 
 .code-pr-review__merge-confirmation p,

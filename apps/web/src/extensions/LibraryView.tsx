@@ -23,7 +23,7 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -651,7 +651,7 @@ function LibraryRow(props: LibraryRowProps) {
             On
           </span>
         ) : (
-          <OctantBadge variant="secondary">{item.stateLabel}</OctantBadge>
+          <OctantStatusChip tone="neutral">{item.stateLabel}</OctantStatusChip>
         )}
       </span>
     </article>

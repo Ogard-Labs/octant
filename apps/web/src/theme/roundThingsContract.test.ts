@@ -79,8 +79,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-workspace-tab__agent-dot",
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
-  // A notice's tone icon sits on a small round dot of its tone.
-  ".callout > svg",
   // The page's annotation toolbar under a Browser page: one pill, and the
   // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
@@ -96,7 +94,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".code-project-views__color-dot",
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
-  ".thread-reference-dot",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",
   ".settings-transparency__dots > span",

@@ -268,7 +268,7 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
       {open === undefined ? null : (
         <div
           aria-label={action === "rebase" ? "Confirm stack rebase" : "Confirm stack merge"}
-          className="code-pr-review__merge-confirmation"
+          className="code-pr-review__merge-confirmation octant-card"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !merging) {
               event.preventDefault();

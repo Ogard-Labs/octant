@@ -27,7 +27,8 @@ import {
 } from "@octant/domain";
 import { useEffect, useRef, useState } from "react";
 import { PullRequestStatePill } from "./PullRequestStatePill";
-import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import {
   browserProofSaveLabel,
   browserProofSaveMessage,
@@ -64,15 +65,15 @@ const CHECK_STATE_LABELS: Record<CodePullRequestReviewObserved["checks"][number]
     unknown: "Unknown",
   };
 
-const CHECK_STATE_VARIANTS: Record<
+const CHECK_STATE_TONES: Record<
   CodePullRequestReviewObserved["checks"][number]["state"],
-  NonNullable<OctantBadgeProps["variant"]>
+  StatusTone
 > = {
-  success: "success",
-  failure: "destructive",
-  pending: "warning",
-  neutral: "secondary",
-  unknown: "secondary",
+  success: "positive",
+  failure: "negative",
+  pending: "progress",
+  neutral: "neutral",
+  unknown: "neutral",
 };
 
 export interface CodePullRequestPaneProps {
@@ -178,7 +179,7 @@ function ReviewWindow(
           <span>Pull request #{review.number}</span>
           <h1>{review.title.length === 0 ? `Pull request #${review.number}` : review.title}</h1>
           <p className="code-pr-review__meta">
-            <PullRequestStatePill solid state={review.pullRequestState} />
+            <PullRequestStatePill state={review.pullRequestState} />
             <span>
               {review.headBranch} → {review.baseRepository}:{review.baseBranch}
             </span>
@@ -313,9 +314,9 @@ function ReviewWindow(
             {review.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
                 <span>{check.name}</span>
-                <OctantBadge variant={CHECK_STATE_VARIANTS[check.state]}>
+                <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
                   {CHECK_STATE_LABELS[check.state]}
-                </OctantBadge>
+                </OctantStatusChip>
               </li>
             ))}
           </ul>

@@ -269,7 +269,7 @@ counts as holding none.
   2026-12-04).
 - **No frost.** Home has no frosted or glass cards (maintainer decision,
   2026-12-03). It reads on the veil every destination page lays over the
-  ground, and its tiles are flat on it.
+  ground, and its tiles are the in-page card on it, with no blur.
 
 ### The board
 
@@ -310,8 +310,9 @@ the desktop app."), so nothing moves when the cause clears.
 
 ### A tile
 
-A tile is flat on the sheet: a hairline that takes no room, the medium radius,
-no frost and no shadow. Its 40px head holds the widget's glyph; its name (a
+A tile is the in-page card every page shares ([DESIGN.md:
+OctantCard](../../DESIGN.md#octantcard)): the float's glass step, a hairline that
+takes no room, the large radius, no frost and no shadow. Its 40px head holds the widget's glyph; its name (a
 plugin's widget adds " · {plugin}" after it, so its controls never pass as
 Octant's); the count of what its read lists, three digits wide whatever it
 says and blank while loading; and **See all**, to the place that owns the whole
@@ -321,8 +322,10 @@ frame. A list that has no page of its own and can only be acted on from Home
 slot, so a row past the tile's slots can still be reached. Under the head, the body is one of three host-drawn pieces:
 
 - **A list**: 48px slots, three in a Small or Wide tile and seven in a Large
-  one. A row is a glyph, the title over one line of facts, and a chip or the
-  row's controls at its end; a row that answers where it stands draws itself in
+  one. A row is a glyph, the title over one line of facts, and a status chip
+  ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
+  row's controls at its end; only a pass or a failure inks the chip, and a
+  running or waiting word stays neutral; a row that answers where it stands draws itself in
   its slot.
 - **Figures**: one to four facts, two to a row in a narrow tile and four in a
   row from 30rem of tile width. A figure not yet known is placeholder bars at
@@ -508,7 +511,8 @@ already list.
 
 **Usage** shows the plan's windows as meters, the ones closest to their limit
 first: two in a Small tile and four in a Wide one. A meter is the window, what
-is left of it as one track, and its reset. It reads the window's one plan
+is left of it as one track, and its reset. A window near or at its limit says
+so in the neutral status chip; the amber stays on the track. It reads the window's one plan
 reading, which the rail's rings already hold, so it asks the host nothing more
 and always agrees with the rings.
 

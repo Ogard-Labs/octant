@@ -18,6 +18,20 @@
   text-underline-offset: 2px;
 }
 
+/* Mono draws a link in the ink, so hue no longer sets it apart: there a link
+   is underlined at rest, faintly, and fully when approached. Without it a
+   link in a reply could not be found until the pointer crossed it. */
+:root[data-octant-style="mono"] .reading-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+:root[data-octant-style="mono"] .reading-link:hover,
+:root[data-octant-style="mono"] .reading-link:focus-visible {
+  text-decoration-color: currentColor;
+}
+
 /* A reference stands in the sentence: no border, fill or ring at rest, the
    label in the ink at weight 500 on the text's baseline, the glyph at the
    text's size. Approached, it takes the hover wash. */
@@ -47,6 +61,13 @@
 .inline-reference:focus-visible,
 .inline-reference[data-popup-open] {
   background: var(--oct-fg-soft);
+}
+
+/* The app's focus edge is inset 2px, which is this reference's whole side
+   padding: it was drawn over the glyph and the label's last letter. Here it
+   stands on the reference's own edge. */
+.inline-reference:focus-visible {
+  outline-offset: 0;
 }
 
 .inline-reference__glyph {

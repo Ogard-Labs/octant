@@ -827,7 +827,7 @@ function TodoEditor(props: {
       )}
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="todo-editor__actions">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
           {props.readOnly ? "Close" : "Cancel"}
         </OctantButton>
         {props.readOnly ? null : (

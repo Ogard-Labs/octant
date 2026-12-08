@@ -202,8 +202,8 @@ surface it separates, so never hand-pick a grey.
 
 **Colour.** Ink is `--oct-fg` (primary), `--oct-muted` (labels and detail) and
 `--oct-meta` (timestamps, hints). A fact in a list is its name in muted ink and
-its value in primary ink. The accent is for the action and for the one thing a
-surface is for, not for decoration; status colours always travel with text or a
+its value in primary ink. The accent marks what is chosen (a checked box, a
+slider) and is never a button's fill or decoration; status colours always travel with text or a
 shape. Normal text holds 4.5:1, large text and non-text marks 3:1
 ([Accessibility](../../DESIGN.md#accessibility)).
 
@@ -243,8 +243,8 @@ its own colour.
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
-  as names so a recipe reads what a surface is. The primary button is the accent
-  as one flat fill.
+  as names so a recipe reads what a surface is. The primary button is the strong
+  ink as one flat fill.
 - **A well is a flat fill**: darker than what it is in (`--octant-well`), no
   inner shadow.
 - **A card is for one object a person acts on as a whole**, not for a plain list,

@@ -19,7 +19,7 @@ import { failureMessage } from "../lib/failureMessage";
 import { Markdown } from "../markdown/Markdown";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
 import { SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantEmpty,
@@ -401,7 +401,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                               <span className="linear-issues__title">{row.title}</span>
                             </div>
                             <div className="linear-issues__meta">
-                              <OctantBadge variant="secondary">{row.state.name}</OctantBadge>
+                              <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
                               <span>{row.assignee ?? "Unassigned"}</span>
                             </div>
                           </div>
@@ -473,7 +473,7 @@ function IssueDetail(props: { readonly detail: LinearIssueDetail }) {
         <p className="linear-issues__identifier">{props.detail.identifier}</p>
         <h2 className="linear-issues__detail-title">{props.detail.title}</h2>
         <div className="linear-issues__meta">
-          <OctantBadge variant="secondary">{props.detail.state.name}</OctantBadge>
+          <OctantStatusChip tone="neutral">{props.detail.state.name}</OctantStatusChip>
           <span>{props.detail.assignee ?? "Unassigned"}</span>
         </div>
         <a href={props.detail.url} rel="noreferrer" target="_blank">

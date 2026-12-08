@@ -1589,7 +1589,8 @@ and reads are specified in [Start screen](start-screen.md).
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
   and Back returns to the workspace. Chat, Work and Code open the same board. It
-  has no frosted or glass cards; its tiles are flat on the veil. See
+  has no frosted or glass cards; its tiles are the in-page card, unblurred, on
+  the veil. See
   [Start screen: Home](start-screen.md#home).
 - **What opens at launch.** A window that puts back no thread opens Home when
   the host has threads and New thread when it has none; a restored thread or
@@ -2054,8 +2055,9 @@ more than 96px between the pane's edge and the text (a pane wider than 1204px, a
 1900px or more with the sidebar open): then it sits 48px in from the pane's left edge, so the
 reading column stays near the list. The **Merge** control is one split button: the label and a
 20px chevron share the small button's height and radius, divided by one 1px line inside the
-accent fill. A description's lists keep their bullets and numbers. Where the pane is under 760px the status column folds under the title
-into columns on Summary and is not shown on the other tabs. Loading, an
+ink fill. A description's lists keep their bullets and numbers. Where the pane is under 760px the status column folds under the title
+as the same label and value grid on Summary; on the other tabs it is not shown, and the head
+names the author and the branch beside the age. Loading, an
 unavailable read and a missing detail are each one quiet line, not a card.
 Rules and limits
 are owned by
@@ -4972,10 +4974,16 @@ Inbox's GitHub rows. Open is green (`--oct-pr-open`) with the pull-request
 glyph, merged purple (`--oct-pr-merged`) with the merge glyph, closed red
 (`--oct-pr-closed`) with the closed glyph, draft grey (`--oct-pr-draft`) with
 the draft glyph; links are blue (`--oct-link`). At the head of a request's own
-page or pane the state is a filled badge in the state's fill with white text,
-the title is the largest text with its number after it in meta ink, the two
-branches are mono chips, and the lines added and removed stand in the open and
-closed inks with tabular figures; Merge is the one filled button. The description, checks, changed files, commits, diff and conversation
+page or pane the state is its glyph and word in the state's ink, never a
+filled pill, the title is the largest text with its number after it in meta
+ink, the two branches are mono chips, and the lines added and removed stand in
+the open and closed inks with tabular figures; Merge is the one solid-ink
+button. The page's facts (author, branches, checks, review and the rest) stand
+in one grid, a label column and a value column; a table has one hairline rim
+with the small radius; its cards are the one in-page card
+([DESIGN.md: OctantCard](../../DESIGN.md#octantcard)); a check or review state is
+the shared status chip; and every textual action (View all, a comment count, a
+linked thread) is a link button with a 24px target, never bare text. The description, checks, changed files, commits, diff and conversation
 come first and the person's own actions (labels, comment, review) last; the
 labels a repository offers stay folded under "Add a label" until asked for,
 because thirty of them in the open buried the request's text. Passing checks

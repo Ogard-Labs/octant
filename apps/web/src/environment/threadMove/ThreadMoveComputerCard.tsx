@@ -24,7 +24,9 @@ import {
   type HubAdministrationBridge,
 } from "../../shell/hostBridge";
 import { OctantAlert } from "../../ui/base/OctantAlert";
+import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantBadge } from "../../ui/base/OctantBadge";
+import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
@@ -157,7 +159,7 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
             <EnvironmentTile icon={Laptop} />
             <span className="environment-move__name">{props.hostName}</span>
             {pill.label === props.hostName ? null : (
-              <OctantBadge variant={pill.tone}>{pill.label}</OctantBadge>
+              <OctantStatusChip tone={pill.tone}>{pill.label}</OctantStatusChip>
             )}
             <ChevronRight aria-hidden="true" className="environment-group__chevron" size={14} />
           </OctantButton>
@@ -365,24 +367,24 @@ function memberPill(entry: ThreadMoveDestination, mode: MovedThreadReference["mo
 
 function computerPill(status: ThreadMoveThreadStatus | undefined): {
   readonly label: string;
-  readonly tone: "secondary" | "warning" | "outline";
+  readonly tone: StatusTone;
 } {
   if (status?.sending !== undefined) {
-    return { label: `Moving ${String(percent(status.sending))}%`, tone: "outline" };
+    return { label: `Moving ${String(percent(status.sending))}%`, tone: "progress" };
   }
   if (status?.waiting !== undefined) {
     return {
       label: status.waiting.stopping === true ? "Stopping" : "Moves after this turn",
-      tone: "outline",
+      tone: "neutral",
     };
   }
   if (status?.waitingForPhone !== undefined) {
-    return { label: "Waiting for your phone", tone: "outline" };
+    return { label: "Waiting for your phone", tone: "held" };
   }
-  if (status?.arriving !== undefined) return { label: "Arriving", tone: "outline" };
-  if (status?.handedOver !== undefined) return { label: "Handed over", tone: "outline" };
-  if (status?.failure !== undefined) return { label: "Can't move", tone: "warning" };
-  return { label: "This computer", tone: "secondary" };
+  if (status?.arriving !== undefined) return { label: "Arriving", tone: "progress" };
+  if (status?.handedOver !== undefined) return { label: "Handed over", tone: "neutral" };
+  if (status?.failure !== undefined) return { label: "Can't move", tone: "negative" };
+  return { label: "This computer", tone: "neutral" };
 }
 
 /** One sentence per reason, in the words the design gives each. */
@@ -474,9 +476,9 @@ function DestinationPicker(props: {
               >
                 <EnvironmentTile icon={entry.role === "hub" ? Server : Laptop} />
                 <span className="environment-move__name">{entry.name}</span>
-                <OctantBadge variant={eligible(entry) ? "success" : "secondary"}>
+                <OctantStatusChip tone={eligible(entry) ? "positive" : "neutral"}>
                   {memberPill(entry, props.mode)}
-                </OctantBadge>
+                </OctantStatusChip>
               </OctantRadioGroupItem>
               {chosen && props.projectChoices.length > 1 ? (
                 <OctantSelectField

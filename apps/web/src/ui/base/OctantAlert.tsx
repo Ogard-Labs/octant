@@ -42,7 +42,7 @@ export function OctantAlert({
           : Info;
   return (
     <div
-      className={cn("callout", layout === "row" && "callout--row", className)}
+      className={cn("callout", layout === "row" ? "callout--row" : "octant-card", className)}
       data-tone={tone}
       {...(id === undefined ? {} : { id })}
       {...(label === undefined ? {} : { "aria-label": label })}

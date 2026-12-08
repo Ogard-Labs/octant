@@ -24,12 +24,21 @@ const buttonVariants = cva(
       variant: {
         // A button is flat: a fill (or, for outline, a hairline), no bevel,
         // gradient or shadow. Pointing at it or pressing it changes its fill.
-        default: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
-        // The strong text colour as a fill, with the page colour on it: the
-        // one action a surface is for, where the accent would compete with
-        // the content beside it (a composer's send, next to the prompt).
+        //
+        // The primary action is the strong text colour as a fill, with the
+        // page colour on it, and `default` draws exactly as `solid`. The
+        // default once filled with the accent while the composer's send and
+        // a dialog's confirm were solid ink, so one window showed two
+        // primaries in two colours.
+        //
+        // `octant-button-ink` is what the focus rule in octant.css reads to
+        // draw the edge in the page colour. It is a class, not the variant
+        // attribute, because a menu trigger that wears these classes is not a
+        // button element with that attribute: its edge was ink on ink.
+        default:
+          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75",
         solid:
-          "bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75",
+          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25",
         outline:

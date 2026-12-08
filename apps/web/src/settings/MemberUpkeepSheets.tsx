@@ -189,7 +189,7 @@ function Refusal(props: { readonly message: string; readonly onClose: () => void
     <>
       <OctantAlert tone="danger">{props.message}</OctantAlert>
       <div className="member-install__actions">
-        <OctantButton onClick={props.onClose} type="button" variant="ghost">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
       </div>
@@ -302,7 +302,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             onReady={readAgain}
           />
           <div className="member-install__actions">
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
           </div>
@@ -395,7 +395,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             >
               Update to {state.plan.toVersion}
             </OctantButton>
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Cancel
             </OctantButton>
           </div>
@@ -422,7 +422,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             ) : null}
           </div>
           <div className="member-install__actions">
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
           </div>
@@ -571,7 +571,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             >
               {deleteData ? "Remove Octant and its data" : "Remove Octant"}
             </OctantButton>
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Cancel
             </OctantButton>
           </div>
@@ -594,7 +594,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             ) : null}
           </div>
           <div className="member-install__actions">
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
           </div>

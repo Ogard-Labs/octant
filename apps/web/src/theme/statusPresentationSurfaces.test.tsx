@@ -177,9 +177,8 @@ describe("one state, one look on every surface", () => {
       // Checks running are work under way wherever they are said.
       expect(environmentChecks).toBe("progress");
       if (state === "open") {
-        const chip = within(list).getByText("Running").closest("[data-slot='badge']");
+        const chip = within(list).getByText("Running").closest("[data-slot='status-chip']");
         expect(chip).toHaveAttribute("data-tone", "progress");
-        expect(chip).toHaveAttribute("data-variant", "secondary");
       }
     },
   );

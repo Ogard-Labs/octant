@@ -1738,33 +1738,6 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* A turn is executing or waiting on the person. The pill keeps its width while
-   the title shrinks, so the state stays readable in a narrow pane. Both
-   states are the neutral pill. */
-.workspace-pane__status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 22px;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  color: var(--oct-fg-2);
-  background: var(--oct-fill-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* Needs you is told by its words and the strong ink, never by a hue: an amber
-   pill with a dot here, and Running in the person's accent, broke the rules
-   that waiting is neutral and that an accent never recolours status. */
-.workspace-pane__status[data-status="waiting"] {
-  color: var(--oct-fg-strong);
-}
-
 .workspace-drop-overlay {
   position: absolute;
   z-index: 4;

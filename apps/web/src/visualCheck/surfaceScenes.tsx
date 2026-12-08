@@ -52,6 +52,16 @@ import { HomePage } from "../home/HomePage";
 import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
+import {
+  OctantCard,
+  OctantCardContent,
+  OctantCardHeader,
+  OctantCardTitle,
+} from "../ui/base/OctantCard";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -344,7 +354,7 @@ const REFERENCE_TRACKERS: TrackerReferenceResolvePorts = {
     getIssue: async () => ({
       kind: "resolved",
       title: "Focus returns to the composer",
-      url: "https://linear.app/example/issue/ABC-99",
+      url: "https://linear.app/example/issue/TEAM-99",
       state: "open",
     }),
   },
@@ -352,7 +362,7 @@ const REFERENCE_TRACKERS: TrackerReferenceResolvePorts = {
 
 const REFERENCES_REPLY = `The fix is in the [composer guide](https://example.com/guide) and follows the [focus rules](https://example.com/focus) for every input.
 
-It landed in https://github.com/octant/octant/pull/42, closes octant/octant#12 and finishes #ABC-99. The change is in \`apps/web/src/composer/ThreadComposer.tsx\`.
+It landed in https://github.com/octant/octant/pull/42, closes octant/octant#12 and finishes #TEAM-99. The change is in \`apps/web/src/composer/ThreadComposer.tsx\`.
 
 | Check | Result |
 | --- | --- |
@@ -435,6 +445,65 @@ const HELD_QUEUE: QueueState = {
  * reason, then the composer with the queue above its prompt. The scene opens
  * the queue, so its rows and their controls are drawn.
  */
+/**
+ * The recipes a page's controls share, side by side: the solid primary beside
+ * the outlined way out, a status chip in each tone, a notice and a card in the
+ * one in-page card recipe, and a tooltip whose words wrap. No other scene
+ * draws a notice or a wrapped tooltip, so their look had no picture.
+ */
+function ControlRecipesScene() {
+  return (
+    <section
+      aria-label="Control recipes"
+      className="flex max-w-[640px] flex-col gap-4 p-6 text-(--oct-fg)"
+    >
+      <div className="flex items-center gap-2">
+        <OctantButton type="button">Save changes</OctantButton>
+        <OctantButton type="button" variant="outline">
+          Cancel
+        </OctantButton>
+        <OctantButton type="button" variant="ghost">
+          More
+        </OctantButton>
+        <OctantTooltip
+          label="Moves the thread, its checkout and its uncommitted work to the other computer, and keeps a copy here until the move is confirmed."
+          align="start"
+          side="right"
+        >
+          <OctantButton data-recipe="wrapped-tooltip" type="button" variant="secondary">
+            Move thread
+          </OctantButton>
+        </OctantTooltip>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <OctantStatusChip glyph="check" tone="positive">
+          Passed
+        </OctantStatusChip>
+        <OctantStatusChip glyph="cross" tone="negative">
+          Failing
+        </OctantStatusChip>
+        <OctantStatusChip glyph="clock" tone="progress">
+          Running
+        </OctantStatusChip>
+        <OctantStatusChip tone="held">Needs you</OctantStatusChip>
+        <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
+      </div>
+      <OctantAlert title="This folder is not a repository" tone="warning">
+        Code threads need a Git repository. Choose another folder, or start one here.
+      </OctantAlert>
+      <OctantAlert tone="danger">The provider signed out. Sign in again to continue.</OctantAlert>
+      <OctantCard>
+        <OctantCardHeader>
+          <OctantCardTitle>Review settings</OctantCardTitle>
+        </OctantCardHeader>
+        <OctantCardContent>
+          A card in the page wears the composer's surface, edge and corner.
+        </OctantCardContent>
+      </OctantCard>
+    </section>
+  );
+}
+
 function MessageQueueScene() {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
@@ -1551,6 +1620,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
       '.code-thread-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
     ),
   },
+  { id: "control-recipes", render: () => <ControlRecipesScene /> },
   {
     id: "home-cards",
     render: () => <HomeGalleryBoard />,

@@ -41,7 +41,7 @@ import {
   readStoredValue,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
-import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { RowWatchHandoff } from "./PullRequestHandoff";
 import { BulkBabysitDialog } from "./BulkBabysitDialog";
@@ -1635,21 +1635,18 @@ export function StatusChip(props: {
   readonly label: string;
   readonly status: "positive" | "warning" | "negative" | "neutral";
 }) {
-  const variant: OctantBadgeProps["variant"] =
-    props.status === "positive"
-      ? "success"
-      : props.status === "warning"
-        ? "warning"
-        : props.status === "negative"
-          ? "destructive"
-          : "secondary";
-  // The semantic state is on the element as well as in its colour, so a
-  // reader that is not looking at colour, and a test, can both tell which one
-  // fact on this row is the blocking one.
+  // A wait (checks running, a review pending) is the neutral chip: a chip
+  // never carries amber, and the word says what the row waits on. The
+  // semantic state is on the element as well as in its ink, so a reader that
+  // is not looking at colour, and a test, can both tell which one fact on this
+  // row is the blocking one.
   return (
-    <OctantBadge data-status={props.status} variant={variant}>
+    <OctantStatusChip
+      data-status={props.status}
+      tone={props.status === "warning" ? "neutral" : props.status}
+    >
       {props.label}
-    </OctantBadge>
+    </OctantStatusChip>
   );
 }
 

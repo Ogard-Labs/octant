@@ -68,6 +68,16 @@ describe("links and references in reading text", () => {
     expect(ownCopies).toEqual([]);
   });
 
+  it("underlines a link at rest under Mono, where no hue sets it apart", () => {
+    // Mono maps the link blue to the ink, so a link with no underline at rest
+    // read as the sentence around it until the pointer crossed it.
+    const mono = rule("ui/inline-reference.css", ':root[data-octant-style="mono"] .reading-link');
+    expect(mono).toMatch(/text-decoration:\s*underline;/);
+    expect(rule("styles/octant.css", ':root[data-octant-style="mono"]')).toMatch(
+      /--oct-link:\s*var\(--oct-fg\);/,
+    );
+  });
+
   it("never colours a hyperlink or a reference in reading text with the accent", () => {
     const accented = RULES.filter(
       (each) =>

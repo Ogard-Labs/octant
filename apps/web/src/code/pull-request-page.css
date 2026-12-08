@@ -423,8 +423,8 @@
 
 /* One split button: both halves keep the shared small button's padding-box clip
    and border height so they align 1:1 with sibling buttons (Open chat) and meet
-   flush with no vertical seam; a 1px hairline inside the accent fill parts the
-   chevron from the label. */
+   flush with no vertical seam; a 1px hairline inside the solid ink fill parts
+   the chevron from the label. */
 .pr-detail__split {
   display: inline-flex;
   align-items: center;
@@ -451,7 +451,7 @@
   bottom: 0;
   left: 0;
   width: 1px;
-  background: color-mix(in oklch, var(--primary-foreground) 28%, var(--primary));
+  background: color-mix(in oklch, var(--background) 28%, var(--oct-fg-strong));
   content: "";
   pointer-events: none;
 }
@@ -522,6 +522,12 @@
   gap: var(--oct-space-1);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The author and the branch are facts in the status column, so the head
+   repeats them only where that column is hidden (below). */
+.pr-detail__meta .pr-detail__meta-fact {
+  display: none;
 }
 
 .pr-detail__content {
@@ -605,11 +611,12 @@
   border-top: 1px solid var(--oct-border);
 }
 
+/* A table has one hairline rim with the small corner, as every in-page table. */
 .pr-detail__prose .markdown-table-wrap {
   overflow-x: auto;
   margin: var(--oct-space-3) 0;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
 }
 
 .pr-detail__prose table {
@@ -622,7 +629,7 @@
 .pr-detail__prose th,
 .pr-detail__prose td {
   padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
+  border-bottom: 1px solid var(--oct-hairline);
   text-align: left;
   vertical-align: top;
 }
@@ -671,20 +678,41 @@
 
 /* ── Status column ─────────────────────────────────────────────────── */
 
+/* One grid of facts: a label column as wide as its longest label, and the
+   values in the second column, so every value starts at one edge. Each group
+   lays its label and values on the shared columns; anything that is not a
+   labelled fact (the stack, the switches, the freshness line) spans both. */
 .pr-detail__status {
   position: sticky;
   /* Where it stands at rest, under the scroller's own padding. */
   top: var(--oct-space-4);
   display: grid;
   grid-area: status;
-  gap: var(--oct-space-5);
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: var(--oct-space-3) var(--oct-space-4);
   min-width: 0;
   padding-top: var(--oct-space-1);
 }
 
+.pr-detail__status > * {
+  grid-column: 1 / -1;
+}
+
 .pr-detail__group {
   display: grid;
-  gap: var(--oct-space-2);
+  grid-template-columns: subgrid;
+  row-gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.pr-detail__group > h2 {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.pr-detail__group > :not(h2) {
+  grid-column: 2;
   min-width: 0;
 }
 
@@ -698,6 +726,22 @@
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome-sm);
+}
+
+/* A label sits on the first line of its value: a value line is 24px, the
+   height of the link-buttons among them. */
+.pr-detail .pr-detail__group > h2 {
+  line-height: 24px;
+}
+
+/* A reviewer's verdict follows the name, not the far edge of a wide panel. */
+.pr-detail__group .pr-detail__name {
+  flex: 0 1 auto;
+}
+
+.pr-detail__group > .pr-detail__line,
+.pr-detail__group > .pr-detail__list > li {
+  min-height: 24px;
 }
 
 .pr-detail__line {
@@ -777,19 +821,21 @@
   color: var(--oct-pr-closed);
 }
 
+/* A link-button among the facts: a real 24px button with the shared focus
+   edge, its words on the value column's edge. As a bare button its words were
+   centred in a full-width box, and a linked thread's title stood away from
+   the column as if a glyph were missing before it. */
 .pr-detail__link {
   justify-self: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--oct-muted);
-  font: inherit;
+  justify-content: flex-start;
+  max-width: 100%;
+  min-height: 24px;
+  /* The inset focus edge needs room beside the first and last letter; the
+     margin puts the words back on the column's edge. */
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
   font-size: var(--oct-text-xs);
-  cursor: default;
-}
-
-.pr-detail__link:hover {
-  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* Switch rows: a name and its switch; the sentence is a tooltip and is still
@@ -883,9 +929,6 @@
 
 .pr-detail[data-layout="side-panel"] .pr-detail__status {
   position: static;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  align-items: start;
-  gap: var(--oct-space-3) var(--oct-space-6);
   margin-bottom: var(--oct-space-3);
   padding-bottom: var(--oct-space-3);
   border-bottom: 1px solid var(--oct-hairline);
@@ -893,6 +936,12 @@
 
 .pr-detail[data-layout="side-panel"] .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
   display: none;
+}
+
+.pr-detail[data-layout="side-panel"]
+  .pr-detail__body:not([data-tab="summary"])
+  .pr-detail__meta-fact {
+  display: inline-flex;
 }
 
 .pr-detail[data-layout="side-panel"] .pr-detail__bar {
@@ -916,12 +965,9 @@
     padding-inline: var(--oct-space-4);
   }
 
-  /* Folded, the status sits in columns under the title instead of one tall stack. */
+  /* Folded, the facts sit under the title, still one label and value grid. */
   .pr-detail__status {
     position: static;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    align-items: start;
-    gap: var(--oct-space-3) var(--oct-space-6);
     margin-bottom: var(--oct-space-3);
     padding-bottom: var(--oct-space-3);
     border-bottom: 1px solid var(--oct-hairline);
@@ -930,6 +976,10 @@
   /* Folded, the status belongs to Summary; the other tabs open on their content. */
   .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
     display: none;
+  }
+
+  .pr-detail__body:not([data-tab="summary"]) .pr-detail__meta-fact {
+    display: inline-flex;
   }
 
   .pr-detail__bar {

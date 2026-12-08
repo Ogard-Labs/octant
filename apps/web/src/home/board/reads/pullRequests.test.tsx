@@ -125,12 +125,15 @@ describe("Your pull requests on Home", () => {
     renderWidget("pull-requests", "wide", withView(view));
     const tile = await findWidget("Your pull requests");
     const review = await within(tile).findByRole("button", { name: /Ready for review/ });
-    const glyph = within(review).getByRole("img", { name: "Passed" });
+    // The glyph names the state it draws, then the checks' word, which the
+    // chip beside it does not say.
+    const glyph = within(review).getByRole("img", { name: "Open, Passed" });
     expect(glyph).toHaveAttribute("data-pr-state", "open");
     expect(glyph).toHaveAttribute("data-tone", "positive");
-    const chip = within(tile).getByText("Waiting on your review").closest("[data-slot='badge']");
+    const chip = within(tile)
+      .getByText("Waiting on your review")
+      .closest("[data-slot='status-chip']");
     expect(chip).toHaveAttribute("data-tone", "held");
-    expect(chip).toHaveAttribute("data-variant", "secondary");
   });
 
   it("says Failing in the negative chip when a pull request waiting on your review fails its checks", async () => {
@@ -147,13 +150,13 @@ describe("Your pull requests on Home", () => {
     renderWidget("pull-requests", "wide", withView(view));
     const tile = await findWidget("Your pull requests");
     const review = await within(tile).findByRole("button", { name: /Broken review/ });
-    expect(within(review).getByRole("img", { name: "Failing" })).toHaveAttribute(
+    // "Failing" is the chip's word; the open mark is not named a failure.
+    expect(within(review).getByRole("img", { name: "Open" })).toHaveAttribute(
       "data-pr-state",
       "open",
     );
-    const chip = within(tile).getByText("Failing").closest("[data-slot='badge']");
+    const chip = within(tile).getByText("Failing").closest("[data-slot='status-chip']");
     expect(chip).toHaveAttribute("data-tone", "negative");
-    expect(chip).toHaveAttribute("data-variant", "destructive");
     expect(within(tile).queryByText("Waiting on your review")).toBeNull();
   });
 
@@ -169,13 +172,12 @@ describe("Your pull requests on Home", () => {
     renderWidget("pull-requests", "wide", withView(view));
     const tile = await findWidget("Your pull requests");
     const row = await within(tile).findByRole("button", { name: /Checks still running/ });
-    const glyph = within(row).getByRole("img", { name: "Running" });
+    const glyph = within(row).getByRole("img", { name: "Open" });
     expect(glyph).toHaveAttribute("data-pr-state", "open");
     expect(glyph).toHaveAttribute("data-glyph", "pull-request");
     expect(glyph).toHaveAttribute("data-tone", "positive");
-    const chip = within(tile).getByText("Running").closest("[data-slot='badge']");
+    const chip = within(tile).getByText("Running").closest("[data-slot='status-chip']");
     expect(chip).toHaveAttribute("data-tone", "progress");
-    expect(chip).toHaveAttribute("data-variant", "secondary");
   });
 
   it("says GitHub is off in its box and reads nothing", async () => {

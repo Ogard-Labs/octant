@@ -408,7 +408,6 @@
    even-pace marker, and its reset. */
 .home-meter {
   --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
-  --home-meter-tint: var(--oct-fill-3);
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
@@ -416,17 +415,14 @@
 
 .home-meter[data-level="near"] {
   --home-meter-level: var(--oct-fg-strong);
-  --home-meter-tint: var(--oct-fg-soft);
 }
 
 .home-meter[data-level="spent"] {
   --home-meter-level: var(--octant-warning-text);
-  --home-meter-tint: var(--oct-held-wash);
 }
 
 :root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
   --home-meter-level: var(--oct-fg-strong);
-  --home-meter-tint: var(--oct-fill-3);
 }
 
 .home-meter__head {
@@ -452,15 +448,6 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.home-meter:not([data-level="ok"]) .home-meter__standing {
-  padding: 2px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--home-meter-tint);
-  color: var(--home-meter-level);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-chrome-sm);
 }
 
 .home-meter__track {

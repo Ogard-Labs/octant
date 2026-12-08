@@ -8,6 +8,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { Hash } from "../ui/icons";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { useThreadReferences, type ThreadReference } from "./useThreadReferences";
 import { threadModeLabel } from "./threadModeLabel";
 import "../composer/composer-chip.css";
@@ -57,10 +58,10 @@ function liveState(reference: ThreadReference | undefined): ThreadRowStateReadin
 }
 
 /**
- * A thread named in text: its Project's mark, its title, and a dot while it
- * works or waits on the person. Hovering it shows the thread's card; pressing
- * it, by pointer, touch or key, opens the same card with focus in it, so the
- * card's actions are reachable without a pointer.
+ * A thread named in text: its Project's mark, its title, and its state's glyph
+ * while it works or waits on the person. Hovering it shows the thread's card;
+ * pressing it, by pointer, touch or key, opens the same card with focus in it,
+ * so the card's actions are reachable without a pointer.
  */
 export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
   const references = useThreadReferences();
@@ -123,7 +124,14 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
               </>
             )}
             {state === undefined ? null : (
-              <span aria-hidden="true" className="thread-reference-dot" data-tone={state.tone} />
+              <span
+                aria-hidden="true"
+                className="thread-reference-state"
+                data-glyph={state.glyph}
+                data-tone={state.tone}
+              >
+                <StatusGlyph glyph={state.glyph} size={12} />
+              </span>
             )}
           </>
         )

@@ -40,6 +40,7 @@ import {
 } from "../threadBoard/threadBoardState";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -802,13 +803,13 @@ function issueStateWords(issue: Pick<GithubIssueRow, "state" | "stateReason">): 
 function IssueStateBadge(props: { readonly issue: Pick<GithubIssueRow, "state" | "stateReason"> }) {
   const { state } = props.issue;
   return (
-    <OctantBadge
+    <OctantStatusChip
       className="github-issue-browser__state"
       data-state={state}
-      variant={state === "open" ? "success" : "secondary"}
+      tone={state === "open" ? "positive" : "neutral"}
     >
       {issueStateWords(props.issue)}
-    </OctantBadge>
+    </OctantStatusChip>
   );
 }
 

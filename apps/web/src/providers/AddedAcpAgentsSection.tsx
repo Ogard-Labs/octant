@@ -8,7 +8,7 @@ import {
 import { useId, useState } from "react";
 import { SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -278,7 +278,7 @@ function AddedAcpAgentRow(props: {
     <li className="added-acp-agents__agent" aria-label={agent.displayName}>
       <div className="added-acp-agents__heading">
         <strong>{agent.displayName}</strong>
-        <OctantBadge>{state}</OctantBadge>
+        <OctantStatusChip tone="neutral">{state}</OctantStatusChip>
       </div>
       {installed && !trusted ? (
         <div className="added-acp-agents__trust" role="group" aria-label="Trust step">
