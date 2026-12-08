@@ -61,6 +61,11 @@ export type HelperQuestionDispatch =
   | { readonly kind: "refused"; readonly detail: string };
 
 export interface HelperQuestionDeliveryModePort {
+  /**
+   * Whether a turn the parent journaled already carried this question. A
+   * question so told is never told again, even beside a new one.
+   */
+  readonly alreadyTold?: (parentThreadId: string, requestId: string) => boolean;
   readonly dispatch: (
     parentThreadId: string,
     mark: HelperQuestionDeliveryMark,
@@ -208,6 +213,9 @@ export function helperQuestionNote(
           ]
         : []),
       ...(note.questionnaire === undefined ? [] : [QUESTION_SET_ANSWER_SHAPE]),
+      ...(note.questionSetWithheld === true
+        ? ["It is a question set only the person can answer, on the card."]
+        : []),
     ];
     return [`${named}\n<helper-question>\n${shown}\n</helper-question>`, ...after].join("\n");
   });
@@ -394,18 +402,23 @@ export class HelperQuestionDeliveryService {
       }
       // One wake at a time: the rest wait for the turn the wake in flight starts.
       if ([...parent.questions.values()].some((question) => question.dispatching)) return;
-      const batch = waiting.slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
-      const lead = batch[0];
-      if (lead === undefined) return;
-      const mode = lead.run.workspaceReceipt.mode;
+      const mode = first.run.workspaceReceipt.mode;
+      const port =
+        mode === "chat"
+          ? this.#options.ports.chat
+          : mode === "work"
+            ? this.#options.ports.work
+            : this.#options.ports.code;
+      const untold = waiting.filter((question) => {
+        if (port.alreadyTold?.(parent.parentThreadId, question.requestId) !== true) return true;
+        parent.questions.delete(question.requestId);
+        return false;
+      });
+      const batch = untold.slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
+      if (batch[0] === undefined) return;
       wake = {
         batch,
-        port:
-          mode === "chat"
-            ? this.#options.ports.chat
-            : mode === "work"
-              ? this.#options.ports.work
-              : this.#options.ports.code,
+        port,
         mark: {
           kind: "helper-question",
           requests: batch.map(
@@ -571,6 +584,9 @@ export function createWorkHelperQuestionDeliveryPort(input: {
   };
 }
 
+const markedIds = (mark: HelperQuestionDeliveryMark): ReadonlyArray<string> =>
+  mark.requests.map((request) => String(request.requestId));
+
 /** A Code parent wakes with one provider turn, staged as evidence. */
 export function createCodeHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
@@ -592,8 +608,8 @@ export function createCodeHelperQuestionDeliveryPort(input: {
     command: CodeOperationCommand,
   ) => Promise<CodeOperationResult> | CodeOperationResult;
 }): HelperQuestionDeliveryModePort {
-  /** Whether a journaled turn already carries every question of the mark. */
-  const told = (threadId: string, mark: HelperQuestionDeliveryMark): boolean | undefined => {
+  /** Whether a journaled turn already carries every named question. */
+  const told = (threadId: string, requestIds: ReadonlyArray<string>): boolean | undefined => {
     let marks: ReadonlyArray<ThreadDeliveryMark> | undefined;
     try {
       marks = input.turnDeliveryMarks(threadId);
@@ -601,11 +617,12 @@ export function createCodeHelperQuestionDeliveryPort(input: {
       return undefined;
     }
     if (marks === undefined) return undefined;
-    return mark.requests.every((request) =>
-      marks.some((journaled) => helperQuestionMarkCovers(journaled, String(request.requestId))),
+    return requestIds.every((requestId) =>
+      marks.some((journaled) => helperQuestionMarkCovers(journaled, requestId)),
     );
   };
   return {
+    alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
         return { kind: "deferred", detail: "Code is turned off on this host." };
@@ -614,7 +631,7 @@ export function createCodeHelperQuestionDeliveryPort(input: {
         return { kind: "refused", detail: "The parent Code thread is gone." };
       // A turn that journaled the mark told the question, however it ended:
       // it is never told again.
-      const already = told(thread.id, mark);
+      const already = told(thread.id, markedIds(mark));
       if (already === undefined)
         return { kind: "deferred", detail: "The parent Code thread's history is being rebuilt." };
       if (already) return { kind: "dispatched" };
@@ -649,11 +666,11 @@ export function createCodeHelperQuestionDeliveryPort(input: {
         // A turn that journaled the mark and then failed still told it; a
         // result names the mark even for a turn that never journaled, so
         // only the journal can say.
-        return told(thread.id, mark) === true
+        return told(thread.id, markedIds(mark)) === true
           ? { kind: "dispatched" }
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        return told(thread.id, mark) === true
+        return told(thread.id, markedIds(mark)) === true
           ? { kind: "dispatched" }
           : { kind: "deferred", detail: detailOf(error) };
       }

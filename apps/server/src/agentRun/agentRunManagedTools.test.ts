@@ -3201,6 +3201,49 @@ describe("a parent agent answering its helper's question", () => {
     expect(session.answers.map((entry) => entry.answer)).toEqual([written]);
   });
 
+  it("leaves a Work helper's question set whose ids Work cannot show to the person, before asking anyone", async () => {
+    const workHelper = queuedRun({
+      lifecycleStatus: "running",
+      routingReceipt: { mode: "work" },
+    } as Partial<AgentRun>);
+    const session = parentSession(
+      {
+        kind: "question",
+        questionnaire: {
+          questions: [
+            {
+              id: "layout.choice",
+              prompt: "Which layout?",
+              selection: "single",
+              options: [
+                { id: "grid", label: "Grid" },
+                { id: "list", label: "List" },
+              ],
+            },
+          ],
+        },
+      },
+      { strict: true, asked: "approved" },
+    );
+    const { set } = tool({ runs: [workHelper], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(workHelper.id),
+      requestId: QUESTION,
+      answer: JSON.stringify({
+        version: 1,
+        answers: [{ questionId: "layout.choice", selectedOptionIds: ["grid"] }],
+      }),
+    });
+    expect(refused.result).toMatchObject({
+      error: "question-set-withheld",
+      message: expect.stringContaining("card"),
+    });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([]);
+  });
+
   it("asks the person before answering under Strict", async () => {
     const declined = parentSession({ kind: "question" }, { strict: true, asked: "denied" });
     const first = tool({ runs: [running], answerChildQuestion: declined.answerChildQuestion });
