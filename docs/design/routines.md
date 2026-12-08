@@ -230,7 +230,9 @@ Chat still take no app-managed tools.
   header or query name that marks a credential. Every other header the
   sender sent (up to 64, each value up to 4,096 characters) and the query
   (up to 4,096 characters, the first value of a repeated name) reach the
-  routine. An `hmac-sha256` endpoint signs only the body: its query and
+  routine. A longer query, a longer header value, a header past the 64th
+  or one with a malformed name is left out whole, and the run's data names
+  `query` or `headers` in its `cut` list, so nothing goes silently. An `hmac-sha256` endpoint signs only the body: its query and
   headers are not signed, so a captured delivery can be sent again with any
   of them, and the editor says so under the endpoint until the routine has a
   replay key.

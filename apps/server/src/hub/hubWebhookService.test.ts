@@ -342,6 +342,45 @@ describe("webhook receipt on the hub", () => {
     );
   });
 
+  it("says what it left out when the query or a header passes its bound, never silently", async () => {
+    const { service, secret, envelopes } = setup({ forward: "accepted" });
+    const headers = {
+      "x-long": "h".repeat(4097),
+      ...Object.fromEntries(Array.from({ length: 70 }, (_, index) => [`x-extra-${index}`, "1"])),
+    };
+    const answer = await service.handle(
+      delivery({
+        secret,
+        id: "too-much",
+        timestampMs: NOW,
+        query: `q=${"x".repeat(4100)}`,
+        headers,
+      }),
+    );
+    expect(answer.status).toBe(202);
+    await service.tick();
+    const sent = envelopes.at(-1);
+    expect(sent?.query).toBeUndefined();
+    expect(sent?.cut).toEqual(["headers", "query"]);
+    const plain = await service.handle(
+      delivery({ secret, id: "within", timestampMs: NOW + 1, query: "q=1", body: '{"n":2}' }),
+    );
+    expect(plain.status).toBe(202);
+    await service.tick();
+    expect(envelopes.at(-1)?.cut).toBeUndefined();
+  });
+
+  it("says the query was left out when a member's entrance left it behind", async () => {
+    const { service, secret, envelopes } = setup({ forward: "accepted" });
+    const answer = await service.handle({
+      ...delivery({ secret, id: "forwarded", timestampMs: NOW }),
+      queryLeftOut: true,
+    });
+    expect(answer.status).toBe(202);
+    await service.tick();
+    expect(envelopes.at(-1)?.cut).toEqual(["query"]);
+  });
+
   it("forwards the query and ordinary headers, never a cookie or a credential-named header", async () => {
     const { service, secret, envelopes, state } = setup({ forward: "accepted" });
     const answer = await service.handle(

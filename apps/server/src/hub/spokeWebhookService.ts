@@ -1261,6 +1261,7 @@ function keptRequest(
     headers,
     query: Object.fromEntries(query),
     ...(Buffer.from(text, "utf8").equals(body) ? { body: text } : {}),
+    ...(envelope.cut === undefined ? {} : { cut: envelope.cut }),
   };
 }
 

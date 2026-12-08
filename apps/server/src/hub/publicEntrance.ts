@@ -110,6 +110,8 @@ export interface PublicRequest {
   readonly path: string;
   /** The query string after `?`, empty when there is none. */
   readonly query: string;
+  /** The query passed its bound, so a member's entrance left it behind before forwarding. */
+  readonly queryLeftOut?: true;
   /** Lowercase names, without cookies, credentials, or forwarding claims. */
   readonly headers: ReadonlyMap<string, string>;
   readonly principal: PublicPrincipal;
@@ -378,6 +380,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
     readonly method: string;
     readonly path: string;
     readonly query: string;
+    readonly queryLeftOut?: true;
     readonly headers: ReadonlyMap<string, string>;
     readonly readBody: PublicRequest["readBody"];
     readonly signal: AbortSignal;
@@ -417,10 +420,13 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
         const reply = await options.forward?.({
           method: input.method as PublicForwardEnvelope["method"],
           path: input.path,
-          // A query past the bound is left behind, as the hub leaves it out of a delivery.
-          ...(input.query === "" || input.query.length > WEBHOOK_QUERY_MAX_CHARS
-            ? {}
-            : { query: input.query }),
+          // A query past the bound is left behind, as the hub leaves it out of a
+          // delivery, and the hub is told so it can tell the run.
+          ...(input.query.length > WEBHOOK_QUERY_MAX_CHARS
+            ? { queryLeftOut: true as const }
+            : input.query === ""
+              ? {}
+              : { query: input.query }),
           headers: Object.fromEntries(input.headers),
           body: body.bytes.toString("base64"),
         });
@@ -444,6 +450,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       method: input.method,
       path: input.path,
       query: input.query,
+      ...(input.queryLeftOut === true ? { queryLeftOut: true as const } : {}),
       headers: input.headers,
       principal: principalFor(match),
       readBody: input.readBody,
@@ -552,6 +559,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
         method: envelope.method,
         path: envelope.path,
         query: envelope.query ?? "",
+        ...(envelope.queryLeftOut === true ? { queryLeftOut: true as const } : {}),
         headers: publicRequestHeaders(envelope.headers),
         readBody: async (maxBytes) => {
           if (read) return { status: "aborted" };

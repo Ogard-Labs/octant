@@ -31,6 +31,7 @@ import {
   type HubWebhookHandback,
   type WebhookDeliveryAnswer,
   type WebhookDeliveryEnvelope,
+  type WebhookLeftOutPart,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -362,7 +363,9 @@ export class HubWebhookService {
     const headers = forwardedHeaders(request.headers, signatureHeader);
     const reading = readWebhookHeaders(
       endpoint.scheme,
-      signatureHeader === undefined ? headers : { ...headers, [signatureHeader]: signature },
+      signatureHeader === undefined
+        ? headers.kept
+        : { ...headers.kept, [signatureHeader]: signature },
       endpoint.signature,
     );
     if (reading.status === "refused") {
@@ -403,15 +406,21 @@ export class HubWebhookService {
     const forEndpoint = hub.queue.filter(
       (queued) => String(queued.envelope.endpointId) === endpointId,
     );
-    const query =
-      request.query.length > WEBHOOK_QUERY_MAX_CHARS ? "" : queryWithoutCredentials(request.query);
+    const queryLeftOut =
+      request.queryLeftOut === true || request.query.length > WEBHOOK_QUERY_MAX_CHARS;
+    const query = queryLeftOut ? "" : queryWithoutCredentials(request.query);
+    const cut: Array<WebhookLeftOutPart> = [
+      ...(headers.leftOut ? (["headers"] as const) : []),
+      ...(queryLeftOut ? (["query"] as const) : []),
+    ];
     const envelope: WebhookDeliveryEnvelope = {
       endpointId: endpoint.endpointId,
       deliveryId: verified.deliveryId,
       receivedAt: now,
-      headers,
+      headers: headers.kept,
       ...(query === "" ? {} : { query }),
       ...(request.method === "POST" ? {} : { method: webhookMethodOf(request.method) }),
+      ...(cut.length === 0 ? {} : { cut }),
       ...(signature === undefined || endpoint.scheme !== "hmac-sha256" ? {} : { signature }),
       body: body.bytes.toString("base64"),
     };
@@ -647,15 +656,18 @@ function emptyCounts() {
  * The headers a delivery carries to the spoke: the scheme's signing headers,
  * for verification, then the sender's others in the order sent, except those
  * whose name marks a credential, up to the bound. A value too long to carry
- * is left out rather than cut, so no header reaches a routine changed.
+ * is left out rather than cut, so no header reaches a routine changed, and
+ * `leftOut` says a header went for its size, name or the count, so the run
+ * is told. A credential-named header is never counted: it is meant to go.
  */
 function forwardedHeaders(
   sent: ReadonlyMap<string, string>,
   signatureHeader: string | undefined,
-): Record<string, string> {
+): { readonly kept: Record<string, string>; readonly leftOut: boolean } {
   const signing = WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>;
   const kept: Record<string, string> = {};
   let count = 0;
+  let leftOut = false;
   for (const name of signing) {
     const value = sent.get(name);
     if (value === undefined || value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS) continue;
@@ -663,16 +675,21 @@ function forwardedHeaders(
     count += 1;
   }
   for (const [name, value] of sent) {
-    if (count >= WEBHOOK_HEADERS_MAX) break;
     if (signing.includes(name) || name === signatureHeader || webhookNameMarksCredential(name)) {
       continue;
     }
-    if (!WEBHOOK_HEADER_NAME.test(name)) continue;
-    if (value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS) continue;
+    if (
+      count >= WEBHOOK_HEADERS_MAX ||
+      !WEBHOOK_HEADER_NAME.test(name) ||
+      value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS
+    ) {
+      leftOut = true;
+      continue;
+    }
     kept[name] = value;
     count += 1;
   }
-  return kept;
+  return { kept, leftOut };
 }
 
 /** The route admits only the webhook methods; anything else reads as `POST`, as before. */

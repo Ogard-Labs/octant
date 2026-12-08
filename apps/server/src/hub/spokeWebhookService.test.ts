@@ -313,6 +313,24 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:with-extras`]);
   });
 
+  it("tells the run the hub left out the query or headers past their bound", async () => {
+    const { service, created, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "left-out",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    expect(service.receive({ ...envelope, cut: ["headers", "query"] })).toEqual({
+      status: "accepted",
+    });
+    const copy = service.deliveryDetail(created.endpointId, "left-out");
+    expect(copy?.request.cut).toEqual(["headers", "query"]);
+    const { events } = await readEvents(service, created.endpointId);
+    expect(JSON.parse(events[0]?.data ?? "").cut).toEqual(["headers", "query"]);
+  });
+
   it("a 100,000-character payload reaches the event whole", async () => {
     const { service, created, send } = await pullRequests();
     const text = "x".repeat(100_000);

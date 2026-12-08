@@ -20,6 +20,7 @@ import {
   WEBHOOK_VERIFICATION_HEADERS,
   publicEntranceDropsHeader,
   webhookNameMarksCredential,
+  type WebhookLeftOutPart,
 } from "@octant/contracts";
 
 /** One delivery as the spoke keeps it: no signature, timestamp or id header. */
@@ -37,6 +38,8 @@ export interface WebhookRequest {
    * is the first 2,048 characters its row holds.
    */
   readonly lost?: true;
+  /** The parts the hub left out for passing their bound; the data's `cut` list names them. */
+  readonly cut?: ReadonlyArray<WebhookLeftOutPart>;
 }
 
 export interface WebhookPathSegment {
@@ -672,6 +675,9 @@ export function webhookEventData(
   event: string | undefined,
   max: number = AUTOMATION_EVENT_DATA_MAX_CHARS,
 ): string {
+  // A lost copy names all three; a part the hub left out is named before what the shrink cuts.
+  const leftOut: ReadonlyArray<string> =
+    request.lost === true ? LOST_PATHS : [...(request.cut ?? [])];
   const data: Record<string, unknown> = {
     method: request.method ?? "POST",
     ...(request.path === undefined ? {} : { path: request.path }),
@@ -680,12 +686,12 @@ export function webhookEventData(
     headers: { ...request.headers },
     query: { ...request.query },
     ...(request.body === undefined ? {} : { body: request.body }),
-    ...(request.lost === true ? { cut: LOST_PATHS } : {}),
+    ...(leftOut.length === 0 ? {} : { cut: leftOut }),
   };
   const whole = JSON.stringify(data);
   if (whole.length <= max) return whole;
   const budget = max - CUT_LIST_ROOM;
-  const cut: string[] = request.lost === true ? [...LOST_PATHS] : [];
+  const cut: string[] = [...leftOut];
   // A JSON body is cut inside, so what is left still reads as the sender's fields.
   // Not JSON, or nested past the bound: the body is one string, cut like any other.
   if (typeof data.body === "string") {

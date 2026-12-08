@@ -21,6 +21,7 @@ import {
   type PublicEntranceRole,
   type PublicRequest,
 } from "./publicEntrance";
+import type { PublicForwardEnvelope } from "@octant/contracts";
 import { THREAD_MOVE_ROUTES } from "./threadMoveService";
 
 const open: PublicEntrance[] = [];
@@ -235,6 +236,35 @@ describe("health", () => {
         body: Buffer.from('{"a":1}').toString("base64"),
       },
     ]);
+  });
+
+  it("says a query past its bound was left behind, so the acting hub can tell the run", async () => {
+    const sent: Array<PublicForwardEnvelope> = [];
+    const { base } = await boot({
+      role: () => "forward",
+      forward: async (envelope) => {
+        sent.push(envelope);
+        return { status: 202, headers: {}, body: "" };
+      },
+    });
+    const long = `q=${"x".repeat(4100)}`;
+    await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA?${long}`, { method: "POST", body: "{}" });
+    expect(sent[0]?.query).toBeUndefined();
+    expect(sent[0]?.queryLeftOut).toBe(true);
+    let seen: PublicRequest | undefined;
+    const { entrance } = await boot({
+      handlers: {
+        webhook: async (request) => {
+          seen = request;
+          return { status: 202 };
+        },
+      },
+    });
+    const envelope = sent[0];
+    if (envelope === undefined) throw new Error("nothing forwarded");
+    await entrance.dispatchForwarded(envelope);
+    expect(seen?.query).toBe("");
+    expect(seen?.queryLeftOut).toBe(true);
   });
 
   it("a member's entrance binds no visitor link, since the live thread cannot follow it there", async () => {

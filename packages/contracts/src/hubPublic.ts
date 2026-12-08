@@ -279,6 +279,10 @@ export function webhookNameMarksCredential(name: string): boolean {
   return CREDENTIAL_NAME.test(name.toLowerCase());
 }
 
+/** The parts of a delivery the hub can leave out for passing their bound. */
+export const WEBHOOK_LEFT_OUT_PARTS = ["headers", "query"] as const;
+export type WebhookLeftOutPart = (typeof WEBHOOK_LEFT_OUT_PARTS)[number];
+
 /**
  * One delivery as the hub queues and forwards it: the original bytes, the
  * scheme's signing headers the spoke needs to check them again, the sender's
@@ -304,6 +308,14 @@ export const WebhookDeliveryEnvelope = Schema.Struct({
   query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
   /** The request's method; absent means `POST`, as every delivery was before other methods. */
   method: Schema.optionalKey(WebhookMethod),
+  /**
+   * The parts the hub left out because they passed their bound: a query over
+   * its length, or a header over its length or past the count. The run is
+   * told, in its data's `cut` list, rather than seeing them silently gone.
+   */
+  cut: Schema.optionalKey(
+    Schema.Array(Schema.Literals(WEBHOOK_LEFT_OUT_PARTS)).check(Schema.isMaxLength(2)),
+  ),
   /**
    * An `hmac-sha256` endpoint's signature header value, carried apart from the
    * headers so the spoke can check it again and never stores it.
@@ -452,6 +464,8 @@ export const PublicForwardEnvelope = Schema.Struct({
   ),
   /** The query string after `?`; a member forwards it so a webhook's query reaches the hub. */
   query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
+  /** The query passed its bound, so the member left it behind; the hub tells the run. */
+  queryLeftOut: Schema.optionalKey(Schema.Literal(true)),
   headers: Schema.Record(Schema.String, Schema.String),
   body: Schema.String,
 });

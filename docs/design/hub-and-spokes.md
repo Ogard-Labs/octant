@@ -3554,7 +3554,10 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   spoke the original bytes, the scheme's signing headers, the sender's other
   headers (at most 64, each value at most 4,096 characters) and the query
   string (at most 4,096 characters), bounds past what common senders send
-  that keep what travels beside a body small. A header whose name marks a credential
+  that keep what travels beside a body small. A part past its bound is left
+  out whole and the envelope names it (`headers`, `query`), as a member's
+  entrance names a query it left behind, so the run's data lists it with
+  what was cut rather than dropping it silently. A header whose name marks a credential
   (`set-cookie`, or a name containing `token`, `secret`, `password`,
   `passwd`, `credential`, `auth`, `key`, `jwt`, `hmac`, `assertion`,
   `signature`, `cookie`, `bearer` or `session`, or with `sig`, `pass` or
