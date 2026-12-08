@@ -181,10 +181,11 @@ provider until the host restarted.
 The scheduler keeps its records in memory only, so a restart starts it empty.
 A record lives while it can still change an admission: while its work waits in
 the queue, holds a slot, or counts toward the provider's request or token
-allowance. Ended work that does none of these (a withdrawn request, work
-returned before it started, ended work that newer provider facts stopped
-counting) is forgotten when the next request arrives, so the number of records
-follows the work in flight, not how long the host has run. Nothing removed
+allowance. Ended work that still counts stays until newer provider facts stop
+counting it, one record per request that ran. Ended work that does none of
+these (a withdrawn request, work returned before it started, ended work that
+newer provider facts stopped counting) is forgotten when the next request
+arrives, so asking again while waiting leaves nothing behind. Nothing removed
 them before, and a routine run that withdrew and asked again on every pass
 left thousands a day. Every caller names each request with a fresh id; an id
 the scheduler has forgotten would be treated as a new request.
