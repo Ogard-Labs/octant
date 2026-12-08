@@ -671,7 +671,10 @@ export function createChatHelperQuestionDeliveryPort(input: {
       if (parent === undefined || parent.lifecycle === "deleting" || parent.lifecycle === "deleted")
         return { kind: "refused", detail: "The parent Chat thread is gone." };
       // A person's Done mark holds the question on its card: a wake now
-      // would reopen the thread.
+      // would reopen the thread. An archived thread takes no turn until it is
+      // unarchived, and that commit offers the question again.
+      if (parent.lifecycle === "archived")
+        return { kind: "held", detail: "The parent Chat thread is archived." };
       if (parent.completedAt !== undefined)
         return { kind: "held", detail: "The parent Chat thread is marked Done." };
       try {
@@ -714,6 +717,8 @@ export function createWorkHelperQuestionDeliveryPort(input: {
       const thread = input.readThread(decodeWorkThreadId(parentThreadId));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         return { kind: "refused", detail: "The parent Work thread is gone." };
+      if (thread.lifecycle === "archived")
+        return { kind: "held", detail: "The parent Work thread is archived." };
       if (thread.completionConfirmed === true)
         return { kind: "held", detail: "The parent Work thread is marked Done." };
       if (thread.bindingRevisionId === undefined)
