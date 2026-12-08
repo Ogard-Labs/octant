@@ -698,6 +698,7 @@ export function startOctantServer(
       runningWorkTurnAccess,
       runningWorkTurnSandbox,
       runningWorkTurns,
+      turnsAnsweredElsewhere,
       workRequestRuntime,
       workLevelChangeHolder,
       declineReasonHolder,
@@ -706,6 +707,7 @@ export function startOctantServer(
     } = wireWorkRequestState({
       persistence,
       workThreadProjection,
+      codeActiveTurns,
     });
     const {
       agentPluginMcpSessionManager,
@@ -909,6 +911,7 @@ export function startOctantServer(
       observeTurnEnded,
       threadWork,
     } = wireHarness({
+      turnsAnsweredElsewhere,
       hostDrain,
       threadSecrets,
       hubActScopeSlot,
@@ -1461,6 +1464,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       proposeFindingLesson: async (windowId, finding, note, current, signal) => {
         const lesson = await repoLessons.propose(
           { windowId, local: true, current, signal },
@@ -2252,6 +2256,7 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      turnsAnsweredElsewhere,
       personDevices,
       options,
       rememberedThreadSecrets,

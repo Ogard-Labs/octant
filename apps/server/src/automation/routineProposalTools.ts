@@ -424,7 +424,10 @@ export function createRoutineProposalTools(input: {
         };
         const armsUnasked =
           mode !== "chat" &&
-          input.proposals.armsFinishWaitUnasked?.(input.windowId) === true &&
+          input.proposals.armsFinishWaitUnasked?.({
+            windowId: input.windowId,
+            threadId: String(input.thread.id),
+          }) === true &&
           !routineBeyondTurn() &&
           decideRoutineFromAgent({
             requestedByPerson: false,

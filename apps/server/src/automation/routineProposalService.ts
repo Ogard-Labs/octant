@@ -145,13 +145,19 @@ interface PendingProposal {
  * confirming window, and that path, not this service, decides whether
  * anything changes.
  */
+/** The turn an agent's finish wait would be armed for: its window and its thread. */
+export interface FinishWaitTurn {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+}
+
 export class RoutineProposalService {
   readonly #pending = new Map<string, PendingProposal>();
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
-  #armsForWindow: (windowId: WindowId) => boolean = () => false;
+  #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
@@ -240,18 +246,19 @@ export class RoutineProposalService {
   }
 
   /**
-   * `armsForWindow` says whether the turn's window is one the armer may act
-   * as: the armer arms as a local window, so a turn from any other scope (a
-   * paired device's) keeps the card rather than borrowing that identity.
+   * `armsForTurn` says whether the turn is one the armer may act for: the
+   * armer arms as the turn's local window, so a turn from any other scope (a
+   * paired device's), or one a paired device has answered or steered, keeps
+   * the card rather than borrowing that window's identity.
    */
-  bindFinishWaitArmer(arm: FinishWaitArmer, armsForWindow: (windowId: WindowId) => boolean): void {
+  bindFinishWaitArmer(arm: FinishWaitArmer, armsForTurn: (turn: FinishWaitTurn) => boolean): void {
     this.#armFinishWait = arm;
-    this.#armsForWindow = armsForWindow;
+    this.#armsForTurn = armsForTurn;
   }
 
-  /** Whether a wait can be armed with no card for this window; otherwise the card is the only path. */
-  armsFinishWaitUnasked(windowId: WindowId): boolean {
-    return this.#armFinishWait !== undefined && this.#armsForWindow(windowId);
+  /** Whether a wait can be armed with no card for this turn; otherwise the card is the only path. */
+  armsFinishWaitUnasked(turn: FinishWaitTurn): boolean {
+    return this.#armFinishWait !== undefined && this.#armsForTurn(turn);
   }
 
   /**

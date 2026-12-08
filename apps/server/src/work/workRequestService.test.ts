@@ -97,6 +97,7 @@ function createService(
     }>;
     levelChanges?: WorkRequestLevelChangePort;
     declineReasons?: WorkRequestDeclineReasonPort;
+    answeredElsewhere?: (threadId: string) => void;
     eventStore?: {
       append(input: {
         readonly requestId: WorkRequestId;
@@ -156,6 +157,9 @@ function createService(
       : { providerSessions: options.providerSessions }),
     ...(options.levelChanges === undefined ? {} : { levelChanges: options.levelChanges }),
     ...(options.declineReasons === undefined ? {} : { declineReasons: options.declineReasons }),
+    ...(options.answeredElsewhere === undefined
+      ? {}
+      : { answeredElsewhere: options.answeredElsewhere }),
   } as never);
   return { service, projection, clock };
 }
@@ -718,6 +722,45 @@ describe("WorkRequestService.resolve", () => {
       expect(arrival?.kind).toBe("system");
       expect(answered.length).toBeGreaterThan(0);
       expect(answered).toEqual(answered.map(() => device));
+    }
+  });
+
+  it("marks the thread's turn as answered elsewhere when a paired device answers or dismisses, and not when a window does", async () => {
+    const device = {
+      kind: "remote-device",
+      actorId: "00000000-0000-4000-8000-0000000000d2",
+      deviceId: "00000000-0000-4000-8000-0000000000d2",
+    } as never;
+    const markedBy = async (act: "resolve" | "cancel", answeredBy?: never) => {
+      const marked: Array<string> = [];
+      const { service } = createService({ answeredElsewhere: (threadId) => marked.push(threadId) });
+      const request = recordOne(service);
+      if (act === "resolve") {
+        await service.resolve(
+          {
+            kind: "resolve-work-request",
+            requestId: request.requestId,
+            expectedVersion: request.version,
+            resolution: { kind: "approval", approved: true },
+          },
+          undefined,
+          answeredBy,
+        );
+      } else {
+        await service.cancel(
+          {
+            kind: "cancel-work-request",
+            requestId: request.requestId,
+            expectedVersion: request.version,
+          },
+          answeredBy,
+        );
+      }
+      return marked;
+    };
+    for (const act of ["resolve", "cancel"] as const) {
+      expect(await markedBy(act, device)).toEqual([String(ids.thread)]);
+      expect(await markedBy(act)).toEqual([]);
     }
   });
 

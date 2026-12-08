@@ -1,4 +1,5 @@
 import { secretGuardRefusal } from "../process/secretGuard";
+import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
@@ -180,6 +181,8 @@ import type { AutomationSourceBranch } from "../automation/automationCodeDispatc
 
 export type AutomationDependencies = {
   readonly integrationEventSources: IntegrationEventSourceProvider;
+  /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
+  readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread">;
   readonly threadMessageQueue?: Pick<ThreadMessageQueueService, "hasQueued">;
@@ -1863,7 +1866,9 @@ export function wireAutomation(deps: AutomationDependencies) {
   // own principal through the same check and command a confirmed card takes.
   // A tool call carries only its scope, so the principal is the local window
   // that scope names, as its capability authenticates; any other scope (a
-  // paired device's) has no principal here and keeps the card.
+  // paired device's) has no principal here and keeps the card. A window's turn
+  // a paired device has answered or steered keeps the card too: the device's
+  // words may be in the wait, and only the card lets the person confirm them.
   const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined => {
     const authority = automationRouteDependencies.windowAuthorityStore.currentAuthority(windowId);
     return authority === undefined
@@ -1895,7 +1900,8 @@ export function wireAutomation(deps: AutomationDependencies) {
                 : "The wait was not armed.",
           };
     },
-    (windowId) => {
+    ({ windowId, threadId }) => {
+      if (deps.turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
       const principal = turnPrincipal(windowId);
       return principal !== undefined && canArmFinishWaitPrincipal(principal);
     },

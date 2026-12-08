@@ -738,7 +738,10 @@ Chat still take no app-managed tools.
   through the same principal check a confirmed card takes. A tool call
   carries only its scope, so that principal is the local window the scope
   names; a turn from any other scope, such as a paired device's, keeps the
-  card. Such a wait is no broader than its own turn: a follow-up it sets up
+  card. So does a window's turn a paired device has fed: once the device
+  answers its question, questionnaire, approval or Plan block, or steers it,
+  that turn keeps the card, because the device's words may be in the wait.
+  The mark lives in memory on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
   (`same-thread` or `new-thread`) stores the level of the turn that set it
   up, as any routine an agent creates does, and arming an existing routine
   (`run-routine`) keeps the card at every level unless that routine is in the

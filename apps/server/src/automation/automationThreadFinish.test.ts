@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createTurnsAnsweredElsewhere } from "./turnsAnsweredElsewhere";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -268,7 +269,9 @@ function createHarness(options?: {
   });
 
   const authority = new WindowAuthorityStore();
-  authority.register({ windowId: WINDOW_ID, capability: WINDOW_CAPABILITY, now: Date.parse(NOW) });
+  // Registered at the real clock: arming re-reads the window's authority as of
+  // now, and a capability issued at the fixed test time would have expired.
+  authority.register({ windowId: WINDOW_ID, capability: WINDOW_CAPABILITY, now: Date.now() });
   const proposals = new RoutineProposalService({ uuid, now: () => Date.parse(clockIso) });
   const profile = Schema.decodeUnknownSync(AgentProfile)({
     id: PROFILE,
@@ -370,6 +373,11 @@ function createHarness(options?: {
     ],
   };
   const handler = createAutomationRouteHandler(routeDependencies);
+  // The origin thread's running turn, and the paired-device answers it took.
+  let runningTurn = "turn-1";
+  const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) =>
+    threadId === String(ORIGIN_THREAD) ? runningTurn : undefined,
+  );
   // A turn in the harness's window acts as that window; any other scope, as a
   // paired device's, has no principal to arm as.
   const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined =>
@@ -389,7 +397,8 @@ function createHarness(options?: {
         ? { status: "confirmed", automationId: armed.automation.id }
         : { status: "not-created", message: "The wait was not armed." };
     },
-    (windowId) => {
+    ({ windowId, threadId }) => {
+      if (turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
       const principal = turnPrincipal(windowId);
       return principal !== undefined && canArmFinishWaitPrincipal(principal);
     },
@@ -464,6 +473,10 @@ function createHarness(options?: {
     flushDispatches,
     setClock: (next: string) => {
       clockIso = next as UtcTimestamp;
+    },
+    answerFromPairedDevice: () => turnsAnsweredElsewhere.mark(String(ORIGIN_THREAD)),
+    startNextTurn: () => {
+      runningTurn = `${runningTurn}+`;
     },
     uuid,
   };
@@ -979,6 +992,40 @@ describe("thread-finished follow-ups and routine waits", () => {
       expect(await call).not.toMatchObject({ result: { status: "created" } });
     }
     expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
+  });
+
+  it("keeps the card for a window's turn a paired device answered, even when Strict is off, and arms with no card in the next turn", async () => {
+    const h = createHarness();
+    const propose = () =>
+      h.tools(false, false).execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Follow up after build",
+          trigger: "thread-finished",
+          action: "same-thread",
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+          prompt: "Inspect the test report.",
+        }),
+      });
+    h.answerFromPairedDevice();
+    const call = propose();
+    const settled = await Promise.race([
+      call.then(() => "settled" as const),
+      new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), 50)),
+    ]);
+    if (settled === "settled") {
+      expect(await call).not.toMatchObject({ result: { status: "created" } });
+    }
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toHaveLength(1);
+
+    h.startNextTurn();
+    expect(await propose()).toMatchObject({ result: { status: "created" } });
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
   });
 
   it("holds agent-proposed thread-finished waits on the person's card under Strict even at Full access and arms only on confirm", async () => {

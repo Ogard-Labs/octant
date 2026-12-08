@@ -686,6 +686,11 @@ export interface CodeRouteService {
 }
 
 export interface CodeRouteDependencies {
+  /**
+   * Marks the thread's running turn as answered from outside its window, when
+   * a paired device answers its approval or question, before the turn takes it.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
   readonly proposeFindingLesson?: (
     windowId: WindowId,
     finding: CodeReviewFinding,
@@ -1354,6 +1359,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               403,
               origin,
             );
+          }
+          if (
+            callerKind === "remote-device" &&
+            (operation.kind === "answer-provider-approval" ||
+              operation.kind === "answer-provider-input")
+          ) {
+            dependencies.answeredElsewhere?.(String(operation.threadId));
           }
           const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(
