@@ -125,7 +125,7 @@ export function milestoneCatalog(webhooks: boolean): ReadonlyArray<JsonObject> {
   };
   const single = Object.entries(eventTypes).map(([name, type]) => ({
     name,
-    description: type.description,
+    description: `${type.description} ${POLL_PAGE}`,
     delivery,
     inputSchema: { type: "object", properties: threads, additionalProperties: false },
     payloadSchema: {
@@ -140,8 +140,7 @@ export function milestoneCatalog(webhooks: boolean): ReadonlyArray<JsonObject> {
     ...single,
     {
       name: SEVERAL,
-      description:
-        "Any of the chosen Octant thread events, on one subscription. Each event names its type.",
+      description: `Any of the chosen Octant thread events, on one subscription. Each event names its type. ${POLL_PAGE}`,
       delivery,
       inputSchema: {
         type: "object",
@@ -290,6 +289,13 @@ export class AgentMilestoneEvents {
 
 const MAX_SEEN = 1_024;
 
+/**
+ * A cursor names a journal row, never a place inside one, so a page that
+ * starts at a row holding more events than `maxEvents` returns that row whole.
+ */
+const POLL_PAGE =
+  "A poll returns at most maxEvents events, or every event of one journal row when that row alone holds more.";
+
 function remember(seen: Set<string>, eventId: string): void {
   seen.add(eventId);
   if (seen.size <= MAX_SEEN) return;
@@ -400,7 +406,11 @@ const CodeOperation = Schema.Struct({
       kind: Schema.Literals(["approval-answered", "owner-approval-settled"]),
       approvalId: Id,
     }),
-    Schema.Struct({ kind: Schema.Literal("input-settled"), requestId: Id }),
+    Schema.Struct({
+      kind: Schema.Literal("input-settled"),
+      ask: Schema.Literals(["question", "approval"]),
+      requestId: Id,
+    }),
   ]),
 });
 const HarnessSettled = Schema.Struct({ id: Id });
@@ -415,6 +425,9 @@ const WatchWoke = Schema.Struct({
     headSha: Id,
     wake: Schema.Number,
     signals: Schema.Array(Schema.Struct({ kind: WatchSignalKind })),
+    // A refused or unmarked wake started nothing in the thread, so it is not
+    // a wake an outside client hears of.
+    result: Schema.Literal("started"),
   }),
 });
 const WakeupFired = Schema.Struct({
@@ -503,7 +516,7 @@ function stoppedAndResolvedOf(row: EventEnvelope): ReadonlyArray<Fact> {
       const frame = read(CodeOperation, row.payload);
       if (frame === undefined) return [];
       return frame.event.kind === "input-settled"
-        ? [resolved(frame.threadId, frame.event.requestId, "question")]
+        ? [resolved(frame.threadId, frame.event.requestId, frame.event.ask)]
         : [resolved(frame.threadId, frame.event.approvalId, "approval")];
     }
     // The harness session aggregate is keyed by its thread.

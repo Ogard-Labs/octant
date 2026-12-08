@@ -5137,7 +5137,12 @@ describe("CodeOperationRuntime", () => {
       { initiator: "user" },
     );
     expect(await settled()).toEqual([
-      { kind: "input-settled", requestId: "answered-question", resolution: "answered" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "answered-question",
+        resolution: "answered",
+      },
     ]);
 
     await fixture.runtime.execute(windowId, {
@@ -5148,8 +5153,101 @@ describe("CodeOperationRuntime", () => {
     });
     await vi.waitFor(async () =>
       expect(await settled()).toEqual([
-        { kind: "input-settled", requestId: "answered-question", resolution: "answered" },
-        { kind: "input-settled", requestId: "left-question", resolution: "interrupted" },
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "answered-question",
+          resolution: "answered",
+        },
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "left-question",
+          resolution: "interrupted",
+        },
+      ]),
+    );
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
+  it("records an approval a completed turn left open as unanswered, and an answer that could not be sent as undelivered", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const startOperation = operationId(43);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "approval-request",
+          requestId: "provider-approval-1",
+          action: "write",
+          description: "Modify src/a.ts",
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "user-input-request",
+          requestId: "unsent-question",
+          prompt: "Which host?",
+          options: [],
+        }),
+      ),
+    );
+    const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
+    let approvalId = "";
+    await vi.waitFor(async () => {
+      const current = await frames();
+      const approval = current.find((frame) => frame.event.kind === "approval-requested");
+      expect(current.some((frame) => frame.event.kind === "input-requested")).toBe(true);
+      if (approval?.event.kind !== "approval-requested") throw new Error("No approval yet");
+      approvalId = String(approval.event.approvalId);
+    });
+    vi.mocked(connection.answerUserInput).mockReturnValueOnce(
+      Effect.fail(new Error("The session closed.")) as never,
+    );
+    await fixture.runtime
+      .execute(
+        windowId,
+        {
+          kind: "answer-provider-input",
+          operationId: operationId(44),
+          threadId,
+          checkoutId,
+          requestId: "unsent-question",
+          response: fixture.response,
+        } as never,
+        { initiator: "user" },
+      )
+      .catch(() => undefined);
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+
+    await vi.waitFor(async () =>
+      expect(
+        (await frames()).flatMap((frame) =>
+          frame.event.kind === "input-settled" ? [frame.event] : [],
+        ),
+      ).toEqual([
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "unsent-question",
+          resolution: "undelivered",
+        },
+        { kind: "input-settled", ask: "approval", requestId: approvalId, resolution: "unanswered" },
       ]),
     );
     await fixture.runtime.close();
@@ -16640,10 +16738,16 @@ it("settles an answer to an approval a host exit left waiting as interrupted", a
     });
     expect(replay.status).toBe("ok");
     if (replay.status !== "ok") return;
-    expect(replay.frames.at(-1)?.event).toMatchObject({
-      kind: "operation-state",
-      state: "interrupted",
-    });
+    // The approval the ended turn still asked is settled too, so it never reads as waiting.
+    expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "approval",
+        requestId: "90000000-0000-4000-8000-000000000094",
+        resolution: "interrupted",
+      },
+    ]);
   } finally {
     fixture.close();
   }
@@ -16762,11 +16866,74 @@ it("settles an answer to a provider question a host exit left waiting as interru
     // The question the ended turn asked is settled too, so it never reads as waiting.
     expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
       { kind: "operation-state", state: "interrupted" },
-      { kind: "input-settled", requestId: "provider-question-1", resolution: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "provider-question-1",
+        resolution: "interrupted",
+      },
     ]);
     expect(
       fixture.conversation().turns.find((turn) => turn.operationId === operationId(96)),
     ).toMatchObject({ status: "interrupted" });
+  } finally {
+    fixture.close();
+  }
+});
+
+it("settles the question and the approval a restart left waiting on a thread too long to read whole", async () => {
+  const fixture = runtimeFixture({});
+  try {
+    const turn = operationId(98);
+    const approvalId = "00000000-0000-4000-8000-000000000981";
+    const events = [
+      {
+        kind: "conversation-turn-started",
+        providerInstanceId: thread().providerInstanceId,
+        modelId: thread().modelId,
+        sessionId,
+        prompt: fixture.prompt,
+      },
+      { kind: "input-requested", requestId: "provider-question-2", prompt: "Which?", options: [] },
+      {
+        kind: "approval-requested",
+        approvalId,
+        action: "provider-tool",
+        summary: "Modify src/a.ts",
+      },
+      { kind: "operation-state", state: "waiting" },
+    ];
+    events.forEach((event, index) =>
+      fixture.operationEvents.append({
+        threadId,
+        operationId: turn,
+        expectedCursor: index,
+        event: decodeCodeOperationEvent(event),
+      }),
+    );
+    vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValue({
+      status: "rebuild-required",
+    });
+
+    fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+    const replay = fixture.operationEvents.replay({
+      threadId,
+      operationId: turn,
+      afterCursor: 0,
+      limit: 10,
+    });
+    if (replay.status !== "ok") throw new Error("Expected the turn's rows");
+    expect(replay.frames.slice(-3).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "provider-question-2",
+        resolution: "interrupted",
+      },
+      { kind: "input-settled", ask: "approval", requestId: approvalId, resolution: "interrupted" },
+    ]);
   } finally {
     fixture.close();
   }

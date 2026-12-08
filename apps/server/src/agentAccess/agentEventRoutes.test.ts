@@ -485,7 +485,11 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     );
   const operation = (host: ReturnType<typeof setup>, thread: string, event: unknown) =>
     host.append(thread, "code.operation-event-recorded@1", { threadId: thread, event });
-  const watchWoke = (host: ReturnType<typeof setup>, thread: string) =>
+  const watchWoke = (
+    host: ReturnType<typeof setup>,
+    thread: string,
+    result: "started" | "refused" | "unmarked" = "started",
+  ) =>
     host.append(
       thread,
       "code.project-pull-request-watch-recorded@1",
@@ -506,7 +510,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
             { kind: "behind", key: "abc123" },
             { kind: "checks-failed", key: "abc124" },
           ],
-          result: "started",
+          result,
         },
       },
       time,
@@ -560,6 +564,21 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     expect(new Set(events.map((event) => event.eventId)).size).toBe(4);
   });
 
+  it("publishes resolved input for a Code approval its turn left open, as it does for its request", async () => {
+    const host = setup();
+    const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
+      operation(host, threadId, {
+        kind: "input-settled",
+        ask: "approval",
+        requestId: "left-approval",
+        resolution: "unanswered",
+      });
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      { threadId, requestId: "left-approval", kind: "approval" },
+    ]);
+  });
+
   it("publishes an answered Work request, a settled Code approval and a settled harness ask as resolved input", async () => {
     const host = setup();
     const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
@@ -604,6 +623,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     });
     operation(host, threadId, {
       kind: "input-settled",
+      ask: "question",
       requestId: "code-question",
       resolution: "answered",
     });
@@ -617,9 +637,11 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     await reader.cancel();
   });
 
-  it("publishes a pull request watch wake and a merge wake-up as a pull request wake", async () => {
+  it("publishes a pull request watch wake that started the thread and a merge wake-up as a pull request wake, and no wake that started nothing", async () => {
     const host = setup();
     const events = await pollAll(host, { name: "thread.pull_request_wake" }, () => {
+      watchWoke(host, threadId, "refused");
+      watchWoke(host, threadId, "unmarked");
       watchWoke(host, threadId);
       host.append(
         threadId,

@@ -3,6 +3,7 @@ import { decodeCodeDeliveryTarget, MAX_CODE_OPERATION_TEXT_BYTES } from "@octant
 import {
   MobileCodeCreationFailure,
   createMobileCodeFromPrompt,
+  decodeOperationEvidenceLine,
   fetchMobileCodeProjects,
   listMobileCodeProjects,
 } from "./mobileCodeCreateClient";
@@ -792,6 +793,24 @@ describe("mobile Code creation", () => {
         path: `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0`,
       }),
     );
+  });
+
+  it("skips an operation event of a kind this app does not know, and still refuses a known kind that is malformed", () => {
+    const operationId = "81000000-0000-4000-8000-000000000001";
+    const line = (event: Record<string, unknown>) => ({
+      threadId,
+      operationId,
+      cursor: 1,
+      occurredAt: now,
+      event,
+    });
+    expect(decodeOperationEvidenceLine(line({ kind: "asked-in-a-later-build" }))).toBeUndefined();
+    expect(
+      decodeOperationEvidenceLine(line({ kind: "operation-state", state: "running" })),
+    ).toMatchObject({ event: { kind: "operation-state", state: "running" } });
+    expect(() =>
+      decodeOperationEvidenceLine(line({ kind: "operation-state", state: "nowhere" })),
+    ).toThrow();
   });
 
   it("rejects an oversized Code prompt before creating a thread", async () => {

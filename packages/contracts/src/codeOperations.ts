@@ -2406,15 +2406,22 @@ const QuestionEvent = Schema.Struct({
   harness: Schema.optional(Schema.Literal(true)),
 }).annotate(personDecides);
 /**
- * A provider's question stopped waiting: the person's answer reached the
- * provider, or the turn that asked ended first. Without it nothing in the
- * journal said a Code provider question was settled, so an outside client
- * told of the ask never heard it end. It carries no answer text.
+ * A provider's question, or an approval its own answer row never settled,
+ * stopped waiting. Without it nothing in the journal said a Code question was
+ * settled, nor an approval the turn left open, so an outside client told of
+ * the ask never heard it end. `requestId` is the question's request id or the
+ * approval's id. `answered`: the answer reached the provider (questions only;
+ * an approval's answer is `approval-answered`). `unanswered`: the turn ended,
+ * or the ask was withdrawn, with no answer. `undelivered`: the person answered
+ * but the answer could not be sent, and the ask cannot be answered again.
+ * `interrupted`: the turn was interrupted, or a restart ended it. It carries
+ * no answer text.
  */
 const InputSettledEvent = Schema.Struct({
   kind: Schema.Literal("input-settled"),
+  ask: Schema.Literals(["question", "approval"]),
   requestId: ProviderRequestId,
-  resolution: Schema.Literals(["answered", "cancelled", "interrupted"]),
+  resolution: Schema.Literals(["answered", "unanswered", "undelivered", "interrupted"]),
 });
 /**
  * Journaled once, just before a turn's terminal state, on every settled

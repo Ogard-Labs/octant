@@ -3923,6 +3923,8 @@ interface ActiveTurn {
   };
   /** Set once the turn has settled; a late chunk is dropped instead of re-arming a timer. */
   closed?: boolean;
+  /** The turn journaled a provider question or an approval, so its end reads which stayed open. */
+  asked?: boolean;
   /** Set when the host's shutdown stopped the turn; it journals no outcome of its own. */
   shutDown?: boolean;
   /** A burst that could not be journaled; the turn may not report `completed` afterwards. */
@@ -5736,31 +5738,42 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.questions.delete(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
-    await Effect.runPromise(
-      active.connection.answerUserInput({
-        sessionId: active.sessionId as never,
-        requestId: input.requestId,
-        answer: input.response,
-      }),
-    );
-    this.#recordInputSettled(active, String(input.requestId), "answered");
+    try {
+      await Effect.runPromise(
+        active.connection.answerUserInput({
+          sessionId: active.sessionId as never,
+          requestId: input.requestId,
+          answer: input.response,
+        }),
+      );
+    } catch (error) {
+      // The question already left the turn's open asks, so it cannot be
+      // answered again; it is settled here rather than left waiting forever.
+      this.#recordInputSettled(active, "question", String(input.requestId), "undelivered");
+      throw error;
+    }
+    this.#recordInputSettled(active, "question", String(input.requestId), "answered");
     return answeredTurnState(active.state);
   }
 
   /**
-   * Journals that a provider's question stopped waiting. A harness question
-   * is settled by the harness's own row, so it is not recorded here. The
-   * answer already reached the provider or the turn already ended, so a
-   * journal that refuses the row leaves the result as it is.
+   * Journals that a provider's question, or an approval no answer row
+   * settled, stopped waiting. A harness question is settled by the harness's
+   * own row, so it is not recorded here. The answer already reached the
+   * provider or the turn already ended, so a journal that refuses the row
+   * leaves the result as it is. Once the turn has closed, its end already
+   * settled every ask it still held.
    */
   #recordInputSettled(
     active: ActiveTurn,
+    ask: "question" | "approval",
     requestId: string,
-    resolution: "answered" | "cancelled" | "interrupted",
+    resolution: InputSettledResolution,
   ): void {
+    if (active.closed) return;
     try {
       const frame = this.#appendTurnEvent(active, {
-        event: { kind: "input-settled", requestId, resolution },
+        event: { kind: "input-settled", ask, requestId, resolution },
       });
       active.cursor = frame.cursor;
     } catch {
@@ -6423,6 +6436,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 approvalId: String(approvalId),
                 occurredAt: this.#options.clock(),
               });
+              this.#recordInputSettled(active, "approval", String(approvalId), "unanswered");
               this.#options.onPendingRequestWithdrawn?.();
             }
             resolve(outcome);
@@ -6915,8 +6929,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       message: kind === "approval" ? APPROVAL_NOT_WAITING_MESSAGE : QUESTION_NOT_WAITING_MESSAGE,
     });
     const history = this.#events.historyForThread(thread.id);
-    if (history.status !== "ok") return notWaiting;
     const liveOperationId = this.#active.get(String(thread.id))?.operationId;
+    if (history.status !== "ok") {
+      // Too long to read whole: only the newest turn can still be waiting.
+      const latest = this.#latestCutOffTurn(thread.id, liveOperationId);
+      const owns = latest?.asks.some(
+        (open) =>
+          open.ask === (kind === "approval" ? "approval" : "question") &&
+          open.requestId === requestId,
+      );
+      if (latest === undefined || owns !== true) return notWaiting;
+      return this.#interruptOwner(thread.id, latest, DEAD_TURN_FAILURE)
+        ? turnState("interrupted", DEAD_TURN_FAILURE)
+        : notWaiting;
+    }
     let owner:
       | {
           readonly operationId: CodeOperationId;
@@ -6947,14 +6973,26 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
     }
     if (owner === undefined || !owner.unsettled) return notWaiting;
-    const failure = {
-      category: "failed",
-      message:
-        "The provider session that asked ended when Octant stopped. Send a new message to continue.",
-    } as const;
-    return this.#interruptOwner(thread.id, owner, failure)
-      ? turnState("interrupted", failure)
+    return this.#interruptOwner(thread.id, owner, DEAD_TURN_FAILURE)
+      ? turnState("interrupted", DEAD_TURN_FAILURE)
       : notWaiting;
+  }
+
+  /**
+   * The thread's newest turn, when it is not live and its journal still
+   * reads it running or waiting. Read from that turn's own rows, for a thread
+   * too long for its whole history to be read.
+   */
+  #latestCutOffTurn(
+    threadId: CodeThreadId,
+    liveOperationId: CodeOperationId | undefined,
+  ): (OperationAsks & { readonly operationId: CodeOperationId }) | undefined {
+    const operationId = this.#events.latestTurnOperation?.(threadId);
+    if (operationId === undefined || String(operationId) === String(liveOperationId)) {
+      return undefined;
+    }
+    const turn = this.#operationAsks(threadId, operationId);
+    return turn === undefined || !turn.unsettled ? undefined : { ...turn, operationId };
   }
 
   /**
@@ -6966,8 +7004,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   settleCutOffTurns(threadIdInput: string): void {
     const threadId = decodeCodeThreadId(threadIdInput);
     const history = this.#events.historyForThread(threadId);
-    if (history.status !== "ok") return;
     const liveOperationId = this.#active.get(threadIdInput)?.operationId;
+    if (history.status !== "ok") {
+      const latest = this.#latestCutOffTurn(threadId, liveOperationId);
+      if (latest !== undefined) this.#interruptOwner(threadId, latest, RESTART_FAILURE);
+      return;
+    }
     const turns = new Map<
       string,
       { operationId: CodeOperationId; cursor: number; unsettled: boolean }
@@ -6991,30 +7033,64 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     for (const turn of turns.values()) {
       if (!turn.unsettled) continue;
-      this.#interruptOwner(threadId, turn, {
-        category: "failed",
-        message:
-          "Octant restarted while this turn was running, so it did not finish. Send a new message to continue.",
-      });
+      this.#interruptOwner(threadId, turn, RESTART_FAILURE);
     }
   }
 
-  /** The provider questions a turn's journal asked and never settled. */
-  #openProviderQuestions(
-    threadId: CodeThreadId,
-    operationId: CodeOperationId,
-  ): ReadonlyArray<string> {
-    const history = this.#events.historyForThread(threadId);
-    if (history.status !== "ok") return [];
-    const open = new Set<string>();
-    for (const frame of history.frames) {
-      if (String(frame.operationId) !== String(operationId)) continue;
-      const event = frame.event;
-      // A harness question is settled by the harness's own row.
-      if (event.kind === "input-requested" && event.harness !== true) open.add(event.requestId);
-      else if (event.kind === "input-settled") open.delete(event.requestId);
+  /**
+   * The asks an operation's own rows raised and nothing settled (provider
+   * questions, as a harness question is settled by the harness's own row, and
+   * approvals), its last cursor, and whether it still reads running or
+   * waiting. Read from the operation alone, so a thread too long for its whole
+   * history to be read still finds them. Undefined when the rows cannot be
+   * read.
+   */
+  #operationAsks(threadId: CodeThreadId, operationId: CodeOperationId): OperationAsks | undefined {
+    const questions = new Set<string>();
+    const approvals = new Set<string>();
+    let cursor = 0;
+    let unsettled = true;
+    let afterCursor = 0;
+    for (;;) {
+      const replay = this.#events.replay({
+        threadId,
+        operationId,
+        afterCursor,
+        limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
+      });
+      if (replay.status !== "ok") return undefined;
+      for (const frame of replay.frames) {
+        cursor = frame.cursor;
+        const event = frame.event;
+        if (event.kind === "input-requested" && event.harness !== true) {
+          questions.add(event.requestId);
+        } else if (event.kind === "approval-requested") {
+          approvals.add(String(event.approvalId));
+        } else if (event.kind === "approval-answered" || event.kind === "owner-approval-settled") {
+          approvals.delete(String(event.approvalId));
+        } else if (event.kind === "input-settled") {
+          (event.ask === "approval" ? approvals : questions).delete(event.requestId);
+        } else if (event.kind === "operation-state") {
+          unsettled = event.state === "running" || event.state === "waiting";
+        } else if (
+          event.kind === "operation-result" &&
+          event.result.kind === "provider-turn-state"
+        ) {
+          unsettled = event.result.state === "running" || event.result.state === "waiting";
+        }
+      }
+      const last = replay.frames.at(-1);
+      if (last === undefined || replay.frames.length < MAX_CODE_OPERATION_REPLAY_LIMIT) break;
+      afterCursor = last.cursor;
     }
-    return [...open];
+    return {
+      cursor,
+      unsettled,
+      asks: [
+        ...[...questions].map((requestId) => ({ ask: "question" as const, requestId })),
+        ...[...approvals].map((requestId) => ({ ask: "approval" as const, requestId })),
+      ],
+    };
   }
 
   /** Journals the turn interrupted with the reason and closes its runtime work record. */
@@ -7023,7 +7099,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
   ): boolean {
-    const open = this.#openProviderQuestions(threadId, owner.operationId);
+    const open = this.#operationAsks(threadId, owner.operationId)?.asks ?? [];
     let cursor: number;
     try {
       cursor = this.#events.append({
@@ -7037,14 +7113,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     } catch {
       return false;
     }
-    // A question the ended turn still asked can no longer be answered.
-    for (const requestId of open) {
+    // An ask the ended turn still held can no longer be answered.
+    for (const { ask, requestId } of open) {
       try {
         cursor = this.#events.append({
           threadId,
           operationId: owner.operationId,
           expectedCursor: cursor,
-          event: { kind: "input-settled", requestId, resolution: "interrupted" },
+          event: { kind: "input-settled", ask, requestId, resolution: "interrupted" },
           journaledAs: "host",
         }).cursor;
       } catch {
@@ -8281,14 +8357,24 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // A flush failure here has already marked the turn; the terminal state
         // is journaled, so only the open burst is lost.
         this.#flushBeforeStop(active);
-        // A question the turn still held when it ended can no longer be answered.
-        for (const requestId of active.questions) {
-          if (active.harnessQuestions.has(requestId)) continue;
-          this.#recordInputSettled(
-            active,
-            requestId,
-            active.state === "interrupted" ? "interrupted" : "cancelled",
-          );
+        // An ask the turn still held when it ended can no longer be answered:
+        // every one an outside client was told of hears that it ended.
+        // Read from the turn's own rows, an answer whose delivery failed after
+        // it left the open asks is found too.
+        const ended = active.state === "interrupted" ? "interrupted" : "unanswered";
+        const open =
+          active.asked === true
+            ? (this.#operationAsks(active.thread.id, active.operationId)?.asks ?? [
+                ...[...active.questions]
+                  .filter((requestId) => !active.harnessQuestions.has(requestId))
+                  .map((requestId) => ({ ask: "question" as const, requestId })),
+                ...[...active.approvals.keys(), ...active.toolApprovals.keys()].map(
+                  (requestId) => ({ ask: "approval" as const, requestId }),
+                ),
+              ])
+            : [];
+        for (const { ask, requestId } of open) {
+          this.#recordInputSettled(active, ask, requestId, ended);
         }
         active.closed = true;
         this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
@@ -8720,6 +8806,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       event: input.event,
       ...(input.journaledAs === undefined ? {} : { journaledAs: input.journaledAs }),
     });
+    if (
+      input.event.kind === "approval-requested" ||
+      (input.event.kind === "input-requested" && input.event.harness !== true)
+    ) {
+      active.asked = true;
+    }
     // Ask and answer are person-facing instants: their frame stamps are the
     // wait's bounds. An automated review journals neither kind, so it can
     // never land inside a call's subtracted interval.
@@ -9387,6 +9479,33 @@ export function codeSessionTerms(
     thread.workingDirectory ?? null,
   ]);
 }
+
+type InputSettledResolution = Extract<
+  CodeOperationEvent,
+  { readonly kind: "input-settled" }
+>["resolution"];
+
+/** The asks an operation left open, where its rows end, and whether it still runs. */
+interface OperationAsks {
+  readonly cursor: number;
+  readonly unsettled: boolean;
+  readonly asks: ReadonlyArray<{
+    readonly ask: "question" | "approval";
+    readonly requestId: string;
+  }>;
+}
+
+const DEAD_TURN_FAILURE = {
+  category: "failed",
+  message:
+    "The provider session that asked ended when Octant stopped. Send a new message to continue.",
+} as const;
+
+const RESTART_FAILURE = {
+  category: "failed",
+  message:
+    "Octant restarted while this turn was running, so it did not finish. Send a new message to continue.",
+} as const;
 
 function normalizedOperationEvent(
   event: CodeTurnEvent,

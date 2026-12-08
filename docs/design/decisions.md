@@ -2732,7 +2732,7 @@ An agent on another machine on the person's own network works as its own princip
 - Revocation voids its credentials and ends its sessions and requests at once.
 - Reach stays on the person's network (maintainer decision, 2026-11-11): no public bots, nothing Octant operates.
 - Hosted and vendor-client receipt of milestones is a live check still owed.
-- The milestone feed also reports a stopped turn, a settled question or approval in every mode (a Code provider question through a new `input-settled` operation event) and a pull request wake with a summary built from closed values only; one subscription may name several types and threads or none, with the read right checked per event (maintainer decisions, 2026-12-07, approved 2026-12-08). Detail: [Milestone subscriptions](agent-access.md#milestone-subscriptions).
+- The milestone feed also reports a stopped turn, a settled question or approval in every mode (a Code question, or an approval its turn left open, through a new `input-settled` operation event naming how it ended) and a pull request wake that started the thread, with a summary built from closed values only; one subscription may name several types and threads or none, with the read right checked per event (maintainer decisions, 2026-12-07, approved 2026-12-08). Detail: [Milestone subscriptions](agent-access.md#milestone-subscriptions).
 
 Status: Built. Since: 2026-11-11. Detail: [Agent access from other machines](agent-access.md) and [Milestone subscriptions](agent-access.md#milestone-subscriptions).
 

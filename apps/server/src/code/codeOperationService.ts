@@ -457,6 +457,12 @@ export interface CodeOperationEventPort {
    * callers that project a single newest result fail closed rather than
    * reporting a truncated history as the whole one.
    */
+  /**
+   * The operation of the thread's newest turn, read from its newest
+   * `conversation-turn-started` row alone, so a thread too long for
+   * `historyForThread` still finds the turn a restart cut off.
+   */
+  readonly latestTurnOperation?: (threadId: CodeThreadId) => CodeOperationId | undefined;
   readonly historyForThread: (threadId: CodeThreadId) =>
     | {
         readonly status: "ok";

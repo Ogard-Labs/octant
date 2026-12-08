@@ -227,14 +227,24 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
 - `thread.input_resolved` carries the request ID and kind that
   `thread.input_required` carried, for every ask that emits it: a Work
   request resolved, cancelled, interrupted or expired; a Code approval
-  answered or settled by an owner; a Code provider question answered, or left
-  when its turn ended (the `input-settled` operation event, which carries no
-  answer text and which phone push ignores); a settled harness approval or
-  question; and a Chat question answered, or left when its attempt ended. A
-  Code question whose turn a host restart ended settles as interrupted. A
+  answered or settled by an owner; a Code provider question answered; a Code
+  question or approval its turn left open, or withdrawn; a Code question whose
+  answer could not be sent; a settled harness approval or question; and a Chat
+  question answered, or left when its attempt ended. The Code cases come from
+  the `input-settled` operation event, which carries no answer text and names
+  the ask (`question` or `approval`) and how it ended: `answered`,
+  `unanswered` (the turn ended or the ask was withdrawn with no answer),
+  `undelivered` (the answer could not be sent, and the ask cannot be answered
+  again, as before) or `interrupted` (the turn was interrupted, or a host
+  restart ended it, also on a thread too long to read whole). After an upgrade,
+  a question answered before it can be reported once as `interrupted`. Phone
+  push ignores the event, and a phone app skips an operation event kind it
+  does not know when it reconciles a create retry; an app built before this
+  event refuses that read. A
   Chat attempt repeats its answered questions on later rows, so each request
   keeps one event ID and a stream or webhook delivers it once.
-- `thread.pull_request_wake` carries the repository (`owner/name`), number,
+- `thread.pull_request_wake` is published only for a wake that started the
+  thread; a refused or unmarked wake started nothing and emits nothing. It carries the repository (`owner/name`), number,
   the distinct watch signal kinds and a one-sentence summary Octant writes
   from those closed values ("owner/name#12: checks failed and the branch is
   behind its base."). It comes from a pull request watch's wake and from a
@@ -257,8 +267,13 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   scoped to the grant and the sorted filter, and survive restart on the same
   host; a filter of one thread keeps the binding it had before lists, so
   earlier cursors and webhook subscriptions keep working.
-  Event IDs are stable for receiver deduplication. An expired or unusable
-  position is reported as a gap. Streams recheck access and release their
+  Event IDs are stable for receiver deduplication. A cursor names a journal
+  row, never a place inside one, so a poll returns at most `maxEvents`
+  events, or every event of one row when that row alone holds more (a Chat
+  attempt row can hold several); the catalog's descriptions say so. A poll
+  keeps no record of what it delivered, so a Chat question answered on one
+  row can reach a poll client again from a later row, under the same event ID.
+  An expired or unusable position is reported as a gap. Streams recheck access and release their
   slot when they end.
 - MCP tool clients can set `wait: true` on `read_thread` to wait for a
   running turn to settle or need attention. This is a bounded read (25

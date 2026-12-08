@@ -221,6 +221,33 @@ describe("CodeProjection", () => {
     }
   });
 
+  it("rebuilds the same rows from a journal whose asks were settled after their turn ended", () => {
+    const { connection, journal, projection } = openStore();
+    try {
+      appendFixture(journal);
+      appendOperationEvent(journal, 1, "running");
+      appendOperationEvent(journal, 2, "completed");
+      appendOperationEvent(journal, 3, "completed", {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "left-question",
+        resolution: "unanswered",
+      });
+      appendOperationEvent(journal, 4, "completed", {
+        kind: "input-settled",
+        ask: "approval",
+        requestId: ids.operation,
+        resolution: "interrupted",
+      });
+      const expected = projectedRows(connection);
+
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(projectedRows(connection)).toEqual(expected);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("fails closed when a persisted Code projection row has a future schema version", () => {
     const { connection, journal } = openStore();
     try {
@@ -867,6 +894,7 @@ function appendOperationEvent(
   journal: Journal,
   cursor: number,
   state: "running" | "completed",
+  event: Record<string, unknown> = { kind: "operation-state", state },
 ): void {
   journal.append({
     aggregate: { aggregateType: "code-operation", aggregateId: ids.operation },
@@ -884,7 +912,7 @@ function appendOperationEvent(
           operationId: ids.operation,
           cursor,
           occurredAt: now,
-          event: { kind: "operation-state", state },
+          event,
         },
       },
     ],
