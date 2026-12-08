@@ -150,8 +150,8 @@ Download model button that fetches it on request), the dictation Language and Yo
 dictionary, speech, the Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image
-sources, and, once two image profiles are ready, **At Full access** with one
-select, **Image profile at Full access** (First ready profile, then each ready
+sources, and, once two image profiles are ready, **Used without asking** with one
+select, **Image profile used without asking** (First ready profile, then each ready
 profile by name), the profile a thread at Full access, or outside Strict,
 uses instead of asking when its Project keeps no choice (maintainer decision,
 2026-12-07). The Provider catalog lists every bundled driver of both kinds and
@@ -209,7 +209,7 @@ agent-created automations active at Full access**, on, whose description reads
 "An automation an agent suggests while its thread runs at Full access starts
 enabled, with no card. Off, it is created paused and waits for you to turn it
 on. An automation you asked for starts enabled at every level, and below Full
-access a suggested one waits for you to confirm its card.", and the switch
+access a suggested one starts paused, or waits for your card under Strict.", and the switch
 **Confirm automations an agent repeats in its own thread**, off, whose
 description reads "An agent that sets up a repeating automation in its own thread waits for you to confirm its card." and whose More reads "Off, such an automation is created at once at the level of the turn that set it up. Plan never creates
 one, and under Strict it always waits for your card." Each change is the

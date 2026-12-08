@@ -182,17 +182,17 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
             </div>
           </SettingsSection>
           {readyProfiles.length < 2 ? null : (
-            <SettingsSection title="At Full access">
+            <SettingsSection title="Used without asking">
               <div className="setgroup">
                 <SettingRow
                   description="A thread at Full access, or outside Strict, whose Project keeps no choice makes images with this profile without asking."
                   more={`It uses this profile's default model. First ready profile is ${firstReady ?? "the first one listed"} now. Under Strict below Full access the thread still asks. Outside Strict below it, a profile named here is used, and with First ready profile the agent names one unless the Project keeps a choice.`}
-                  label="Image profile at Full access"
+                  label="Image profile used without asking"
                   scope="host"
                   settingId="image-profile-full-access"
                 >
                   <OctantSelectField
-                    aria-label="Image profile at Full access"
+                    aria-label="Image profile used without asking"
                     className="settings-view__select window-no-drag"
                     onValueChange={(value) => {
                       const { defaultProfileInstanceId: _previous, ...rest } = props.settings;

@@ -1217,13 +1217,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("image-profile-full-access"),
-          label: "Image profile at Full access",
+          label: "Image profile used without asking",
           scope: "host",
           keywords: "image generation profile default full access ask card without asking",
         },
         {
           id: settingId("video-profile-full-access"),
-          label: "Video profile at Full access",
+          label: "Video profile used without asking",
           scope: "host",
           keywords: "video clip generation profile default full access ask card without asking",
         },
