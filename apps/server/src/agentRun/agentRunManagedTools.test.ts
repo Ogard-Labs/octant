@@ -3012,7 +3012,12 @@ describe("a parent agent answering its helper's question", () => {
     item:
       | { readonly kind: "question"; readonly secret?: true; readonly questionnaire?: unknown }
       | { readonly kind: "approval" },
-    options: { readonly strict?: boolean; readonly asked?: "approved" | "denied" } = {},
+    options: {
+      readonly strict?: boolean;
+      readonly asked?: "approved" | "denied";
+      /** The parent thread cannot be read, so no provider names the answer. */
+      readonly unreadableParent?: boolean;
+    } = {},
   ) {
     const answers: Array<{ readonly answer: string; readonly actor: unknown }> = [];
     const asks: string[] = [];
@@ -3067,7 +3072,8 @@ describe("a parent agent answering its helper's question", () => {
             asks.push(summary);
             return options.asked ?? "denied";
           },
-          providerInstanceId: () => String(ids.provider),
+          providerInstanceId: () =>
+            options.unreadableParent === true ? undefined : String(ids.provider),
           uuid: () => "00000000-0000-4000-8000-0000000000d2",
         },
         question,
@@ -3267,5 +3273,22 @@ describe("a parent agent answering its helper's question", () => {
     });
     expect(answered.result).toMatchObject({ status: "answered" });
     expect(allowed.answers).toHaveLength(1);
+  });
+
+  it("asks nobody under Strict for an answer it could not send, as when the parent cannot be read", async () => {
+    const session = parentSession(
+      { kind: "question" },
+      { strict: true, asked: "approved", unreadableParent: true },
+    );
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+    const outcome = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(outcome.result).toMatchObject({ error: "request-not-found" });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([]);
   });
 });
