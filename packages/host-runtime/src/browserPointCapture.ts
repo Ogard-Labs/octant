@@ -107,7 +107,11 @@ export async function captureBrowserFeedbackPoint(
     "capture-unavailable";
   // Once the click led into a child frame, a read that fails there is that
   // frame's to explain, not the top page's (whose wording names sign-in pages).
+  // Set by the read in progress only: the second read starts at the top again.
   let followedFrame = false;
+  // Every isolated world a picker read made, forgotten when the pick ends.
+  const keptWorlds: Array<{ readonly contextId: number; readonly session: string | undefined }> =
+    [];
   const check = () => {
     if (signal.aborted || !port.current()) {
       refusal = "page-changed";
@@ -137,8 +141,8 @@ export async function captureBrowserFeedbackPoint(
   /**
    * The reader keeps the picked element on its isolated world's global for the
    * next protocol step. Each read makes a new world that lives as long as the
-   * document, so the element is forgotten once used: a long-lived page would
-   * otherwise hold every node a pick passed through.
+   * document, so the element is forgotten when the pick ends, however it ends:
+   * a long-lived page would otherwise hold every node a pick passed through.
    */
   const forget = (contextId: number, session: string | undefined) =>
     abortable(
@@ -241,7 +245,6 @@ export async function captureBrowserFeedbackPoint(
       await abortable(direct("Runtime.releaseObjectGroup", { objectGroup }, session), signal).catch(
         () => undefined,
       );
-      await forget(contextId, session);
     }
   };
   /** A frame the picker followed the click into, and the session that reaches it. */
@@ -289,7 +292,7 @@ export async function captureBrowserFeedbackPoint(
     if (root === undefined || !pickReadsAddress(root.url)) return childFrameUnavailable();
     return { session: remote, ...root, address: root.url };
   };
-  const read = async (component?: BrowserComponentReadBudget) => {
+  const readOnce = async (component?: BrowserComponentReadBudget) => {
     const tree = record(await send("Page.getFrameTree"));
     const frame = record(record(tree?.frameTree)?.frame);
     if (
@@ -370,6 +373,8 @@ export async function captureBrowserFeedbackPoint(
         if (entered.length > 0) childFrameUnavailable();
         throw new Error("Feedback world is unavailable.");
       }
+      if (withMarkup)
+        keptWorlds.push({ contextId: world.executionContextId, session: current.session });
       const response = record(
         await send(
           "Runtime.evaluate",
@@ -542,7 +547,6 @@ export async function captureBrowserFeedbackPoint(
           direct("Runtime.releaseObjectGroup", { objectGroup }, current.session),
           signal,
         ).catch(() => undefined);
-        await forget(world.executionContextId, current.session);
       }
       if (
         offset === undefined ||
@@ -571,6 +575,12 @@ export async function captureBrowserFeedbackPoint(
         pageY: 0,
       };
     }
+  };
+  const read = async (component?: BrowserComponentReadBudget) => {
+    followedFrame = false;
+    const result = await readOnce(component);
+    followedFrame = false;
+    return result;
   };
   try {
     check();
@@ -649,6 +659,9 @@ export async function captureBrowserFeedbackPoint(
           ? "child-frame-unavailable"
           : refusal,
     };
+  } finally {
+    // Sent even after an abort: the protocol command leaves before the wait does.
+    for (const world of keptWorlds) await forget(world.contextId, world.session);
   }
 }
 

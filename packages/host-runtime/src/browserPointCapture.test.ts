@@ -502,11 +502,14 @@ function framedPage(options: {
   readonly remote?: boolean;
   readonly admits?: (url: string) => boolean;
   /** How the read inside the child frame fails, if it does. */
-  readonly childFails?: "exception" | "detached" | "invalid";
+  readonly childFails?: "exception" | "detached" | "invalid" | "offset";
+  /** The top page is pinch-zoomed between the pick's two reads. */
+  readonly zoomsBetweenReads?: boolean;
 }) {
   const topUrl = options.topUrl ?? "https://example.com/app";
   const childUrl = options.childUrl ?? "https://widgets.example.net/panel?token=secret";
   const child = { id: "child", loaderId: "child-document", url: childUrl };
+  let layouts = 0;
   const send = vi.fn(
     async (
       method: string,
@@ -528,10 +531,18 @@ function framedPage(options: {
                 childFrames: options.remote === true ? [] : [{ frame: child }],
               },
             };
-      if (method === "Page.getLayoutMetrics")
+      if (method === "Page.getLayoutMetrics") {
+        layouts += 1;
         return {
-          cssVisualViewport: { clientWidth: 640, clientHeight: 480, pageX: 0, pageY: 0, scale: 1 },
+          cssVisualViewport: {
+            clientWidth: 640,
+            clientHeight: 480,
+            pageX: 0,
+            pageY: 0,
+            scale: options.zoomsBetweenReads === true && layouts > 1 ? 2 : 1,
+          },
         };
+      }
       if (method === "DOM.getNodeForLocation")
         return { frameId: options.remote === true ? "top" : "child", backendNodeId: 7 };
       if (method === "Page.createIsolatedWorld")
@@ -540,10 +551,12 @@ function framedPage(options: {
         const expression = String(parameters?.expression);
         if (parameters?.returnByValue === false)
           return { result: { objectId: `kept-${String(parameters.contextId)}` } };
-        if (expression.startsWith("(() => { const frame = globalThis.octantPickedElement"))
+        if (expression.startsWith("(() => { const frame = globalThis.octantPickedElement")) {
+          if (options.childFails === "offset") throw new Error("Target closed.");
           return {
             result: { value: { x: 100, y: 50, scaleX: 1, scaleY: 1, width: 300, height: 200 } },
           };
+        }
         if (expression === "delete globalThis.octantPickedElement") return { result: {} };
         if (parameters?.contextId === 10)
           return { result: { value: { title: "App", read: { frame: true } } } };
@@ -678,16 +691,34 @@ describe("picking inside a child frame", () => {
     });
   });
 
-  it("forgets the frame element it kept, in the world it kept it in", async () => {
-    const f = framedPage({});
-    await pick(f.port);
-    const forgotten = f.send.mock.calls.filter(
-      ([method, parameters]) =>
-        method === "Runtime.evaluate" &&
-        parameters?.expression === "delete globalThis.octantPickedElement",
-    );
-    // Two reads, each through the top page's frame element.
-    expect(forgotten.map(([, parameters]) => parameters?.contextId)).toEqual([10, 10]);
+  it("forgets what the reader kept in every world the pick made, whether it succeeds or fails", async () => {
+    const forgotten = (send: ReturnType<typeof framedPage>["send"]) =>
+      send.mock.calls
+        .filter(
+          ([method, parameters]) =>
+            method === "Runtime.evaluate" &&
+            parameters?.expression === "delete globalThis.octantPickedElement",
+        )
+        .map(([, parameters]) => parameters?.contextId);
+    const picked = framedPage({});
+    expect(await pick(picked.port)).toMatchObject({ status: "described" });
+    // Two reads, each through the top page's frame element into the frame.
+    expect(forgotten(picked.send)).toEqual([10, 11, 10, 11]);
+    // The frame element was kept on the top page's world before the frame's
+    // offset could be read.
+    const failed = framedPage({ childFails: "offset" });
+    expect(await pick(failed.port)).toEqual({
+      status: "unavailable",
+      reason: "child-frame-unavailable",
+    });
+    expect(forgotten(failed.send)).toEqual([10]);
+  });
+
+  it("blames the top page, not the frame, when the second read fails before reaching the frame", async () => {
+    expect(await pick(framedPage({ zoomsBetweenReads: true }).port)).toEqual({
+      status: "unavailable",
+      reason: "capture-unavailable",
+    });
   });
 
   it("picks on a top page the context has not approved and refuses one that is not http or https", async () => {
