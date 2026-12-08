@@ -60,7 +60,6 @@ const FITTED_DRAWINGS = [
   "Power16Fitted",
   "PullRequest24Fitted",
   "PullRequest24FittedFilled",
-  "Terminal12Fitted",
   "Terminal16Fitted",
 ];
 

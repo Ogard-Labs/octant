@@ -10,7 +10,6 @@ import {
   Power16Fitted,
   PullRequest24Fitted,
   PullRequest24FittedFilled,
-  Terminal12Fitted,
   Terminal16Fitted,
 } from "./fittedDrawings";
 import { Add12Regular, Add16Regular, Add20Regular } from "@fluentui/react-icons/headless/svg/add";
@@ -1494,7 +1493,6 @@ export const Target = /* @__PURE__ */ makeIcon("target", {
   20: Target20Regular,
 });
 export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
-  12: Terminal12Fitted,
   16: Terminal16Fitted,
   20: WindowConsole20Regular,
 });

@@ -1,10 +1,10 @@
 // The family's drawings shown at a size the family does not draw them at.
-// Four glyphs have no drawing at a size a surface needs: a terminal at 12 and
-// 16 (the family draws it at 20 only), a pull request at 24 for the rail (16
+// Four glyphs have no drawing at a size a surface needs: a terminal at 16
+// (the family draws it at 20 only), a pull request at 24 for the rail (16
 // and 20 only), a key at 12 for the sign-in card's kind mark (16 and up only),
 // and a power mark at 16 for a menu row (20 and up only). Each is the family's
 // nearest drawing fitted to the box, so its line is a little lighter or heavier
-// than its neighbours' (0.6px to 1.2px beside their 1px or 1.5px). Drawings
+// than its neighbours' (0.75px to 1.2px beside their 1px or 1.5px). Drawings
 // made by hand stood here before and read as foreign beside the family's
 // (maintainer decision, 2026-12-08). See DESIGN.md Icons.
 import { forwardRef } from "react";
@@ -30,11 +30,6 @@ function fitted(displayName: string, Drawing: IconDrawing, size: number) {
   return Fitted;
 }
 
-export const Terminal12Fitted = /* @__PURE__ */ fitted(
-  "Terminal12Fitted",
-  WindowConsole20Regular,
-  12,
-);
 export const Terminal16Fitted = /* @__PURE__ */ fitted(
   "Terminal16Fitted",
   WindowConsole20Regular,
