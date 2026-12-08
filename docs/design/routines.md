@@ -232,7 +232,10 @@ Chat still take no app-managed tools.
   (up to 4,096 characters, the first value of a repeated name) reach the
   routine. A longer query, a longer header value, a header past the 64th
   or one with a malformed name is left out whole, and the run's data names
-  `query` or `headers` in its `cut` list, so nothing goes silently. An `hmac-sha256` endpoint signs only the body: its query and
+  `query` or `headers` in its `cut` list, so nothing goes silently. These
+  three bounds limit what a stranger's request carries into the hub's state,
+  its forward to the spoke and the run; they are bounds on outside input and
+  limit no action of the person or an agent. An `hmac-sha256` endpoint signs only the body: its query and
   headers are not signed, so a captured delivery can be sent again with any
   of them, and the editor says so under the endpoint until the routine has a
   replay key.
@@ -307,10 +310,17 @@ Chat still take no app-managed tools.
   changes or unseen CI attempts. Event metadata enters the ordinary Work or
   Code turn as framed external data and is recorded for exact-input recovery;
   it cannot edit the task or grant permissions. An event's data holds up to
-  120,000 characters, and the prompt a run receives up to 120,000 (room for a
-  large delivery whole while a turn stays well inside a model's context); a longer
-  prompt loses the end of the framed event first, then the end of its longest
-  filled values and at last whole values, each marked, and is never refused. A
+  120,000 characters, which bounds the outside data a pending event journals;
+  a larger delivery is shrunk and the paths cut are named in the data's `cut`
+  list. The prompt a run receives holds up to 120,000
+  (`AUTOMATION_DISPATCH_PROMPT_MAX_CHARS`), room for a large delivery whole
+  while a turn stays well inside a model's context: a task holds at most
+  8,192 characters, which leaves 111,806 for the framed event after the blank
+  line between them. Both are bounds on outside input and limit no action of
+  the person or an agent. A longer prompt is cut, never refused: a task with
+  no placeholder sends the framed event, which loses its end; a task with
+  placeholders sends only their values, whose longest lose their ends and then
+  whole values are left out from the last, each marked where it was cut. A
   webhook routine's task may name placeholders: `{{body.<path>}}`,
   `{{headers.<name>}}` and `{{query.<name>}}` fill with one value of the
   delivery (an object or list as indented JSON), and `{{body}}`,
@@ -319,7 +329,13 @@ Chat still take no app-managed tools.
   so, a missing value fills empty and is named after the task, and text in
   braces that is no placeholder stays as written. A run started by hand with
   no delivery fills every placeholder empty and says it was started by hand,
-  so no placeholder reaches the agent as raw text. Only the filled values reach
+  so no placeholder reaches the agent as raw text. A run a delivery starts
+  runs at the routine's level like any other run, and under Strict it asks
+  exactly as any run at that level asks
+  ([Guardrail levels and Strict](approvals.md#guardrail-levels-and-strict)).
+  The delivery's text, every filled placeholder included, is outside content
+  and reaches the agent marked and framed as such, in a new thread or the
+  routine's own. Only the filled values reach
   the run when the task names a placeholder; otherwise the whole framed
   delivery follows the task. A delivery larger than the event's bound is
   shrunk, its longest strings cut first (only where cutting makes it
