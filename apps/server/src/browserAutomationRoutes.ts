@@ -217,6 +217,11 @@ export interface BrowserAutomationRouteDependencies {
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project of a Code or Work thread; undefined for a thread this host does not hold. */
   readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
+  /**
+   * Records that someone other than a local window answered a prompt in this
+   * thread's running turn, so the turn's finish-wait keeps its card.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
 }
 
 export function createBrowserAutomationRouteHandler(
@@ -948,10 +953,10 @@ export function createBrowserAutomationRouteHandler(
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.
+        const prompt = dependencies.approvals
+          .list(windowId)
+          .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (hubIntroduced) {
-          const prompt = dependencies.approvals
-            .list(windowId)
-            .find((listed) => String(listed.approvalId) === String(decision.approvalId));
           const refusal =
             prompt === undefined || prompt.mode === "chat"
               ? undefined
@@ -963,6 +968,9 @@ export function createBrowserAutomationRouteHandler(
           if (refusal !== undefined) {
             return failure({ category: "unauthorized", message: refusal }, 403, origin);
           }
+        }
+        if (prompt !== undefined && callerKind !== "local-window") {
+          dependencies.answeredElsewhere?.(String(prompt.threadId));
         }
         const accepted = dependencies.approvals.decide(windowId, decision, actor);
         return success({ accepted }, origin, accepted ? 200 : 409);

@@ -619,6 +619,8 @@ export function startOctantServer(
       resolveThreadStrict,
       // Deferred: Work's running turns are wired later in this scope.
       runningWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
+      // Deferred like the line above: the store is built with Work's request state.
+      answeredElsewhere: (threadId) => turnsAnsweredElsewhere.mark(threadId),
       onWindowRevoked,
       browserAuthority,
       externalContentIngestionStore,
@@ -765,6 +767,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       personDevices,
       hubActScopeSlot,
       toolEffectLedger,
@@ -2144,6 +2147,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       hubActScopeSlot,
       resolveThreadStrict,
       onWindowRevoked,
@@ -3269,6 +3273,7 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       personDevices,
       navigatorStopSlot,
       providerUsageLimitsService,

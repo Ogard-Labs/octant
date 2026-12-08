@@ -111,10 +111,13 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
   Pick<FoundationsWiring, "browserAuthority" | "resolveThreadStrict"> & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 export function wireContext(deps: ContextDependencies) {
   const {
+    answeredElsewhere,
     hubActScopeSlot,
     agentMessageProjection,
     onWindowRevoked,
@@ -1068,6 +1071,7 @@ export function wireContext(deps: ContextDependencies) {
       readCodeThread: (threadId) => persistence.readCodeThread(threadId),
       readWorkThread: (threadId) => workThreadProjection.read(threadId),
     }),
+    answeredElsewhere,
   });
   const agentMessageRoutes = createAgentMessageRouteHandler({
     windowAuthorityStore,

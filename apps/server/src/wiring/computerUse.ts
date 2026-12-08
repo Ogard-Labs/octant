@@ -166,10 +166,13 @@ export type ComputerUseDependencies = Pick<ServerStart, "options" | "persistence
   > & {
     /** The level a Work thread's running turn holds; wired later, read per call. */
     readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
+    /** Marks a thread's running turn as answered from outside a local window; wired later. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 export function wireComputerUse(deps: ComputerUseDependencies) {
   const {
+    answeredElsewhere,
     browserAuthority,
     childResources,
     childToolHost,
@@ -774,6 +777,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     void computerUseRuntime.revokeWindow(windowId);
   });
   const computerUseRoutes = createComputerUseRouteHandler({
+    answeredElsewhere,
     runtime: computerUseRuntime,
     windowAuthorityStore,
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
