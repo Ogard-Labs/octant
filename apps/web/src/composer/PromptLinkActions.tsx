@@ -22,12 +22,9 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
   readonly withProject: ReturnType<typeof action>;
 } {
   const { projects, instances } = useContext(PromptLinkScopeContext);
-  // Which Copy action last found the prompt too long for its link, and for
-  // which words: the notice leaves once the words change.
-  const [tooLong, setTooLong] = useState<{
-    readonly which: "alone" | "with-project";
-    readonly words: string;
-  }>();
+  // Why the last Copy made no link, and for which words: the notice leaves
+  // once the words change.
+  const [refused, setRefused] = useState<{ readonly words: string; readonly text: string }>();
   const { location } = binding.target;
   const mode = location.mode;
   const words = binding.draft.text;
@@ -59,37 +56,40 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
   };
   // The link is built when it is copied, so the builder and the
   // hidden-character policy load with the first copy, not with every composer.
-  const copy = async (which: "alone" | "with-project", input: PromptLinkInput) => {
-    const { buildPromptLink } = await import("./promptLink");
-    const result = buildPromptLink(input);
-    if (result.status === "too-long") setTooLong({ which, words: input.words });
-    else if (result.status === "built") {
-      setTooLong(undefined);
-      void copyText(result.url);
+  const copy = async (input: PromptLinkInput) => {
+    const refuse = (text: string) => setRefused({ words: input.words, text });
+    let built: Awaited<typeof import("./promptLink")>;
+    try {
+      built = await import("./promptLink");
+    } catch {
+      // A window left open across an update may no longer have the file.
+      return refuse("Reload this window to copy a prompt link.");
     }
+    const result = built.buildPromptLink(input);
+    if (result.status === "too-long") return refuse("This prompt is too long for a link.");
+    // Words of only hidden characters pass the cheap check that enables Copy.
+    if (result.status === "empty") return refuse("This prompt has only hidden characters.");
+    setRefused(undefined);
+    void copyText(result.url);
   };
-  function action(label: string, which: "alone" | "with-project", input: PromptLinkInput) {
+  function action(label: string, input: PromptLinkInput) {
     return {
       label,
       icon: <Link size={14} />,
       disabled: input.words.trim().length === 0,
-      onSelect: () => void copy(which, input),
+      onSelect: () => void copy(input),
     };
   }
-  const aloneAction = action("Copy prompt link", "alone", alone);
-  const withProjectAction = action(
-    "Copy prompt link with Project and model",
-    "with-project",
-    withProject,
-  );
+  const aloneAction = action("Copy prompt link", alone);
+  const withProjectAction = action("Copy prompt link with Project and model", withProject);
   useRegisterComposerMenuAction("composer-prompt-link", aloneAction);
   useRegisterComposerMenuAction("composer-prompt-link-with-project", withProjectAction);
   useComposerNoticeSink(
     "composer-prompt-link",
-    tooLong !== undefined && tooLong.words === words
+    refused !== undefined && refused.words === words
       ? {
           key: "composer-prompt-link",
-          text: "This prompt is too long for a link.",
+          text: refused.text,
           tone: "warning",
         }
       : undefined,

@@ -11103,7 +11103,7 @@ describe("prompt links", () => {
     expect(JSON.stringify(codeApi.execute.mock.calls)).not.toContain("defaultModel");
   });
 
-  it("offers both Copy prompt link actions in a New thread draft and in a thread's composer, and disables them while the composer is empty", async () => {
+  it("offers both Copy prompt link actions in a New thread draft and in a thread's composer, and disables them while the composer is empty, and says why words of only hidden characters make no link", async () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
@@ -11134,7 +11134,19 @@ describe("prompt links", () => {
     const [aloneNow] = await openMenu();
     expect(aloneNow).not.toHaveAttribute("aria-disabled", "true");
     await user.click(aloneNow);
-    expect(writeText).toHaveBeenCalledWith("octant://chat/new?prompt=Share%20me");
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("octant://chat/new?prompt=Share%20me"),
+    );
+
+    // Words of only hidden characters make no link, and Copy says why.
+    writeText.mockClear();
+    const composer = await firstMessage();
+    await user.clear(composer);
+    await user.type(composer, "\u200B");
+    const [aloneHidden] = await openMenu();
+    await user.click(aloneHidden);
+    expect(await screen.findByText("This prompt has only hidden characters.")).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
   });
 
   it("says the prompt is too long when only the link with Project and model would be too long", async () => {
