@@ -430,6 +430,30 @@ describe("AutomationDefinitionEditor creation", () => {
     });
   });
 
+  it("shows every numbered field of a source other than the Webhook source at once", async () => {
+    const props = editorProps({
+      catalog: catalog({
+        eventSources: [
+          {
+            integrationId: "selected-connection",
+            sourceId: "labels",
+            label: "Labelled issues",
+            fields: [
+              { id: "label-1", label: "First label", required: false },
+              { id: "label-2", label: "Second label", required: false },
+            ],
+          },
+        ],
+      }),
+    });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Labelled issues");
+    expect(screen.getByLabelText("First label")).toBeVisible();
+    expect(screen.getByLabelText("Second label")).toBeVisible();
+  });
+
   it("offers file arrivals for Code and refuses them for Chat", async () => {
     render(<AutomationDefinitionEditor {...editorProps()} />);
     await userEvent.click(screen.getByRole("button", { name: "Code" }));

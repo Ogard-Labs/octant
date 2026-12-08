@@ -1,5 +1,9 @@
 import { useId } from "react";
-import type { AutomationEventSourceChoice } from "@octant/contracts";
+import {
+  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type AutomationEventSourceChoice,
+} from "@octant/contracts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import type { RoutineScheduleFormState } from "./RoutineScheduleFields";
@@ -8,15 +12,20 @@ const key = (source: Pick<AutomationEventSourceChoice, "integrationId" | "source
   JSON.stringify([source.integrationId, source.sourceId]);
 
 /**
- * A numbered field (`when-2`) shows once the one before it is filled, so a
- * source that offers sixteen conditions opens with one empty field.
+ * A Webhook condition (`when-2`) shows once the one before it is filled, so
+ * the sixteen conditions open as one empty field. Every other field, of this
+ * source or any other, shows as it always has.
  */
-function shown(id: string, values: Readonly<Record<string, string>>): boolean {
-  const numbered = /^(.*-)([0-9]+)$/.exec(id);
-  if (numbered?.[1] === undefined || numbered[2] === undefined) return true;
-  const index = Number(numbered[2]);
-  if (index <= 1 || (values[id] ?? "") !== "") return true;
-  return (values[`${numbered[1]}${index - 1}`] ?? "").trim() !== "";
+function shown(
+  source: Pick<AutomationEventSourceChoice, "integrationId">,
+  id: string,
+  values: Readonly<Record<string, string>>,
+): boolean {
+  if (source.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID) return true;
+  if (!id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)) return true;
+  const index = Number(id.slice(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX.length));
+  if (!Number.isInteger(index) || index <= 1 || (values[id] ?? "") !== "") return true;
+  return (values[`${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index - 1}`] ?? "").trim() !== "";
 }
 
 export function RoutineEventFields(props: {
@@ -58,7 +67,7 @@ export function RoutineEventFields(props: {
         ) : null}
       </div>
       {selected?.fields
-        .filter((field) => shown(field.id, props.trigger.eventFilters))
+        .filter((field) => shown(selected, field.id, props.trigger.eventFilters))
         .map((field) => {
           const listId =
             field.options !== undefined && field.options.length > 0
