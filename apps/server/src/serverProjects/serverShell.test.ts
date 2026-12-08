@@ -26,6 +26,20 @@ describe("server Project shell", () => {
     ).toEqual({ status: "unavailable", output: "", truncated: false, launched: false });
   });
 
+  it("does not say a command never started when the connection dropped after it reached the server", async () => {
+    const shell = createServerShell({
+      connection: {
+        run: async () => ({ status: "unreachable", message: "broken pipe", started: true }),
+      },
+      server: () => server,
+      root: "/srv/app",
+      record: () => "recorded",
+    });
+    const run = await shell.run({ command: "make test", cwd: "/srv/app", timeoutMs: 1_000 });
+    expect(run.status).toBe("unavailable");
+    expect(run.launched).toBeUndefined();
+  });
+
   it("holds back a command that ran when its record fails, without saying it never started", async () => {
     const shell = createServerShell({
       connection: {

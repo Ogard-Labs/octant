@@ -37,7 +37,13 @@ export type ServerCall =
       readonly truncated: boolean;
     }
   /** The server could not be reached, or the connection dropped; `message` says what ssh reported. */
-  | { readonly status: "unreachable"; readonly message: string; readonly errorOutput?: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      readonly errorOutput?: string;
+      /** The script had reached the server before the connection dropped, so it may have run. */
+      readonly started?: true;
+    };
 
 export interface ServerCallInput {
   /** A POSIX `sh` script; its arguments arrive as `$1`, `$2`, …. */
@@ -553,6 +559,7 @@ export class ServerConnection {
             status: "unreachable",
             message: message ?? "The connection closed before the server answered.",
             errorOutput: errorText.slice(0, 4_096),
+            ...(reached ? { started: true as const } : {}),
           });
           return;
         }

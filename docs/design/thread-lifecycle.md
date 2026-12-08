@@ -460,9 +460,9 @@ signal, timed out, had its approval denied or cancelled, or may have run
 without an exit status the host could read fails, and how much of its output
 the host kept never changes that. Failing a check whose exit status the host
 could not read applies with Strict off; it holds the
-[hard line](../architecture.md#hard-lines) that capabilities are reported
-honestly and fail closed, since the receipt is the host's proof and a result
-it never saw is not proof. A check is `unavailable`, which does not stop
+[hard line](../architecture.md#hard-lines) "Providers report capabilities
+honestly and fail closed": the receipt is the host's proof of what the
+provider's agent claims, and a result the host never saw is not proof. A check is `unavailable`, which does not stop
 the report and is never counted as proven, only when it never started: the
 thread has no folder, the host has no way to run it, or Octant refused it on
 purpose. If any check

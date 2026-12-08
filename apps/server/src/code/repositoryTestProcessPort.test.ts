@@ -913,17 +913,30 @@ describe("RepositoryTestProcessPort", () => {
   });
 
   it.each([
-    { leader: "exited 1", exitCode: 1, expected: { termination: "exited", exitCode: 1 } },
+    {
+      leader: "exited 1",
+      exitCode: 1,
+      signalCode: null,
+      expected: { termination: "exited", exitCode: 1 },
+    },
+    {
+      leader: "ended by a signal",
+      exitCode: null,
+      signalCode: "SIGSEGV",
+      expected: { termination: "exited", exitCode: null },
+    },
     {
       leader: "status unknown",
       exitCode: null,
+      signalCode: null,
       expected: { termination: "unavailable", exitCode: null, launched: true },
     },
   ] as const)(
     "stops what a command left running when it ends before its receipt, and reports the leader's own status ($leader)",
-    async ({ exitCode, expected }) => {
+    async ({ exitCode, signalCode, expected }) => {
       const child = fakeChild(4321);
       child.exitCode = exitCode;
+      child.signalCode = signalCode;
       let groupAlive = true;
       const signals: Array<[number, NodeJS.Signals]> = [];
       const port = new RepositoryTestProcessPort(
@@ -935,7 +948,8 @@ describe("RepositoryTestProcessPort", () => {
           killProcessGroup: (pid, signal) => {
             signals.push([pid, signal]);
             groupAlive = false;
-            child.close(exitCode, null);
+            // The close comes after Octant's stop, so its code says nothing about the leader.
+            child.close(0, null);
           },
           gracefulTimeoutMs: 1,
         }),

@@ -68,9 +68,18 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
           : call.status === "unreachable"
             ? {
                 status: "unavailable",
-                output: `The server could not be reached (${call.message}). The command did not run here or there.`,
-                truncated: false,
-                launched: false,
+                ...(call.started === true
+                  ? {
+                      // The script reached the server before the connection
+                      // dropped, so the command may have run there.
+                      output: `The connection to the server dropped (${call.message}). The command may have run there; its result is unknown.`,
+                      truncated: false,
+                    }
+                  : {
+                      output: `The server could not be reached (${call.message}). The command did not run here or there.`,
+                      truncated: false,
+                      launched: false as const,
+                    }),
               }
             : {
                 status: call.status,

@@ -1626,6 +1626,16 @@ describe("native harness composition", () => {
       });
       await unstarted.bash("git push -u origin feature/mine");
       expect(unstarted.forgeRecorded).not.toHaveBeenCalled();
+
+      const unrecorded = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "unavailable",
+        fullAccessRun: { status: "unavailable", output: "pushed", truncated: false },
+      });
+      expect(JSON.stringify(await unrecorded.bash("git push"))).not.toContain("pushed");
+      expect(unrecorded.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", command: "git push" }),
+      );
     });
 
     it.each([
