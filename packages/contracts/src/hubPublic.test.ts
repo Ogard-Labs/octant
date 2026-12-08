@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
+  PUBLIC_FORWARD_MAX_BODY_BYTES,
   PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
+  PUBLIC_FORWARD_MAX_PATH_CHARS,
   PUBLIC_FORWARD_MAX_WIRE_BYTES,
+  WEBHOOK_QUERY_MAX_CHARS,
+  type PublicForwardEnvelope,
   decodeHubRelayDevicesReceipt,
   decodeRelayAddress,
   decodeWebhookDeliveryEnvelope,
@@ -34,6 +39,20 @@ describe("the relay address a hub names", () => {
 describe("a public request forwarded over the private link", () => {
   it("fits the link's own bound at its largest, so the transport never cuts one the route read", () => {
     expect(PUBLIC_FORWARD_MAX_ENVELOPE_BYTES).toBeLessThanOrEqual(PUBLIC_FORWARD_MAX_WIRE_BYTES);
+  });
+
+  it("reads the largest request an entrance takes, its text all characters that escape", () => {
+    const quotes = (length: number) => '"'.repeat(length);
+    const largest: PublicForwardEnvelope = {
+      method: "POST",
+      path: `/${quotes(PUBLIC_FORWARD_MAX_PATH_CHARS - 1)}`,
+      query: quotes(WEBHOOK_QUERY_MAX_CHARS),
+      headers: { "x-a": quotes(PUBLIC_ENTRANCE_MAX_HEADER_BYTES) },
+      body: Buffer.alloc(PUBLIC_FORWARD_MAX_BODY_BYTES).toString("base64"),
+    };
+    expect(Buffer.byteLength(JSON.stringify(largest))).toBeLessThanOrEqual(
+      PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
+    );
   });
 });
 
