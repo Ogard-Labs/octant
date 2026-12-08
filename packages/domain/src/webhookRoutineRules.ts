@@ -13,6 +13,8 @@ import {
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
   AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+  WEBHOOK_FORWARDED_HEADERS,
+  WEBHOOK_VERIFICATION_HEADERS,
 } from "@octant/contracts";
 
 /** One delivery as the spoke keeps it: no signature, timestamp or id header. */
@@ -102,7 +104,36 @@ export type WebhookRoutineRulesReading =
       readonly status: "refused";
       readonly kind: "unknown-key" | "unreadable-value";
       readonly key: string;
+    }
+  | {
+      readonly status: "refused";
+      /** The key names a value no delivery the routine reads carries; `reason` says why. */
+      readonly kind: "never-present";
+      readonly key: string;
+      readonly reason: string;
     };
+
+/** The forwarded headers the spoke keeps for its routines. */
+const ROUTINE_HEADERS: ReadonlyArray<string> = WEBHOOK_FORWARDED_HEADERS.filter(
+  (name) => !(WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name),
+);
+
+/**
+ * Why no delivery a routine reads carries this value, or nothing when one can.
+ * A condition on such a name never holds (or, with `is-not`, always does), so
+ * a Save refuses it rather than store a rule that cannot work. The hub
+ * forwards only the headers its schemes sign or name, and no query.
+ */
+export function webhookExpressionNeverPresent(expression: WebhookExpression): string | undefined {
+  if (expression.kind === "body") return undefined;
+  const { name } = expression;
+  if (expression.kind === "query")
+    return `Octant does not carry a delivery's query to its routines, so query.${name} is never there`;
+  if ((WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name))
+    return `the ${name} header only proves a delivery, and the spoke does not keep it`;
+  if (ROUTINE_HEADERS.includes(name)) return undefined;
+  return `Octant carries only the ${ROUTINE_HEADERS.join(" and ")} headers to a routine, not ${name}`;
+}
 
 const SEGMENT = /^([^\s.[\]{}]+)(\[\])?$/;
 const HEADER_NAME = /^[a-z0-9!#$%&'*+^_`|~.-]+$/;
@@ -187,6 +218,11 @@ export function readWebhookRoutineRules(
       const parts = readWebhookTemplate(value);
       if (parts === undefined || !parts.some((part) => part.kind === "value"))
         return { status: "refused", kind: "unreadable-value", key };
+      for (const part of parts) {
+        const reason =
+          part.kind === "value" ? webhookExpressionNeverPresent(part.expression) : undefined;
+        if (reason !== undefined) return { status: "refused", kind: "never-present", key, reason };
+      }
       replayKey = value;
       continue;
     }
@@ -200,6 +236,8 @@ export function readWebhookRoutineRules(
       if (value === "") continue;
       foldBy = readWebhookExpression(value);
       if (foldBy === undefined) return { status: "refused", kind: "unreadable-value", key };
+      const reason = webhookExpressionNeverPresent(foldBy);
+      if (reason !== undefined) return { status: "refused", kind: "never-present", key, reason };
       continue;
     }
     const condition = CONDITION_KEY.exec(key);
@@ -208,6 +246,8 @@ export function readWebhookRoutineRules(
     if (value === "") continue;
     const read = readWebhookCondition(value);
     if (read === undefined) return { status: "refused", kind: "unreadable-value", key };
+    const reason = webhookExpressionNeverPresent(read.expression);
+    if (reason !== undefined) return { status: "refused", kind: "never-present", key, reason };
     conditions.push(read);
   }
   const fold: WebhookFold | undefined =

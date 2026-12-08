@@ -49,7 +49,7 @@ export function webhookRoutineInputProperties(clearable: boolean): Record<string
       items: { type: "string" },
       maxItems: AUTOMATION_WEBHOOK_CONDITIONS_MAX,
       description:
-        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each), headers.x or query.x; all must hold',
+        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each) or headers.x; all must hold',
     },
     webhookFoldSeconds: { type: "integer", minimum: 10, maximum: 3_600 },
     webhookFoldBy: { type: "string" },
@@ -147,8 +147,31 @@ export function webhookRoutineKeysRefusal(
     message:
       reading.kind === "unknown-key"
         ? `${input} is not a key the Webhook source reads.`
-        : `${input} cannot be read: "${filters[reading.key] ?? ""}". Conditions are "<expression> <test>", expressions body.<path>, headers.<name> or query.<name>, and a replay key holds at least one {{expression}}.`,
+        : reading.kind === "never-present"
+          ? `${input} ${neverPresentText(reading.key, filters[reading.key] ?? "", reading.reason)}`
+          : `${input} cannot be read: "${filters[reading.key] ?? ""}". ${GRAMMAR}`,
   };
+}
+
+const GRAMMAR =
+  'Conditions are "<expression> <test>", expressions body.<path> or headers.<name>, and a replay key holds at least one {{expression}}.';
+
+function neverPresentText(key: string, value: string, reason: string): string {
+  return `"${value}" can never ${key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX) ? "hold" : "fill"}: ${reason}.`;
+}
+
+/** Why a Save of these keys from the routine editor is refused, in the words of what the person typed. */
+export function webhookRoutineSaveRefusal(
+  filters: Readonly<Record<string, string>>,
+): string | undefined {
+  const reading = readWebhookRoutineRules(filters);
+  if (reading.status === "read") return undefined;
+  const value = filters[reading.key] ?? "";
+  return reading.kind === "unknown-key"
+    ? `The Webhook source does not read ${reading.key}.`
+    : reading.kind === "never-present"
+      ? neverPresentText(reading.key, value, reading.reason)
+      : `"${value}" cannot be read. ${GRAMMAR}`;
 }
 
 /** The lines a person's card shows for these keys, so it shows exactly what will run. */

@@ -50,7 +50,6 @@ describe("webhook routine conditions", () => {
     expect(matches(["body.merged starts-with t"])).toBe(false);
     expect(matches(["body.merged exists"])).toBe(false);
     expect(matches(["body.merged is-not true"])).toBe(true);
-    expect(matches(["query.ref exists"])).toBe(false);
     // A body that is neither JSON nor form fields has no paths.
     expect(matches(["body.action exists"], { ...pullRequest, body: "action=opened" })).toBe(false);
     expect(
@@ -108,6 +107,33 @@ describe("webhook routine conditions", () => {
       ],
     });
     expect(readWebhookExpression("query.ref")).toEqual({ kind: "query", name: "ref" });
+  });
+
+  it("refuses a condition, fold key or replay key on a value no delivery carries to a routine, and names it", () => {
+    for (const [filters, key, why] of [
+      [{ "when-1": "query.ref is main" }, "when-1", "query.ref"],
+      [{ "when-1": "headers.authorization exists" }, "when-1", "not authorization"],
+      [{ "when-2": "headers.x-custom is-not a" }, "when-2", "not x-custom"],
+      [{ "when-1": "headers.webhook-signature exists" }, "when-1", "only proves a delivery"],
+      [{ "fold-by": "headers.host" }, "fold-by", "not host"],
+      [{ "fold-by": "query.ref" }, "fold-by", "query.ref"],
+      [{ "replay-key": "pr-{{query.id}}" }, "replay-key", "query.id"],
+      [{ "replay-key": "{{headers.x-github-delivery}}" }, "replay-key", "only proves a delivery"],
+    ] as const) {
+      expect(readWebhookRoutineRules(filters), JSON.stringify(filters)).toMatchObject({
+        status: "refused",
+        kind: "never-present",
+        key,
+        reason: expect.stringContaining(why),
+      });
+    }
+    expect(
+      readWebhookRoutineRules({
+        "when-1": "headers.x-github-event is push",
+        "fold-by": "headers.content-type",
+        "replay-key": "{{body.id}}",
+      }).status,
+    ).toBe("read");
   });
 });
 

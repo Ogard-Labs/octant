@@ -26,6 +26,7 @@ import {
   WEBHOOK_DEDUPE_RETENTION_MS,
   WEBHOOK_HOLD_MS,
   WEBHOOK_TIMESTAMP_WINDOW_MS,
+  WEBHOOK_VERIFICATION_HEADERS,
   WebhookEndpointId,
   type AutomationIntegrationEvent,
   type HubMembershipChangedPayload,
@@ -84,14 +85,7 @@ const CLAIMED_MAX = 50_000;
 // A folded burst holds one of them however long it runs.
 const UNREAD_PER_ENDPOINT_MAX = 20;
 /** Headers that only prove a delivery; they are checked and never kept past that. */
-const VERIFICATION_HEADERS: ReadonlySet<string> = new Set([
-  "webhook-id",
-  "webhook-timestamp",
-  "webhook-signature",
-  "x-hub-signature-256",
-  "x-github-delivery",
-  "stripe-signature",
-]);
+const VERIFICATION_HEADERS: ReadonlySet<string> = new Set(WEBHOOK_VERIFICATION_HEADERS);
 /** The longest part after `whsec_` a pasted Stripe secret may have; it bounds the published list. */
 export const STRIPE_SECRET_BODY_MAX = 240;
 /** Stripe's signing secret as its dashboard shows it; Stripe keys the HMAC with the whole string. */

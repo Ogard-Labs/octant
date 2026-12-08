@@ -76,6 +76,7 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthor
 import type { AutomationCommandService, AutomationThreadTarget } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
+import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
 import type {
   AutomationFileSourcePreparation,
@@ -894,6 +895,14 @@ async function handleCommand(
         200,
         origin,
       );
+    // Named by what the person typed, so they can see which value no delivery carries.
+    const keysRefusal =
+      checked.definition.trigger.kind === "integration-event" &&
+      checked.definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+        ? webhookRoutineSaveRefusal(checked.definition.trigger.filters)
+        : undefined;
+    if (keysRefusal !== undefined)
+      return jsonResponse(commandFailure("invalid", keysRefusal), 200, origin);
     const current = () =>
       !signal.aborted &&
       context.abortSignal?.aborted !== true &&

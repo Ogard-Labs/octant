@@ -992,6 +992,36 @@ describe("automation routes", () => {
     expect(run.kind).toBe("automation-run-accepted");
   });
 
+  it("refuses to save a webhook condition on a value no delivery carries, and names it", async () => {
+    const harness = createHarness();
+    const result = decodeAutomationCommandResult(
+      await json(
+        await harness.handler(
+          postCommand({
+            kind: "create-automation",
+            automationId: automationId("af03"),
+            expectedVersion: 0,
+            definition: {
+              ...automationDefinitionDraftFixture(),
+              trigger: {
+                kind: "integration-event",
+                integrationId: "octant.webhooks",
+                sourceId: "endpoint",
+                filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA", "when-1": "query.ref is main" },
+                pollMinutes: 1,
+                automaticStartLimit: 8,
+              },
+            },
+          }),
+        ),
+      ),
+    );
+    expect(result).toMatchObject({
+      kind: "automation-command-failed",
+      message: expect.stringMatching(/"query\.ref is main" can never hold: .*query\.ref/),
+    });
+  });
+
   it("rejects command bodies that smuggle principal or origin", async () => {
     const harness = createHarness();
     const withPrincipal = await harness.handler(
