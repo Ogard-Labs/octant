@@ -373,6 +373,41 @@ describe("live child execution authority", () => {
     ).toThrow();
   });
 
+  it("refuses a helper held at Accept edits under an Auto Work parent once Strict is on", () => {
+    // No shell, Git or network, so only the level decides under Strict.
+    const helper = {
+      filesystem: true,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: true,
+      executionPolicy: "auto-accept-edits" as const,
+      permissionPersistence: "current-session" as const,
+    };
+    const ceilingUnder = (strict: boolean) =>
+      scheduledAgentRunLiveAuthority({
+        persistence: {} as never,
+        readWorkThread: () => ({ ...workThread(), access: "auto" as const }),
+        strict: () => strict,
+        run: {
+          parentThreadId: parentId(ids.code),
+          routingReceipt: { mode: "work" },
+          authority: helper,
+        } as never,
+      });
+    const open = ceilingUnder(false);
+    if (open === undefined) throw new Error("The Auto Work parent should be readable.");
+    expect(clampAgentRunAuthority({ parentAuthority: open, requestedAuthority: helper })).toEqual(
+      expect.objectContaining({ executionPolicy: "auto-accept-edits" }),
+    );
+    const strict = ceilingUnder(true);
+    if (strict === undefined) throw new Error("The Strict Work parent should be readable.");
+    expect(() =>
+      clampAgentRunAuthority({ parentAuthority: strict, requestedAuthority: helper }),
+    ).toThrow();
+  });
+
   it("uses only the admitted window's session grant without requiring a visible parent tab", () => {
     const authority = new CodeSessionAuthorityStore();
     const otherWindow = decodeWindowId("00000000-0000-4000-8000-00000000a002");
@@ -1056,7 +1091,7 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
 });
 
 describe("a parent at Auto", () => {
-  it("ranks a Work or Code parent at Auto as reviewed, and one whose turn holds Ask first as not", () => {
+  it("ranks a Work or Code parent at Auto as reviewed, and one whose turn holds Ask first or that runs under Strict as not", () => {
     const work = { ...workThread(), access: "auto" as const };
     const workWorkspace = withSurface(
       {
@@ -1075,18 +1110,22 @@ describe("a parent at Auto", () => {
         title: work.title,
       }),
     );
-    const readWork = (runningWorkTurnAccess?: WorkAccess) =>
+    const readWork = (runningWorkTurnAccess?: WorkAccess, strict = false) =>
       authorize({
         workspace: workWorkspace,
         work,
         project: workProject(),
         parentThreadId: String(work.id),
-        strict: false,
+        strict,
         ...(runningWorkTurnAccess === undefined ? {} : { runningWorkTurnAccess }),
       });
     expect(readWork()?.parentReviewed).toBe(true);
     expect(readWork()?.liveAuthority.executionPolicy).toBe("approval-gated");
     expect(readWork("ask-first")?.parentReviewed).toBeUndefined();
+    // Under Strict a Work parent's helpers stay at Ask first, so neither
+    // Accept edits nor Auto starts below an Auto Work thread there.
+    expect(readWork(undefined, true)?.parentReviewed).toBeUndefined();
+    expect(readWork("auto", true)?.parentReviewed).toBeUndefined();
 
     const code = decodeCodeThread({ ...codeThread(), autoApprove: true });
     const codeWorkspace = withSurface(

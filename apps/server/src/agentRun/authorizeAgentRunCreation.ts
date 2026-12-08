@@ -135,9 +135,11 @@ const workParentGrantFor = (
 
 /**
  * Whether a Work parent's helpers run under Auto: the thread stores Auto, its
- * running turn (if any) holds no lower level, and the grant is Ask first.
- * Strict keeps the grant at Ask first, so an Auto thread under Strict still
- * ranks as Auto. A read that fails ranks it as Ask first.
+ * running turn (if any) holds no lower level, Strict is off, and the grant is
+ * Ask first. Under Strict a Work parent's helpers stay at Ask first, and the
+ * Strict grant is always Ask first, so the grant alone cannot tell an Auto
+ * thread under Strict from one outside it. A read that fails ranks it as Ask
+ * first.
  */
 const workParentReviewed = (
   reads: WorkParentGrantReads,
@@ -147,6 +149,7 @@ const workParentReviewed = (
 ): boolean => {
   if (thread.access !== "auto" || grant.executionPolicy !== "approval-gated") return false;
   try {
+    if (reads.strict?.(threadId) !== false) return false;
     const running = reads.runningWorkTurnAccess?.(threadId);
     return running === undefined || running === "auto" || running === "full-access";
   } catch {

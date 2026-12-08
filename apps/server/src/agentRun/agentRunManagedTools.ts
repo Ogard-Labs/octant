@@ -19,10 +19,11 @@ import {
   agentRunDelegationCapabilities,
   agentRunStopReason,
   followUpAgentRunDelegation,
-  boundedAgentRunChildren,
+  budgetedAgentRunChildren,
   collectAgentRunResult,
   recordAgentRunResultConsumption,
   startAgentRunDelegation,
+  type AgentRunDelegationOptions,
   type AgentRunDelegationRouting,
   type AgentsToolTarget,
   type AgentsToolUnavailableTarget,
@@ -64,8 +65,8 @@ export interface AgentsManagedToolsOptions {
   readonly routing?: AgentRunDelegationRouting;
   readonly projectId?: string | undefined;
   readonly remote?: RemoteDelegationPort;
-  /** Whether Octant Shield would answer a helper's prompts as at Auto; see the delegation's own. */
-  readonly shieldReviewsHelpers?: () => boolean;
+  /** Whether Octant Shield would answer a helper's prompts on its runtime as at Auto; see the delegation's own. */
+  readonly shieldReviewsHelpers?: NonNullable<AgentRunDelegationOptions["shieldReviewsHelpers"]>;
   /**
    * The host's cancellation authority for this run on this window, in addition
    * to the occurrence-bound parent check the tool always applies first.
@@ -868,7 +869,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               ? { ...entry, waitingOn: { kind: "person-at-member" as const } }
               : entry,
           );
-        const local = boundedAgentRunChildren(
+        const local = budgetedAgentRunChildren(
           children.map((entry) => {
             const run = options.persistence.getById(entry.runId);
             const waiting =
@@ -882,7 +883,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   (options.orchestration.waitsForProviderSlot?.(run) === true
                     ? run.recoveryReason
                     : undefined));
-            return {
+            const row = {
               runId: String(entry.runId),
               role: entry.role,
               task: entry.task,
@@ -902,10 +903,17 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               ...(entry.usageResume === undefined
                 ? {}
                 : { usageResume: { status: entry.usageResume.status } }),
-              ...(waiting === undefined || run === undefined
-                ? {}
-                : { waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES) }),
             };
+            const child: typeof row & { readonly waitingOn?: Readonly<Record<string, unknown>> } =
+              row;
+            if (waiting === undefined || run === undefined)
+              return { full: child, bare: child, waiting: false };
+            const full: typeof child = {
+              ...row,
+              waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES),
+            };
+            const bare: typeof child = { ...row, waitingOn: waitingWords(waiting, 0) };
+            return { full, bare, waiting: true };
           }),
           { status: "ok" },
         );
@@ -1229,9 +1237,11 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
               settled.push(entry);
             }
+            // Whenever a helper in this answer waits on its person, whether
+            // it cut the wait short or settled beside the others.
+            const answersForPerson = onPerson.length > 0 || ready.some(waitsOnPerson);
             return answer({
-              status:
-                onPerson.length > 0 ? "waiting-on-person" : done ? "settled" : "still-running",
+              status: answersForPerson ? "waiting-on-person" : done ? "settled" : "still-running",
               waitFor,
               settled,
               pending: runIds.filter((runId) => !ready.includes(runId)),
