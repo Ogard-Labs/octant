@@ -180,15 +180,39 @@ describe("moving a Chat thread to another account from its actions menu", () => 
   const personal = "84000000-0000-4000-8000-0000000000b2" as never;
   const accounts = [{ id: personal, name: "Personal" }];
 
-  it("moves the thread to the account the person picks and says the conversation goes as text", async () => {
+  it("moves the thread to the account the person picks and says the session comes along when it can, as text otherwise", async () => {
     const user = userEvent.setup();
     const onMove = vi.fn(async () => undefined);
-    render(<ChatThreadActionsMenu moveToAccount={{ accounts, onMove }} view={view} />);
+    render(
+      <ChatThreadActionsMenu
+        moveToAccount={{ accounts, copiesSession: true, onMove }}
+        view={view}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
-    expect(await screen.findByText(/handed over as text/)).toBeVisible();
+    const copy = await screen.findByText(/handed over as text/);
+    expect(copy).toBeVisible();
+    expect(copy).toHaveTextContent("The provider's own session is copied there when it can be");
     await user.click(screen.getByRole("button", { name: "Personal" }));
     expect(onMove).toHaveBeenCalledWith(personal);
+  });
+
+  it("promises only a text handoff for a provider whose sessions cannot be copied between accounts", async () => {
+    const user = userEvent.setup();
+    render(
+      <ChatThreadActionsMenu
+        moveToAccount={{ accounts, copiesSession: false, onMove: vi.fn(async () => undefined) }}
+        view={view}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    const copy = await screen.findByText(/handed over as text/);
+    expect(copy).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(copy).not.toHaveTextContent("copied");
   });
 
   it("shows the move disabled with its reason while the thread's model pool is on", async () => {
@@ -196,7 +220,12 @@ describe("moving a Chat thread to another account from its actions menu", () => 
     const onMove = vi.fn(async () => undefined);
     render(
       <ChatThreadActionsMenu
-        moveToAccount={{ accounts, onMove, unavailableReason: "Turn off the model pool first." }}
+        moveToAccount={{
+          accounts,
+          copiesSession: true,
+          onMove,
+          unavailableReason: "Turn off the model pool first.",
+        }}
         view={view}
       />,
     );
@@ -213,7 +242,12 @@ describe("moving a Chat thread to another account from its actions menu", () => 
     const onMove = vi.fn(
       async () => "Wait for the running answer to finish before moving this thread.",
     );
-    render(<ChatThreadActionsMenu moveToAccount={{ accounts, onMove }} view={view} />);
+    render(
+      <ChatThreadActionsMenu
+        moveToAccount={{ accounts, copiesSession: true, onMove }}
+        view={view}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
     await user.click(screen.getByRole("button", { name: "Personal" }));

@@ -1495,6 +1495,24 @@ export class CodeOperationEventStore {
   }
 
   /**
+   * Whether the newest rewind of the conversation was journaled after the
+   * thread's latest provider session was recorded, as a turn's start reads
+   * it: that session still holds the removed turns, so the next turn neither
+   * resumes it nor copies it to another account.
+   */
+  #rewoundAfterSession(threadId: CodeThreadId): boolean {
+    const rewind = this.#rewinds(threadId, 1)[0];
+    if (rewind === undefined) return false;
+    const session = this.#journal.latestThreadEvents({
+      aggregateType: "code-operation",
+      threadId: String(threadId),
+      kind: "provider-session-ready",
+      limit: 1,
+    })[0];
+    return session === undefined || rewind.sequence > session.globalSequence;
+  }
+
+  /**
    * Whether a turn that started at a journal position was removed by a
    * rewind: it started at or after a rewind's first removed turn and before
    * that rewind was journaled. Turns sent after a rewind are the thread's own
@@ -1683,6 +1701,7 @@ export class CodeOperationEventStore {
       hasMore,
       ...(currentLimits.length === 0 ? {} : { limits: currentLimits.slice(0, 8) }),
       ...(restoreUndo === undefined ? {} : { restoreUndo }),
+      ...(this.#rewoundAfterSession(threadId) ? { rewoundAfterSession: true } : {}),
     });
   }
 
@@ -1972,6 +1991,9 @@ export class CodeOperationEventStore {
         ...(earlierUsage === undefined ? {} : { earlierUsage }),
         ...(limits.length === 0 ? {} : { limits: limits.slice(0, 8) }),
         ...(restoreUndo === undefined ? {} : { restoreUndo }),
+        ...(anchorId === undefined && this.#rewoundAfterSession(threadId)
+          ? { rewoundAfterSession: true }
+          : {}),
       }),
     };
   }

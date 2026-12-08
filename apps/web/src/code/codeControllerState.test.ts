@@ -14,6 +14,7 @@ import {
   approvalCallPreview,
   providerAnswerOutcome,
   providerRequestFromEvent,
+  sessionStartedAfter,
   totalTurnUsage,
 } from "./codeControllerState";
 import { applyActivityEvent } from "./transcriptActivity";
@@ -41,6 +42,46 @@ describe("commandReloadsThread", () => {
 
     expect(commandReloadsThread(reasoning, threadId)).toBe(false);
     expect(commandReloadsThread(rename, threadId)).toBe(true);
+  });
+});
+
+describe("sessionStartedAfter", () => {
+  const kept = [
+    { id: "u1", role: "user" as const },
+    { id: "a1", role: "assistant" as const, status: "completed" as const },
+  ];
+
+  it("holds a rewind until a reply that ran in a session of its own follows it", () => {
+    expect(sessionStartedAfter(kept, "a1")).toBe(false);
+    // The message is sent, and its turn stops before a session started: the
+    // old session still holds the removed turns.
+    const stopped = [
+      ...kept,
+      { id: "u2", role: "user" as const },
+      { id: "a2", role: "assistant" as const, status: "failed" as const },
+    ];
+    expect(sessionStartedAfter(stopped, "a1")).toBe(false);
+    expect(
+      sessionStartedAfter(
+        [...stopped.slice(0, 3), { id: "a2", role: "assistant", status: "completed" }],
+        "a1",
+      ),
+    ).toBe(true);
+    // A handoff is journaled only once its new session is ready.
+    expect(
+      sessionStartedAfter(
+        [
+          ...stopped.slice(0, 3),
+          { id: "a2", role: "assistant", status: "failed", handoff: {} as never },
+        ],
+        "a1",
+      ),
+    ).toBe(true);
+  });
+
+  it("reads a conversation rewound to nothing from its first message", () => {
+    expect(sessionStartedAfter([], "")).toBe(false);
+    expect(sessionStartedAfter(kept, "")).toBe(true);
   });
 });
 
