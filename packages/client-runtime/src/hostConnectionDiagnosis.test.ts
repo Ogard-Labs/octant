@@ -6,6 +6,7 @@ import {
   hostConnectionStoppedAt,
   HostTransportFailed,
 } from "./hostConnectionDiagnosis";
+import { createRelayFallbackFetch } from "./pairedHostRelay";
 import { RemoteConnectionError } from "./remoteConnection";
 import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
 
@@ -86,6 +87,26 @@ describe("a connection diagnosis", () => {
       "session",
     ]);
     expect(diagnosis.stages[0]?.outcome).toBe("failed");
+  });
+
+  it("a refusal that came through the relay names the relay route, not the direct dial that failed", async () => {
+    const fetch = createRelayFallbackFetch({
+      direct: async () => {
+        throw new ListenerUnreachable("reach");
+      },
+      relayed: () => async () => {
+        throw new ListenerTrustRefused("pin-mismatch");
+      },
+    });
+    const failure = await fetch(`${ORIGIN}/api/remote/hello`).catch((error: unknown) => error);
+    const diagnosis = diagnoseConnectionFailure(failure);
+    expect(diagnosis.route).toBe("relay");
+    expect(diagnosis.stages).toEqual([
+      { stage: "relay", outcome: "passed" },
+      { stage: "certificate", outcome: "failed", reason: "pin-mismatch" },
+      { stage: "identity", outcome: "not-reached" },
+      { stage: "session", outcome: "not-reached" },
+    ]);
   });
 
   it("each failed stage offers next steps", () => {
@@ -175,5 +196,8 @@ describe("a connection diagnosis", () => {
     expect(diagnosis.errorDetail).not.toContain("macbook.lan");
     expect(diagnosis.errorDetail).toContain("[address]");
     expect(diagnosis.addressClass).toBe("lan-private");
+    const lookup = diagnoseConnectionFailure(new Error("getaddrinfo ENOTFOUND studio"));
+    expect(lookup.errorDetail).toContain("ENOTFOUND [host name]");
+    expect(lookup.errorDetail).not.toContain("studio");
   });
 });

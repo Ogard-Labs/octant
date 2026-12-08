@@ -2138,6 +2138,7 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         status: "unreachable",
         message: answer.message,
         ...(failure === undefined ? {} : { failure }),
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
       });
     }
     if (answer.status === "refused" && typeof answer.message === "string") {
@@ -2170,6 +2171,7 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         httpStatus: answer.httpStatus,
         headers: Object.freeze(headers),
         body: answer.body,
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
       });
     }
   }

@@ -246,6 +246,34 @@ function findFailure(error: unknown): {
   return { failure: undefined, carrier: error };
 }
 
+const CARRIED_BY_RELAY = new WeakSet<object>();
+
+/**
+ * Marks a response, or a failure, that came through the hub's relay, so a
+ * diagnosis of what follows names the relay route rather than a direct one
+ * whose dial had in fact failed.
+ */
+export function markCarriedByRelay<T extends object>(value: T): T {
+  CARRIED_BY_RELAY.add(value);
+  return value;
+}
+
+export function carriedByRelay(value: unknown): boolean {
+  return typeof value === "object" && value !== null && CARRIED_BY_RELAY.has(value);
+}
+
+function chainCarriedByRelay(error: unknown): boolean {
+  const seen: Array<unknown> = [];
+  let current: unknown = error;
+  while (typeof current === "object" && current !== null && seen.length < 8) {
+    if (seen.includes(current)) return false;
+    if (CARRIED_BY_RELAY.has(current)) return true;
+    seen.push(current);
+    current = (current as ReadableError).cause;
+  }
+  return false;
+}
+
 /** The stage and code a failed attempt stopped at, for passing across a process boundary. */
 export function hostConnectionFailureOf(error: unknown): HostConnectionFailure | undefined {
   return findFailure(error).failure;
@@ -302,6 +330,12 @@ export function redactConnectionDetail(
   }
   return (
     redacted
+      // The name a lookup failed for, which may be one word with no dot
+      // (`getaddrinfo ENOTFOUND studio`).
+      .replace(
+        /\b(ENOTFOUND|EAI_AGAIN|EAI_NONAME|EAI_FAIL|EAI_NODATA)(\s+)[^\s"'<>)]+/g,
+        "$1$2[host name]",
+      )
       // Any URL or origin.
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)]+/gi, "[origin]")
       // A listener pin (`sha256-…`) or a hash-named fingerprint.
@@ -357,7 +391,8 @@ export function diagnoseConnectionFailure(
   context: { readonly origin?: string } = {},
 ): HostConnectionDiagnosis {
   const { failure, carrier } = findFailure(error);
-  const effectiveRoute: HostConnectionRoute = failure?.stage === "relay" ? "relay" : route;
+  const effectiveRoute: HostConnectionRoute =
+    failure?.stage === "relay" || chainCarriedByRelay(error) ? "relay" : route;
   const order = stagesFor(effectiveRoute);
   const failedIndex = failure === undefined ? -1 : order.indexOf(failure.stage);
   const stages: Array<HostConnectionStageResult> = order.map((stage, index) => {

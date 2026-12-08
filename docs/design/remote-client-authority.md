@@ -795,7 +795,11 @@
       and a **Copy connection report** action. The desktop's main process
       passes only the step and a short reason word across the bridge, never
       the error text. A browser whose platform `fetch` failed cannot see which
-      transport step failed, so it says so rather than guessing. The report
+      transport step failed, so it says so rather than guessing; so does a
+      request that timed out or a host that is busy, since neither names a
+      step. A hello the host refused stops at identity. When the hub's relay
+      carried the request, the report names the relay route, so the direct
+      dial that failed first never reads as passed. The report
       holds the time, app version, route, address class, each step's outcome
       and a redacted error detail: origins, host names and addresses are
       replaced, and it names neither the host nor this device. Rationale:

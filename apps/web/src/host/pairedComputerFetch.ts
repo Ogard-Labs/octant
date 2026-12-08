@@ -1,4 +1,7 @@
-import { HostTransportFailed } from "@octant/client-runtime/host-connection-diagnosis";
+import {
+  HostTransportFailed,
+  markCarriedByRelay,
+} from "@octant/client-runtime/host-connection-diagnosis";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 
 /**
@@ -42,15 +45,17 @@ export function createPairedComputerFetch(
     const answer = await (signal === undefined ? answered : raceAbort(answered, signal));
     if (answer.status === "unreachable") {
       // Keeps the stage it stopped at, so the window can say where it failed.
-      throw new HostTransportFailed(answer.message, answer.failure);
+      const failed = new HostTransportFailed(answer.message, answer.failure);
+      throw answer.relayed === true ? markCarriedByRelay(failed) : failed;
     }
     if (answer.status !== "answered") throw new TypeError(answer.message);
     const bodyless =
       answer.httpStatus === 204 || answer.httpStatus === 205 || answer.httpStatus === 304;
-    return new Response(bodyless ? null : new Uint8Array(answer.body), {
+    const response = new Response(bodyless ? null : new Uint8Array(answer.body), {
       status: answer.httpStatus,
       headers: answer.headers.map(([name, value]) => [name, value]),
     });
+    return answer.relayed === true ? markCarriedByRelay(response) : response;
   };
 }
 

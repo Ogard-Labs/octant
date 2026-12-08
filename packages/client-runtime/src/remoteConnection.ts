@@ -39,6 +39,7 @@ import {
   shouldRotateSession,
 } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
+import { carriedByRelay, markCarriedByRelay } from "./hostConnectionDiagnosis";
 import {
   createHelloClientNonce,
   HOST_HELLO_OUTDATED_STATUS,
@@ -243,6 +244,15 @@ export class RemoteConnectionError extends Error {
   }
 }
 
+/** Errors that name no step: a request that timed out. */
+const STEPLESS_ERRORS = new WeakSet<RemoteConnectionError>();
+
+function timedOutError(): RemoteConnectionError {
+  const error = new RemoteConnectionError("unavailable", "Remote host request timed out.");
+  STEPLESS_ERRORS.add(error);
+  return error;
+}
+
 /**
  * Runs one step of the connection and names its stage on a connection error
  * that names none. A transport failure passes through unchanged: it already
@@ -255,7 +265,18 @@ export async function atConnectionStage<T>(
   try {
     return await step();
   } catch (error) {
-    if (error instanceof RemoteConnectionError && error.stage === undefined) {
+    if (error instanceof RemoteProtocolStatusError && error.stage === undefined) {
+      throw new RemoteProtocolStatusError(error.status, error.reasonCode, stage);
+    }
+    // A timeout or a busy host says nothing about which step failed: the
+    // request may have hung anywhere, and a host that rate limits answers
+    // before any step is judged. Naming the step would blame it.
+    if (
+      error instanceof RemoteConnectionError &&
+      error.stage === undefined &&
+      error.retryAfterMs === undefined &&
+      !STEPLESS_ERRORS.has(error)
+    ) {
       throw new RemoteConnectionError(
         error.category,
         error.message,
@@ -370,6 +391,8 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     if (token !== generation) throw supersededAttemptError();
   };
 
+  // Whether the last answer the host gave came through the hub's relay.
+  let lastCarriedByRelay = false;
   const fetchWithTimeout = async (
     url: string,
     init: RequestInit,
@@ -392,7 +415,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     const abortPromise = new Promise<never>((_resolve, reject) => {
       onAbortPromise = () => {
         if (timedOut) {
-          reject(new RemoteConnectionError("unavailable", "Remote host request timed out."));
+          reject(timedOutError());
           return;
         }
         reject(
@@ -405,13 +428,19 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     });
     const timer = globalThis.setTimeout(() => {
       timedOut = true;
-      controller.abort(new RemoteConnectionError("unavailable", "Remote host request timed out."));
+      controller.abort(timedOutError());
     }, requestTimeoutMs);
     try {
-      return await Promise.race([fetch(url, { ...init, signal: controller.signal }), abortPromise]);
+      const response = await Promise.race([
+        fetch(url, { ...init, signal: controller.signal }),
+        abortPromise,
+      ]);
+      lastCarriedByRelay = carriedByRelay(response);
+      return response;
     } catch (error) {
+      lastCarriedByRelay = false;
       if (timedOut) {
-        throw new RemoteConnectionError("unavailable", "Remote host request timed out.");
+        throw timedOutError();
       }
       if (controller.signal.aborted && controller.signal.reason instanceof RemoteConnectionError) {
         throw controller.signal.reason;
@@ -710,6 +739,9 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
 
   const failConnection = (error: unknown): RemoteConnectionError => {
     const mapped = mapConnectionError(error, clearAuthority);
+    // The host's answer came through the hub's relay, so a diagnosis must not
+    // read the direct dial that failed before it as passed.
+    if (lastCarriedByRelay) markCarriedByRelay(mapped);
     setState(
       mapped.category === "incompatible"
         ? "incompatible"
@@ -1043,12 +1075,15 @@ export async function requireProvenHostHello(
 class RemoteProtocolStatusError extends Error {
   readonly status: number;
   readonly reasonCode: RemoteReauthReason | undefined;
+  /** The step whose request the host refused; a refused hello is identity. */
+  readonly stage: RemoteConnectionStage | undefined;
 
-  constructor(status: number, reasonCode?: RemoteReauthReason) {
+  constructor(status: number, reasonCode?: RemoteReauthReason, stage?: RemoteConnectionStage) {
     super(`Remote protocol request failed with status ${status}.`);
     this.name = "RemoteProtocolStatusError";
     this.status = status;
     this.reasonCode = reasonCode;
+    this.stage = stage;
   }
 }
 
@@ -1092,7 +1127,7 @@ function mapConnectionError(error: unknown, clearAuthority: () => void): RemoteC
             : "Remote authentication was rejected.",
         error.reasonCode,
         undefined,
-        { stage: "session" },
+        { stage: error.stage ?? "session" },
       );
     }
     return new RemoteConnectionError(
@@ -1100,7 +1135,7 @@ function mapConnectionError(error: unknown, clearAuthority: () => void): RemoteC
       "Remote protocol request failed.",
       undefined,
       undefined,
-      { stage: "session" },
+      { stage: error.stage ?? "session" },
     );
   }
   // Network failure (fetch threw) or unexpected error. A host that could not be

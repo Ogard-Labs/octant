@@ -751,6 +751,41 @@ describe("RemoteConnection host identity / origin fail-closed", () => {
     const failure = await unreachable.connect().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(RemoteConnectionError);
     expect((failure as Error).cause).toMatchObject({ stage: "reach" });
+
+    // A host that refuses the hello itself stopped at the hello, not the sign-in.
+    const refusedHello = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async () => new Response("", { status: 503 }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(refusedHello.connect()).rejects.toMatchObject({ stage: "identity" });
+
+    // A busy host and a request that timed out name no step at all.
+    const busy = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async () => new Response("", { status: 429, headers: { "retry-after": "5" } }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(busy.connect()).rejects.toMatchObject({ stage: undefined, retryAfterMs: 5_000 });
+    const hung = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      requestTimeoutMs: 5,
+      fetch: (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(hung.connect()).rejects.toMatchObject({
+      message: "Remote host request timed out.",
+      stage: undefined,
+    });
   });
 
   it("rejects a host hello whose advertised remote origin does not match the configured origin", async () => {
