@@ -1545,6 +1545,9 @@ export function wireRemote(deps: RemoteDependencies) {
     view: () => spokeWebhooks.view(),
     create: (input) => spokeWebhooks.create(input),
     remove: (endpointId) => spokeWebhooks.remove(endpointId),
+    deliveryLog: (endpointId) => spokeWebhooks.deliveryLog(endpointId),
+    deliveryDetail: (endpointId, deliveryId) =>
+      spokeWebhooks.deliveryDetail(endpointId, deliveryId),
     publicOrigin: () =>
       hubService.status().enabled
         ? hubPublicOrigin(

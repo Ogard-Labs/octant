@@ -10,6 +10,7 @@ import {
   type AutomationId,
   type AutomationListResponse,
   AutomationQueryResponse,
+  AutomationWebhookDeliveryQueryResponse,
   decodeHostAnswer,
   type AutomationFollowUpRequest,
   type AutomationThreadRoutineRequest,
@@ -61,6 +62,15 @@ export interface AutomationClient {
   readonly eventSources?: (
     signal?: AbortSignal,
   ) => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
+  /**
+   * A webhook routine's recent deliveries, or one of them with the request
+   * the spoke kept and the prompt its run received.
+   */
+  readonly webhookDeliveries?: (
+    automationId: AutomationId,
+    deliveryId?: string,
+    signal?: AbortSignal,
+  ) => Promise<AutomationWebhookDeliveryQueryResponse>;
   /**
    * Local threads this person can open and wait on when arming a
    * thread-finished follow-up.
@@ -140,6 +150,19 @@ export function createAutomationClient(options: AutomationClientOptions): Automa
         new URL("/api/automations/event-sources", options.baseUrl).toString(),
         { method: "GET", headers },
         decodeHostAnswer(AutomationEventSourceChoices),
+        maxAttempts,
+        signal,
+      );
+    },
+    webhookDeliveries(automationId, deliveryId, signal) {
+      const url = new URL("/api/automations/webhook-deliveries", options.baseUrl);
+      url.searchParams.set("automationId", String(automationId));
+      if (deliveryId !== undefined) url.searchParams.set("deliveryId", deliveryId);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(AutomationWebhookDeliveryQueryResponse),
         maxAttempts,
         signal,
       );

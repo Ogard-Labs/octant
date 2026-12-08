@@ -566,6 +566,10 @@ export const SpokeWebhookLogEntry = Schema.Struct({
   at: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
   endpointId: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
   outcome: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
+  /** The accepted delivery this entry records, whose request a person can open. */
+  deliveryId: Schema.optionalKey(
+    Schema.String.pipe(Schema.check(Schema.isMinLength(1)), Schema.check(Schema.isMaxLength(256))),
+  ),
 });
 export type SpokeWebhookLogEntry = typeof SpokeWebhookLogEntry.Type;
 

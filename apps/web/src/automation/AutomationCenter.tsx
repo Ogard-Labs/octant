@@ -72,6 +72,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
+import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { routineFileSourceLabel } from "./routineFileSourcePresentation";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
 import {
@@ -601,6 +602,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
           <div className="automation-center__detail-pane">
             <AutomationDetail
               controller={controller}
+              {...(props.client.webhookDeliveries === undefined
+                ? {}
+                : { webhookDeliveries: props.client.webhookDeliveries })}
               format={format}
               generateId={generateId}
               narrow={props.narrow === true}
@@ -1027,6 +1031,7 @@ function AutomationDetail(props: {
   readonly onEdit: () => void;
   readonly onOpenThread?: (target: AutomationThreadTarget & { readonly title: string }) => void;
   readonly projectNames: ReadonlyMap<string, string>;
+  readonly webhookDeliveries?: LoadWebhookDeliveries;
 }) {
   const { controller } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -1233,6 +1238,9 @@ function AutomationDetail(props: {
           {...(controller.detail.eventSourceNotRun === undefined
             ? {}
             : { notRun: controller.detail.eventSourceNotRun })}
+          {...(props.webhookDeliveries === undefined
+            ? {}
+            : { webhookDeliveries: props.webhookDeliveries })}
           execute={controller.execute}
           refresh={controller.retryDetail}
         />

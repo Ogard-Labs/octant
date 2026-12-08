@@ -49,6 +49,7 @@ import {
   ARTIFACT_LISTING,
   automationCatalog,
   automationClient,
+  loadWebhookRoutineDeliveries,
   webhookRoutine,
   WEBHOOK_ROUTINE_SOURCE,
   CODE_PROJECT,
@@ -907,6 +908,22 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           automation={webhookRoutine()}
           source={WEBHOOK_ROUTINE_SOURCE}
           notRun={3}
+          execute={async () => ({ kind: "unconfirmed" }) as never}
+          refresh={noop}
+        />
+      </Pane>
+    ),
+  },
+  {
+    // The detail's recent deliveries with one opened: the request as the
+    // spoke kept it, and the prompt its run received.
+    id: "routine-webhook-delivery",
+    render: () => (
+      <Pane padded>
+        <AutomationEventSourceStatus
+          automation={webhookRoutine()}
+          source={WEBHOOK_ROUTINE_SOURCE}
+          webhookDeliveries={loadWebhookRoutineDeliveries}
           execute={async () => ({ kind: "unconfirmed" }) as never}
           refresh={noop}
         />

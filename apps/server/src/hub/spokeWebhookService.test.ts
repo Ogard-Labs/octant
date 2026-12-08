@@ -92,6 +92,9 @@ function memoryBodies(): WebhookBodyFiles {
     remove: (endpointId, deliveryIds) => {
       for (const deliveryId of deliveryIds) files.delete(`${endpointId}|${deliveryId}`);
     },
+    writeLog: () => undefined,
+    readLog: () => undefined,
+    removeLog: () => undefined,
     removeEndpoint: () => undefined,
     sweep: () => undefined,
   };
@@ -375,6 +378,12 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     writeFileSync(orphan, "{}");
     writeFileSync(join(folder, `${createHash("sha256").update("x").digest("hex")}.json.9.tmp`), "");
     mkdirSync(join(directory, "hub", "webhook-bodies", "removed-endpoint-id-000"));
+    const strayCopy = join(
+      folder,
+      "log",
+      `${createHash("sha256").update("unlogged").digest("hex")}.json`,
+    );
+    writeFileSync(strayCopy, "{}");
     const restarted = new SpokeWebhookService({
       state,
       publicGranted: () => true,
@@ -384,15 +393,75 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
       record: () => undefined,
       now: () => clock.now,
     });
-    expect(readdirSync(folder)).toEqual([
-      basename(bodyPath(directory, created.endpointId, "kept")),
-    ]);
+    expect(readdirSync(folder).sort()).toEqual(
+      [basename(bodyPath(directory, created.endpointId, "kept")), "log"].sort(),
+    );
     expect(existsSync(join(directory, "hub", "webhook-bodies", "removed-endpoint-id-000"))).toBe(
       false,
     );
+    // A log copy no log entry names goes; the logged one stays.
+    expect(readdirSync(join(folder, "log"))).toEqual([
+      basename(bodyPath(directory, created.endpointId, "kept")),
+    ]);
     expect(await restarted.remove(created.endpointId)).toEqual({ status: "removed" });
     expect(existsSync(folder)).toBe(false);
     expect(service.view().endpoints).toEqual([]);
+  });
+});
+
+describe("opening a webhook delivery", () => {
+  it("keeps the latest fifty deliveries' requests, cut at 64 KiB, after they are read, and drops them with the endpoint", async () => {
+    const spoke = setup();
+    const created = await spoke.service.create({ scheme: "github", label: "Pull requests" });
+    if (created.status !== "created") throw new Error(created.status);
+    const send = (guid: string, body: string) =>
+      spoke.service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid,
+          body,
+          receivedAt: spoke.clock.now,
+        }),
+      );
+    const big = JSON.stringify({ action: "opened", text: "é".repeat(40_000) });
+    expect(send("big", big)).toEqual({ status: "accepted" });
+    const first = await readEvents(spoke.service, created.endpointId);
+    await first.source.acknowledge?.(first.window);
+    // Read and its body file gone, the delivery can still be opened.
+    expect(existsSync(bodyPath(spoke.directory, created.endpointId, "big"))).toBe(false);
+    const opened = spoke.service.deliveryDetail(created.endpointId, "big");
+    expect(opened).toMatchObject({
+      request: { bodyCut: true, headers: { "x-github-event": "push" } },
+    });
+    expect(Buffer.byteLength(opened?.request.body ?? "")).toBeLessThanOrEqual(64 * 1024);
+    expect(opened?.request.body?.startsWith('{"action":"opened"')).toBe(true);
+    // The signature proves the delivery and is never kept.
+    expect(JSON.stringify(opened)).not.toContain("x-hub-signature-256");
+    expect(spoke.service.deliveryLog(created.endpointId)[0]).toMatchObject({
+      deliveryId: "big",
+      outcome: "accepted",
+    });
+    // Fifty later deliveries push it out of the log, and its copy goes with it.
+    for (let batch = 0; batch < 5; batch += 1) {
+      for (let index = 0; index < 10; index += 1) {
+        expect(send(`later-${batch}-${index}`, JSON.stringify({ batch, index }))).toEqual({
+          status: "accepted",
+        });
+      }
+      const read = await readEvents(spoke.service, created.endpointId);
+      await read.source.acknowledge?.(read.window);
+    }
+    expect(spoke.service.deliveryLog(created.endpointId)).toHaveLength(50);
+    expect(spoke.service.deliveryDetail(created.endpointId, "big")).toBeUndefined();
+    const logFolder = join(bodyFolder(spoke.directory, created.endpointId), "log");
+    expect(readdirSync(logFolder)).toHaveLength(50);
+    expect(spoke.service.deliveryDetail(created.endpointId, "later-4-9")?.request.body).toBe(
+      '{"batch":4,"index":9}',
+    );
+    expect(await spoke.service.remove(created.endpointId)).toEqual({ status: "removed" });
+    expect(existsSync(logFolder)).toBe(false);
+    expect(spoke.service.deliveryDetail(created.endpointId, "later-4-9")).toBeUndefined();
   });
 });
 

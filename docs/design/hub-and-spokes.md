@@ -3638,6 +3638,17 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   ([Routines](routines.md#routines-and-the-automation-center)). On Windows
   the file takes the profile data directory's owner-and-SYSTEM access list
   ([Windows desktop and CLI](windows-platform.md)).
+- **A delivery can be opened after it was read.** Each accepted delivery
+  also leaves a copy under `log/` in its endpoint's folder, written the same
+  owner-only way, with its method, content type, kept headers, kept query and
+  body cut at 64 KiB, and whether it was cut. A copy lives while the spoke's
+  log of its latest 50 deliveries names it: it is deleted when its entry
+  leaves the log, with its endpoint, and at start when no entry names it.
+  The routine's detail lists the endpoint's log and opens one delivery, with
+  the prompt its run received when it started one of the routine's runs, cut
+  at 64 KiB. The route reads for the host's own person only, at a local
+  window or a device they paired, as the source's configuration does
+  ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,
   profile, and allowance apply, and the payload arrives as the event's data,
   framed as outside content, cut at 2,048 characters. A run a webhook starts

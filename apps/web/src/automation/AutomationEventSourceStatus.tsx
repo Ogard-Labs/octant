@@ -11,6 +11,10 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { automationAuthoritySummary } from "./automationCenterModel";
 import type { AutomationCenterController } from "./useAutomationCenterController";
+import {
+  AutomationWebhookDeliveries,
+  type LoadWebhookDeliveries,
+} from "./AutomationWebhookDeliveries";
 
 function notRunSentence(count: number, integrationId: string): string {
   if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
@@ -23,6 +27,8 @@ export function AutomationEventSourceStatus(props: {
   readonly source: AutomationEventSourceCheckpoint | undefined;
   /** Events the source left out while the routine watched, since it was last armed. */
   readonly notRun?: number;
+  /** Reads a webhook routine's recent deliveries; absent where the host offers none. */
+  readonly webhookDeliveries?: LoadWebhookDeliveries;
   readonly execute: AutomationCenterController["execute"];
   readonly refresh: () => void;
 }) {
@@ -88,6 +94,10 @@ export function AutomationEventSourceStatus(props: {
       </p>
       {props.notRun === undefined || props.notRun === 0 ? null : (
         <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>
+      )}
+      {props.webhookDeliveries === undefined ||
+      automation.trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID ? null : (
+        <AutomationWebhookDeliveries automationId={automation.id} load={props.webhookDeliveries} />
       )}
       {source?.reason === undefined ? null : (
         <p role="status">

@@ -109,6 +109,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "automations-table", narrow: true },
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },
+  {
+    id: "routine-webhook-delivery",
+    open: 'button[aria-label^="Open delivery"]',
+    waitFor: '[role="dialog"]',
+  },
   { id: "projects-table", narrow: true },
   { id: "where-menu", open: "button[aria-label^='Where this thread works']" },
   { id: "project-picker", open: "button[aria-label^='Project:']" },

@@ -59,6 +59,7 @@ import {
   type HubStatePort,
   type SpokeWebhookDelivery,
   type SpokeWebhookEndpoint,
+  type SpokeWebhookLogEntry,
   type SpokeWebhookState,
 } from "./hubStateStore";
 import {
@@ -68,7 +69,7 @@ import {
   sealWebhookSecret,
   verifiedWebhookDeliveryByAny,
 } from "./publicEntranceCrypto";
-import type { WebhookBodyFiles } from "./webhookBodyFiles";
+import type { WebhookBodyFiles, WebhookDeliveryCopy } from "./webhookBodyFiles";
 
 const decodeEndpointId = Schema.decodeUnknownSync(WebhookEndpointId);
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
@@ -228,7 +229,14 @@ export class SpokeWebhookService {
         if (delivery.readAt === undefined)
           kept.get(String(delivery.endpointId))?.add(delivery.deliveryId);
       }
-      this.#options.bodies.sweep(kept);
+      const logged = new Map<string, Set<string>>();
+      for (const entry of held.log) {
+        if (entry.deliveryId === undefined) continue;
+        const names = logged.get(entry.endpointId) ?? new Set<string>();
+        names.add(entry.deliveryId);
+        logged.set(entry.endpointId, names);
+      }
+      this.#options.bodies.sweep(kept, logged);
     } catch {
       /* An unreadable state or folder is swept at the next start. */
     }
@@ -508,19 +516,20 @@ export class SpokeWebhookService {
       return { status: "refused", kind: "unknown-endpoint" };
     }
     const body = Buffer.from(envelope.body, "base64");
-    const outcome = (result: WebhookDeliveryAnswer): WebhookDeliveryAnswer => {
+    const outcome = (result: WebhookDeliveryAnswer, deliveryId?: string): WebhookDeliveryAnswer => {
       const latest = this.#load();
-      this.#save({
-        ...latest,
-        log: [
-          ...latest.log,
-          {
-            at: now,
-            endpointId,
-            outcome: result.status === "refused" ? result.kind : result.status,
-          },
-        ].slice(-LOG_MAX),
-      });
+      const log = [
+        ...latest.log,
+        {
+          at: now,
+          endpointId,
+          outcome: result.status === "refused" ? result.kind : result.status,
+          ...(deliveryId === undefined ? {} : { deliveryId }),
+        },
+      ];
+      const kept = log.slice(-LOG_MAX);
+      this.#save({ ...latest, log: kept });
+      this.#dropLogCopies(log.slice(0, log.length - kept.length), kept);
       return result;
     };
     const reading = readWebhookHeaders(endpoint.scheme, envelope.headers);
@@ -590,10 +599,16 @@ export class SpokeWebhookService {
     // The body is on disk before its row, so a crash leaves only an orphan
     // file, which the next start removes. A spoke that cannot keep the body
     // answers busy, and the hub keeps the delivery for a later look.
+    const request = keptRequest(envelope, body);
     try {
-      this.#options.bodies.write(endpointId, delivery.deliveryId, keptRequest(envelope, body));
+      this.#options.bodies.write(endpointId, delivery.deliveryId, request);
     } catch {
       return outcome({ status: "refused", kind: "busy" });
+    }
+    try {
+      this.#options.bodies.writeLog(endpointId, delivery.deliveryId, request);
+    } catch {
+      /* The delivery still runs; only opening it later shows nothing. */
     }
     this.#save({
       ...held,
@@ -603,7 +618,57 @@ export class SpokeWebhookService {
         ...decision.claimKeys.map((key) => ({ key: `${endpointId}|${key}`, at: now })),
       ],
     });
-    return outcome({ status: "accepted" });
+    return outcome({ status: "accepted" }, delivery.deliveryId);
+  }
+
+  /** An endpoint's entries in the log of the latest deliveries, newest first. */
+  deliveryLog(endpointId: string): ReadonlyArray<SpokeWebhookLogEntry> {
+    return this.#load()
+      .log.filter((entry) => entry.endpointId === endpointId)
+      .toReversed();
+  }
+
+  /**
+   * One logged delivery's request as the spoke kept it, and the event id a
+   * routine's run names it by. Nothing once it has left the log.
+   */
+  deliveryDetail(
+    endpointId: string,
+    deliveryId: string,
+  ): (WebhookDeliveryCopy & { readonly eventId: string }) | undefined {
+    const held = this.#load();
+    const logged = held.log.some(
+      (entry) => entry.endpointId === endpointId && entry.deliveryId === deliveryId,
+    );
+    const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
+    if (!logged || endpoint === undefined) return undefined;
+    const copy = this.#options.bodies.readLog(endpointId, deliveryId);
+    if (copy === undefined) return undefined;
+    return {
+      ...copy,
+      eventId: eventIdOf({ endpointId: endpoint.endpointId, deliveryId }),
+    };
+  }
+
+  /** Deletes the copies of entries that left the log, unless a kept entry names them too. */
+  #dropLogCopies(
+    left: ReadonlyArray<SpokeWebhookLogEntry>,
+    kept: ReadonlyArray<SpokeWebhookLogEntry>,
+  ): void {
+    for (const entry of left) {
+      if (entry.deliveryId === undefined) continue;
+      if (
+        kept.some(
+          (other) => other.endpointId === entry.endpointId && other.deliveryId === entry.deliveryId,
+        )
+      )
+        continue;
+      try {
+        this.#options.bodies.removeLog(entry.endpointId, [entry.deliveryId]);
+      } catch {
+        /* The next start sweeps a copy no log entry names. */
+      }
+    }
   }
 
   /** The webhook source a routine names in its integration-event trigger. */
@@ -1047,7 +1112,7 @@ function keepUnread(
  * so a long one is hashed whole rather than cut, which would make two deliveries
  * that share a prefix one event.
  */
-function eventIdOf(delivery: SpokeWebhookDelivery): string {
+function eventIdOf(delivery: Pick<SpokeWebhookDelivery, "endpointId" | "deliveryId">): string {
   const plain = `${String(delivery.endpointId)}:${delivery.deliveryId}`;
   if (plain.length <= 256) return plain;
   const digest = createHash("sha256").update(delivery.deliveryId).digest("base64url");

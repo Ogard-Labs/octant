@@ -48,6 +48,7 @@ import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
 import type { AutomationEditorCatalog } from "../automation/automationCenterModel";
 import { summarizeFirstRunReadiness } from "../onboarding/firstRunReadinessModel";
+import type { LoadWebhookDeliveries } from "../automation/AutomationWebhookDeliveries";
 
 /**
  * Fixture data for the visual check's scenes. Every value is fixed, and the
@@ -243,6 +244,46 @@ export function webhookRoutine(): AutomationDefinition {
     },
   } as AutomationDefinition;
 }
+
+/** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
+export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
+  automationId,
+  deliveryId,
+) =>
+  deliveryId === undefined
+    ? {
+        kind: "automation-webhook-deliveries",
+        automationId,
+        deliveries: [
+          { at: Date.parse("2026-08-17T09:04:00.000Z"), outcome: "accepted", deliveryId: "d-71" },
+          { at: Date.parse("2026-08-17T08:58:00.000Z"), outcome: "duplicate" },
+          { at: Date.parse("2026-08-17T08:40:00.000Z"), outcome: "bad-signature" },
+        ],
+      }
+    : {
+        kind: "automation-webhook-delivery",
+        automationId,
+        deliveryId,
+        request: {
+          method: "POST",
+          contentType: "application/json",
+          headers: {
+            "content-type": "application/json",
+            "user-agent": "GitHub-Hookshot/7f2c1a",
+            "x-github-event": "pull_request",
+          },
+          query: {},
+          body: JSON.stringify(
+            { action: "opened", number: 71, pull_request: { title: "Add a theme", draft: false } },
+            null,
+            2,
+          ),
+          bodyCut: false,
+        },
+        prompt:
+          'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
+        promptCut: false,
+      };
 
 export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
   sourceIdentity: "c".repeat(64),

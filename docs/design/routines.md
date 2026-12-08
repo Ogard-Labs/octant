@@ -192,7 +192,12 @@ Chat still take no app-managed tools.
   to fill a key records its digest among the spoke's seven-day claims, and
   routines with the same template share the record. A delivery with no value
   for a placeholder is never a replay. The order is age, then replay key,
-  then conditions, then folding. The routine's detail counts the deliveries
+  then conditions, then folding. The routine's detail lists the endpoint's
+  recent deliveries with their outcomes; opening one shows its method,
+  content type, kept headers, kept query and body (cut at 64 KiB) as plain
+  text and, when it started a run of this routine, the prompt that run
+  received, for the host's own person only
+  ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
   its source left out while it watched since it was last armed (a creation
   or a re-arm starts the count again); the count is rebuilt from the
   journaled checkpoints, so it adds nothing to the journal. An unknown key or an unreadable value binds no source, so Save
