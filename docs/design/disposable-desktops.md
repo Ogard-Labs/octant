@@ -330,9 +330,10 @@ lease anyway.
 - The file lands read-only in the lease's inbox under its base name. Nothing is
   copied back out except screenshots and recordings as host-held evidence;
   bringing a file back from a desktop is not in scope.
-- A transfer is an effect: Plan refuses; below Full access an agent's transfer
-  to a desktop on this machine asks with the path, size, hash, and destination,
-  once per thread; at Full access it does not ask, on a thread that has read
+- A transfer is an effect: Plan refuses; under Strict below Full access an
+  agent's transfer to a desktop on this machine asks with the path, size, hash,
+  and destination, once per thread; at Full access, and outside Strict at
+  every level (maintainer decision, 2026-12-07), it does not ask, on a thread that has read
   outside content too (maintainer decision, 2026-11-13). A transfer to a cloud desktop sends data off the
   machine to the person's provider and asks unless the person turned
   "Confirm each billed desktop" off, which covers off-machine leases and
@@ -884,8 +885,11 @@ Rules this slice resolved:
   The send runs in the lease's order and is bounded at 60 seconds like a
   teardown call, so a driver that never answers cannot hold a release behind
   it.
-- **Who is asked.** Plan refuses. Below Full access an agent's transfer to a
-  host-local desktop asks in the thread, auto-accept-edits included: that
+- **Who is asked.** Plan refuses. Outside Strict an agent's transfer proceeds
+  with no card at every level, as at Full access, unless the billed
+  confirmation below asks for a cloud desktop (Octant's own tools show no card
+  outside Strict; maintainer decision, 2026-12-07). Under Strict below Full access an agent's
+  transfer to a host-local desktop asks in the thread, auto-accept-edits included: that
   posture covers edits to the checkout, not sending a file out of it. The
   person's yes covers the thread's later transfers: it is journaled as
   `thread.standing-answer-recorded@1` (subject `desktop-file-transfer`) once
@@ -1052,7 +1056,7 @@ Rules this slice resolved:
   ([decision 3](#maintainer-decisions)); the first answer, there or on a
   local approval card, decides and withdraws the other. For This Mac, a turn from the host person’s directly paired Code window
   also asks for app approval in the thread. A local turn asks on the Mac. An agent's transfer asks in the thread, with its path, size,
-  SHA-256, and destination, below Full access, once per thread; a cloud
+  SHA-256, and destination, under Strict below Full access, once per thread; a cloud
   desktop asks every time while "Confirm each billed desktop" is on. The posture is the turn's, which may sit below the
   thread's, so a turn sent at approval-gated on a Full access thread asks.
   At Full access an agent's transfer to a desktop on this machine does not

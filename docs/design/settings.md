@@ -152,7 +152,9 @@ microphone row that plays a
 short clip back on this computer, the image profiles, custom image
 sources, and, once two image profiles are ready, **At Full access** with one
 select, **Image profile at Full access** (First ready profile, then each ready
-profile by name), the profile a thread at Full access uses instead of asking. The Provider catalog lists every bundled driver of both kinds and
+profile by name), the profile a thread at Full access, or outside Strict,
+uses instead of asking when its Project keeps no choice (maintainer decision,
+2026-12-07). The Provider catalog lists every bundled driver of both kinds and
 sends each one to the page that configures it. A sign-in
 endpoint's row says who is signed in, its detail page offers sign out and
 sign in again, and its configuration fixes the base URL and asks for no key. The

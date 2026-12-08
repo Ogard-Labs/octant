@@ -1430,7 +1430,10 @@ restricted device (a `code.debug.observe` read of the stopped state without
 `evaluate` can still be proposed). Not built yet: the Run and debug panel is
 not checked on a paired browser.
 
-**Decision DB8: the agent debug tool follows the thread's level.** An agent
+**Decision DB8: the agent debug tool follows the thread's level,** outside
+Strict too, as a provider's own shell does (maintainer decision, 2026-12-08,
+under the rule that Octant's own tools otherwise show no card outside
+Strict). An agent
 starts, controls, reads, and stops a debug session through the plugin-shaped
 `octant_debug` tool: unasked at Full access, approval-gated below it (one
 answer in the thread per session, on a card that shows the configuration;

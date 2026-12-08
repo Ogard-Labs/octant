@@ -327,9 +327,10 @@ Chat still take no app-managed tools.
   confirms, and the routine takes none of the thread's posture, so it runs
   asking first (or at the level the person later picks for it), never in
   Plan; a follow-up's turn in its own thread is still narrowed by that
-  thread's posture, as any turn is. Below Full access the agent's own
-  suggestion creates nothing until the person confirms it; at Full access it
-  is created with no card (below). The routine is approval-gated at every
+  thread's posture, as any turn is. Under Strict below Full access the agent's
+  own suggestion creates nothing until the person confirms it; outside Strict,
+  and at Full access, it is created with no card (below), paused below Full
+  access (maintainer decision, 2026-12-07). The routine is approval-gated at every
   level.
   **Asked for by the person.** When the person's own message asked for the
   routine (for example "create a daily summary automation"), the agent sets
@@ -348,8 +349,10 @@ Chat still take no app-managed tools.
   routine is decided as the agent's own suggestion is. Under Strict it is
   created **paused**, in its first journaled event, and runs only after the
   person enables it. A mark or a Strict value that cannot be read counts as
-  marked and Strict. A follow-up and a turn in Plan (which changes nothing)
-  wait for the card at every level.
+  marked and Strict. A turn in Plan (which changes nothing) waits for
+  the card at every level, and so do a follow-up and a finish wait under
+  Strict; outside Strict they are created with no card at every level
+  (maintainer decision, 2026-12-07).
   **At Full access.** A turn running at Full access creates a routine the
   agent suggested on its own at once, with no card
   (maintainer decision, 2026-11-12): it takes the same path a routine the
@@ -359,7 +362,8 @@ Chat still take no app-managed tools.
   default (maintainer decision, 2026-11-25); off, the routine is created
   paused in its first journaled event and runs only after the person enables
   it ([Octant's own limits become settings](approvals.md#approval-policies); built). Below Full
-  access the card's confirmation stays. The level read is the one the turn
+  access the card's confirmation stays under Strict; outside it the routine is
+  created paused with no card (maintainer decision, 2026-12-07). The level read is the one the turn
   runs at when the call is made (`decideRoutineFromAgent` in
   `@octant/domain`): a Work turn's running access, and for a Code turn the
   stricter of its running posture and the thread's journaled level, so a

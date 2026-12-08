@@ -2690,7 +2690,7 @@ number and linked threads.
 With grouping on, each repository has a slim header: its name, the count and a
 "..." menu. That menu holds what the old Project header held: **Auto-refresh**
 and **Agents may merge**, with the same labels and the same setters as before,
-then **Agents may comment on pull requests**, which is off until chosen, closes
+then **Agents may comment on pull requests**, which is on until turned off (maintainer decision, 2026-12-07), closes
 the menu on one activation as Agents may merge does, and shows no chip, and
 Refresh. **Agents may push to the default branch** is not in the menu until an
 agent push path to the default branch exists (maintainer decision, 2026-11-12). With grouping off those switches are in the page's **Repository
@@ -2926,8 +2926,9 @@ Linear issues with no GitHub repository):
   follow-up line names the remedy instead).
 - **Agents may update linked issues.** The agent's `set-state` and `comment`
   operations ([agent tools](agent-tools.md)) skip the ask below Full access on
-  a thread that has read no outside content, as Agents may comment on pull
-  requests does for pull requests. A comment that still asks must fit the
+  a thread that has read no outside content under Strict, as Agents may
+  comment on pull requests does for pull requests. It is on until turned off
+  (maintainer decision, 2026-12-07). A comment that still asks must fit the
   approval, which shows it whole (about 1.9 KB); otherwise it is refused
   before the ask with `comment-too-long-to-approve`. Without an ask a comment
   may be 4 KB: it posts under the person's name with nobody reading it first,

@@ -610,10 +610,28 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     Strict still writes on, off, or the Project's preference (`inherit`); the
     host decides each, never the menu
     ([Thread view: Mode menu](thread-view.md#mode-menu)).
-  - **Computer asks below Full access (and under Strict at Full access):**
-    outside Strict, Full access requires no first-action approval (maintainer
-    decision, 2026-11-19). Below Full access (and under Strict), it asks at
-    the first action in each application, once per thread, and offers
+  - **Octant's own tools ask only under Strict.** Outside Strict, below Full
+    access, Octant's own agent tools act as at Full access, with no card: the
+    pull-request tool's `update`, `comment`, `ci-rerun`, `guide-write` and a
+    watch's resume prompt; tracker writes; Project, environment and theme
+    writes; an agent's routine suggestion, follow-up and finish wait; Project
+    memory writes; the Browser's site, upload, download, page script and
+    `type-secret` asks; Computer's first action in each app, `type-secret` and
+    a transfer to a desktop on this computer; images, clips, narration and
+    transcripts; and booting, shutting down, recording or rotating a Simulator
+    or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07). Plan
+    refuses writes, Strict asks as before, a call whose Strict cannot be read
+    asks as under Strict, and the Full access rule's closed list asks at every
+    level. Commands, builds and device input (`octant_terminal`,
+    `octant_debug`, `octant_report_finished` checks, `octant_credential` runs,
+    and the other `octant_apple` and `octant_android` effects) follow the
+    thread's level, as a provider's own shell does. Remembered grants stay for
+    Strict. Rationale: an ask that does not show at Full access outside Strict
+    protects no hard line, so below it it only adds friction a provider's own
+    app does not. Built.
+  - **Computer asks only under Strict:** outside Strict, no level requires
+    first-action approval (maintainer decisions, 2026-11-19 and 2026-12-07).
+    Under Strict, it asks at the first action in each application, once per thread, and offers
     **Remember for this Project** (journaled per Project and application,
     visible and forgettable in Settings › Computer use). The Browser asks only
     on a signed-in profile, at every level; a Private page asks nothing at any
@@ -692,7 +710,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   runtime, and nothing asks there, a publish of a Project file to a
   provider's hosted service included. A review reply posted under the
   person's name asks only below Full access and only where the Project's
-  "Agents may comment on pull requests" switch is off or the thread has read
+  "Agents may comment on pull requests" switch (on by default; maintainer
+  decision, 2026-12-07) is off or, under Strict, the thread has read
   outside content
   ([Modes](../architecture.md#modes-chat-work-and-code)).
   Built in Code for Mistral Vibe's auto-approve mode, the one ACP profile that
@@ -1101,15 +1120,20 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     and no kept choice, the card is skipped and the image is made on a default
     profile (the one the person names in Settings, else the first ready one)
     on its default model. "Ask again" in Project Overview still brings the
-    card back. Strict keeps today's card. Built: Settings › Voice & images ›
-    At Full access names the profile.
+    card back. Strict keeps today's card. Outside Strict below Full access no
+    card shows either: the profile the agent names, the kept choice, the
+    Settings default, or the one ready profile is used, and with several ready
+    and none of those the call is refused with their list (maintainer decision, 2026-12-07). Built:
+    Settings › Voice & images › At Full access names the profile.
   - **Resource queue.** A launch waiting on the host's
     [local work resource limits](host-lifecycle.md#local-work-resource-limits) keeps waiting,
     cancellable and shown as waiting, instead of being refused after 30
     minutes; the operation's own deadline and the queue's 128 entries stay
     (built).
-  - **Browser page scripts in Work.** Below Full access a Work thread gets
-    Code's one-use, exact-source script permission under the same rules
+  - **Browser page scripts in Work.** Below Full access a Work thread outside
+    Strict runs a page script with no card (maintainer decision, 2026-12-07); where its Strict
+    cannot be read it gets Code's one-use, exact-source script permission
+    under the same rules
     ([Browser for agents: Bounded page scripts](browser-agent-tool.md#bounded-page-scripts));
     built: both tools ask through one shared function
     (`browserPageScriptPermission.ts`), and under the thread's Strict, read
