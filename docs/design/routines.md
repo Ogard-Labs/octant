@@ -258,7 +258,17 @@ Chat still take no app-managed tools.
   Chat & Work. Only the host's own person sets the opt-in, at a local window or on a
   device they paired (maintainer decision, 2026-11-12): every other device
   session is refused at the
-  route, and a routine an agent proposes never has it. A person may instead
+  route, and a routine an agent proposes never has it. Such a device (one
+  paired at Approve and steer, a hub-introduced device, an agent grant) may
+  lower a thread but never raise one to Full access, and a routine's runs are
+  held to the same line (maintainer decision, 2026-12-08): it neither moves a
+  routine where its runs would take Full access, nor sets one up in a Full
+  access thread, nor changes, resumes, or runs now one whose runs take Full
+  access or a level the host cannot read. It is refused with "A routine that
+  runs at Full access is changed in the Octant window on this host." Pausing
+  and archiving stay open to it. This keeps the hard line that a phone or web
+  client never exceeds what the person allowed on the host
+  ([Remote client authority](remote-client-authority.md)). A person may instead
   **pick a level on the routine itself** (`runLevel` on the definition, one of
   Ask first, Accept edits, Auto, or Full access; at most one of this and the
   Project opt-in, journaled and copied into each run's snapshot the same way).
@@ -370,7 +380,9 @@ Chat still take no app-managed tools.
   in new threads unless it passes `inThread: true` (maintainer decision,
   2026-12-07). Such a routine is created at once, active and with no card, at
   every level, in Chat too, with two exceptions: a turn in Plan is refused,
-  and under Strict it waits on the card as any suggestion does. The host
+  and under Strict it waits on the card as any suggestion does. A Work or Code
+  turn whose level cannot be read also waits on the card, since the routine
+  would store no level and follow whatever level its thread is raised to. The host
   setting **Confirm automations an agent repeats in its own thread**
   (`agentInThreadRoutinesWaitForCard`, off by default, Settings › Limits)
   makes it wait on the card at every level for a person who wants one. A turn
@@ -441,7 +453,10 @@ Chat still take no app-managed tools.
   `delete`, `run-now`, and `report-result`, and `watch-merge` in Work.
   `list` and `get` read the routines of the thread's own Project and mode from
   the projection (a routine elsewhere reads as absent), with each routine's
-  schedule, state, prompt, and recent runs, and flag a routine proposed or
+  schedule, state, prompt, and recent runs (a webhook routine's endpoint,
+  which names its public URL, only to a turn at or above every level the
+  routine's runs take; [Webhook triggers](hub-and-spokes.md#webhook-triggers)),
+  and flag a routine proposed or
   created from this thread, the routine whose run started this thread, and the
   run this turn belongs to. They answer at any posture, Plan included, and in
   a routine's own turn. Under Strict `pause` and `archive` only ask: the request
@@ -463,9 +478,28 @@ Chat still take no app-managed tools.
   stop says so through `report-result` instead. `resume`, `update` (`name`,
   `prompt`, `enabled`, `everyMinutes`), `delete`, and `run-now` take any
   routine of the thread's Project and mode, not only the thread's own. Plan
-  and host-started turns are refused. Outside Strict none asks at any level, so
-  `update` with `enabled: false` pauses and `delete` archives any routine of the
-  Project without a card; under Strict each asks the person below Full access.
+  and host-started turns are refused. Outside Strict `update` with
+  `enabled: false` pauses, `delete` archives and a rename changes any routine of
+  the Project without a card; under Strict each asks the person below Full
+  access. **Above the agent's level** (maintainer decision, 2026-12-08): an
+  agent changes what a routine's run does or where it runs (`prompt`,
+  `everyMinutes`, `inThread`, `enabled: true`), resumes it, or runs it now with
+  no card only when every level the routine's runs take is within its own:
+  its stored level, the level of the thread it runs in, and, when the change
+  moves it, the level it would take in or out of this thread. A routine with
+  no stored level counts as its runs do (Ask first in new threads, unless a
+  Work routine's captured authority accepts edits; its Project's level when
+  opted in; its thread's in a thread), and a level the host cannot read counts
+  as above. Auto and Accept edits are not within each other. Above it, the
+  call asks on the ordinary card at every level outside Strict too, naming that
+  its runs take a level above this turn's, and is refused with a plain reason
+  where nobody can answer it. Such a change sets work going above the agent's
+  own level, a lowered guardrail, which the hard line **the journal records
+  every lowered guardrail, with who allowed it**
+  ([principles](../architecture.md#hard-lines)) requires the person to allow;
+  launching a thread above the caller's level asks for the same reason. The
+  caller's level is the turn's full level, Auto included, read from the Work
+  turn or the Code thread, the stricter of its running and journaled level.
   Where the turn's level cannot be read, as in a Work thread with no turn
   running, `pause`, `archive` and these four wait for the person as under
   Strict: Plan cannot be ruled out, and Plan changes no routine.
@@ -577,7 +611,11 @@ Chat still take no app-managed tools.
   no file or event routines yet (not built). Each run goes under the same host
   heading as a follow-up, on the thread's current provider and model: the
   person changed the thread's model themselves, so a changed model does not
-  pause the routine. A person's routine in a thread with no stored level runs
+  pause the routine. In a thread in Plan a run is a Plan turn, exactly as a
+  message the person queued there would be, in Code and Work: the routine's
+  stored level never overrides Plan, and the run takes its level again once
+  the person moves the thread out of Plan (maintainer decision, 2026-12-08).
+  A routine that starts its own thread is unaffected. A person's routine in a thread with no stored level runs
   at its thread's current level, read when the run is sent, Full access
   included, and never meets `full-access-ineligible`; the editor's **Mode for
   each run** offers **Follow the thread** (the default there, storing no
@@ -611,7 +649,11 @@ Chat still take no app-managed tools.
   under the asks its other updates have. Before setting `originThreadId` the
   host checks that the thread exists, is not archived, Done or deleted, is in
   the routine's Project and of its mode, and that the principal passes the
-  thread-routine Project check. Moving a `once` routine in makes it a
+  thread-routine Project check. An update that keeps a routine in its thread
+  but changes its Project or mode is refused unless it names a thread the
+  host checked in the new Project, so a definition never holds a thread
+  outside its own Project; the editor stops offering **Current thread** once
+  the person picks another mode or Project. Moving a `once` routine in makes it a
   follow-up with missed-run policy `run-once`, and moving one out makes it a
   one-time routine in new threads; a `thread-finished` routine is moved only
   by the host's own person. A stored level stays when a routine moves; with

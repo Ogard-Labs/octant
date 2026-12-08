@@ -1388,7 +1388,7 @@ A routine is a host-owned, Project-bound definition that starts an ordinary thre
 - A Work or Code routine may target a Project on a registered server at the same levels and approvals; only the host's own person sets that up. (maintainer decision, 2026-11-14)
 - A Chat routine keeps Chat's authority and finishes when its turn settles.
 - File and integration-event triggers deliver their input as framed external data, never as grants; held changes need the person's Review or Re-arm, and nothing re-arms by itself. Event triggers are set at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
-- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke both check each delivery on its raw bytes, the spoke dedupes by delivery id (and body digest for GitHub, and the signed body's event id for Stripe) for seven days, the payload is framed outside content, and a routine on that source runs at the level it was given, as any routine does ([Routine authority level](#routine-authority-level)). Endpoints are made from the CLI or Settings › Public entrance.
+- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke both check each delivery on its raw bytes, the spoke dedupes by delivery id (and body digest for GitHub, and the signed body's event id for Stripe) for seven days, the payload is framed outside content, and a routine on that source runs at the level it was given, as any routine does ([Routine authority level](#routine-authority-level)). Endpoints are made from the CLI or Settings › Public entrance. A routine's endpoint, which names its URL, is withheld from an agent below the routine's level and from a device below Full for a Full access routine; the secret never leaves the host's window (maintainer decision, 2026-12-08).
 - Native watcher, filesystem and live provider acceptance evidence is owed; controlled fixtures prove the rest.
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#routines-and-the-automation-center).
@@ -1401,6 +1401,8 @@ A Work or Code routine runs at the level it was given, Full access included, in 
 - A Code turn in an existing thread starts at the pick and keeps it while it runs, through host-only start options no wire command carries; a Work turn runs at the pick.
 - Only the host's own person sets the opt-in, pick and merge choice, at a local window or a device they paired. An agent never names a level, but a Work or Code routine an agent creates stores the level of the turn that created it, read by the host. A Chat routine has no level. (maintainer decisions, 2026-11-12, 2026-12-07 and 2026-12-08)
 - A Code routine may merge the pull requests it opens when the person allowed it ([Pull-request merge](#pull-request-merge)).
+- An agent changes what a routine's run does or where it runs, resumes it, or runs it now with no card only when every level the routine's runs take (its stored level and its thread's) is within its own; above it the change asks on the card outside Strict too and is refused where nobody answers. Renaming, pausing and deleting are unchanged. It protects the hard line that the journal records every lowered guardrail with who allowed it. A routine an Auto turn sets up stores Auto. (maintainer decision, 2026-12-08)
+- A device that is not the host's person may lower a thread but never raise one to Full access, and a routine's runs are held to the same line: it neither moves or sets up a routine where its runs would take Full access nor changes, resumes or runs one that does. It protects the hard line that a remote client never exceeds what the person allowed on the host. (maintainer decision, 2026-12-08)
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#routines-and-the-automation-center).
 
@@ -1423,6 +1425,8 @@ A routine on any trigger may send each run as a new turn in one continuing threa
 - Each run follows the thread's current provider and model, which the person changed themselves. A missing, archived or Done thread, or a change to the routine's own authority, pauses the routine; a run held past the lateness limit by a busy thread fails alone.
 - An agent's interval and weekly routines run in its own thread unless it asks for new threads, and are created with no card, except that Plan refuses and Strict asks; a setting, off by default, adds the card.
 - Each run may start a fresh provider session instead of continuing the thread's (maintainer decision, 2026-12-08).
+- In a thread in Plan a run is a Plan turn, as a message the person queued there would be; the routine's level never overrides Plan (maintainer decision, 2026-12-08).
+- An agent's in-thread routine from a turn whose level cannot be read waits on the card, so none is created active with no level. An update that moves an in-thread routine to another Project or mode must name a thread the host checked there.
 
 Not built yet: file and event routines in Chat, since Chat has none.
 

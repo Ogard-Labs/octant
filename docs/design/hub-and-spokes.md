@@ -3418,6 +3418,15 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   Stripe secret form, and no rotation of another endpoint, any of which would
   clear a secret that is never read back; rotating or removing the shown
   endpoint still clears it.
+- **Who sees an endpoint.** The endpoint id names the routine's public URL
+  (`/hooks/<id>`). An agent whose turn is below a level the routine's runs
+  take, and a device that is not the host's person for a routine whose runs
+  take Full access, read the routine without it (`octant_routines` `list`
+  and `get`, and Automation list, detail and run history); the person in the
+  app and a caller at or above that level see it (maintainer decision,
+  2026-12-08). The URL alone starts nothing, since every delivery must carry
+  the endpoint secret's signature, and the secret never leaves the host's
+  own window: only the loopback administration routes and the CLI show it.
 - **Sealed to the hub.** The hub keeps a P-256 sealing key in its state file
   and hands it out signed with its host identity key; a spoke takes it only
   when the signer's fingerprint is the roster's key for the hub, so no roster

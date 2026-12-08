@@ -275,7 +275,11 @@
     grants, issues their connection codes and confirms their keys
     (`/api/agent-grants/commands`); imports an HTML page into a new Canvas in
     the Project its request names; sets a
-    routine's level and agent merge; answers native harness approvals and
+    routine's level and agent merge; changes, resumes, runs now, or moves a
+    routine whose runs take Full access, or sets one up in a Full access
+    thread, and reads a webhook routine's endpoint when the routine's runs
+    take Full access (maintainer decision, 2026-12-08;
+    [Routines](routines.md#routines-and-the-automation-center)); answers native harness approvals and
     questions and a thread's network access proposals, a Project rule included;
     approves a language server or debug start; reviews and clears a thread's
     outside-content mark; edits person memory and spend ceilings; saves and
