@@ -2217,6 +2217,65 @@ describe("a helper started at a chosen level", () => {
     expect([...underAuto.calls, ...underFull.calls]).not.toContain("start");
   });
 
+  it("follows up a helper at Accept edits under its Auto parent, and refuses it once the parent drops to Ask first", async () => {
+    const helper: AgentRunAuthority = {
+      ...fullAccess,
+      executionPolicy: "auto-accept-edits",
+      reviewer: "octant-shield",
+    };
+    const completed = queuedRun({
+      role: "research",
+      authority: helper,
+      routingReceipt: {
+        mode: "work",
+        projectId: ids.project,
+        selectedProviderInstanceId: ids.provider,
+        selectedModelId: decodeProviderModelId("gpt-4o"),
+      } as never,
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 2 as never,
+    });
+    const resumedAt: AgentRunAuthority[] = [];
+    const resume: AgentRunOrchestrationService["resume"] = async (_id, _version, live) => {
+      resumedAt.push(live);
+      return {
+        kind: "run-updated",
+        run: { ...completed, lifecycleStatus: "starting", version: 3 },
+      } as never;
+    };
+    const followUp = {
+      operation: "follow-up",
+      runId: ids.run,
+      expectedVersion: 2,
+      message: "Go on",
+    };
+
+    const underAuto = tool({
+      workspace,
+      mode: "work",
+      runs: [completed],
+      resume,
+      parent: { ...at("approval-gated"), parentReviewed: true },
+    });
+    expect((await call(underAuto.set, followUp)).result).toMatchObject({ status: "accepted" });
+    // The resumed helper is held to the grant at its own level, reviewer included.
+    expect(resumedAt).toEqual([helper]);
+
+    const underAskFirst = tool({
+      workspace,
+      mode: "work",
+      runs: [completed],
+      resume,
+      parent: at("approval-gated"),
+    });
+    expect((await call(underAskFirst.set, followUp)).result).toMatchObject({
+      status: "refused",
+      reason: "authority-widening",
+    });
+    expect(resumedAt).toHaveLength(1);
+  });
+
   it("records no reviewer on Accept edits under a Full access parent", async () => {
     const { set, admitted } = tool({
       workspace,

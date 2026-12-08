@@ -196,6 +196,11 @@ function createHandler(
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
     readonly drainRefusal?: () => string | undefined;
+    /** The parent's live grant and whether it runs at Auto, read on every check. */
+    readonly parentGrant?: () => {
+      readonly live: AgentRunAuthority;
+      readonly reviewed: boolean;
+    };
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-agentrun-routes-"));
@@ -300,10 +305,16 @@ function createHandler(
               executionPolicy: "plan" as const,
               permissionPersistence: "current-session" as const,
             };
+    const grant = options.parentGrant?.();
     return {
       parentMode,
-      parentAuthority,
-      liveAuthority: parentAuthority,
+      // A live grant the test sets is held to the mode's own ceiling, Full access.
+      parentAuthority:
+        grant === undefined
+          ? parentAuthority
+          : { ...parentAuthority, executionPolicy: "full-access" },
+      liveAuthority: grant?.live ?? parentAuthority,
+      ...(grant?.reviewed === true ? { parentReviewed: true } : {}),
       workspaceParent: {
         threadId: String(ids.thread),
         mode: parentMode,
@@ -2617,6 +2628,63 @@ describe("agentRunRoutes", () => {
     expect(response?.status).toBe(200);
     const body = (await response!.json()) as { run: { lifecycleStatus: string } };
     expect(body.run.lifecycleStatus).toBe("starting");
+  });
+
+  it("retries a helper at Accept edits under its Auto parent, and refuses it once the parent drops to Ask first", async () => {
+    const askFirst: AgentRunAuthority = {
+      filesystem: true,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: true,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+    };
+    const helper: AgentRunAuthority = {
+      ...askFirst,
+      executionPolicy: "auto-accept-edits",
+      reviewer: "octant-shield",
+    };
+    // Admitted at its own level, as the delegation tool admits a helper it narrowed.
+    let grant: { live: AgentRunAuthority; reviewed: boolean } = { live: helper, reviewed: false };
+    const { handler, token, persistence, create } = createHandler({
+      parentMode: "work",
+      workspace: workspaceStub("work"),
+      parentGrant: () => grant,
+    });
+    const run = await startedRun(create, { ...creationBody(), role: "research" });
+    expect(run.authority).toEqual(helper);
+    const retry = async () => {
+      const current = persistence.getById(run.id);
+      if (current === undefined) throw new Error("Missing run");
+      if (current.lifecycleStatus !== "failed")
+        persistence.applyCommand({
+          kind: "fail-agent-run",
+          runId: run.id,
+          expectedVersion: current.version,
+          recoveryReason: "provider-unavailable",
+        });
+      return handler(
+        new Request("http://127.0.0.1/api/agent-runs/retry", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": token },
+          body: JSON.stringify({
+            runId: run.id,
+            expectedVersion: persistence.getById(run.id)?.version,
+          }),
+        }),
+      );
+    };
+
+    grant = { live: askFirst, reviewed: false };
+    expect((await retry())?.status).toBe(409);
+    expect(persistence.getById(run.id)?.lifecycleStatus).toBe("failed");
+
+    grant = { live: askFirst, reviewed: true };
+    const accepted = await retry();
+    expect(accepted?.status).toBe(200);
+    expect(await accepted?.json()).toMatchObject({ run: { lifecycleStatus: "starting" } });
   });
 
   it("requires an authorized explicit message to resume a completed child at a new generation", async () => {

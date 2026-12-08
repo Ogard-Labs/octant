@@ -31,6 +31,7 @@ import {
   MAX_AGENT_RUN_CENTER_QUERY_LIMIT,
   MAX_AGENT_RUN_COORDINATOR_GRAPH_RUNS,
   type AgentRunConversationResponse,
+  type AgentRunCommandResult,
   type AgentRunCoordinatorGraph,
   type AgentRunGraphFact,
   type AgentRunConversationStreamFrame,
@@ -70,7 +71,10 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthor
 import { isAgentRunTargetEligible, type AgentsToolTarget } from "./agentRunDelegation";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
-import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
+import {
+  AgentRunOrchestrationError,
+  type AgentRunOrchestrationService,
+} from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
 import type { AgentRunLiveConversationStore } from "./agentRunLiveConversationStore";
 import type { AgentRunParentSummaryEntry } from "./agentRunProjection";
@@ -1204,31 +1208,44 @@ async function mutateLiveRun(
       parentReviewed: facts.parentReviewed === true,
       helper: run.authority,
     });
-  const result =
-    action === "retry"
-      ? dependencies.orchestration.retry(runId, expectedVersion, ceilingFor(parent), {
-          ownerWindowId: windowId,
-        })
-      : await dependencies.orchestration.resume(runId, expectedVersion, ceilingFor(parent), {
-          ...(message === undefined ? {} : { message }),
-          ownerWindowId: windowId,
-          resolveLiveAuthority: () => {
-            const currentParent = dependencies.authorizeCreation({
-              parentThreadId: run.parentThreadId,
-              windowId,
-            });
-            if (
-              currentParent === undefined ||
-              currentParent.parentMode !== run.routingReceipt.mode ||
-              currentParent.parentRoute.projectId !== run.routingReceipt.projectId ||
-              !isAgentRunTargetEligible(run, dependencies.listTargets(currentParent))
-            )
-              return undefined;
-            return ceilingFor(currentParent);
-          },
-          onExecutionAccepted: (accepted) =>
-            dependencies.onExecutionAccepted?.({ run: accepted, windowId, operation: "resume" }),
-        });
+  let result: AgentRunCommandResult;
+  try {
+    result =
+      action === "retry"
+        ? dependencies.orchestration.retry(runId, expectedVersion, ceilingFor(parent), {
+            ownerWindowId: windowId,
+          })
+        : await dependencies.orchestration.resume(runId, expectedVersion, ceilingFor(parent), {
+            ...(message === undefined ? {} : { message }),
+            ownerWindowId: windowId,
+            resolveLiveAuthority: () => {
+              const currentParent = dependencies.authorizeCreation({
+                parentThreadId: run.parentThreadId,
+                windowId,
+              });
+              if (
+                currentParent === undefined ||
+                currentParent.parentMode !== run.routingReceipt.mode ||
+                currentParent.parentRoute.projectId !== run.routingReceipt.projectId ||
+                !isAgentRunTargetEligible(run, dependencies.listTargets(currentParent))
+              )
+                return undefined;
+              return ceilingFor(currentParent);
+            },
+            onExecutionAccepted: (accepted) =>
+              dependencies.onExecutionAccepted?.({ run: accepted, windowId, operation: "resume" }),
+          });
+  } catch (error) {
+    // A parent lowered below its helper (to Plan, say, or off Auto) refuses
+    // the helper here; that is the person's answer, not a failed request.
+    if (error instanceof AgentRunOrchestrationError)
+      return json(
+        { kind: "run-command-failed", reason: "unsupported-transition", message: error.message },
+        409,
+        origin,
+      );
+    throw error;
+  }
   if (
     action === "retry" &&
     result.kind === "run-updated" &&
