@@ -642,6 +642,12 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           options.remote?.collect?.(options.parentThreadId, requestId);
         return { kind: "settled", result };
       }
+      case "offset-past-end":
+        // Nothing was read, so the result stays owed.
+        return {
+          kind: "settled",
+          ...failure("invalid-agents-input", "offset is past the end of this helper's result."),
+        };
       case "in-progress":
       case "unreachable":
       case "refused-by-target":

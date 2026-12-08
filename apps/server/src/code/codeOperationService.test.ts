@@ -3801,6 +3801,27 @@ describe("CodeOperationService", () => {
     expect(settled).toHaveBeenCalledWith(String(ids.thread), [ownRequest]);
   });
 
+  it("holds a remote result, without reopening the thread, while the person has marked it Done", async () => {
+    const onSideTaskReportAdmitted = vi.fn();
+    const claim = vi.fn(() => true);
+    const fixture = providerTurnFixture({
+      thread: { ...thread(), completedAt: "2026-07-21T10:00:00.000Z" } as CodeThread,
+      onSideTaskReportAdmitted,
+      delegationResults: { owed: () => true, claim, delivered: () => undefined },
+    });
+
+    const result = await fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+      ...startProviderTurn,
+      delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+    });
+
+    // Not `invalid`: the delivery waits for the person to reopen the thread.
+    expect(result).toMatchObject({ kind: "operation-failed", failure: { category: "waiting" } });
+    expect(claim).not.toHaveBeenCalled();
+    expect(onSideTaskReportAdmitted).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
   function sideTaskReportFixture(
     recordIngestion = vi.fn(() => true),
     onSideTaskReportAdmitted = vi.fn(),

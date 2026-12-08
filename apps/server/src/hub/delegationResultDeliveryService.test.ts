@@ -444,6 +444,28 @@ describe("a remote helper's result delivered into its parent", () => {
     expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
   });
 
+  it("waits, rather than failing, when an archived Work parent's admission refuses the turn", async () => {
+    const { spoke, delivery } = delegating([sent(REQUEST)]);
+    const parent = workParent(
+      spoke,
+      [],
+      () => {
+        throw new WorkTurnServiceError({
+          category: "invalid",
+          message: "Work thread was not found.",
+        });
+      },
+      () => ({ ...workThread, lifecycle: "archived" }) as WorkThread,
+    );
+
+    service(spoke, { work: parent.port }).notify(PARENT);
+    await settle();
+
+    expect(parent.started).toHaveLength(1);
+    expect(delivery(REQUEST)).toBeUndefined();
+    expect(spoke.resultsOwed(PARENT, [REQUEST])).toBe(true);
+  });
+
   it("waits while the Code parent's delivery history is being rebuilt", async () => {
     const { spoke, delivery } = delegating([sent(REQUEST, {}, "code")]);
     const parent = codeParent({ turnDeliveryMarks: () => undefined });
@@ -487,6 +509,7 @@ describe("a remote result too large for one answer", () => {
     let offset: number | undefined = 0;
     while (offset !== undefined) {
       const piece = framedDelegationResultPiece(result, MEMBER, offset, 60_000);
+      if (piece === undefined) throw new Error(`No piece from offset ${offset}.`);
       expect(Buffer.byteLength(JSON.stringify(piece.framedText), "utf8")).toBeLessThanOrEqual(
         60_000,
       );
@@ -495,6 +518,11 @@ describe("a remote result too large for one answer", () => {
     }
     expect(bodies.length).toBeGreaterThan(1);
     expect(bodies.join("")).toBe(body);
+  });
+
+  it("reads nothing from an offset past the end, so a result no one read is not taken", () => {
+    expect(framedDelegationResultPiece(result, MEMBER, body.length + 1, 60_000)).toBeUndefined();
+    expect(framedDelegationResultPiece(result, MEMBER, body.length, 60_000)).toBeUndefined();
   });
 
   it("names, in a delivery that cuts it, the offset where the rest starts", () => {

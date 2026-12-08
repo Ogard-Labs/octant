@@ -349,8 +349,9 @@ answers its state and, once reported, counts as handed back, so no turn
 repeats it; a member that does not answer reads as still running in fixed
 words. A result larger than one tool answer is read in pieces: `wait` returns
 as much as fits, framed, with `nextOffset`, and a later `wait` with that
-`offset` reads on. It counts as handed back once the last piece is read, and
-every piece stays readable after a delivery turn carried a cut copy. Another thread's request id answers `run-not-found` before anything is
+`offset` reads on; an offset past the end is refused and reads nothing. It
+counts as handed back once the last piece is read, and every piece stays
+readable after a delivery turn carried a cut copy. Another thread's request id answers `run-not-found` before anything is
 sent ([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 
 Its result also reaches the parent unasked, as a local helper's does. Once the
@@ -367,17 +368,17 @@ before any side effect. Admission marks the parent just before the turn is
 journaled and settles each result as delivered once it is, in one step, so a
 result `wait` handed back first is never delivered again, one result never
 starts two turns, and a turn that fails to journal leaves every result owed. A
-parent mid-turn, compacting, marked Done, in a mode turned off, with its
-delivery history being rebuilt, or refused a turn a person can still allow (a
-provider its Project's policy disallows, an admission no longer current) waits,
-retried on its next commit or after 30 seconds; nothing is steered. The turn
+parent mid-turn, compacting, marked Done, archived, in a mode turned off, or
+with its delivery history being rebuilt waits, as does every other refusal its
+admission gives (a provider its Project's policy disallows, a folder that is
+not mounted), since a person can change each; it is retried on its next commit
+or after 30 seconds, and nothing is steered. The turn
 keeps a person's snooze, as a side task's report does
 ([Workspace](workspace.md#thread-visibility-and-completion)), and ends it early only when the
 turn fails. A turn
 refused because `wait` took one of its results meanwhile is offered again at
-once with the rest. A parent that no longer exists, or an admission that
-refuses the mark outright while every result is still owed, settles the
-results as failed and is not retried. The marks journaled on the parent's turns
+once with the rest. Only a parent that no longer exists settles the results
+as failed, without a retry. The marks journaled on the parent's turns
 decide what was delivered, so a restart that lost the sender's note starts no
 second turn.
 

@@ -852,17 +852,21 @@ const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xd
 /**
  * One piece of a kept result for a `wait` that reads a result too large for
  * one tool answer: its text from `offset`, as far as fits `maxBytes` once
- * framed and written as JSON, and where the next piece starts. Each piece is
- * framed on its own, so every one the parent reads is marked outside content.
+ * framed and written as JSON, and where the next piece starts; undefined from
+ * an offset at or past its end. Each piece is framed on its own, so every one
+ * the parent reads is marked outside content.
  */
 export function framedDelegationResultPiece(
   result: DelegationResult,
   memberId: string,
   offset: number,
   maxBytes: number,
-): { readonly framedText: string; readonly nextOffset?: number } {
+): { readonly framedText: string; readonly nextOffset?: number } | undefined {
   const body = delegationResultBody(result);
-  const start = Math.min(Math.max(0, Math.floor(offset)), body.length);
+  // Past the end there is nothing to read, and an empty piece would count the
+  // result as read in full.
+  if (offset >= body.length) return undefined;
+  const start = Math.max(0, Math.floor(offset));
   const framedTo = (end: number): string =>
     frameExternalContentForModel({
       origin: "tool-result",

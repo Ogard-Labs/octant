@@ -34,7 +34,6 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { MAX_AGENT_RESULT_DELIVERY_PROMPT_CHARACTERS } from "../agentRun/agentResultDeliveryPrompt";
-import { CodeServiceError } from "../code/codeService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { parentThreadsACommitMayFree } from "../sideTasks/sideTaskReportDeliveryService";
 import { WorkTurnServiceError } from "../work/workTurnService";
@@ -248,13 +247,12 @@ export class DelegationResultDeliveryService {
         // retried batch an earlier turn carried is settled here.
         for (const requestId of requestIds)
           this.#options.results.settleResultDelivery(requestId, "delivered");
-      } else if (result.kind === "deferred") {
-        this.#armTimer(pending);
-      } else if (this.#options.results.resultsOwed(parentThreadId, requestIds)) {
-        // The turn itself was refused with every result still owed: the
-        // parent is gone or can never take it, so it is not retried.
+      } else if (result.kind === "refused") {
+        // The parent is gone, so the results could never land.
         for (const requestId of requestIds)
           this.#options.results.settleResultDelivery(requestId, "failed");
+      } else if (this.#options.results.resultsOwed(parentThreadId, requestIds)) {
+        this.#armTimer(pending);
       }
       // Otherwise a result left the batch meanwhile (a `wait` collected it),
       // which alone refuses the turn; the rest are offered again at once.
@@ -297,18 +295,11 @@ const refusalDetail = (error: unknown): string =>
   error instanceof Error ? error.message : "The delivery could not be admitted.";
 
 /**
- * An admission that refuses the turn itself (the mark names something this
- * thread is not owed) settles the result as failed and is not retried.
- * Everything else names a state that passes or a person can change, and
- * waits: Code and Work answer `unauthorized` for a provider the Project's
- * policy disallows, an admission that is no longer current, or a gate a
- * person can open, and none of those may throw the result away.
- */
-const refusesTheTurn = (category: string): boolean => category === "invalid";
-
-/**
  * A Work parent takes the results as one ordinary turn under the host scope.
- * Work being off, the parent marked Done, or a mid-turn parent is waited out.
+ * Only a parent that is gone refuses them. Every admission refusal waits:
+ * Work being off, the parent marked Done, archived or mid-turn, a provider
+ * its Project disallows, a folder that is not mounted, are all states a
+ * person can change, and none may throw a result away.
  */
 export function createWorkDelegationResultDeliveryPort(input: {
   readonly uuid: () => string;
@@ -360,8 +351,6 @@ export function createWorkDelegationResultDeliveryPort(input: {
         // the results as failed, and reopening could no longer deliver them.
         if (input.readThread(thread.id)?.completionConfirmed === true)
           return { kind: "deferred", detail: "The parent Work thread is marked Done." };
-        if (error instanceof WorkTurnServiceError && refusesTheTurn(error.failure.category))
-          return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: refusalDetail(error) };
       }
     },
@@ -370,8 +359,9 @@ export function createWorkDelegationResultDeliveryPort(input: {
 
 /**
  * A Code parent takes the results as one provider turn, staged as evidence.
- * Code being off, the parent marked Done, a busy parent, a compaction, or a
- * delivery history being rebuilt is waited out.
+ * Only a parent that is gone refuses them; Code being off, the parent marked
+ * Done, a busy parent, a compaction, a delivery history being rebuilt, and
+ * every admission refusal are waited out, as in Work.
  */
 export function createCodeDelegationResultDeliveryPort(input: {
   readonly uuid: () => string;
@@ -430,8 +420,6 @@ export function createCodeDelegationResultDeliveryPort(input: {
           prompt: staged,
           delivery: resultMark(requestIds),
         });
-        if (result.kind === "operation-failed" && refusesTheTurn(result.failure.category))
-          return { kind: "refused", detail: result.failure.message };
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
           ? receipt(requestIds, result.delivery)
@@ -443,12 +431,6 @@ export function createCodeDelegationResultDeliveryPort(input: {
                   : "The delivery was not admitted.",
             };
       } catch (error) {
-        if (error instanceof CodeServiceError && error.failure.category === "waiting")
-          return { kind: "deferred", detail: error.failure.message };
-        // Staging authorizes the host through Code Project access, which
-        // reaches only an active Code Project: an inactive one refuses here.
-        if (error instanceof CodeServiceError && refusesTheTurn(error.failure.category))
-          return { kind: "refused", detail: error.failure.message };
         return { kind: "deferred", detail: refusalDetail(error) };
       }
     },

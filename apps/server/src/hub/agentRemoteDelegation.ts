@@ -155,6 +155,7 @@ function helperRead(
   const completed = (result: DelegationResult, framedText: string): RemoteHelperRead => {
     if (piece === undefined) return { status: "completed", memberId, framedText };
     const read = framedDelegationResultPiece(result, memberId, piece.offset, piece.maxBytes);
+    if (read === undefined) return { status: "offset-past-end", memberId };
     return {
       status: "completed",
       memberId,

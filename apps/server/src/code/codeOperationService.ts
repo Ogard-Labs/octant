@@ -8624,6 +8624,15 @@ export class CodeOperationService {
           "waiting",
           "The Code parent already has an active turn.",
         );
+      // Read again here, after the checkpoint's wait too: a Done mark the
+      // person set meanwhile holds the result, where admitting it would
+      // reopen the thread.
+      if (this.#options.authority.readThread(command.threadId)?.completedAt !== undefined)
+        return this.#failed(
+          command.operationId,
+          "waiting",
+          "The Code thread is marked Done; a remote helper's result waits until it is reopened.",
+        );
       return undefined;
     }
     // Retrying the original operation keeps Code's launch and settlement recovery.

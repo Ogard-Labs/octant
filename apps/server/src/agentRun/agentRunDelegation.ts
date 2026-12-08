@@ -199,6 +199,8 @@ export type RemoteHelperRead =
   /** The member did not answer, or the parent could not be marked before the text was handed on. */
   | { readonly status: "unreachable"; readonly memberId: string }
   | { readonly status: "refused-by-target"; readonly memberId: string }
+  /** A piece was asked for from at or past the end of the kept result. */
+  | { readonly status: "offset-past-end"; readonly memberId: string }
   | {
       readonly status: "completed";
       readonly memberId: string;

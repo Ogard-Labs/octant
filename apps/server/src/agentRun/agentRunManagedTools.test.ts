@@ -1738,6 +1738,26 @@ describe("helpers on another member", () => {
     expect(JSON.stringify([first.result, last.result])).not.toContain("delivered to this thread");
   });
 
+  it("refuses an offset past the end of a result, and leaves it owed", async () => {
+    const collected: string[] = [];
+    const port = remotePort({}, collected);
+    const { set } = tool({
+      remote: {
+        ...port,
+        read: async () => ({ status: "offset-past-end", memberId: ids.member }),
+      },
+      mode: "work",
+    });
+    const outcome = await call(set, {
+      operation: "wait",
+      runId: remoteRequest,
+      offset: 999_999,
+      timeoutMs: 0,
+    });
+    expect(outcome.result).toMatchObject({ error: "invalid-agents-input" });
+    expect(collected).toEqual([]);
+  });
+
   it("refuses an offset on a wait for several helpers", async () => {
     const { set } = tool({ remote: remotePort({}), mode: "work" });
     const outcome = await call(set, {
