@@ -6398,7 +6398,8 @@ function LaunchedShell(
     }
   }
 
-  function closeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus = true) {
+  /** Takes a tool out of the bottom panel and leaves what it shows running. */
+  function removeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus: boolean) {
     const nextState = closeUtilityTabState(renderedBottomPanelState, surface);
     if (dockThreadKey === undefined) {
       setFallbackBottomPanelState(nextState);
@@ -6411,6 +6412,22 @@ function LaunchedShell(
       });
     }
     if (nextState.tabs.length === 0) closeBottomPanel(restoreFocus);
+  }
+  /**
+   * Closes a tool in the bottom panel. Work's Terminal is its Project's own
+   * shell, which only its tab reaches, so every close of it there (its ×,
+   * the tool's button, the close chord) stops the shell, as its close beside
+   * the thread does, asking first while a program runs in it.
+   */
+  function closeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus = true) {
+    if (surface !== "terminal" || activeMode !== "work") {
+      removeBottomPanelTab(surface, restoreFocus);
+      return;
+    }
+    closeToolTab(surface, () => {
+      removeBottomPanelTab(surface, restoreFocus);
+      closeDockTerminalTab(surface);
+    }, [surface]);
   }
   function openBottomTool(surface: RightUtilityDockSurfaceId) {
     if (!bottomPanelSurfaces.some((candidate) => candidate.id === surface)) return;
@@ -6429,7 +6446,9 @@ function LaunchedShell(
         new Map(current).set(dockThreadKey, nextBottomState),
       );
     }
-    closeDockTab(surface);
+    // A move, not a close: the tool keeps running below, a Terminal's shell
+    // and its output, and a Browser's page.
+    removeDockTab(surface);
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
   /**
@@ -6536,7 +6555,7 @@ function LaunchedShell(
    * side panel it opens as the same tool, not a second one.
    */
   function moveBottomToolToSide(surface: RightUtilityDockSurfaceId) {
-    closeBottomPanelTab(surface, false);
+    removeBottomPanelTab(surface, false);
     // It comes back as a tab in front, as the tool was before it moved.
     if (surface === "review") setRequestedAgentReview(undefined);
     if (surface === "terminal") {
@@ -7414,6 +7433,7 @@ function LaunchedShell(
       arrangeSideBySide: controller.arrangeSideBySide,
       closeDock,
       closeDockTab,
+      closeToolTab,
       closePane: controller.closePane,
       closeHome,
       closeWorkspaceReaders,

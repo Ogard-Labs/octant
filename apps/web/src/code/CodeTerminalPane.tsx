@@ -596,12 +596,18 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     }, 80);
   };
 
+  // The split goes with its shell, and so does the program its tab named.
+  const closeSplit = () => {
+    onRunningProgram.current?.(undefined);
+    props.onCloseSplit?.();
+  };
+
   const control = async (action: "restart" | "stop" | "close") => {
     const restart = props.restart;
     if (props.executionPolicy === "plan" || (action === "restart" && restart === undefined)) return;
     // An ended shell has nothing left to stop; its split just goes.
     if (action === "close" && result.state !== "running") {
-      props.onCloseSplit?.();
+      closeSplit();
       return;
     }
     try {
@@ -636,7 +642,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         (next.kind === "terminal-state" ||
           (next.kind === "operation-failed" && next.failure.message === "Terminal is unavailable."))
       ) {
-        props.onCloseSplit?.();
+        closeSplit();
         return;
       }
       if (next.kind === "terminal-state" && command.kind === "start-terminal") startedHere(next);
@@ -683,6 +689,8 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         return true;
       case "terminal-close":
         if (props.onCloseSplit !== undefined) {
+          // Plan stops no shell, so a split stays and the chord goes on.
+          if (props.executionPolicy === "plan") return false;
           askThenControl("close");
           return true;
         }

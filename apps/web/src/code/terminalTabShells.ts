@@ -8,7 +8,12 @@ import {
 } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { stopWorkDockShell, type WorkDockShellPlace } from "../dockModules/workDockShells";
-import { confirmBusyTerminalClose, forgetRunningPrograms } from "./terminalShellPrograms";
+import {
+  confirmBusyTerminalClose,
+  forgetRunningPrograms,
+  publishRunningProgram,
+} from "./terminalShellPrograms";
+import { readTerminalProgramNow } from "./terminalProgramNow";
 
 export { confirmBusyTerminalClose } from "./terminalShellPrograms";
 import { readTerminalSplits, shellsOf, writeTerminalSplits } from "./terminalSplits";
@@ -46,9 +51,14 @@ const SHELL_HELD_ELSEWHERE = "Terminal belongs to another code thread.";
  */
 const shellsByTab = new Map<string, ReadonlyArray<StartedShell>>();
 
-/** The shells a Terminal tab's splits run beside the tab's own. */
-export function splitShellIds(tabId: string, tabTerminalId: string): ReadonlyArray<string> {
-  return shellsOf(readTerminalSplits(tabId, tabTerminalId)).filter(
+/**
+ * The shells a Terminal tab runs beside the one its identity names: its
+ * splits', and one it started in that shell's place when the host gave the
+ * identity to another thread. A close stops them all, so it asks about all.
+ */
+export function tabShellIds(tabId: string, tabTerminalId: string): ReadonlyArray<string> {
+  const started = (shellsByTab.get(tabTerminalId) ?? []).map((shell) => String(shell.terminalId));
+  return [...new Set([...shellsOf(readTerminalSplits(tabId, tabTerminalId)), ...started])].filter(
     (shellId) => shellId !== tabTerminalId,
   );
 }
@@ -206,10 +216,11 @@ export async function stopTabShells(input: {
  * refused operation, or a checkout that will not resolve all mean the tab is
  * what has to stay. A tab with no identity of its own only views the thread's
  * own shell, which the thread's own Terminal still reaches, so that shell
- * runs on, unasked about.
+ * runs on, unasked about. Without the thread's checkout no shell can be
+ * stopped, so the tab stays and nothing is asked.
  */
 export async function closeTerminalTab(input: {
-  readonly client: Pick<CodeClient, "executeOperation">;
+  readonly client: Pick<CodeClient, "executeOperation" | "watchTerminal">;
   readonly tab: {
     readonly id: string;
     readonly threadId: CodeThreadId;
@@ -223,12 +234,28 @@ export async function closeTerminalTab(input: {
   const tabTerminalId = tab.terminalId ?? decodeCodeTerminalId(String(tab.threadId));
   const stopping = [
     ...(tab.terminalId === undefined ? [] : [String(tab.terminalId)]),
-    ...splitShellIds(tabId, String(tabTerminalId)),
+    ...tabShellIds(tabId, String(tabTerminalId)),
   ];
-  if (stopping.length > 0 && !(await confirmBusyTerminalClose(tabId, stopping))) return false;
+  if (stopping.length === 0) {
+    forgetRunningPrograms(tabId);
+    return true;
+  }
   const checkoutId = input.checkoutId();
+  if (checkoutId === undefined) return false;
+  // Asked about as each shell runs now: a tab behind another stopped hearing
+  // from its shells, and the name it holds may be long out of date.
+  await Promise.all(
+    stopping.map(async (shellId) => {
+      const now = await readTerminalProgramNow(input.client, {
+        threadId: tab.threadId,
+        checkoutId,
+        terminalId: decodeCodeTerminalId(shellId),
+      });
+      if (now.status === "read") publishRunningProgram(tabId, now.program, shellId);
+    }),
+  );
+  if (!(await confirmBusyTerminalClose(tabId, stopping))) return false;
   if (tab.terminalId !== undefined) {
-    if (checkoutId === undefined) return false;
     const stopped = await input.client
       .executeOperation({
         kind: "stop-terminal",
@@ -249,17 +276,15 @@ export async function closeTerminalTab(input: {
   // Each split ran a shell of its own, which only this tab reached; a shell
   // no close can stop now may run on, as a refused one keeps the tab for the
   // next close.
-  if (checkoutId !== undefined) {
-    const splits = await stopTabShells({
-      client: input.client,
-      tabTerminalId,
-      tabId,
-      threadId: tab.threadId,
-      checkoutId,
-      onlySplits: true,
-    });
-    if (splits.status === "refused-for-now") return false;
-  }
+  const splits = await stopTabShells({
+    client: input.client,
+    tabTerminalId,
+    tabId,
+    threadId: tab.threadId,
+    checkoutId,
+    onlySplits: true,
+  });
+  if (splits.status === "refused-for-now") return false;
   // The tab that named its programs is going, with them.
   forgetRunningPrograms(tabId);
   return true;

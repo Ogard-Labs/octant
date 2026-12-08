@@ -199,6 +199,22 @@ describe("XtermTerminalAdapter", () => {
       expect(onData).not.toHaveBeenCalled();
     });
 
+    it("splits once for a held chord and claims its repeats, which do nothing", async () => {
+      const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      onCommand.mockImplementation(() => true);
+      screen.getByRole("region", { name: "Repository terminal" }).focus();
+
+      const chord = { ctrlKey: true, shiftKey: true } as const;
+      expect(interceptKey(press("D", chord))).toBe(true);
+      for (let repeat = 0; repeat < 3; repeat += 1) {
+        const again = press("D", { ...chord, repeat: true });
+        expect(interceptKey(again)).toBe(true);
+        expect(again.defaultPrevented).toBe(true);
+      }
+      expect(onCommand).toHaveBeenCalledExactlyOnceWith("terminal-split-right");
+      expect(onData).not.toHaveBeenCalled();
+    });
+
     it("leaves a chord its pane cannot act on to the shell, with its keyup", async () => {
       const { interceptKey, onCommand } = await mountBetweenControls();
       const terminal = screen.getByRole("region", { name: "Repository terminal" });

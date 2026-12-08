@@ -334,9 +334,11 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
               isApplePlatform(),
             );
             if (action === undefined) {
-              // The toggle is the window's: claimed here so the shell reads
-              // nothing (Control+J runs the typed line on Windows and Linux),
-              // and left to reach the window's own listener, which runs it.
+              // The toggle is the window's while the terminal has focus:
+              // claimed here so the shell, and a program in it, reads nothing
+              // (on Windows and Linux Control+J, which nano, fzf, vim and less
+              // bind; rebinding the toggle in Settings gives it back), and
+              // left to reach the window's own listener, which runs it.
               return (
                 matchKeybinding(latestKeybindings.current, event, isApplePlatform()) ===
                 "terminal-toggle"
@@ -347,6 +349,14 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
             // went before: to the shell, or to the window's own command on
             // the same keys. The press decides for its keyup and keypress.
             if (isPaneCommand(action)) {
+              // Held down, the chord repeats: what it creates or closes
+              // happens once, and its repeats are claimed with it, doing
+              // nothing, so a held chord neither opens a row of splits nor
+              // types into the shell.
+              if (event.type === "keydown" && event.repeat) {
+                if (paneChordClaimed.current) event.preventDefault();
+                return paneChordClaimed.current;
+              }
               if (event.type === "keydown") {
                 paneChordClaimed.current = latestProps.current.onCommand?.(action) === true;
                 if (paneChordClaimed.current) event.preventDefault();

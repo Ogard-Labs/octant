@@ -49,8 +49,19 @@ export function WorkProjectTerminal(props: {
       }
       setShell({ kind: "starting" });
       const terminalId = decodeCodeTerminalId(crypto.randomUUID());
-      const stop = () =>
+      // Forgets this start's shell, never one a later start remembered since.
+      const forget = () => {
+        if (String(knownWorkDockShell(place)) === String(terminalId)) forgetWorkDockShell(place);
+      };
+      const stop = () => {
+        forget();
         void client.execute({ kind: "stop", projectId, terminalId }).catch(() => undefined);
+      };
+      // Remembered before the start is answered: the host runs the shell for
+      // its thread's life whether or not a window claims it, so a window that
+      // reloads meanwhile reattaches it rather than starting a second beside
+      // one no tab reaches.
+      rememberWorkDockShell(place, terminalId);
       try {
         const started = await client.execute({
           kind: "start",
@@ -61,10 +72,12 @@ export function WorkProjectTerminal(props: {
           workThreadId,
         });
         if (started.kind === "project-terminal-refused") {
+          forget();
           if (current) setShell({ kind: "refused", message: started.message, retry: false });
           return;
         }
         if (started.kind !== "project-terminal" || started.terminal.state !== "running") {
+          forget();
           if (current) {
             setShell({
               kind: "refused",
@@ -79,7 +92,6 @@ export function WorkProjectTerminal(props: {
           stop();
           return;
         }
-        rememberWorkDockShell(place, terminalId);
         setShell({ kind: "open", terminalId, startedHere: true });
       } catch {
         // The reply was lost, not necessarily the start: stop whatever began.

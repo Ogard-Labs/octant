@@ -3,7 +3,9 @@ import { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { readTerminalSplits, writeTerminalSplits } from "./terminalSplits";
-import { noteShellStarted, stopTabShells } from "./terminalTabShells";
+import { busyTerminalPromptSnapshot } from "./busyTerminalPrompt";
+import { publishRunningProgram } from "./terminalShellPrograms";
+import { closeTerminalTab, noteShellStarted, stopTabShells } from "./terminalTabShells";
 
 const terminalId = Schema.decodeUnknownSync(CodeTerminalId);
 const checkoutId = Schema.decodeUnknownSync(CodeCheckoutId);
@@ -247,5 +249,80 @@ describe("stopping the shells a Terminal tab ran", () => {
     await expect(
       stopTabShells({ client, tabTerminalId: tab, threadId, checkoutId: threadCheckout }),
     ).resolves.toEqual({ status: "refused-for-now", reason: "Code operation is unauthorized." });
+  });
+});
+
+describe("closing a Terminal tab", () => {
+  it("keeps a tab whose shells cannot be stopped without the thread's checkout, and asks nothing", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    });
+    try {
+      const own = terminalId(String(threadId));
+      const split = terminalId("50000000-0000-4000-8000-0000000000c2");
+      const added = terminalId("50000000-0000-4000-8000-0000000000c3");
+      const ownTabId = "d0000000-0000-4000-8000-0000000000c1";
+      writeTerminalSplits(ownTabId, String(own), {
+        kind: "split",
+        direction: "down",
+        first: { kind: "shell", terminalId: String(own) },
+        second: { kind: "shell", terminalId: String(split) },
+      });
+      publishRunningProgram("d0000000-0000-4000-8000-0000000000c4", "vim", String(added));
+      const { client, sent } = host();
+
+      // The thread's own tab, whose split would be stranded, and an added tab
+      // running a program: neither closes, and the program is not asked about.
+      await expect(
+        closeTerminalTab({ client, tab: { id: ownTabId, threadId }, checkoutId: () => undefined }),
+      ).resolves.toBe(false);
+      await expect(
+        closeTerminalTab({
+          client,
+          tab: { id: "d0000000-0000-4000-8000-0000000000c4", threadId, terminalId: added },
+          checkoutId: () => undefined,
+        }),
+      ).resolves.toBe(false);
+      expect(busyTerminalPromptSnapshot()).toBeUndefined();
+      expect(sent).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks about a shell the tab started in its own shell's place before it stops it", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    });
+    try {
+      // The host gave the thread's own shell to another thread, so the tab
+      // started one of its own under a new identity, and make runs in it.
+      const own = terminalId(String(threadId));
+      const replacement = terminalId("50000000-0000-4000-8000-0000000000d2");
+      const tabId = "d0000000-0000-4000-8000-0000000000d1";
+      noteShellStarted(own, { terminalId: replacement, started: Promise.resolve(undefined) });
+      publishRunningProgram(tabId, "make", String(replacement));
+      const { client, sent } = host();
+
+      const closing = closeTerminalTab({
+        client,
+        tab: { id: tabId, threadId },
+        checkoutId: () => threadCheckout,
+      });
+      await vi.waitFor(() => expect(busyTerminalPromptSnapshot()?.program).toBe("make"));
+      expect(sent).toEqual([]);
+      busyTerminalPromptSnapshot()?.answer(false);
+
+      await expect(closing).resolves.toBe(false);
+      expect(sent).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

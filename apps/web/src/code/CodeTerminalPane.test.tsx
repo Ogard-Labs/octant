@@ -1685,6 +1685,71 @@ describe("CodeTerminalPane running program", () => {
     unmount();
   });
 
+  it("closing a busy split asks, stops its shell and clears the program its tab named", async () => {
+    const live = liveClient();
+    // The host answers the stop with the shell it ended.
+    (live.client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(
+      async (command: { readonly operationId: string }) =>
+        ({ ...terminalResult, operationId: command.operationId, state: "exited" }) as never,
+    );
+    const named = vi.fn();
+    const onCloseSplit = vi.fn();
+    const { unmount } = render(
+      <CodeTerminalPane
+        client={live.client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={xtermRuntime().loadRuntime}
+        onCloseSplit={onCloseSplit}
+        onRunningProgram={named}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    live.send({ runningProgram: "vim" });
+    await waitFor(() => expect(named).toHaveBeenLastCalledWith("vim"));
+
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Close split" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "vim is still running" })).getByRole(
+        "button",
+        { name: "Close and stop" },
+      ),
+    );
+
+    await waitFor(() => expect(onCloseSplit).toHaveBeenCalledOnce());
+    expect(stopSent(live.client)).toBe(true);
+    expect(named).toHaveBeenLastCalledWith(undefined);
+    unmount();
+  });
+
+  it("in Plan, a split's close chord does nothing and goes on", async () => {
+    const runtime = xtermRuntime();
+    const onCloseSplit = vi.fn();
+    render(
+      <CodeTerminalPane
+        client={codeClient({ evidence: "ready" })}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="plan"
+        loadRuntime={runtime.loadRuntime}
+        onCloseSplit={onCloseSplit}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(runtime.options?.interceptKey).toBeDefined());
+
+    const close = new KeyboardEvent("keydown", {
+      key: "W",
+      ctrlKey: true,
+      shiftKey: true,
+      cancelable: true,
+    });
+    expect(runtime.options?.interceptKey?.(close)).toBe(false);
+    expect(onCloseSplit).not.toHaveBeenCalled();
+  });
+
   it("stopping an idle terminal does not ask", async () => {
     const live = liveClient();
     const { unmount } = render(pane(live.client));

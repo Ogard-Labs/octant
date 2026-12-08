@@ -119,4 +119,32 @@ describe("the dock's Terminal in a Work window", () => {
     expect(execute.mock.calls.map(([command]) => command.kind)).toEqual(["list-running"]);
     expect(knownWorkDockShell(place)).toBe(KNOWN_SHELL);
   });
+
+  it("remembers its shell before the host answers the start, so a reload then reattaches it", async () => {
+    const execute = vi.fn(
+      (command: { readonly kind: string; readonly terminalId?: string }) =>
+        new Promise((resolve) => {
+          if (command.kind !== "start") resolve({ kind: "project-terminal-refused", message: "-" });
+        }),
+    );
+    render(opened(workTerminal(execute)));
+
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start" })),
+    );
+    const start = execute.mock.calls.find(([command]) => command.kind === "start")?.[0];
+    expect(start?.terminalId).toBeDefined();
+    expect(knownWorkDockShell(place)).toBe(start?.terminalId);
+  });
+
+  it("forgets a shell whose start the host refused", async () => {
+    const execute = vi.fn(async () => ({
+      kind: "project-terminal-refused",
+      message: "This computer is busy.",
+    }));
+    render(opened(workTerminal(execute)));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This computer is busy.");
+    expect(knownWorkDockShell(place)).toBeUndefined();
+  });
 });

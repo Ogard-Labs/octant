@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useViewMenuCommands } from "./useViewMenuCommands";
+import { KEYBINDINGS_STORAGE_KEY } from "../keybindings/useKeybindings";
 
 type ViewCommand = "toggle-sidebar" | "toggle-terminal" | "toggle-environment";
 
@@ -36,6 +37,27 @@ describe("the native View menu", () => {
     });
     unmount();
     expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("shows no terminal chord in the menu while another action holds it", () => {
+    // The sidebar, listed first, rebound onto the terminal's chord keeps it.
+    window.localStorage.setItem(
+      KEYBINDINGS_STORAGE_KEY,
+      JSON.stringify({ "toggle-sidebar": "Mod+J" }),
+    );
+    try {
+      const setViewMenuShortcuts = vi.fn();
+      const { unmount } = renderHook(() =>
+        useViewMenuCommands(
+          { subscribeViewMenuCommand: () => () => undefined, setViewMenuShortcuts },
+          { toggleSidebar: vi.fn(), toggleTerminal: vi.fn(), toggleEnvironment: vi.fn() },
+        ),
+      );
+      expect(setViewMenuShortcuts).toHaveBeenLastCalledWith({ "toggle-sidebar": "Mod+J" });
+      unmount();
+    } finally {
+      window.localStorage.removeItem(KEYBINDINGS_STORAGE_KEY);
+    }
   });
 
   it("the toggle chord hides the terminal and stops no shell", () => {

@@ -5365,15 +5365,20 @@ Window. On Windows and Linux, Control with D, N or W is a key the shell reads
 (maintainer decision, 2026-12-07). All four are remappable. A terminal with
 no tab around it, such as a card on Home or in Zen, leaves these chords where
 they went before, and so does a pane with nothing to do for one: a split in
-Plan, or New terminal where no other tab can open. In a Work window's Terminal tool the close chord closes the
-tool's tab and stops its shell, and the tool does not split; neither does a
-provider program's tab.
+Plan, or New terminal where no other tab can open. Held down, a chord that
+splits, opens or closes acts once: its repeats are claimed and do nothing, so
+neither a row of splits opens nor the shell reads the key. In a Work window's
+Terminal tool the close chord closes the tool's tab and stops its shell, and
+the tool does not split; neither does a provider program's tab.
 
 **Show or hide** (`terminal-toggle`, `Mod+J` on every platform) runs View ›
 **Show or hide the terminal** from anywhere in the window, a text field, the
 code editor and a focused terminal included, where it types nothing.
-Control+J only repeats Enter in a shell, and a focused terminal claims it so
-the shell receives nothing. A focused Browser page hands it to the window.
+A focused terminal claims it, so the shell and a program in it receive
+nothing: on Windows and Linux that is Control+J, which a shell reads as Enter
+but nano (justify), fzf and vim (down a line) and less (forward a line) bind,
+and those programs lose it while the chord is the toggle's; rebinding Show or
+hide in Settings gives it back. A focused Browser page hands it to the window.
 
 ### Code editor and terminal scrollbars
 
@@ -5426,7 +5431,8 @@ platform. The terminal's commands need it: on Windows and Linux `Mod` is
 Control, and Control with a letter is a key the shell reads. No terminal
 default takes such a key: find, the splits, New terminal and Close hold Shift
 there ([Terminal actions](#terminal-actions)), and `Mod+J` is claimed from the
-shell, which only reads Control+J as Enter.
+shell and the programs in it, which lose Control+J unless the person rebinds
+the toggle.
 
 ### Terminal keyboard exit
 
@@ -6210,14 +6216,18 @@ only, with no telemetry and no copy kept by the shell.
   no authority (maintainer decision, 2026-12-07). The Terminal tool starts the
   shell when it opens, in the Work thread's folder, and keeps it while the
   person looks at another tool and across a reload: the window remembers each
-  tab's shell for this sitting by Project, thread and tab, and reattaches it
-  while the host still lists it running. A tab that came back with the layout
-  starts no shell until the person brings it forward or presses **Start
-  terminal**, and a list that did not come back is neither read as an ended
-  shell nor replaced: the tab says so and offers **Try again**. Closing the
-  tab stops the shell, asking first while a program runs in it, as every
-  Work Terminal's close does, by its button, its menu, `Mod+W` or the tool's
-  close. The shell holds only while its thread stays active, unmarked Done
+  tab's shell for this sitting by Project, thread and tab, from the moment it
+  asks for it rather than when the host answers, and reattaches it while the
+  host still lists it running. A shell starts only on the person's own act in
+  this sitting: opening or adding the tab, bringing it forward, or pressing
+  **Start terminal**. A tab the layout restored starts none, even shown in
+  front, until one of those; it still reattaches a shell the host lists. A
+  list that did not come back is neither read as an ended shell nor replaced:
+  the tab says so and offers **Try again**. Moving the tool to the bottom
+  panel and back keeps its shell and output. Closing the tab, beside the
+  thread or in the bottom panel, stops the shell, asking first while a
+  program runs in it, as every Work Terminal's close does, by its button, its
+  menu, `Mod+W` or the tool's close. The shell holds only while its thread stays active, unmarked Done
   and at the folder, level and provider it started with; an archive, a Done
   mark or a delete ends it, and a rename or a model switch does not. A server Work Project instead uses the explicit
   person-operated SSH terminal in its bound Settings row, offered whatever

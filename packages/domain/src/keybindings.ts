@@ -318,9 +318,12 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     id: "terminal-toggle",
     label: "Show or hide the terminal",
     area: "Terminal",
-    // The same everywhere: Control+J only repeats Enter in a shell, and a
-    // focused terminal claims it so the shell receives nothing. It answers in
-    // a text field and the code editor too, where it types nothing.
+    // The same everywhere, and the window's while a terminal has focus, so the
+    // shell receives nothing. On Windows and Linux that is Control+J, which a
+    // shell reads as Enter but some programs bind (nano justifies, fzf and vim
+    // move down a line, less moves forward a line): those lose it unless the
+    // person rebinds this action in Settings. It answers in a text field and
+    // the code editor too, where it types nothing.
     defaultChord: "Mod+J",
   },
   {

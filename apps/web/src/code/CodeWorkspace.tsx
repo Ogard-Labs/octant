@@ -1881,7 +1881,7 @@ function TerminalWorkspaceSurface(
         }
         onOpeningDrawn={() => setStartedTerminalId(undefined)}
         onRunningProgram={(program) =>
-          publishRunningProgram(programKey, program, String(props.terminalId))
+          publishRunningProgram(programKey, program, String(terminal.terminalId))
         }
         {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
         {...(props.onSplit === undefined ? {} : { onSplit: props.onSplit })}

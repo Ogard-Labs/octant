@@ -1,12 +1,7 @@
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
-import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
-import {
-  DockTerminalProgramKeyContext,
-  loadTerminalCloses,
-  runningProgramOf,
-} from "../code/terminalRunningPrograms";
+import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import { requestThreadControl } from "../composer/threadControlNavigation";
@@ -36,7 +31,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
-import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
@@ -99,6 +94,7 @@ export interface DockContainerProps {
     | "closeBottomPanelTab"
     | "closeDock"
     | "closeDockTab"
+    | "closeToolTab"
     | "chooseDockTool"
     | "moveDockTab"
     | "moveBottomToolToSide"
@@ -345,10 +341,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     windowCapability,
     writtenDocumentsByThread,
   } = props;
-  // A Files close prompt resolves after focus may have moved the dock to
-  // another thread; the answer must never act on that other thread's tabs.
-  const dockThreadKeyRef = useRef(dockThreadKey);
-  dockThreadKeyRef.current = dockThreadKey;
   // Relative-time labels tick here, so the minute re-renders this subtree
   // rather than the whole shell.
   const now = useMinuteTick().getTime();
@@ -757,38 +749,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),
     [pageThreadId],
   );
+  // A Files tool asks about its drafts, and a Terminal that stops its shell
+  // as it closes (one the + added, any in Work) about a busy program, before
+  // the tab goes; a Code thread's own Terminal keeps its shell and just goes.
   const closeDockTab = (tabId: string) => {
     const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
-    if (closed?.surface === "files") {
-      // A Files tool with unsaved edits asks per file before it goes.
-      if (dockThread === undefined) {
-        actions.closeDockTab(tabId);
-        return;
-      }
-      const asked = dockThreadKey;
-      void confirmFilesClose(filesCloseScope(dockThreadHostId, dockThread.threadId)).then(
-        (proceed) => {
-          if (proceed && dockThreadKeyRef.current === asked) actions.closeDockTab(tabId);
-        },
-      );
-      return;
-    }
-    if (closed?.surface === "terminal" && (closed.id !== "terminal" || activeMode === "work")) {
-      // A Terminal the + added, and every Terminal in Work, stops its own
-      // shell as it closes, so a program at work there is asked about first.
-      // A Code thread's own Terminal keeps its shell running and closes
-      // without asking.
-      const key = terminalProgramKey(closed.id);
-      if (runningProgramOf(key) !== undefined) {
-        void loadTerminalCloses()
-          .then(({ confirmBusyTerminalClose }) => confirmBusyTerminalClose(key))
-          .then((proceed) => {
-            if (proceed) actions.closeDockTab(tabId);
-          });
-        return;
-      }
-    }
-    actions.closeDockTab(tabId);
+    actions.closeToolTab(closed?.surface, () => actions.closeDockTab(tabId), [tabId]);
   };
   return (
     <DockProviders fileActions={dockFileActions} terminalProgramKey={terminalProgramKey}>
@@ -968,17 +934,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               actions.closeBottomPanel();
               return;
             }
-            if (surface === "files" && dockThread !== undefined) {
-              const asked = dockThreadKey;
-              void confirmFilesClose(filesCloseScope(dockThreadHostId, dockThread.threadId)).then(
-                (proceed) => {
-                  if (proceed && dockThreadKeyRef.current === asked)
-                    actions.closeBottomPanelTab(surface);
-                },
-              );
-              return;
-            }
-            actions.closeBottomPanelTab(surface);
+            actions.closeToolTab(surface, () => actions.closeBottomPanelTab(surface));
           }}
           onCommitHeight={(height) => {
             actions.setPreviewBottomPanelHeight(undefined);

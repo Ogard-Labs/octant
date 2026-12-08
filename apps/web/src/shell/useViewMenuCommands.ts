@@ -1,4 +1,4 @@
-import { formatChord, matchKeybinding } from "@octant/domain";
+import { formatChord, isShadowedKeybinding, matchKeybinding } from "@octant/domain";
 import { useEffect, useRef } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
@@ -60,7 +60,11 @@ export function useViewMenuCommands(
   const report = hostBridge?.setViewMenuShortcuts;
   const sidebarChord = keybindings.bindings.get("toggle-sidebar");
   const sidebar = sidebarChord === undefined ? undefined : formatChord(sidebarChord);
-  const terminalChord = keybindings.bindings.get("terminal-toggle");
+  // A chord another action holds would run that action, not this one, so the
+  // menu shows none rather than a chord that does something else.
+  const terminalChord = isShadowedKeybinding(keybindings, "terminal-toggle")
+    ? undefined
+    : keybindings.bindings.get("terminal-toggle");
   const terminal = terminalChord === undefined ? undefined : formatChord(terminalChord);
   useEffect(() => {
     report?.({
