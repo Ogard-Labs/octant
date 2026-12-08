@@ -4009,12 +4009,11 @@ with the digits in the ground's colour, a 2px ring of the ground and no border. 
 numeral of 2026-11-28, whose two digits were drawn across the glyph's own
 strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
 label that opens beside the rail on hover or keyboard focus. Destinations
-have their own marks: Inbox a tray, Running a spinner, To review a checked
-clipboard, Done today a double check, Board a kanban, Issues the issue dot,
-Pull requests the pull-request arrow, Linear a checklist, Projects stacked
-folders, Agents a bot, Automations a calendar clock, Artifacts layers, Image
-generator images, and Plugins blocks.
-To-dos is a circle whose check runs out past it, so it does not read as the
+have their own marks: Inbox a tray, Running a play circle, To review an eye,
+Done today a ticked circle, Board a kanban, Issues and Linear the ticket, Pull
+requests the pull-request mark, Projects stacked folders, Agents a bot,
+Automations a calendar clock, Artifacts layers, Image generator images, and
+Plugins a puzzle piece. To-dos is a checked box, so it does not read as the
 ticked circle of Done today ([To-dos](todos.md#the-to-dos-destination)).
 
 **Sidebar header width.** The mode tray never shrinks. Where the sidebar header
