@@ -417,7 +417,11 @@ describe("a helper's question reaching its parent agent", () => {
       {
         run: runningRun(),
         requestId: QUESTION,
-        note: { kind: "question", prompt: "Return Array<string> & keep &lt; as typed?", options: [] },
+        note: {
+          kind: "question",
+          prompt: "Return Array<string> & keep &lt; as typed?",
+          options: [],
+        },
       },
     ]);
     expect(note).toContain("Return Array&lt;string&gt; &amp; keep &amp;lt; as typed?");
@@ -620,7 +624,11 @@ describe("a helper's question reaching its parent agent", () => {
       uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
       isEnabled: () => true,
       readThread: () =>
-        ({ id: PARENT, lifecycle: "active", bindingRevisionId: "binding-1" }) as unknown as WorkThread,
+        ({
+          id: PARENT,
+          lifecycle: "active",
+          bindingRevisionId: "binding-1",
+        }) as unknown as WorkThread,
       startFirstTurn,
       turnDeliveryMarks: () => [told],
     });

@@ -215,7 +215,9 @@ export function helperQuestionNote(
     // A Work helper's task is shown as its card shows it, redacted of paths
     // and links; Code and Chat show it as written, as their cards do.
     const written =
-      run.routingReceipt.mode === "work" ? sanitizeRequestText(run.task, "Subagent task") : run.task;
+      run.routingReceipt.mode === "work"
+        ? sanitizeRequestText(run.task, "Subagent task")
+        : run.task;
     const task = written.length > 200 ? `${written.slice(0, 199)}…` : written;
     const named = `Helper runId ${String(run.id)}, requestId ${requestId}. Its task: ${task}`;
     if (note === undefined) return `${named}\nIts question could not be shown here.`;

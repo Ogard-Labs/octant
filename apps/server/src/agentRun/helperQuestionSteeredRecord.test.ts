@@ -14,7 +14,10 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { hydrateWorkTurnProjectionFromJournal, WorkTurnProjection } from "../work/workTurnProjection";
+import {
+  hydrateWorkTurnProjectionFromJournal,
+  WorkTurnProjection,
+} from "../work/workTurnProjection";
 import {
   helperQuestionsSteeredInto,
   journalHelperQuestionSteered,
@@ -37,7 +40,8 @@ const ids = {
 
 const directories: string[] = [];
 afterEach(() => {
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
 });
 
 /** A journal on the host's own event registry, as the running server opens it. */
